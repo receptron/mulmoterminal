@@ -10,6 +10,7 @@ import { isUnknownArray } from "../../common/isUnknownArray";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { dirAddressOf, dirApiUrl } from "./dirAddress";
+import { createLastKnown, type LastKnown } from "./lastKnown";
 
 // What the launch form can offer for the directory currently in its field: the sessions that can
 // be resumed there, the script.json entries that can be run there, and the worktrees the
@@ -131,10 +132,28 @@ const isWorktree = (row: unknown): row is Worktree =>
   (row.session === undefined || row.session === null || isWorktreeSession(row.session));
 const dirOf = (value: unknown, fallback: string): string => (typeof value === "string" ? value : fallback);
 
-function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir: string) => T, empty: () => T) {
+// Overlapping reads of one URL share a request. Only for remembered lists: a list whose rows decide
+// a resume must not join a read that started before the state it acts on.
+const sharedReads = new Map<string, Promise<ListBody>>();
+
+async function readListBody(url: string): Promise<ListBody> {
+  const res = await fetchWithTimeout(url);
+  return res.ok ? await jsonBody(res) : {};
+}
+
+function sharedListBody(url: string): Promise<ListBody> {
+  const pending = sharedReads.get(url);
+  if (pending) return pending;
+  const read = readListBody(url).finally(() => sharedReads.delete(url));
+  sharedReads.set(url, read);
+  return read;
+}
+
+function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir: string) => T, empty: () => T, remembered?: LastKnown<T>) {
   // shallowRef, not ref: the list is always replaced wholesale, and a generic `ref<T>` would need
   // a cast back out of UnwrapRef.
   const value = shallowRef<T>(empty());
+  const readBody = remembered ? sharedListBody : readListBody;
   // True from the moment the directory changes until that directory's list has landed — the
   // debounce the form waits out included, since that is most of the wait. Without it an empty
   // section and a section nobody has answered for yet look the same, and the form spends the
@@ -151,18 +170,20 @@ function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir
 
   async function load(dir: string | null): Promise<void> {
     const reqId = ++req;
-    // Emptied here as well as in `forget`, so the guarantee doesn't depend on the caller having
+    // Reset here as well as in `forget`, so the guarantee doesn't depend on the caller having
     // gone through it: a preset chip loads immediately without the watch (fillDir), and the
-    // worktree list is re-read after a removal.
-    value.value = empty();
+    // worktree list is re-read after a removal. A remembered list starts from what THIS directory
+    // answered last, never from the previous directory's rows.
+    value.value = (dir && remembered?.get(dir)) || empty();
     loading.value = dir !== null;
     if (!dir) return;
+    const remember = remembered?.setterFor(dir);
     try {
-      const res = await fetchWithTimeout(url(dir));
+      const body = await readBody(url(dir));
       if (reqId !== req) return; // a newer request superseded this one
-      const body: ListBody = res.ok ? await jsonBody(res) : {};
-      if (reqId !== req) return; // re-check after awaiting the body
-      value.value = parse(body, dir);
+      const list = parse(body, dir);
+      value.value = list;
+      remember?.(list);
     } catch {
       if (reqId === req) value.value = empty();
     } finally {
@@ -204,6 +225,11 @@ export const useResumableSessions = () => {
   };
 };
 
+// Remembered per directory key, so a cell switching back to a directory shows its Run and Skill
+// buttons at once instead of hiding them until the read answers again.
+const lastScripts = createLastKnown<ScriptList>();
+const lastSkills = createLastKnown<SkillList>();
+
 // The runnable scripts (script.json) for a directory — the launch form's chips and the running
 // terminal's Run menu offer the same list.
 export const useDirScripts = () =>
@@ -212,14 +238,16 @@ export const useDirScripts = () =>
     // The plain path even for a remote directory's key: it is what a script runs in, on its host.
     (body, dir) => ({ scripts: rowsOf(body.scripts, isRunnableScript), cwd: dirOf(body.cwd, dirAddressOf(dir).cwd) }),
     () => ({ scripts: [], cwd: null }),
+    lastScripts,
   );
 
-// The skills a directory's session can run — the Skill menu's list, read for the command palette.
+// The skills a directory's session can run — the Skill menu's list, also read for the command palette.
 export const useDirSkills = () =>
   useDirList<SkillList>(
     (dir) => dirApiUrl(dir, "/api/skills"),
     (body) => ({ skills: rowsOf(body.skills, isDiscoveredSkill) }),
     () => ({ skills: [] }),
+    lastSkills,
   );
 
 // Per-agent isolation: when the dir is a git repo, the launcher can start an agent in its own

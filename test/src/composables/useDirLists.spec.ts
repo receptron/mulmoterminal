@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { useResumableSessions, useDirScripts, useDirWorktrees } from "../../../src/composables/useDirLists";
+import { useResumableSessions, useDirScripts, useDirSkills, useDirWorktrees } from "../../../src/composables/useDirLists";
 import { dirKeyOf } from "../../../src/composables/dirAddress";
 
 // The three launcher lists share one loader, so the hazards are tested once each: a superseded
@@ -214,5 +214,95 @@ describe("useDirWorktrees", () => {
     const { value, load } = useDirWorktrees();
     await load("/plain");
     expect(value.value).toEqual({ isGit: false, worktrees: [] });
+  });
+});
+
+// #4135: a cell coming back to a directory shows its Run and Skill buttons at once, from what that
+// directory answered last, and the fresh read replaces it.
+describe("remembered lists (scripts, skills)", () => {
+  const SCRIPT = { index: 0, label: "build", command: "yarn build" };
+
+  it("starts a directory read before from its last answer, still loading until the fresh one lands", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ scripts: [SCRIPT], cwd: "/x" })) as unknown as typeof fetch;
+    await useDirScripts().load("/x");
+
+    const fresh = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => fresh.promise) as unknown as typeof fetch;
+    const { value, loading, load } = useDirScripts();
+    const pending = load("/x");
+    expect(value.value).toEqual({ scripts: [SCRIPT], cwd: "/x" });
+    expect(loading.value).toBe(true);
+
+    fresh.resolve(ok({ scripts: [], cwd: "/x" }));
+    await pending;
+    expect(value.value).toEqual({ scripts: [], cwd: "/x" });
+    expect(loading.value).toBe(false);
+  });
+
+  it("never seeds a directory from another directory's answer", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ skills: [{ slug: "commit", description: "d" }] })) as unknown as typeof fetch;
+    await useDirSkills().load("/x");
+
+    const fresh = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => fresh.promise) as unknown as typeof fetch;
+    const { value, load } = useDirSkills();
+    const pending = load("/y");
+    expect(value.value).toEqual({ skills: [] });
+    fresh.resolve(ok({ skills: [] }));
+    await pending;
+  });
+
+  it("clears a remembered list when the fresh read throws", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ scripts: [SCRIPT], cwd: "/x" })) as unknown as typeof fetch;
+    const { value, load } = useDirScripts();
+    await load("/x");
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    await load("/x");
+    expect(value.value).toEqual({ scripts: [], cwd: null });
+  });
+
+  it("still empties at once on forget, remembered or not", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ scripts: [SCRIPT], cwd: "/x" })) as unknown as typeof fetch;
+    const { value, forget, load } = useDirScripts();
+    await load("/x");
+    forget();
+    expect(value.value).toEqual({ scripts: [], cwd: null });
+  });
+
+  it("shares one request between readers of the same directory", async () => {
+    const fresh = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => fresh.promise) as unknown as typeof fetch;
+    const menu = useDirSkills();
+    const palette = useDirSkills();
+    const both = Promise.all([menu.load("/x"), palette.load("/x")]);
+    fresh.resolve(ok({ skills: [{ slug: "commit", description: "d" }] }));
+    await both;
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(menu.value.value).toEqual(palette.value.value);
+  });
+
+  it("asks again once the shared request has answered", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ skills: [] })) as unknown as typeof fetch;
+    await useDirSkills().load("/x");
+    await useDirSkills().load("/x");
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  // The resumable list's rows decide a resume, so it is neither seeded nor shared.
+  it("leaves the resumable-session list unremembered and unshared", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ sessions: [{ id: "a", title: "one", mtime: 1 }], cwd: "/x" })) as unknown as typeof fetch;
+    await useResumableSessions().load("/x", "claude");
+
+    const fresh = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => fresh.promise) as unknown as typeof fetch;
+    const first = useResumableSessions();
+    const second = useResumableSessions();
+    const both = Promise.all([first.load("/x", "claude"), second.load("/x", "claude")]);
+    expect(first.value.value).toEqual({ sessions: [], cwd: null });
+    fresh.resolve(ok({ sessions: [], cwd: "/x" }));
+    await both;
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 });

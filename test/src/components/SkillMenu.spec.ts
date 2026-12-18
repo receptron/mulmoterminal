@@ -78,4 +78,13 @@ describe("SkillMenu", () => {
     expect(w.emitted("skill")?.[0]?.[0]).toBe("review");
     expect(w.find('[role="menu"]').exists()).toBe(false); // closed after picking
   });
+
+  // #4135: coming back to a directory shows the button at once, before the fresh read answers.
+  it("shows the button for a directory read before without waiting for the fresh read", async () => {
+    (await mountMenu()).unmount();
+    globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+    const w = mount(SkillMenu, { props: { cwd: "/proj" }, global: INLINE_TELEPORT });
+    await w.vm.$nextTick();
+    expect(w.find('[aria-haspopup="menu"]').exists()).toBe(true);
+  });
 });
