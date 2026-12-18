@@ -19,16 +19,18 @@ export function streamErrorAction(headersSent: boolean): StreamErrorAction {
 // A response closed early destroys the stream: `pipe` alone leaves it paused with its file open. That
 // includes one that closed before this was called, whose `close` will not be emitted again.
 function pipeToResponse(stream: Readable, res: Response): void {
-  if (res.destroyed) {
-    stream.destroy();
-    return;
-  }
+  // Registered before anything can return: destroying a stream does not stop its pending open failing.
   stream.on("error", () => {
+    if (res.destroyed) return;
     if (streamErrorAction(res.headersSent) === "500") {
       res.removeHeader("Content-Disposition"); // it names the file, and what follows is an error
       res.status(500).json({ error: "failed to read file" });
     } else res.destroy();
   });
+  if (res.destroyed) {
+    stream.destroy();
+    return;
+  }
   res.on("close", () => stream.destroy());
   stream.pipe(res);
 }

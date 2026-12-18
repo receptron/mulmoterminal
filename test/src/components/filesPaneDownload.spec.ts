@@ -112,6 +112,19 @@ describe("Download in the Files pane", () => {
     expect(w.text()).not.toContain("Could not download");
   });
 
+  it("keeps quiet about a first try refused after a second one worked", async () => {
+    let answerLate: (res: Response) => void = () => {};
+    refusal = new Promise((resolve) => (answerLate = resolve));
+    const w = await mountPane();
+    await downloadFromMenu(w);
+    refusal = null;
+    await downloadFromMenu(w);
+    answerLate(json({ error: "not found" }, 404));
+    await flushPromises();
+    expect(saved).toEqual([LOCAL_URL]);
+    expect(w.text()).not.toContain("Could not download");
+  });
+
   it("does not report a refusal to the folder the pane has moved to", async () => {
     let answerLate: (res: Response) => void = () => {};
     refusal = new Promise((resolve) => (answerLate = resolve));

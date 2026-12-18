@@ -300,6 +300,16 @@ describe("GET /api/files/raw?download=1", () => {
     expect(await res.json()).toHaveProperty("error");
   });
 
+  // The session here is the server's own directory, where `.` would otherwise lead.
+  it("refuses a relative directory, which the tree reads from somewhere else", async () => {
+    const app = express();
+    mountFilesRoutes(app, { workspace: makeTempDir("mt-files-relative-"), sessionCwds: () => [process.cwd()] });
+    const askHere = appRequest(app);
+    expect((await askHere("/api/files/raw?cwd=.&path=package.json")).status).toBe(200);
+    expect((await askHere("/api/files/raw?cwd=.&path=package.json&download=1")).status).toBe(400);
+    expect((await askHere(`/api/files/raw?cwd=${encodeURIComponent(process.cwd())}&path=package.json&download=1`)).status).toBe(200);
+  });
+
   it("refuses a directory no session is in", async () => {
     expect((await ask(`/api/files/raw?cwd=${encodeURIComponent(tmpdir())}&path=note.txt&download=1`)).status).toBe(403);
   });

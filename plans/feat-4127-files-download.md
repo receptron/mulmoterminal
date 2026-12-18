@@ -15,7 +15,8 @@ proxy for a remote host.
   routes share that sender and must not gain the parameter, so the sender does not read the query.
 - A response closed early destroys its read stream. The status check drops its body on every download,
   and `pipe` alone would leave the file open each time.
-- Containment, the sandbox policy and `nosniff` are unchanged; the gateway refuses bytes without them.
+- Containment, the sandbox policy and `nosniff` are unchanged; the gateway requires `nosniff` of
+  every response and the sandbox of all but PDFs and media.
 - `REMOTE_BYTE_ROUTES.filesRaw` forwards `download`.
 
 ## Client
@@ -30,5 +31,8 @@ proxy for a remote host.
 ## Left out
 
 - Folders.
-- A file outside the root: the raw route serves the workspace and live sessions' directories only.
+- A file outside the root: for the pane, the raw route serves the workspace and live sessions'
+  directories only.
+- A relative `cwd` (a hand-written `/files?cwd=.`): the tree and the raw route read it from different
+  places, so a save is refused rather than taken from the wrong one.
 - Unsaved edits: the save is the file on disk, and the button's label says so.

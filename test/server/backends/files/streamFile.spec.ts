@@ -73,6 +73,23 @@ describe("streamFileToResponse", () => {
     expect(status).not.toHaveBeenCalled();
   });
 
+  // Unhandled, this error would fail the run: the open is still pending when the stream is destroyed.
+  it("stays quiet when the client had already left and the file cannot be opened", async () => {
+    const gone = fakeRes(false);
+    gone.stream.destroy();
+    const missing = path.join(tmpdir(), "does-not-exist-xyz.bin");
+    const uncaught = vi.fn();
+    process.once("uncaughtException", uncaught);
+    streamFileToResponse(missing, gone.res);
+    const live = fakeRes(false);
+    streamFileToResponse(missing, live.res);
+    await vi.waitFor(() => expect(live.status).toHaveBeenCalledWith(500), { timeout: SETTLE_TIMEOUT_MS });
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off("uncaughtException", uncaught);
+    expect(uncaught).not.toHaveBeenCalled();
+    expect(gone.status).not.toHaveBeenCalled();
+  });
+
   // The Files pane's Download asks for the status and drops the body, on every save.
   it("closes the file when the client leaves before the end", async () => {
     const file = path.join(makeTempDir("mt-stream-left-"), "big.bin");
