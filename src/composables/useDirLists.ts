@@ -138,23 +138,43 @@ const dirOf = (value: unknown, fallback: string): string => (typeof value === "s
  *  failure) would replace a newer one for every later view. */
 interface RememberedLists<T> {
   get: (dir: string) => T | undefined;
-  /** Taken when a read starts; the writer it returns drops a write a later-started read has made. */
-  writerFor: (dir: string) => (value: T) => void;
+  /** Called when a read starts. `write` drops a write a later-started read has made; `done` must be
+   *  called when the read settles, however it settles. */
+  beginRead: (dir: string) => { write: (value: T) => void; done: () => void };
+  /** Directories with a read still in flight — the only ones whose order state is kept. */
+  dirsReading: () => number;
 }
 
-function createRememberedLists<T>(): RememberedLists<T> {
+/** The order state of one directory, kept only while a read of it is in flight: once none is, any
+ *  later read starts after every earlier one, so there is nothing left to order. */
+interface ReadsInFlight {
+  active: number;
+  lastWritten: number;
+}
+
+export function createRememberedLists<T>(): RememberedLists<T> {
   const store: LastKnown<T> = createLastKnown<T>();
-  const lastWritten = new Map<string, number>();
+  const inFlight = new Map<string, ReadsInFlight>();
   let started = 0;
   return {
     get: (dir) => store.get(dir),
-    writerFor(dir) {
+    dirsReading: () => inFlight.size,
+    beginRead(dir) {
       const ticket = ++started;
-      const write = store.setterFor(dir);
-      return (value) => {
-        if (ticket < (lastWritten.get(dir) ?? 0)) return;
-        lastWritten.set(dir, ticket);
-        write(value);
+      const reads = inFlight.get(dir) ?? { active: 0, lastWritten: 0 };
+      reads.active += 1;
+      inFlight.set(dir, reads);
+      const setter = store.setterFor(dir);
+      return {
+        write(value) {
+          if (ticket < reads.lastWritten) return;
+          reads.lastWritten = ticket;
+          setter(value);
+        },
+        done() {
+          reads.active -= 1;
+          if (reads.active === 0) inFlight.delete(dir);
+        },
       };
     },
   };
@@ -187,7 +207,7 @@ function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir
     value.value = (dir && remembered?.get(dir)) || empty();
     loading.value = dir !== null;
     if (!dir) return;
-    const remember = remembered?.writerFor(dir);
+    const read = remembered?.beginRead(dir);
     try {
       const res = await fetchWithTimeout(url(dir));
       if (reqId !== req) return; // a newer request superseded this one
@@ -195,14 +215,15 @@ function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir
       if (reqId !== req) return; // re-check after awaiting the body
       const list = parse(body, dir);
       value.value = list;
-      remember?.(list);
+      read?.write(list);
     } catch {
       if (reqId !== req) return;
       const cleared = empty();
       value.value = cleared;
       // Forgotten as well as cleared, or the next load would offer the rows this read failed to confirm.
-      remember?.(cleared);
+      read?.write(cleared);
     } finally {
+      read?.done();
       // Only the newest request owns the flag: a superseded one leaves it set for the request
       // that replaced it, which is still in flight.
       if (reqId === req) loading.value = false;
@@ -247,6 +268,9 @@ export const useResumableSessions = () => {
 // row from before an edit to script.json would run whatever took its place.
 const lastScripts = createRememberedLists<ScriptList>();
 const lastSkills = createRememberedLists<SkillList>();
+
+/** Directories the remembered lists are reading right now — zero once every read has settled. */
+export const dirListReadsInFlight = (): number => lastScripts.dirsReading() + lastSkills.dirsReading();
 
 // The runnable scripts (script.json) for a directory — the launch form's chips and the running
 // terminal's Run menu offer the same list.

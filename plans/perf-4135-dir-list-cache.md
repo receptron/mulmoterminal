@@ -35,8 +35,9 @@ send their own request, and `SkillMenu.vue` carries its own copy of the loader.
 - No directory (null) shows nothing and sends nothing.
 - Only the newest request per view writes that view's value. The shared remembered entry takes a
   write only from a read that started after the one that last wrote it, so views whose reads land
-  out of order cannot put an older answer (or an older failure) over a newer one. A read begun
-  before `forgetLastKnown` writes nothing to the store.
+  out of order cannot put an older answer (or an older failure) over a newer one. That order state
+  is kept per directory only while a read of it is in flight. A read begun before
+  `forgetLastKnown` writes nothing to the store.
 - A superseded answer is dropped before its body is read.
 - The resumable-session list is not remembered: its rows decide a resume.
 

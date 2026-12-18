@@ -10,7 +10,9 @@ const { t } = useI18n();
 // A header dropdown that lists the open project's discoverable skills (user +
 // project `.claude/skills`) and emits the slug picked, so the parent can invoke it
 // in the running session. Skills are fetched up front (and on cwd change) so the
-// button only appears when there's something to run — no skills, no button.
+// button only appears when there's something to run — no skills, no button. A
+// directory read before shows its last list at once, with the button disabled until
+// the fresh list answers.
 // Mirrors RunMenu, but a skill runs in the agent (parent types its /<slug>), not a
 // spare shell cell.
 const props = defineProps<{ cwd: string | null }>();

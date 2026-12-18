@@ -11,7 +11,8 @@ const { t } = useI18n();
 // A header dropdown that lists a directory's script.json entries and emits the one
 // picked, so the parent can launch it. Scripts are fetched up front (and on cwd
 // change) so the button only appears when the open project actually has scripts —
-// no file, no button.
+// no file, no button. A directory read before shows its last list at once, with the
+// button disabled until the fresh list answers.
 const props = defineProps<{ cwd: string | null }>();
 const emit = defineEmits<{ (e: "run", command: RunCommand): void }>();
 

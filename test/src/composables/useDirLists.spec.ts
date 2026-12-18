@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { useResumableSessions, useDirScripts, useDirSkills, useDirWorktrees } from "../../../src/composables/useDirLists";
+import {
+  createRememberedLists,
+  dirListReadsInFlight,
+  useResumableSessions,
+  useDirScripts,
+  useDirSkills,
+  useDirWorktrees,
+} from "../../../src/composables/useDirLists";
 import { dirKeyOf } from "../../../src/composables/dirAddress";
 import { forgetLastKnown } from "../../../src/composables/lastKnown";
 import { usePaletteMenuEntries } from "../../../src/composables/usePaletteMenuEntries";
@@ -398,22 +405,53 @@ describe("remembered lists (scripts, skills)", () => {
     expect(json).not.toHaveBeenCalled();
   });
 
+  // The second token check: a directory change that lands while the old answer's BODY is still being
+  // read must keep that body out of the view and out of the old directory's remembered entry.
+  it("drops an answer superseded while its body was being read", async () => {
+    const bodyStarted = deferred<boolean>();
+    const oldBody = deferred<unknown>();
+    globalThis.fetch = vi.fn(async (url: string) =>
+      String(url).includes("%2Fa")
+        ? {
+            ok: true,
+            json: () => {
+              bodyStarted.resolve(true);
+              return oldBody.promise;
+            },
+          }
+        : ok({ scripts: [], cwd: "/b" }),
+    ) as unknown as typeof fetch;
+    const view = useDirScripts();
+    const first = view.load("/a");
+    await bodyStarted.promise;
+    await view.load("/b");
+    oldBody.resolve({ scripts: [SCRIPT], cwd: "/a" });
+    await first;
+    expect(view.value.value).toEqual({ scripts: [], cwd: "/b" });
+
+    globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+    const next = useDirScripts();
+    void next.load("/a");
+    expect(next.value.value).toEqual({ scripts: [], cwd: null });
+  });
+
   // The store is keyed by the whole directory key, so one host's list never seeds another host's
   // directory of the same path, nor the local one.
   it("keeps a remote host's list to that host's key", async () => {
     globalThis.fetch = vi.fn(async () => ok({ scripts: [SCRIPT] })) as unknown as typeof fetch;
     await useDirScripts().load(dirKeyOf("lx", "/srv/p"));
 
-    globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+    const pending = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => pending.promise) as unknown as typeof fetch;
     const otherHost = useDirScripts();
     const local = useDirScripts();
     const sameHost = useDirScripts();
-    void otherHost.load(dirKeyOf("ly", "/srv/p"));
-    void local.load("/srv/p");
-    void sameHost.load(dirKeyOf("lx", "/srv/p"));
+    const reads = [otherHost.load(dirKeyOf("ly", "/srv/p")), local.load("/srv/p"), sameHost.load(dirKeyOf("lx", "/srv/p"))];
     expect(otherHost.value.value).toEqual({ scripts: [], cwd: null });
     expect(local.value.value).toEqual({ scripts: [], cwd: null });
     expect(sameHost.value.value).toEqual({ scripts: [SCRIPT], cwd: "/srv/p" });
+    pending.resolve(ok({ scripts: [] }));
+    await Promise.all(reads);
   });
 
   // The resumable list's rows decide a resume, so it is not seeded.
@@ -456,5 +494,50 @@ describe("remembered lists (scripts, skills)", () => {
     await vi.waitFor(() => expect(entries.scripts.value).toEqual([SCRIPT]));
     expect(entries.skills.value).toEqual([{ slug: "commit", description: "d" }]);
     scope.stop();
+  });
+});
+
+// The order state behind a remembered list is kept only while a directory has a read in flight: the
+// launch form reads every path a user pauses on, so keeping it forever would grow with the typing.
+describe("createRememberedLists", () => {
+  it("is released by every load however it settles: answered, failed or superseded", async () => {
+    // Other specs here leave a read hanging on purpose, so this counts only what it adds.
+    const before = dirListReadsInFlight();
+    const superseded = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes("%2Frelease-fails")) throw new Error("offline");
+      if (u.includes("%2Frelease-slow")) return superseded.promise;
+      return ok({ scripts: [], skills: [] });
+    }) as unknown as typeof fetch;
+    const view = useDirScripts();
+    const slow = view.load("/release-slow");
+    await view.load("/release-answers");
+    superseded.resolve(ok({ scripts: [] }));
+    await slow;
+    await Promise.all([useDirScripts().load("/release-fails"), useDirSkills().load("/release-answers"), useDirSkills().load("/release-fails")]);
+    expect(dirListReadsInFlight()).toBe(before);
+  });
+
+  it("lets go of a directory's order state once its reads have settled", () => {
+    const lists = createRememberedLists<string>();
+    Array.from({ length: 300 }, (_, index) => `/typed/${index}`).forEach((dir) => {
+      const read = lists.beginRead(dir);
+      read.write(dir);
+      read.done();
+    });
+    expect(lists.dirsReading()).toBe(0);
+  });
+
+  it("still drops an older read's write while a later one is in flight, and after it has settled", () => {
+    const lists = createRememberedLists<string>();
+    const older = lists.beginRead("/x");
+    const newer = lists.beginRead("/x");
+    newer.write("newer");
+    newer.done();
+    older.write("older");
+    older.done();
+    expect(lists.get("/x")).toBe("newer");
+    expect(lists.dirsReading()).toBe(0);
   });
 });
