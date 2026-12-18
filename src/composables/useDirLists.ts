@@ -132,28 +132,15 @@ const isWorktree = (row: unknown): row is Worktree =>
   (row.session === undefined || row.session === null || isWorktreeSession(row.session));
 const dirOf = (value: unknown, fallback: string): string => (typeof value === "string" ? value : fallback);
 
-// Overlapping reads of one URL share a request. Only for remembered lists: a list whose rows decide
-// a resume must not join a read that started before the state it acts on.
-const sharedReads = new Map<string, Promise<ListBody>>();
-
 async function readListBody(url: string): Promise<ListBody> {
   const res = await fetchWithTimeout(url);
   return res.ok ? await jsonBody(res) : {};
-}
-
-function sharedListBody(url: string): Promise<ListBody> {
-  const pending = sharedReads.get(url);
-  if (pending) return pending;
-  const read = readListBody(url).finally(() => sharedReads.delete(url));
-  sharedReads.set(url, read);
-  return read;
 }
 
 function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir: string) => T, empty: () => T, remembered?: LastKnown<T>) {
   // shallowRef, not ref: the list is always replaced wholesale, and a generic `ref<T>` would need
   // a cast back out of UnwrapRef.
   const value = shallowRef<T>(empty());
-  const readBody = remembered ? sharedListBody : readListBody;
   // True from the moment the directory changes until that directory's list has landed — the
   // debounce the form waits out included, since that is most of the wait. Without it an empty
   // section and a section nobody has answered for yet look the same, and the form spends the
@@ -179,13 +166,17 @@ function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir
     if (!dir) return;
     const remember = remembered?.setterFor(dir);
     try {
-      const body = await readBody(url(dir));
+      const body = await readListBody(url(dir));
       if (reqId !== req) return; // a newer request superseded this one
       const list = parse(body, dir);
       value.value = list;
       remember?.(list);
     } catch {
-      if (reqId === req) value.value = empty();
+      if (reqId !== req) return;
+      const cleared = empty();
+      value.value = cleared;
+      // Forgotten as well as cleared, or the next load would offer the rows this read failed to confirm.
+      remember?.(cleared);
     } finally {
       // Only the newest request owns the flag: a superseded one leaves it set for the request
       // that replaced it, which is still in flight.
@@ -226,7 +217,9 @@ export const useResumableSessions = () => {
 };
 
 // Remembered per directory key, so a cell switching back to a directory shows its Run and Skill
-// buttons at once instead of hiding them until the read answers again.
+// buttons at once instead of hiding them until the read answers again. A remembered row is for
+// SHOWING only until `loading` clears: a script runs by its index in the file as it is now, so a
+// row from before an edit to script.json would run whatever took its place.
 const lastScripts = createLastKnown<ScriptList>();
 const lastSkills = createLastKnown<SkillList>();
 

@@ -20,7 +20,7 @@ const emit = defineEmits<{ (e: "run", command: RunCommand): void }>();
 // No dir yet (e.g. a single-view reconnect before the session message arrives) reads as no
 // scripts, rather than a fetch with an empty cwd that the server would resolve to the DEFAULT
 // workspace — the wrong project's scripts.
-const { value: scriptList, load: loadScripts } = useDirScripts();
+const { value: scriptList, loading: scriptsLoading, load: loadScripts } = useDirScripts();
 
 // Teleported and pulled back inside the viewport, because this row sits at the cell's right edge
 // often enough that a menu hanging rightwards from it was cut off by the cell.
@@ -53,9 +53,10 @@ function pick(s: RunnableScript) {
   >
     <template #trigger="{ open, toggle }">
       <button
-        class="inline-flex items-center gap-1 border border-border bg-base text-secondary font-sans text-[12px] leading-none py-[5px] px-2.5 rounded-md cursor-pointer hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg"
+        class="inline-flex items-center gap-1 border border-border bg-base text-secondary font-sans text-[12px] leading-none py-[5px] px-2.5 rounded-md cursor-pointer hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg disabled:cursor-default disabled:opacity-60"
         :aria-expanded="open"
         aria-haspopup="menu"
+        :disabled="scriptsLoading"
         :data-tip="t('tips.overlays.runScript')"
         @click="toggle"
       >

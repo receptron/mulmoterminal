@@ -23,13 +23,16 @@ export function usePaletteMenuEntries(menus: () => PaletteMenus | null) {
   );
   // In the directory the list was read for, as the Run menu runs it.
   function runScript(script: RunnableScript): void {
+    if (scriptList.loading.value) return;
     const target = menus();
     target?.runScript(scriptRunCommand(script, scriptList.value.value.cwd ?? target.cwd));
   }
   const runSkill = (slug: string): void => menus()?.runSkill(slug);
   return {
-    scripts: computed(() => scriptList.value.value.scripts),
-    skills: computed(() => skillList.value.value.skills),
+    // Only a list that has answered for this directory: a remembered row can name a script by an
+    // index that now means another one.
+    scripts: computed(() => (scriptList.loading.value ? [] : scriptList.value.value.scripts)),
+    skills: computed(() => (skillList.loading.value ? [] : skillList.value.value.skills)),
     runScript,
     runSkill,
   };

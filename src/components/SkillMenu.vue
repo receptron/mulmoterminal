@@ -19,7 +19,7 @@ const emit = defineEmits<{ (e: "skill", slug: string): void }>();
 // No resolved project dir yet (e.g. a single-view reconnect before the session message arrives)
 // reads as no skills, rather than a fetch with an empty cwd that the server would resolve to the
 // DEFAULT workspace — the wrong project's skills.
-const { value: skillList, load: loadSkills } = useDirSkills();
+const { value: skillList, loading: skillsLoading, load: loadSkills } = useDirSkills();
 
 // Teleported and pulled back inside the viewport, because this row sits at the cell's right edge
 // often enough that a menu hanging rightwards from it was cut off by the cell.
@@ -52,9 +52,10 @@ function pick(s: DiscoveredSkill) {
   >
     <template #trigger="{ open, toggle }">
       <button
-        class="inline-flex items-center gap-1 border border-border bg-base text-secondary font-sans text-[12px] leading-none py-[5px] px-2.5 rounded-md cursor-pointer hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg"
+        class="inline-flex items-center gap-1 border border-border bg-base text-secondary font-sans text-[12px] leading-none py-[5px] px-2.5 rounded-md cursor-pointer hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg disabled:cursor-default disabled:opacity-60"
         :aria-expanded="open"
         aria-haspopup="menu"
+        :disabled="skillsLoading"
         :data-tip="t('tips.overlays.runSkill')"
         @click="toggle"
       >

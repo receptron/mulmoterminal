@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useResumableSessions, useDirScripts, useDirSkills, useDirWorktrees } from "../../../src/composables/useDirLists";
 import { dirKeyOf } from "../../../src/composables/dirAddress";
+import { forgetLastKnown } from "../../../src/composables/lastKnown";
+import { usePaletteMenuEntries } from "../../../src/composables/usePaletteMenuEntries";
+import { effectScope, nextTick } from "vue";
 
 // The three launcher lists share one loader, so the hazards are tested once each: a superseded
 // answer must not land, a refused read must not keep the previous directory's rows, and no
@@ -271,27 +274,78 @@ describe("remembered lists (scripts, skills)", () => {
     expect(value.value).toEqual({ scripts: [], cwd: null });
   });
 
-  it("shares one request between readers of the same directory", async () => {
-    const fresh = deferred<ReturnType<typeof ok>>();
-    globalThis.fetch = vi.fn(async () => fresh.promise) as unknown as typeof fetch;
+  // Each reader asks for itself: a read begun before an edit to script.json must not answer a reader
+  // that started after it, or that reader would enable an index the edit gave to another script.
+  it("sends each reader's own request, and each gets the rows", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ skills: [{ slug: "commit", description: "d" }] })) as unknown as typeof fetch;
     const menu = useDirSkills();
     const palette = useDirSkills();
-    const both = Promise.all([menu.load("/x"), palette.load("/x")]);
-    fresh.resolve(ok({ skills: [{ slug: "commit", description: "d" }] }));
-    await both;
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
-    expect(menu.value.value).toEqual(palette.value.value);
-  });
-
-  it("asks again once the shared request has answered", async () => {
-    globalThis.fetch = vi.fn(async () => ok({ skills: [] })) as unknown as typeof fetch;
-    await useDirSkills().load("/x");
-    await useDirSkills().load("/x");
+    await Promise.all([menu.load("/x"), palette.load("/x")]);
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    expect(menu.value.value).toEqual({ skills: [{ slug: "commit", description: "d" }] });
+    expect(palette.value.value).toEqual({ skills: [{ slug: "commit", description: "d" }] });
   });
 
-  // The resumable list's rows decide a resume, so it is neither seeded nor shared.
-  it("leaves the resumable-session list unremembered and unshared", async () => {
+  it("lets one reader move to another directory while the other still gets its answer", async () => {
+    const pendingX = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async (url: string) => (String(url).includes("%2Fx") ? pendingX.promise : ok({ skills: [] }))) as unknown as typeof fetch;
+    const stays = useDirSkills();
+    const moves = useDirSkills();
+    const first = Promise.all([stays.load("/x"), moves.load("/x")]);
+    await moves.load("/y");
+    pendingX.resolve(ok({ skills: [{ slug: "commit", description: "d" }] }));
+    await first;
+    expect(stays.value.value).toEqual({ skills: [{ slug: "commit", description: "d" }] });
+    expect(moves.value.value).toEqual({ skills: [] });
+  });
+
+  // A read that fails confirms nothing, so the next load must not offer the rows it could not confirm.
+  it("does not offer remembered rows again after a read that failed", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ scripts: [SCRIPT], cwd: "/x" })) as unknown as typeof fetch;
+    await useDirScripts().load("/x");
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    await useDirScripts().load("/x");
+
+    const retry = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => retry.promise) as unknown as typeof fetch;
+    const { value, load } = useDirScripts();
+    const pending = load("/x");
+    expect(value.value).toEqual({ scripts: [], cwd: null });
+    retry.resolve(ok({ scripts: [], cwd: "/x" }));
+    await pending;
+  });
+
+  // forgetLastKnown is the reset between specs: a read begun before it must not seed the emptied store.
+  it("lets a read begun before a reset seed nothing", async () => {
+    const before = deferred<ReturnType<typeof ok>>();
+    const after = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementationOnce(async () => before.promise)
+      .mockImplementationOnce(async () => after.promise) as unknown as typeof fetch;
+    const old = useDirSkills().load("/x");
+    forgetLastKnown();
+    const reader = useDirSkills();
+    const current = reader.load("/x");
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+
+    before.resolve(ok({ skills: [{ slug: "stale", description: "d" }] }));
+    await old;
+    after.resolve(ok({ skills: [{ slug: "fresh", description: "d" }] }));
+    await current;
+    expect(reader.value.value).toEqual({ skills: [{ slug: "fresh", description: "d" }] });
+
+    globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+    const next = useDirSkills();
+    void next.load("/x");
+    expect(next.value.value).toEqual({ skills: [{ slug: "fresh", description: "d" }] });
+    forgetLastKnown();
+  });
+
+  // The resumable list's rows decide a resume, so it is not seeded.
+  it("leaves the resumable-session list unremembered", async () => {
     globalThis.fetch = vi.fn(async () => ok({ sessions: [{ id: "a", title: "one", mtime: 1 }], cwd: "/x" })) as unknown as typeof fetch;
     await useResumableSessions().load("/x", "claude");
 
@@ -304,5 +358,31 @@ describe("remembered lists (scripts, skills)", () => {
     fresh.resolve(ok({ sessions: [], cwd: "/x" }));
     await both;
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  // The palette offers a remembered row only once the fresh list has answered, for the reason the
+  // menus disable their triggers.
+  it("keeps the palette's rows empty until the fresh lists answer", async () => {
+    globalThis.fetch = vi.fn(async (url: string) =>
+      ok(String(url).includes("scripts") ? { scripts: [SCRIPT], cwd: "/x" } : { skills: [{ slug: "commit", description: "d" }] }),
+    ) as unknown as typeof fetch;
+    await Promise.all([useDirScripts().load("/x"), useDirSkills().load("/x")]);
+
+    const fresh = deferred<ReturnType<typeof ok>>();
+    const runScript = vi.fn();
+    globalThis.fetch = vi.fn(async () => fresh.promise) as unknown as typeof fetch;
+    const scope = effectScope();
+    const entries = scope.run(() => usePaletteMenuEntries(() => ({ cwd: "/x", runScript, runSkill: vi.fn() })));
+    if (!entries) throw new Error("no palette entries");
+    await nextTick();
+    expect(entries.scripts.value).toEqual([]);
+    expect(entries.skills.value).toEqual([]);
+    entries.runScript(SCRIPT);
+    expect(runScript).not.toHaveBeenCalled();
+
+    fresh.resolve(ok({ scripts: [SCRIPT], cwd: "/x", skills: [{ slug: "commit", description: "d" }] }));
+    await vi.waitFor(() => expect(entries.scripts.value).toEqual([SCRIPT]));
+    expect(entries.skills.value).toEqual([{ slug: "commit", description: "d" }]);
+    scope.stop();
   });
 });

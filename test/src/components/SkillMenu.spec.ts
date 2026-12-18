@@ -79,12 +79,24 @@ describe("SkillMenu", () => {
     expect(w.find('[role="menu"]').exists()).toBe(false); // closed after picking
   });
 
-  // #4135: coming back to a directory shows the button at once, before the fresh read answers.
-  it("shows the button for a directory read before without waiting for the fresh read", async () => {
+  // #4135: coming back to a directory shows the button at once, but it opens only once the fresh
+  // list has answered — a removed skill must not be offered from the remembered one.
+  it("shows a directory's button at once, disabled until the fresh read answers", async () => {
     (await mountMenu()).unmount();
-    globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+    let answer!: (value: unknown) => void;
+    globalThis.fetch = vi.fn(() => new Promise((resolve) => (answer = resolve))) as unknown as typeof fetch;
     const w = mount(SkillMenu, { props: { cwd: "/proj" }, global: INLINE_TELEPORT });
     await w.vm.$nextTick();
-    expect(w.find('[aria-haspopup="menu"]').exists()).toBe(true);
+    const trigger = w.find('[aria-haspopup="menu"]');
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes("disabled")).toBeDefined();
+    await trigger.trigger("click");
+    expect(w.find('[role="menu"]').exists()).toBe(false);
+
+    answer({ ok: true, json: async () => ({ skills: [SKILLS[1]] }) });
+    await flushPromises();
+    expect(w.find('[aria-haspopup="menu"]').attributes("disabled")).toBeUndefined();
+    await w.find('[aria-haspopup="menu"]').trigger("click");
+    expect(w.findAll('[role="menuitem"]').map((item) => item.text())).toEqual([expect.stringContaining("review")]);
   });
 });

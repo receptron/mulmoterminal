@@ -15,20 +15,27 @@ send their own request, and `SkillMenu.vue` carries its own copy of the loader.
 - `useDirList` takes an optional last-known store (`createLastKnown`, as `useGitStatus` uses).
   A `load(dir)` starts from that directory's remembered list instead of an empty one, and the
   fresh answer replaces it. `loading` still means "the fresh answer has not landed".
-- Reads of the same URL that overlap share one request, for the remembered lists only. The
-  resumable-session list is not shared: its occupancy fields decide a resume, so a caller must
-  not join a read that started before the state it is acting on.
 - `useDirScripts` and `useDirSkills` pass their stores. `SkillMenu.vue` uses `useDirSkills`
   instead of its own loader.
+- **A remembered row is for showing only.** A script runs by its index in `script.json` as it is
+  when the run arrives, so a row from before an edit would run whatever took its place. Until the
+  fresh answer lands, the Run and Skill triggers are disabled, the palette offers no rows, and the
+  launch form offers no script chips.
+- Each reader sends its own request. Sharing one in-flight read between readers was tried and
+  dropped: a read begun before an edit would answer a reader that started after it, which then
+  enables an index the edit reassigned — a race main does not have.
 
 ## Invariants kept
 
 - A list is remembered under the directory key it was read for, and only that key ever seeds it,
   so another directory's rows cannot appear under a new name (#1372).
 - `forget()` still empties at once — the launch form calls it while the field is being typed in.
-- A failed read still clears the list rather than leaving rows that may be wrong.
+- A failed read clears the list AND the remembered entry, so a retry does not offer rows nothing
+  confirmed.
 - No directory (null) shows nothing and sends nothing.
-- Only the newest request per view writes the value and the store (`setterFor` per request).
+- Only the newest request per view writes the value and the store (`setterFor` per request), and a
+  read begun before `forgetLastKnown` writes nothing.
+- The resumable-session list is not remembered: its rows decide a resume.
 
 ## Out of scope
 

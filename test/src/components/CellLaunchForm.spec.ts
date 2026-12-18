@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { useDirScripts } from "../../../src/composables/useDirLists";
 import CellLaunchForm from "../../../src/components/CellLaunchForm.vue";
 import AgentMark from "../../../src/components/AgentMark.vue";
 import type { AgentPick, CustomAgent } from "../../../common/customAgents";
@@ -1310,5 +1311,32 @@ describe("the GUI tools section has two answers again (#2066)", () => {
     await flushPromises();
     expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-none"]').exists()).toBe(false);
+  });
+});
+
+// #4135: the form's script chips come from the same remembered list as the Run menu, and a chip runs
+// a script by its index in the file as it is now — so a remembered chip is not offered before the
+// directory's fresh list has answered.
+describe("script chips from a remembered list", () => {
+  it("offers a directory's scripts only once its fresh list has answered", async () => {
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ cwd: "/repo", scripts: [{ index: 0, label: "Build", command: "yarn build" }] }),
+    })) as unknown as typeof fetch;
+    await useDirScripts().load("/repo");
+
+    let answerScripts!: (value: unknown) => void;
+    const scriptsAnswer = new Promise((resolve) => (answerScripts = resolve));
+    globalThis.fetch = vi.fn(async (url: string) =>
+      String(url).includes("/api/scripts") ? scriptsAnswer : { ok: true, json: async () => ({}) },
+    ) as unknown as typeof fetch;
+    const w = mountForm();
+    await flushPromises();
+    const scriptChips = () => w.findAll('[data-testid="cell-script-item"]').filter((chip) => chip.text().includes("Deploy") || chip.text().includes("Build"));
+    expect(scriptChips()).toHaveLength(0);
+
+    answerScripts({ ok: true, json: async () => ({ cwd: "/repo", scripts: [{ index: 0, label: "Deploy", command: "yarn deploy" }] }) });
+    await flushPromises();
+    expect(scriptChips().map((chip) => chip.text())).toEqual([expect.stringContaining("Deploy")]);
   });
 });
