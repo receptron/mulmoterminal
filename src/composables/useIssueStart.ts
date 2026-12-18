@@ -21,20 +21,28 @@ import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTim
 // Loaded once per view open, like the PR and issue lists beside it: resolving a directory's remote
 // is a `git` call per saved directory, and the answer only changes when the user edits Settings.
 const repoDirs = ref<RepoDirs[]>([]);
+// While a read is out, the clones held are the last visit's: a Start then could pick a clone that is gone.
+const repoDirsReading = ref(false);
+let repoDirsRead = 0;
 const starting = ref<string | null>(null);
 const startError = ref<string | null>(null);
 
 const keyOf = (repo: string, issue: number): string => `${repo}#${issue}`;
 
 export async function loadRepoDirs(): Promise<void> {
+  repoDirsRead += 1;
+  const read = repoDirsRead;
+  repoDirsReading.value = true;
   try {
     const res = await fetchWithTimeout("/api/repo-dirs");
-    if (!res.ok) return;
-    repoDirs.value = parseRepoDirsResponse(await res.json());
+    const dirs = res.ok ? parseRepoDirsResponse(await res.json()) : null;
+    if (dirs !== null && read === repoDirsRead) repoDirs.value = dirs;
   } catch {
     // Best-effort: the rows then read as "no clone", which disables the control rather than
     // offering one that cannot work.
-    repoDirs.value = [];
+    if (read === repoDirsRead) repoDirs.value = [];
+  } finally {
+    if (read === repoDirsRead) repoDirsReading.value = false;
   }
 }
 
@@ -148,6 +156,7 @@ export async function startIssueWork(repo: string, issue: number, dir: string, o
 export function useIssueStart() {
   return {
     repoDirs,
+    repoDirsReading,
     starting,
     startError,
     loadRepoDirs,

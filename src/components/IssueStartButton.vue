@@ -16,12 +16,12 @@ const props = defineProps<{ repo: string; issue: number; options?: IssueStartOpt
 
 const emit = defineEmits<{ (e: "started"): void }>();
 
-const { planFor, startIssueWork, rememberClone, isStarting } = useIssueStart();
+const { planFor, startIssueWork, rememberClone, isStarting, repoDirsReading } = useIssueStart();
 const { home, saveRepoDir } = useAppConfig();
 
 const plan = computed(() => planFor(props.repo));
 const blocked = computed(() => issueStartBlockedReason(plan.value, props.repo));
-const busy = computed(() => isStarting(props.repo, props.issue));
+const busy = computed(() => isStarting(props.repo, props.issue) || repoDirsReading.value);
 
 const wrap = useTemplateRef<HTMLElement>("wrap");
 const { open, toggle, close } = useDropdownMenu(wrap);

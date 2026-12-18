@@ -197,6 +197,46 @@ describe("useRepoInsights", () => {
       await flushPromises();
     });
 
+    it("is the same report however the repository is spelled", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      const first = mountWith(ref("Org/App"));
+      await flushPromises();
+      first.wrapper.unmount();
+      gate = new Promise<void>(() => undefined);
+      const { state } = mountWith(ref("org/app"));
+      expect(state.loaded.value).toBe(true);
+      expect(state.report.value?.syncedAt).toBe("2026-12-19T11:59:00Z");
+    });
+
+    it("remembers that the server had no report, too", async () => {
+      replies.push(response("idle"), response("idle"), response("idle"));
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      first.wrapper.unmount();
+      gate = new Promise<void>(() => undefined);
+      const { state } = mountWith(ref("o/r"));
+      expect(state.loaded.value).toBe(true);
+      expect(state.report.value).toBeNull();
+    });
+
+    it("still tries a sync when the first read fails", async () => {
+      replies.push(null, response("idle"));
+      mountWith(ref("o/r"));
+      await flushPromises();
+      expect(calls).toEqual(["GET", "POST", "GET"]);
+    });
+
+    it("starts no second sync while one is running, and polls it", async () => {
+      vi.setSystemTime(NOW);
+      replies.push({ ...answer("2026-12-19T09:00:00Z"), sync: { state: "syncing", error: null } }, answer("2026-12-19T12:00:00Z"));
+      mountWith(ref("o/r"));
+      await flushPromises();
+      expect(calls).toEqual(["GET"]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(calls).toEqual(["GET", "GET"]);
+    });
+
     it("keeps each repository's report to itself", async () => {
       vi.setSystemTime(NOW);
       replies.push(answer("2026-12-19T11:59:00Z"));

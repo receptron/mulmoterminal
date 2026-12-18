@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref, watch, type Ref } from "vue";
 import { isInsightsResponse, type InsightsReport, type InsightsResponse, type InsightsSyncStatus } from "../../common/repoInsights";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { lastInsightsReport } from "./githubLastKnown";
+import { repoIdentity } from "../../common/repoEntry";
 import { insightsSyncDue } from "./insightsSyncDue";
 
 // A first walk of a large repo runs for a minute or more; this is how often the view asks.
@@ -56,7 +57,7 @@ function pollTimer(): { after: (delay_ms: number, run: () => void) => void; stop
 
 // What this page last had for the repo shows at once, before the server is asked again.
 function shownOnOpen(name: string | null): { report: InsightsReport | null; loaded: boolean } {
-  const shown = name === null ? undefined : lastInsightsReport.get(name);
+  const shown = name === null ? undefined : lastInsightsReport.get(repoIdentity(name));
   return { report: shown ?? null, loaded: shown !== undefined };
 }
 
@@ -74,7 +75,7 @@ export function useRepoInsights(repo: Ref<string | null>): RepoInsightsState {
 
   /** The server's answer as shown, or null when the read failed or was overtaken. */
   async function load(name: string, started: number): Promise<InsightsResponse | null> {
-    const remember = lastInsightsReport.setterFor(name);
+    const remember = lastInsightsReport.setterFor(repoIdentity(name));
     const body = await fetchInsights(name);
     if (!current(started)) return null;
     loaded.value = true;

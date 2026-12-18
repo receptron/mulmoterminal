@@ -22,7 +22,7 @@ import { useGithubBoardLive } from "../composables/useGithubBoardLive";
 import { useBoardOpenWorkOnly } from "../composables/useBoardOpenWorkOnly";
 import { openWorkOnly, registeredOnly, visibleColumns } from "./boardOpenWork";
 import GithubUnregisteredTag from "./GithubUnregisteredTag.vue";
-import { lastGithubBoard, WHOLE_LIST } from "../composables/githubLastKnown";
+import { lastGithubBoard, WHOLE_LIST, withoutCells } from "../composables/githubLastKnown";
 
 const emit = defineEmits<{ (e: "close" | "list"): void }>();
 
@@ -57,7 +57,7 @@ async function load(): Promise<void> {
     // dropped request would otherwise blank it until the next.
     if (rows) {
       repos.value = rows.filter(isRepoBoard);
-      remember(repos.value);
+      remember(withoutCells(repos.value));
       readApplied(startedAt);
     }
   } catch {
@@ -155,7 +155,7 @@ onBeforeUnmount(() => (boardSelection.value = null));
         <p v-if="startError" data-testid="issue-start-error" class="mb-3 text-[13px] text-err">{{ startError }}</p>
         <GithubLoading v-if="!loaded" />
         <p v-else-if="failed" class="px-1 py-6 text-[13px] text-err">{{ t("githubBoard.loadFailed") }}</p>
-        <p v-else-if="!loading && noRepos" class="px-1 py-6 text-[13px] text-muted">{{ t("githubBoard.noRepos") }}</p>
+        <p v-else-if="noRepos" class="px-1 py-6 text-[13px] text-muted">{{ t("githubBoard.noRepos") }}</p>
         <p v-else-if="nothingOpen" data-testid="board-nothing-open" class="px-1 py-6 text-[13px] text-muted">
           {{ t("githubBoard.nothingOpen") }}
           <button type="button" class="ml-1 cursor-pointer text-accent underline" @click="setBoardOpenWorkOnly(false)">
