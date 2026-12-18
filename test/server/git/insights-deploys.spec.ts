@@ -136,9 +136,9 @@ describe("tagDateOf", () => {
 
 describe("the GitHub sources", () => {
   it("reads the root package.json, telling a missing one from a failure", async () => {
-    ghAnswer = { ok: true, stdout: `${Buffer.from('{"name":"pkg"}').toString("base64")}\n`, stderr: "" };
-    expect(await packageJsonOf(REPO)).toEqual({ text: '{"name":"pkg"}' });
-    expect(ghRuns[0]).toContain("repos/o/r/contents/package.json");
+    ghAnswer = { ok: true, stdout: '{"name":"pkg"}\n', stderr: "" };
+    expect(await packageJsonOf(REPO)).toEqual({ text: '{"name":"pkg"}\n' });
+    expect(ghRuns[0]).toEqual(expect.arrayContaining(["repos/o/r/contents/package.json", "Accept: application/vnd.github.raw+json"]));
     ghAnswer = { ok: false, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
     expect(await packageJsonOf(REPO)).toEqual({ text: null });
     ghAnswer = { ok: false, stdout: "", stderr: "gh: Server Error (HTTP 502)" };
@@ -164,7 +164,9 @@ describe("the GitHub sources", () => {
   it("pages through every tag of the repository and dates each one", async () => {
     const args = tagArgs(REPO);
     expect(args).toEqual(expect.arrayContaining(["graphql", "--paginate", "owner=o", "name=r"]));
-    expect(args.find((arg) => arg.startsWith("query="))).toContain("$endCursor");
+    const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+    expect(query).toContain("after:$endCursor");
+    expect(query).toContain("pageInfo{hasNextPage endCursor}");
     ghAnswer = { ok: true, stdout: `${JSON.stringify({ __typename: "Tag", tagger: { date: "2007-02-12T18:17:19-05:00" } })}\n`, stderr: "" };
     expect(await tagDates(REPO)).toEqual({ found: ["2007-02-12T23:17:19.000Z"] });
   });

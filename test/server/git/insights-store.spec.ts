@@ -124,6 +124,16 @@ describe("a store written before deploys were counted", () => {
     expect(await commitInsightsStore({ ...base, deploys }, base, dir)).toBe(true);
     expect((await readInsightsStore("o/r", dir))?.deploys).toEqual(deploys);
   });
+
+  it("reads with no workflow runs, and takes a sync's", async () => {
+    await writeFile(insightsFilePath("o/r", dir), JSON.stringify({ ...legacy, deploys: null }));
+    const base = await readInsightsStore("o/r", dir);
+    expect(base?.ci).toEqual({ finalThrough: null, readThrough: null, days: {} });
+    if (base === null) throw new Error("the legacy store did not read");
+    const ci = { finalThrough: null, readThrough: "2026-01-02", days: { "2026-01-02": { defaultPush: { success: 1 }, pullRequest: {}, other: {} } } };
+    expect(await commitInsightsStore({ ...base, ci }, base, dir)).toBe(true);
+    expect((await readInsightsStore("o/r", dir))?.ci).toEqual(ci);
+  });
 });
 
 describe("commitInsightsStore", () => {

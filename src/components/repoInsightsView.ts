@@ -1,7 +1,7 @@
 // What the insights dashboard shows, as data (#4124): the tiles and the charts for one report.
 // Pure apart from the translator it is handed, so the choice of charts is testable without a DOM.
 import type { EChartsOption } from "echarts";
-import type { DurationStats, InsightsMonth, InsightsReport, InsightsTotals } from "../../common/repoInsights";
+import type { CiRate, DurationStats, InsightsMonth, InsightsReport, InsightsTotals } from "../../common/repoInsights";
 import { categoryBarChart, lineChart, reasonSeries, SEVERITY_ORDER, stackedBarChart, type ChartTable, type ChartTheme, type Series } from "./insightsCharts";
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string;
@@ -47,16 +47,34 @@ const days = (t: Translate, value: number | null): string => {
 const medianDetail = (t: Translate, stats: DurationStats): string =>
   `${t("repoInsights.tiles.median")} · ${t("repoInsights.series.p90")} ${days(t, stats.p90Days)}`;
 
-export type DeployOrigin = Pick<InsightsReport, "deploySource" | "deployName">;
+export type ReportOrigin = Pick<InsightsReport, "deploySource" | "deployName" | "ciReadThrough">;
+
+const PERCENT = 100;
+const PERCENT_DECIMALS = 10;
+
+/** The share of runs that failed, in percent to one decimal; null with no run to divide by. */
+export const failurePercent = (rate: CiRate): number | null =>
+  rate.runs === 0 ? null : Math.round((rate.failures / rate.runs) * PERCENT * PERCENT_DECIMALS) / PERCENT_DECIMALS;
+
+const ciTile = (t: Translate, key: string, rate: CiRate, origin: ReportOrigin): InsightsTileData => {
+  const percent = failurePercent(rate);
+  const read = origin.ciReadThrough !== null;
+  return {
+    key,
+    label: t(`repoInsights.tiles.${key}`),
+    value: read && percent !== null ? t("repoInsights.ci.percent", { value: percent }) : t("repoInsights.none"),
+    detail: read ? t("repoInsights.ci.ofRuns", { failures: rate.failures, runs: rate.runs }) : t("repoInsights.ci.unread"),
+  };
+};
 
 /** Which source the deploy count came from, as the tile says it. */
-export function deployDetail(t: Translate, origin: DeployOrigin): string {
+export function deployDetail(t: Translate, origin: ReportOrigin): string {
   if (origin.deploySource === null) return t("repoInsights.deploys.unread");
   if (origin.deploySource === "npm") return t("repoInsights.deploys.npm", { name: origin.deployName ?? "" });
   return t(`repoInsights.deploys.${origin.deploySource}`);
 }
 
-export function insightsTiles(t: Translate, totals: InsightsTotals, origin: DeployOrigin): InsightsTileData[] {
+export function insightsTiles(t: Translate, totals: InsightsTotals, origin: ReportOrigin): InsightsTileData[] {
   const k = (key: string): string => `repoInsights.tiles.${key}`;
   return [
     { key: "issues", label: t(k("issues")), value: String(totals.issues), detail: t(k("openIssues"), { count: totals.openIssues }) },
@@ -71,6 +89,8 @@ export function insightsTiles(t: Translate, totals: InsightsTotals, origin: Depl
       value: origin.deploySource === null ? t("repoInsights.none") : String(totals.deploys),
       detail: deployDetail(t, origin),
     },
+    ciTile(t, "ciDefaultBranch", totals.ciDefaultBranch, origin),
+    ciTile(t, "ciPullRequests", totals.ciPullRequests, origin),
   ];
 }
 
@@ -190,8 +210,20 @@ const deployChart = (t: Translate, theme: ChartTheme, labels: string[], months: 
   };
 };
 
-// No deploy chart before a sync looked for deploys: every month would read as a measured zero.
-export function insightsCharts(t: Translate, theme: ChartTheme, months: InsightsMonth[], totals: InsightsTotals, origin: DeployOrigin): InsightsChartData[] {
+const ciChart = (t: Translate, theme: ChartTheme, labels: string[], months: InsightsMonth[], readThrough: string): InsightsChartData =>
+  lineData(theme, {
+    key: "ci",
+    title: t("repoInsights.charts.ci"),
+    note: t("repoInsights.ci.rule", { day: readThrough }),
+    labels,
+    series: [
+      { name: s(t, "ciDefaultBranch"), values: months.map((m) => failurePercent(m.ciDefaultBranch)) },
+      { name: s(t, "ciPullRequests"), values: months.map((m) => failurePercent(m.ciPullRequests)) },
+    ],
+  });
+
+// No deploy or CI chart before a sync read them: every month would read as a measured zero.
+export function insightsCharts(t: Translate, theme: ChartTheme, months: InsightsMonth[], totals: InsightsTotals, origin: ReportOrigin): InsightsChartData[] {
   const labels = months.map((month) => month.month);
   return [
     ...flowCharts(t, theme, labels, months),
@@ -213,5 +245,6 @@ export function insightsCharts(t: Translate, theme: ChartTheme, months: Insights
     reasonChart(t, theme, labels, months),
     ...bugCharts(t, theme, labels, months, totals),
     ...(origin.deploySource === null ? [] : [deployChart(t, theme, labels, months)]),
+    ...(origin.ciReadThrough === null ? [] : [ciChart(t, theme, labels, months, origin.ciReadThrough)]),
   ];
 }

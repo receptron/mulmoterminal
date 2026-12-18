@@ -13,6 +13,7 @@ import {
 } from "../../../server/git/insights-sync";
 import type { InsightsNode } from "../../../server/git/insights-parse";
 import type { DeploysResult } from "../../../server/git/insights-deploys";
+import type { CiResult } from "../../../server/git/insights-ci";
 import { storeRevision } from "../../../server/git/insights-store";
 
 const issue = (number: number): InsightsIssue => ({
@@ -160,6 +161,9 @@ describe("coverage", () => {
   });
 });
 
+const CI_DAY = { defaultPush: { success: 2 }, pullRequest: { failure: 1 }, other: {} };
+const CI_READ: CiResult = { ci: { finalThrough: "2026-03-20", readThrough: "2026-03-31", days: { "2026-03-30": CI_DAY } }, error: null };
+
 describe("storeAfter", () => {
   const now = new Date("2026-04-01T00:00:00Z");
   const before: InsightsStore = { ...emptyInsightsStore("o/r"), issuesUpdatedThrough: "2026-01-01", syncedAt: "2026-01-02T00:00:00.000Z" };
@@ -169,28 +173,37 @@ describe("storeAfter", () => {
 
   it("moves the sync time only when neither kind nor the deploys failed", () => {
     const issues = outcome({ "1": issue(1) }, "2026-03-02", null);
-    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, null), read, now).syncedAt).toBe("2026-04-01T00:00:00.000Z");
-    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, "x"), read, now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
-    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, null), unread, now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
+    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, null), read, CI_READ, now).syncedAt).toBe("2026-04-01T00:00:00.000Z");
+    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, "x"), read, CI_READ, now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
+    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, null), unread, CI_READ, now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
   });
 
   it("replaces the deploys when they were read and keeps the old ones when not", () => {
     const kept = { ...before, deploys: { source: "npm" as const, name: "p", at: [] } };
     const none = outcome<InsightsIssue>({}, null, null);
-    expect(storeAfter(kept, none, outcome<InsightsPr>({}, null, null), read, now).deploys).toEqual(read.ok ? read.deploys : null);
-    expect(storeAfter(kept, none, outcome<InsightsPr>({}, null, null), unread, now).deploys).toEqual(kept.deploys);
+    expect(storeAfter(kept, none, outcome<InsightsPr>({}, null, null), read, CI_READ, now).deploys).toEqual(read.ok ? read.deploys : null);
+    expect(storeAfter(kept, none, outcome<InsightsPr>({}, null, null), unread, CI_READ, now).deploys).toEqual(kept.deploys);
   });
 
   it("keeps a deploy dated after now out until a sync after that date", () => {
     const ahead: DeploysResult = { ok: true, deploys: { source: "tags", name: null, at: ["2026-03-01T00:00:00Z", "2026-04-01T00:00:01Z"] } };
     const none = outcome<InsightsIssue>({}, null, null);
-    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, now).deploys?.at).toEqual(["2026-03-01T00:00:00Z"]);
+    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, CI_READ, now).deploys?.at).toEqual(["2026-03-01T00:00:00Z"]);
     const later = new Date("2026-04-01T00:00:01Z");
-    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, later).deploys?.at).toHaveLength(2);
+    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, CI_READ, later).deploys?.at).toHaveLength(2);
+  });
+
+  it("takes the runs as read, and does not move the sync time when they failed part way", () => {
+    const none = outcome<InsightsIssue>({}, null, null);
+    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), read, CI_READ, now).ci).toEqual(CI_READ.ci);
+    const partial: CiResult = { ...CI_READ, error: "connection reset" };
+    const store = storeAfter(before, none, outcome<InsightsPr>({}, null, null), read, partial, now);
+    expect(store.ci).toEqual(CI_READ.ci);
+    expect(store.syncedAt).toBe(before.syncedAt);
   });
 
   it("carries each kind's records and mark", () => {
-    const store = storeAfter(before, outcome({ "9": issue(9) }, "2026-03-09", "x"), outcome<InsightsPr>({}, "2026-02-01", null), read, now);
+    const store = storeAfter(before, outcome({ "9": issue(9) }, "2026-03-09", "x"), outcome<InsightsPr>({}, "2026-02-01", null), read, CI_READ, now);
     expect(store.issues["9"]?.number).toBe(9);
     expect(store.issuesUpdatedThrough).toBe("2026-03-09");
     expect(store.prsUpdatedThrough).toBe("2026-02-01");
@@ -204,6 +217,7 @@ const depsWith = (over: Partial<InsightsSyncDeps>): { deps: InsightsSyncDeps; wr
     fetchIssues: empty,
     fetchPrs: empty,
     fetchDeploys: async () => ({ ok: true, deploys: { source: "none", name: null, at: [] } }),
+    fetchCi: async (_repo, ci) => ({ ci, error: null }),
     read: async () => null,
     commit: async (store) => {
       written.push(store);

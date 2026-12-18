@@ -54,6 +54,33 @@ export const insightsDeploysSchema = z.object({
   at: z.array(timestamp),
 });
 
+/** Which line a workflow run is counted on: a push to the default branch, a pull request, or neither. */
+export const CI_CLASSES = ["defaultPush", "pullRequest", "other"] as const;
+export type CiClass = (typeof CI_CLASSES)[number];
+
+/** A UTC calendar day, `YYYY-MM-DD`. */
+const dayKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** One day's workflow runs, counted per line and per conclusion (`pending` for one still running). */
+const ciDaySchema = z.object({
+  defaultPush: z.record(z.string(), z.number()),
+  pullRequest: z.record(z.string(), z.number()),
+  other: z.record(z.string(), z.number()),
+});
+
+export const insightsCiSchema = z.object({
+  /** Every day through this one was read once it could no longer change, so it is not read again. */
+  finalThrough: dayKey.nullable(),
+  /** The last day read at all; null before a sync has read any. Days with no runs are not kept. */
+  readThrough: dayKey.nullable(),
+  days: z.record(dayKey, ciDaySchema),
+});
+
+export type InsightsCiDay = z.infer<typeof ciDaySchema>;
+export type InsightsCi = z.infer<typeof insightsCiSchema>;
+
+export const emptyInsightsCi = (): InsightsCi => ({ finalThrough: null, readThrough: null, days: {} });
+
 export const insightsStoreSchema = z.object({
   version: z.literal(INSIGHTS_STORE_VERSION),
   repo: z.string(),
@@ -65,6 +92,7 @@ export const insightsStoreSchema = z.object({
   pullRequests: z.record(z.string(), insightsPrSchema),
   // Defaulted, so a store written before deploys were counted still reads; its next sync fills it.
   deploys: insightsDeploysSchema.nullable().default(null),
+  ci: insightsCiSchema.default(emptyInsightsCi),
 });
 
 export type InsightsDeploys = z.infer<typeof insightsDeploysSchema>;
@@ -81,6 +109,7 @@ export const emptyInsightsStore = (repo: string): InsightsStore => ({
   issues: {},
   pullRequests: {},
   deploys: null,
+  ci: emptyInsightsCi(),
 });
 
 // A GitHub owner is letters, digits and hyphens; a repo name adds `.` and `_`. Only names of that
@@ -105,6 +134,9 @@ const severityCounts = z.object({ major: count, normal: count, minor: count, unc
 
 const durationStatsSchema = z.object({ count, medianDays: nullableNumber, p90Days: nullableNumber });
 
+/** Runs that ended in success or failure, and the failures among them; cancelled and skipped ones are neither. */
+const ciRateSchema = z.object({ runs: count, failures: count });
+
 /** One calendar month, `YYYY-MM` in UTC. */
 const insightsMonthSchema = z.object({
   month: z.string(),
@@ -125,6 +157,8 @@ const insightsMonthSchema = z.object({
   bugFixesMerged: count,
   regressions: count,
   deploys: count,
+  ciDefaultBranch: ciRateSchema,
+  ciPullRequests: ciRateSchema,
 });
 
 const insightsTotalsSchema = z.object({
@@ -141,6 +175,8 @@ const insightsTotalsSchema = z.object({
   mergedByReason: reasonCounts,
   bugsBySeverity: severityCounts,
   deploys: count,
+  ciDefaultBranch: ciRateSchema,
+  ciPullRequests: ciRateSchema,
   /** Issues and PRs whose labels or closing links were cut at one page: the counts above may miss them. */
   truncatedRecords: count,
 });
@@ -155,9 +191,12 @@ export const insightsReportSchema = z.object({
   /** Null until a sync has looked for deploys. */
   deploySource: z.enum(DEPLOY_SOURCES).nullable(),
   deployName: z.string().nullable(),
+  /** The last day whose workflow runs were read; null until a sync has read any. */
+  ciReadThrough: z.string().nullable(),
 });
 
 export type DurationStats = z.infer<typeof durationStatsSchema>;
+export type CiRate = z.infer<typeof ciRateSchema>;
 export type InsightsMonth = z.infer<typeof insightsMonthSchema>;
 export type InsightsTotals = z.infer<typeof insightsTotalsSchema>;
 export type InsightsReport = z.infer<typeof insightsReportSchema>;

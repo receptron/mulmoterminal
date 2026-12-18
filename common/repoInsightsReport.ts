@@ -2,6 +2,9 @@
 // Months are UTC calendar months; a time metric belongs to the month the item closed or merged.
 import {
   type ChangeReason,
+  type CiRate,
+  type InsightsCi,
+  type InsightsCiDay,
   type DurationStats,
   type InsightsIssue,
   type InsightsMonth,
@@ -11,7 +14,7 @@ import {
   type InsightsTotals,
   type Severity,
 } from "./repoInsights.js";
-import { changeReason, isBugFixPr, isBugIssue, isRegressionIssue, isRegressionPr, severityOf } from "./repoInsightsRules.js";
+import { changeReason, ciOutcomeOf, isBugFixPr, isBugIssue, isRegressionIssue, isRegressionPr, severityOf } from "./repoInsightsRules.js";
 
 const MS_PER_DAY = 86_400_000;
 const P90 = 0.9;
@@ -93,10 +96,46 @@ export function monthRange(first: string, last: string): string[] {
   });
 }
 
+const NO_RUNS: CiRate = { runs: 0, failures: 0 };
+
+/** The runs of one line of one day that ended in success or failure, and the failures among them. */
+function rateOf(counts: Record<string, number>): CiRate {
+  return Object.entries(counts).reduce<CiRate>((rate, [conclusion, runs]) => {
+    const outcome = ciOutcomeOf(conclusion);
+    if (outcome === null) return rate;
+    return { runs: rate.runs + runs, failures: rate.failures + (outcome === "failure" ? runs : 0) };
+  }, NO_RUNS);
+}
+
+const addRates = (a: CiRate, b: CiRate): CiRate => ({ runs: a.runs + b.runs, failures: a.failures + b.failures });
+
+interface CiRates {
+  ciDefaultBranch: CiRate;
+  ciPullRequests: CiRate;
+}
+
+/** The two lines summed over the days `include` accepts. */
+function ciRates(days: readonly [string, InsightsCiDay][], include: (day: string) => boolean): CiRates {
+  return days.reduce<CiRates>(
+    (rates, [day, counts]) =>
+      include(day)
+        ? {
+            ciDefaultBranch: addRates(rates.ciDefaultBranch, rateOf(counts.defaultPush)),
+            ciPullRequests: addRates(rates.ciPullRequests, rateOf(counts.pullRequest)),
+          }
+        : rates,
+    { ciDefaultBranch: NO_RUNS, ciPullRequests: NO_RUNS },
+  );
+}
+
+// A day key is already UTC, so its month is its first seven characters, as a timestamp's is.
+const ciDaysOf = (ci: InsightsCi): [string, InsightsCiDay][] => Object.entries(ci.days);
+
 interface Sources {
   issues: InsightsIssue[];
   prs: InsightsPr[];
   deploys: string[];
+  ciDays: [string, InsightsCiDay][];
   prsByIssue: Map<number, number>;
   regressions: string[];
 }
@@ -139,6 +178,7 @@ function buildMonth(month: string, src: Sources): InsightsMonth {
     changesRequestedPerPr: mean(merged.map((pr) => pr.changesRequested)),
     commentsPerPr: mean(merged.map((pr) => pr.comments)),
     mergedByReason: countReasons(merged),
+    ...ciRates(src.ciDays, (day) => monthOf(day) === month),
   };
 }
 
@@ -155,6 +195,7 @@ function buildTotals(src: Sources): InsightsTotals {
     bugFixes: merged.filter(isBugFixPr).length,
     regressions: src.regressions.length,
     deploys: src.deploys.length,
+    ...ciRates(src.ciDays, () => true),
     issueCloseTime: durationStats(closedIssues(src.issues).map(closeDays)),
     prMergeTime: durationStats(merged.map(mergeDays)),
     mergedByReason: countReasons(merged),
@@ -169,13 +210,21 @@ const activityDates = (src: Sources): string[] =>
     ...src.issues.flatMap((issue) => [issue.createdAt, issue.closedAt]),
     ...src.prs.flatMap((pr) => [pr.createdAt, pr.mergedAt, pr.closedAt]),
     ...src.deploys,
+    ...src.ciDays.map(([day]) => `${day}T00:00:00Z`),
   ].filter((iso): iso is string => iso !== null);
 
 /** The report as of `now`: its months run through `now`'s month, so a trailing window ends today. */
 export function buildInsightsReport(store: InsightsStore, now: Date): InsightsReport {
   const issues = Object.values(store.issues);
   const prs = Object.values(store.pullRequests);
-  const src: Sources = { issues, prs, deploys: store.deploys?.at ?? [], prsByIssue: prCountByIssue(prs), regressions: regressionDates(issues, prs) };
+  const src: Sources = {
+    issues,
+    prs,
+    deploys: store.deploys?.at ?? [],
+    ciDays: ciDaysOf(store.ci),
+    prsByIssue: prCountByIssue(prs),
+    regressions: regressionDates(issues, prs),
+  };
   const dates = activityDates(src);
   // As instants: the store accepts more than one ISO precision, which do not order as text.
   const first = dates.reduce<string | null>((min, iso) => (min === null || Date.parse(iso) < Date.parse(min) ? iso : min), null);
@@ -191,5 +240,6 @@ export function buildInsightsReport(store: InsightsStore, now: Date): InsightsRe
     totals: buildTotals(src),
     deploySource: store.deploys?.source ?? null,
     deployName: store.deploys?.name ?? null,
+    ciReadThrough: store.ci.readThrough,
   };
 }

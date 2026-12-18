@@ -4,12 +4,14 @@ import type { InsightsSyncStatus } from "../../common/repoInsights.js";
 import { createInsightsSyncer, type InsightsSyncer } from "./insights-sync.js";
 import { fetchIssuePage, fetchPrPage } from "./insights-fetch.js";
 import { readDeploys } from "./insights-deploys.js";
+import { readCi } from "./insights-ci.js";
 import { commitInsightsStore, listInsightsStores, readInsightsStore } from "./insights-store.js";
 
 export const insightsSyncer: InsightsSyncer = createInsightsSyncer({
   fetchIssues: fetchIssuePage,
   fetchPrs: fetchPrPage,
   fetchDeploys: (repo) => readDeploys(repo),
+  fetchCi: (repo, ci, now) => readCi(repo, ci, now),
   read: (repo) => readInsightsStore(repo),
   commit: (store, base) => commitInsightsStore(store, base),
   now: () => new Date(),

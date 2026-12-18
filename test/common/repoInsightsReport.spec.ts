@@ -221,6 +221,37 @@ describe("buildInsightsReport", () => {
   });
 });
 
+describe("workflow runs", () => {
+  const day = (defaultPush: Record<string, number>, pullRequest: Record<string, number>) => ({ defaultPush, pullRequest, other: { failure: 9 } });
+  const withRuns = (days: InsightsStore["ci"]["days"], readThrough: string | null = "2026-02-14"): InsightsStore => ({
+    ...storeOf([], []),
+    ci: { finalThrough: null, readThrough, days },
+  });
+
+  it("rates each line per month and in total, leaving cancelled and skipped runs and the other runs out", () => {
+    const store = withRuns({
+      "2026-01-05": day({ success: 3, failure: 1, cancelled: 4 }, { success: 1, timed_out: 1 }),
+      "2026-02-01": day({ startup_failure: 2, skipped: 5 }, { success: 2, action_required: 1 }),
+    });
+    const report = buildInsightsReport(store, NOW);
+    expect(report.months.map((month) => [month.month, month.ciDefaultBranch, month.ciPullRequests])).toEqual([
+      ["2026-01", { runs: 4, failures: 1 }, { runs: 2, failures: 1 }],
+      ["2026-02", { runs: 2, failures: 2 }, { runs: 2, failures: 0 }],
+    ]);
+    expect(report.totals.ciDefaultBranch).toEqual({ runs: 6, failures: 3 });
+    expect(report.totals.ciPullRequests).toEqual({ runs: 4, failures: 1 });
+    expect(report.ciReadThrough).toBe("2026-02-14");
+  });
+
+  it("starts the months at the first day with runs", () => {
+    expect(buildInsightsReport(withRuns({ "2025-12-30": day({ success: 1 }, {}) }), NOW).firstActivity).toBe("2025-12-30T00:00:00Z");
+  });
+
+  it("has no read-through day before a sync read the runs", () => {
+    expect(buildInsightsReport(storeOf([], []), NOW).ciReadThrough).toBeNull();
+  });
+});
+
 describe("deploys", () => {
   const withDeploys = (at: string[]): InsightsStore => ({ ...storeOf([], []), deploys: { source: "npm", name: "pkg", at } });
 

@@ -173,14 +173,17 @@ off to see everything, the unstarted issues included. This browser remembers the
 **Insights**, above the list, opens a dashboard of how a repository has been developed since its
 first issue and PR. Pick a repository (the ones this view shows, plus any you opened before), and
 it reads that repository from GitHub through your `gh` login. The first read of a large repository
-takes a minute or two; after that only what changed is read, in a few seconds.
+takes a few minutes, mostly its CI runs (see below). After that, issues, PRs and CI runs
+are read from where the last read stopped, while the deploys are read whole each time — a few
+requests for npm or releases, one per hundred tags.
 
 - **Tiles**: issues and PRs (open / merged), the median time from opening to close or merge, bug
-  issues and fix PRs, regressions, deploys.
+  issues and fix PRs, regressions, deploys, and the CI failure rate of pushes to the default
+  branch and of pull requests.
 - **Charts per month**: issues and PRs opened, closed and merged; time to close / merge (median
   and 90th percentile, in hours or days depending on the repository); review threads,
   changes-requested reviews and comments per merged PR; merged PRs per issue they close; merged PRs
-  by reason; bugs and regressions; deploys; and, over all time, bug issues by severity label. **Period**
+  by reason; bugs and regressions; deploys; the CI failure rate of the same two lines; and, over all time, bug issues by severity label. **Period**
   narrows the monthly charts to the last 12 or 24 months, ending this month. **Show as table**, on
   each chart, shows its numbers as a table.
 - **How things are counted**: the reason for a change is its PR title prefix (`feat:`, `fix:`,
@@ -195,9 +198,18 @@ takes a minute or two; after that only what changed is read, in a few seconds.
   `package.json` names a public package whose npm entry names this repository; else GitHub
   releases (drafts left out); else tags. The tile says which. If a source cannot be read, the
   refresh fails and the last count stays, rather than counting the next source instead.
+- **CI failure rate** counts the runs of every workflow, in two lines: pushes to the default branch,
+  and pull requests. A failure is a run that failed, timed out or could not start; cancelled,
+  skipped and unfinished runs are left out of both the failures and the runs. Scheduled and
+  manual runs, and pushes to other branches, are on neither line. GitHub lists at most 1000 runs
+  for one date, so runs are read one day at a time (one hour at a time on a busier day): a
+  repository with years of runs takes several refreshes to read them all, and each one says how
+  far it got. A day is read again until a week has passed, since a run can be re-run. A few runs
+  of a pull request from a fork are not returned by GitHub's date filter, so they are not
+  counted.
 - **Where the data lives**: `~/.mulmoterminal/repo-stats/<owner>__<repo>.json`, one file per
   repository. It holds each issue's and PR's number, title, state, labels, dates and counts, and
-  the date of each deploy; not their bodies, comments or authors. Every six hours the server brings each stored repository up
+  the date of each deploy, and each day's CI runs counted by result; not their bodies, comments or authors. Every six hours the server brings each stored repository up
   to date by itself (switch it off under Settings → Sessions → *Refresh repository insights*); a
   repository you never opened is not read.
 - GitHub repositories only.

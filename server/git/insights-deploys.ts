@@ -35,10 +35,13 @@ const gh = (args: string[]) => spawnCollect("gh", args, { errorStderr: GH_MISSIN
 
 const ghError = (stderr: string, what: string): string => (stderr.trim() || `gh could not read ${what}`).slice(0, STDERR_LIMIT);
 
+// The raw media type, because the default answer carries no content for a file over 1 MB.
+const RAW_CONTENT = "Accept: application/vnd.github.raw+json";
+
 export async function packageJsonOf(repo: string): Promise<{ text: string | null } | { error: string }> {
-  const run = await gh(["api", "--hostname", GITHUB_HOST, `repos/${repo}/contents/package.json`, "--jq", ".content"]);
+  const run = await gh(["api", "--hostname", GITHUB_HOST, "-H", RAW_CONTENT, `repos/${repo}/contents/package.json`]);
   if (!run.ok) return run.stderr.includes(NOT_FOUND) ? { text: null } : { error: ghError(run.stderr, `the package.json of ${repo}`) };
-  return { text: Buffer.from(run.stdout.trim(), "base64").toString("utf8") };
+  return { text: run.stdout };
 }
 
 // A redirect is refused: the answer must come from the registry that was asked.
