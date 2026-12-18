@@ -1,5 +1,6 @@
 // Bringing a repository's insights store up to date (#4124). Deploys are read whole each time
-// (insights-deploys.ts). Issues and PRs are walked newest-updated first, and a walk stops at the first node older than the high-water mark, so a repeat sync costs
+// (insights-deploys.ts); workflow runs by the day, from the last settled one (insights-ci.ts).
+// Issues and PRs are walked newest-updated first, and a walk stops at the first node older than the high-water mark, so a repeat sync costs
 // one page.
 //
 // What each walk is trusted for, and nothing more:
@@ -20,6 +21,7 @@ import { emptyInsightsStore } from "../../common/repoInsights.js";
 import type { InsightsNode } from "./insights-parse.js";
 import type { PageResult } from "./insights-fetch.js";
 import type { DeploysResult } from "./insights-deploys.js";
+import type { CiResult } from "./insights-ci.js";
 
 export type PageFetcher<T> = (repo: string, after: string | null) => Promise<PageResult<T>>;
 
@@ -27,6 +29,7 @@ export interface InsightsSyncDeps {
   fetchIssues: PageFetcher<InsightsIssue>;
   fetchPrs: PageFetcher<InsightsPr>;
   fetchDeploys: (repo: string) => Promise<DeploysResult>;
+  fetchCi: (repo: string, ci: InsightsStore["ci"], now: Date) => Promise<CiResult>;
   read: (repo: string) => Promise<InsightsStore | null>;
   /** Write `store` unless the file no longer holds `base`; false when another writer got there first. */
   commit: (store: InsightsStore, base: InsightsStore | null) => Promise<boolean>;
@@ -135,21 +138,22 @@ async function syncKind<T extends { number: number }>(kind: Kind<T>, repo: strin
 }
 
 /** What went wrong in a sync, first failure first; null when nothing did. */
-export const syncError = (issues: KindOutcome<InsightsIssue>, prs: KindOutcome<InsightsPr>, deploys: DeploysResult): string | null =>
-  issues.error ?? prs.error ?? (deploys.ok ? null : deploys.error);
+export const syncError = (issues: KindOutcome<InsightsIssue>, prs: KindOutcome<InsightsPr>, deploys: DeploysResult, ci: CiResult): string | null =>
+  issues.error ?? prs.error ?? (deploys.ok ? null : deploys.error) ?? ci.error;
 
 // A tag can carry a date ahead of now (a Git date is the author's clock). It is kept out until a sync
 // after that date, here rather than in the report: the report is cached per store and month.
 const deploysThrough = (deploys: DeploysResult, now: Date): InsightsStore["deploys"] | null =>
   deploys.ok ? { ...deploys.deploys, at: deploys.deploys.at.filter((at) => Date.parse(at) <= now.getTime()) } : null;
 
-/** The store after both kinds and the deploys were read. Pure. Deploys that could not be read
- *  keep the ones read before. */
+/** The store after both kinds, the deploys and the workflow runs were read. Pure. Deploys that
+ *  could not be read keep the ones read before; the runs carry what was read before a failure. */
 export function storeAfter(
   store: InsightsStore,
   issues: KindOutcome<InsightsIssue>,
   prs: KindOutcome<InsightsPr>,
   deploys: DeploysResult,
+  ci: CiResult,
   now: Date,
 ): InsightsStore {
   return {
@@ -159,7 +163,8 @@ export function storeAfter(
     issuesUpdatedThrough: issues.mark,
     prsUpdatedThrough: prs.mark,
     deploys: deploysThrough(deploys, now) ?? store.deploys,
-    syncedAt: syncError(issues, prs, deploys) === null ? now.toISOString() : store.syncedAt,
+    ci: ci.ci,
+    syncedAt: syncError(issues, prs, deploys, ci) === null ? now.toISOString() : store.syncedAt,
   };
 }
 
@@ -172,11 +177,13 @@ async function syncAttempt(repo: string, deps: InsightsSyncDeps, attemptsLeft: n
   const issues = await syncKind({ label: "issues", fetch: deps.fetchIssues, stored: store.issues, mark: store.issuesUpdatedThrough }, repo);
   const prs = await syncKind({ label: "pull requests", fetch: deps.fetchPrs, stored: store.pullRequests, mark: store.prsUpdatedThrough }, repo);
   const deploys = await deps.fetchDeploys(repo);
-  if (!(await deps.commit(storeAfter(store, issues, prs, deploys, deps.now()), base))) {
+  const now = deps.now();
+  const ci = await deps.fetchCi(repo, store.ci, now);
+  if (!(await deps.commit(storeAfter(store, issues, prs, deploys, ci, now), base))) {
     if (attemptsLeft > 1) return syncAttempt(repo, deps, attemptsLeft - 1);
     return { state: "failed", error: `another MulmoTerminal kept writing the insights of ${repo}; try again` };
   }
-  const error = syncError(issues, prs, deploys);
+  const error = syncError(issues, prs, deploys, ci);
   return error === null ? { state: "idle", error: null } : { state: "failed", error };
 }
 

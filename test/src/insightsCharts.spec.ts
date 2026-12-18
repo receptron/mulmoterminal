@@ -12,10 +12,10 @@ import {
   stackedBarChart,
   tableRows,
 } from "../../src/components/insightsCharts";
-import { durationUnit, insightsCharts, insightsTiles, type DeployOrigin, type Translate } from "../../src/components/repoInsightsView";
+import { durationUnit, failurePercent, insightsCharts, insightsTiles, type ReportOrigin, type Translate } from "../../src/components/repoInsightsView";
 import { THEME_VAR_KEYS, type ThemeVars } from "../../common/themeVars";
 
-const READ: DeployOrigin = { deploySource: "tags", deployName: null };
+const READ: ReportOrigin = { deploySource: "tags", deployName: null, ciReadThrough: "2026-02-28" };
 
 const month = (key: string, over: Partial<InsightsMonth> = {}): InsightsMonth => ({
   month: key,
@@ -31,6 +31,8 @@ const month = (key: string, over: Partial<InsightsMonth> = {}): InsightsMonth =>
   commentsPerPr: null,
   mergedByReason: { feat: 0, fix: 0, refactor: 0, docs: 0, chore: 0, perf: 0, test: 0, ci: 0, other: 0 },
   deploys: 0,
+  ciDefaultBranch: { runs: 0, failures: 0 },
+  ciPullRequests: { runs: 0, failures: 0 },
   bugIssuesOpened: 0,
   bugFixesMerged: 0,
   regressions: 0,
@@ -113,6 +115,8 @@ describe("repoInsightsView", () => {
       "bugs",
       "regressions",
       "deploys",
+      "ciDefaultBranch",
+      "ciPullRequests",
     ]);
     expect(insightsCharts(keyOnly, theme, [], report.totals, READ).map((chart) => chart.key)).toEqual([
       "issues",
@@ -125,6 +129,7 @@ describe("repoInsightsView", () => {
       "bugs",
       "severity",
       "deploys",
+      "ci",
     ]);
   });
 
@@ -133,10 +138,54 @@ describe("repoInsightsView", () => {
     expect(insightsTiles(keyOnly, report.totals, report).find((tile) => tile.key === "prMerge")?.value).toBe("repoInsights.none");
   });
 
+  it("gives each CI line's failure rate, and none before a sync read the runs", () => {
+    const totals = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals;
+    const rated = { ...totals, ciDefaultBranch: { runs: 3, failures: 1 }, ciPullRequests: { runs: 0, failures: 0 } };
+    const tile = (origin: ReportOrigin, key: string) => insightsTiles(keyOnly, rated, origin).find((entry) => entry.key === key);
+    expect(tile(READ, "ciDefaultBranch")).toMatchObject({ value: "repoInsights.ci.percent", detail: "repoInsights.ci.ofRuns" });
+    expect(tile(READ, "ciPullRequests")).toMatchObject({ value: "repoInsights.none", detail: "repoInsights.ci.ofRuns" });
+    expect(tile({ ...READ, ciReadThrough: null }, "ciDefaultBranch")).toMatchObject({ value: "repoInsights.none", detail: "repoInsights.ci.unread" });
+  });
+
+  it("puts the counts, the rate and the day read through into the CI tile's text", () => {
+    const said: { key: string; values: Record<string, unknown> | undefined }[] = [];
+    const recording: Translate = (key, values) => {
+      said.push({ key, values });
+      return key;
+    };
+    const totals = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals;
+    insightsTiles(recording, { ...totals, ciDefaultBranch: { runs: 8, failures: 2 } }, READ);
+    const ofRuns = said.filter((entry) => entry.key === "repoInsights.ci.ofRuns");
+    expect(ofRuns[0]?.values).toEqual({ failures: 2, runs: 8, day: "2026-02-28" });
+    expect(said.find((entry) => entry.key === "repoInsights.ci.percent")?.values).toEqual({ value: 25 });
+    said.length = 0;
+    insightsCharts(recording, theme, [month("2026-01")], totals, READ);
+    expect(said.find((entry) => entry.key === "repoInsights.ci.rule")?.values).toEqual({ day: "2026-02-28" });
+  });
+
+  it("rounds a failure rate to one decimal, and has none without a run", () => {
+    expect(failurePercent({ runs: 3, failures: 1 })).toBeCloseTo(33.3, 5);
+    expect(failurePercent({ runs: 8, failures: 8 })).toBe(100);
+    expect(failurePercent({ runs: 80, failures: 23 })).toBeCloseTo(28.8, 5);
+    expect(failurePercent({ runs: 7, failures: 0 })).toBe(0);
+    expect(failurePercent({ runs: 0, failures: 0 })).toBeNull();
+  });
+
+  it("charts the two CI lines per month once the runs were read, a month without runs as a gap", () => {
+    const months = [month("2026-01", { ciDefaultBranch: { runs: 4, failures: 1 }, ciPullRequests: { runs: 10, failures: 3 } }), month("2026-02")];
+    const totals = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-02-15T00:00:00Z")).totals;
+    const chart = insightsCharts(keyOnly, theme, months, totals, READ).find((entry) => entry.key === "ci");
+    expect(chart?.table.series.map((line) => line.values)).toEqual([
+      [25, null],
+      [30, null],
+    ]);
+    expect(insightsCharts(keyOnly, theme, months, totals, { ...READ, ciReadThrough: null }).map((entry) => entry.key)).not.toContain("ci");
+  });
+
   it("says where the deploy count came from, and shows none before a sync looked", () => {
     const totals = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals;
-    const tile = (deploySource: DeployOrigin["deploySource"], deployName: string | null) =>
-      insightsTiles(keyOnly, { ...totals, deploys: 3 }, { deploySource, deployName }).find((entry) => entry.key === "deploys");
+    const tile = (deploySource: ReportOrigin["deploySource"], deployName: string | null) =>
+      insightsTiles(keyOnly, { ...totals, deploys: 3 }, { ...READ, deploySource, deployName }).find((entry) => entry.key === "deploys");
     expect(tile(null, null)).toMatchObject({ value: "repoInsights.none", detail: "repoInsights.deploys.unread" });
     expect(tile("npm", "pkg")).toMatchObject({ value: "3", detail: "repoInsights.deploys.npm" });
     expect(tile("releases", null)?.detail).toBe("repoInsights.deploys.releases");
@@ -149,13 +198,17 @@ describe("repoInsightsView", () => {
     const chart = insightsCharts(keyOnly, theme, months, report.totals, READ).find((entry) => entry.key === "deploys");
     expect(chart?.table.series).toEqual([{ name: "repoInsights.series.deploys", values: [4, 0] }]);
     expect(chart?.note).toBe("repoInsights.deploys.rule");
-    const nothingFound = insightsCharts(keyOnly, theme, [month("2026-01"), month("2026-02")], report.totals, { deploySource: "none", deployName: null });
+    const nothingFound = insightsCharts(keyOnly, theme, [month("2026-01"), month("2026-02")], report.totals, {
+      ...READ,
+      deploySource: "none",
+      deployName: null,
+    });
     expect(nothingFound.find((entry) => entry.key === "deploys")?.table.series[0]?.values).toEqual([0, 0]);
   });
 
   it("draws no deploy chart before a sync looked for deploys", () => {
     const report = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z"));
-    const charts = insightsCharts(keyOnly, theme, [month("2026-01")], report.totals, { deploySource: null, deployName: null });
+    const charts = insightsCharts(keyOnly, theme, [month("2026-01")], report.totals, { ...READ, deploySource: null, deployName: null });
     expect(charts.map((chart) => chart.key)).not.toContain("deploys");
   });
 });

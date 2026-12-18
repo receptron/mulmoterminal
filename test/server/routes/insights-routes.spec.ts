@@ -10,6 +10,7 @@ import { readInsightsStore, storedInsightsRepos, writeInsightsStore } from "../.
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { emptyInsightsStore, isInsightsResponse, isInsightsReposResponse, type InsightsStore, type InsightsSyncStatus } from "../../../common/repoInsights";
+import { buildInsightsReport } from "../../../common/repoInsightsReport";
 import { allowedRepo, insightsBody, mountInsightsRoutes, type InsightsRouteDeps } from "../../../server/routes/insights-routes";
 
 const IDLE: InsightsSyncStatus = { state: "idle", error: null };
@@ -127,6 +128,20 @@ describe("insightsBody", () => {
     const once: InsightsRouteDeps = { ...deps, readStore: async () => store };
     expect((await insightsBody("o/r", once)).report).toBe((await insightsBody("o/r", once)).report);
   });
+
+  it("builds it again in a new month, and for a new file", async () => {
+    const store = {
+      ...emptyInsightsStore("o/r"),
+      ci: { finalThrough: null, readThrough: "2026-02-10", days: { "2026-02-10": { defaultPush: { failure: 1 }, pullRequest: {}, other: {} } } },
+    };
+    const at = (iso: string, held: InsightsStore): InsightsRouteDeps => ({ ...deps, readStore: async () => held, now: () => new Date(iso) });
+    const february = (await insightsBody("o/r", at("2026-02-15T00:00:00Z", store))).report;
+    const march = (await insightsBody("o/r", at("2026-03-01T00:00:00Z", store))).report;
+    expect(march).not.toBe(february);
+    expect(march?.months.at(-1)?.month).toBe("2026-03");
+    const replaced = { ...store };
+    expect((await insightsBody("o/r", at("2026-03-01T00:00:00Z", replaced))).report).not.toBe(march);
+  });
 });
 
 // Finding the repos the open terminals are in runs git in each cell's directory, so a request
@@ -225,6 +240,39 @@ describe("the response guards", () => {
     { repo: 5, report: null, sync: { state: "idle", error: null } },
     { report: null, sync: { state: "idle", error: null } },
   ])("isInsightsResponse refuses %j", (body) => expect(isInsightsResponse(body)).toBe(false));
+
+  // A report the server built, minus one CI field at a time.
+  const built = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-02-15T00:00:00Z"));
+  const valid = { repo: "o/r", report: built, sync: { state: "idle", error: null } };
+  const without = (field: "ciDefaultBranch" | "ciPullRequests") => {
+    const totals = Object.fromEntries(Object.entries(built.totals).filter(([key]) => key !== field));
+    return { ...valid, report: { ...built, totals } };
+  };
+  it("takes a whole report, and refuses one missing a CI field", () => {
+    expect(isInsightsResponse(valid)).toBe(true);
+    expect(isInsightsResponse(without("ciDefaultBranch"))).toBe(false);
+    expect(isInsightsResponse(without("ciPullRequests"))).toBe(false);
+    const noReadThrough = Object.fromEntries(Object.entries(built).filter(([key]) => key !== "ciReadThrough"));
+    expect(isInsightsResponse({ ...valid, report: noReadThrough })).toBe(false);
+    expect(isInsightsResponse({ ...valid, report: { ...built, ciReadThrough: "2026-13-01" } })).toBe(false);
+  });
+
+  it("refuses a month missing a CI field", () => {
+    const withMonth = buildInsightsReport(
+      {
+        ...emptyInsightsStore("o/r"),
+        ci: { finalThrough: null, readThrough: "2026-02-10", days: { "2026-02-10": { defaultPush: { success: 1 }, pullRequest: {}, other: {} } } },
+      },
+      new Date("2026-02-15T00:00:00Z"),
+    );
+    const month = withMonth.months[0];
+    if (month === undefined) throw new Error("the report has no month");
+    expect(isInsightsResponse({ ...valid, report: withMonth })).toBe(true);
+    ["ciDefaultBranch", "ciPullRequests"].forEach((field) => {
+      const trimmed = Object.fromEntries(Object.entries(month).filter(([key]) => key !== field));
+      expect(isInsightsResponse({ ...valid, report: { ...withMonth, months: [trimmed] } })).toBe(false);
+    });
+  });
 
   it.each([{ repos: [{ repo: "o/r" }] }, { repos: [{ repo: 1, syncedAt: null }] }, { repos: "o/r" }, {}])("isInsightsReposResponse refuses %j", (body) =>
     expect(isInsightsReposResponse(body)).toBe(false),

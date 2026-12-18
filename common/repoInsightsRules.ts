@@ -1,7 +1,7 @@
 // How the insights view classifies an issue or PR (#4124). Pure; the rules were chosen from what the
 // repos actually carry: labels are rare (2 of 2702 PRs here) while a conventional title prefix is
 // near-universal, so the prefix decides and a label adds to it.
-import { CHANGE_REASONS, type ChangeReason, type InsightsIssue, type InsightsPr, type Severity } from "./repoInsights.js";
+import { CHANGE_REASONS, type ChangeReason, type CiClass, type InsightsIssue, type InsightsPr, type Severity } from "./repoInsights.js";
 
 const TYPE_WORD = /^[a-z]+$/i;
 
@@ -65,4 +65,20 @@ export function isRegressionIssue(issue: Pick<InsightsIssue, "title" | "labels" 
 
 export function isRegressionPr(pr: Pick<InsightsPr, "title" | "labels" | "mentionsRegression">): boolean {
   return hasLabel(pr.labels, REGRESSION_LABEL) || (isBugFixPr(pr) && pr.mentionsRegression);
+}
+
+/** The line a workflow run is counted on. A push elsewhere (a feature branch, a probe) and every
+ *  other trigger (a schedule, a manual run, a bot's pull_request_target) is on neither line. */
+export function ciClassOf(event: string, onDefaultBranch: boolean): CiClass {
+  if (event === "pull_request") return "pullRequest";
+  return event === "push" && onDefaultBranch ? "defaultPush" : "other";
+}
+
+const CI_FAILURES: ReadonlySet<string> = new Set(["failure", "timed_out", "startup_failure"]);
+
+/** Whether a conclusion is a success, a failure, or neither (cancelled, skipped, neutral, still
+ *  running …), which leaves the run out of the rate. */
+export function ciOutcomeOf(conclusion: string): "success" | "failure" | null {
+  if (conclusion === "success") return "success";
+  return CI_FAILURES.has(conclusion) ? "failure" : null;
 }

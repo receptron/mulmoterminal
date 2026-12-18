@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { emptyInsightsStore } from "../../../common/repoInsights";
+import { emptyInsightsStore, type InsightsStore } from "../../../common/repoInsights";
 import {
   commitInsightsStore,
   insightsFilePath,
@@ -124,6 +124,25 @@ describe("a store written before deploys were counted", () => {
     expect(await commitInsightsStore({ ...base, deploys }, base, dir)).toBe(true);
     expect((await readInsightsStore("o/r", dir))?.deploys).toEqual(deploys);
   });
+
+  it("refuses a file whose run days are not calendar days", async () => {
+    const ci = { finalThrough: "2026-13-01", readThrough: null, days: {} };
+    await writeFile(insightsFilePath("o/r", dir), JSON.stringify({ ...legacy, deploys: null, ci }));
+    expect(await readInsightsStore("o/r", dir)).toBeNull();
+    const day = { finalThrough: null, readThrough: null, days: { "2026-02-30": { defaultPush: {}, pullRequest: {}, other: {} } } };
+    await writeFile(insightsFilePath("o/r", dir), JSON.stringify({ ...legacy, deploys: null, ci: day }));
+    expect(await readInsightsStore("o/r", dir)).toBeNull();
+  });
+
+  it("reads with no workflow runs, and takes a sync's", async () => {
+    await writeFile(insightsFilePath("o/r", dir), JSON.stringify({ ...legacy, deploys: null }));
+    const base = await readInsightsStore("o/r", dir);
+    expect(base?.ci).toEqual({ finalThrough: null, readThrough: null, days: {} });
+    if (base === null) throw new Error("the legacy store did not read");
+    const ci = { finalThrough: null, readThrough: "2026-01-02", days: { "2026-01-02": { defaultPush: { success: 1 }, pullRequest: {}, other: {} } } };
+    expect(await commitInsightsStore({ ...base, ci }, base, dir)).toBe(true);
+    expect((await readInsightsStore("o/r", dir))?.ci).toEqual(ci);
+  });
 });
 
 describe("commitInsightsStore", () => {
@@ -158,6 +177,18 @@ describe("commitInsightsStore", () => {
     await writeInsightsStore(withIssue("changed by another writer"), dir);
     expect(await commitInsightsStore(withIssue("mine"), base, dir)).toBe(false);
     expect((await readInsightsStore("o/r", dir))?.issues["1"]?.title).toBe("changed by another writer");
+  });
+
+  it("refuses a commit when only the workflow runs changed under it", async () => {
+    const counted = (failures: number): InsightsStore => ({
+      ...withIssue("same"),
+      ci: { finalThrough: null, readThrough: "2026-01-02", days: { "2026-01-02": { defaultPush: { failure: failures }, pullRequest: {}, other: {} } } },
+    });
+    await writeInsightsStore(counted(1), dir);
+    const base = await readInsightsStore("o/r", dir);
+    await writeInsightsStore(counted(2), dir);
+    expect(await commitInsightsStore(counted(3), base, dir)).toBe(false);
+    expect((await readInsightsStore("o/r", dir))?.ci.days["2026-01-02"]?.defaultPush).toEqual({ failure: 2 });
   });
 
   it("tells stores apart by any field, records included", () => {
