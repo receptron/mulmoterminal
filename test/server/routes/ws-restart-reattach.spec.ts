@@ -17,6 +17,9 @@ import type { WebSocket } from "ws";
 const mocks = vi.hoisted(() => ({
   // Whether tmux still holds the requested session — the restart-survivor case.
   tmuxHas: false,
+  // Worktree launch claims taken, and released.
+  claims: 0,
+  releases: 0,
   // What the dev-terminal cwd log remembers for the session, or null for one it never saw.
   rememberedCwd: null as string | null,
   // The session ids with a claude transcript on disk — the #1537 guard's claude evidence.
@@ -134,7 +137,15 @@ vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
 
 // A real occupancy read runs git against the cwd; this spec is about the handlers' shape.
 vi.mock("../../../server/session/credentials/worktree-session-limit.js", () => ({
-  claimLaunch: () => ({ release: vi.fn(), contended: false }),
+  claimLaunch: () => {
+    mocks.claims += 1;
+    return {
+      release: () => {
+        mocks.releases += 1;
+      },
+      contended: false,
+    };
+  },
   worktreeOccupancy: () => Promise.resolve({ isWorktree: false, session: null }),
 }));
 
@@ -180,6 +191,8 @@ beforeEach(() => {
   codexRollouts.clear();
   vi.clearAllMocks();
   mocks.tmuxHas = false;
+  mocks.claims = 0;
+  mocks.releases = 0;
   mocks.rememberedCwd = null;
   mocks.claudeOnDisk = [];
   mocks.grokHas = false;
@@ -425,5 +438,25 @@ describe("/ws (claude) reconnect of a cleared session", () => {
     mocks.transcripts = [`${dir}:${SID}`, `${dir}:${SUCCESSOR}`];
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
     expect(resumed()).toEqual([SID, SID]);
+  });
+});
+
+// The worktree claim is released by the socket's close event. A socket that closed during an earlier
+// await has already fired it, so its claim has to be released on the spot (#4149).
+describe("worktree launch claim of a socket that closed mid-connect", () => {
+  it("is released at once, and nothing spawns", async () => {
+    const ws = fakeWs();
+    mocks.onEnsureWorktreeEnv = () => {
+      ws.readyState = 3;
+    };
+    await handleClaudeConnection(makeDeps(), ws as unknown as WebSocket, request());
+    expect([mocks.claims, mocks.releases]).toEqual([1, 1]);
+    expect(spawnClaudePty).not.toHaveBeenCalled();
+  });
+
+  it("is kept for a socket that is still open", async () => {
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request());
+    expect([mocks.claims, mocks.releases]).toEqual([1, 0]);
+    expect(spawnClaudePty).toHaveBeenCalledTimes(1);
   });
 });
