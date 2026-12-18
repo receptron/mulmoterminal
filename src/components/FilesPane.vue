@@ -315,7 +315,7 @@ async function openWithApp(appName: string, args: Record<string, unknown>): Prom
   else if (outcome.kind === "failed") fileError.value = t("filesRowMenu.openWithAppFailed", { app: appName, error: outcome.error });
 }
 
-const download = useFileDownload(() => props.cwd, host, fileError);
+const { download, forgetRefusals } = useFileDownload(() => props.cwd, host, fileError);
 
 /** What picking one does — the other end that belongs to this pane, because it emits. */
 function runRowAction(action: FilesRowAction): void {
@@ -489,6 +489,7 @@ function teardown(): void {
   // root — opening a different file where the same path exists, and nothing where it does not.
   search.close();
   rowMenuApi.close();
+  forgetRefusals();
   // The root is changing and nothing has been read for the new one — including the error, which
   // belonged to the root being left. The header's Reload button deliberately does NOT come through
   // here: that tree is still this root's, and swapping the result in beats replacing a correct tree

@@ -146,14 +146,46 @@ describe("Download in the Files pane", () => {
     expect(document.activeElement).toBe(row(w, "app.zip")?.element);
   });
 
+  /** The pane moved in place, the way its hosts do it. */
+  const moveTo = async (w: Awaited<ReturnType<typeof mountPane>>, moved: { cwd?: string; host?: string }): Promise<void> => {
+    await w.setProps(moved);
+    await w.vm.reload();
+    await flushPromises();
+  };
+  const pendingAnswer = (): ((res: Response) => void) => {
+    let answer: (res: Response) => void = () => {};
+    refusal = new Promise((resolve) => (answer = resolve));
+    return (res) => answer(res);
+  };
+
   it("does not report a refusal to the folder the pane has moved to", async () => {
-    let answerLate: (res: Response) => void = () => {};
-    refusal = new Promise((resolve) => (answerLate = resolve));
+    const answerLate = pendingAnswer();
     const w = await mountPane();
     await downloadFromMenu(w);
-    await w.setProps({ cwd: "/other" });
+    await moveTo(w, { cwd: "/other" });
     answerLate(json({ error: "not found" }, 404));
     await flushPromises();
     expect(w.text()).not.toContain("Could not download");
+  });
+
+  it("takes a refusal already shown away when the pane moves", async () => {
+    refusal = json({ error: "not found" }, 404);
+    const w = await mountPane();
+    await downloadFromMenu(w);
+    expect(w.text()).toContain("Could not download");
+    await moveTo(w, { cwd: "/other" });
+    expect(w.text()).not.toContain("Could not download");
+  });
+
+  it.each([{ cwd: "/other" }, { host: "lx" }, null])("still saves the file asked for after the pane moves to %o (null: closes)", async (moved) => {
+    const answerLate = pendingAnswer();
+    const w = await mountPane();
+    await downloadFromMenu(w);
+    if (moved) await moveTo(w, moved);
+    else w.unmount();
+    expect(saved).toEqual([]);
+    answerLate(new Response("bytes"));
+    await flushPromises();
+    expect(saved).toEqual([LOCAL_URL]);
   });
 });

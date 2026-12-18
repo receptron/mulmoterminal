@@ -1418,8 +1418,9 @@ watch(
       // Nothing moved: same cell, and it still reports the same directory on the same host.
       if (sameCell && paneCwd.value === targetCwd && paneHost.value === hostOf(uid)) return;
       // A pane with no root yet is about to mount against this cell: it reads the root and its
-      // `initial-state` on its own, and there is no buffer behind it to save.
-      const firstShowing = paneCwd.value === null;
+      // `initial-state` on its own, and there is no buffer behind it to save. One already mounted
+      // without a root is showing the server's default folder, and is moved like any other.
+      const firstShowing = paneCwd.value === null && !filesPane.value;
       // Leaving a files pane unmounts its editor whether the next cell shows another pane or none,
       // so it is flushed on every path — the same rule as switching panes by hand. Nothing to fall
       // back on means staying put: the pane keeps the cell and root it is on, which its header names.
