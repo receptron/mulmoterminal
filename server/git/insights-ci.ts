@@ -54,12 +54,16 @@ const runsUrl = (repo: string, created: string, perPage: number, page = 1): stri
   return `repos/${repo}/actions/runs?per_page=${String(perPage)}&exclude_pull_requests=true&created=${encodeURIComponent(created)}${pageQuery}`;
 };
 
-/** The first page of a window's runs, or every page after it. */
-export const runsArgs = (repo: string, window: string, part: "first" | "rest" = "first"): string[] => [
+// One page per request, never `--paginate`: a paginating process would go on requesting pages
+// after the read has been refused, where each request here asks first.
+const LAST_PAGE = LISTING_LIMIT / PAGE_SIZE;
+
+/** One page of a window's runs. */
+export const runsArgs = (repo: string, window: string, page = 1): string[] => [
   "api",
   "--hostname",
   GITHUB_HOST,
-  ...(part === "rest" ? ["--paginate", runsUrl(repo, window, PAGE_SIZE, 2)] : [runsUrl(repo, window, PAGE_SIZE)]),
+  runsUrl(repo, window, PAGE_SIZE, page),
   "--jq",
   "{total: .total_count, runs: [.workflow_runs[] | [.id, .event, .head_branch, .conclusion]]} | tojson",
 ];
@@ -85,14 +89,32 @@ export const githubCiSource: CiSource = {
   async runsIn(repo, window, refusal) {
     const what = `the workflow runs of ${repo} on ${window}`;
     const first = await listed(runsArgs(repo, window), what);
-    if ("error" in first || first.total > LISTING_LIMIT || first.runs.length >= first.total) return first;
-    const refused = refusal?.() ?? null;
-    if (refused !== null) return { error: refused };
-    const rest = await listed(runsArgs(repo, window, "rest"), what);
-    if ("error" in rest) return rest;
-    return { total: Math.max(first.total, rest.total), runs: distinctRuns([...first.runs, ...rest.runs]) };
+    if ("error" in first || first.total > LISTING_LIMIT) return first;
+    return laterPages({ repo, window, what, refusal }, first, 2);
   },
 };
+
+interface PageRead {
+  repo: string;
+  window: string;
+  what: string;
+  refusal: (() => string | null) | undefined;
+}
+
+/** The pages after `page - 1` until the runs listed reach the count, each asking the refusal first. */
+async function laterPages(
+  read: PageRead,
+  sofar: { total: number; runs: CiRun[] },
+  page: number,
+): Promise<{ total: number; runs: CiRun[] } | { error: string }> {
+  if (sofar.runs.length >= sofar.total || page > LAST_PAGE) return sofar;
+  const refused = read.refusal?.() ?? null;
+  if (refused !== null) return { error: refused };
+  const next = await listed(runsArgs(read.repo, read.window, page), read.what);
+  if ("error" in next) return next;
+  const merged = { total: Math.max(sofar.total, next.total), runs: distinctRuns([...sofar.runs, ...next.runs]) };
+  return next.runs.length === 0 ? merged : laterPages(read, merged, page + 1);
+}
 
 /** The first day with a run, by halving the span since Actions opened; null when there is none. */
 async function firstRunDay(source: CiSource, repo: string, today: string): Promise<{ day: string | null } | { error: string }> {
