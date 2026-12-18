@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A `/terminals?host=&session=` link named a cell this grid does not hold (#4123). Nothing was opened.
-// At the top: the bar offering back the last layout sits at the bottom, and it is up exactly when a link misses.
+// At the top: the bar offering back the last layout sits at the bottom, and it can be up when a link misses (an empty grid with a layout to restore).
 import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { gridDeepLinkMissed } from "../composables/useGridDeepLink";
