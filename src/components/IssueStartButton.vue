@@ -41,6 +41,7 @@ function onClick() {
 // wait on the write: a failed save costs the user one more pick later, while blocking the launch on
 // it would cost them the launch.
 async function pick(dir: string) {
+  if (busy.value) return;
   close();
   void saveRepoDir(rememberClone(props.repo, dir), dir);
   await start(dir);
@@ -74,7 +75,8 @@ const label = computed(() => (plan.value.kind === "choose" ? t("tips.cell.issueS
         :key="d.path"
         type="button"
         data-testid="issue-start-clone"
-        class="block w-full cursor-pointer whitespace-nowrap border-none bg-transparent px-2.5 py-1 text-left text-[12px] text-secondary hover:bg-hover hover:text-fg"
+        class="block w-full cursor-pointer whitespace-nowrap border-none bg-transparent px-2.5 py-1 text-left text-[12px] text-secondary enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-default disabled:opacity-40"
+        :disabled="busy"
         :data-tip="d.path"
         @click.stop.prevent="pick(d.path)"
       >

@@ -242,7 +242,61 @@ describe("GithubPane: what is remembered", () => {
   });
 });
 
+describe("IssueStartButton while the clones are read again", () => {
+  it("disables an open clone menu's choices when a reload starts reading the clones", async () => {
+    const twoClones = {
+      repos: [
+        {
+          repo: "octo/a",
+          dirs: [
+            { path: "/w/a1", label: "a1", orderPriority: null },
+            { path: "/w/a2", label: "a2", orderPriority: null },
+          ],
+          primary: null,
+        },
+      ],
+    };
+    serve({ "/api/prs": { repos: [] }, "/api/issues": { repos: [{ repo: "octo/a", issues: [issue(2, "an issue")] }] }, "/api/repo-dirs": twoClones });
+    const pane = mount(GithubPane, { attachTo: document.body });
+    await flushPromises();
+    await pane.get('[data-testid="issue-start"]').trigger("click");
+    expect(pane.findAll('[data-testid="issue-start-clone"]')).toHaveLength(2);
+    heldFetch();
+    await pane.get('[data-testid="github-refresh"]').trigger("click");
+    await flushPromises();
+    pane.findAll('[data-testid="issue-start-clone"]').forEach((choice) => expect(choice.attributes("disabled")).toBeDefined());
+    pane.unmount();
+  });
+});
+
 describe("RepoInsightsPicker: what is remembered", () => {
+  it("replaces the remembered list with a new answer, and remembers that one", async () => {
+    serve({ "/api/github/insights/repos": { repos: [{ repo: "octo/old", syncedAt: null }] } });
+    mount(RepoInsightsPicker).unmount();
+    await flushPromises();
+    serve({ "/api/github/insights/repos": { repos: [{ repo: "octo/new", syncedAt: null }] } });
+    const again = mount(RepoInsightsPicker);
+    expect(again.text()).toContain("octo/old");
+    await flushPromises();
+    expect(again.text()).toContain("octo/new");
+    expect(again.text()).not.toContain("octo/old");
+    again.unmount();
+    serve({ "/api/github/insights/repos": "hang" });
+    const third = mount(RepoInsightsPicker);
+    await flushPromises();
+    expect(third.text()).toContain("octo/new");
+  });
+
+  it("shows a remembered empty answer as empty while it reads again", async () => {
+    serve({ "/api/github/insights/repos": { repos: [] } });
+    mount(RepoInsightsPicker).unmount();
+    await flushPromises();
+    serve({ "/api/github/insights/repos": "hang" });
+    const again = mount(RepoInsightsPicker);
+    await flushPromises();
+    expect(again.text()).toContain("No GitHub repository yet");
+  });
+
   it("says only that it failed when a first read fails, not that there is no repository", async () => {
     serve({ "/api/github/insights/repos": "fail" });
     const picker = mount(RepoInsightsPicker);

@@ -257,6 +257,21 @@ describe("useRepoInsights", () => {
       expect(state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
     });
 
+    it("replaces a remembered fresh report with an older one from the server, and syncs it", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      first.wrapper.unmount();
+      calls.length = 0;
+      replies.push(answer("2026-12-19T08:00:00Z"), answer("2026-12-19T12:00:00Z"));
+      const { state } = mountWith(ref("o/r"));
+      expect(state.report.value?.syncedAt).toBe("2026-12-19T11:59:00Z");
+      await flushPromises();
+      expect(calls).toEqual(["GET", "POST", "GET"]);
+      expect(state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
+    });
+
     it("keeps each repository's report to itself", async () => {
       vi.setSystemTime(NOW);
       replies.push(answer("2026-12-19T11:59:00Z"));
