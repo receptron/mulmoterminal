@@ -1,0 +1,109 @@
+// A link into the grid (#4123), through the grid the app mounts: the jump is registered there, and
+// the page or zoom it lands on is the one the terminals are drawn from.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
+import { nextTick } from "vue";
+import { router } from "../../../src/router";
+import { PAGE_SIZE } from "../../../src/components/gridTabs";
+import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
+
+vi.mock("../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+}));
+
+const uuid = (n: number, digit: string): string =>
+  `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
+const COUNT = PAGE_SIZE + 2;
+const sessionOf = (uid: number): string => uuid(uid, "a");
+const layout = (expanded: number | null): string =>
+  JSON.stringify({
+    cells: Array.from({ length: COUNT }, (_, uid) => ({
+      uid,
+      id: uuid(uid, "c"),
+      session: sessionOf(uid),
+      cwd: "/w",
+      ...(uid === 1 ? { remoteHost: "wsl" } : {}),
+    })),
+    expanded,
+    page: 0,
+    nextUid: COUNT,
+    sortMode: "manual",
+  });
+
+const GridStub = { name: "TerminalGrid", props: ["cells", "expandedUid"], template: '<div class="grid-stub" />' };
+const GridView = (await import("../../../src/components/GridView.vue")).default;
+const GridDeepLinkNotice = (await import("../../../src/components/GridDeepLinkNotice.vue")).default;
+
+let wrapper: VueWrapper | null = null;
+const open = async (url: string, expanded: number | null = null) => {
+  localStorage.setItem("grid_v2", layout(expanded));
+  await router.push(url);
+  wrapper = mount(GridView, { global: { stubs: { TerminalGrid: GridStub, AppToolbar: true, SettingsModal: true } } });
+  await flushPromises();
+  const grid = wrapper.findComponent(GridStub);
+  return { shown: (): number[] => grid.props("cells").map((cell: { uid: number }) => cell.uid), expanded: (): unknown => grid.props("expandedUid") };
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({}) }) as Response) as typeof fetch;
+});
+afterEach(async () => {
+  wrapper?.unmount();
+  wrapper = null;
+  await router.replace("/terminals");
+});
+
+describe("a link into the mounted grid", () => {
+  it("shows the page holding the linked cell", async () => {
+    const last = COUNT - 1;
+    const grid = await open(`/terminals?session=${sessionOf(last)}`);
+    expect(grid.shown()).toContain(last);
+    expect(grid.shown()).not.toContain(0);
+    expect(router.currentRoute.value.query).toEqual({});
+  });
+
+  it("enlarges the linked cell when the grid is zoomed", async () => {
+    const grid = await open(`/terminals?host=wsl&session=${sessionOf(1)}`, 0);
+    expect(grid.expanded()).toBe(1);
+  });
+
+  it("opens nothing and says so for a session on another host than the link names", async () => {
+    const grid = await open(`/terminals?host=wsl&session=${sessionOf(COUNT - 1)}`);
+    expect(grid.shown()).toContain(0);
+    expect(gridDeepLinkMissed.value).toBe(true);
+  });
+});
+
+describe("the miss note", () => {
+  const region = (notice: VueWrapper) => notice.get('[data-testid="grid-deep-link-notice"]');
+  afterEach(() => {
+    gridDeepLinkMissed.value = false;
+  });
+
+  it("puts the message into a status region already in the page, when the miss came before it mounted", async () => {
+    gridDeepLinkMissed.value = true;
+    const notice = mount(GridDeepLinkNotice);
+    const live = region(notice).element;
+    expect(region(notice).attributes()).toMatchObject({ role: "status", "aria-live": "polite" });
+    expect(live.textContent?.trim()).toBe("");
+    await nextTick();
+    expect(region(notice).element).toBe(live);
+    expect(live.textContent).toContain("not in your grid");
+    notice.unmount();
+  });
+
+  it("puts the message into the same region for a miss after it mounted, and takes it out again", async () => {
+    const notice = mount(GridDeepLinkNotice);
+    const live = region(notice).element;
+    expect(live.textContent?.trim()).toBe("");
+    gridDeepLinkMissed.value = true;
+    await nextTick();
+    expect(region(notice).element).toBe(live);
+    expect(live.textContent).toContain("not in your grid");
+    gridDeepLinkMissed.value = false;
+    await nextTick();
+    expect(live.textContent?.trim()).toBe("");
+    notice.unmount();
+  });
+});

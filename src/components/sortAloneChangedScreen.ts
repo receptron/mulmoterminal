@@ -22,14 +22,15 @@ export interface ScreenSnapshot {
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
-const userChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boolean =>
-  before.page !== after.page ||
+const userChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurnedBySort: boolean): boolean =>
+  (before.page !== after.page && !pageTurnedBySort) ||
   before.zoomedUid !== after.zoomedUid ||
   before.listMode !== after.listMode ||
   before.sortMode !== after.sortMode ||
   before.claimedSession !== after.claimedSession ||
   !sameList(before.storedIds, after.storedIds);
 
-/** True when the cells on screen changed or moved, and nothing the user does changed with them. */
-export const sortAloneChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boolean =>
-  !userChangedScreen(before, after) && !sameList(before.shownIds, after.shownIds);
+/** True when the cells on screen changed or moved, and nothing the user does changed with them.
+ *  `pageTurnedBySort`: the page changed too, but only to keep a cell on screen through this same reorder. */
+export const sortAloneChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurnedBySort = false): boolean =>
+  !userChangedScreen(before, after, pageTurnedBySort) && !sameList(before.shownIds, after.shownIds);

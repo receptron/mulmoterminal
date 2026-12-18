@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { router } from "../../../src/router";
+import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 import { defineComponent, h, KeepAlive, type Component } from "vue";
 
 // App.vue renders GridView inside <KeepAlive>, and the grid registers its openers (new terminal,
@@ -154,6 +155,10 @@ describe("GridView roster ordering (#720)", () => {
     expect(rosterOrder).toEqual([1, 0, 2]);
     // The grid reads the SAME ordering — roster and grid can't drift.
     expect(grid.props("cells").map((c: { uid: number }) => c.uid)).toEqual([1, 0, 2]);
+    // And so does a link (#4123): "this machine's first cell" is the first in that order.
+    await router.push("/terminals?host=");
+    await flushPromises();
+    expect(grid.props("expandedUid")).toBe(1);
     w.unmount();
   });
 
@@ -267,6 +272,8 @@ describe("GridView sort-reorder focus wiring (#4072)", () => {
     expect(displayCells.value.map((c) => c.id)).toEqual([only.id]);
     expect(zoomedUid.value).toBe(only.uid);
     expect(listMode.value).toBe(true);
+    // A page a followed link turns is the sort's (#4123): the guard is asked the link's own question.
+    expect(sortReorderFocus.args[0][5]).toBe(linkPageTurns.at(-1));
     await w.findComponent(ViewToggleToolbarStub).trigger("click");
     expect(listMode.value).toBe(false);
     w.unmount();
@@ -381,6 +388,20 @@ vi.mock("../../../src/composables/useSortReorderFocus", async (orig) => {
       watcherOrder.push("sortFocus");
       sortReorderFocus.args.push(args);
       real.useSortReorderFocus(...args);
+    },
+  };
+});
+
+// What the link hands back for the sort guard (#4123), so GridView passing something else is red.
+const linkPageTurns = vi.hoisted(() => [] as Array<() => boolean>);
+vi.mock("../../../src/composables/useGridDeepLink", async (orig) => {
+  const real = await orig<typeof import("../../../src/composables/useGridDeepLink")>();
+  return {
+    ...real,
+    useGridDeepLink: (...args: Parameters<typeof real.useGridDeepLink>) => {
+      const link = real.useGridDeepLink(...args);
+      linkPageTurns.push(link.pageTurnedByLink);
+      return link;
     },
   };
 });
@@ -913,6 +934,34 @@ describe("GridView keyboard shortcuts (#829)", () => {
         .props("cells")
         .map((c: { uid: number }) => c.uid),
     ).toContain(PAGE_SIZE);
+    w.unmount();
+  });
+
+  // On the page already shown nothing moves, so the focus request is the jump's only visible effect.
+  it("hands the keyboard to a linked terminal on the page already shown", async () => {
+    const w = await mountShortcutGrid(3);
+    gridOf(w).vm.$emit("focus-cell", 0);
+    await flushPromises();
+    focused.length = 0;
+    await router.push(`/terminals?session=${uuid(2)}`);
+    await flushPromises();
+    expect(focused).toEqual([slotOf(2)]);
+    w.unmount();
+  });
+
+  // A jump that turns the page leaves the old page's cell behind, as the tabs do. The target may never take
+  // the keyboard (a remote host that is gone), so nothing else would move the cursor off the cell left (#4123).
+  it("does not walk back to the page just left after a link jumped to another page", async () => {
+    const w = await mountShortcutGrid(PAGE_SIZE + 3, { page: 0 }, { ...DEFAULT_KEYMAP, "focus-next": "F5" });
+    gridOf(w).vm.$emit("focus-cell", 0);
+    await flushPromises();
+    await router.push(`/terminals?session=${uuid(PAGE_SIZE)}`); // uuid() repeats past ten cells
+    await flushPromises();
+    expect(cellOrder(w)).toContain(PAGE_SIZE);
+    focused.length = 0;
+
+    await press("F5");
+    expect(focused.at(-1)).toBe(slotOf(PAGE_SIZE)); // the first terminal ON THIS page, not cell 1
     w.unmount();
   });
 
@@ -1861,6 +1910,23 @@ describe("GridView — the server's cell-close push", () => {
     // The tile that moves up into the gap came with the drop, not the page turn: it does not take the keyboard.
     expect(focusSuppressed).toEqual([9]);
     w.unmount();
+  });
+
+  // A link to that cell names one that is going: the grid stays where it is and says nothing was opened (#4123).
+  it("does not count a cell marked to go as a link's match", async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ uid: i, session: i === 0 ? S : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: ten, expanded: null, page: 1, sortMode: "manual" }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    await close({ sessionId: S });
+    const shownBefore = shownSessions(w);
+    await router.push(`/terminals?session=${S}`);
+    await flushPromises();
+    expect(gridDeepLinkMissed.value).toBe(true);
+    expect(shownSessions(w)).toEqual(shownBefore);
+    expect(savedSessions()).toContain(S);
+    w.unmount();
+    gridDeepLinkMissed.value = false;
   });
 
   // Mounted, the cell would connect and the server would resume the session, so it never renders.

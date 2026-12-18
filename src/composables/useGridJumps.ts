@@ -8,6 +8,7 @@ import { nextTick, type Ref } from "vue";
 import { jumpTo, moveFocus, moveFocusUid, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
 import * as conn from "./useTerminalConnections";
 import { useGridSessionJump } from "./gridSessionJump";
+import { useGridDeepLink } from "./useGridDeepLink";
 
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
 export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number | null>, order: () => readonly number[]) {
@@ -22,14 +23,19 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   };
   const jumpToTerminal = (uid: number): void => {
     if (!state.value.cells.some((cell) => cell.uid === uid)) return;
+    const pageBefore = state.value.page;
     state.value = jumpTo(state.value, uid, order());
+    // As paging does: the cursor's cell left the screen, and a target with no terminal (a gone host) never takes it.
+    if (zoomedUid(state.value) === null && state.value.page !== pageBefore) focusedCellUid.value = null;
     focusSoon(uid);
   };
   // The same move by session id, for the screens that know a session and not a cell (#3172).
   useGridSessionJump(state, jumpToTerminal);
+  // And by host and session, from a link into the grid (#4123).
+  const { pageTurnedByLink } = useGridDeepLink(state, order, jumpToTerminal);
   useCellSlotNumbers(state);
   // The terminal a command acts on (#2465): the enlarged one, else the one holding the cursor.
   const currentUid = (): number | null => zoomedUid(state.value) ?? focusedCellUid.value;
   const currentCell = (): Cell | null => state.value.cells.find((cell) => cell.uid === currentUid()) ?? null;
-  return { focusSoon, moveGridFocus, jumpToTerminal, currentUid, currentCell };
+  return { focusSoon, moveGridFocus, jumpToTerminal, currentUid, currentCell, pageTurnedByLink };
 }

@@ -54,3 +54,18 @@ describe("sortAloneChangedScreen", () => {
     expect(sortAloneChangedScreen(screen({ zoomedUid: 3, shownIds: ["a", "b", "c", "d"] }), screen())).toBe(false);
   });
 });
+
+// A link following its cell turns the page inside the reorder that moved the cell (#4123).
+describe("sortAloneChangedScreen with a page the sort turned", () => {
+  const turned = screen({ page: 1, shownIds: ["d", "a"] });
+  it("counts a reorder with a page turned to follow it as the sort's", () => {
+    expect(sortAloneChangedScreen(screen(), turned, true)).toBe(true);
+  });
+  it("still counts the same page turn as the user's when nothing says the sort turned it", () => {
+    expect(sortAloneChangedScreen(screen(), turned)).toBe(false);
+  });
+  it("still counts every other change as the user's", () => {
+    const others = [{ zoomedUid: 3 }, { listMode: false }, { sortMode: "priority" }, { claimedSession: "s-1" }, { storedIds: ["a", "b", "c"] }];
+    others.forEach((over) => expect(sortAloneChangedScreen(screen(), { ...turned, ...over }, true)).toBe(false));
+  });
+});

@@ -12,6 +12,7 @@ import { screenTabsKo } from "./screenTabs/ko";
 import { requestTimeoutKo } from "./requestTimeout/ko";
 import { appLauncherKo } from "./appLauncher/ko";
 import { gridRestoreKo } from "./gridRestore/ko";
+import { gridDeepLinkKo } from "./gridDeepLink/ko";
 import { fileHistoryKo } from "./fileHistory/ko";
 import { filesRecentKo } from "./filesRecent/ko";
 import { dirConfigSaveKo } from "./dirConfigSave/ko";
@@ -619,6 +620,7 @@ export const ko: Messages = {
   requestTimeout: requestTimeoutKo,
   appLauncher: appLauncherKo,
   gridRestore: gridRestoreKo,
+  gridDeepLink: gridDeepLinkKo,
   settingsControls: settingsControlsKo,
   ...filesTreeKo,
   ...previewCodeCopyKo,

@@ -76,12 +76,13 @@ export function useSortReorderFocus(
   selectedUid: Ref<number | null>,
   zoomedUid: Readonly<Ref<number | null>>,
   listMode: Readonly<Ref<boolean>>,
+  pageTurnedBySort: () => boolean = () => false,
 ): void {
   const onSortAlone = onSortAloneOf(displayCells, selectedUid, useWaitingHolds(state));
   const screen = { state, displayCells, zoomedUid, listMode };
   watch(
     () => snapshotOf(screen),
-    (after, before) => sortAloneChangedScreen(before, after) && onSortAlone(before),
+    (after, before) => sortAloneChangedScreen(before, after, pageTurnedBySort()) && onSortAlone(before),
     { flush: "pre" },
   );
 }

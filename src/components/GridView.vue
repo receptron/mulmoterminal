@@ -780,7 +780,7 @@ const offReconnect = onReconnect(() => {
   if (onTerminalsRoute()) void adoptUnplacedSessions();
 });
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
-useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn);
+useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
 const closeNotice = useCellCloseNotice({ state, ordered: orderedCells, shown: displayCells, reorderable }, dropCell, (session) => sweepCloses?.add(session));
 onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
 
