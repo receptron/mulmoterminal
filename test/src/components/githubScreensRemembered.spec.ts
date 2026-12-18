@@ -57,15 +57,28 @@ describe("GithubPane", () => {
     expect(again.get('[data-testid="github-refresh"]').attributes("aria-busy")).toBe("true");
   });
 
-  it("replaces them with the new answer", async () => {
+  it("replaces both lists with the new answer, and remembers that one for the next visit", async () => {
     serve(lists);
     mount(GithubPane).unmount();
     await flushPromises();
-    serve({ "/api/prs": { repos: [{ repo: "octo/a", prs: [pr(3, "newer pr")] }] }, "/api/issues": lists["/api/issues"] });
+    serve({
+      "/api/prs": { repos: [{ repo: "octo/a", prs: [pr(3, "newer pr")] }] },
+      "/api/issues": { repos: [{ repo: "octo/a", issues: [issue(5, "newer issue")] }] },
+    });
     const again = mount(GithubPane);
     await flushPromises();
     expect(again.text()).toContain("newer pr");
     expect(again.text()).not.toContain("first pr");
+    expect(again.text()).toContain("newer issue");
+    expect(again.text()).not.toContain("an issue");
+    again.unmount();
+    serve({ "/api/prs": "hang", "/api/issues": "hang" });
+    const third = mount(GithubPane);
+    await flushPromises();
+    expect(third.text()).toContain("newer pr");
+    expect(third.text()).toContain("newer issue");
+    expect(third.text()).not.toContain("first pr");
+    expect(third.text()).not.toContain("an issue");
   });
 
   it("keeps a section's rows beside its error when reading it again fails, and the other section's answer", async () => {
