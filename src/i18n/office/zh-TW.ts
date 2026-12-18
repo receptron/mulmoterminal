@@ -39,6 +39,8 @@ export const officeZhTW = {
     versionRestore: "還原",
     versionRestored: "已將 v{n} 寫回檔案（作為最新版本保留）。",
     versionRestoreFailed: "無法還原到 v{n}。請再試一次。",
+    documentTabs: "已開啟的文件",
+    documentTabClose: "關閉「{title}」及其對話",
     kindDocument: "文件",
     kindSpreadsheet: "表格",
     kindSlides: "簡報",

@@ -39,6 +39,8 @@ export const officeJa = {
     versionRestore: "戻す",
     versionRestored: "v{n} をファイルに戻しました（最新の版として残ります）。",
     versionRestoreFailed: "v{n} に戻せませんでした。もう一度お試しください。",
+    documentTabs: "開いているドキュメント",
+    documentTabClose: "「{title}」とその会話を閉じる",
     kindDocument: "文書",
     kindSpreadsheet: "表",
     kindSlides: "スライド",

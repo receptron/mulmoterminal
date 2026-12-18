@@ -9,6 +9,7 @@ import GithubOverlaySource from "../../../src/components/GithubOverlay.vue?raw";
 import FullScreenOverlaySource from "../../../src/components/FullScreenOverlay.vue?raw";
 import GithubPaneSource from "../../../src/components/GithubPane.vue?raw";
 import GithubPrRepoSource from "../../../src/components/GithubPrRepo.vue?raw";
+import GridPageTabsSource from "../../../src/components/GridPageTabs.vue?raw";
 import GridViewSource from "../../../src/components/GridView.vue?raw";
 import LaunchPanelSource from "../../../src/components/LaunchPanel.vue?raw";
 import ModelPickerSource from "../../../src/components/ModelPicker.vue?raw";
@@ -33,6 +34,7 @@ describeTipSurface("overlays", {
   "GithubOverlay.vue": GithubOverlaySource,
   "GithubPane.vue": GithubPaneSource,
   "GithubPrRepo.vue": GithubPrRepoSource,
+  "GridPageTabs.vue": GridPageTabsSource,
   "GridView.vue": GridViewSource,
   "LaunchPanel.vue": LaunchPanelSource,
   "ModelPicker.vue": ModelPickerSource,

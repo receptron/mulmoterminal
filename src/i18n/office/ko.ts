@@ -39,6 +39,8 @@ export const officeKo = {
     versionRestore: "되돌리기",
     versionRestored: "v{n}을(를) 파일에 되돌렸습니다(최신 버전으로 남습니다).",
     versionRestoreFailed: "v{n}(으)로 되돌리지 못했습니다. 다시 시도하세요.",
+    documentTabs: "열린 문서",
+    documentTabClose: "“{title}”와(과) 그 대화 닫기",
     kindDocument: "문서",
     kindSpreadsheet: "표",
     kindSlides: "슬라이드",

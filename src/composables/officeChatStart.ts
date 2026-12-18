@@ -14,6 +14,8 @@ const changes = ref(0);
 export function officeDocumentsChanged(): void {
   changes.value += 1;
 }
+/** How many times a conversation has been made about a document, for whoever reads the list again then. */
+export const officeDocumentsChanges = (): number => changes.value;
 
 /** What the conversation `sessionId()` starts from, given when its first turn began (null when
  *  nothing has been said). Empty for a conversation about no document, and when the list cannot be

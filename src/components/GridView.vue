@@ -8,6 +8,8 @@ import { loadGridState, saveGridState } from "../composables/gridLayoutMirror";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
+import OfficeDocumentTabs from "./OfficeDocumentTabs.vue";
+import GridPageTabs from "./GridPageTabs.vue";
 import GuideLinks from "./GuideLinks.vue";
 import { startCollectionChat } from "../composables/useChatLauncher";
 import { skillSeed } from "./skillSeed";
@@ -869,21 +871,8 @@ onBeforeUnmount(detachSpawnedChat);
       @toggle-view="toggleListMode"
       @settings="showSettings = true"
     />
-    <nav
-      v-if="pages > 1 && expandedUid === null"
-      class="flex-none flex items-center gap-1 h-[30px] px-4 bg-panel border-b border-border"
-      :aria-label="$t('tips.overlays.gridTabs')"
-    >
-      <button
-        v-for="p in pages"
-        :key="p"
-        class="border border-border bg-base text-muted font-mono text-xs min-w-[28px] py-[3px] px-2 rounded-md cursor-pointer hover:bg-hover hover:text-fg aria-pressed:bg-hover aria-pressed:text-fg aria-pressed:border-accent"
-        :aria-pressed="p - 1 === state.page"
-        @click="switchTo(p - 1)"
-      >
-        {{ p }}
-      </button>
-    </nav>
+    <GridPageTabs v-if="pages > 1 && expandedUid === null" :pages="pages" :page="state.page" @switch="switchTo" />
+    <OfficeDocumentTabs :statuses="statusForSort" />
     <TerminalGrid
       ref="gridRef"
       class="flex-1 min-h-0 min-w-0"

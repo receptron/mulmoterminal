@@ -17,6 +17,7 @@ import { officeGrid, type Bound } from "./officeChats";
 import { readResumableList, readSessionOccupancy } from "./useDirLists";
 import { officeDocumentsChanged } from "./officeChatStart";
 import { heldChatDraft, holdChatDraft } from "./chatDrafts";
+import { noteOpenedIn } from "./officeOpenedIn";
 
 export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
 
@@ -181,7 +182,7 @@ async function startNewConversation(documents: readonly OfficeDocumentRow[], wan
 }
 
 /** The documents the server lists, or null when they could not be read. */
-async function readDocuments(): Promise<OfficeDocumentRow[] | null> {
+export async function readDocuments(): Promise<OfficeDocumentRow[] | null> {
   try {
     const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
     if (!res.ok) throw new Error(`GET ${OFFICE_DOCUMENTS_ROUTE} answered ${res.status}`);
@@ -260,7 +261,11 @@ export function useOfficeDocuments() {
     const grid = officeGrid();
     const dir = grid?.workspace.value;
     if (!grid || !dir) return "failed";
-    const openIn = (session: string): Promise<boolean> => post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
+    const openIn = async (session: string): Promise<boolean> => {
+      const opened = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
+      if (opened) noteOpenedIn(session, doc.id);
+      return opened;
+    };
     // The workspace arrives with the config, which can be read again while anything is awaited.
     const stillOn = (): boolean => grid.workspace.value === dir;
     const about = await conversationsAbout(doc);

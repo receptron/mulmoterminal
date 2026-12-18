@@ -40,6 +40,8 @@ export const officeEn = {
     versionRestore: "Restore",
     versionRestored: "Version {n} is back in the file, as the newest version.",
     versionRestoreFailed: "Version {n} could not be restored. Try again.",
+    documentTabs: "Open documents",
+    documentTabClose: "Close “{title}” and its conversation",
     kindDocument: "Document",
     kindSpreadsheet: "Spreadsheet",
     kindSlides: "Slides",
