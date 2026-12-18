@@ -1,5 +1,5 @@
 // Which tab a route belongs to, and the list of tabs opened so far, as pure data: one tab per screen,
-// except that each collection and feed page opened gets its own beside its screen's index tab.
+// except that each collection, feed and repository's insights opened gets its own beside its screen's tab.
 import type { PaletteScreen } from "./paletteScreens";
 
 /** One collection or feed: the same slug in two projects is two different ones. */
@@ -52,23 +52,38 @@ const SCREEN_OF_ROUTE: Readonly<Record<string, PaletteScreen>> = {
   automations: "automations",
 };
 
+const nonEmpty = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
+
+const slugItem = (route: TabRoute): ScreenItem | null => {
+  const slug = nonEmpty(route.params.slug);
+  return slug === null ? null : { slug, project: nonEmpty(route.query.project) };
+};
+
+// A repository is the same one from any project, so its insights carry none.
+const repoItem = (route: TabRoute): ScreenItem | null => {
+  const owner = nonEmpty(route.params.owner);
+  const repo = nonEmpty(route.params.repo);
+  return owner === null || repo === null ? null : { slug: `${owner}/${repo}`, project: null };
+};
+
 // Rooms and builds are picked from a sidebar beside the open one, so a tab each would add one per click.
-const ITEM_ROUTES: ReadonlySet<string> = new Set(["collectionDetail", "feedDetail"]);
+const ITEM_OF_ROUTE: Readonly<Record<string, (route: TabRoute) => ScreenItem | null>> = {
+  collectionDetail: slugItem,
+  feedDetail: slugItem,
+  githubInsightsRepo: repoItem,
+};
 
 /** The screen a route name shows, or null for the terminals and anything else under the screens. */
 export function screenOfRoute(name: unknown): PaletteScreen | null {
   return typeof name === "string" && Object.hasOwn(SCREEN_OF_ROUTE, name) ? (SCREEN_OF_ROUTE[name] ?? null) : null;
 }
 
-const nonEmpty = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
-
 // A newline cannot be in a slug or a project id, so no two items share a key.
 const itemKey = (screen: PaletteScreen, item: ScreenItem): string => [screen, item.project ?? "", item.slug].join("\n");
 
 function itemOfRoute(route: TabRoute): ScreenItem | null {
-  if (typeof route.name !== "string" || !ITEM_ROUTES.has(route.name)) return null;
-  const slug = nonEmpty(route.params.slug);
-  return slug === null ? null : { slug, project: nonEmpty(route.query.project) };
+  if (typeof route.name !== "string" || !Object.hasOwn(ITEM_OF_ROUTE, route.name)) return null;
+  return ITEM_OF_ROUTE[route.name]?.(route) ?? null;
 }
 
 /** The tab a route shows in, or null when it is not one of the screens. */
