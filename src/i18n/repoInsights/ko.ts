@@ -9,6 +9,7 @@ export const repoInsightsKo = {
     neverSynced: "아직 읽지 않음",
     syncedAt: "{when}에 읽음",
     back: "저장소 목록으로",
+    toList: "PR·이슈 목록",
     close: "인사이트 닫기",
     refresh: "새 활동 읽기",
     syncing: "GitHub에서 읽는 중… 큰 저장소의 첫 읽기는 몇 분 걸립니다(대부분 CI 실행 기록입니다).",
