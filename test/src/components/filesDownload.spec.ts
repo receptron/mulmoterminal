@@ -47,6 +47,21 @@ describe("downloadFile", () => {
     expect(save).toHaveBeenCalledExactlyOnceWith("/u");
   });
 
+  it("asks for the first byte only", async () => {
+    answerWith(async () => new Response("b", { status: 206 }));
+    const save = vi.fn();
+    expect(await downloadFile("/u", save)).toBeNull();
+    expect(new Headers(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).get("range")).toBe("bytes=0-0");
+    expect(save).toHaveBeenCalledExactlyOnceWith("/u");
+  });
+
+  it("saves an empty file, which has no first byte to answer with", async () => {
+    answerWith(async () => new Response(JSON.stringify({ error: "range not satisfiable" }), { status: 416 }));
+    const save = vi.fn();
+    expect(await downloadFile("/u", save)).toBeNull();
+    expect(save).toHaveBeenCalledExactlyOnceWith("/u");
+  });
+
   it.each([
     ["the server's reason", JSON.stringify({ error: "path escapes the serving root" }), 403, "path escapes the serving root"],
     ["the status when the body is not JSON", "bad gateway", 502, "HTTP 502"],

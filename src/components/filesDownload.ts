@@ -7,6 +7,9 @@ import { rawFileSrc } from "./filesPreviewSrc";
 
 // Longer than the gateway waits for a remote host (15s), so its own reason arrives before this gives up.
 const DOWNLOAD_CHECK_TIMEOUT_MS = 20_000;
+// The status without the file: a remote host on an older version leaves a file open when its answer is dropped.
+const FIRST_BYTE = { headers: { range: "bytes=0-0" } };
+const RANGE_NOT_SATISFIABLE = 416;
 
 /** The raw route's URL for the file as a save, through the byte proxy on a remote host. */
 export function fileDownloadUrl(cwd: string | null, pathRel: string, host: string | null): string {
@@ -29,8 +32,10 @@ export function saveThroughLink(url: string): void {
  */
 export async function downloadFile(url: string, save: (url: string) => void = saveThroughLink): Promise<string | null> {
   try {
-    const res = await fetchWithTimeout(url, undefined, DOWNLOAD_CHECK_TIMEOUT_MS);
-    if (!res.ok) return errorMessage(await readErrorBody(res), res.status);
+    const res = await fetchWithTimeout(url, FIRST_BYTE, DOWNLOAD_CHECK_TIMEOUT_MS);
+    // The server has the file open when it says this, and only an empty one has no first byte.
+    const isEmptyFile = res.status === RANGE_NOT_SATISFIABLE;
+    if (!res.ok && !isEmptyFile) return errorMessage(await readErrorBody(res), res.status);
     await res.body?.cancel();
     save(url);
     return null;

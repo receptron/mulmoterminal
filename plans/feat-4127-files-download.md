@@ -13,15 +13,16 @@ proxy for a remote host.
   which protects a tab that renders the file whole. Any other value changes nothing.
 - The raw route decides this and hands it to `sendRawFile`. The artifact-image and one-file-grant
   routes share that sender and must not gain the parameter, so the sender does not read the query.
-- A response closed early destroys its read stream. The status check drops its body on every download,
-  and `pipe` alone would leave the file open each time.
+- A response closed early destroys its read stream. `pipe` alone leaves the file open.
+  A remote host on an older version still does, so the status check asks for one byte, which ends by
+  itself. An empty file answers that with a 416, which counts as a file that is there.
 - Containment, the sandbox policy and `nosniff` are unchanged; the gateway requires `nosniff` of
   every response and the sandbox of all but PDFs and media.
 - `REMOTE_BYTE_ROUTES.filesRaw` forwards `download`.
 
 ## Client
 
-- `filesDownload.ts`: one bounded request for the status, its body dropped unread, then an
+- `filesDownload.ts`: one bounded request for the first byte, which answers with the status, then an
   `<a download>` the browser streams to disk. A refusal is JSON, which a link alone would save as if
   it were the file. A file that goes away between the two requests is not covered. The link names no file, so the name is the one in the server's header.
 - A row menu entry on files, and a toolbar button while a file under the root is open.
