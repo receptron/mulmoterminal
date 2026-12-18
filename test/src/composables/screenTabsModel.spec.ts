@@ -129,6 +129,51 @@ describe("tabOfRoute", () => {
   });
 });
 
+describe("insights tabs", () => {
+  const insights = (owner: unknown, repo: unknown): ScreenTabTarget | null => tabOfRoute(route("githubInsightsRepo", { owner, repo }));
+
+  it("gives each repository's insights a tab of its own under GitHub, named by the repository", () => {
+    expect(insights("octo", "hello")).toMatchObject({ screen: "prs", item: { slug: "octo/hello", project: null } });
+    const keys = [insights("octo", "hello"), insights("octo", "world"), insights("other", "hello"), tabOfRoute(route("github"))].map((found) => found?.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("is one tab however the repository is spelled, showing the spelling it was opened with", () => {
+    const first = insights("O", "Cell");
+    const second = insights("o", "cell");
+    if (first === null || second === null) throw new Error("no insights tab");
+    expect(second.key).toBe(first.key);
+    const tabs = visitTab(visitTab([tab("prs")], first, "/github/insights/O/Cell"), second, "/github/insights/o/cell");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[1]).toMatchObject({ item: { slug: "O/Cell" }, path: "/github/insights/o/cell" });
+  });
+
+  it("keeps the repo picker, the list and the board in GitHub's own tab", () => {
+    ["github", "githubBoard", "githubInsights"].forEach((name) => expect(tabOfRoute(route(name)), name).toEqual(target("prs")));
+  });
+
+  it("ignores a project in the query: a repository is the same from any project", () => {
+    expect(tabOfRoute(route("githubInsightsRepo", { owner: "octo", repo: "hello" }, { project: "p1" }))).toEqual(insights("octo", "hello"));
+  });
+
+  it("falls back to GitHub's tab when the owner or the repository is missing", () => {
+    [
+      ["", "hello"],
+      ["octo", ""],
+      [undefined, "hello"],
+      ["octo", ["hello"]],
+    ].forEach(([owner, repo]) => expect(insights(owner, repo), `${String(owner)}/${String(repo)}`).toEqual(target("prs")));
+  });
+
+  it("opens a repository's tab after the GitHub tab, and a second one after the first", () => {
+    const hello = insights("octo", "hello");
+    const world = insights("octo", "world");
+    if (hello === null || world === null) throw new Error("no insights tab");
+    const tabs = visitTab(visitTab([tab("prs"), tab("wiki")], hello, "/github/insights/octo/hello"), world, "/github/insights/octo/world");
+    expect(tabs.map((entry) => entry.item?.slug ?? entry.screen)).toEqual(["prs", "octo/hello", "octo/world", "wiki"]);
+  });
+});
+
 describe("visitTab with item tabs", () => {
   it("puts a new item after the last tab of its screen, and an index before its screen's first item", () => {
     const start = [tab("collections"), tab("prs")];
