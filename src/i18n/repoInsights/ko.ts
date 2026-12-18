@@ -82,7 +82,7 @@ export const repoInsightsKo = {
     ci: {
       unread: "아직 읽지 않음",
       percent: "{value}%",
-      ofRuns: "{runs}회 중 {failures}회 실패",
+      ofRuns: "{day}까지 {runs}회 중 {failures}회 실패",
       rule: "모든 워크플로 실행을 {day}(UTC)까지 읽었습니다. 실패는 실패, 시간 초과, 시작하지 못한 실행입니다. 취소, 건너뜀, 진행 중인 실행은 세지 않습니다. 예약 실행과 수동 실행, 다른 브랜치로의 push는 어느 선에도 들어가지 않습니다.",
     },
     rules:

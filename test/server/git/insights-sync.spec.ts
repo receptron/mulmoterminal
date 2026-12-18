@@ -440,6 +440,28 @@ describe("syncInsights", () => {
 
   // Another MulmoTerminal wrote meanwhile: the sync is redone once from what it wrote, and only a
   // second refusal is reported.
+  it("reads the runs again from the newer file's record when a commit is refused", async () => {
+    const older = { ...emptyInsightsStore("o/r"), ci: { ...CI_READ.ci, finalThrough: "2026-03-01" } };
+    const newer = { ...emptyInsightsStore("o/r"), ci: { ...CI_READ.ci, finalThrough: "2026-03-10" } };
+    const files = [older, newer];
+    const asked: (string | null)[] = [];
+    const refusals = [false, true];
+    const { deps, written } = depsWith({
+      read: async () => files.shift() ?? newer,
+      commit: async (store) => {
+        written.push(store);
+        return refusals.shift() ?? true;
+      },
+      fetchCi: async (_repo, ci) => {
+        asked.push(ci.finalThrough);
+        return { ci: { ...ci, readThrough: "2026-03-31" }, error: null };
+      },
+    });
+    expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
+    expect(asked).toEqual(["2026-03-01", "2026-03-10"]);
+    expect(written.at(-1)?.ci.finalThrough).toBe("2026-03-10");
+  });
+
   it("redoes a refused commit once from the newer file, then reports one that keeps being refused", async () => {
     const refusals = [false, true];
     const once = depsWith({ commit: async () => refusals.shift() ?? true });

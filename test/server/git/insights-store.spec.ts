@@ -125,6 +125,15 @@ describe("a store written before deploys were counted", () => {
     expect((await readInsightsStore("o/r", dir))?.deploys).toEqual(deploys);
   });
 
+  it("refuses a file whose run days are not calendar days", async () => {
+    const ci = { finalThrough: "2026-13-01", readThrough: null, days: {} };
+    await writeFile(insightsFilePath("o/r", dir), JSON.stringify({ ...legacy, deploys: null, ci }));
+    expect(await readInsightsStore("o/r", dir)).toBeNull();
+    const day = { finalThrough: null, readThrough: null, days: { "2026-02-30": { defaultPush: {}, pullRequest: {}, other: {} } } };
+    await writeFile(insightsFilePath("o/r", dir), JSON.stringify({ ...legacy, deploys: null, ci: day }));
+    expect(await readInsightsStore("o/r", dir)).toBeNull();
+  });
+
   it("reads with no workflow runs, and takes a sync's", async () => {
     await writeFile(insightsFilePath("o/r", dir), JSON.stringify({ ...legacy, deploys: null }));
     const base = await readInsightsStore("o/r", dir);

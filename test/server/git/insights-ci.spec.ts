@@ -10,12 +10,14 @@ vi.mock("../../../server/git/spawn-collect", () => ({
   },
 }));
 
-const { addDays, ciAfter, dayCountsOf, daysFrom, daySpan, runListingOf, FINAL_AFTER_DAYS } = await import("../../../server/git/insights-ci-parse");
+const { addDays, ciAfter, dayCountsOf, daysFrom, daySpan, isRateLimited, runListingOf, FINAL_AFTER_DAYS } =
+  await import("../../../server/git/insights-ci-parse");
 const { githubCiSource, readCi, runsArgs, MAX_DAYS_PER_SYNC } = await import("../../../server/git/insights-ci");
 const { emptyInsightsCi } = await import("../../../common/repoInsights");
 const { ciClassOf, ciOutcomeOf } = await import("../../../common/repoInsightsRules");
 type CiSource = import("../../../server/git/insights-ci").CiSource;
 type CiRun = import("../../../server/git/insights-ci-parse").CiRun;
+type Listing = Awaited<ReturnType<CiSource["runsIn"]>>;
 
 const page = (total: number, runs: [number, string, string | null, string | null][]): string => JSON.stringify({ total, runs });
 const run = (id: number, event: string, branch: string | null, conclusion: string): CiRun => ({ id, event, branch, conclusion });
@@ -106,7 +108,7 @@ describe("ciAfter", () => {
     );
     expect(after).toEqual({ finalThrough: settled, readThrough: today, days: { [settled]: counts, [today]: counts } });
   });
-  it("settles nothing past the first day that failed, and keeps what was read after it", () => {
+  it("takes nothing from the first day that failed on, so the days kept run unbroken", () => {
     const reads = [
       { day: "2026-03-01", counts },
       { day: "2026-03-02", error: "reset" },
@@ -114,7 +116,8 @@ describe("ciAfter", () => {
     ];
     const after = ciAfter(emptyInsightsCi(), reads, today);
     expect(after.finalThrough).toBe("2026-03-01");
-    expect(Object.keys(after.days)).toEqual(["2026-03-01", "2026-03-03"]);
+    expect(Object.keys(after.days)).toEqual(["2026-03-01"]);
+    expect(after.readThrough).toBe("2026-03-01");
     expect(ciAfter({ ...emptyInsightsCi(), finalThrough: "2026-02-28" }, [{ day: "2026-03-01", error: "x" }], today).finalThrough).toBe("2026-02-28");
   });
   it("does not settle a recent day", () => {
@@ -178,47 +181,116 @@ describe("readCi", () => {
     expect(result.ci.readThrough).toBe(addDays("2019-08-01", MAX_DAYS_PER_SYNC - 1));
   });
 
-  it("asks a day of more than 1000 runs by the hour, and fails it when the hours do not add up", async () => {
-    const many = Array.from({ length: 1001 }, (_, index) => run(index, "push", "main", "success"));
-    const source = fakeSource(
-      {},
-      {
-        runsIn: async (_repo, window) => (window.length === 10 ? { total: 1001, runs: many.slice(0, 1000) } : { total: 0, runs: [] }),
-      },
-    );
-    const result = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-19" }, NOW, source);
+  const SETTLED_TO_19 = { ...emptyInsightsCi(), finalThrough: "2026-03-19" };
+  const many = Array.from({ length: 1001 }, (_, index) => run(index, "push", "main", "success"));
+  /** A day of `day` runs over the listing limit, its hours each answering what `hour(window)` gives. */
+  const busyDay =
+    (day: number, hour: (window: string) => Listing): CiSource["runsIn"] =>
+    async (_repo, window) =>
+      window.length === "YYYY-MM-DD".length ? { total: day, runs: many.slice(0, 1000) } : hour(window);
+  const hourOf = (window: string): number => Number(window.slice(11, 13));
+  const spread = (window: string) => {
+    const runs = many.filter((entry) => entry.id % 24 === hourOf(window));
+    return { total: runs.length, runs };
+  };
+
+  it("asks a day of more than 1000 runs by the hour, and takes the hours when they hold the day", async () => {
+    const source = fakeSource({}, { runsIn: busyDay(1001, spread) });
+    const result = await readCi("o/r", SETTLED_TO_19, NOW, source);
     expect(result.error).toBeNull();
     expect(source.asked.filter((window) => window.startsWith("2026-03-20T"))).toHaveLength(24);
     expect(source.asked).toContain("2026-03-20T23:00:00Z..2026-03-20T23:59:59Z");
-    const byHour = fakeSource(
-      {},
-      {
-        runsIn: async (_repo, window) => {
-          if (window.length === 10) return { total: 1001, runs: [] };
-          return window.includes("T05") ? { total: 2, runs: [many[0]] } : { total: 0, runs: [] };
-        },
-      },
-    );
-    const failed = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-19" }, NOW, byHour);
-    expect(failed.error).toContain("read as 1 against GitHub's 2");
+    expect(result.ci.days["2026-03-20"]?.defaultPush).toEqual({ success: 1001 });
   });
 
-  it("asks a failed day once more before giving up, and keeps the other days", async () => {
-    let failures = 0;
+  it("fails a busy day whose hours hold fewer runs than the day, counting a run listed in two hours once", async () => {
+    const empty = await readCi("o/r", SETTLED_TO_19, NOW, fakeSource({}, { runsIn: busyDay(1001, () => ({ total: 0, runs: [] })) }));
+    expect(empty.error).toContain("read by the hour as 0 against GitHub's 1001");
+    const twice = (window: string) => (hourOf(window) === 0 ? { total: 1001, runs: many } : { total: 1, runs: [many[0]] });
+    const doubled = await readCi("o/r", SETTLED_TO_19, NOW, fakeSource({}, { runsIn: busyDay(1002, twice) }));
+    expect(doubled.error).toContain("read by the hour as 1001 against GitHub's 1002");
+    expect(doubled.ci).toEqual(SETTLED_TO_19);
+    const oneShort = (window: string) => (hourOf(window) === 5 ? { total: 2, runs: [many[0]] } : { total: 0, runs: [] });
+    expect((await readCi("o/r", SETTLED_TO_19, NOW, fakeSource({}, { runsIn: busyDay(1001, oneShort) }))).error).toContain("read as 1 against GitHub's 2");
+  });
+
+  it("asks a failed day once more before giving up, and keeps nothing from it on", async () => {
+    const answers: Listing[] = [{ error: "connection reset" }];
     const flaky = fakeSource(
-      { "2026-03-19": [run(1, "push", "main", "success")] },
+      {},
       {
-        runsIn: async (_repo, window) => {
-          if (window === "2026-03-19" && failures++ < 1) return { error: "connection reset" };
-          return { total: window === "2026-03-19" ? 1 : 0, runs: window === "2026-03-19" ? [run(1, "push", "main", "success")] : [] };
-        },
+        runsIn: async (_repo, window) =>
+          window === "2026-03-19" ? (answers.shift() ?? { total: 1, runs: [run(1, "push", "main", "success")] }) : { total: 0, runs: [] },
       },
     );
     expect((await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-18" }, NOW, flaky)).error).toBeNull();
     const down = fakeSource({}, { runsIn: async (_repo, window) => (window === "2026-03-19" ? { error: "down" } : { total: 0, runs: [] }) });
     const result = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-18" }, NOW, down);
     expect(result.error).toBe("down");
-    expect(result.ci.readThrough).toBe("2026-03-20");
+    expect(result.ci.readThrough).toBeNull();
+    expect(down.asked.filter((window) => window === "2026-03-19")).toHaveLength(2);
+  });
+
+  it("asks a day whose listing and count disagree twice in all", async () => {
+    const short = fakeSource({}, { runsIn: async () => ({ total: 1, runs: [] }) });
+    const result = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-19" }, NOW, short);
+    expect(result.error).toContain("read as 0 against GitHub's 1");
+    expect(short.asked).toEqual(["2026-03-20", "2026-03-20"]);
+  });
+
+  it("does not skip a first day that failed: the next sync searches for it again", async () => {
+    const byDay = { "2026-03-01": [run(1, "push", "main", "failure")], "2026-03-02": [run(2, "push", "main", "success")] };
+    const failing = fakeSource(byDay, { runsIn: async (_repo, window) => (window === "2026-03-01" ? { error: "reset" } : { total: 0, runs: [] }) });
+    const first = await readCi("o/r", emptyInsightsCi(), NOW, failing);
+    expect(first.ci).toEqual(emptyInsightsCi());
+    const second = await readCi("o/r", first.ci, NOW, fakeSource(byDay));
+    expect(second.error).toBeNull();
+    expect(Object.keys(second.ci.days)).toEqual(["2026-03-01", "2026-03-02"]);
+  });
+
+  it("starts from the first run day even when a later day is already kept", async () => {
+    const kept = { finalThrough: null, readThrough: "2026-03-02", days: { "2026-03-02": { defaultPush: { success: 1 }, pullRequest: {}, other: {} } } };
+    const source = fakeSource({ "2026-03-01": [run(1, "push", "main", "failure")], "2026-03-02": [run(2, "push", "main", "success")] });
+    const result = await readCi("o/r", kept, NOW, source);
+    expect(source.asked[0]).toBe("2026-03-01");
+    expect(Object.keys(result.ci.days).sort()).toEqual(["2026-03-01", "2026-03-02"]);
+  });
+
+  it("asks no day past the batch holding the first that failed", async () => {
+    const down = fakeSource({}, { runsIn: async (_repo, window) => (window === "2026-03-05" ? { error: "down" } : { total: 0, runs: [] }) });
+    await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-01" }, NOW, down);
+    expect([...new Set(down.asked)]).toEqual(["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"]);
+  });
+
+  it("never has more than four requests open, however busy the days", async () => {
+    const open = { now: 0, most: 0 };
+    const slow: CiSource["runsIn"] = async (repo, window) => {
+      open.now += 1;
+      open.most = Math.max(open.most, open.now);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      open.now -= 1;
+      return busyDay(1001, spread)(repo, window);
+    };
+    const result = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-14" }, NOW, fakeSource({}, { runsIn: slow }));
+    expect(result.error).toBeNull();
+    expect(open.most).toBe(4);
+  });
+
+  it("stops asking once GitHub answers with its rate limit, and does not retry it", async () => {
+    const limited = fakeSource({}, { runsIn: async () => ({ error: "gh: API rate limit exceeded for user (HTTP 403)" }) });
+    const result = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-01-01" }, NOW, limited);
+    expect(result.error).toContain("rate limit");
+    expect(limited.asked.length).toBeLessThanOrEqual(4);
+    const busyLimited = fakeSource({}, { runsIn: busyDay(1001, () => ({ error: "You have exceeded a secondary rate limit" })) });
+    await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-01-01" }, NOW, busyLimited);
+    expect(busyLimited.asked.length).toBeLessThanOrEqual(4 + 4);
+  });
+
+  it("tells a rate limit from another failure", () => {
+    expect(isRateLimited("gh: API rate limit exceeded for user ID 1. (HTTP 403)")).toBe(true);
+    expect(isRateLimited("You have exceeded a secondary rate limit")).toBe(true);
+    expect(isRateLimited("gh: Too Many Requests (HTTP 429)")).toBe(true);
+    expect(isRateLimited("gh: Server Error (HTTP 502)")).toBe(false);
   });
 
   it("changes nothing when the default branch or the first day cannot be read", async () => {

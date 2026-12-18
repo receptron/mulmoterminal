@@ -147,6 +147,22 @@ describe("repoInsightsView", () => {
     expect(tile({ ...READ, ciReadThrough: null }, "ciDefaultBranch")).toMatchObject({ value: "repoInsights.none", detail: "repoInsights.ci.unread" });
   });
 
+  it("puts the counts, the rate and the day read through into the CI tile's text", () => {
+    const said: { key: string; values: Record<string, unknown> | undefined }[] = [];
+    const recording: Translate = (key, values) => {
+      said.push({ key, values });
+      return key;
+    };
+    const totals = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals;
+    insightsTiles(recording, { ...totals, ciDefaultBranch: { runs: 8, failures: 2 } }, READ);
+    const ofRuns = said.filter((entry) => entry.key === "repoInsights.ci.ofRuns");
+    expect(ofRuns[0]?.values).toEqual({ failures: 2, runs: 8, day: "2026-02-28" });
+    expect(said.find((entry) => entry.key === "repoInsights.ci.percent")?.values).toEqual({ value: 25 });
+    said.length = 0;
+    insightsCharts(recording, theme, [month("2026-01")], totals, READ);
+    expect(said.find((entry) => entry.key === "repoInsights.ci.rule")?.values).toEqual({ day: "2026-02-28" });
+  });
+
   it("rounds a failure rate to one decimal, and has none without a run", () => {
     expect(failurePercent({ runs: 3, failures: 1 })).toBeCloseTo(33.3, 5);
     expect(failurePercent({ runs: 8, failures: 8 })).toBe(100);

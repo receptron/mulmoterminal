@@ -82,7 +82,7 @@ export const repoInsightsZhTW = {
     ci: {
       unread: "尚未讀取",
       percent: "{value}%",
-      ofRuns: "{runs} 次中失敗 {failures} 次",
+      ofRuns: "截至 {day}，{runs} 次中失敗 {failures} 次",
       rule: "讀取了所有工作流程截至 {day}（UTC）的執行。失敗指失敗、逾時或無法啟動的執行；已取消、已略過和未完成的執行不計入。排程執行、手動執行以及推送到其他分支的執行不屬於任何一條線。",
     },
     rules:

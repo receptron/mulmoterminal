@@ -82,7 +82,7 @@ export const repoInsightsZhCN = {
     ci: {
       unread: "尚未读取",
       percent: "{value}%",
-      ofRuns: "{runs} 次中失败 {failures} 次",
+      ofRuns: "截至 {day}，{runs} 次中失败 {failures} 次",
       rule: "读取了所有工作流截至 {day}（UTC）的运行。失败指失败、超时或无法启动的运行；已取消、已跳过和未完成的运行不计入。定时运行、手动运行以及推送到其他分支的运行不属于任何一条线。",
     },
     rules:

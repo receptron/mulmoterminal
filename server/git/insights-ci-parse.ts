@@ -49,11 +49,22 @@ export function runListingOf(stdout: string): RunListing | null {
   });
   if (parsed.length === 0 || parsed.some((page) => page === null || !page.success)) return null;
   const read = parsed.flatMap((page) => (page?.success ? [page.data] : []));
-  const byId = new Map(
-    read.flatMap((page) => page.runs).map(([id, event, branch, conclusion]) => [id, { id, event, branch, conclusion: conclusion ?? PENDING }]),
-  );
-  return { total: Math.max(...read.map((page) => page.total)), runs: [...byId.values()] };
+  const runs = read.flatMap((page) => page.runs).map(([id, event, branch, conclusion]) => ({ id, event, branch, conclusion: conclusion ?? PENDING }));
+  return { total: Math.max(...read.map((page) => page.total)), runs: distinctRuns(runs) };
 }
+
+/** The runs, one per id. */
+export const distinctRuns = (runs: readonly CiRun[]): CiRun[] => [...new Map(runs.map((run) => [run.id, run])).values()];
+
+/** A listing's runs when they are as many as GitHub counted, else an error naming `what`. */
+export function wholeListing(listing: RunListing | { error: string }, what: string): { runs: CiRun[] } | { error: string } {
+  if ("error" in listing) return listing;
+  if (listing.runs.length === listing.total) return { runs: listing.runs };
+  return { error: `${what} read as ${String(listing.runs.length)} against GitHub's ${String(listing.total)}` };
+}
+
+/** Whether gh's error is GitHub refusing for its rate limit, primary or secondary. */
+export const isRateLimited = (error: string): boolean => /rate limit/i.test(error) || error.includes("HTTP 429");
 
 /** A day's runs counted per line and per conclusion. */
 export function dayCountsOf(runs: readonly CiRun[], defaultBranch: string): InsightsCiDay {
@@ -69,20 +80,21 @@ const isEmptyDay = (day: InsightsCiDay): boolean => CI_CLASSES.every((line) => O
 
 export type DayRead = { day: string; counts: InsightsCiDay } | { day: string; error: string };
 
-/** The CI record after `reads`, the days asked for in order. A day read replaces what was kept for
- *  it; the days settled move on only while every day before them read. */
+/** The CI record after `reads`, the days asked for in order from the first unsettled one. Only the
+ *  days before the first failure are taken, so what is kept was read unbroken through `readThrough`;
+ *  settling stops a week short of today. */
 export function ciAfter(ci: InsightsCi, reads: readonly DayRead[], today: string): InsightsCi {
+  const firstFailure = reads.findIndex((read) => "error" in read);
+  const unbroken = firstFailure < 0 ? reads : reads.slice(0, firstFailure);
   const replaced = new Map<string, InsightsCiDay>();
-  reads.forEach((read) => {
+  unbroken.forEach((read) => {
     if ("counts" in read) replaced.set(read.day, read.counts);
   });
   const kept = Object.entries(ci.days).filter(([day]) => !replaced.has(day));
   const days = Object.fromEntries([...kept, ...[...replaced].filter(([, counts]) => !isEmptyDay(counts))]);
   const settledBy = addDays(today, -FINAL_AFTER_DAYS);
-  const firstFailure = reads.findIndex((read) => "error" in read);
-  const unbroken = firstFailure < 0 ? reads : reads.slice(0, firstFailure);
   const settled = unbroken.filter((read) => read.day <= settledBy).at(-1)?.day ?? ci.finalThrough;
-  const lastRead = reads.filter((read) => "counts" in read).at(-1)?.day ?? null;
+  const lastRead = unbroken.at(-1)?.day ?? null;
   const readThrough = lastRead !== null && (ci.readThrough === null || lastRead > ci.readThrough) ? lastRead : ci.readThrough;
   return { finalThrough: settled, readThrough, days };
 }

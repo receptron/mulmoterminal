@@ -58,12 +58,12 @@ export const failurePercent = (rate: CiRate): number | null =>
 
 const ciTile = (t: Translate, key: string, rate: CiRate, origin: ReportOrigin): InsightsTileData => {
   const percent = failurePercent(rate);
-  const read = origin.ciReadThrough !== null;
+  const day = origin.ciReadThrough;
   return {
     key,
     label: t(`repoInsights.tiles.${key}`),
-    value: read && percent !== null ? t("repoInsights.ci.percent", { value: percent }) : t("repoInsights.none"),
-    detail: read ? t("repoInsights.ci.ofRuns", { failures: rate.failures, runs: rate.runs }) : t("repoInsights.ci.unread"),
+    value: day !== null && percent !== null ? t("repoInsights.ci.percent", { value: percent }) : t("repoInsights.none"),
+    detail: day === null ? t("repoInsights.ci.unread") : t("repoInsights.ci.ofRuns", { failures: rate.failures, runs: rate.runs, day }),
   };
 };
 

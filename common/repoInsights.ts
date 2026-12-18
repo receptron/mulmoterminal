@@ -59,7 +59,7 @@ export const CI_CLASSES = ["defaultPush", "pullRequest", "other"] as const;
 export type CiClass = (typeof CI_CLASSES)[number];
 
 /** A UTC calendar day, `YYYY-MM-DD`. */
-const dayKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dayKey = z.iso.date();
 
 /** One day's workflow runs, counted per line and per conclusion (`pending` for one still running). */
 const ciDaySchema = z.object({
@@ -69,7 +69,8 @@ const ciDaySchema = z.object({
 });
 
 export const insightsCiSchema = z.object({
-  /** Every day through this one was read once it could no longer change, so it is not read again. */
+  /** Every day through this one is settled: read at least a week after it ended, and not read again.
+   *  A run re-run later than that is not seen. */
   finalThrough: dayKey.nullable(),
   /** The last day read at all; null before a sync has read any. Days with no runs are not kept. */
   readThrough: dayKey.nullable(),
@@ -191,8 +192,8 @@ export const insightsReportSchema = z.object({
   /** Null until a sync has looked for deploys. */
   deploySource: z.enum(DEPLOY_SOURCES).nullable(),
   deployName: z.string().nullable(),
-  /** The last day whose workflow runs were read; null until a sync has read any. */
-  ciReadThrough: z.string().nullable(),
+  /** Workflow runs were read unbroken through this day; null until a sync has read any. */
+  ciReadThrough: dayKey.nullable(),
 });
 
 export type DurationStats = z.infer<typeof durationStatsSchema>;

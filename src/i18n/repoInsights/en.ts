@@ -82,7 +82,7 @@ export const repoInsightsEn = {
     ci: {
       unread: "not read yet",
       percent: "{value}%",
-      ofRuns: "{failures} of {runs} runs",
+      ofRuns: "{failures} of {runs} runs, through {day}",
       rule: "Runs of every workflow, read through {day} (UTC). A failure is a run that failed, timed out or could not start; cancelled, skipped and unfinished runs are left out. Scheduled and manual runs, and pushes to other branches, are on neither line.",
     },
     rules:

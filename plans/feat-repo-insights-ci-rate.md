@@ -7,30 +7,37 @@ the review notes #4126 left for later.
 
 - Every workflow's runs, on two lines: `push` runs on the default branch, and `pull_request` runs.
   Everything else (schedule, workflow_dispatch, pull_request_target, pushes to other branches,
-  which is where probes and feature branches run) is on neither line. It is kept as `other` so a
-  later rule can use it without reading again.
+  which is where probes and feature branches run) is on neither line. It is kept together as
+  `other`: a later rule can use that bucket whole, but telling those triggers apart needs a re-read.
 - A failure is `failure`, `timed_out` or `startup_failure`; a success is `success`. Everything else
   (cancelled, skipped, neutral, action_required, stale, still running) is in neither the runs nor
   the failures, so a superseded run that was cancelled does not lower the rate.
-- The store keeps counts per UTC day, per line, per conclusion, so the rule above is applied in
-  the report and can change without a re-read (`common/repoInsightsRules.ts`).
+- The store keeps counts per UTC day, per line, per conclusion, so which conclusions count as a
+  failure is decided in the report and can change without a re-read (`common/repoInsightsRules.ts`).
+  Which line a run is on is decided when it is read.
 
 ## How it is read (`server/git/insights-ci.ts`)
 
 GitHub's `actions/runs` stops at 40000 runs unfiltered and 1000 for one `created` filter, and its
 range filters are unreliable over large spans (measured: a month gives 0 or a capped 2500). A
-single day's filter is exact, and so is an hour's (eight 3-hour windows summed to the day's total).
-So:
+single day's filter agrees with the unfiltered list except for the fork runs below, and the hours
+of a day add up to it (eight 3-hour windows summed to the day's total). So:
 
-- each day is asked for on its own; a day over 1000 is asked by the hour; a window whose distinct
-  runs do not equal GitHub's count is a failed day;
+- each day is asked for on its own; a day over 1000 is asked by the hour, and the hours' distinct
+  runs must be at least the day's count (a run created meanwhile can only add); a window whose
+  runs do not equal GitHub's count for it fails the day;
 - the first day is found by halving the span since Actions opened with `created=<day` and
   `per_page=1`, which is reliable for zero against not;
 - days older than a week are settled and never read again; the week before today is read every
-  sync, because a run can be re-run;
-- at most `MAX_DAYS_PER_SYNC` days per sync, four requests at a time, a failed day retried once.
-  A failure keeps the days read and settles only up to it;
-- a day with no runs is not kept; `readThrough` records how far the reading got.
+  sync, because a run can be re-run (a re-run later than that is missed);
+- until a day is settled, every sync starts from the first run day found again, so a first day
+  that failed is not skipped;
+- at most `MAX_DAYS_PER_SYNC` days per sync and four requests at a time across the whole read
+  however the days nest. A failed day is retried once, unless GitHub answered with its rate limit;
+  after a rate limit no further request is made in that sync. Reading stops after the batch that
+  holds the first failed day, and nothing after that day is kept, so the days kept run unbroken to
+  `readThrough`, which the tiles and the chart name;
+- a day with no runs is not kept.
 
 Known gap, measured on receptron/graphai (602 runs): three runs of one fork's pull request are in
 the unfiltered list and not in their day's filtered one. Two were waiting for approval

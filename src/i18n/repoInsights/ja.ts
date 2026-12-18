@@ -82,7 +82,7 @@ export const repoInsightsJa = {
     ci: {
       unread: "まだ読んでいません",
       percent: "{value}%",
-      ofRuns: "{runs} 回中 {failures} 回失敗",
+      ofRuns: "{day} までの {runs} 回中 {failures} 回失敗",
       rule: "全ワークフローの実行を {day}（UTC）まで読んでいます。失敗は、失敗・時間切れ・起動できなかった実行です。キャンセル・スキップ・未完了の実行は数えません。定期実行と手動実行、ほかのブランチへの push はどちらの線にも入りません。",
     },
     rules:

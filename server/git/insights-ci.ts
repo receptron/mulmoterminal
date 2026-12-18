@@ -4,7 +4,20 @@
 import type { InsightsCi } from "../../common/repoInsights.js";
 import { GH_MISSING_STDERR } from "./gh.js";
 import { GITHUB_HOST } from "./forge-host.js";
-import { addDays, ciAfter, dayCountsOf, dayOf, daysFrom, daySpan, runListingOf, type CiRun, type DayRead } from "./insights-ci-parse.js";
+import {
+  addDays,
+  ciAfter,
+  dayCountsOf,
+  dayOf,
+  daysFrom,
+  daySpan,
+  distinctRuns,
+  isRateLimited,
+  runListingOf,
+  wholeListing,
+  type CiRun,
+  type DayRead,
+} from "./insights-ci-parse.js";
 import { spawnCollect } from "./spawn-collect.js";
 
 const GH_TIMEOUT_MS = 90_000;
@@ -15,8 +28,6 @@ const HOURS = 24;
 const ACTIONS_FIRST_DAY = "2019-08-01";
 // A first sync of a long-lived repository is spread over several, so none runs for hours.
 export const MAX_DAYS_PER_SYNC = 400;
-const PARALLEL_REQUESTS = 4;
-
 export type CiResult = { ci: InsightsCi; error: string | null };
 
 export interface CiSource {
@@ -77,13 +88,34 @@ async function firstRunDay(source: CiSource, repo: string, today: string): Promi
   return { day: found.index < span ? addDays(ACTIONS_FIRST_DAY, found.index) : null };
 }
 
-/** `read` over the items in order, PARALLEL_REQUESTS at a time, so a day split by the hour does not
- *  start dozens of gh processes at once. */
-async function inBatches<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
-  const batches = Array.from({ length: Math.ceil(items.length / PARALLEL_REQUESTS) }, (_, index) =>
-    items.slice(index * PARALLEL_REQUESTS, (index + 1) * PARALLEL_REQUESTS),
-  );
-  return batches.reduce<Promise<R[]>>(async (previous, batch) => [...(await previous), ...(await Promise.all(batch.map(read)))], Promise.resolve([]));
+// One read lets this many requests run at once, however they nest (a day split by the hour).
+const PARALLEL_REQUESTS = 4;
+
+type Listing = { total: number; runs: CiRun[] } | { error: string };
+
+/** The source's `runsIn`, PARALLEL_REQUESTS at a time, and refusing every request once GitHub said its
+ *  rate limit was reached: going on would only spend the next hour's allowance on refusals. */
+function gatedRuns(source: CiSource): (repo: string, window: string) => Promise<Listing> {
+  const state: { active: number; limitedBy: string | null } = { active: 0, limitedBy: null };
+  const waiting: (() => void)[] = [];
+  const release = (): void => {
+    const next = waiting.shift();
+    if (next) next();
+    else state.active -= 1;
+  };
+  return async (repo, window) => {
+    if (state.limitedBy !== null) return { error: state.limitedBy };
+    if (state.active < PARALLEL_REQUESTS) state.active += 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      if (state.limitedBy !== null) return { error: state.limitedBy };
+      const listing = await source.runsIn(repo, window);
+      if ("error" in listing && isRateLimited(listing.error)) state.limitedBy = listing.error;
+      return listing;
+    } finally {
+      release();
+    }
+  };
 }
 
 const hourWindows = (day: string): string[] =>
@@ -92,36 +124,46 @@ const hourWindows = (day: string): string[] =>
     return `${from}:00:00Z..${from}:59:59Z`;
   });
 
-/** Every run of a window, or an error when the listing and its count disagree. */
-async function wholeWindow(source: CiSource, repo: string, window: string): Promise<{ runs: CiRun[] } | { error: string }> {
-  const listing = await source.runsIn(repo, window);
-  if ("error" in listing) return listing;
-  if (listing.runs.length === listing.total) return { runs: listing.runs };
-  return { error: `the workflow runs of ${repo} on ${window} read as ${String(listing.runs.length)} against GitHub's ${String(listing.total)}` };
-}
+type RunsIn = (repo: string, window: string) => Promise<Listing>;
 
-async function dayRuns(source: CiSource, repo: string, day: string): Promise<{ runs: CiRun[] } | { error: string }> {
-  const listing = await source.runsIn(repo, day);
-  if ("error" in listing) return listing;
-  if (listing.total <= LISTING_LIMIT) return listing.runs.length === listing.total ? { runs: listing.runs } : wholeWindow(source, repo, day);
-  const hours = await inBatches(hourWindows(day), (window) => wholeWindow(source, repo, window));
+/** A day's runs; past the listing limit, by the hour, the hours together holding at least what the
+ *  day counted (a run created meanwhile can only add). */
+async function dayRuns(runsIn: RunsIn, repo: string, day: string): Promise<{ runs: CiRun[] } | { error: string }> {
+  const listing = await runsIn(repo, day);
+  if ("error" in listing || listing.total <= LISTING_LIMIT) return wholeListing(listing, `the workflow runs of ${repo} on ${day}`);
+  const hours = await Promise.all(
+    hourWindows(day).map(async (window) => wholeListing(await runsIn(repo, window), `the workflow runs of ${repo} on ${window}`)),
+  );
   const failed = hours.find((hour) => "error" in hour);
-  return failed ?? { runs: hours.flatMap((hour) => ("runs" in hour ? hour.runs : [])) };
+  if (failed) return failed;
+  const runs = distinctRuns(hours.flatMap((hour) => ("runs" in hour ? hour.runs : [])));
+  if (runs.length >= listing.total) return { runs };
+  return { error: `the workflow runs of ${repo} on ${day} read by the hour as ${String(runs.length)} against GitHub's ${String(listing.total)}` };
 }
 
 // A first sync makes hundreds of requests, and one connection reset among them should not stop it.
+// A rate-limited retry costs nothing: the gate answers it without asking.
 const DAY_ATTEMPTS = 2;
 
-async function readDay(source: CiSource, repo: string, day: string, branch: string, attemptsLeft = DAY_ATTEMPTS): Promise<DayRead> {
-  const read = await dayRuns(source, repo, day);
+async function readDay(runsIn: RunsIn, repo: string, day: string, branch: string, attemptsLeft = DAY_ATTEMPTS): Promise<DayRead> {
+  const read = await dayRuns(runsIn, repo, day);
   if ("runs" in read) return { day, counts: dayCountsOf(read.runs, branch) };
-  return attemptsLeft > 1 ? readDay(source, repo, day, branch, attemptsLeft - 1) : { day, error: read.error };
+  if (attemptsLeft > 1) return readDay(runsIn, repo, day, branch, attemptsLeft - 1);
+  return { day, error: read.error };
 }
 
+/** The days oldest first, a few at a time, stopping after the first batch with a day that failed:
+ *  nothing after it is kept, so reading on would be spent. */
+async function readDays(runsIn: RunsIn, repo: string, days: readonly string[], branch: string, done: DayRead[] = []): Promise<DayRead[]> {
+  if (days.length === 0) return done;
+  const batch = await Promise.all(days.slice(0, PARALLEL_REQUESTS).map((day) => readDay(runsIn, repo, day, branch)));
+  const reads = [...done, ...batch];
+  return batch.some((read) => "error" in read) ? reads : readDays(runsIn, repo, days.slice(PARALLEL_REQUESTS), branch, reads);
+}
+
+// Without a settled day, the search runs again: a day kept is no proof that none before it failed.
 async function startDay(source: CiSource, repo: string, ci: InsightsCi, today: string): Promise<{ day: string | null } | { error: string }> {
-  if (ci.finalThrough !== null) return { day: addDays(ci.finalThrough, 1) };
-  const kept = Object.keys(ci.days).reduce<string | undefined>((first, day) => (first === undefined || day < first ? day : first), undefined);
-  return kept === undefined ? firstRunDay(source, repo, today) : { day: kept };
+  return ci.finalThrough === null ? firstRunDay(source, repo, today) : { day: addDays(ci.finalThrough, 1) };
 }
 
 /** The CI record after reading the days not yet settled. Never throws; an error keeps what was read. */
@@ -132,7 +174,7 @@ export async function readCi(repo: string, ci: InsightsCi, now: Date, source: Ci
   const start = await startDay(source, repo, ci, today);
   if ("error" in start) return { ci, error: start.error };
   if (start.day === null) return { ci: { ...ci, readThrough: today }, error: null };
-  const reads = await inBatches(daysFrom(start.day, today, MAX_DAYS_PER_SYNC), (day) => readDay(source, repo, day, branch.branch));
+  const reads = await readDays(gatedRuns(source), repo, daysFrom(start.day, today, MAX_DAYS_PER_SYNC), branch.branch);
   const failed = reads.find((read): read is { day: string; error: string } => "error" in read);
   return { ci: ciAfter(ci, reads, today), error: failed?.error ?? null };
 }
