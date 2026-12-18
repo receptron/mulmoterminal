@@ -9,6 +9,7 @@ export const repoInsightsEn = {
     neverSynced: "not read yet",
     syncedAt: "Read {when}",
     back: "Back to the repositories",
+    toList: "Pull requests & issues",
     close: "Close insights",
     refresh: "Read new activity",
     syncing: "Reading from GitHub… the first read of a large repository takes a few minutes, mostly its CI runs.",

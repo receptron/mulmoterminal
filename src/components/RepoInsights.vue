@@ -11,7 +11,7 @@ import InsightsChart from "./InsightsChart.vue";
 import InsightsTile from "./InsightsTile.vue";
 
 const props = defineProps<{ repo: string }>();
-const emit = defineEmits<{ (e: "back" | "close"): void }>();
+const emit = defineEmits<{ (e: "back" | "list" | "close"): void }>();
 
 const { t, locale } = useI18n();
 const { report, sync, failed, loaded, refresh } = useRepoInsights(toRef(props, "repo"));
@@ -60,6 +60,7 @@ const headerButton =
             <option v-for="option in INSIGHT_RANGES" :key="option" :value="option">{{ t(`repoInsights.range.${option}`) }}</option>
           </select>
         </label>
+        <button type="button" :class="headerButton" data-testid="insights-to-list" @click="emit('list')">{{ t("repoInsights.toList") }}</button>
         <button type="button" :class="headerButton" :aria-label="t('repoInsights.close')" :data-tip="t('repoInsights.close')" @click="emit('close')">
           <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
         </button>
