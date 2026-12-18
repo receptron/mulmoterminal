@@ -35,6 +35,8 @@ const pagedAnswer = (total: number, from: number, count: number): GhAnswer => ({
   stderr: "",
 });
 
+const SETTLED_TO_19_FOR_GH = { finalThrough: "2026-03-19", readThrough: null, days: {} };
+
 beforeEach(() => {
   ghRuns.length = 0;
   ghQueue.length = 0;
@@ -446,6 +448,28 @@ describe("readCi", () => {
     const urls = ghRuns.map((args) => args.find((arg) => arg.startsWith("repos/")) ?? "");
     expect(urls.some((url) => url.endsWith("&page=2"))).toBe(true);
     expect(urls.filter((url) => url.endsWith("&page=3"))).toEqual([]);
+  });
+
+  it("recognises a rate limit that gh reports after other output", async () => {
+    ghRespond = async (args) => {
+      const url = args.find((arg) => arg.startsWith("repos/")) ?? "";
+      if (url === "repos/o/r") return { ok: true, stdout: "main\n", stderr: "" };
+      return { ok: false, stdout: "", stderr: `${"warning: ".repeat(40)}\ngh: API rate limit exceeded for user ID 1. (HTTP 403)` };
+    };
+    const result = await readCi("o/r", SETTLED_TO_19_FOR_GH, NOW, githubCiSource);
+    expect(result.error).toContain("rate limit");
+    expect(ghRuns.filter((args) => args.some((arg) => arg.includes("/actions/runs")))).toHaveLength(1);
+  });
+
+  it("stops paging once a later page counts the window past the listing limit, and reads exactly 1000 to the end", async () => {
+    ghQueue.push(pagedAnswer(1000, 0, 100), pagedAnswer(1001, 100, 100));
+    expect(await githubCiSource.runsIn("o/r", "2026-03-18")).toMatchObject({ total: 1001 });
+    expect(ghRuns).toHaveLength(2);
+    ghRuns.length = 0;
+    ghQueue.push(...Array.from({ length: 10 }, (_, index) => pagedAnswer(1000, index * 100, 100)));
+    const whole = await githubCiSource.runsIn("o/r", "2026-03-18");
+    expect("runs" in whole && whole.runs.length).toBe(1000);
+    expect(ghRuns).toHaveLength(10);
   });
 
   it("reads a window of three pages page by page to its count", async () => {

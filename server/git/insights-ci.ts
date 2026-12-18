@@ -70,7 +70,8 @@ export const runsArgs = (repo: string, window: string, page = 1): string[] => [
 
 async function listed(args: string[], what: string): Promise<{ total: number; runs: CiRun[] } | { error: string }> {
   const run = await gh(args);
-  if (!run.ok) return { error: ghError(run.stderr, what) };
+  // Classified whole: gh can print diagnostics first, and the cut could drop the rate limit.
+  if (!run.ok) return { error: isRateLimited(run.stderr) ? `GitHub's rate limit refused ${what}: ${ghError(run.stderr, what)}` : ghError(run.stderr, what) };
   return runListingOf(run.stdout) ?? { error: `${what} did not read` };
 }
 
@@ -107,7 +108,7 @@ async function laterPages(
   sofar: { total: number; runs: CiRun[] },
   page: number,
 ): Promise<{ total: number; runs: CiRun[] } | { error: string }> {
-  if (sofar.runs.length >= sofar.total || page > LAST_PAGE) return sofar;
+  if (sofar.runs.length >= sofar.total || sofar.total > LISTING_LIMIT || page > LAST_PAGE) return sofar;
   const refused = read.refusal?.() ?? null;
   if (refused !== null) return { error: refused };
   const next = await listed(runsArgs(read.repo, read.window, page), read.what);
