@@ -23,9 +23,10 @@ range filters are unreliable over large spans (measured: a month gives 0 or a ca
 single day's filter agrees with the unfiltered list except for the fork runs below, and the hours
 of a day add up to it (eight 3-hour windows summed to the day's total). So:
 
-- each day is asked for on its own; a day over 1000 is asked by the hour, and the hours' distinct
-  runs must be at least the day's count (a run created meanwhile can only add); a window whose
-  runs do not equal GitHub's count for it fails the day;
+- each day is asked for on its own; a window over 1000 runs is halved, again and again down to a
+  second (a busy repository has hours over 1000), and the halves' distinct runs must be at least
+  the window's count (a run created meanwhile can only add); a window whose runs do not equal
+  GitHub's count for it fails the day;
 - the first day is found by halving the span since Actions opened with `created=<day` and
   `per_page=1`, which is reliable for zero against not;
 - days older than a week are settled and never read again; the week before today is read every
@@ -36,8 +37,8 @@ of a day add up to it (eight 3-hour windows summed to the day's total). So:
 - at most `MAX_DAYS_PER_SYNC` days and four requests at a time in one CI read, however the days
   nest. A failed day is retried once; after a rate limit no further request is made in that read
   (a sync whose commit is refused reads once more, from the newer file, with a fresh budget). Reading stops after the batch that
-  holds the first failed day, and nothing after that day is kept, so the days kept run unbroken to
-  `readThrough`, which the tiles and the chart name;
+  holds the first failed day, and no new reading from that day on is applied (days kept from
+  earlier reads stay), so the days kept run unbroken to `readThrough`, which the tiles and the chart name;
 - a day with no runs is not kept.
 
 Known gap, measured on receptron/graphai (602 runs): three runs of one fork's pull request are in

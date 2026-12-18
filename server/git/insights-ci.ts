@@ -7,23 +7,26 @@ import { GITHUB_HOST } from "./forge-host.js";
 import {
   addDays,
   ciAfter,
+  createdFilter,
   dayCountsOf,
+  dayWindow,
   dayOf,
   daysFrom,
   daySpan,
   distinctRuns,
+  halves,
   isRateLimited,
   runListingOf,
   wholeListing,
   type CiRun,
   type DayRead,
+  type RunWindow,
 } from "./insights-ci-parse.js";
 import { spawnCollect } from "./spawn-collect.js";
 
 const GH_TIMEOUT_MS = 90_000;
 const STDERR_LIMIT = 300;
 const LISTING_LIMIT = 1000;
-const HOURS = 24;
 // GitHub Actions opened in beta in August 2019; no run is older.
 const ACTIONS_FIRST_DAY = "2019-08-01";
 // A first sync of a long-lived repository is spread over several, so none runs for hours.
@@ -63,8 +66,9 @@ export const githubCiSource: CiSource = {
   },
   async anyBefore(repo, day) {
     const run = await gh(["api", "--hostname", GITHUB_HOST, runsUrl(repo, `<${day}`, 1), "--jq", ".total_count"]);
-    const total = Number(run.stdout.trim());
-    return run.ok && Number.isInteger(total) ? { any: total > 0 } : { error: ghError(run.stderr, `the workflow runs of ${repo}`) };
+    const count = run.stdout.trim();
+    if (!run.ok || !/^\d+$/.test(count)) return { error: ghError(run.stderr, `the workflow runs of ${repo}`) };
+    return { any: Number(count) > 0 };
   },
   async runsIn(repo, window) {
     const run = await gh(runsArgs(repo, window));
@@ -88,7 +92,7 @@ async function firstRunDay(source: CiSource, repo: string, today: string): Promi
   return { day: found.index < span ? addDays(ACTIONS_FIRST_DAY, found.index) : null };
 }
 
-// One read lets this many requests run at once, however they nest (a day split by the hour).
+// One read lets this many requests run at once, however they nest (a day split into parts).
 const PARALLEL_REQUESTS = 4;
 
 type Listing = { total: number; runs: CiRun[] } | { error: string };
@@ -118,27 +122,23 @@ function gatedRuns(source: CiSource): (repo: string, window: string) => Promise<
   };
 }
 
-const hourWindows = (day: string): string[] =>
-  Array.from({ length: HOURS }, (_, hour) => {
-    const from = `${day}T${String(hour).padStart(2, "0")}`;
-    return `${from}:00:00Z..${from}:59:59Z`;
-  });
-
 type RunsIn = (repo: string, window: string) => Promise<Listing>;
 
-/** A day's runs; past the listing limit, by the hour, the hours together holding at least what the
- *  day counted (a run created meanwhile can only add). */
-async function dayRuns(runsIn: RunsIn, repo: string, day: string): Promise<{ runs: CiRun[] } | { error: string }> {
-  const listing = await runsIn(repo, day);
-  if ("error" in listing || listing.total <= LISTING_LIMIT) return wholeListing(listing, `the workflow runs of ${repo} on ${day}`);
-  const hours = await Promise.all(
-    hourWindows(day).map(async (window) => wholeListing(await runsIn(repo, window), `the workflow runs of ${repo} on ${window}`)),
-  );
-  const failed = hours.find((hour) => "error" in hour);
+/** Every run of `window`. Past the listing limit the window is halved, down to a second, and the
+ *  halves together must hold at least what it counted (a run created meanwhile can only add). */
+async function windowRuns(runsIn: RunsIn, repo: string, window: RunWindow): Promise<{ runs: CiRun[] } | { error: string }> {
+  const filter = createdFilter(window);
+  const what = `the workflow runs of ${repo} on ${filter}`;
+  const listing = await runsIn(repo, filter);
+  if ("error" in listing || listing.total <= LISTING_LIMIT) return wholeListing(listing, what);
+  const parts = halves(window);
+  if (parts === null) return { error: `${what} are more than GitHub lists for one second` };
+  const read = await Promise.all(parts.map((part) => windowRuns(runsIn, repo, part)));
+  const failed = read.find((part) => "error" in part);
   if (failed) return failed;
-  const runs = distinctRuns(hours.flatMap((hour) => ("runs" in hour ? hour.runs : [])));
+  const runs = distinctRuns(read.flatMap((part) => ("runs" in part ? part.runs : [])));
   if (runs.length >= listing.total) return { runs };
-  return { error: `the workflow runs of ${repo} on ${day} read by the hour as ${String(runs.length)} against GitHub's ${String(listing.total)}` };
+  return { error: `${what} read in parts as ${String(runs.length)} against GitHub's ${String(listing.total)}` };
 }
 
 // A first sync makes hundreds of requests, and one connection reset among them should not stop it.
@@ -146,14 +146,14 @@ async function dayRuns(runsIn: RunsIn, repo: string, day: string): Promise<{ run
 const DAY_ATTEMPTS = 2;
 
 async function readDay(runsIn: RunsIn, repo: string, day: string, branch: string, attemptsLeft = DAY_ATTEMPTS): Promise<DayRead> {
-  const read = await dayRuns(runsIn, repo, day);
+  const read = await windowRuns(runsIn, repo, dayWindow(day));
   if ("runs" in read) return { day, counts: dayCountsOf(read.runs, branch) };
   if (attemptsLeft > 1) return readDay(runsIn, repo, day, branch, attemptsLeft - 1);
   return { day, error: read.error };
 }
 
 /** The days oldest first, a few at a time, stopping after the first batch with a day that failed:
- *  nothing after it is kept, so reading on would be spent. */
+ *  no reading from it on is applied, so reading on would be spent. */
 async function readDays(runsIn: RunsIn, repo: string, days: readonly string[], branch: string, done: DayRead[] = []): Promise<DayRead[]> {
   if (days.length === 0) return done;
   const batch = await Promise.all(days.slice(0, PARALLEL_REQUESTS).map((day) => readDay(runsIn, repo, day, branch)));

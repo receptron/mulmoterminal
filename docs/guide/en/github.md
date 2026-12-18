@@ -202,7 +202,7 @@ requests for npm or releases, one per hundred tags.
   and pull requests. A failure is a run that failed, timed out or could not start; cancelled,
   skipped and unfinished runs are left out of both the failures and the runs. Scheduled and
   manual runs, and pushes to other branches, are on neither line. GitHub lists at most 1000 runs
-  for one date, so runs are read one day at a time (one hour at a time on a busier day): a
+  for one date, so runs are read one day at a time (in smaller time slices on a busier day): a
   repository with years of runs takes several refreshes to read them all, and each one says how
   far it got. A day is read again until a week has passed, since a run can be re-run. A few runs
   of a pull request from a fork are not returned by GitHub's date filter, so they are not

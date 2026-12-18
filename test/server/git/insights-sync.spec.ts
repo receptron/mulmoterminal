@@ -440,6 +440,16 @@ describe("syncInsights", () => {
 
   // Another MulmoTerminal wrote meanwhile: the sync is redone once from what it wrote, and only a
   // second refusal is reported.
+  it("reports a CI read that stopped short, keeping what it read", async () => {
+    const { deps, written } = depsWith({
+      fetchCi: async (_repo, ci) => ({ ci: { ...ci, readThrough: "2026-03-05" }, error: "the workflow runs of o/r on 2026-03-06: down" }),
+    });
+    const status = await syncInsights("o/r", deps);
+    expect(status.state).toBe("failed");
+    expect(status.error).toContain("2026-03-06: down");
+    expect(written.at(-1)?.ci.readThrough).toBe("2026-03-05");
+  });
+
   it("reads the runs again from the newer file's record when a commit is refused", async () => {
     const older = { ...emptyInsightsStore("o/r"), ci: { ...CI_READ.ci, finalThrough: "2026-03-01" } };
     const newer = { ...emptyInsightsStore("o/r"), ci: { ...CI_READ.ci, finalThrough: "2026-03-10" } };

@@ -13,6 +13,39 @@ const PENDING = "pending";
 export const dayOf = (date: Date): string => date.toISOString().slice(0, DAY_LENGTH);
 export const addDays = (day: string, days: number): string => dayOf(new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS));
 
+/** A span of UTC seconds, both ends included. */
+export interface RunWindow {
+  from: number;
+  to: number;
+}
+
+const SECOND_MS = 1000;
+const DAY_SECONDS = DAY_MS / SECOND_MS;
+
+export const dayWindow = (day: string): RunWindow => {
+  const from = Date.parse(`${day}T00:00:00Z`) / SECOND_MS;
+  return { from, to: from + DAY_SECONDS - 1 };
+};
+
+const instantOf = (second: number): string => new Date(second * SECOND_MS).toISOString().replace(".000Z", "Z");
+
+/** The `created` filter for a window: a whole UTC day as its date, anything else as a range. */
+export function createdFilter(window: RunWindow): string {
+  const day = dayOf(new Date(window.from * SECOND_MS));
+  const whole = dayWindow(day);
+  return whole.from === window.from && whole.to === window.to ? day : `${instantOf(window.from)}..${instantOf(window.to)}`;
+}
+
+/** The two halves of a window, or null for a single second. */
+export function halves(window: RunWindow): [RunWindow, RunWindow] | null {
+  if (window.to <= window.from) return null;
+  const middle = Math.floor((window.from + window.to) / 2);
+  return [
+    { from: window.from, to: middle },
+    { from: middle + 1, to: window.to },
+  ];
+}
+
 /** The days from `start` through `last`, oldest first, at most `limit` of them. */
 export function daysFrom(start: string, last: string, limit: number): string[] {
   return Array.from({ length: Math.max(0, Math.min(daySpan(start, last), limit)) }, (_, index) => addDays(start, index));
@@ -81,8 +114,8 @@ const isEmptyDay = (day: InsightsCiDay): boolean => CI_CLASSES.every((line) => O
 export type DayRead = { day: string; counts: InsightsCiDay } | { day: string; error: string };
 
 /** The CI record after `reads`, the days asked for in order from the first unsettled one. Only the
- *  days before the first failure are taken, so what is kept was read unbroken through `readThrough`;
- *  settling stops a week short of today. */
+ *  readings before the first failure are applied, so the days kept were read unbroken through
+ *  `readThrough`; days kept from earlier reads stay. Settling stops a week short of today. */
 export function ciAfter(ci: InsightsCi, reads: readonly DayRead[], today: string): InsightsCi {
   const firstFailure = reads.findIndex((read) => "error" in read);
   const unbroken = firstFailure < 0 ? reads : reads.slice(0, firstFailure);
