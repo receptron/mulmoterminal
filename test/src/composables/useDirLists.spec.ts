@@ -18,8 +18,12 @@ import { effectScope, nextTick } from "vue";
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
-  const promise = new Promise<T>((r) => (resolve = r));
-  return { promise, resolve };
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
 }
 
 const ok = (json: unknown) => ({ ok: true, json: async () => json });
@@ -429,10 +433,25 @@ describe("remembered lists (scripts, skills)", () => {
     await first;
     expect(view.value.value).toEqual({ scripts: [], cwd: "/b" });
 
-    globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn(async () => ok({ scripts: [] })) as unknown as typeof fetch;
     const next = useDirScripts();
-    void next.load("/a");
+    const probe = next.load("/a");
     expect(next.value.value).toEqual({ scripts: [], cwd: null });
+    await probe;
+  });
+
+  it("keeps a newer answer when an older read of the same view fails after it", async () => {
+    const oldRead = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async (url: string) =>
+      String(url).includes("%2Fa") ? oldRead.promise : ok({ scripts: [SCRIPT], cwd: "/b" }),
+    ) as unknown as typeof fetch;
+    const view = useDirScripts();
+    const first = view.load("/a");
+    await view.load("/b");
+    oldRead.reject(new Error("offline"));
+    await first;
+    expect(view.value.value).toEqual({ scripts: [SCRIPT], cwd: "/b" });
+    expect(view.loading.value).toBe(false);
   });
 
   // The store is keyed by the whole directory key, so one host's list never seeds another host's
@@ -535,9 +554,13 @@ describe("createRememberedLists", () => {
     const newer = lists.beginRead("/x");
     newer.write("newer");
     newer.done();
+    expect(lists.dirsReading()).toBe(1);
+    const later = lists.beginRead("/x");
+    later.write("later");
+    later.done();
     older.write("older");
     older.done();
-    expect(lists.get("/x")).toBe("newer");
+    expect(lists.get("/x")).toBe("later");
     expect(lists.dirsReading()).toBe(0);
   });
 });

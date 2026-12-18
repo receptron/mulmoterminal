@@ -138,8 +138,8 @@ const dirOf = (value: unknown, fallback: string): string => (typeof value === "s
  *  failure) would replace a newer one for every later view. */
 interface RememberedLists<T> {
   get: (dir: string) => T | undefined;
-  /** Called when a read starts. `write` drops a write a later-started read has made; `done` must be
-   *  called when the read settles, however it settles. */
+  /** Called when a read starts. `write` ignores this read's result if a later-started read has
+   *  already written; `done` must be called when the read settles, however it settles. */
   beginRead: (dir: string) => { write: (value: T) => void; done: () => void };
   /** Directories with a read still in flight — the only ones whose order state is kept. */
   dirsReading: () => number;
