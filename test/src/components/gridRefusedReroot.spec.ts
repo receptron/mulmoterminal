@@ -439,13 +439,17 @@ describe("a Files pane showing the server's default folder", () => {
     w.unmount();
   });
 
-  it("stays where it is while its file cannot be saved", async () => {
+  it("stays where it is while its file cannot be saved, and moves when Files is asked for again", async () => {
     const w = await openRootless();
     flush.mockResolvedValueOnce(false);
     await w.setProps({ cells: LOCAL });
     await flushPromises();
     expect(pane(w).props("cwd")).toBeNull();
     expect(reload).not.toHaveBeenCalled();
+    await askFiles(w, 0);
+    expect(flush).toHaveBeenCalledTimes(2);
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    expect(reload).toHaveBeenCalledOnce();
     w.unmount();
   });
 });
