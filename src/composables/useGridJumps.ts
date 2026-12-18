@@ -29,10 +29,10 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   // The same move by session id, for the screens that know a session and not a cell (#3172).
   useGridSessionJump(state, jumpToTerminal);
   // And by host and session, from a link into the grid (#4123).
-  useGridDeepLink(state, order, jumpToTerminal);
+  const { pageTurnedByLink } = useGridDeepLink(state, order, jumpToTerminal);
   useCellSlotNumbers(state);
   // The terminal a command acts on (#2465): the enlarged one, else the one holding the cursor.
   const currentUid = (): number | null => zoomedUid(state.value) ?? focusedCellUid.value;
   const currentCell = (): Cell | null => state.value.cells.find((cell) => cell.uid === currentUid()) ?? null;
-  return { focusSoon, moveGridFocus, jumpToTerminal, currentUid, currentCell };
+  return { focusSoon, moveGridFocus, jumpToTerminal, currentUid, currentCell, pageTurnedByLink };
 }

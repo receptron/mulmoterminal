@@ -1,6 +1,6 @@
 // Acts on a `/terminals?host=&session=` link while the grid is mounted (#4123): goes to the cell it
 // names, or says it is not in this grid. The rules are in gridDeepLink.ts.
-import { onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
 import { router } from "../router";
 import {
@@ -36,11 +36,24 @@ function useMissedNotice(): (shown: boolean) => void {
 // Heard on window in capture: the grid's shortcuts stop a key there, which hides it from the document.
 const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "click", "drop", "paste", "input"] as const;
 
-/** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell. */
-export function useGridDeepLink(state: Ref<GridState>, order: () => readonly number[], jumpToTerminal: (uid: number) => void): void {
+// The page following turned, for the patch that turned it: the reorder that caused it is a sort's, and the
+// grid's sort-focus guard must see it as one, or the tiles it brings on screen take the user's keyboard.
+function usePageTurns() {
+  let turned = false;
+  const record = (): void => {
+    turned = true;
+    void nextTick(() => (turned = false));
+  };
+  return { record, turnedByLink: (): boolean => turned };
+}
+
+/** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell.
+ *  Returns whether a page change was following's own, for the grid's sort-focus guard. */
+export function useGridDeepLink(state: Ref<GridState>, order: () => readonly number[], jumpToTerminal: (uid: number) => void) {
   const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid));
   const showMissed = useMissedNotice();
   let follow: FollowedCell | null = null;
+  const pageTurns = usePageTurns();
   const stopFollowing = (): void => {
     follow = null;
   };
@@ -67,6 +80,9 @@ export function useGridDeepLink(state: Ref<GridState>, order: () => readonly num
     if (follow === null) return;
     const step = followLinkedCell(follow, state.value, order());
     follow = step.follow;
-    if (step.state !== state.value) state.value = step.state;
+    if (step.state === state.value) return;
+    pageTurns.record();
+    state.value = step.state;
   });
+  return { pageTurnedByLink: pageTurns.turnedByLink };
 }
