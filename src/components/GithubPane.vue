@@ -3,7 +3,7 @@
 // mounts it in.
 //
 // Fetches /api/prs and /api/issues (the repos set in Settings, aggregated server-side via `gh`)
-// when it mounts and on the reload button, grouped by repo. Read-only apart from IssueStartButton:
+// when it mounts and on the reload button, grouped by repo; what the page last read shows meanwhile. Read-only apart from IssueStartButton:
 // a row click opens it on GitHub.
 import { ref, onMounted } from "vue";
 import type { RepoIssues, RepoPrs } from "../../common/ghItems";
@@ -19,6 +19,7 @@ import { isUnknownArray } from "../../common/isUnknownArray";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { useI18n } from "vue-i18n";
+import { lastGithubIssues, lastGithubPrs, WHOLE_LIST } from "../composables/githubLastKnown";
 
 const { t } = useI18n();
 
@@ -26,10 +27,12 @@ const emit = defineEmits<{ (e: "close"): void }>();
 
 const { loadRepoDirs, startError } = useIssueStart();
 
-const repos = ref<RepoPrs[]>([]);
-const issueRepos = ref<RepoIssues[]>([]);
+const shownPrs = lastGithubPrs.get(WHOLE_LIST);
+const shownIssues = lastGithubIssues.get(WHOLE_LIST);
+const repos = ref<RepoPrs[]>(shownPrs ?? []);
+const issueRepos = ref<RepoIssues[]>(shownIssues ?? []);
 const loading = ref(false);
-const loaded = ref(false);
+const loaded = ref(shownPrs !== undefined || shownIssues !== undefined);
 const prsError = ref<string | null>(null);
 const issuesError = ref<string | null>(null);
 let reqId = 0;
@@ -54,6 +57,8 @@ async function loadSection(path: string): Promise<{ rows: unknown[]; error: stri
 
 async function load(): Promise<void> {
   const id = ++reqId;
+  const rememberPrs = lastGithubPrs.setterFor(WHOLE_LIST);
+  const rememberIssues = lastGithubIssues.setterFor(WHOLE_LIST);
   loading.value = true;
   prsError.value = null;
   issuesError.value = null;
@@ -61,17 +66,24 @@ async function load(): Promise<void> {
   // their start control can say anything, and it is the same one-shot read on view open.
   const [prs, issues] = await Promise.all([loadSection("/api/prs"), loadSection("/api/issues"), loadRepoDirs()]);
   if (id !== reqId) return;
-  repos.value = prs.rows.filter(isRepoPrs);
+  // A failed section keeps the rows it had, beside its error, rather than blanking the list.
+  if (prs.error === null) {
+    repos.value = prs.rows.filter(isRepoPrs);
+    rememberPrs(repos.value);
+  }
   prsError.value = prs.error;
-  issueRepos.value = issues.rows.filter(isRepoIssues);
+  if (issues.error === null) {
+    issueRepos.value = issues.rows.filter(isRepoIssues);
+    rememberIssues(issueRepos.value);
+  }
   issuesError.value = issues.error;
   loading.value = false;
   loaded.value = true;
 }
 
 // On mount rather than on a route change: the overlay mounts this fresh with `v-if` when it opens,
-// so mounting IS being entered — and open PRs change as work lands elsewhere, so a stale list is
-// worth one fetch.
+// so mounting IS being entered — and open PRs change as work lands elsewhere, so the list shown from
+// the last visit is worth one fetch.
 onMounted(() => void load());
 </script>
 

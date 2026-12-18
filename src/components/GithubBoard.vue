@@ -22,6 +22,7 @@ import { useGithubBoardLive } from "../composables/useGithubBoardLive";
 import { useBoardOpenWorkOnly } from "../composables/useBoardOpenWorkOnly";
 import { openWorkOnly, registeredOnly, visibleColumns } from "./boardOpenWork";
 import GithubUnregisteredTag from "./GithubUnregisteredTag.vue";
+import { lastGithubBoard, WHOLE_LIST } from "../composables/githubLastKnown";
 
 const emit = defineEmits<{ (e: "close" | "list"): void }>();
 
@@ -30,10 +31,12 @@ const { home } = useAppConfig();
 const { loadRepoDirs, startError } = useIssueStart();
 const { boardOpenWorkOnly, setBoardOpenWorkOnly } = useBoardOpenWorkOnly();
 
-const repos = ref<RepoBoard[]>([]);
+const shownBoard = lastGithubBoard.get(WHOLE_LIST);
+const repos = ref<RepoBoard[]>(shownBoard ?? []);
 const loading = ref(false);
-// Until the first read answers there is nothing to show yet, which is not the same as nothing open.
-const loaded = ref(false);
+// Until the first read answers there is nothing to show yet, which is not the same as nothing open;
+// what the page last read counts as an answer.
+const loaded = ref(shownBoard !== undefined);
 const failed = ref(false);
 let requestId = 0;
 
@@ -42,6 +45,7 @@ const isRepoBoard = (row: unknown): row is RepoBoard => isRecord(row) && typeof 
 async function load(): Promise<void> {
   const id = ++requestId;
   const startedAt = readStarted();
+  const remember = lastGithubBoard.setterFor(WHOLE_LIST);
   loading.value = true;
   try {
     const res = await fetchWithTimeout("/api/github/board", {}, SLOW_COMMAND_TIMEOUT_MS);
@@ -53,6 +57,7 @@ async function load(): Promise<void> {
     // dropped request would otherwise blank it until the next.
     if (rows) {
       repos.value = rows.filter(isRepoBoard);
+      remember(repos.value);
       readApplied(startedAt);
     }
   } catch {

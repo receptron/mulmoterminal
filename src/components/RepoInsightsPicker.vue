@@ -5,20 +5,27 @@ import { useI18n } from "vue-i18n";
 import { isInsightsReposResponse, type InsightsReposResponse } from "../../common/repoInsights";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import GithubLoading from "./GithubLoading.vue";
+import { lastInsightsRepos, WHOLE_LIST } from "../composables/githubLastKnown";
 
 const emit = defineEmits<{ (e: "pick", repo: string): void; (e: "close"): void }>();
 
 const { t, locale } = useI18n();
-const repos = ref<InsightsReposResponse["repos"]>([]);
-const loading = ref(true);
+// What the page last read shows at once; the read on mount then replaces it.
+const shownRepos = lastInsightsRepos.get(WHOLE_LIST);
+const repos = ref<InsightsReposResponse["repos"]>(shownRepos ?? []);
+const loading = ref(shownRepos === undefined);
 const failed = ref(false);
 
 onMounted(async () => {
+  const remember = lastInsightsRepos.setterFor(WHOLE_LIST);
   try {
     const res = await fetchWithTimeout("/api/github/insights/repos");
     const body: unknown = await res.json();
     failed.value = !res.ok || !isInsightsReposResponse(body);
-    if (isInsightsReposResponse(body)) repos.value = body.repos;
+    if (res.ok && isInsightsReposResponse(body)) {
+      repos.value = body.repos;
+      remember(body.repos);
+    }
   } catch {
     failed.value = true;
   } finally {
@@ -49,9 +56,9 @@ const when = (iso: string | null): string =>
     </header>
     <div class="min-h-0 flex-auto overflow-y-auto p-4">
       <GithubLoading v-if="loading" />
-      <p v-else-if="failed" class="m-0 text-[12px] text-err">{{ t("repoInsights.loadFailed") }}</p>
-      <p v-else-if="repos.length === 0" class="m-0 text-[12px] text-muted">{{ t("repoInsights.noRepos") }}</p>
-      <ul v-else class="m-0 flex list-none flex-col gap-1.5 p-0" data-testid="insights-repos">
+      <p v-if="failed" class="m-0 mb-3 text-[12px] text-err">{{ t("repoInsights.loadFailed") }}</p>
+      <p v-if="!loading && !failed && repos.length === 0" class="m-0 text-[12px] text-muted">{{ t("repoInsights.noRepos") }}</p>
+      <ul v-if="repos.length > 0" class="m-0 flex list-none flex-col gap-1.5 p-0" data-testid="insights-repos">
         <li v-for="row in repos" :key="row.repo">
           <button
             type="button"
