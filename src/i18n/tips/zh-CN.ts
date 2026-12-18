@@ -86,6 +86,7 @@ export const tipsZhCN: Messages["tips"] = {
     workCommentDismissAria: "关闭 issue 评论通知",
     issueStart: "处理此 issue",
     issueStartChoose: "处理此 issue — 选择一个克隆",
+    issueStartReading: "正在确认克隆的位置…",
     pin: "固定到工具栏",
     unpin: "从工具栏取消固定",
     runsOnAccount: "在 {account} 账号上运行",

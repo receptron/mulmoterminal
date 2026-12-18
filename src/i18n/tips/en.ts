@@ -88,6 +88,7 @@ export const tipsEn = {
     workCommentDismissAria: "Dismiss the issue-comment notice",
     issueStart: "Work on this issue",
     issueStartChoose: "Work on this issue — choose a clone",
+    issueStartReading: "Checking where the clones are…",
     pin: "Pin to toolbar",
     unpin: "Unpin from toolbar",
     runsOnAccount: "Runs on the {account} account",

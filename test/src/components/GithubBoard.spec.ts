@@ -298,9 +298,11 @@ describe("GithubBoard", () => {
     await flushPromises();
     const start = () => w.get('[data-testid="board-column-todo"] [data-testid="issue-start"]');
     expect(start().attributes("disabled")).toBeDefined();
+    expect(start().text()).toContain("hourglass_top");
     dirsWaiting[0]?.(new Response(JSON.stringify({ repos: [{ repo: "o/r", dirs: [{ path: "/w/r", label: "r", orderPriority: null }], primary: "/w/r" }] })));
     await flushPromises();
     expect(start().attributes("disabled")).toBeUndefined();
+    expect(start().text()).toContain("play_arrow");
   });
 
   it("offers no start on a card that is not todo", async () => {

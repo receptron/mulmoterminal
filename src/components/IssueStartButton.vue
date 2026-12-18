@@ -48,6 +48,8 @@ async function pick(dir: string) {
 }
 
 const label = computed(() => (plan.value.kind === "choose" ? t("tips.cell.issueStartChoose") : t("tips.cell.issueStart")));
+// While the clones are read, the plan above is the last visit's, so its diagnosis is not said yet.
+const tip = computed(() => (repoDirsReading.value ? t("tips.cell.issueStartReading") : (blocked.value ?? label.value)));
 </script>
 
 <template>
@@ -57,8 +59,8 @@ const label = computed(() => (plan.value.kind === "choose" ? t("tips.cell.issueS
       data-testid="issue-start"
       class="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-border bg-base px-1.5 text-[11px] text-secondary enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-default disabled:opacity-40"
       :disabled="!!blocked || busy"
-      :data-tip="blocked ?? label"
-      :aria-label="blocked ?? label"
+      :data-tip="tip"
+      :aria-label="tip"
       @click.stop.prevent="onClick"
     >
       <span class="material-symbols-outlined text-[14px]" aria-hidden="true">{{ busy ? "hourglass_top" : "play_arrow" }}</span>

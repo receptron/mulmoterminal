@@ -136,7 +136,7 @@ function heldFetch(): { release: (path: string, body: unknown, which?: "oldest" 
   return {
     release(path, body, which = "oldest") {
       const matches = (entry: { path: string }) => entry.path.includes(path);
-      const at = which === "oldest" ? waiting.findIndex(matches) : waiting.findLastIndex(matches);
+      const at = which === "oldest" ? waiting.findIndex(matches) : waiting.map(matches).lastIndexOf(true);
       if (at < 0) throw new Error(`nothing waiting on ${path}`);
       const [entry] = waiting.splice(at, 1);
       entry?.resolve(new Response(JSON.stringify(body)));
@@ -235,6 +235,7 @@ describe("GithubPane: what is remembered", () => {
     const icon = () => again.get('[data-testid="issue-start"] .material-symbols-outlined').text();
     expect(again.get('[data-testid="issue-start"]').attributes("disabled")).toBeDefined();
     expect(icon()).toBe("hourglass_top");
+    expect(again.get('[data-testid="issue-start"]').attributes("aria-label")).toBe("Checking where the clones are…");
     held.release("/api/repo-dirs", clone);
     await flushPromises();
     expect(again.get('[data-testid="issue-start"]').attributes("disabled")).toBeUndefined();
