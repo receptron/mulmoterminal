@@ -20,7 +20,7 @@ const range = ref<InsightRange>("all");
 const theme = computed(() => chartThemeOf(activeThemeVars.value));
 const months = computed(() => (report.value ? monthsInRange(report.value.months, range.value) : []));
 const tiles = computed(() => (report.value ? insightsTiles(t, report.value.totals, report.value) : []));
-const charts = computed(() => (report.value ? insightsCharts(t, theme.value, months.value, report.value.totals) : []));
+const charts = computed(() => (report.value ? insightsCharts(t, theme.value, months.value, report.value.totals, report.value) : []));
 const syncing = computed(() => sync.value.state === "syncing");
 const syncedAt = computed(() =>
   report.value?.syncedAt

@@ -190,7 +190,8 @@ const deployChart = (t: Translate, theme: ChartTheme, labels: string[], months: 
   };
 };
 
-export function insightsCharts(t: Translate, theme: ChartTheme, months: InsightsMonth[], totals: InsightsTotals): InsightsChartData[] {
+// No deploy chart before a sync looked for deploys: every month would read as a measured zero.
+export function insightsCharts(t: Translate, theme: ChartTheme, months: InsightsMonth[], totals: InsightsTotals, origin: DeployOrigin): InsightsChartData[] {
   const labels = months.map((month) => month.month);
   return [
     ...flowCharts(t, theme, labels, months),
@@ -211,6 +212,6 @@ export function insightsCharts(t: Translate, theme: ChartTheme, months: Insights
     ...reviewCharts(t, theme, labels, months),
     reasonChart(t, theme, labels, months),
     ...bugCharts(t, theme, labels, months, totals),
-    deployChart(t, theme, labels, months),
+    ...(origin.deploySource === null ? [] : [deployChart(t, theme, labels, months)]),
   ];
 }

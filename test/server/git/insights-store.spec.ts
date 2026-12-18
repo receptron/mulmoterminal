@@ -101,6 +101,31 @@ describe("insights store", () => {
   });
 });
 
+describe("a store written before deploys were counted", () => {
+  // The literal shape #4125 wrote: no `deploys` key at all.
+  const legacy = {
+    version: 2,
+    repo: "o/r",
+    syncedAt: "2026-01-01T00:00:00.000Z",
+    issuesUpdatedThrough: "2026-01-01T00:00:00Z",
+    prsUpdatedThrough: null,
+    issues: {
+      "1": { number: 1, title: "t", state: "OPEN", createdAt: "2026-01-01T00:00:00Z", closedAt: null, labels: [], mentionsRegression: false, truncated: false },
+    },
+    pullRequests: {},
+  };
+
+  it("still reads, keeps its records and marks, and takes a sync's deploys", async () => {
+    await writeFile(insightsFilePath("o/r", dir), JSON.stringify(legacy));
+    const base = await readInsightsStore("o/r", dir);
+    expect(base).toMatchObject({ deploys: null, issuesUpdatedThrough: "2026-01-01T00:00:00Z", issues: legacy.issues });
+    if (base === null) throw new Error("the legacy store did not read");
+    const deploys = { source: "tags" as const, name: null, at: ["2026-01-02T00:00:00.000Z"] };
+    expect(await commitInsightsStore({ ...base, deploys }, base, dir)).toBe(true);
+    expect((await readInsightsStore("o/r", dir))?.deploys).toEqual(deploys);
+  });
+});
+
 describe("commitInsightsStore", () => {
   const synced = (at: string) => ({ ...emptyInsightsStore("o/r"), syncedAt: at });
 

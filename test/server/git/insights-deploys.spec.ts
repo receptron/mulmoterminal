@@ -1,10 +1,45 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
-import { datesFromLines, npmPublishDates, publishedNameOf } from "../../../server/git/insights-deploys-parse";
-import { npmDates, readDeploys, type DeploySources, type SourceAnswer } from "../../../server/git/insights-deploys";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { npmHistoryOf, publishedNameOf, releaseDatesOf, tagDateOf, tagDatesOf, utcInstant } from "../../../server/git/insights-deploys-parse";
+import {
+  npmDates,
+  packageJsonOf,
+  readDeploys,
+  releaseArgs,
+  releaseDates,
+  tagArgs,
+  tagDates,
+  type DeploySources,
+  type SourceAnswer,
+} from "../../../server/git/insights-deploys";
+
+const ghRuns: string[][] = [];
+let ghAnswer: { ok: boolean; stdout: string; stderr: string } = { ok: true, stdout: "", stderr: "" };
+
+vi.mock("../../../server/git/spawn-collect", () => ({
+  spawnCollect: async (_command: string, args: string[]) => {
+    ghRuns.push(args);
+    return ghAnswer;
+  },
+}));
+
+beforeEach(() => {
+  ghRuns.length = 0;
+  ghAnswer = { ok: true, stdout: "", stderr: "" };
+});
 
 const REPO = "o/r";
-const packument = (repository: unknown, time: Record<string, unknown>) => ({ name: "pkg", repository, time });
+const packument = (repository: unknown, time: unknown, versions: unknown = {}) => ({ name: "pkg", repository, time, versions });
+
+describe("utcInstant", () => {
+  it("reads Z and numeric offsets as UTC", () => {
+    expect(utcInstant("2026-01-31T23:30:00-05:00")).toBe("2026-02-01T04:30:00.000Z");
+    expect(utcInstant("2026-01-01T00:00:00Z")).toBe("2026-01-01T00:00:00.000Z");
+  });
+  it("is null for anything that is not an ISO instant", () => {
+    [null, 5, "", "yesterday", "2026-01-01", "2026-01-01T00:00:00"].forEach((value) => expect(utcInstant(value)).toBeNull());
+  });
+});
 
 describe("publishedNameOf", () => {
   it("is the name of a public package", () => expect(publishedNameOf(JSON.stringify({ name: "pkg" }))).toBe("pkg"));
@@ -15,37 +50,115 @@ describe("publishedNameOf", () => {
   });
 });
 
-describe("npmPublishDates", () => {
+describe("npmHistoryOf", () => {
   const time = {
     created: "2026-01-01T00:00:00.000Z",
     modified: "2026-03-01T00:00:00.000Z",
     "1.0.0": "2026-01-01T00:00:01.000Z",
     "1.1.0": "2026-02-01T00:00:00.000Z",
   };
+  const versions = { "1.0.0": {}, "1.1.0": {} };
 
-  it("is every version's publish time, without the created and modified keys", () => {
-    expect(npmPublishDates(packument("git+https://github.com/o/r.git", time), REPO)).toEqual(["2026-01-01T00:00:01.000Z", "2026-02-01T00:00:00.000Z"]);
+  it("is every version's publish time, without the created, modified and unpublished keys", () => {
+    expect(npmHistoryOf(packument("git+https://github.com/o/r.git", time, versions), REPO)).toEqual({
+      dates: ["2026-01-01T00:00:01.000Z", "2026-02-01T00:00:00.000Z"],
+    });
+    expect(npmHistoryOf(packument("o/r", { unpublished: { time: "2026-01-01T00:00:00Z" } }), REPO)).toEqual({ dates: [] });
+  });
+
+  it("counts a version published and since unpublished, which keeps its time", () => {
+    expect(npmHistoryOf(packument("o/r", { "0.9.0": "2025-12-01T00:00:00Z", "1.0.0": "2026-01-01T00:00:00Z" }, { "1.0.0": {} }), REPO)).toEqual({
+      dates: ["2025-12-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"],
+    });
   });
 
   it("accepts the repository in any form npm does, case aside", () => {
-    expect(npmPublishDates(packument({ url: "git@github.com:O/R.git" }, time), REPO)).toHaveLength(2);
-    expect(npmPublishDates(packument("github:o/r", time), REPO)).toHaveLength(2);
+    expect(npmHistoryOf(packument({ url: "git@github.com:O/R.git" }, time, versions), REPO)).toHaveProperty("dates");
+    expect(npmHistoryOf(packument("github:o/r", time, versions), REPO)).toHaveProperty("dates");
   });
 
-  it("is null for a package that names another repository, or none", () => {
-    expect(npmPublishDates(packument("https://github.com/o/other", time), REPO)).toBeNull();
-    expect(npmPublishDates(packument(undefined, time), REPO)).toBeNull();
-    expect(npmPublishDates("not an object", REPO)).toBeNull();
+  it("is foreign for a package that names another repository, or none", () => {
+    expect(npmHistoryOf(packument("https://github.com/o/other", time, versions), REPO)).toEqual({ foreign: true });
+    expect(npmHistoryOf(packument(undefined, time, versions), REPO)).toEqual({ foreign: true });
+    expect(npmHistoryOf("not an object", REPO)).toEqual({ foreign: true });
   });
 
-  it("drops a time that is not one", () => {
-    expect(npmPublishDates(packument("o/r", { "1.0.0": "yesterday", "1.0.1": 5, "1.0.2": "2026-01-02T00:00:00Z" }), REPO)).toEqual(["2026-01-02T00:00:00Z"]);
+  it("is unreadable when this repository's package has versions without readable times", () => {
+    expect(npmHistoryOf(packument("o/r", undefined, versions), REPO)).toHaveProperty("unreadable");
+    expect(npmHistoryOf(packument("o/r", { "1.0.0": "2026-01-01T00:00:00Z" }, versions), REPO)).toHaveProperty("unreadable");
+    expect(npmHistoryOf(packument("o/r", { ...time, "1.2.0": "yesterday" }, versions), REPO)).toHaveProperty("unreadable");
   });
 });
 
-describe("datesFromLines", () => {
-  it("keeps the timestamps and drops blank and null lines", () => {
-    expect(datesFromLines("2026-01-01T00:00:00Z\n\nnull\n2026-02-01T00:00:00Z\n")).toEqual(["2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"]);
+describe("releaseDatesOf", () => {
+  it("is the dates of the published releases, drafts left out, as UTC", () => {
+    const lines = [
+      { draft: false, published_at: "2026-01-31T23:30:00-05:00" },
+      { draft: true, published_at: null },
+      { draft: false, published_at: "2026-03-01T00:00:00Z" },
+    ];
+    expect(releaseDatesOf(`${lines.map((line) => JSON.stringify(line)).join("\n")}\n`)).toEqual(["2026-02-01T04:30:00.000Z", "2026-03-01T00:00:00.000Z"]);
+    expect(releaseDatesOf("")).toEqual([]);
+  });
+  it("is null for a line that does not read, or a published release without a date", () => {
+    expect(releaseDatesOf("{not json")).toBeNull();
+    expect(releaseDatesOf(JSON.stringify({ draft: false, published_at: null }))).toBeNull();
+    expect(releaseDatesOf("5")).toBeNull();
+  });
+});
+
+describe("tagDateOf", () => {
+  it("dates an annotated tag by its tagger, falling back to its commit, and a lightweight one by its commit", () => {
+    const annotated = { __typename: "Tag", tagger: { date: "2007-02-12T18:17:19-05:00" }, target: { committedDate: "2007-01-01T00:00:00Z" } };
+    expect(tagDateOf(annotated)).toBe("2007-02-12T23:17:19.000Z");
+    expect(tagDateOf({ ...annotated, tagger: null })).toBe("2007-01-01T00:00:00.000Z");
+    expect(tagDateOf({ __typename: "Commit", committedDate: "2026-01-01T09:00:00+09:00" })).toBe("2026-01-01T00:00:00.000Z");
+  });
+  it("is null for a tag on a tree or blob", () => {
+    expect(tagDateOf({ __typename: "Tree" })).toBeNull();
+    expect(tagDateOf(null)).toBeNull();
+  });
+  it("reads one target per line and drops the undated", () => {
+    expect(
+      tagDatesOf(`${JSON.stringify({ __typename: "Commit", committedDate: "2026-01-01T00:00:00Z" })}\n${JSON.stringify({ __typename: "Tree" })}\n`),
+    ).toEqual(["2026-01-01T00:00:00.000Z"]);
+    expect(tagDatesOf("{not json")).toBeNull();
+  });
+});
+
+describe("the GitHub sources", () => {
+  it("reads the root package.json, telling a missing one from a failure", async () => {
+    ghAnswer = { ok: true, stdout: `${Buffer.from('{"name":"pkg"}').toString("base64")}\n`, stderr: "" };
+    expect(await packageJsonOf(REPO)).toEqual({ text: '{"name":"pkg"}' });
+    expect(ghRuns[0]).toContain("repos/o/r/contents/package.json");
+    ghAnswer = { ok: false, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
+    expect(await packageJsonOf(REPO)).toEqual({ text: null });
+    ghAnswer = { ok: false, stdout: "", stderr: "gh: Server Error (HTTP 502)" };
+    expect(await packageJsonOf(REPO)).toEqual({ error: "gh: Server Error (HTTP 502)" });
+  });
+
+  it("pages through every release and hands each line to the parser", async () => {
+    expect(releaseArgs(REPO)).toEqual(expect.arrayContaining(["--paginate", "repos/o/r/releases?per_page=100"]));
+    ghAnswer = {
+      ok: true,
+      stdout: `${JSON.stringify({ draft: true, published_at: null })}\n${JSON.stringify({ draft: false, published_at: "2026-01-01T00:00:00Z" })}\n`,
+      stderr: "",
+    };
+    expect(await releaseDates(REPO)).toEqual({ found: ["2026-01-01T00:00:00.000Z"] });
+    ghAnswer = { ok: true, stdout: JSON.stringify({ draft: true, published_at: null }), stderr: "" };
+    expect(await releaseDates(REPO)).toEqual({ absent: true });
+    ghAnswer = { ok: true, stdout: "{not json", stderr: "" };
+    expect(await releaseDates(REPO)).toHaveProperty("error");
+    ghAnswer = { ok: false, stdout: "", stderr: "rate limited" };
+    expect(await releaseDates(REPO)).toEqual({ error: "rate limited" });
+  });
+
+  it("pages through every tag of the repository and dates each one", async () => {
+    const args = tagArgs(REPO);
+    expect(args).toEqual(expect.arrayContaining(["graphql", "--paginate", "owner=o", "name=r"]));
+    expect(args.find((arg) => arg.startsWith("query="))).toContain("$endCursor");
+    ghAnswer = { ok: true, stdout: `${JSON.stringify({ __typename: "Tag", tagger: { date: "2007-02-12T18:17:19-05:00" } })}\n`, stderr: "" };
+    expect(await tagDates(REPO)).toEqual({ found: ["2007-02-12T23:17:19.000Z"] });
   });
 });
 
@@ -53,15 +166,19 @@ describe("npmDates", () => {
   const answer = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status });
 
   it("reads the dates of this repository's package", async () => {
-    expect(await npmDates("pkg", REPO, answer(200, packument("o/r", { "1.0.0": "2026-01-01T00:00:00Z" })))).toEqual({ found: ["2026-01-01T00:00:00Z"] });
+    expect(await npmDates("pkg", REPO, answer(200, packument("o/r", { "1.0.0": "2026-01-01T00:00:00Z" }, { "1.0.0": {} })))).toEqual({
+      found: ["2026-01-01T00:00:00.000Z"],
+    });
   });
 
-  it("is absent for an unpublished name or a stranger's package", async () => {
+  it("is absent for an unpublished name, a stranger's package, or one with no versions", async () => {
     expect(await npmDates("pkg", REPO, answer(404, {}))).toEqual({ absent: true });
     expect(await npmDates("pkg", REPO, answer(200, packument("x/y", { "1.0.0": "2026-01-01T00:00:00Z" })))).toEqual({ absent: true });
+    expect(await npmDates("pkg", REPO, answer(200, packument("o/r", {})))).toEqual({ absent: true });
   });
 
-  it("is an error for any other status or a fetch that throws", async () => {
+  it("is an error for this repository's package with an unreadable history, any other status, or a fetch that throws", async () => {
+    expect(await npmDates("pkg", REPO, answer(200, packument("o/r", undefined, { "1.0.0": {} })))).toHaveProperty("error");
     expect(await npmDates("pkg", REPO, answer(500, {}))).toHaveProperty("error");
     expect(
       await npmDates("pkg", REPO, async () => {

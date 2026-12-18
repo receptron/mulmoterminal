@@ -239,6 +239,13 @@ describe("deploys", () => {
     expect(buildInsightsReport(store, NOW).firstActivity).toBe("2025-12-01T00:00:00Z");
   });
 
+  it("counts a deploy dated after now only once that day comes, so the months still end now", () => {
+    const report = buildInsightsReport(withDeploys(["2026-01-03T00:00:00Z", "2028-01-01T00:00:00Z"]), NOW);
+    expect(report.totals.deploys).toBe(1);
+    expect(report.months.at(-1)?.month).toBe("2026-02");
+    expect(buildInsightsReport(withDeploys(["2028-01-01T00:00:00Z"]), new Date("2028-01-02T00:00:00Z")).totals.deploys).toBe(1);
+  });
+
   it("has no source before a sync looked for deploys", () => {
     const report = buildInsightsReport(storeOf([], []), NOW);
     expect([report.deploySource, report.deployName, report.totals.deploys]).toEqual([null, null, 0]);

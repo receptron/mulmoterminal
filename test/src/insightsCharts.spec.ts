@@ -15,6 +15,8 @@ import {
 import { durationUnit, insightsCharts, insightsTiles, type DeployOrigin, type Translate } from "../../src/components/repoInsightsView";
 import { THEME_VAR_KEYS, type ThemeVars } from "../../common/themeVars";
 
+const READ: DeployOrigin = { deploySource: "tags", deployName: null };
+
 const month = (key: string, over: Partial<InsightsMonth> = {}): InsightsMonth => ({
   month: key,
   issuesOpened: 0,
@@ -112,7 +114,7 @@ describe("repoInsightsView", () => {
       "regressions",
       "deploys",
     ]);
-    expect(insightsCharts(keyOnly, theme, [], report.totals).map((chart) => chart.key)).toEqual([
+    expect(insightsCharts(keyOnly, theme, [], report.totals, READ).map((chart) => chart.key)).toEqual([
       "issues",
       "prs",
       "issueClose",
@@ -141,11 +143,20 @@ describe("repoInsightsView", () => {
     expect(tile("none", null)).toMatchObject({ value: "3", detail: "repoInsights.deploys.none" });
   });
 
-  it("charts deploys per month with the counting rule as its note", () => {
+  it("charts deploys per month with the counting rule as its note, a measured zero included", () => {
     const report = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z"));
-    const chart = insightsCharts(keyOnly, theme, [month("2026-01", { deploys: 4 })], report.totals).find((entry) => entry.key === "deploys");
-    expect(chart?.table.series).toEqual([{ name: "repoInsights.series.deploys", values: [4] }]);
+    const months = [month("2026-01", { deploys: 4 }), month("2026-02")];
+    const chart = insightsCharts(keyOnly, theme, months, report.totals, READ).find((entry) => entry.key === "deploys");
+    expect(chart?.table.series).toEqual([{ name: "repoInsights.series.deploys", values: [4, 0] }]);
     expect(chart?.note).toBe("repoInsights.deploys.rule");
+    const nothingFound = insightsCharts(keyOnly, theme, [month("2026-01"), month("2026-02")], report.totals, { deploySource: "none", deployName: null });
+    expect(nothingFound.find((entry) => entry.key === "deploys")?.table.series[0]?.values).toEqual([0, 0]);
+  });
+
+  it("draws no deploy chart before a sync looked for deploys", () => {
+    const report = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z"));
+    const charts = insightsCharts(keyOnly, theme, [month("2026-01")], report.totals, { deploySource: null, deployName: null });
+    expect(charts.map((chart) => chart.key)).not.toContain("deploys");
   });
 });
 
@@ -165,6 +176,7 @@ describe("durationUnit", () => {
       theme,
       months,
       buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals,
+      READ,
     ).find((entry) => entry.key === "prMerge");
     expect(chart?.title).toContain("repoInsights.unit.hours");
     expect(chart?.option.series).toMatchObject([{ data: [12] }, { data: [24] }]);
@@ -214,7 +226,7 @@ describe("tableRows", () => {
 
   it("comes with every chart the dashboard draws", () => {
     const months = [month("2026-01", { issuesOpened: 4 })];
-    const charts = insightsCharts(keyOnly, theme, months, buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals);
+    const charts = insightsCharts(keyOnly, theme, months, buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals, READ);
     charts.forEach((chart) => expect(chart.table.series.length).toBeGreaterThan(0));
     expect(charts.find((chart) => chart.key === "issues")?.table).toEqual({
       categories: ["2026-01"],

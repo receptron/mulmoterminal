@@ -6,7 +6,7 @@ import { fetchBounded, jsonBody, type Fetch } from "../backends/dataSources/fetc
 import { packumentUrlOf } from "../npm/npm-package-name.js";
 import { GH_MISSING_STDERR } from "./gh.js";
 import { GITHUB_HOST } from "./forge-host.js";
-import { datesFromLines, npmPublishDates, publishedNameOf } from "./insights-deploys-parse.js";
+import { npmHistoryOf, publishedNameOf, releaseDatesOf, tagDatesOf } from "./insights-deploys-parse.js";
 import { spawnCollect } from "./spawn-collect.js";
 
 const GH_TIMEOUT_MS = 90_000;
@@ -35,7 +35,7 @@ const gh = (args: string[]) => spawnCollect("gh", args, { errorStderr: GH_MISSIN
 
 const ghError = (stderr: string, what: string): string => (stderr.trim() || `gh could not read ${what}`).slice(0, STDERR_LIMIT);
 
-async function packageJsonOf(repo: string): Promise<{ text: string | null } | { error: string }> {
+export async function packageJsonOf(repo: string): Promise<{ text: string | null } | { error: string }> {
   const run = await gh(["api", "--hostname", GITHUB_HOST, `repos/${repo}/contents/package.json`, "--jq", ".content"]);
   if (!run.ok) return run.stderr.includes(NOT_FOUND) ? { text: null } : { error: ghError(run.stderr, `the package.json of ${repo}`) };
   return { text: Buffer.from(run.stdout.trim(), "base64").toString("utf8") };
@@ -51,50 +51,46 @@ export async function npmDates(name: string, repo: string, fetchImpl: Fetch = fe
   if (fetched.value.status !== HTTP_OK) return { error: `the npm registry answered ${String(fetched.value.status)} for ${name}` };
   const parsed = jsonBody(fetched.value, "the npm registry");
   if (!parsed.ok) return { error: parsed.error };
-  const dates = npmPublishDates(parsed.value, repo);
-  return dates === null || dates.length === 0 ? { absent: true } : { found: dates };
+  const history = npmHistoryOf(parsed.value, repo);
+  if ("unreadable" in history) return { error: history.unreadable };
+  return "foreign" in history || history.dates.length === 0 ? { absent: true } : { found: history.dates };
 }
 
-const listed = async (args: string[], what: string): Promise<SourceAnswer> => {
+const listed = async (args: string[], what: string, parse: (stdout: string) => string[] | null): Promise<SourceAnswer> => {
   const run = await gh(args);
   if (!run.ok) return { error: ghError(run.stderr, what) };
-  const dates = datesFromLines(run.stdout);
+  const dates = parse(run.stdout);
+  if (dates === null) return { error: `gh returned ${what} in an unexpected shape` };
   return dates.length === 0 ? { absent: true } : { found: dates };
 };
 
-const releaseDates = (repo: string): Promise<SourceAnswer> =>
-  listed(
-    ["api", "--hostname", GITHUB_HOST, "--paginate", `repos/${repo}/releases?per_page=100`, "--jq", ".[] | select(.draft | not) | .published_at"],
-    `the releases of ${repo}`,
-  );
+// One `{draft, published_at}` per line; which releases count is decided in releaseDatesOf.
+export const releaseArgs = (repo: string): string[] => [
+  "api",
+  "--hostname",
+  GITHUB_HOST,
+  "--paginate",
+  `repos/${repo}/releases?per_page=100`,
+  "--jq",
+  ".[] | {draft, published_at} | tojson",
+];
 
-// An annotated tag is dated by its tagger, a lightweight one by its commit.
+export const releaseDates = (repo: string): Promise<SourceAnswer> => listed(releaseArgs(repo), `the releases of ${repo}`, releaseDatesOf);
+
+// Each tag's target as one JSON line; which date counts is decided in tagDateOf.
 const TAGS_QUERY = [
   "query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){",
   'refs(refPrefix:"refs/tags/",first:100,after:$endCursor){pageInfo{hasNextPage endCursor}',
   "nodes{target{__typename ... on Commit{committedDate} ... on Tag{tagger{date} target{... on Commit{committedDate}}}}}}}}",
 ].join("");
-const TAG_DATE = '.data.repository.refs.nodes[].target | if .__typename == "Tag" then (.tagger.date // .target.committedDate) else .committedDate end';
 
-function tagDates(repo: string): Promise<SourceAnswer> {
+export function tagArgs(repo: string): string[] {
   const [owner = "", name = ""] = repo.split("/");
-  const args = [
-    "api",
-    "graphql",
-    "--hostname",
-    GITHUB_HOST,
-    "--paginate",
-    "-f",
-    `owner=${owner}`,
-    "-f",
-    `name=${name}`,
-    "-f",
-    `query=${TAGS_QUERY}`,
-    "--jq",
-    TAG_DATE,
-  ];
-  return listed(args, `the tags of ${repo}`);
+  const fields = ["-f", `owner=${owner}`, "-f", `name=${name}`, "-f", `query=${TAGS_QUERY}`];
+  return ["api", "graphql", "--hostname", GITHUB_HOST, "--paginate", ...fields, "--jq", ".data.repository.refs.nodes[].target | tojson"];
 }
+
+export const tagDates = (repo: string): Promise<SourceAnswer> => listed(tagArgs(repo), `the tags of ${repo}`, tagDatesOf);
 
 export const githubDeploySources: DeploySources = {
   packageJson: packageJsonOf,
