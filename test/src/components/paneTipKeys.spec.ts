@@ -26,6 +26,8 @@ import FilesRowMenuPanelSource from "../../../src/components/FilesRowMenuPanel.v
 import FilesUnpreviewableSource from "../../../src/components/FilesUnpreviewable.vue?raw";
 import FilesChangesButtonSource from "../../../src/components/FilesChangesButton.vue?raw";
 import FilesSaveButtonSource from "../../../src/components/FilesSaveButton.vue?raw";
+import FilesDownloadButtonSource from "../../../src/components/FilesDownloadButton.vue?raw";
+import FilesOutsideMarkSource from "../../../src/components/FilesOutsideMark.vue?raw";
 
 // The surface this section covers. A file added to the side panes belongs here too.
 describeTipSurface("panes", {
@@ -53,6 +55,8 @@ describeTipSurface("panes", {
   "FilesUnpreviewable.vue": FilesUnpreviewableSource,
   "FilesChangesButton.vue": FilesChangesButtonSource,
   "FilesSaveButton.vue": FilesSaveButtonSource,
+  "FilesDownloadButton.vue": FilesDownloadButtonSource,
+  "FilesOutsideMark.vue": FilesOutsideMarkSource,
 });
 
 // The six panes share one set of controls. Each pane words them as whole sentences, so a pane

@@ -23,6 +23,7 @@ import path from "node:path";
 import os from "node:os";
 import type { Express, Request, Response } from "express";
 import { sendRawFile } from "./sendRawFile.js";
+import { RAW_DOWNLOAD_ON, RAW_DOWNLOAD_PARAM } from "../../../common/rawDownload.js";
 import { authorizedServingBase, resolveContained } from "../../files/pathContainment.js";
 import { rootForProjectId } from "../../infra/fs/project-root.js";
 import { ambiguousRootEntry } from "../../files/ambiguousSpelling.js";
@@ -101,6 +102,7 @@ export function mountFilesRoutes(app: Express, deps: { workspace: string; sessio
       res.status(403).json({ error: "path escapes the serving root" });
       return;
     }
-    sendRawFile(req, res, abs, rel, () => resolveContained(base.dir, rel, os.homedir()));
+    const disposition = req.query[RAW_DOWNLOAD_PARAM] === RAW_DOWNLOAD_ON ? "attachment" : "inline";
+    sendRawFile(req, res, abs, rel, () => resolveContained(base.dir, rel, os.homedir()), disposition);
   });
 }

@@ -40,6 +40,11 @@ export type FilesRowAction =
       pathRel: string;
     })
   | (RowActionChrome & {
+      /** Save the file to the device the app is open on. Relative, like a read. */
+      id: "download";
+      pathRel: string;
+    })
+  | (RowActionChrome & {
       /** A new file or folder in `dirRel` — the row's own folder, or the folder a file row is in (#2578).
        *  `rowRel` is the row the menu was opened on, where the keyboard goes back if nothing is made. */
       id: "new-file" | "new-folder";
@@ -234,6 +239,8 @@ function viewActions(target: FilesRowTarget): FilesRowAction[] {
       icon: REVEAL_ICON,
       pathAbs: absoluteUnder(cwd, pathRel),
     });
+  // Offered on a remote root too: there, and on a phone, it is the only way the file reaches this device.
+  if (!isDir) actions.push({ id: "download", labelKey: "filesRowMenu.download", icon: "download", pathRel });
   if (terminal === null) return actions;
   // Only when a relative path means the same thing at the other end. The pane keeps the cell it
   // is on when a re-root could not be saved out of, so the tree and the terminal on screen can

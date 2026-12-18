@@ -14,23 +14,26 @@ import { streamFileToResponse } from "./streamFile.js";
 import { openVerifiedOr4xx } from "./openVerifiedOr4xx.js";
 import type { Recheck } from "../../files/verifiedWrite.js";
 
+/** `attachment` is a save: the bytes go to disk, so the size cap that protects a tab is not applied. */
+export type Disposition = "inline" | "attachment";
+
 /** The served file: its size, and the descriptor to read when one was opened. */
-type ServedFile = { abs: string; rel: string; size: number; fd?: number };
+type ServedFile = { abs: string; rel: string; size: number; disposition: Disposition; fd?: number };
 
 /** `recheck` is the containment check the caller passed `abs` through, asked again once the file is
  *  open (#3306); without one (a granted file has no root to stay inside) the file is read by name. */
-export function sendRawFile(req: Request, res: Response, abs: string, rel: string, recheck?: Recheck): void {
+export function sendRawFile(req: Request, res: Response, abs: string, rel: string, recheck?: Recheck, disposition: Disposition = "inline"): void {
   const stat = statFileOr404(res, abs);
   if (!stat) return;
   if (!recheck) {
-    sendBytes(req, res, { abs, rel, size: stat.size });
+    sendBytes(req, res, { abs, rel, size: stat.size, disposition });
     return;
   }
   const fd = openVerifiedOr4xx(res, abs, recheck);
   if (fd === null) return;
   const handedToStream = { done: false };
   try {
-    handedToStream.done = sendBytes(req, res, { abs, rel, size: fs.fstatSync(fd).size, fd });
+    handedToStream.done = sendBytes(req, res, { abs, rel, size: fs.fstatSync(fd).size, disposition, fd });
   } finally {
     if (!handedToStream.done) fs.closeSync(fd);
   }
@@ -38,9 +41,9 @@ export function sendRawFile(req: Request, res: Response, abs: string, rel: strin
 
 /** The response for `file`; true once a stream has taken over its descriptor. */
 function sendBytes(req: Request, res: Response, file: ServedFile): boolean {
-  const { abs, rel, size, fd } = file;
+  const { abs, rel, size, disposition, fd } = file;
   const plan = rawServingPlan(abs, size);
-  if (plan.tooLarge) {
+  if (plan.tooLarge && disposition === "inline") {
     res.status(413).json({ error: `file too large (${size} bytes)` });
     return false;
   }
@@ -54,10 +57,10 @@ function sendBytes(req: Request, res: Response, file: ServedFile): boolean {
   // The name a save from the browser gets. Without it the browser falls back to the URL's last
   // segment plus an extension guessed from the type, so every file saved as `raw.<ext>` (#2040).
   // BEFORE the Range branch so the 206 carries it too — a media save takes the partial response.
-  // `inline`, not `attachment`: this route is how the app RENDERS images, PDFs and text, and
-  // `attachment` would turn every one of those into a download.
+  // `inline` unless a save was asked for: this route is how the app RENDERS images, PDFs and text,
+  // and `attachment` would turn every one of those into a download.
   const advertised = servedFileName(rel);
-  if (advertised !== null) res.setHeader("Content-Disposition", contentDisposition(advertised, { type: "inline" }));
+  if (advertised !== null) res.setHeader("Content-Disposition", contentDisposition(advertised, { type: disposition }));
 
   // Range support (required for <video>/<audio> seeking in Safari).
   const rangeHeader = req.headers.range;
