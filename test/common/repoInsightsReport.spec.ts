@@ -239,11 +239,11 @@ describe("deploys", () => {
     expect(buildInsightsReport(store, NOW).firstActivity).toBe("2025-12-01T00:00:00Z");
   });
 
-  it("counts a deploy dated after now only once that day comes, so the months still end now", () => {
-    const report = buildInsightsReport(withDeploys(["2026-01-03T00:00:00Z", "2028-01-01T00:00:00Z"]), NOW);
-    expect(report.totals.deploys).toBe(1);
-    expect(report.months.at(-1)?.month).toBe("2026-02");
-    expect(buildInsightsReport(withDeploys(["2028-01-01T00:00:00Z"]), new Date("2028-01-02T00:00:00Z")).totals.deploys).toBe(1);
+  // The report reads the clock only for the month, which is what lets the route cache it per store
+  // and month: a deploy dated ahead of now is kept out by the sync that stores it.
+  it("counts every stored deploy whatever the time within the month", () => {
+    const store = withDeploys(["2026-02-14T00:00:00Z", "2026-02-15T12:00:00Z"]);
+    expect(buildInsightsReport(store, new Date("2026-02-15T00:00:00Z"))).toEqual(buildInsightsReport(store, new Date("2026-02-28T00:00:00Z")));
   });
 
   it("has no source before a sync looked for deploys", () => {

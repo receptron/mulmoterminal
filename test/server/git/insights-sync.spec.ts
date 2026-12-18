@@ -181,6 +181,14 @@ describe("storeAfter", () => {
     expect(storeAfter(kept, none, outcome<InsightsPr>({}, null, null), unread, now).deploys).toEqual(kept.deploys);
   });
 
+  it("keeps a deploy dated after now out until a sync after that date", () => {
+    const ahead: DeploysResult = { ok: true, deploys: { source: "tags", name: null, at: ["2026-03-01T00:00:00Z", "2026-04-01T00:00:01Z"] } };
+    const none = outcome<InsightsIssue>({}, null, null);
+    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, now).deploys?.at).toEqual(["2026-03-01T00:00:00Z"]);
+    const later = new Date("2026-04-01T00:00:01Z");
+    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, later).deploys?.at).toHaveLength(2);
+  });
+
   it("carries each kind's records and mark", () => {
     const store = storeAfter(before, outcome({ "9": issue(9) }, "2026-03-09", "x"), outcome<InsightsPr>({}, "2026-02-01", null), read, now);
     expect(store.issues["9"]?.number).toBe(9);

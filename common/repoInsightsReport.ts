@@ -175,9 +175,7 @@ const activityDates = (src: Sources): string[] =>
 export function buildInsightsReport(store: InsightsStore, now: Date): InsightsReport {
   const issues = Object.values(store.issues);
   const prs = Object.values(store.pullRequests);
-  // A tag can carry a date ahead of today (a Git date is the author's clock); it counts once that day comes.
-  const deploys = (store.deploys?.at ?? []).filter((at) => Date.parse(at) <= now.getTime());
-  const src: Sources = { issues, prs, deploys, prsByIssue: prCountByIssue(prs), regressions: regressionDates(issues, prs) };
+  const src: Sources = { issues, prs, deploys: store.deploys?.at ?? [], prsByIssue: prCountByIssue(prs), regressions: regressionDates(issues, prs) };
   const dates = activityDates(src);
   // As instants: the store accepts more than one ISO precision, which do not order as text.
   const first = dates.reduce<string | null>((min, iso) => (min === null || Date.parse(iso) < Date.parse(min) ? iso : min), null);

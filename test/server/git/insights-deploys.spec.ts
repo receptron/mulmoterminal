@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { npmHistoryOf, publishedNameOf, releaseDatesOf, tagDateOf, tagDatesOf, utcInstant } from "../../../server/git/insights-deploys-parse";
 import {
   npmDates,
@@ -110,18 +110,26 @@ describe("releaseDatesOf", () => {
 describe("tagDateOf", () => {
   it("dates an annotated tag by its tagger, falling back to its commit, and a lightweight one by its commit", () => {
     const annotated = { __typename: "Tag", tagger: { date: "2007-02-12T18:17:19-05:00" }, target: { committedDate: "2007-01-01T00:00:00Z" } };
-    expect(tagDateOf(annotated)).toBe("2007-02-12T23:17:19.000Z");
-    expect(tagDateOf({ ...annotated, tagger: null })).toBe("2007-01-01T00:00:00.000Z");
-    expect(tagDateOf({ __typename: "Commit", committedDate: "2026-01-01T09:00:00+09:00" })).toBe("2026-01-01T00:00:00.000Z");
+    expect(tagDateOf(annotated)).toEqual({ at: "2007-02-12T23:17:19.000Z" });
+    expect(tagDateOf({ ...annotated, tagger: null })).toEqual({ at: "2007-01-01T00:00:00.000Z" });
+    expect(tagDateOf({ __typename: "Commit", committedDate: "2026-01-01T09:00:00+09:00" })).toEqual({ at: "2026-01-01T00:00:00.000Z" });
   });
-  it("is null for a tag on a tree or blob", () => {
-    expect(tagDateOf({ __typename: "Tree" })).toBeNull();
-    expect(tagDateOf(null)).toBeNull();
+  it("is undated for a tag on a tree or blob, or a tag of a tag with no tagger", () => {
+    expect(tagDateOf({ __typename: "Tree" })).toEqual({ undated: true });
+    expect(tagDateOf(null)).toEqual({ undated: true });
+    expect(tagDateOf({ __typename: "Tag", tagger: null, target: {} })).toEqual({ undated: true });
   });
-  it("reads one target per line and drops the undated", () => {
-    expect(
-      tagDatesOf(`${JSON.stringify({ __typename: "Commit", committedDate: "2026-01-01T00:00:00Z" })}\n${JSON.stringify({ __typename: "Tree" })}\n`),
-    ).toEqual(["2026-01-01T00:00:00.000Z"]);
+  it("is malformed for a date given that does not read", () => {
+    expect(tagDateOf({ __typename: "Commit", committedDate: "yesterday" })).toEqual({ malformed: true });
+    expect(tagDateOf({ __typename: "Tag", tagger: { date: 5 }, target: { committedDate: "2026-01-01T00:00:00Z" } })).toEqual({ malformed: true });
+    expect(tagDateOf({ __typename: "Tag", tagger: null, target: { committedDate: "never" } })).toEqual({ malformed: true });
+  });
+  it("reads one target per line, drops the undated, and fails on a malformed date anywhere", () => {
+    const commit = JSON.stringify({ __typename: "Commit", committedDate: "2026-01-01T00:00:00Z" });
+    const broken = JSON.stringify({ __typename: "Commit", committedDate: "yesterday" });
+    expect(tagDatesOf(`${commit}\n${JSON.stringify({ __typename: "Tree" })}\n`)).toEqual(["2026-01-01T00:00:00.000Z"]);
+    expect(tagDatesOf(`${commit}\n${broken}\n`)).toBeNull();
+    expect(tagDatesOf(broken)).toBeNull();
     expect(tagDatesOf("{not json")).toBeNull();
   });
 });
@@ -159,6 +167,26 @@ describe("the GitHub sources", () => {
     expect(args.find((arg) => arg.startsWith("query="))).toContain("$endCursor");
     ghAnswer = { ok: true, stdout: `${JSON.stringify({ __typename: "Tag", tagger: { date: "2007-02-12T18:17:19-05:00" } })}\n`, stderr: "" };
     expect(await tagDates(REPO)).toEqual({ found: ["2007-02-12T23:17:19.000Z"] });
+  });
+});
+
+describe("the npm registry request", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks the registry for the whole document of a scoped name, refusing redirects", async () => {
+    const asked: { url: string; redirect: unknown }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      asked.push({ url, redirect: init.redirect });
+      return new Response(JSON.stringify(packument("o/r", {})), { status: 200 });
+    });
+    expect(await npmDates("@s/p", REPO)).toEqual({ absent: true });
+    expect(asked).toEqual([{ url: "https://registry.npmjs.org/@s%2fp", redirect: "error" }]);
+  });
+
+  it("refuses a document larger than the cap without reading it", async () => {
+    const tooLarge = String(64 * 1024 * 1024 + 1);
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 200, headers: { "content-length": tooLarge } }));
+    expect(await npmDates("pkg", REPO)).toHaveProperty("error");
   });
 });
 

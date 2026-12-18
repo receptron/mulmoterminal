@@ -66,19 +66,31 @@ export function releaseDatesOf(stdout: string): string[] | null {
   return dates.every((at): at is string => at !== null) ? dates : null;
 }
 
-/** An annotated tag is dated by its tagger, a lightweight one by its commit; a tag on a tree or a
- *  blob has no date. */
-export function tagDateOf(target: unknown): string | null {
-  if (!isRecord(target)) return null;
-  if (target.__typename === "Tag") {
-    const tagged = isRecord(target.tagger) ? utcInstant(target.tagger.date) : null;
-    return tagged ?? (isRecord(target.target) ? utcInstant(target.target.committedDate) : null);
-  }
-  return target.__typename === "Commit" ? utcInstant(target.committedDate) : null;
+/** A tag's date; `undated` for one with none to give (on a tree or blob, or a tag of a tag with no
+ *  tagger), `malformed` for a date given that does not read. */
+export type TagDate = { at: string } | { undated: true } | { malformed: true };
+
+const dateField = (value: unknown): TagDate => {
+  if (value === undefined || value === null) return { undated: true };
+  const at = utcInstant(value);
+  return at === null ? { malformed: true } : { at };
+};
+
+/** An annotated tag is dated by its tagger, then by its commit; a lightweight one by its commit. */
+export function tagDateOf(target: unknown): TagDate {
+  if (!isRecord(target)) return { undated: true };
+  if (target.__typename === "Commit") return dateField(target.committedDate);
+  if (target.__typename !== "Tag") return { undated: true };
+  const tagged = dateField(isRecord(target.tagger) ? target.tagger.date : undefined);
+  if (!("undated" in tagged)) return tagged;
+  return dateField(isRecord(target.target) ? target.target.committedDate : undefined);
 }
 
-/** The dates of the tags, one ref target per line; null when a line does not read. */
+/** The dates of the tags, one ref target per line; null when a line or a given date does not read. */
 export function tagDatesOf(stdout: string): string[] | null {
   const targets = jsonLines(stdout);
-  return targets === null ? null : targets.map(tagDateOf).filter((at): at is string => at !== null);
+  if (targets === null) return null;
+  const dates = targets.map(tagDateOf);
+  if (dates.some((date) => "malformed" in date)) return null;
+  return dates.flatMap((date) => ("at" in date ? [date.at] : []));
 }

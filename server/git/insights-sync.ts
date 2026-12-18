@@ -138,6 +138,11 @@ async function syncKind<T extends { number: number }>(kind: Kind<T>, repo: strin
 export const syncError = (issues: KindOutcome<InsightsIssue>, prs: KindOutcome<InsightsPr>, deploys: DeploysResult): string | null =>
   issues.error ?? prs.error ?? (deploys.ok ? null : deploys.error);
 
+// A tag can carry a date ahead of now (a Git date is the author's clock). It is kept out until a sync
+// after that date, here rather than in the report: the report is cached per store and month.
+const deploysThrough = (deploys: DeploysResult, now: Date): InsightsStore["deploys"] | null =>
+  deploys.ok ? { ...deploys.deploys, at: deploys.deploys.at.filter((at) => Date.parse(at) <= now.getTime()) } : null;
+
 /** The store after both kinds and the deploys were read. Pure. Deploys that could not be read
  *  keep the ones read before. */
 export function storeAfter(
@@ -153,7 +158,7 @@ export function storeAfter(
     pullRequests: prs.records,
     issuesUpdatedThrough: issues.mark,
     prsUpdatedThrough: prs.mark,
-    deploys: deploys.ok ? deploys.deploys : store.deploys,
+    deploys: deploysThrough(deploys, now) ?? store.deploys,
     syncedAt: syncError(issues, prs, deploys) === null ? now.toISOString() : store.syncedAt,
   };
 }
