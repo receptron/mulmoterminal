@@ -30,3 +30,14 @@ setRequestTimeoutText((seconds) => i18n.global.t("requestTimeout.message", { sec
 watch(uiLanguage, (language) => {
   i18n.global.locale.value = resolveUiLocale(language);
 });
+
+// The page declares the language it shows: screen readers, CJK font fallback and translation read
+// `<html lang>`, and index.html's static "en" is wrong for every other locale. Every locale code is a
+// BCP 47 tag already. Watched on the locale itself, so whichever writer changed it, the page follows.
+watch(
+  i18n.global.locale,
+  (locale) => {
+    document.documentElement.lang = locale;
+  },
+  { immediate: true, flush: "sync" },
+);
