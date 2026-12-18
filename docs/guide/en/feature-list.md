@@ -165,6 +165,7 @@ More: [Feature reference](features.html)
 - Several files in tabs, and recently opened files to open again
 - The tree follows the file in front and colours files by git status
 - In the tree: new file or folder, rename, move to Trash, show in the OS's folder, insert the path into the terminal
+- Download a file to the device the app is open on, from a remote host's cell or on a phone too
 - Open a photo in the photo retouch, or a video in the video edit, on the Canvas: right-click it in the tree, or use the button under its preview
 - The header's @ puts a file's line range into the prompt
 

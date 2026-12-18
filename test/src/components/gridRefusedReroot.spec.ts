@@ -406,3 +406,50 @@ describe("asking for Files again after a refused move (#4075)", () => {
     w.unmount();
   });
 });
+
+describe("a Files pane showing the server's default folder", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    requests.install();
+    flush.mockReset();
+    flush.mockResolvedValue(undefined);
+    reload.mockClear();
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const ROOTLESS: Cell = { uid: 1, id: "test-cell-1", session: "s1", cwd: null };
+  const openRootless = async (): Promise<Grid> => {
+    const w = mountGrid(1, [ROOTLESS, SECOND]);
+    await w.setProps({ defaultCwd: null });
+    await askFiles(w, 0);
+    expect(pane(w).props("cwd")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    return w;
+  };
+
+  it("is saved and read again once its cell reports a directory", async () => {
+    const w = await openRootless();
+    await w.setProps({ cells: LOCAL });
+    await flushPromises();
+    expect(flush).toHaveBeenCalledOnce();
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    expect(reload).toHaveBeenCalledOnce();
+    w.unmount();
+  });
+
+  it("stays where it is while its file cannot be saved, and moves when Files is asked for again", async () => {
+    const w = await openRootless();
+    flush.mockResolvedValueOnce(false);
+    await w.setProps({ cells: LOCAL });
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    await askFiles(w, 0);
+    expect(flush).toHaveBeenCalledTimes(2);
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    expect(reload).toHaveBeenCalledOnce();
+    w.unmount();
+  });
+});

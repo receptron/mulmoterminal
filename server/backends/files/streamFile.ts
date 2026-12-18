@@ -3,6 +3,7 @@
 // that vanishes or turns unreadable between stat and open (EACCES / ENOENT) emits an
 // unhandled 'error' → uncaughtException, and the request hangs with no response.
 import { createReadStream } from "node:fs";
+import type { Readable } from "node:stream";
 import type { FileHandle } from "node:fs/promises";
 import type { Response } from "express";
 
@@ -15,31 +16,33 @@ export function streamErrorAction(headersSent: boolean): StreamErrorAction {
   return headersSent ? "destroy" : "500";
 }
 
-// Pipe a file to the response with the error handling above. `range` streams a byte slice
-// (the caller has already set 206 + Content-Range); omit it for the whole file. `fd`, when given, is
-// a descriptor already open on `abs`: the stream reads it, and closes it when done.
-export function streamFileToResponse(abs: string, res: Response, range?: { start: number; end: number }, fd?: number): void {
-  const stream = createReadStream(abs, { ...range, ...(fd === undefined ? {} : { fd }) });
+// A response closed early destroys the stream: `pipe` alone leaves it paused with its file open. That
+// includes one that closed before this was called, whose `close` will not be emitted again.
+function pipeToResponse(stream: Readable, res: Response): void {
+  // Registered before anything can return: destroying a stream does not stop its pending open failing.
   stream.on("error", () => {
-    if (streamErrorAction(res.headersSent) === "500") res.status(500).json({ error: "failed to read file" });
-    else res.destroy();
+    if (res.destroyed) return;
+    if (streamErrorAction(res.headersSent) === "500") {
+      res.removeHeader("Content-Disposition"); // it names the file, and what follows is an error
+      res.status(500).json({ error: "failed to read file" });
+    } else res.destroy();
   });
-  stream.pipe(res);
-}
-
-/** `streamFileToResponse` for an already-open handle, which the stream closes when it is done. A
- *  response closed early destroys the stream too, so the handle is not left for the collector —
- *  including one that closed before this was called, whose `close` will not be emitted again. */
-export function streamHandleToResponse(handle: FileHandle, res: Response): void {
-  const stream = handle.createReadStream();
   if (res.destroyed) {
     stream.destroy();
     return;
   }
-  stream.on("error", () => {
-    if (streamErrorAction(res.headersSent) === "500") res.status(500).json({ error: "failed to read file" });
-    else res.destroy();
-  });
   res.on("close", () => stream.destroy());
   stream.pipe(res);
+}
+
+// Pipe a file to the response with the error handling above. `range` streams a byte slice
+// (the caller has already set 206 + Content-Range); omit it for the whole file. `fd`, when given, is
+// a descriptor already open on `abs`: the stream reads it, and closes it when done.
+export function streamFileToResponse(abs: string, res: Response, range?: { start: number; end: number }, fd?: number): void {
+  pipeToResponse(createReadStream(abs, { ...range, ...(fd === undefined ? {} : { fd }) }), res);
+}
+
+/** `streamFileToResponse` for an already-open handle, which the stream closes when it is done. */
+export function streamHandleToResponse(handle: FileHandle, res: Response): void {
+  pipeToResponse(handle.createReadStream(), res);
 }

@@ -46,6 +46,11 @@ const grant = async (filePath: string) => {
 };
 
 describe("one-file grants for a file outside the served directories", () => {
+  it("is never a save, whatever the query asks", async () => {
+    const { body } = await grant(path.join(outside, "clip.mp4"));
+    expect((await request(`${body.url ?? ""}?download=1`)).headers.get("content-disposition")).toBe("inline; filename=clip.mp4");
+  });
+
   it("serves the granted video, with Range for seeking", async () => {
     const { status, body } = await grant(path.join(outside, "clip.mp4"));
     expect(status).toBe(200);

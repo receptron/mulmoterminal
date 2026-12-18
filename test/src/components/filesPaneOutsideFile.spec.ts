@@ -93,6 +93,7 @@ describe("a file outside the root, open on its own (#3238)", () => {
     expect(requestsTo("/text")).toContain("/elsewhere report.md");
     expect(headerNames(w, "report.md")).toBe(true);
     expect(w.find('[data-testid="files-outside-mark"]').attributes("data-tip")).toContain(OUTSIDE);
+    expect(w.find('[data-testid="files-download"]').exists()).toBe(false);
     // Every listing is the root's: the file's segments are never walked as folders under it.
     expect(requestsTo("/list").every((q) => q.startsWith("/proj "))).toBe(true);
     expect(w.findAll('[data-testid="files-row"]').map((row) => row.text())).not.toContain("report.md");

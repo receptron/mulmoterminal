@@ -446,11 +446,13 @@ async function closeFilesOnceSaved(saved: Promise<boolean>): Promise<void> {
 // another one after a re-root it could not save out of: setRightPane moves the pane to it.
 const changesScreen = (uid: number): boolean => paneUid.value === null || paneUid.value === uid || uid === props.expandedUid;
 const hostOf = (uid: number | null): string | null => cellOf(uid)?.remoteHost ?? null;
+// A files pane on screen without a root shows the server's default folder: it has a tree and perhaps
+// a buffer, so it is moved like one with a root.
+const paneHasTree = (): boolean => paneCwd.value !== null || (filesOpen.value && filesPane.value !== null);
 // The files pane is still rooted on another cell, or on this cell's old directory or host: a move a
 // failed save refused, or one still saving. Asking for Files here again retries it rather than
 // relabelling the pane.
-const paneTrails = (uid: number): boolean =>
-  paneCwd.value !== null && (paneUid.value !== uid || paneCwd.value !== cwdOf(uid) || paneHost.value !== hostOf(uid));
+const paneTrails = (uid: number): boolean => paneHasTree() && (paneUid.value !== uid || paneCwd.value !== cwdOf(uid) || paneHost.value !== hostOf(uid));
 // Files asked for on the cell the pane should be on, while it trails: the re-root watch makes that
 // move and saves on the way, so a caller that saved first would race it with a second write.
 const watchMovesFilesTo = (uid: number): boolean => filesOpen.value && uid === paneTargetUid.value && paneTrails(uid);
@@ -1419,7 +1421,7 @@ watch(
       if (sameCell && paneCwd.value === targetCwd && paneHost.value === hostOf(uid)) return;
       // A pane with no root yet is about to mount against this cell: it reads the root and its
       // `initial-state` on its own, and there is no buffer behind it to save.
-      const firstShowing = paneCwd.value === null;
+      const firstShowing = !paneHasTree();
       // Leaving a files pane unmounts its editor whether the next cell shows another pane or none,
       // so it is flushed on every path — the same rule as switching panes by hand. Nothing to fall
       // back on means staying put: the pane keeps the cell and root it is on, which its header names.

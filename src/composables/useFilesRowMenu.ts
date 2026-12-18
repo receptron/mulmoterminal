@@ -52,6 +52,8 @@ export interface FilesRowMenu<TRow> {
   onMenuNav: (event: KeyboardEvent) => void;
   onRowKeydown: (row: TRow, event: KeyboardEvent) => void;
   pick: (action: FilesRowAction) => void;
+  /** Take the menu away without picking: its entries name paths under the root it was opened on. */
+  close: () => void;
 }
 
 const ownEvent = (event: Event): boolean => event.target === event.currentTarget;
@@ -143,12 +145,13 @@ export function useFilesRowMenu<TRow>(deps: FilesRowMenuDeps<TRow>): FilesRowMen
   // Run BEFORE closing, and do not take focus back: an insert ends in `term.focus()` (see
   // useTerminalConnections), and the terminal is where the user is about to type the sentence the
   // path belongs to. Restoring the row here would take the keyboard straight back off them.
+  // Download is the exception: nothing it does takes the keyboard.
   function pick(action: FilesRowAction): void {
     deps.run(action);
-    close();
+    close(action.id === "download");
   }
 
   onBeforeUnmount(() => close());
 
-  return { menu, open, onMenuNav, onRowKeydown, pick };
+  return { menu, open, onMenuNav, onRowKeydown, pick, close: closeFromEvent };
 }

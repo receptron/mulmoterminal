@@ -23,6 +23,7 @@ import path from "node:path";
 import os from "node:os";
 import type { Express, Request, Response } from "express";
 import { sendRawFile } from "./sendRawFile.js";
+import { RAW_DOWNLOAD_ON, RAW_DOWNLOAD_PARAM } from "../../../common/rawDownload.js";
 import { authorizedServingBase, resolveContained } from "../../files/pathContainment.js";
 import { rootForProjectId } from "../../infra/fs/project-root.js";
 import { ambiguousRootEntry } from "../../files/ambiguousSpelling.js";
@@ -71,6 +72,13 @@ export function mountFilesRoutes(app: Express, deps: { workspace: string; sessio
       res.status(400).json({ error: "`path` query is required" });
       return;
     }
+    const download = req.query[RAW_DOWNLOAD_PARAM] === RAW_DOWNLOAD_ON;
+    // The tree reads a relative `cwd` from the workspace and this route from the server's own directory,
+    // so a save could be of another file with the listed one's name.
+    if (download && typeof req.query.cwd === "string" && req.query.cwd !== "" && !path.isAbsolute(req.query.cwd)) {
+      res.status(400).json({ error: "a download needs an absolute `cwd`" });
+      return;
+    }
     // Base, in order: a named PROJECT, then the `?cwd=` dir, then the workspace root.
     //
     // `?project=` exists because a collection's `image` / `file` fields are workspace-relative to
@@ -101,6 +109,6 @@ export function mountFilesRoutes(app: Express, deps: { workspace: string; sessio
       res.status(403).json({ error: "path escapes the serving root" });
       return;
     }
-    sendRawFile(req, res, abs, rel, () => resolveContained(base.dir, rel, os.homedir()));
+    sendRawFile(req, res, abs, rel, () => resolveContained(base.dir, rel, os.homedir()), download ? "attachment" : "inline");
   });
 }

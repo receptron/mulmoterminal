@@ -30,6 +30,9 @@ import FilesTabStrip from "./FilesTabStrip.vue";
 import FilesRowMenuPanel from "./FilesRowMenuPanel.vue";
 import FilesChangesButton from "./FilesChangesButton.vue";
 import FilesSaveButton from "./FilesSaveButton.vue";
+import FilesDownloadButton from "./FilesDownloadButton.vue";
+import FilesOutsideMark from "./FilesOutsideMark.vue";
+import { useFileDownload } from "../composables/useFileDownload";
 import { useFilesPaneGit } from "../composables/useFilesPaneGit";
 import { restorePaneState } from "../composables/filesPaneRestore";
 import FileFinder from "./FileFinder.vue";
@@ -312,12 +315,15 @@ async function openWithApp(appName: string, args: Record<string, unknown>): Prom
   else if (outcome.kind === "failed") fileError.value = t("filesRowMenu.openWithAppFailed", { app: appName, error: outcome.error });
 }
 
+const { download, forgetRefusals } = useFileDownload(() => props.cwd, host, fileError);
+
 /** What picking one does — the other end that belongs to this pane, because it emits. */
 function runRowAction(action: FilesRowAction): void {
   if (action.id === "open-canvas") void canvasMode.open(action.pathRel);
   else if (action.id === "open-spreadsheet") void openAsSpreadsheet(action.pathRel);
   else if (action.id === "open-with-app") void openWithApp(action.appName, action.args);
   else if (action.id === "open-tab") void tabs.open(action.pathRel, true);
+  else if (action.id === "download") void download(action.pathRel);
   else if (action.id === "open-gallery") void gallery.open(action.pathRel);
   // Not an emit: nothing above this pane takes part. The browser cannot open a file manager, so
   // the local server does it (#2039) — through filesPaneApi, like every other request here.
@@ -482,6 +488,8 @@ function teardown(): void {
   // showing the OLD project's matches. Clicking one then reveals that relative path under the NEW
   // root — opening a different file where the same path exists, and nothing where it does not.
   search.close();
+  rowMenuApi.close();
+  forgetRefusals();
   // The root is changing and nothing has been read for the new one — including the error, which
   // belonged to the root being left. The header's Reload button deliberately does NOT come through
   // here: that tree is still this root's, and swapping the result in beats replacing a correct tree
@@ -598,15 +606,7 @@ defineExpose({
     <header class="flex flex-none flex-wrap items-center justify-end gap-x-2.5 gap-y-1.5 border-b border-border bg-panel px-4 py-2">
       <slot name="title" />
       <span class="flex-auto" />
-      <span
-        v-if="outsideFile && !showStrip"
-        class="material-symbols-outlined text-dim"
-        role="img"
-        :aria-label="t('tips.panes.outsideFile', { path: openPath })"
-        :data-tip="t('tips.panes.outsideFile', { path: openPath })"
-        data-testid="files-outside-mark"
-        >arrow_outward</span
-      >
+      <FilesOutsideMark v-if="outsideFile && !showStrip" :path="openPath" />
       <span v-if="openPath && !showStrip" class="min-w-0 truncate font-mono text-[12px]" :class="dirty ? 'text-fg' : 'text-secondary'"
         >{{ openName }}<span v-if="dirty" class="ml-1 text-amber" :data-tip="t('tips.panes.unsaved')">●</span></span
       >
@@ -623,6 +623,7 @@ defineExpose({
         test-id="files-preview-tab"
         @click="openPreviewTab"
       />
+      <FilesDownloadButton v-if="pathUnderRoot" @download="download(pathUnderRoot)" />
       <FilesChangesButton
         v-if="pathUnderRoot && head.hasOriginal.value && layout.editor && !unpreviewable"
         :pressed="showChanges"

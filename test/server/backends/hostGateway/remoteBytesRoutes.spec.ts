@@ -4,7 +4,7 @@
 // path outside the cell's directory or a route outside the byte table never reaches the remote.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import express from "express";
-import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
+import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mountRemoteBytesRoutes } from "../../../../server/backends/hostGateway/remoteBytesRoutes";
 import type { RemoteHost } from "../../../../server/backends/hostGateway/remoteHostsConfig";
@@ -15,6 +15,10 @@ const PAGE_POLICY = { "content-security-policy": "sandbox allow-scripts; default
 
 let reached: { url: string; headers: IncomingHttpHeaders }[] = [];
 let hangAbandoned: Promise<void> = Promise.resolve();
+function answerEmptyFile(req: IncomingMessage, res: ServerResponse): void {
+  if (req.headers.range) res.writeHead(416, { "content-type": "application/json", "content-range": "bytes */0", ...SANDBOXED }).end("{}");
+  else res.writeHead(200, { "content-type": "application/octet-stream", "content-length": "0", ...SANDBOXED }).end();
+}
 const remote = createServer((req, res) => {
   reached.push({ url: req.url ?? "", headers: req.headers });
   const url = new URL(req.url ?? "", "https://x");
@@ -24,6 +28,11 @@ const remote = createServer((req, res) => {
       return void res.writeHead(206, { "content-type": "image/png", "content-range": "bytes 0-2/11", ...SANDBOXED }).end(PNG.subarray(0, 3));
     return void res.writeHead(200, { "content-type": "image/png", "content-length": String(PNG.length), "set-cookie": "remote=1", ...SANDBOXED }).end(PNG);
   }
+  if (url.pathname === "/api/files/raw" && path === "app.zip" && url.searchParams.get("download") === "1")
+    return void res
+      .writeHead(200, { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=app.zip", ...SANDBOXED })
+      .end(PNG);
+  if (url.pathname === "/api/files/raw" && path === "empty.bin") return answerEmptyFile(req, res);
   if (url.pathname === "/api/files/raw" && path === "slow.mp4") {
     hangAbandoned = new Promise((resolve) => res.on("close", () => resolve()));
     return void res.writeHead(200, { "content-type": "video/mp4", "x-content-type-options": "nosniff" }).write(PNG);
@@ -97,6 +106,12 @@ describe("/remote/<id>/bytes/api/…", () => {
     expect(reached[0]?.headers.origin).toMatch(/^http:\/\/127\.0\.0\.1:/);
   });
 
+  it("asks the remote for a save, and passes its name back", async () => {
+    const answer = await get(`${RAW}&path=app.zip&download=1`);
+    expect(answer.headers["content-disposition"]).toBe("attachment; filename=app.zip");
+    expect(answer.body.equals(PNG)).toBe(true);
+  });
+
   it("carries a seek's range there and its partial answer back", async () => {
     const answer = await get(`${RAW}&path=pic.png`, { range: "bytes=0-2" });
     expect(answer.status).toBe(206);
@@ -144,6 +159,14 @@ describe("/remote/<id>/bytes/api/…", () => {
     });
     await hangAbandoned;
     expect(reached.map((r) => r.url)).toEqual(["/api/files/raw?cwd=%2Fsrv%2Fp&path=slow.mp4"]);
+  });
+
+  // Download reads a 416 for the first byte as an empty file, so it has to arrive as one.
+  it("keeps a 416 for an empty file, and serves the file itself", async () => {
+    expect((await get(`${RAW}&path=empty.bin&download=1`, { range: "bytes=0-0" })).status).toBe(416);
+    const answer = await get(`${RAW}&path=empty.bin&download=1`);
+    expect(answer.status).toBe(200);
+    expect(answer.body).toHaveLength(0);
   });
 
   it("answers the remote's own refusal with its status", async () => {

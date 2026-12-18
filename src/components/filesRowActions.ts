@@ -40,6 +40,11 @@ export type FilesRowAction =
       pathRel: string;
     })
   | (RowActionChrome & {
+      /** Save the file to the device the app is open on. Relative, like a read. */
+      id: "download";
+      pathRel: string;
+    })
+  | (RowActionChrome & {
       /** A new file or folder in `dirRel` — the row's own folder, or the folder a file row is in (#2578).
        *  `rowRel` is the row the menu was opened on, where the keyboard goes back if nothing is made. */
       id: "new-file" | "new-folder";
@@ -163,8 +168,12 @@ function fileOpActions(pathRel: string, isDir: boolean, trash: boolean): FilesRo
   return actions;
 }
 
+const downloadAction = (pathRel: string): FilesRowAction => ({ id: "download", labelKey: "filesRowMenu.download", icon: "download", pathRel });
+
 export function filesRowActions(target: FilesRowTarget): FilesRowAction[] {
-  if (target.cwd === null) return [];
+  // With no root a row's absolute path is unknown, which every entry but this one needs: the raw route
+  // falls back to the same default folder the tree is listing.
+  if (target.cwd === null) return target.isDir || target.pathRel === "" ? [] : [downloadAction(target.pathRel)];
   // The root itself — the tree's empty space, or an empty folder (#2694): only something new goes there.
   if (target.pathRel === "") return target.rootListed === false ? [] : newEntryActions("", "");
   return [...viewActions(target), ...fileOpActions(target.pathRel, target.isDir, target.trash === true)];
@@ -234,6 +243,8 @@ function viewActions(target: FilesRowTarget): FilesRowAction[] {
       icon: REVEAL_ICON,
       pathAbs: absoluteUnder(cwd, pathRel),
     });
+  // Offered on a remote root too: there, and on a phone, it is the only way the file reaches this device.
+  if (!isDir) actions.push(downloadAction(pathRel));
   if (terminal === null) return actions;
   // Only when a relative path means the same thing at the other end. The pane keeps the cell it
   // is on when a re-root could not be saved out of, so the tree and the terminal on screen can

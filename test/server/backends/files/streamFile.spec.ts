@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { PassThrough } from "node:stream";
-import { writeFileSync } from "node:fs";
+import { fstatSync, openSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Response } from "express";
@@ -27,9 +27,10 @@ function fakeRes(headersSent: boolean) {
   const status = vi.fn().mockReturnThis();
   const json = vi.fn().mockReturnThis();
   const destroy = vi.spyOn(stream, "destroy");
-  Object.assign(stream, { headersSent, status, json });
+  const removeHeader = vi.fn();
+  Object.assign(stream, { headersSent, status, json, removeHeader });
   const res = stream as unknown as Response;
-  return { res, stream, status, json, destroy };
+  return { res, stream, status, json, destroy, removeHeader };
 }
 
 // Real file I/O has no settle time we can name: on a loaded Windows runner the open hadn't
@@ -57,10 +58,11 @@ describe("streamFileToResponse", () => {
   // Regression (#744): the read stream errored with no handler → uncaughtException and a
   // hung request. A file that can't be opened must now yield a clean 500.
   it("responds 500 when the file can't be read and nothing was sent yet", async () => {
-    const { res, status, json, destroy } = fakeRes(false);
+    const { res, status, json, destroy, removeHeader } = fakeRes(false);
     streamFileToResponse(path.join(tmpdir(), "does-not-exist-xyz.bin"), res);
     await vi.waitFor(() => expect(status).toHaveBeenCalledWith(500), { timeout: SETTLE_TIMEOUT_MS });
     expect(json).toHaveBeenCalledWith({ error: "failed to read file" });
+    expect(removeHeader).toHaveBeenCalledWith("Content-Disposition");
     expect(destroy).not.toHaveBeenCalled();
   });
 
@@ -69,6 +71,46 @@ describe("streamFileToResponse", () => {
     streamFileToResponse(path.join(tmpdir(), "does-not-exist-xyz.bin"), res);
     await vi.waitFor(() => expect(destroy).toHaveBeenCalled(), { timeout: SETTLE_TIMEOUT_MS });
     expect(status).not.toHaveBeenCalled();
+  });
+
+  // Unhandled, this error would fail the run: the open is still pending when the stream is destroyed.
+  it("stays quiet when the client had already left and the file cannot be opened", async () => {
+    const gone = fakeRes(false);
+    gone.stream.destroy();
+    const missing = path.join(tmpdir(), "does-not-exist-xyz.bin");
+    const uncaught = vi.fn();
+    process.once("uncaughtException", uncaught);
+    streamFileToResponse(missing, gone.res);
+    const live = fakeRes(false);
+    streamFileToResponse(missing, live.res);
+    await vi.waitFor(() => expect(live.status).toHaveBeenCalledWith(500), { timeout: SETTLE_TIMEOUT_MS });
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off("uncaughtException", uncaught);
+    expect(uncaught).not.toHaveBeenCalled();
+    expect(gone.status).not.toHaveBeenCalled();
+  });
+
+  // The Files pane's Download asks for the status and drops the body, on every save.
+  it("closes the file when the client leaves before the end", async () => {
+    const file = path.join(makeTempDir("mt-stream-left-"), "big.bin");
+    writeFileSync(file, Buffer.alloc(LARGER_THAN_A_STREAM_BUFFER_BYTES));
+    const fd = openSync(file, "r");
+    const { ino } = statSync(file);
+    // The number may be handed to another file once it is closed, so what it names is asked too.
+    const stillOpen = (): boolean => {
+      try {
+        return fstatSync(fd).ino === ino;
+      } catch {
+        return false;
+      }
+    };
+    const { res, stream } = fakeRes(false);
+    streamFileToResponse(file, res, undefined, fd);
+    await untilTrue(() => stream.writableLength > 0 || stream.readableLength > 0, "the first bytes", SETTLE_TIMEOUT_MS);
+    expect(stillOpen()).toBe(true);
+    stream.destroy();
+    await untilTrue(() => !stillOpen(), "the file closing", SETTLE_TIMEOUT_MS);
+    expect(stillOpen()).toBe(false);
   });
 });
 
