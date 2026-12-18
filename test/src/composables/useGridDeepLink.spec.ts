@@ -185,6 +185,17 @@ describe("following the linked cell while the order settles", () => {
       window.removeEventListener("keydown", shortcut, true);
     }
   });
+  it("stops once another screen opens over the grid, which sends no input (the browser's Back)", async () => {
+    await start();
+    await router.push("/files");
+    await reorderLastFirst();
+    expect(grid.value.page).toBe(1);
+    await router.push("/terminals");
+    // Another reorder that a live follow would answer by turning back to the cell's page 0.
+    shownOrder.value = [shownOrder.value[0], ...shownOrder.value.slice(2), shownOrder.value[1]];
+    await flushPromises();
+    expect(grid.value.page).toBe(1);
+  });
   it("stops when a cell is launched into the grid, though nobody paged", async () => {
     await start();
     grid.value = { ...grid.value, cells: [local(50), ...grid.value.cells], nextUid: 51 };

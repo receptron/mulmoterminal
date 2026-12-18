@@ -23,7 +23,10 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   };
   const jumpToTerminal = (uid: number): void => {
     if (!state.value.cells.some((cell) => cell.uid === uid)) return;
+    const pageBefore = state.value.page;
     state.value = jumpTo(state.value, uid, order());
+    // As paging does: the cursor's cell left the screen, and a target with no terminal (a gone host) never takes it.
+    if (zoomedUid(state.value) === null && state.value.page !== pageBefore) focusedCellUid.value = null;
     focusSoon(uid);
   };
   // The same move by session id, for the screens that know a session and not a cell (#3172).

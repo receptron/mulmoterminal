@@ -267,6 +267,8 @@ describe("GridView sort-reorder focus wiring (#4072)", () => {
     expect(displayCells.value.map((c) => c.id)).toEqual([only.id]);
     expect(zoomedUid.value).toBe(only.uid);
     expect(listMode.value).toBe(true);
+    // A page a followed link turns is the sort's (#4123): the guard is asked the link's own question.
+    expect(sortReorderFocus.args[0][5]).toBe(linkPageTurns.at(-1));
     await w.findComponent(ViewToggleToolbarStub).trigger("click");
     expect(listMode.value).toBe(false);
     w.unmount();
@@ -381,6 +383,20 @@ vi.mock("../../../src/composables/useSortReorderFocus", async (orig) => {
       watcherOrder.push("sortFocus");
       sortReorderFocus.args.push(args);
       real.useSortReorderFocus(...args);
+    },
+  };
+});
+
+// What the link hands back for the sort guard (#4123), so GridView passing something else is red.
+const linkPageTurns = vi.hoisted(() => [] as Array<() => boolean>);
+vi.mock("../../../src/composables/useGridDeepLink", async (orig) => {
+  const real = await orig<typeof import("../../../src/composables/useGridDeepLink")>();
+  return {
+    ...real,
+    useGridDeepLink: (...args: Parameters<typeof real.useGridDeepLink>) => {
+      const link = real.useGridDeepLink(...args);
+      linkPageTurns.push(link.pageTurnedByLink);
+      return link;
     },
   };
 });
@@ -913,6 +929,22 @@ describe("GridView keyboard shortcuts (#829)", () => {
         .props("cells")
         .map((c: { uid: number }) => c.uid),
     ).toContain(PAGE_SIZE);
+    w.unmount();
+  });
+
+  // A jump that turns the page leaves the old page's cell behind, as the tabs do. The target may never take
+  // the keyboard (a remote host that is gone), so nothing else would move the cursor off the cell left (#4123).
+  it("does not walk back to the page just left after a link jumped to another page", async () => {
+    const w = await mountShortcutGrid(PAGE_SIZE + 3, { page: 0 }, { ...DEFAULT_KEYMAP, "focus-next": "F5" });
+    gridOf(w).vm.$emit("focus-cell", 0);
+    await flushPromises();
+    await router.push(`/terminals?session=${uuid(PAGE_SIZE)}`); // uuid() repeats past ten cells
+    await flushPromises();
+    expect(cellOrder(w)).toContain(PAGE_SIZE);
+    focused.length = 0;
+
+    await press("F5");
+    expect(focused.at(-1)).toBe(slotOf(PAGE_SIZE)); // the first terminal ON THIS page, not cell 1
     w.unmount();
   });
 

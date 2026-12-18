@@ -64,7 +64,11 @@ export function useGridDeepLink(state: Ref<GridState>, order: () => readonly num
     follow = startFollowing(uid, state.value);
   };
   const onRoute = (route: RouteLocationNormalizedLoaded): void => {
-    if (route.name !== "terminals") return showMissed(false);
+    if (route.name !== "terminals") {
+      // Another screen is over the grid, and the view beneath one does not change while it is open.
+      follow = null;
+      return showMissed(false);
+    }
     const link = gridDeepLinkOf(route.query);
     if (link === null) return;
     follow = null;
