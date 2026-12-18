@@ -9,6 +9,7 @@ export const repoInsightsZhCN = {
     neverSynced: "尚未读取",
     syncedAt: "读取于 {when}",
     back: "返回仓库列表",
+    toList: "PR 与 issue 列表",
     close: "关闭洞察",
     refresh: "读取新动态",
     syncing: "正在从 GitHub 读取… 大型仓库首次读取需要几分钟（大部分是 CI 运行记录）。",
