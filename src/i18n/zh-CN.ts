@@ -191,7 +191,7 @@ export const zhCN: Messages = {
       worklogInterval: "多久运行一次：",
       worklogStepper: "开发工作日志的间隔",
       systemTasks: "内置的定时任务",
-      systemTasksHint: "两个都每小时运行一次，不关就一直开着。开关立即生效。",
+      systemTasksHint: "订阅更新和日历同步每小时运行一次，洞察更新每六小时运行一次，不关就一直开着。开关立即生效。",
       feedRefresh: "刷新集合与订阅源",
       feedRefreshHint: "拉取你的 RSS/JSON 订阅源，并派发由 skill 支撑的集合更新，覆盖工作区和每个保存过的项目目录。一个订阅源都没注册时它什么也不做。",
       calendarSync: "同步 Google 日历",

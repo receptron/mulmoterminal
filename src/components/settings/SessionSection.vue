@@ -39,8 +39,11 @@ function onFeedRefreshToggle(e: Event) {
 function onCalendarSyncToggle(e: Event) {
   if (e.target instanceof HTMLInputElement) void saveCalendarSyncEnabled(e.target.checked);
 }
-function onRepoInsightsToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveRepoInsightsRefreshEnabled(e.target.checked);
+// A refused save leaves the refresh running, so the box goes back to say so.
+async function onRepoInsightsToggle(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return;
+  const input = e.target;
+  if (!(await saveRepoInsightsRefreshEnabled(input.checked))) input.checked = repoInsightsRefreshEnabled.value;
 }
 // Experimental (#2669). A refused save leaves the flag where it was, so the box goes back with it.
 async function onRemoteServerToggle(e: Event) {

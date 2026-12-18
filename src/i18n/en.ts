@@ -205,7 +205,8 @@ export const en = {
       worklogInterval: "How often it runs:",
       worklogStepper: "dev-work log interval",
       systemTasks: "Built-in scheduled tasks",
-      systemTasksHint: "Both run hourly and are on unless you turn them off. Switching one takes effect at once.",
+      systemTasksHint:
+        "The feed refresh and the calendar sync run hourly, the insights refresh every six hours; all are on unless you turn them off. Switching one takes effect at once.",
       feedRefresh: "Refresh collections and feeds",
       feedRefreshHint:
         "fetches your RSS/JSON feeds and dispatches skill-backed collection updates, for the workspace and every saved project directory. With no feeds registered it does nothing.",

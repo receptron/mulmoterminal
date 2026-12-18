@@ -169,6 +169,16 @@ describe("SessionSection", () => {
     expect(posts).toEqual([{ repoInsightsRefreshEnabled: false }]);
   });
 
+  // The server kept the refresh on, so the box must not claim it is off.
+  it("ticks the insights box again when the server refuses the save", async () => {
+    setRepoInsightsRefreshEnabled(true);
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ error: "conflict" }) })) as unknown as typeof fetch;
+    const wrapper = mount(SessionSection);
+    await toggleAt(wrapper, 5, false);
+    await flushPromises();
+    expect((wrapper.findAll("input[type=checkbox]")[5]?.element as HTMLInputElement).checked).toBe(true);
+  });
+
   // #2669 (experimental): off unless the config says true, and the box writes exactly that key.
   it("shows the experimental remoteServer box unticked by default, and posts remoteServer when ticked", async () => {
     setRemoteServer(undefined);
@@ -179,10 +189,10 @@ describe("SessionSection", () => {
     setRemoteServer(false);
   });
 
-  // These two are the only default-ON boxes in this section. The risk is `createGlobalFlag`'s
+  // These three are the only default-ON boxes in this section. The risk is `createGlobalFlag`'s
   // `defaultOn` being set backwards, which surfaces as a checkbox that disagrees with what the
   // server does — so the case that matters is what a config written BEFORE #2015 sends: nothing.
-  it("renders both built-in task boxes ticked when the config carries neither key", () => {
+  it("renders the built-in task boxes ticked when the config carries none of their keys", () => {
     setFeedRefreshEnabled(undefined);
     setCalendarSyncEnabled(undefined);
     setRepoInsightsRefreshEnabled(undefined);

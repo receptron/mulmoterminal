@@ -8,6 +8,7 @@ import { buildInsightsReport } from "../../../common/repoInsightsReport";
 type Reply = InsightsResponse | null;
 const calls: string[] = [];
 const urls: string[] = [];
+const postBodies: unknown[] = [];
 const replies: Reply[] = [];
 let gate: Promise<void> | null = null;
 let postGate: Promise<void> | null = null;
@@ -22,6 +23,7 @@ vi.mock("../../../src/utils/fetchWithTimeout", () => ({
     calls.push(method);
     urls.push(`${method} ${args[0]}`);
     if (method === "POST") {
+      postBodies.push(JSON.parse(String(args[1]?.body ?? "null")));
       if (postGate) await postGate;
       return json({}, 202);
     }
@@ -53,6 +55,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   calls.length = 0;
   urls.length = 0;
+  postBodies.length = 0;
   replies.length = 0;
   gate = null;
   postGate = null;
@@ -110,6 +113,7 @@ describe("useRepoInsights", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     // One sync started, for the repo now shown; the first repo's read ended without one.
     expect(calls.filter((method) => method === "POST")).toHaveLength(1);
+    expect(postBodies).toEqual([{ repo: "o/other" }]);
     expect(state.sync.value.state).toBe("idle");
     expect(vi.getTimerCount()).toBe(0);
   });

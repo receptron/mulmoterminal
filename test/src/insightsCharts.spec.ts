@@ -70,6 +70,8 @@ describe("monthsInRange", () => {
     expect(monthsInRange(months, "all")).toHaveLength(30);
     expect(monthsInRange(months, "months12").map((m) => m.month)[0]).toBe("m18");
     expect(monthsInRange(months.slice(0, 5), "months24")).toHaveLength(5);
+    const trailing24 = monthsInRange(months, "months24").map((m) => m.month);
+    expect([trailing24[0], trailing24.at(-1)]).toEqual(["m6", "m29"]);
   });
 });
 

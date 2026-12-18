@@ -19,13 +19,13 @@ const MAG2 = path.resolve("/srv/mag2");
 const feedId = (root: string) => `system:feed-refresh:${root}`;
 
 const WORKLOG_OFF = { enabled: false, intervalHours: 6 };
-// What every existing config resolves to: both on. The switches are the #2015 addition, and the
+// What every existing config resolves to: all on. The switches are the #2015 addition, and the
 // cases that turn one off say so explicitly.
-const BOTH_ON = { feedRefresh: true, calendarSync: true, repoInsights: true };
+const ALL_ON = { feedRefresh: true, calendarSync: true, repoInsights: true };
 const buildWithRoots = (feedRoots: string[]) =>
-  buildSystemTasks({ workspaceRoot: WS, feedRoots, worklog: WORKLOG_OFF, enabled: BOTH_ON, spawnChat: () => "", repoInsights: null });
+  buildSystemTasks({ workspaceRoot: WS, feedRoots, worklog: WORKLOG_OFF, enabled: ALL_ON, spawnChat: () => "", repoInsights: null });
 const feedIds = (tasks: ReturnType<typeof buildSystemTasks>) => tasks.map((task) => task.id).filter((id) => id.startsWith("system:feed-refresh"));
-const build = (worklog = WORKLOG_OFF, enabled = BOTH_ON) =>
+const build = (worklog = WORKLOG_OFF, enabled = ALL_ON) =>
   buildSystemTasks({ workspaceRoot: WS, worklog, enabled, spawnChat: () => "11111111-1111-1111-1111-111111111111", repoInsights: null });
 
 describe("buildSystemTasks", () => {
@@ -54,7 +54,7 @@ describe("buildSystemTasks", () => {
     // With no user task in tasks.json either, an empty list here is what makes "no scheduler
     // files at all" reachable — nothing is registered, so nothing records a run. A user task is
     // registered separately by `initUserTaskScheduler` and these switches do not touch it.
-    it("yields no SYSTEM task when both are off and the worklog is off", () => {
+    it("yields no SYSTEM task when every switch is off and the worklog is off", () => {
       expect(build(WORKLOG_OFF, { feedRefresh: false, calendarSync: false, repoInsights: false })).toEqual([]);
     });
 
