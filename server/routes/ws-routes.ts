@@ -44,7 +44,7 @@ import {
 } from "../session/registry.js";
 import { ptyWouldReattach } from "../session/pty/pty-spawn.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
-import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js";
+import { acceptTerminalConnection, releaseOnClose, type WsUpgradeRequest } from "./ws-accept.js";
 // Re-exported so the endpoint guard keeps its long-standing import path (its spec, and any reader
 // looking for it where it has always been).
 export { settledEntry, startFailureMessageFor, wrongEndpointReason } from "./ws-endpoint-guard.js";
@@ -223,8 +223,10 @@ async function refuseSecondWorktreeSession(
   // dropped with the socket, which covers every early return below as well as a client that leaves
   // mid-check; a claim held past the spawn costs nothing, since the pty then occupies the worktree
   // on its own account.
+  // The socket may have closed during an earlier await; its claim is then released at once, and the
+  // connect stops at its clientStillConnected check.
   const claim = claimLaunch(cwd);
-  ws.once("close", claim.release);
+  releaseOnClose(ws, claim.release);
   const { isWorktree, session: occupied } = await worktreeOccupancy(cwd);
   if (!isWorktree) return false;
   const reason = worktreeRefusal(occupied, claim.contended);
