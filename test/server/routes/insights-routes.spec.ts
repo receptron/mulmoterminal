@@ -6,7 +6,7 @@ import express from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { emptyInsightsStore, isInsightsResponse, isInsightsReposResponse, type InsightsStore, type InsightsSyncStatus } from "../../../common/repoInsights";
-import { insightsBody, mountInsightsRoutes, type InsightsRouteDeps } from "../../../server/routes/insights-routes";
+import { allowedRepo, insightsBody, mountInsightsRoutes, type InsightsRouteDeps } from "../../../server/routes/insights-routes";
 
 const IDLE: InsightsSyncStatus = { state: "idle", error: null };
 const SYNCING: InsightsSyncStatus = { state: "syncing", error: null };
@@ -123,4 +123,51 @@ describe("insightsBody", () => {
     const once: InsightsRouteDeps = { ...deps, readStore: async () => store };
     expect((await insightsBody("o/r", once)).report).toBe((await insightsBody("o/r", once)).report);
   });
+});
+
+// Finding the repos the open terminals are in runs git in each cell's directory, so a request
+// for a configured or stored repo is answered without it.
+describe("allowedRepo", () => {
+  const counted = (): { deps: InsightsRouteDeps; cells: () => number } => {
+    let calls = 0;
+    return {
+      deps: {
+        ...deps,
+        cellRepos: async () => {
+          calls += 1;
+          return ["o/cell"];
+        },
+      },
+      cells: () => calls,
+    };
+  };
+
+  it("answers a configured or stored repo without asking the terminals", async () => {
+    const { deps: watched, cells } = counted();
+    expect(await allowedRepo("O/Configured", watched)).toBe("o/configured");
+    expect(await allowedRepo("o/stored", watched)).toBe("o/stored");
+    expect(cells()).toBe(0);
+  });
+
+  it("asks the terminals only for a repo found nowhere else", async () => {
+    const { deps: watched, cells } = counted();
+    expect(await allowedRepo("o/cell", watched)).toBe("o/cell");
+    expect(await allowedRepo("o/elsewhere", watched)).toBeNull();
+    expect(cells()).toBe(2);
+  });
+});
+
+// The view trusts these guards with an HTTP 200 body, so each has to refuse a malformed one.
+describe("the response guards", () => {
+  const report = { repo: "o/r", syncedAt: null, firstActivity: null, months: [], totals: {} };
+  it.each([
+    { repo: "o/r", report: null, sync: { state: "busy", error: null } },
+    { repo: "o/r", report, sync: { state: "idle", error: null } },
+    { repo: 5, report: null, sync: { state: "idle", error: null } },
+    { report: null, sync: { state: "idle", error: null } },
+  ])("isInsightsResponse refuses %j", (body) => expect(isInsightsResponse(body)).toBe(false));
+
+  it.each([{ repos: [{ repo: "o/r" }] }, { repos: [{ repo: 1, syncedAt: null }] }, { repos: "o/r" }, {}])("isInsightsReposResponse refuses %j", (body) =>
+    expect(isInsightsReposResponse(body)).toBe(false),
+  );
 });

@@ -418,9 +418,9 @@ wiki pages.
   scheduler rebuilds its built-in tasks. A hand-edit applies once the file is reloaded
   (`POST /api/config/reload`, or Settings → Reload config file).
 
-### `feedRefreshEnabled` / `calendarSyncEnabled` — the two always-on scheduled tasks
+### `feedRefreshEnabled` / `calendarSyncEnabled` — the two hourly scheduled tasks
 
-MulmoTerminal registers two built-in scheduled tasks besides the worklog, both hourly: the
+Besides the worklog and the insights refresh (next section), MulmoTerminal registers two hourly built-in scheduled tasks: the
 collection/feed refresh (one per root — the workspace and every saved project directory) and the
 Google Calendar sync. These switch them off.
 
@@ -438,7 +438,7 @@ Google Calendar sync. These switch them off.
   and calendar collections still update when someone asks for them explicitly.
 - **These do not touch the tasks you wrote.** `config/scheduler/tasks.json` is a separate list with
   its own per-task `enabled`, and an enabled one still registers and still drives the tick loop
-  with all three built-ins off.
+  with every built-in off.
 - With both off, `worklogEnabled` and `repoInsightsRefreshEnabled` off, AND no enabled user task,
   nothing is registered at all — which is also when the scheduler stops writing its state file and
   run logs.

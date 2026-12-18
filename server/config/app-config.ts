@@ -134,8 +134,8 @@ export interface AppConfig {
   // session on each run, so it costs tokens). `worklogIntervalHours` is the cadence.
   worklogEnabled: boolean;
   worklogIntervalHours: number;
-  // The two built-in scheduled tasks that are otherwise always on: the hourly collection/feed
-  // refresh and the hourly Google Calendar sync (#2015). Both default ON — they are existing
+  // The built-in scheduled tasks that are otherwise always on: the hourly collection/feed refresh,
+  // the hourly Google Calendar sync (#2015) and the insights refresh (#4124). All default ON — they are existing
   // behaviour, and a workspace with feeds would silently stop updating if the default flipped.
   // Only an explicit `false` turns one off, which is the rule a USER task in `tasks.json`
   // already follows.
@@ -525,7 +525,7 @@ export function sanitizeWorklogEnabled(input: unknown): boolean {
   return input === true;
 }
 
-// `!== false`, not `=== true`: these two are ON unless the user says otherwise, so an absent key
+// `!== false`, not `=== true`: these are ON unless the user says otherwise, so an absent key
 // (every existing config) keeps the behaviour it has today. Same rule as `enabled` on a user task.
 export function sanitizeFeedRefreshEnabled(input: unknown): boolean {
   return input !== false;

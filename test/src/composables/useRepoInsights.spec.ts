@@ -2,7 +2,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { defineComponent, h, ref, type Ref } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
-import type { InsightsResponse } from "../../../common/repoInsights";
+import { emptyInsightsStore, type InsightsResponse } from "../../../common/repoInsights";
+import { buildInsightsReport } from "../../../common/repoInsightsReport";
 
 type Reply = InsightsResponse | null;
 const calls: string[] = [];
@@ -10,6 +11,8 @@ const urls: string[] = [];
 const replies: Reply[] = [];
 let gate: Promise<void> | null = null;
 let postGate: Promise<void> | null = null;
+// When set, each GET waits here until the test answers it, in whatever order the test chooses.
+let heldGets: ((reply: Reply) => void)[] | null = null;
 
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -23,7 +26,8 @@ vi.mock("../../../src/utils/fetchWithTimeout", () => ({
       return json({}, 202);
     }
     if (gate) await gate;
-    const reply = replies.shift() ?? null;
+    const held = heldGets;
+    const reply = held ? await new Promise<Reply>((resolve) => held.push(resolve)) : (replies.shift() ?? null);
     return reply === null ? json({ error: "down" }, 500) : json(reply);
   },
 }));
@@ -52,6 +56,7 @@ beforeEach(() => {
   replies.length = 0;
   gate = null;
   postGate = null;
+  heldGets = null;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -121,5 +126,42 @@ describe("useRepoInsights", () => {
     release();
     await flushPromises();
     expect(urls.filter((url) => url.startsWith("GET") && url.includes("o%2Fr"))).toHaveLength(1);
+  });
+
+  // Two quick refreshes of the same repo: the earlier one's answer arriving last must not put an
+  // old report and a "syncing" back over the newer result, nor start polling again.
+  it("ignores an earlier refresh that answers after a later one", async () => {
+    replies.push(response("idle"), response("idle"));
+    const { state } = mountWith(ref<string | null>("o/r"));
+    await flushPromises();
+    const held: ((reply: Reply) => void)[] = [];
+    heldGets = held;
+    void state.refresh();
+    await flushPromises();
+    void state.refresh();
+    await flushPromises();
+    expect(held).toHaveLength(2);
+    held[1]?.(response("idle"));
+    await flushPromises();
+    held[0]?.(response("syncing"));
+    await flushPromises();
+    expect(state.sync.value.state).toBe("idle");
+    heldGets = null;
+    const before = calls.length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(calls).toHaveLength(before);
+  });
+
+  it("keeps the report object while the server answers the same report", async () => {
+    const report = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-02-15T00:00:00Z"));
+    const same = (state: "idle" | "syncing"): InsightsResponse => ({ repo: "o/r", report: structuredClone(report), sync: { state, error: null } });
+    replies.push(same("idle"), same("syncing"), same("idle"));
+    const { state } = mountWith(ref<string | null>("o/r"));
+    await flushPromises();
+    const shown = state.report.value;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await flushPromises();
+    expect(shown).not.toBeNull();
+    expect(state.report.value).toBe(shown);
   });
 });

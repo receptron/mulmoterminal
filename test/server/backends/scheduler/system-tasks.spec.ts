@@ -21,10 +21,11 @@ const WORKLOG_OFF = { enabled: false, intervalHours: 6 };
 // What every existing config resolves to: both on. The switches are the #2015 addition, and the
 // cases that turn one off say so explicitly.
 const BOTH_ON = { feedRefresh: true, calendarSync: true, repoInsights: true };
-const buildWithRoots = (feedRoots: string[]) => buildSystemTasks({ workspaceRoot: WS, feedRoots, worklog: WORKLOG_OFF, enabled: BOTH_ON, spawnChat: () => "" });
+const buildWithRoots = (feedRoots: string[]) =>
+  buildSystemTasks({ workspaceRoot: WS, feedRoots, worklog: WORKLOG_OFF, enabled: BOTH_ON, spawnChat: () => "", repoInsights: null });
 const feedIds = (tasks: ReturnType<typeof buildSystemTasks>) => tasks.map((task) => task.id).filter((id) => id.startsWith("system:feed-refresh"));
 const build = (worklog = WORKLOG_OFF, enabled = BOTH_ON) =>
-  buildSystemTasks({ workspaceRoot: WS, worklog, enabled, spawnChat: () => "11111111-1111-1111-1111-111111111111" });
+  buildSystemTasks({ workspaceRoot: WS, worklog, enabled, spawnChat: () => "11111111-1111-1111-1111-111111111111", repoInsights: null });
 
 describe("buildSystemTasks", () => {
   // #2015: a USER task in tasks.json has always honoured `enabled: false`; the two built-in ones
@@ -37,6 +38,7 @@ describe("buildSystemTasks", () => {
         worklog: WORKLOG_OFF,
         enabled: { feedRefresh: false, calendarSync: true, repoInsights: true },
         spawnChat: () => "",
+        repoInsights: null,
       }).map((task) => task.id);
       expect(ids.filter((id) => id.startsWith("system:feed-refresh"))).toEqual([]);
       expect(ids).toContain("system:google-calendar-sync");

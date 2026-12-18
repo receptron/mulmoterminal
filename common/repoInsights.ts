@@ -1,5 +1,5 @@
 // The development-insights store and report (#4124). The store is the raw facts on disk, one record
-// per issue / PR; the report is derived from it on every read (common/repoInsightsReport.ts).
+// per issue / PR; the report is derived from it (common/repoInsightsReport.ts), and the server keeps one per store and month.
 // In common/ because the server writes the store and builds the report, and the view reads the report.
 import { z } from "zod";
 
@@ -8,6 +8,9 @@ import { z } from "zod";
 export const INSIGHTS_STORE_VERSION = 2;
 
 const timestamp = z.iso.datetime();
+
+/** An ISO-8601 instant the store accepts: what an incoming node's dates must be before they are kept. */
+export const isInsightsTimestamp = (value: unknown): value is string => timestamp.safeParse(value).success;
 
 export const insightsIssueSchema = z.object({
   number: z.number(),

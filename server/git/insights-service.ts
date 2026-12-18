@@ -3,13 +3,13 @@
 import type { InsightsSyncStatus } from "../../common/repoInsights.js";
 import { createInsightsSyncer, type InsightsSyncer } from "./insights-sync.js";
 import { fetchIssuePage, fetchPrPage } from "./insights-fetch.js";
-import { readInsightsStore, storedInsightsRepos, writeInsightsStore } from "./insights-store.js";
+import { commitInsightsStore, readInsightsStore, storedInsightsRepos } from "./insights-store.js";
 
 export const insightsSyncer: InsightsSyncer = createInsightsSyncer({
   fetchIssues: fetchIssuePage,
   fetchPrs: fetchPrPage,
   read: (repo) => readInsightsStore(repo),
-  write: (store) => writeInsightsStore(store),
+  commit: (store, base) => commitInsightsStore(store, base),
   now: () => new Date(),
 });
 
@@ -23,5 +23,6 @@ export async function syncEach(repos: readonly string[], start: (repo: string) =
   return failures.length === 0 ? null : failures.join("; ");
 }
 
-/** Refresh every repo that already has a store. */
-export const refreshStoredInsights = async (): Promise<string | null> => syncEach(await storedInsightsRepos(), (repo) => insightsSyncer.start(repo));
+/** Refresh every repo that already has a store. Rejects when the stores cannot be listed. */
+export const refreshStoredInsights = async (dir?: string): Promise<string | null> =>
+  syncEach(await storedInsightsRepos(dir), (repo) => insightsSyncer.start(repo));

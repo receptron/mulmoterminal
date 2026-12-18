@@ -1,11 +1,14 @@
 // Bringing a repository's insights store up to date (#4124). Issues and PRs are walked newest-updated
-// first, and a walk stops at the first node older than the previous complete walk's high-water mark,
-// so a repeat sync costs one page. The mark moves only after a walk finishes: a walk that fails part
-// way keeps what it read, leaves the mark where it was, and the next sync re-walks the gap.
+// first, and a walk stops at the first node older than the previous walk's high-water mark, so a
+// repeat sync costs one page.
 //
-// An incremental walk cannot see an issue that was deleted or transferred away, so after one the
-// stored count is checked against GitHub's: when they differ the mark is dropped and the next sync
-// walks everything, which replaces the records rather than adding to them.
+// What counts as a COMPLETE walk is stated as the one shape allowed, and anything else is
+// incomplete: every page parsed whole (insights-parse.ts), each cursor new, and the walk ending at
+// a page with no next one or at a node older than the mark. A complete walk is CONSISTENT when the
+// records it leaves number what GitHub's first page counted. Only an inconsistent walk is followed
+// by another: an incremental one walks everything (an issue was deleted or transferred away), a
+// full one walks what changed while it ran. The mark moves only after a complete walk, and the
+// sync time only when both kinds end consistent.
 import type { InsightsIssue, InsightsPr, InsightsStore, InsightsSyncStatus } from "../../common/repoInsights.js";
 import { emptyInsightsStore } from "../../common/repoInsights.js";
 import type { InsightsNode } from "./insights-parse.js";
@@ -17,7 +20,8 @@ export interface InsightsSyncDeps {
   fetchIssues: PageFetcher<InsightsIssue>;
   fetchPrs: PageFetcher<InsightsPr>;
   read: (repo: string) => Promise<InsightsStore | null>;
-  write: (store: InsightsStore) => Promise<void>;
+  /** Write `store` unless the file no longer holds `base`; false when another writer got there first. */
+  commit: (store: InsightsStore, base: InsightsStore | null) => Promise<boolean>;
   now: () => Date;
 }
 
@@ -36,16 +40,20 @@ export interface WalkResult<T> {
 export async function walkUpdatedSince<T>(fetch: PageFetcher<T>, repo: string, since: string | null): Promise<WalkResult<T>> {
   const nodes: InsightsNode<T>[] = [];
   const full = since === null;
+  const cursors = new Set<string>();
   let totalCount: number | null = null;
+  const stop = (complete: boolean, error: string | null): WalkResult<T> => ({ nodes, full, totalCount, complete, error });
   const step = async (after: string | null): Promise<WalkResult<T>> => {
     const result = await fetch(repo, after);
-    if (!result.ok) return { nodes, full, totalCount, complete: false, error: result.error };
+    if (!result.ok) return stop(false, result.error);
     totalCount ??= result.page.totalCount;
     const fresh = since === null ? result.page.nodes : result.page.nodes.filter((node) => node.updatedAt >= since);
     nodes.push(...fresh);
-    const reachedOld = fresh.length < result.page.nodes.length;
-    if (reachedOld || !result.page.hasNextPage || result.page.endCursor === null) return { nodes, full, totalCount, complete: true, error: null };
-    return step(result.page.endCursor);
+    if (fresh.length < result.page.nodes.length || !result.page.hasNextPage) return stop(true, null);
+    const next = result.page.endCursor;
+    if (next === null || cursors.has(next)) return stop(false, `GitHub returned the same page of ${repo} twice; the walk stopped`);
+    cursors.add(next);
+    return step(next);
   };
   return step(null);
 }
@@ -58,39 +66,64 @@ const newestUpdate = <T>(nodes: readonly InsightsNode<T>[], previous: string | n
 const byNumber = <T extends { number: number }>(nodes: readonly InsightsNode<T>[]): Record<string, T> =>
   Object.fromEntries([...nodes].reverse().map((node) => [String(node.record.number), node.record]));
 
-interface Applied<T> {
+export interface Applied<T> {
   records: Record<string, T>;
   mark: string | null;
+  consistent: boolean;
 }
+
+const countsMatch = (records: Record<string, unknown>, walk: WalkResult<unknown>): boolean =>
+  walk.totalCount !== null && Object.keys(records).length === walk.totalCount;
 
 /** One kind's records and high-water mark after a walk. Pure. */
 export function applyWalk<T extends { number: number }>(records: Record<string, T>, mark: string | null, walk: WalkResult<T>): Applied<T> {
-  if (walk.full && walk.complete) return { records: byNumber(walk.nodes), mark: newestUpdate(walk.nodes, null) };
-  const merged = { ...records, ...byNumber(walk.nodes) };
-  if (!walk.complete) return { records: merged, mark };
-  const drifted = walk.totalCount !== null && Object.keys(merged).length !== walk.totalCount;
-  return { records: merged, mark: drifted ? null : newestUpdate(walk.nodes, mark) };
+  const fetched = byNumber(walk.nodes);
+  const merged = { ...records, ...fetched };
+  if (!walk.complete) return { records: merged, mark, consistent: false };
+  // A full walk that counts what GitHub counts is the whole connection, so it replaces: that is how
+  // a deleted issue leaves. One that does not is kept beside what was stored, never instead of it.
+  if (walk.full) {
+    const whole = countsMatch(fetched, walk);
+    return { records: whole ? fetched : merged, mark: newestUpdate(walk.nodes, null), consistent: whole };
+  }
+  const consistent = countsMatch(merged, walk);
+  return { records: merged, mark: consistent ? newestUpdate(walk.nodes, mark) : null, consistent };
 }
 
-/** The store after applying one walk of each kind. Pure. */
-export function applyWalks(store: InsightsStore, issues: WalkResult<InsightsIssue>, prs: WalkResult<InsightsPr>, now: Date): InsightsStore {
-  const appliedIssues = applyWalk(store.issues, store.issuesUpdatedThrough, issues);
-  const appliedPrs = applyWalk(store.pullRequests, store.prsUpdatedThrough, prs);
+// An inconsistent incremental walk is followed by a full one, and an inconsistent full one by an
+// incremental one over what changed while it ran; a third disagreement waits for the next sync.
+const WALKS_PER_KIND = 3;
+
+interface Reconciled<T> extends Applied<T> {
+  error: string | null;
+}
+
+async function reconcile<T extends { number: number }>(fetch: PageFetcher<T>, repo: string, current: Applied<T>, walksLeft: number): Promise<Reconciled<T>> {
+  const walk = await walkUpdatedSince(fetch, repo, current.mark);
+  const applied = applyWalk(current.records, current.mark, walk);
+  if (walk.error !== null || applied.consistent || walksLeft <= 1) return { ...applied, error: walk.error };
+  return reconcile(fetch, repo, applied, walksLeft - 1);
+}
+
+/** The store after both kinds were reconciled. Pure. */
+export function storeAfter(store: InsightsStore, issues: Applied<InsightsIssue>, prs: Applied<InsightsPr>, now: Date): InsightsStore {
   return {
     ...store,
-    issues: appliedIssues.records,
-    pullRequests: appliedPrs.records,
-    issuesUpdatedThrough: appliedIssues.mark,
-    prsUpdatedThrough: appliedPrs.mark,
-    syncedAt: issues.complete && prs.complete ? now.toISOString() : store.syncedAt,
+    issues: issues.records,
+    pullRequests: prs.records,
+    issuesUpdatedThrough: issues.mark,
+    prsUpdatedThrough: prs.mark,
+    syncedAt: issues.consistent && prs.consistent ? now.toISOString() : store.syncedAt,
   };
 }
 
 export async function syncInsights(repo: string, deps: InsightsSyncDeps): Promise<InsightsSyncStatus> {
-  const store = (await deps.read(repo)) ?? emptyInsightsStore(repo);
-  const issues = await walkUpdatedSince(deps.fetchIssues, repo, store.issuesUpdatedThrough);
-  const prs = await walkUpdatedSince(deps.fetchPrs, repo, store.prsUpdatedThrough);
-  await deps.write(applyWalks(store, issues, prs, deps.now()));
+  const base = await deps.read(repo);
+  const store = base ?? emptyInsightsStore(repo);
+  const issues = await reconcile(deps.fetchIssues, repo, { records: store.issues, mark: store.issuesUpdatedThrough, consistent: false }, WALKS_PER_KIND);
+  const prs = await reconcile(deps.fetchPrs, repo, { records: store.pullRequests, mark: store.prsUpdatedThrough, consistent: false }, WALKS_PER_KIND);
+  // A false commit means another MulmoTerminal synced this repo meanwhile; its file stands.
+  await deps.commit(storeAfter(store, issues, prs, deps.now()), base);
   const error = issues.error ?? prs.error;
   return error === null ? { state: "idle", error: null } : { state: "failed", error };
 }

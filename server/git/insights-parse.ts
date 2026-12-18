@@ -2,7 +2,7 @@
 // reduced to the one boolean the rules need, so issue and PR bodies are never written to disk.
 // A page is all or nothing: a node or page field of the wrong shape fails the page, because a
 // page that silently lost a node would still let the walk call itself complete.
-import type { InsightsIssue, InsightsPr } from "../../common/repoInsights.js";
+import { isInsightsTimestamp, type InsightsIssue, type InsightsPr } from "../../common/repoInsights.js";
 import { mentionsRegression } from "../../common/repoInsightsRules.js";
 import { isRecord } from "../../common/isRecord.js";
 import { readString } from "../../common/readString.js";
@@ -49,8 +49,17 @@ const ownIssueNumbers = (connection: unknown, repo: string): number[] =>
 /** True when a nested connection said there is more than the page that was read. */
 const cutShort = (connection: unknown): boolean => isRecord(connection) && isRecord(connection.pageInfo) && connection.pageInfo.hasNextPage === true;
 
+/** An absent or empty date reads as none; anything else has to be a date the store accepts. */
+const optionalDateValid = (value: unknown): boolean => value === undefined || value === null || value === "" || isInsightsTimestamp(value);
+
+// Checked before a node is kept, because the walk compares `updatedAt` and the store is written from
+// these: a date the store's own schema refuses would end a walk early or leave an unreadable file.
 const hasIdentity = (node: Record<string, unknown>): node is Record<string, unknown> & { number: number } =>
-  typeof node.number === "number" && typeof node.createdAt === "string" && typeof node.updatedAt === "string";
+  Number.isInteger(node.number) &&
+  isInsightsTimestamp(node.createdAt) &&
+  isInsightsTimestamp(node.updatedAt) &&
+  optionalDateValid(node.closedAt) &&
+  optionalDateValid(node.mergedAt);
 
 export function parseIssueNode(node: Record<string, unknown>): InsightsNode<InsightsIssue> | null {
   if (!hasIdentity(node)) return null;
@@ -99,6 +108,8 @@ const connectionOf = (body: unknown, connection: InsightsConnection): Record<str
   return isRecord(page) ? page : null;
 };
 
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
 /** Every node parsed, or null when any one of them is not a node. */
 const parseAll = <T>(nodes: readonly unknown[], parseNode: NodeParser<T>): InsightsNode<T>[] | null => {
   const parsed = nodes.flatMap((node) => {
@@ -111,8 +122,9 @@ const parseAll = <T>(nodes: readonly unknown[], parseNode: NodeParser<T>): Insig
 /** The page under `data.repository.<connection>`, or null when the response is not a whole one. */
 export function parseInsightsPage<T>(body: unknown, connection: InsightsConnection, parseNode: NodeParser<T>): InsightsPage<T> | null {
   const page = connectionOf(body, connection);
-  if (page === null || !isRecord(page.pageInfo) || !Array.isArray(page.nodes) || typeof page.totalCount !== "number") return null;
-  const hasNextPage = page.pageInfo.hasNextPage === true;
+  if (page === null || !isRecord(page.pageInfo) || !Array.isArray(page.nodes) || !isCount(page.totalCount)) return null;
+  const hasNextPage = page.pageInfo.hasNextPage;
+  if (typeof hasNextPage !== "boolean") return null;
   const endCursor = nullableString(page.pageInfo.endCursor);
   // A next page with no cursor to reach it would end the walk early and still call it complete.
   if (hasNextPage && endCursor === null) return null;

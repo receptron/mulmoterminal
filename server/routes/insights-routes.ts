@@ -23,6 +23,15 @@ const allowedRepos = async (deps: InsightsRouteDeps): Promise<string[]> => {
   return insightsRepos(deps.configuredRepos(), cells, stored);
 };
 
+/** The requested repo as the server names it, or null. Configured and stored repos are tried before
+ *  the open terminals, since finding those runs git in every cell's directory on every poll. */
+export async function allowedRepo(requested: unknown, deps: InsightsRouteDeps): Promise<string | null> {
+  const configured = allowedInsightsRepo(requested, insightsRepos(deps.configuredRepos(), [], []));
+  if (configured !== null) return configured;
+  const stored = allowedInsightsRepo(requested, insightsRepos([], [], await orNone(deps.storedRepos)));
+  return stored ?? allowedInsightsRepo(requested, await allowedRepos(deps));
+}
+
 const notAllowed = (res: Response, requested: unknown): void => {
   if (typeof requested !== "string" || requested === "") res.status(400).json({ error: "repo (owner/repo) is required" });
   else res.status(404).json({ error: `${requested} is not a configured GitHub repository, one a terminal is open in, or one already stored` });
@@ -68,7 +77,7 @@ export function mountInsightsRoutes(app: Express, deps: InsightsRouteDeps): void
 
   app.get("/api/github/insights", async (req, res) => {
     try {
-      const repo = allowedInsightsRepo(req.query.repo, await allowedRepos(deps));
+      const repo = await allowedRepo(req.query.repo, deps);
       if (repo === null) return notAllowed(res, req.query.repo);
       res.json(await insightsBody(repo, deps));
     } catch (err) {
@@ -81,7 +90,7 @@ export function mountInsightsRoutes(app: Express, deps: InsightsRouteDeps): void
   app.post("/api/github/insights/sync", async (req, res) => {
     try {
       const requested: unknown = isRecord(req.body) ? req.body.repo : undefined;
-      const repo = allowedInsightsRepo(requested, await allowedRepos(deps));
+      const repo = await allowedRepo(requested, deps);
       if (repo === null) return notAllowed(res, requested);
       void deps.startSync(repo);
       res.status(202).json({ repo, sync: deps.syncStatus(repo) });

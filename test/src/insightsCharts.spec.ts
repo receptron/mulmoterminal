@@ -157,6 +157,12 @@ describe("linePoints", () => {
     expect(lineChart(theme, labels, [{ name: "a", values: labels.map(() => 1) }]).series).toMatchObject([{ symbolSize: 0 }]);
     expect(lineChart(theme, labels.slice(1), [{ name: "a", values: labels.slice(1).map(() => 1) }]).series).toMatchObject([{ symbolSize: 8 }]);
   });
+
+  // ECharts thins markers along with thinned axis labels unless told not to; an isolated month
+  // has nothing else to draw.
+  it("shows every marker it sized, whatever the axis thins", () => {
+    expect(lineChart(theme, ["a", "b"], [{ name: "a", values: [1, null] }]).series).toMatchObject([{ showAllSymbol: true }]);
+  });
 });
 
 describe("tableRows", () => {

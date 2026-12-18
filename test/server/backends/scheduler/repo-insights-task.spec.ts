@@ -2,6 +2,9 @@
 // The scheduled refresh returns at once — the tick loop waits on `run` — so a failure has to be
 // filed when the work ends, or Automations shows a failing refresh as a success.
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
 const recordExternalRun = vi.hoisted(() => vi.fn<(run: { id: string; errorMessage: string | null }) => Promise<void>>(async () => undefined));
 vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
@@ -10,7 +13,7 @@ vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
 }));
 
 const { repoInsightsSystemTask, REPO_INSIGHTS_TASK_ID } = await import("../../../../server/backends/scheduler/repo-insights-task.js");
-const { syncEach } = await import("../../../../server/git/insights-service.js");
+const { refreshStoredInsights, syncEach } = await import("../../../../server/git/insights-service.js");
 
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -38,6 +41,19 @@ describe("repoInsightsSystemTask", () => {
     await repoInsightsSystemTask(async () => Promise.reject(new Error("gh missing"))).run();
     await settled();
     expect(recordExternalRun.mock.calls[0]?.[0]).toMatchObject({ errorMessage: "gh missing" });
+  });
+});
+
+describe("the scheduled refresh over the real store listing", () => {
+  // An unreadable stats directory is not an empty one; the refresh must not be filed as a success.
+  it("files a failure when the stores cannot be listed", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "insights-task-"));
+    const notADirectory = path.join(dir, "file");
+    await writeFile(notADirectory, "x");
+    await repoInsightsSystemTask(() => refreshStoredInsights(notADirectory)).run();
+    await settled();
+    expect(recordExternalRun.mock.calls[0]?.[0]?.errorMessage).toContain("cannot list insights stores");
+    await rm(dir, { recursive: true, force: true });
   });
 });
 

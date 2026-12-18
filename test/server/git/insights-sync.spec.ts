@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { emptyInsightsStore, type InsightsIssue, type InsightsPr, type InsightsStore } from "../../../common/repoInsights";
 import {
   applyWalk,
-  applyWalks,
+  storeAfter,
   createInsightsSyncer,
   syncInsights,
   walkUpdatedSince,
@@ -12,6 +12,7 @@ import {
   type WalkResult,
 } from "../../../server/git/insights-sync";
 import type { InsightsNode } from "../../../server/git/insights-parse";
+import { storeRevision } from "../../../server/git/insights-store";
 
 const issue = (number: number): InsightsIssue => ({
   number,
@@ -63,6 +64,18 @@ describe("walkUpdatedSince", () => {
     expect(asked).toEqual([null, "c1"]);
   });
 
+  // A cursor served twice would walk the same page forever, or end early calling itself whole.
+  it("stops, incomplete, when GitHub hands back a cursor it already gave", async () => {
+    const fetch: PageFetcher<InsightsIssue> = async (_repo, after) => ({
+      ok: true,
+      page: { nodes: [node(after === null ? 2 : 1, "2026-03-01")], hasNextPage: true, endCursor: "same", totalCount: 2 },
+    });
+    const walk = await walkUpdatedSince(fetch, "o/r", null);
+    expect(walk.complete).toBe(false);
+    expect(walk.error).toContain("same page");
+    expect(walk.nodes.map((n) => n.record.number)).toEqual([2, 1]);
+  });
+
   it("keeps what it read and reports incomplete when a page fails", async () => {
     const { fetch } = pages(served, 1);
     const walk = await walkUpdatedSince(fetch, "o/r", null);
@@ -101,7 +114,8 @@ describe("applyWalk", () => {
   it("drops the mark when an incremental walk leaves a count GitHub does not have, so the next walk is whole", () => {
     expect(applyWalk(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 2 })).mark).toBeNull();
     expect(applyWalk(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 3 })).mark).toBe("2026-03-03");
-    expect(applyWalk(stored, "2026-03-01", walked([], { totalCount: null })).mark).toBe("2026-03-01");
+    // No count to compare is not taken as agreement: the walk is redone whole.
+    expect(applyWalk(stored, "2026-03-01", walked([], { totalCount: null })).mark).toBeNull();
   });
 
   // Newest first, so the first copy of an item that moved while the pages were read is the newer one.
@@ -112,30 +126,47 @@ describe("applyWalk", () => {
   });
 });
 
-describe("applyWalks", () => {
+describe("applyWalk consistency", () => {
+  const stored = { "1": issue(1), "2": issue(2), "3": issue(3) };
+
+  // A full walk that saw fewer than GitHub counts missed something (an item moved past it, or a
+  // duplicate hid one), so it must not stand in for the stored history.
+  it("keeps the stored records beside a full walk that counts short", () => {
+    const applied = applyWalk(stored, null, walked([node(3, "2026-03-03")], { full: true, totalCount: 3 }));
+    expect(Object.keys(applied.records)).toEqual(["1", "2", "3"]);
+    expect(applied.consistent).toBe(false);
+    expect(applied.mark).toBe("2026-03-03");
+  });
+
+  it("does not let a duplicate across pages pass as a whole walk", () => {
+    const applied = applyWalk(stored, null, walked([node(3, "2026-03-03"), node(3, "2026-03-01")], { full: true, totalCount: 2 }));
+    expect(applied.consistent).toBe(false);
+    expect(Object.keys(applied.records)).toEqual(["1", "2", "3"]);
+  });
+
+  it("is consistent only when the walk finished and the count agrees", () => {
+    expect(applyWalk(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 3 })).consistent).toBe(true);
+    expect(applyWalk(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 3, complete: false })).consistent).toBe(false);
+    expect(applyWalk(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: null })).consistent).toBe(false);
+  });
+});
+
+describe("storeAfter", () => {
   const now = new Date("2026-04-01T00:00:00Z");
-  const noPrs = walked<InsightsPr>([]);
+  const before: InsightsStore = { ...emptyInsightsStore("o/r"), issuesUpdatedThrough: "2026-01-01", syncedAt: "2026-01-02T00:00:00.000Z" };
+  const applied = <T>(records: Record<string, T>, mark: string | null, consistent: boolean) => ({ records, mark, consistent });
 
-  it("moves each mark to the newest update a complete walk saw", () => {
-    const store = applyWalks(emptyInsightsStore("o/r"), walked([node(2, "2026-03-02"), node(1, "2026-03-01")]), noPrs, now);
-    expect(store.issuesUpdatedThrough).toBe("2026-03-02");
-    expect(store.prsUpdatedThrough).toBeNull();
-    expect(store.syncedAt).toBe("2026-04-01T00:00:00.000Z");
-    expect(Object.keys(store.issues)).toEqual(["1", "2"]);
+  it("moves the sync time only when both kinds ended consistent", () => {
+    const issues = applied({ "1": issue(1) }, "2026-03-02", true);
+    expect(storeAfter(before, issues, applied<InsightsPr>({}, null, true), now).syncedAt).toBe("2026-04-01T00:00:00.000Z");
+    expect(storeAfter(before, issues, applied<InsightsPr>({}, null, false), now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
   });
 
-  it("keeps the mark and the sync time when a walk did not finish, but keeps the records", () => {
-    const before: InsightsStore = { ...emptyInsightsStore("o/r"), issuesUpdatedThrough: "2026-01-01", syncedAt: "2026-01-02T00:00:00.000Z" };
-    const store = applyWalks(before, walked([node(9, "2026-03-09")], { complete: false, error: "x" }), noPrs, now);
-    expect(store.issuesUpdatedThrough).toBe("2026-01-01");
-    expect(store.syncedAt).toBe("2026-01-02T00:00:00.000Z");
+  it("carries each kind's records and mark", () => {
+    const store = storeAfter(before, applied({ "9": issue(9) }, "2026-03-09", false), applied<InsightsPr>({}, "2026-02-01", true), now);
     expect(store.issues["9"]?.number).toBe(9);
-  });
-
-  it("replaces a record that was updated", () => {
-    const before: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "1": issue(1) } };
-    const updated = { record: { ...issue(1), closedAt: "2026-03-01T00:00:00Z" }, updatedAt: "2026-03-01" };
-    expect(applyWalks(before, walked([updated]), noPrs, now).issues["1"]?.closedAt).toBe("2026-03-01T00:00:00Z");
+    expect(store.issuesUpdatedThrough).toBe("2026-03-09");
+    expect(store.prsUpdatedThrough).toBe("2026-02-01");
   });
 });
 
@@ -146,7 +177,10 @@ const depsWith = (over: Partial<InsightsSyncDeps>): { deps: InsightsSyncDeps; wr
     fetchIssues: empty,
     fetchPrs: empty,
     read: async () => null,
-    write: async (store) => void written.push(store),
+    commit: async (store) => {
+      written.push(store);
+      return true;
+    },
     now: () => new Date("2026-04-01T00:00:00Z"),
     ...over,
   };
@@ -162,6 +196,27 @@ describe("syncInsights", () => {
     expect(asked).toEqual([null]);
     expect(Object.keys(written[0]?.issues ?? {})).toEqual(["4", "5"]);
     expect(written[0]?.issuesUpdatedThrough).toBe("2026-03-05");
+  });
+
+  // An issue deleted since the last sync leaves the stored count above GitHub's; the same sync then
+  // walks everything, and that whole walk replaces the records.
+  it("follows a drifted incremental walk with a full one in the same sync", async () => {
+    const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "1": issue(1), "2": issue(2) }, issuesUpdatedThrough: "2026-03-02" };
+    const { fetch, asked } = pages([[node(2, "2026-03-02")]], null, 1);
+    const { deps, written } = depsWith({ read: async () => stored, fetchIssues: fetch });
+    expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
+    expect(asked).toEqual([null, null]);
+    expect(Object.keys(written[0]?.issues ?? {})).toEqual(["2"]);
+    expect(written[0]?.syncedAt).toBe("2026-04-01T00:00:00.000Z");
+  });
+
+  it("leaves the sync time alone while the counts still disagree", async () => {
+    const { fetch, asked } = pages([[node(2, "2026-03-02")]], null, 5);
+    const { deps, written } = depsWith({ fetchIssues: fetch });
+    expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
+    expect(asked).toHaveLength(3);
+    expect(written[0]?.syncedAt).toBeNull();
+    expect(written[0]?.issues["2"]?.number).toBe(2);
   });
 
   it("reports a failed walk and still writes what it read", async () => {
@@ -195,8 +250,38 @@ describe("createInsightsSyncer", () => {
     expect(syncer.status("o/r")).toEqual({ state: "idle", error: null });
   });
 
+  // Two servers sharing one home: the slower one must not put back the file it started from.
+  it("does not let a sync that started from an older file overwrite a newer one", async () => {
+    const disk: { store: InsightsStore | null } = { store: null };
+    const commit = async (store: InsightsStore, base: InsightsStore | null): Promise<boolean> => {
+      if (storeRevision(disk.store) !== storeRevision(base)) return false;
+      disk.store = store;
+      return true;
+    };
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let fetching: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => (fetching = resolve));
+    const slow: PageFetcher<InsightsIssue> = async () => {
+      fetching();
+      await gate;
+      return { ok: false, error: "offline" };
+    };
+    const first = createInsightsSyncer(depsWith({ read: async () => disk.store, commit, fetchIssues: slow }).deps).start("o/r");
+    await reached;
+    const second = await createInsightsSyncer(
+      depsWith({ read: async () => disk.store, commit, fetchIssues: pages([[node(1, "2026-03-01")]]).fetch }).deps,
+    ).start("o/r");
+    expect(second.state).toBe("idle");
+    const kept = disk.store?.syncedAt;
+    release();
+    expect((await first).state).toBe("failed");
+    expect(kept).not.toBeNull();
+    expect(disk.store?.syncedAt).toBe(kept);
+  });
+
   it("turns a throw into a failed status instead of rejecting", async () => {
-    const { deps } = depsWith({ write: async () => Promise.reject(new Error("disk full")) });
+    const { deps } = depsWith({ commit: async () => Promise.reject(new Error("disk full")) });
     const syncer = createInsightsSyncer(deps);
     const status = await syncer.start("o/r");
     expect(status.state).toBe("failed");

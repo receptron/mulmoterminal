@@ -36,13 +36,15 @@ async function postSync(repo: string): Promise<boolean> {
 
 const IDLE: InsightsSyncStatus = { state: "idle", error: null };
 
+const sameReport = (shown: InsightsReport | null, fetched: InsightsReport | null): boolean => JSON.stringify(shown) === JSON.stringify(fetched);
+
 export function useRepoInsights(repo: Ref<string | null>): RepoInsightsState {
   const report = ref<InsightsReport | null>(null);
   const sync = ref<InsightsSyncStatus>(IDLE);
   const failed = ref(false);
   const loaded = ref(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
-  // Bumped by every open and by unmount: work started under an older one finds it moved after each
+  // Bumped by every open, refresh and unmount: work started under an older one finds it moved after each
   // await, and stops there rather than writing state, posting a sync or scheduling a poll.
   let generation = 0;
   const current = (started: number): boolean => started === generation;
@@ -61,7 +63,8 @@ export function useRepoInsights(repo: Ref<string | null>): RepoInsightsState {
       if (sync.value.state === "syncing") sync.value = IDLE;
       return;
     }
-    report.value = body.report;
+    // An unchanged report keeps its object, so the charts are not handed new options on every poll.
+    if (!sameReport(report.value, body.report)) report.value = body.report;
     sync.value = body.sync;
     stopPolling();
     if (body.sync.state === "syncing") timer = setTimeout(() => void load(name, started), POLL_MS);
@@ -90,7 +93,10 @@ export function useRepoInsights(repo: Ref<string | null>): RepoInsightsState {
   }
 
   async function refresh(): Promise<void> {
-    if (repo.value !== null) await syncThenLoad(repo.value, generation);
+    if (repo.value === null) return;
+    // Its own generation, so an earlier request answering late cannot overwrite this one's result.
+    generation += 1;
+    await syncThenLoad(repo.value, generation);
   }
 
   watch(repo, (name) => void open(name), { immediate: true });

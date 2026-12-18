@@ -1,10 +1,18 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { emptyInsightsStore } from "../../../common/repoInsights";
-import { insightsFilePath, parseStoreFile, readInsightsStore, storedInsightsRepos, writeInsightsStore } from "../../../server/git/insights-store";
+import {
+  commitInsightsStore,
+  insightsFilePath,
+  parseStoreFile,
+  readInsightsStore,
+  storedInsightsRepos,
+  storeRevision,
+  writeInsightsStore,
+} from "../../../server/git/insights-store";
 
 let dir = "";
 beforeEach(async () => {
@@ -70,4 +78,51 @@ describe("insights store", () => {
   });
 
   it("lists nothing when the directory does not exist", async () => expect(await storedInsightsRepos(path.join(dir, "absent"))).toEqual([]));
+
+  // A file the reader would refuse must never be written: the sync would report success and the
+  // next read would see no store at all.
+  it("refuses to write a store its own reader would refuse", async () => {
+    const store = { ...emptyInsightsStore("o/r"), syncedAt: "not a date" };
+    await expect(writeInsightsStore(store, dir)).rejects.toThrow("does not match its schema");
+    expect(await readInsightsStore("o/r", dir)).toBeNull();
+  });
+
+  // An inaccessible directory is not an empty one, or a scheduled refresh would report success.
+  it("throws rather than listing nothing when the directory cannot be read", async () => {
+    const notADirectory = path.join(dir, "file");
+    await writeFile(notADirectory, "x");
+    await expect(storedInsightsRepos(notADirectory)).rejects.toThrow("cannot list insights stores");
+  });
+
+  it("throws rather than reading nothing when the file cannot be read", async () => {
+    await mkdir(insightsFilePath("o/r", dir));
+    await expect(readInsightsStore("o/r", dir)).rejects.toThrow("cannot read insights store");
+  });
+});
+
+describe("commitInsightsStore", () => {
+  const synced = (at: string) => ({ ...emptyInsightsStore("o/r"), syncedAt: at });
+
+  it("writes when the file still holds the store the sync started from", async () => {
+    expect(await commitInsightsStore(synced("2026-01-01T00:00:00.000Z"), null, dir)).toBe(true);
+    const base = await readInsightsStore("o/r", dir);
+    expect(await commitInsightsStore(synced("2026-02-01T00:00:00.000Z"), base, dir)).toBe(true);
+    expect((await readInsightsStore("o/r", dir))?.syncedAt).toBe("2026-02-01T00:00:00.000Z");
+  });
+
+  // Another MulmoTerminal on the same home synced meanwhile; its newer file stands.
+  it("writes nothing when another writer moved the file since the sync read it", async () => {
+    await writeInsightsStore(synced("2026-03-01T00:00:00.000Z"), dir);
+    const before = await readFile(insightsFilePath("o/r", dir), "utf8");
+    expect(await commitInsightsStore(synced("2026-02-01T00:00:00.000Z"), null, dir)).toBe(false);
+    expect(await readFile(insightsFilePath("o/r", dir), "utf8")).toBe(before);
+  });
+
+  it("tells stores apart by sync time, marks and counts", () => {
+    const base = synced("2026-01-01T00:00:00.000Z");
+    expect(storeRevision(base)).toBe(storeRevision({ ...base }));
+    expect(storeRevision(base)).not.toBe(storeRevision(null));
+    expect(storeRevision(base)).not.toBe(storeRevision({ ...base, prsUpdatedThrough: "2026-01-01T00:00:00Z" }));
+    expect(storeRevision(base)).not.toBe(storeRevision({ ...base, syncedAt: null }));
+  });
 });

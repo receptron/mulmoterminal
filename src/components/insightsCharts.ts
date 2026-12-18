@@ -86,6 +86,9 @@ export function lineChart(theme: ChartTheme, months: readonly string[], series: 
       data: linePoints(entry.values, markAll),
       lineStyle: { width: LINE_WIDTH_PX },
       symbolSize: markAll ? SYMBOL_SIZE_PX : 0,
+      // ECharts' default thins markers to match thinned axis labels, which would drop the marker of
+      // an isolated month — the only thing that month draws.
+      showAllSymbol: true,
       connectNulls: false,
     })),
   };

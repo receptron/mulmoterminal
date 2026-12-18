@@ -28,7 +28,7 @@ src/components/RepoInsights*.vue, composables/useRepoInsightsView.ts, i18n/repoI
 ## Decisions
 
 - **Raw facts are stored, metrics are derived.** The file holds one record per issue / PR;
-  the report is recomputed on every read. A rule change needs no re-fetch, except the
+  the report is derived from it, cached per store and month. A rule change needs no re-fetch, except the
   regression keyword match, which is stored as a boolean so PR bodies are not kept on disk.
 - **Incremental by `updatedAt`.** Issues and PRs are walked newest-updated first and the walk
   stops at the first node older than the previous sync's high-water mark. The mark is only

@@ -187,7 +187,8 @@ takes a minute or two; after that only what changed is read, in a few seconds.
   `refactor:`, `docs:`, `chore:`, the rest as Other). A bug is an issue labelled `bug` or titled
   `fix:` / `bug:`; a fix PR is one titled `fix:`; severity is the `major` / `normal` / `minor` label.
   A regression is one labelled `regression`, or a bug whose text mentions a regression, so that
-  count is an estimate. Label future regressions `regression` to make it exact. Only the first 100
+  count is an estimate. Labelling future regressions `regression` makes it closer, though a
+  bug whose text mentions a regression still counts. Only the first 100
   labels and closing links of an issue or PR are read; when one has more, the view says so above
   the charts.
 - **Where the data lives**: `~/.mulmoterminal/repo-stats/<owner>__<repo>.json`, one file per

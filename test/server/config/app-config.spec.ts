@@ -16,6 +16,8 @@ import {
   sanitizePrWorkdirFooter,
   sanitizeFeedRefreshEnabled,
   sanitizeCalendarSyncEnabled,
+  sanitizeRepoInsightsRefreshEnabled,
+  toPublicAppConfig,
   sanitizeCopyOnSelect,
   sanitizeFileLinkOpensPane,
   sanitizeTerminalSubmit,
@@ -400,6 +402,27 @@ describe("sanitizeTerminalSubmit", () => {
     expect(sanitizeTerminalSubmit(1)).toBe("cr");
     expect(sanitizeTerminalSubmit(null)).toBe("cr");
     expect(sanitizeTerminalSubmit(undefined)).toBe("cr");
+  });
+});
+
+// #4124: only an explicit false turns the insights refresh off, and once off it has to stay off
+// through every path the config takes — a default anywhere along it would switch it back on.
+describe("repoInsightsRefreshEnabled", () => {
+  it("is on unless it is exactly false", () => {
+    expect(sanitizeRepoInsightsRefreshEnabled(false)).toBe(false);
+    [true, undefined, null, 0, "false"].forEach((input) => expect(sanitizeRepoInsightsRefreshEnabled(input)).toBe(true));
+  });
+
+  it("keeps an explicit false through a save, a load, an unrelated update and the public config", () => {
+    const dir = tmp();
+    const file = path.join(dir, "config.json");
+    expect(saveAppConfig(file, { ...emptyConfig(), repoInsightsRefreshEnabled: false }, {})).toBe(true);
+    const loaded = loadAppConfig(file);
+    expect(loaded.repoInsightsRefreshEnabled).toBe(false);
+    expect(mergeConfigUpdate(loaded, { pushEnabled: true }).repoInsightsRefreshEnabled).toBe(false);
+    expect(mergeConfigUpdate(loaded, { repoInsightsRefreshEnabled: true }).repoInsightsRefreshEnabled).toBe(true);
+    expect(toPublicAppConfig(loaded).repoInsightsRefreshEnabled).toBe(false);
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 

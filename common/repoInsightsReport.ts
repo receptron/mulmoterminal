@@ -1,4 +1,4 @@
-// The insights report, derived from the store on every read (#4124). Pure: the clock is passed in.
+// The insights report, derived from the store (#4124). Pure: the clock is passed in.
 // Months are UTC calendar months; a time metric belongs to the month the item closed or merged.
 import {
   type ChangeReason,

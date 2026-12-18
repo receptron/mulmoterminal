@@ -50,7 +50,6 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="h-6 flex-none cursor-pointer rounded-md border border-border bg-base px-2 text-[11px] text-secondary hover:bg-hover hover:text-fg"
-        :aria-pressed="asTable"
         data-testid="insights-chart-table-toggle"
         @click="asTable = !asTable"
       >
@@ -59,7 +58,7 @@ onBeforeUnmount(() => {
     </div>
     <p v-if="note" class="m-0 mt-0.5 text-[11px] text-muted">{{ note }}</p>
     <div v-show="!asTable" ref="host" class="mt-2 h-60 w-full" role="img" :aria-label="title" />
-    <div v-if="asTable" class="mt-2 max-h-60 overflow-auto">
+    <div v-if="asTable" class="mt-2 max-h-60 overflow-auto" tabindex="0" role="region" :aria-label="title" data-testid="insights-chart-table-region">
       <table class="w-full border-collapse text-[11px] text-fg" data-testid="insights-chart-table">
         <caption class="sr-only">
           {{
