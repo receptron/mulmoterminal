@@ -1,6 +1,6 @@
 // A repository's workflow runs (#4124), counted per UTC day. GitHub lists at most 1000 runs for one
-// `created` filter and 40000 unfiltered, so each day is asked for on its own, by the hour when it
-// holds more. Days older than FINAL_AFTER_DAYS are read once; the rest are read again every sync.
+// `created` filter and 40000 unfiltered, so each day is asked for on its own, halved again and
+// again while a part holds more. Days older than FINAL_AFTER_DAYS are read once; the rest are read again every sync.
 import type { InsightsCi } from "../../common/repoInsights.js";
 import { GH_MISSING_STDERR } from "./gh.js";
 import { GITHUB_HOST } from "./forge-host.js";
@@ -37,7 +37,8 @@ export interface CiSource {
   defaultBranch: (repo: string) => Promise<{ branch: string } | { error: string }>;
   /** Whether any run was created before `day`; filters on a range are reliable for zero against not. */
   anyBefore: (repo: string, day: string) => Promise<{ any: boolean } | { error: string }>;
-  /** The runs created in `window`, a day or an hour, as GitHub's `created` filter spells it. */
+  /** The runs created in `window`, as GitHub's `created` filter spells it. Past the listing limit
+   *  only the first page is listed: the window is split rather than read. */
   runsIn: (repo: string, window: string) => Promise<{ total: number; runs: CiRun[] } | { error: string }>;
 }
 
@@ -45,18 +46,28 @@ const gh = (args: string[]) => spawnCollect("gh", args, { errorStderr: GH_MISSIN
 
 const ghError = (stderr: string, what: string): string => (stderr.trim() || `gh could not read ${what}`).slice(0, STDERR_LIMIT);
 
-const runsUrl = (repo: string, created: string, perPage: number): string =>
-  `repos/${repo}/actions/runs?per_page=${String(perPage)}&exclude_pull_requests=true&created=${encodeURIComponent(created)}`;
+const PAGE_SIZE = 100;
 
-export const runsArgs = (repo: string, window: string): string[] => [
+const runsUrl = (repo: string, created: string, perPage: number, page = 1): string => {
+  const pageQuery = page > 1 ? "&page=" + String(page) : "";
+  return `repos/${repo}/actions/runs?per_page=${String(perPage)}&exclude_pull_requests=true&created=${encodeURIComponent(created)}${pageQuery}`;
+};
+
+/** The first page of a window's runs, or every page after it. */
+export const runsArgs = (repo: string, window: string, part: "first" | "rest" = "first"): string[] => [
   "api",
   "--hostname",
   GITHUB_HOST,
-  "--paginate",
-  runsUrl(repo, window, 100),
+  ...(part === "rest" ? ["--paginate", runsUrl(repo, window, PAGE_SIZE, 2)] : [runsUrl(repo, window, PAGE_SIZE)]),
   "--jq",
   "{total: .total_count, runs: [.workflow_runs[] | [.id, .event, .head_branch, .conclusion]]} | tojson",
 ];
+
+async function listed(args: string[], what: string): Promise<{ total: number; runs: CiRun[] } | { error: string }> {
+  const run = await gh(args);
+  if (!run.ok) return { error: ghError(run.stderr, what) };
+  return runListingOf(run.stdout) ?? { error: `${what} did not read` };
+}
 
 export const githubCiSource: CiSource = {
   async defaultBranch(repo) {
@@ -71,9 +82,12 @@ export const githubCiSource: CiSource = {
     return { any: Number(count) > 0 };
   },
   async runsIn(repo, window) {
-    const run = await gh(runsArgs(repo, window));
-    if (!run.ok) return { error: ghError(run.stderr, `the workflow runs of ${repo} on ${window}`) };
-    return runListingOf(run.stdout) ?? { error: `the workflow runs of ${repo} on ${window} did not read` };
+    const what = `the workflow runs of ${repo} on ${window}`;
+    const first = await listed(runsArgs(repo, window), what);
+    if ("error" in first || first.total > LISTING_LIMIT || first.runs.length >= first.total) return first;
+    const rest = await listed(runsArgs(repo, window, "rest"), what);
+    if ("error" in rest) return rest;
+    return { total: Math.max(first.total, rest.total), runs: distinctRuns([...first.runs, ...rest.runs]) };
   },
 };
 

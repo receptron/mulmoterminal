@@ -2,11 +2,13 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 
 const ghRuns: string[][] = [];
-let ghAnswer: { ok: boolean; stdout: string; stderr: string } = { ok: true, stdout: "", stderr: "" };
+type GhAnswer = { ok: boolean; stdout: string; stderr: string };
+let ghAnswer: GhAnswer = { ok: true, stdout: "", stderr: "" };
+const ghQueue: GhAnswer[] = [];
 vi.mock("../../../server/git/spawn-collect", () => ({
   spawnCollect: async (_command: string, args: string[]) => {
     ghRuns.push(args);
-    return ghAnswer;
+    return ghQueue.shift() ?? ghAnswer;
   },
 }));
 
@@ -24,6 +26,7 @@ const run = (id: number, event: string, branch: string | null, conclusion: strin
 
 beforeEach(() => {
   ghRuns.length = 0;
+  ghQueue.length = 0;
   ghAnswer = { ok: true, stdout: "", stderr: "" };
 });
 
@@ -233,6 +236,25 @@ describe("readCi", () => {
     expect(meanwhile.ci.days[day]?.defaultPush).toEqual({ success: 1001, failure: 1 });
   });
 
+  it("fails a part that lists fewer runs than it counts, even when its sibling makes up the day's capped count", async () => {
+    const day = "2026-03-20";
+    const morning = Array.from({ length: 1500 }, (_, index) => index * 28);
+    const evening = Array.from({ length: 600 }, (_, index) => 43200 + index * 70);
+    const source = fakeSource(
+      {},
+      {
+        runsIn: timed(day, [...morning, ...evening], (window, listing) => {
+          if (window === day) return { total: 1001, runs: listing.runs };
+          return window === `${day}T00:00:00Z..${day}T05:59:59Z` ? { total: 0, runs: [] } : listing;
+        }),
+      },
+    );
+    const result = await readCi("o/r", SETTLED_TO_19, NOW, source);
+    expect(result.error).toContain("against GitHub's 1500");
+    expect(result.ci).toEqual(SETTLED_TO_19);
+    expect(source.asked.filter((window) => window === day)).toHaveLength(2);
+  });
+
   it("fails a single second that holds more runs than GitHub lists", async () => {
     const crowded = await readCi(
       "o/r",
@@ -359,6 +381,23 @@ describe("readCi", () => {
     expect(halves({ from: day.from, to: day.from })).toBeNull();
   });
 
+  it("starts none of the requests already waiting once one is rate limited", async () => {
+    const parts: string[] = [];
+    let releaseParts: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (releaseParts = resolve));
+    const runsIn: CiSource["runsIn"] = async (_repo, window) => {
+      if (!window.includes("..")) return { total: 2000, runs: [] };
+      parts.push(window);
+      const mine = parts.length;
+      if (mine === 4) setTimeout(releaseParts, 5);
+      await held;
+      return mine === 1 ? { error: "API rate limit exceeded (HTTP 403)" } : { total: 0, runs: [] };
+    };
+    const result = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-15" }, NOW, fakeSource({}, { runsIn }));
+    expect(result.error).toContain("rate limit");
+    expect(parts).toHaveLength(4);
+  });
+
   it("tells a rate limit from another failure", () => {
     expect(isRateLimited("gh: API rate limit exceeded for user ID 1. (HTTP 403)")).toBe(true);
     expect(isRateLimited("You have exceeded a secondary rate limit")).toBe(true);
@@ -375,9 +414,34 @@ describe("readCi", () => {
 });
 
 describe("the GitHub source", () => {
-  it("lists a window's runs, trimmed, every page, without the PR details", async () => {
+  it("reads a window's first page alone, and the rest only when the window lists whole", async () => {
+    const pageOf = (total: number, from: number, count: number): GhAnswer => ({
+      ok: true,
+      stdout: page(
+        total,
+        Array.from({ length: count }, (_, index) => [from + index, "push", "main", "success"]),
+      ),
+      stderr: "",
+    });
+    ghQueue.push(pageOf(2500, 0, 100));
+    expect(await githubCiSource.runsIn("o/r", "2026-03-19")).toMatchObject({ total: 2500 });
+    expect(ghRuns).toHaveLength(1);
+    expect(ghRuns[0]).not.toContain("--paginate");
+    ghRuns.length = 0;
+    ghQueue.push(pageOf(150, 0, 100), pageOf(150, 100, 50));
+    const whole = await githubCiSource.runsIn("o/r", "2026-03-19");
+    expect("runs" in whole && whole.runs.length).toBe(150);
+    expect(ghRuns[1]).toContain("--paginate");
+    expect(ghRuns[1]?.find((arg) => arg.startsWith("repos/"))).toMatch(/&page=2$/);
+    ghRuns.length = 0;
+    ghQueue.push(pageOf(150, 0, 100), { ok: false, stdout: "", stderr: "HTTP 502" });
+    expect(await githubCiSource.runsIn("o/r", "2026-03-19")).toEqual({ error: "HTTP 502" });
+  });
+
+  it("lists a window's runs, trimmed, without the PR details", async () => {
     const args = runsArgs("o/r", "2026-03-01T05:00:00Z..2026-03-01T05:59:59Z");
-    expect(args).toContain("--paginate");
+    expect(args).not.toContain("--paginate");
+    expect(runsArgs("o/r", "2026-03-01", "rest")).toContain("--paginate");
     expect(args.at(-1)).toBe("{total: .total_count, runs: [.workflow_runs[] | [.id, .event, .head_branch, .conclusion]]} | tojson");
     expect(args.find((arg) => arg.startsWith("repos/"))).toBe(
       "repos/o/r/actions/runs?per_page=100&exclude_pull_requests=true&created=2026-03-01T05%3A00%3A00Z..2026-03-01T05%3A59%3A59Z",

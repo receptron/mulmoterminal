@@ -25,8 +25,9 @@ of a day add up to it (eight 3-hour windows summed to the day's total). So:
 
 - each day is asked for on its own; a window over 1000 runs is halved, again and again down to a
   second (a busy repository has hours over 1000), and the halves' distinct runs must be at least
-  the window's count (a run created meanwhile can only add); a window whose runs do not equal
-  GitHub's count for it fails the day;
+  the window's count (that count can be capped, and a run created meanwhile can only add); a
+  window listed whole must list exactly its count, or the day fails. A window over the limit is
+  split on its first page, without reading the rest;
 - the first day is found by halving the span since Actions opened with `created=<day` and
   `per_page=1`, which is reliable for zero against not;
 - days older than a week are settled and never read again; the week before today is read every

@@ -17,7 +17,7 @@ export const insightsSyncer: InsightsSyncer = createInsightsSyncer({
   now: () => new Date(),
 });
 
-/** Sync each repo one after another, so `gh` is not hit in parallel, and say which failed. Null when none did. */
+/** Sync each repo one after another (one repo's CI read runs a few requests at once), and say which failed. Null when none did. */
 export async function syncEach(repos: readonly string[], start: (repo: string) => Promise<InsightsSyncStatus>): Promise<string | null> {
   const failures = await repos.reduce<Promise<string[]>>(async (previous, repo) => {
     const failed = await previous;
