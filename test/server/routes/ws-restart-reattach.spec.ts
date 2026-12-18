@@ -17,6 +17,8 @@ import type { WebSocket } from "ws";
 const mocks = vi.hoisted(() => ({
   // Whether tmux still holds the requested session — the restart-survivor case.
   tmuxHas: false,
+  // Every SYNCHRONOUS has-session the connect made, which blocks the event loop.
+  syncProbes: [] as string[],
   // What the dev-terminal cwd log remembers for the session, or null for one it never saw.
   rememberedCwd: null as string | null,
   // The session ids with a claude transcript on disk — the #1537 guard's claude evidence.
@@ -99,7 +101,11 @@ vi.spyOn(Date, "now").mockImplementation(() => nowMs);
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => true,
-  tmuxHasSession: () => mocks.tmuxHas,
+  tmuxHasSession: (id: string) => {
+    mocks.syncProbes.push(id);
+    return mocks.tmuxHas;
+  },
+  tmuxHasSessionAsync: async () => mocks.tmuxHas,
 }));
 
 // The rollout probe walks codex's real sessions root on disk; the resolver must not.
@@ -142,6 +148,7 @@ const settleCredential = vi.fn();
 vi.mock("../../../server/session/credentials/credential-announce.js", () => ({ settleCredential }));
 
 const { handleClaudeConnection, handleCodexConnection } = await import("../../../server/routes/ws-routes.js");
+const { ptyWouldReattach } = await import("../../../server/session/pty/pty-spawn.js");
 
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee02";
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
@@ -160,8 +167,10 @@ function fakeWs() {
   };
 }
 
-const spawnClaudePty = vi.fn(() => ({ term: fakeTerm(), active: false }));
-const spawnCodexPty = vi.fn(() => ({ term: fakeTerm(), active: false }));
+const idleSpawn = () => ({ term: fakeTerm(), active: false });
+type FakeSpawn = (sessionId: string) => ReturnType<typeof idleSpawn>;
+const spawnClaudePty = vi.fn<FakeSpawn>(idleSpawn);
+const spawnCodexPty = vi.fn<FakeSpawn>(idleSpawn);
 const makeDeps = () =>
   ({
     spawnClaudePty,
@@ -180,6 +189,7 @@ beforeEach(() => {
   codexRollouts.clear();
   vi.clearAllMocks();
   mocks.tmuxHas = false;
+  mocks.syncProbes = [];
   mocks.rememberedCwd = null;
   mocks.claudeOnDisk = [];
   mocks.grokHas = false;
@@ -425,5 +435,57 @@ describe("/ws (claude) reconnect of a cleared session", () => {
     mocks.transcripts = [`${dir}:${SID}`, `${dir}:${SUCCESSOR}`];
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
     expect(resumed()).toEqual([SID, SID]);
+  });
+});
+
+// A grid of cells reconnecting after a restart used to make several synchronous has-session calls
+// each, every one blocking the whole server. The connect asks tmux asynchronously, and what the
+// spawn decides (attach or create) is that answer, not a probe of its own.
+describe("tmux probes on a reconnect (#4137)", () => {
+  const reattachSeenBySpawn: boolean[] = [];
+  const recordingSpawn = (sessionId: string) => {
+    reattachSeenBySpawn.push(ptyWouldReattach(sessionId, true));
+    return { term: fakeTerm(), active: false };
+  };
+  beforeEach(() => {
+    reattachSeenBySpawn.length = 0;
+    spawnClaudePty.mockImplementation(recordingSpawn);
+    spawnCodexPty.mockImplementation(recordingSpawn);
+  });
+  afterEach(() => {
+    spawnClaudePty.mockImplementation(idleSpawn);
+    spawnCodexPty.mockImplementation(idleSpawn);
+  });
+
+  it.each([true, false])("claude: no synchronous probe, and the spawn sees tmux's answer (alive=%s)", async (alive) => {
+    mocks.tmuxHas = alive;
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    expect(mocks.syncProbes).toEqual([]);
+    expect(reattachSeenBySpawn).toEqual([alive]);
+  });
+
+  it.each([true, false])("codex: no synchronous probe, and the spawn sees tmux's answer (alive=%s)", async (alive) => {
+    mocks.tmuxHas = alive;
+    await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    expect(mocks.syncProbes).toEqual([]);
+    expect(reattachSeenBySpawn).toEqual([alive]);
+  });
+
+  it("does not leave the answer behind: a later ask probes tmux again", async () => {
+    mocks.tmuxHas = true;
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    mocks.tmuxHas = false;
+    expect(ptyWouldReattach(SID, true)).toBe(false);
+    expect(mocks.syncProbes).toEqual([SID]);
+  });
+
+  it("does not leave the answer behind when the spawn throws", async () => {
+    mocks.tmuxHas = true;
+    spawnClaudePty.mockImplementation(() => {
+      throw new Error("no claude binary");
+    });
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    mocks.tmuxHas = false;
+    expect(ptyWouldReattach(SID, true)).toBe(false);
   });
 });

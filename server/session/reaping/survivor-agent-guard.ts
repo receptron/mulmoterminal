@@ -26,7 +26,7 @@ import { antigravityBrainRoot, antigravityConversationExists } from "../../agent
 import { grokConversationExistsInAnyCwd, grokSessionsRoot } from "../../agents/grok/grok-session.js";
 import { copilotSessionExists } from "../../agents/copilot/copilot-sessions.js";
 import { cursorSessionExists } from "../../agents/cursor/cursor-sessions.js";
-import { ptyWouldReattach } from "../pty/pty-spawn.js";
+import { ptyWouldReattachAsync } from "../pty/pty-spawn.js";
 import {
   antigravityConversations,
   antigravityConversationsHydrated,
@@ -105,11 +105,11 @@ function sharedSurvivorEvidence(): Promise<SurvivorEvidence> {
  *  Asked only when there is no live entry (wrongEndpointReason owns that case); asks tmux
  *  itself so a session that died since resolve is a plain spawn, not a refusal. */
 export async function foreignTmuxSurvivorReason(endpoint: TerminalWsKind, sessionId: string): Promise<string | null> {
-  if (endpoint === "run" || !ptyWouldReattach(sessionId, true)) return null;
+  if (endpoint === "run" || !(await ptyWouldReattachAsync(sessionId, true))) return null;
   const reason = foreignSurvivorReason(endpoint, survivorAgents(sessionId, await sharedSurvivorEvidence()));
   // Re-asked AFTER the evidence await: the pane can exit while the disk is read, and then
   // there is no survivor left to protect — the refusal is terminal to the client, so issuing
   // it on old transcript data would permanently refuse a request that should fall through to
   // a fresh spawn (Codex review on #1541). Only a still-live pane is worth refusing over.
-  return reason && ptyWouldReattach(sessionId, true) ? reason : null;
+  return reason && (await ptyWouldReattachAsync(sessionId, true)) ? reason : null;
 }

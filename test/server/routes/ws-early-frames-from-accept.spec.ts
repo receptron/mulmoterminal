@@ -37,6 +37,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => false,
   tmuxHasSession: () => false,
+  tmuxHasSessionAsync: async () => false,
 }));
 vi.mock("../../../server/agents/copilot/copilot-sessions.js", () => ({
   copilotSessionExistsForCwd: async () => false,

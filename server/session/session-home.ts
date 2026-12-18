@@ -188,10 +188,10 @@ export async function resolveWithAccount<T extends { sessionId: string }>(
   requested: string | null,
   requestedAccountId: string | undefined,
   transcriptExistsIn: (sessionId: string) => (home: string) => boolean,
-  resolve: () => T,
+  resolve: () => T | Promise<T>,
 ): Promise<T> {
   if (requested) await bindSessionAccount(agent, requested, undefined, transcriptExistsIn(requested));
-  const resolution = resolve();
+  const resolution = await resolve();
   if (resolution.sessionId !== requested) await bindSessionAccount(agent, resolution.sessionId, requestedAccountId, () => false);
   return resolution;
 }
@@ -208,7 +208,7 @@ export const resolveClaudeWithAccount = <T extends { sessionId: string }>(
   requested: string | null,
   params: URLSearchParams,
   cwd: string,
-  resolve: () => T,
+  resolve: () => T | Promise<T>,
 ): Promise<T> => resolveWithAccount("claude", requested, accountIdParam(params), (id) => claudeTranscriptExistsIn(cwd, id), resolve);
 
 /** resolveWithAccount for a codex connection. `rolloutOf` maps a session key to the rollout it
@@ -217,5 +217,5 @@ export const resolveCodexWithAccount = <T extends { sessionId: string }>(
   requested: string | null,
   params: URLSearchParams,
   rolloutOf: (sessionKey: string) => string,
-  resolve: () => T,
+  resolve: () => T | Promise<T>,
 ): Promise<T> => resolveWithAccount("codex", requested, accountIdParam(params), (id) => codexRolloutExistsIn(rolloutOf(id)), resolve);

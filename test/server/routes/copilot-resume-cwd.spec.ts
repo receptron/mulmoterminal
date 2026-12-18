@@ -26,6 +26,12 @@ vi.mock("../../../server/session/registry.js", async (importOriginal) => {
   return { ...actual, sessionCwd: (id: string) => rememberedCwd(id), rememberedSessionDir: (id: string) => rememberedCwd(id) };
 });
 
+// A spec about which directory is asked must not reach the account's real tmux server.
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
+  tmuxHasSessionAsync: async () => false,
+}));
+
 const ID = "3a7c1e90-2b44-4c8e-9d10-5f6a7b8c9d01";
 const REQUEST_CWD = "/the/request/said/this";
 const REMEMBERED = "/where/the/session/actually/lives";

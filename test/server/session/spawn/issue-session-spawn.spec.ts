@@ -10,6 +10,7 @@ const wouldReattach = vi.hoisted(() => ({ value: false }));
 vi.mock("../../../../server/session/pty/pty-spawn.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ptyWouldReattach: () => wouldReattach.value,
+  ptyWouldReattachAsync: async () => wouldReattach.value,
 }));
 
 const { createIssueSessionSpawner, requestedIssueAccount, requestedIssueAgent } = await import("../../../../server/session/spawn/issue-session-spawn.js");

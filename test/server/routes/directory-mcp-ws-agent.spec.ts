@@ -54,6 +54,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => false,
   tmuxHasSession: () => false,
+  tmuxHasSessionAsync: async () => false,
 }));
 
 // muse's index is a sqlite database on the real disk; this spec is about the handler's shape.

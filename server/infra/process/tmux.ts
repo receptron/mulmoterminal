@@ -479,6 +479,11 @@ export function tmuxHasSession(id: string): boolean {
   return tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
 }
 
+/** tmuxHasSession without blocking the event loop, for a caller that can await. */
+export async function tmuxHasSessionAsync(id: string): Promise<boolean> {
+  return (await tmuxAsync(["has-session", "-t", tmuxSessionTarget(id)])).status === 0;
+}
+
 // End a persistent session (explicit close / reap). Killing the pty only detaches our
 // client — the session (and its program) would otherwise keep running.
 // Whether tmux actually ended it. Callers that just want it gone can ignore the answer; the boot

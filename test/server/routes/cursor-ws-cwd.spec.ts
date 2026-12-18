@@ -39,6 +39,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => false,
   tmuxHasSession: () => false,
+  tmuxHasSessionAsync: async () => false,
 }));
 
 // The session exists wherever it is asked about, so the probe's answer cannot be what makes this

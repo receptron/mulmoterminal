@@ -12,6 +12,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => true,
   tmuxHasSession: (id: string) => tmuxSessions.has(id),
+  tmuxHasSessionAsync: async (id: string) => tmuxSessions.has(id),
 }));
 
 const { reserveWorktreeEnvForSpawn } = await import("../../../server/routes/ws-routes.js");
