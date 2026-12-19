@@ -2156,10 +2156,10 @@
     mathjax-full "^3.2.2"
     mermaid "^13.0.0"
 
-"@mulmoclaude/markdown-utils@^4.0.0", "@mulmoclaude/markdown-utils@^4.0.1":
-  version "4.0.1"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-utils/-/markdown-utils-4.0.1.tgz#5912409eab5996ddebbf684a693eb0a6b59eb42b"
-  integrity sha512-qWK20t9wyQ7r7+RVBuGFUREE22IEhdHPOF1nLaz7hSy7EhoXkXdVhAcGSsOc6RWdgnNijlZIvMRqDY5kPIt/8Q==
+"@mulmoclaude/markdown-utils@^4.0.0", "@mulmoclaude/markdown-utils@^4.0.2":
+  version "4.0.2"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-utils/-/markdown-utils-4.0.2.tgz#c0b526c217a01795ed5cca0545aaf6137ace307a"
+  integrity sha512-QPpHGc7CmpY93OCHk0U+4D342OI48PFGEQcQ9V03pvomFMeyC+UVY4E4mjGIuG0KCJjxC0ya/G8ZDhT8chhAnw==
   dependencies:
     "@mulmoclaude/common" "^1.6.1"
     dompurify "^3.4.18"
