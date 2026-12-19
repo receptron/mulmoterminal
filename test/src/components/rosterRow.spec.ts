@@ -280,3 +280,21 @@ describe("rosterRow — the title a compact row keeps (#3270)", () => {
     expect(rosterRow(cell({ session: null }), lookups()).title).toBe("empty");
   });
 });
+
+// A session id is unique only on its host (#4157): the row asks for its details by host and session.
+describe("rosterRow — the key its details are looked up by", () => {
+  const askedFor = (c: Cell): string[] => {
+    const asked: string[] = [];
+    rosterRow(c, lookups({ meta: (key) => (asked.push(key), undefined) }));
+    return asked;
+  };
+
+  it("is the bare session for a local cell, and host/session for a remote one", () => {
+    expect(askedFor(cell())).toEqual(["s1"]);
+    expect(askedFor(cell({ remoteHost: "box" }))).toEqual(["box/s1"]);
+  });
+
+  it("asks nothing for a cell with no session yet", () => {
+    expect(askedFor(cell({ session: null }))).toEqual([]);
+  });
+});

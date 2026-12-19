@@ -153,7 +153,10 @@ describe("a remote cell's Files pane", () => {
   });
 
   // The same path on two machines is two directories: moving between them re-roots the pane.
+  // Both cells carry SESSION, and panes are remembered per host and session (#4157): the remote one is
+  // given a Files pane of its own to come back to, rather than inheriting the local cell's.
   it("moves to the other machine when the zoom moves to a cell there with the same path", async () => {
+    localStorage.setItem("pane_open_by_session", JSON.stringify({ [`lx/${SESSION}`]: ["files"] }));
     const grid = mountEnlarged(undefined, [cellOn(1, undefined), cellOn(2, "lx")]);
     await flushPromises();
     grid.vm.runCellAction("pane-files", 1);

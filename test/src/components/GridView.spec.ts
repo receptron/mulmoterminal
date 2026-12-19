@@ -1049,6 +1049,37 @@ const SkillSettingsStub = {
 };
 const CellsStub = { name: "TerminalGrid", props: ["cells"], template: '<div class="cells-stub" />' };
 
+// A remote cell and a local one carrying the same session id (#4157).
+const seedRemoteAndLocalPair = (): void =>
+  localStorage.setItem(
+    "grid_v2",
+    JSON.stringify({
+      cells: [
+        { uid: 0, session: IDS.idleA, cwd: "/w", remoteHost: "box" },
+        { uid: 1, session: IDS.idleA, cwd: "/w" },
+      ],
+      expanded: null,
+      page: 0,
+      sortMode: "manual",
+    }),
+  );
+type PairGrid = { props: (name: string) => unknown };
+const pairUid = (grid: PairGrid, remote: boolean): number | undefined =>
+  (grid.props("cells") as Array<{ uid: number; remoteHost?: string }>).find((c) => (c.remoteHost !== undefined) === remote)?.uid;
+const pairSummary = (grid: PairGrid, remote: boolean): string | null | undefined =>
+  (grid.props("listRows") as Array<{ uid: number; summary: string | null }>).find((row) => row.uid === pairUid(grid, remote))?.summary;
+const detailAnswer = (body: Record<string, string> | null): Response => ({ ok: body !== null, json: async () => body ?? {} }) as Response;
+/** Each machine's detail for that session: "here" from this one, "on box" from the host while `remoteAnswers()` holds. */
+const stubSessionDetails = (remoteAnswers: () => boolean = () => true): void => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+    const path = String(url);
+    if (path.startsWith(`/api/remote-hosts/box/session/${IDS.idleA}?`)) return detailAnswer(remoteAnswers() ? { aiTitle: "on box" } : null);
+    if (path.startsWith(`/api/session/${IDS.idleA}?`)) return detailAnswer({ aiTitle: "here" });
+    return realFetch(url, init);
+  }) as typeof fetch;
+};
+
 describe("GridView skill launch (#1111)", () => {
   const SPAWNED = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 
@@ -1238,6 +1269,48 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
       expect(paletteTerminals.value?.openSessionIds()).not.toContain(IDS.idleA);
       expect(paletteTerminals.value?.openKeys()).toContain(`box/${IDS.idleA}`);
       expect(paletteTerminals.value?.openKeys()).not.toContain(IDS.idleA);
+      w.unmount();
+    });
+
+    // The roster's per-session details are cached by host and session: each terminal shows what its
+    // own host said about it, not the other one's title.
+    it("keeps its own roster details, apart from the local cell's", async () => {
+      seedRemoteAndLocalPair();
+      stubSessionDetails();
+      const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+      await flushPromises();
+      const grid = w.findComponent(OrderStub);
+      expect(pairSummary(grid, true)).toBe("on box");
+      expect(pairSummary(grid, false)).toBe("here");
+      w.unmount();
+    });
+
+    // Pruning and closing read the same keys: closing the LOCAL cell must not drop the remote cell's
+    // details (they are not fetched again here), and the remote cell closes under its own title.
+    it("keeps its details when the local cell closes, and is recorded closed under its own title", async () => {
+      seedRemoteAndLocalPair();
+      let remoteAnswers = true;
+      stubSessionDetails(() => remoteAnswers);
+      const ClosingStub = {
+        name: "TerminalGrid",
+        props: ["cells", "listRows"],
+        emits: ["close"],
+        setup(_props: unknown, { expose }: { expose: (exposed: Record<string, unknown>) => void }) {
+          expose({ requestClose: () => false });
+        },
+        template: '<div class="closing-stub" />',
+      };
+      const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: ClosingStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+      await flushPromises();
+      const grid = () => w.findComponent(ClosingStub);
+      remoteAnswers = false;
+      grid().vm.$emit("close", pairUid(grid(), false));
+      await flushPromises();
+      expect(pairSummary(grid(), true)).toBe("on box");
+      grid().vm.$emit("close", pairUid(grid(), true));
+      await flushPromises();
+      const stored: unknown = JSON.parse(localStorage.getItem("mt-recently-closed") ?? "[]");
+      expect(Array.isArray(stored) ? stored.map((entry: { title?: string }) => entry.title) : null).toEqual(["on box", "here"]);
       w.unmount();
     });
 

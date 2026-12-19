@@ -320,8 +320,14 @@ const filesOpen = computed(() => rightPane.value === "files");
 /** What a given cell has open, for its own header buttons. */
 const paneOf = (uid: number): RightPane | null => shownPane(panesOf(uid));
 
-const sessionOf = (uid: number): string | null => props.cells.find((cell) => cell.uid === uid)?.session ?? null;
 const cellOf = (uid: number | null): Cell | undefined => (uid === null ? undefined : props.cells.find((cell) => cell.uid === uid));
+// A cell's session as activity names it: the bare id here, `host/id` for a remote cell (#3506), whose
+// id can equal a local one's (#4157). Dialogs and remembered panes are keyed by it; a local key is
+// still the bare id, so panes an older version saved read back.
+const cellKeyOf = (uid: number | null): string | null => {
+  const cell = cellOf(uid);
+  return cell ? activityKeyOf(cell) : null;
+};
 // Whether this cell may do `action` here; a remote cell's panes and tools would read this machine (remoteCell.ts).
 const allowedOn = (uid: number | null, action: CellAction): boolean => actionAllowedOn(props.cells, uid, action);
 // Every side pane reads this server by the cell's session or cwd, so none opens on a remote cell.
@@ -348,10 +354,10 @@ const zoomRowClass = computed(() => {
 const MAX_REMEMBERED_SESSIONS = 40;
 
 function persistPane(uid: number, stack: StackedPane[]): void {
-  const session = sessionOf(uid);
-  if (!session) return; // a launcher or a cell still starting: nothing stable to file it under
-  paneBySession.delete(session); // re-inserted so the cap drops the least recently used
-  if (stack.length > 0) paneBySession.set(session, stack);
+  const key = cellKeyOf(uid);
+  if (!key) return; // a launcher or a cell still starting: nothing stable to file it under
+  paneBySession.delete(key); // re-inserted so the cap drops the least recently used
+  if (stack.length > 0) paneBySession.set(key, stack);
   const kept = [...paneBySession.entries()].slice(-MAX_REMEMBERED_SESSIONS);
   remember(PANE_OPEN_KEY, JSON.stringify(Object.fromEntries(kept)));
 }
@@ -361,8 +367,8 @@ function persistPane(uid: number, stack: StackedPane[]): void {
 // an empty stack rather than dropping the entry.
 function restoreSessionPane(uid: number): void {
   if (paneByCell.value.has(uid)) return;
-  const session = sessionOf(uid);
-  const stack = session === null ? undefined : paneBySession.get(session);
+  const key = cellKeyOf(uid);
+  const stack = key === null ? undefined : paneBySession.get(key);
   if (stack) paneByCell.value = new Map(paneByCell.value).set(uid, { stack, question: false });
 }
 // A pane taken full-width: it covers the enlarged terminal, NOT the roster — a document the agent
@@ -893,14 +899,9 @@ const questionBox = createQuestionBox(fetchOpenQuestion);
 // zoom moves, so it can only ever describe the buttons currently on screen.
 const answerFailure = ref<AnswerFailure | null>(null);
 
-// Dialogs are keyed like activity (#3506): the bare id for this machine's session, `host/id` for a
-// remote one, whose dialog its host publishes, reads and answers.
-const questionKeyOf = (uid: number | null): string | null => {
-  const cell = cellOf(uid);
-  return cell ? activityKeyOf(cell) : null;
-};
-const paneQuestionKey = computed(() => questionKeyOf(paneCellUid.value));
-const expandedQuestionKey = computed(() => questionKeyOf(props.expandedUid));
+// A remote cell's dialog is its host's: published, read and answered there.
+const paneQuestionKey = computed(() => cellKeyOf(paneCellUid.value));
+const expandedQuestionKey = computed(() => cellKeyOf(props.expandedUid));
 const expandedQuestion = computed(() => (paneQuestionKey.value ? (questionBox.questions.value.get(paneQuestionKey.value) ?? null) : null));
 
 // Answered — in the terminal, in the pane, or cancelled with Esc. The pane goes with the question
