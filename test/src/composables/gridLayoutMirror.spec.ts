@@ -208,6 +208,27 @@ describe("a grid that loads with none", () => {
     expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
   });
 
+  // A remote cell with the same session id is another conversation (#4157). The server reports this
+  // machine's attached sessions, so a local one attached elsewhere leaves the remote cell offered.
+  it("restores a remote cell whose session id a local one attached elsewhere shares", async () => {
+    serverCopy = {
+      cells: [
+        { uid: 0, session: A, cwd: "/a", remoteHost: "box" },
+        { uid: 1, session: A, cwd: "/a" },
+      ],
+      expanded: null,
+      page: 0,
+      nextUid: 2,
+      sortMode: "manual",
+    };
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    attached = [A];
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A, remoteHost: "box" })]);
+  });
+
   // ...or closes one: restoring it would bring back what was closed.
   it("leaves out on Restore a session the server's copy no longer holds", async () => {
     serverCopy = JSON.parse(

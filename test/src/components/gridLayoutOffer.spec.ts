@@ -27,6 +27,22 @@ describe("cellsToOffer", () => {
     expect(cellsToOffer(layout, [A], [C]).map((c) => c.session)).toEqual([B]);
   });
 
+  // A remote cell with the same session id is another conversation (#4157). What the server reports
+  // as attached is this machine's, so it hides only the local cell.
+  it("tells a remote cell apart from a local one with the same session", () => {
+    const copy = {
+      cells: [
+        { uid: 0, session: A, cwd: "/a", remoteHost: "box" },
+        { uid: 1, session: A, cwd: "/a" },
+      ],
+      page: 0,
+    };
+    const hosts = (cells: ReturnType<typeof cellsToOffer>) => cells.map((c) => c.remoteHost ?? null);
+    expect(hosts(cellsToOffer(copy, [A], []))).toEqual(["box"]);
+    expect(hosts(cellsToOffer(copy, [], [A]))).toEqual(["box"]);
+    expect(hosts(cellsToOffer(copy, [`box/${A}`], []))).toEqual([null]);
+  });
+
   // Read the way the browser's own copy is read, so a cell it would drop is not offered either.
   it("leaves out a cell whose session is not a UUID", () => {
     expect(cellsToOffer({ cells: [{ uid: 0, session: "mt-undefined", cwd: "/x" }] }, [], [])).toEqual([]);

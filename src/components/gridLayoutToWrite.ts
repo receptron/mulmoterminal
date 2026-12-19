@@ -4,9 +4,12 @@
 // is held by one tab at a time, and showing it here would take it away from the tab that opened it.
 //
 // Everything is decided by SESSION. A cell keeps its id when it is started again on a new session,
-// and a closed conversation reopens under a new id with its old session, so an id says neither.
+// and a closed conversation reopens under a new id with its old session, so an id says neither. A
+// session is named with its host (`activityKeyOf`): a remote terminal whose id equals a local one's
+// is another conversation.
 import { newCellId } from "./cellIds";
 import { pageCount, parseGridState, type Cell, type GridState } from "./gridTabs";
+import { activityKeyOf } from "./remoteCell";
 
 /** What a tab remembers between its saves. */
 export interface SaveMemory {
@@ -28,7 +31,13 @@ export interface PlannedWrite {
   memoryIfRefused: SaveMemory;
 }
 
-const sessionsIn = (state: GridState | null): Set<string> => new Set((state?.cells ?? []).flatMap((cell) => (cell.session === null ? [] : [cell.session])));
+const sessionsIn = (state: GridState | null): Set<string> =>
+  new Set(
+    (state?.cells ?? []).flatMap((cell) => {
+      const key = activityKeyOf(cell);
+      return key === null ? [] : [key];
+    }),
+  );
 
 /** The memory of a tab whose grid and storage both hold `state`, as on load. */
 export function memoryOf(state: GridState): SaveMemory {
@@ -49,14 +58,17 @@ function closedElsewhereNow(here: Set<string>, storedNow: Set<string>, memory: S
  *  cell per session, each under an id no cell here has. */
 function openedElsewhere(mine: GridState, stored: GridState, notCarried: Set<string>, makeId: () => string): Cell[] {
   const ids = new Set(mine.cells.map((cell) => cell.id));
-  const taken = stored.cells.filter((cell) => cell.session !== null && !notCarried.has(cell.session));
-  const once = taken.filter((cell, i) => taken.findIndex((other) => other.session === cell.session) === i);
+  const taken = stored.cells.filter((cell) => {
+    const key = activityKeyOf(cell);
+    return key !== null && !notCarried.has(key);
+  });
+  const once = taken.filter((cell, i) => taken.findIndex((other) => activityKeyOf(other) === activityKeyOf(cell)) === i);
   return once.map((cell, i) => ({ ...cell, uid: mine.nextUid + i, id: ids.has(cell.id) ? makeId() : cell.id }));
 }
 
 /** The stored cells before `cell`, nearest first. */
 function storedBefore(stored: GridState, cell: Cell): Cell[] {
-  const at = stored.cells.findIndex((prior) => prior.session === cell.session);
+  const at = stored.cells.findIndex((prior) => activityKeyOf(prior) === activityKeyOf(cell));
   return stored.cells.slice(0, at).reverse();
 }
 
@@ -65,7 +77,7 @@ function placed(cells: Cell[], others: Cell[], stored: GridState): Cell[] {
   const out = [...cells];
   others.forEach((cell) => {
     const anchor = storedBefore(stored, cell)
-      .map((prior) => out.findIndex((here) => here.session === prior.session))
+      .map((prior) => out.findIndex((here) => activityKeyOf(here) === activityKeyOf(prior)))
       .find((at) => at >= 0);
     out.splice(anchor === undefined ? out.length : anchor + 1, 0, cell);
   });
@@ -89,7 +101,10 @@ export function planWrite(mine: GridState, stored: GridState | null, memory: Sav
   const closedHere = new Set([...memory.closedHere, ...[...memory.mineBefore].filter((s) => !here.has(s))]);
   const storedNow = sessionsIn(stored);
   const closedElsewhere = stored === null ? new Set<string>() : closedElsewhereNow(here, storedNow, memory);
-  const kept = mine.cells.filter((cell) => cell.session === null || !closedElsewhere.has(cell.session));
+  const kept = mine.cells.filter((cell) => {
+    const key = activityKeyOf(cell);
+    return key === null || !closedElsewhere.has(key);
+  });
   const others = stored === null ? [] : openedElsewhere(mine, stored, new Set([...here, ...closedHere]), makeId);
   const layout = stored === null ? mine : merged(mine, kept, others, stored);
   const readBack = sessionsIn(parseGridState(JSON.stringify(layout)));
