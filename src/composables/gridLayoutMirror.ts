@@ -174,7 +174,7 @@ function release(): void {
   if (unsent) schedule();
 }
 
-const openSessionIds = (): string[] => [...memory.mineBefore];
+const openKeys = (): string[] => [...memory.mineBefore];
 const stringsIn = (value: unknown): string[] => (isUnknownArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
 
 async function readCopy(): Promise<Record<string, unknown> | null> {
@@ -186,7 +186,7 @@ async function readCopy(): Promise<Record<string, unknown> | null> {
 async function readOffer(): Promise<void> {
   try {
     const answer = await readCopy();
-    const cells = answer ? cellsToOffer(answer.layout, openSessionIds(), stringsIn(answer.attached)) : [];
+    const cells = answer ? cellsToOffer(answer.layout, openKeys(), stringsIn(answer.attached)) : [];
     if (cells.length > 0) offeredCells.value = cells;
     else release();
   } catch (err) {
@@ -246,8 +246,8 @@ async function offeredNow(): Promise<Set<string> | null> {
     const answer = await readCopy();
     // A copy the server could not read comes back as no layout; it is not a copy now empty.
     if (!answer || parseGridState(JSON.stringify(answer.layout ?? null)) === null) return null;
-    const offered = cellsToOffer(answer.layout, openSessionIds(), stringsIn(answer.attached));
-    return new Set(offered.flatMap((cell) => (cell.session === null ? [] : [cell.session])));
+    const offered = cellsToOffer(answer.layout, openKeys(), stringsIn(answer.attached));
+    return new Set(offered.flatMap((cell) => activityKeyOf(cell) ?? []));
   } catch {
     return null;
   }
@@ -263,7 +263,7 @@ export async function restoreOfferedCells(): Promise<void> {
     offeredCells.value = offered;
     return;
   }
-  offered.filter((cell) => cell.session !== null && still.has(cell.session)).forEach((cell) => openCellAt(cell, null));
+  offered.filter((cell) => still.has(activityKeyOf(cell) ?? "")).forEach((cell) => openCellAt(cell, null));
   release();
 }
 

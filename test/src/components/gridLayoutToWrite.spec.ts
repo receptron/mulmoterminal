@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
 import { MAX_TERMINALS, parseGridState, type Cell, type GridState } from "../../../src/components/gridTabs";
+import { seededRandom } from "../../helpers/seededRandom";
 
 // What a tab writes over what another tab stored since (#4091). The stored side arrives as
 // parseGridState reads it, which is how the save reads storage.
@@ -219,6 +220,96 @@ describe("planWrite: across saves", () => {
     const first = run(mine, inStorage([...shared, theirs]), memoryOf(loaded));
     const second = run(mine, inStorage(first.layout.cells), first.memory);
     expect(second.layout.cells.some((c) => c.session === session(600))).toBe(true);
+  });
+});
+
+// A remote terminal whose session id equals a local one is another conversation (#4157): the two
+// are told apart by host as well as session, here as everywhere else the grid matches cells.
+describe("planWrite: a remote cell carrying a local session's id", () => {
+  const remote = (uid: number, n: number): Cell => cell(uid, n, { remoteHost: "box" });
+
+  it("carries the local cell another tab opened while this tab shows the remote one", () => {
+    const loaded = grid([remote(0, 1)]);
+    const layout = write(loaded, inStorage([remote(0, 1), cell(1, 2, { session: session(1) })]), memoryOf(loaded));
+    expect(layout.cells.map((c) => [c.session, c.remoteHost ?? null])).toEqual([
+      [session(1), "box"],
+      [session(1), null],
+    ]);
+  });
+
+  it("places a remote cell another tab opened after the cell it followed there, not by the local one's place", () => {
+    const loaded = grid([cell(0, 3), cell(1, 1), cell(2, 4)]);
+    const layout = write(loaded, inStorage([cell(0, 1), cell(1, 3), remote(2, 1), cell(3, 4)]), memoryOf(loaded));
+    expect(layout.cells.map((c) => [c.session, c.remoteHost ?? null])).toEqual([
+      [session(3), null],
+      [session(1), "box"],
+      [session(1), null],
+      [session(4), null],
+    ]);
+  });
+
+  it("places a cell another tab opened after the remote cell it followed, not after the local one", () => {
+    const loaded = grid([cell(0, 1), cell(1, 3)]);
+    const layout = write(loaded, inStorage([cell(0, 1), cell(1, 3), remote(2, 1), cell(3, 5)]), memoryOf(loaded));
+    expect(layout.cells.map((c) => [c.session, c.remoteHost ?? null])).toEqual([
+      [session(1), null],
+      [session(3), null],
+      [session(1), "box"],
+      [session(5), null],
+    ]);
+  });
+
+  it("carries both cells another tab opened on one session id from two hosts", () => {
+    const loaded = grid([cell(0, 3)]);
+    const layout = write(loaded, inStorage([cell(0, 3), cell(1, 1), remote(2, 1)]), memoryOf(loaded));
+    expect(layout.cells.map((c) => [c.session, c.remoteHost ?? null])).toEqual([
+      [session(3), null],
+      [session(1), null],
+      [session(1), "box"],
+    ]);
+  });
+
+  it("drops the local cell another tab closed, and keeps the remote one with the same id", () => {
+    const loaded = grid([cell(0, 1), remote(1, 1)]);
+    const layout = write(loaded, inStorage([remote(1, 1)]), memoryOf(loaded));
+    expect(layout.cells.map((c) => [c.session, c.remoteHost ?? null])).toEqual([[session(1), "box"]]);
+  });
+});
+
+// Naming a session with its host must change nothing while no id is on two hosts: the result is
+// the same as for the grid with every host taken off. Generated grids, from a fixed seed.
+describe("planWrite: hosts change nothing without a shared id", () => {
+  const SEED = 4157;
+  const CASES = 2000;
+  const remoteSession = (n: number) => n % 3 === 0;
+  const unhosted = ({ remoteHost: _host, ...cell }: Cell): Cell => cell;
+  const unhostedGrid = (state: GridState): GridState => ({ ...state, cells: state.cells.map(unhosted) });
+  const keyed = (key: string) => (remoteSession(Number(key.slice(-12))) ? `box/${key}` : key);
+
+  it(`agrees with the unhosted grid in every case (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    const cellsOf = (): Cell[] =>
+      Array.from({ length: random.below(7) }, (_unused, uid) => {
+        const n = 1 + random.below(8);
+        const at = random.fraction() < 0.15 ? launch(uid, 50 + uid) : cell(uid, n);
+        return at.session !== null && remoteSession(n) ? { ...at, remoteHost: "box" } : at;
+      });
+    const setOf = () => new Set(Array.from({ length: random.below(4) }, () => session(1 + random.below(8))));
+    const mismatches = Array.from({ length: CASES }, () => {
+      const mine = grid(cellsOf());
+      const stored = random.fraction() < 0.15 ? null : inStorage(cellsOf());
+      const bare: SaveMemory = { lastStored: setOf(), mineBefore: setOf(), closedHere: setOf(), closedElsewhere: setOf() };
+      const hosted: SaveMemory = {
+        lastStored: new Set([...bare.lastStored].map(keyed)),
+        mineBefore: new Set([...bare.mineBefore].map(keyed)),
+        closedHere: new Set([...bare.closedHere].map(keyed)),
+        closedElsewhere: new Set([...bare.closedElsewhere].map(keyed)),
+      };
+      const withHosts = unhostedGrid(write(mine, stored, hosted));
+      const withoutHosts = write(unhostedGrid(mine), stored === null ? null : unhostedGrid(stored), bare);
+      return JSON.stringify(withHosts) === JSON.stringify(withoutHosts) ? 0 : 1;
+    }).reduce((sum: number, miss) => sum + miss, 0);
+    expect(mismatches).toBe(0);
   });
 });
 
