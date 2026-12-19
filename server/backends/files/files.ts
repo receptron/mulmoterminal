@@ -24,7 +24,7 @@ import os from "node:os";
 import type { Express, Request, Response } from "express";
 import { sendRawFile } from "./sendRawFile.js";
 import { RAW_DOWNLOAD_ON, RAW_DOWNLOAD_PARAM } from "../../../common/rawDownload.js";
-import { authorizedServingBase, resolveContained } from "../../files/pathContainment.js";
+import { authorizedServingBase, resolveContained, rootContaining } from "../../files/pathContainment.js";
 import { rootForProjectId } from "../../infra/fs/project-root.js";
 import { ambiguousRootEntry } from "../../files/ambiguousSpelling.js";
 import { entryKind } from "../../files/entryKind.js";
@@ -41,7 +41,8 @@ import { AMBIGUOUS_FIELD, AMBIGUOUS_STATUS } from "../../../common/ambiguousSpel
  *  route can accept a project at all without accepting a path.
  *
  *  `?cwd=` is unchanged, for the terminal's clickable paths: honoured only when it is the root or
- *  a live session's directory. */
+ *  a live session's directory. With neither, an absolute `path` is served from whichever of those
+ *  directories holds it. */
 type ServingBase = { kind: "ok"; dir: string } | { kind: "refused"; status: number; error: string };
 
 function servingBase(req: Request, root: string, sessionCwds: Iterable<string>): ServingBase {
@@ -54,8 +55,18 @@ function servingBase(req: Request, root: string, sessionCwds: Iterable<string>):
     return projectRoot === null ? { kind: "refused", status: 400, error: "unknown project" } : { kind: "ok", dir: projectRoot };
   }
   const cwd = typeof req.query.cwd === "string" ? req.query.cwd : null;
+  const absoluteBase = cwd === null ? absolutePathBase(req.query.path, root, sessionCwds) : null;
+  if (absoluteBase !== null) return { kind: "ok", dir: absoluteBase };
   const dir = authorizedServingBase(cwd, root, sessionCwds);
   return dir === null ? { kind: "refused", status: 403, error: "cwd is not an active session directory" } : { kind: "ok", dir };
+}
+
+/** For an absolute `path` and no `?cwd=`: the served directory it is in, so a shared renderer that
+ *  knows only a document's absolute path can name its images. It reaches nothing `?cwd=<that dir>`
+ *  does not already serve. */
+function absolutePathBase(rel: unknown, root: string, sessionCwds: Iterable<string>): string | null {
+  if (typeof rel !== "string" || !path.isAbsolute(rel)) return null;
+  return rootContaining([root, ...sessionCwds], rel, os.homedir());
 }
 
 /** The entry at `base` a path that is `~` or starts `~/` or `~\` could also mean, or null. No pane root is involved: the

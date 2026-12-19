@@ -19,9 +19,11 @@ const QUOTED_NAME = 'weird";name.png';
 const quotedName = canNameFile(QUOTED_NAME);
 let sessionDir: string;
 let projectDir: string;
+let workspaceDir: string;
 
 beforeAll(() => {
   const ws = makeTempDir("mt-files-");
+  workspaceDir = ws;
   mkdirSync(path.join(ws, "downloads", "images"), { recursive: true });
   // 4-byte PNG signature — enough to assert byte length + Range.
   writeFileSync(path.join(ws, "downloads", "images", "a.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -203,6 +205,43 @@ describe("GET /api/files/raw?cwd= (session-scoped serving)", () => {
     // serving base — query tampering can't repoint serving at an arbitrary absolute dir.
     const url = `/api/files/raw?cwd=${encodeURIComponent(tmpdir())}&path=${encodeURIComponent(path.basename(sessionDir) + "/assets/media/hero.gif")}`;
     expect((await request(url)).status).toBe(403);
+  });
+});
+
+// #4168: the shared markdown renderer knows a document only by its absolute path, so the image URL
+// it builds names the file absolutely and carries no `?cwd=`.
+describe("GET /api/files/raw with an absolute path and no cwd", () => {
+  it("serves a file inside a live session's directory", async () => {
+    const abs = path.join(sessionDir, "assets", "media", "hero.gif");
+    const res = await request(`/api/files/raw?path=${encodeURIComponent(abs)}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/gif");
+    expect((await res.arrayBuffer()).byteLength).toBe(4);
+  });
+
+  it("still serves a file inside the workspace", async () => {
+    const abs = path.join(workspaceDir, "downloads", "images", "a.png");
+    const res = await request(`/api/files/raw?path=${encodeURIComponent(abs)}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+  });
+
+  it("403s on a file under no served directory", async () => {
+    const outside = makeTempDir("mt-files-outside-");
+    writeFileSync(path.join(outside, "secret.png"), "x");
+    expect((await request(`/api/files/raw?path=${encodeURIComponent(path.join(outside, "secret.png"))}`)).status).toBe(403);
+  });
+
+  it("403s on an absolute path that climbs out of a session directory", async () => {
+    const climb = `${sessionDir}${path.sep}..${path.sep}${path.basename(sessionDir)}-x${path.sep}a.png`;
+    expect((await request(`/api/files/raw?path=${encodeURIComponent(climb)}`)).status).toBe(403);
+  });
+
+  it.runIf(canSymlink)("403s on a symlink in a session directory that leads out of it", async () => {
+    const outside = makeTempDir("mt-files-target-");
+    writeFileSync(path.join(outside, "secret.png"), "x");
+    symlinkSync(path.join(outside, "secret.png"), path.join(sessionDir, "escape.png"));
+    expect((await request(`/api/files/raw?path=${encodeURIComponent(path.join(sessionDir, "escape.png"))}`)).status).toBe(403);
   });
 });
 

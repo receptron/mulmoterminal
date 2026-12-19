@@ -12,6 +12,7 @@ import {
   authorizedServingBase,
   resolveContained,
   containForWatching,
+  rootContaining,
   namesAWindowsDevice,
   symlinkEscapeOf,
 } from "../../../server/files/pathContainment";
@@ -503,5 +504,28 @@ describe("containForWatching", () => {
 
   it("refuses everything when there are no roots", () => {
     expect(containForWatching([], "a.md", home)).toBeNull();
+  });
+});
+
+describe("rootContaining", () => {
+  const home = "/home/user";
+
+  it("names the root an absolute path is in, not the first root", () => {
+    const workspace = makeTempDir("root-ws-");
+    const project = makeTempDir("root-proj-");
+    writeFileSync(path.join(project, "a.png"), "x");
+    expect(rootContaining([workspace, project], path.join(project, "a.png"), home)).toBe(path.resolve(project));
+    rmSync(workspace, { recursive: true, force: true });
+    rmSync(project, { recursive: true, force: true });
+  });
+
+  it("is null for a path under no root, an empty root list, and a climb", () => {
+    const workspace = makeTempDir("root-ws-");
+    const outside = makeTempDir("root-out-");
+    expect(rootContaining([workspace], path.join(outside, "a.png"), home)).toBeNull();
+    expect(rootContaining([], path.join(outside, "a.png"), home)).toBeNull();
+    expect(rootContaining([workspace], path.join(workspace, "..", path.basename(outside), "a.png"), home)).toBeNull();
+    rmSync(workspace, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
   });
 });

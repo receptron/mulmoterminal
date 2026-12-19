@@ -112,6 +112,14 @@ export function containForWatching(roots: Iterable<string>, candidatePath: strin
   return null;
 }
 
+/** The first of `roots` that `candidatePath` is contained in (by `resolveContained`), or null. */
+export function rootContaining(roots: Iterable<string>, candidatePath: string, homeDir: string): string | null {
+  for (const root of roots) {
+    if (resolveContained(root, candidatePath, homeDir)) return path.resolve(root);
+  }
+  return null;
+}
+
 /** Watch the documents Views are subscribed to, so a write from OUTSIDE this app reaches them.
  *
  *  The publisher above only ever hears about this app's own saves. Everything else — the agent
