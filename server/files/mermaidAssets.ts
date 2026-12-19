@@ -15,10 +15,12 @@ export const MERMAID_ASSET_ROUTE = "/api/files/mermaid";
 const ENTRY_FILE = "mermaid.esm.min.mjs";
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
-/** The ESM entry, or a module in its chunk directory (`chunk-…`, and one per diagram type such as
- *  `c4Diagram-…`) — and nothing else the package ships under `dist/`, whatever a request names: no
- *  source map, no declaration, no other build. */
-const ASSET_PATH = /^\/([^/]+)\/(mermaid\.esm\.min\.mjs|chunks\/mermaid\.esm\.min\/[A-Za-z0-9_-]+\.mjs)$/;
+/** The ESM entry, or a module directly in `chunks/` (`chunk-…`, and the modules mermaid loads by name
+ *  beside them, such as `diagram-class` or a theme's specs) — and nothing else the package ships
+ *  under `dist/`, whatever a request names: no source map, no declaration, no other build. The
+ *  unminified build keeps its own chunks in `chunks/esm/`, which a module name with no `/` cannot
+ *  reach. */
+const ASSET_PATH = /^\/([^/]+)\/(mermaid\.esm\.min\.mjs|chunks\/[A-Za-z0-9_-]+\.mjs)$/;
 
 /** The file under mermaid's `dist/` a request path names, or null. */
 export function mermaidAssetFile(requestPath: string, version: string): string | null {

@@ -67,9 +67,10 @@ export const drawDiagramsSource = (theme: MermaidTheme | null): string =>
   [
     `const theme = ${JSON.stringify(theme)} ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default');`,
     // `strict` keeps HTML in labels inert; `suppressErrorRendering` keeps mermaid from drawing its
-    // own error graphic into the body, since the failed fence shows the error itself. `layout` and
-    // `look` pin the pre-12 appearance, as the Canvas's renderer does.
-    "mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme, layout: 'dagre', look: 'classic' });",
+    // own error graphic into the body, since the failed fence shows the error itself. No `layout` or
+    // `look`: mermaid 13's own appearance is used, as the Canvas's renderer does (13 hard-codes its
+    // edge routing, so the pre-13 look cannot be reproduced).
+    "mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme });",
     "const pending = Array.from(Document.prototype.querySelectorAll.call(document, 'pre.mermaid[data-mermaid-pending]'));",
     // The pane loads the Markdown frame while the editor is up, `display:none`. A document with no
     // layout measures every text as 0x0, and mermaid draws an empty diagram on that or throws "svg

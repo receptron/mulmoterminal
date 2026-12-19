@@ -119,6 +119,19 @@ describe("mermaidBootstrapTag", () => {
     expect(source).toContain("startOnLoad: false");
   });
 
+  // mermaid 13's own look is used, as the Canvas's renderer does, so the options are exactly these:
+  // a `look`, `layout` or anything else added here is a decision to diverge from the Canvas again.
+  it("passes mermaid exactly the options it needs, and no appearance pin", () => {
+    const source = bootstrapSourceOf(mermaidBootstrapTag("n1", ENTRY, null));
+    const calls = [...source.matchAll(/mermaid\.initialize\(\{([^}]*)\}\);/g)];
+    expect(calls).toHaveLength(1);
+    const options = (calls[0]?.[1] ?? "")
+      .split(",")
+      .map((option) => option.trim())
+      .sort();
+    expect(options).toEqual(["securityLevel: 'strict'", "startOnLoad: false", "suppressErrorRendering: true", "theme"]);
+  });
+
   // The pane loads the Markdown frame hidden (the editor is up), and a document with no layout
   // measures text as 0x0: mermaid then draws nothing, or throws. Drawing waits for the first layout,
   // and a render that failed while hidden again is retried rather than reported.
