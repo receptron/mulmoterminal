@@ -8,6 +8,10 @@ interface SessionCell {
   remoteHost?: string | undefined;
 }
 
+interface LaunchedCell extends SessionCell {
+  cwd: string | null;
+}
+
 export const isLocalCellOf = (cell: SessionCell, session: string): boolean => cell.session === session && !isRemoteHost(cell.remoteHost);
 
 export const localCellOf = <T extends SessionCell>(cells: readonly T[], session: string): T | undefined => cells.find((cell) => isLocalCellOf(cell, session));
@@ -15,3 +19,7 @@ export const localCellOf = <T extends SessionCell>(cells: readonly T[], session:
 /** The sessions this machine's cells hold, in order. */
 export const localSessionIds = (cells: readonly SessionCell[]): string[] =>
   cells.flatMap((cell) => (cell.session !== null && !isRemoteHost(cell.remoteHost) ? [cell.session] : []));
+
+/** The directories this machine's launched cells run in, in order. A remote cell's cwd is a path on its host. */
+export const localOpenCwds = (cells: readonly LaunchedCell[]): string[] =>
+  cells.flatMap((cell) => (cell.session !== null && cell.session !== "" && cell.cwd !== null && !isRemoteHost(cell.remoteHost) ? [cell.cwd] : []));
