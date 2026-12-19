@@ -1,7 +1,7 @@
-// Keeping the roster's two per-cell caches from outliving the cells they describe.
+// Keeping the roster's per-cell caches from outliving the cells they describe.
 //
-// `sessionMeta` (per session) and `phaseByCwd` (per directory) are filled by a poll that
-// runs while the roster is on screen, and nothing ever removed from them: a cell that was
+// The session details (per session) and the PR phase and chrome (per directory) are filled by
+// a poll that runs while the roster is on screen, and nothing ever removed from them: a cell that was
 // closed, relaunched under a new session id, or pointed at another directory left its entry
 // behind for as long as the page stayed open. A grid that gets used all day accumulates one
 // per session it ever showed (#620 F5).
@@ -17,8 +17,8 @@ export function staleCacheKeys(cached: Iterable<string>, inUse: ReadonlySet<stri
 /**
  * What the cleanup watch keys on.
  *
- * Both caches have to retire together, and they are keyed differently: sessionMeta by
- * session, phaseByCwd by directory. Keying the watch on the session ids alone means a cell
+ * The caches have to retire together, and they are keyed differently: the session details by
+ * session, the phase and chrome by directory. Keying the watch on the session ids alone means a cell
  * that keeps its session and only moves directory never fires it, so the old directory's
  * entry stays for as long as the page does.
  *
