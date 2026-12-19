@@ -28,3 +28,28 @@ export function staleCacheKeys(cached: Iterable<string>, inUse: ReadonlySet<stri
 export function rosterCellsKey(cells: readonly { session: string | null; cwd: string | null }[]): string {
   return cells.map((cell) => `${cell.session ?? ""}\u0000${cell.cwd ?? ""}`).join("\u0000\u0000");
 }
+
+/** Which request per key is the newest, so only its answer is applied. */
+export interface LatestRequests {
+  /** Starts a request for `key`; the number it returns is the one to check the answer against. */
+  begin: (key: string) => number;
+  isLatest: (key: string, request: number) => boolean;
+  /** Retires every key not in `inUse`, answered or not. */
+  retain: (inUse: ReadonlySet<string>) => void;
+}
+
+// One counter for every key, never restarted: a key that leaves and comes back gets numbers no
+// earlier request of its own carried, so an answer still in flight from before cannot pass as new.
+export function latestRequests(): LatestRequests {
+  const latest = new Map<string, number>();
+  let counter = 0;
+  return {
+    begin: (key) => {
+      counter += 1;
+      latest.set(key, counter);
+      return counter;
+    },
+    isLatest: (key, request) => latest.get(key) === request,
+    retain: (inUse) => staleCacheKeys(latest.keys(), inUse).forEach((key) => latest.delete(key)),
+  };
+}

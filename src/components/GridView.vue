@@ -63,7 +63,7 @@ import { useCaptureKeydown } from "../composables/useCaptureKeydown";
 import { getActiveKeymap } from "../composables/activeKeymap";
 import { preferredLaunchDir } from "./launchDir";
 import * as conn from "../composables/useTerminalConnections";
-import { rosterCellsKey, staleCacheKeys } from "./rosterCache";
+import { latestRequests, rosterCellsKey, staleCacheKeys } from "./rosterCache";
 import type { RunCommand } from "./runCommand";
 import { recordClosedCellOf } from "../composables/useRecentlyClosed";
 import { becameCiFailing, EMPTY_SESSION_META, isPrPhase, mergeSessionMeta, type PrPhase, type SessionMetaView } from "./rosterPhase";
@@ -162,20 +162,19 @@ const sessionMeta = reactive(new Map<string, SessionMetaView>());
 // The roster polls every few seconds, so a slow answer can still be in flight when the next
 // one goes out. Only the newest may be applied: an older one describes a moment already
 // overtaken, and its fields would put back what the newer answer replaced (#620).
-const latestMetaSeed = new Map<string, number>();
+const metaRequests = latestRequests();
 async function seedMeta(cell: GridState["cells"][number]) {
   const key = activityKeyOf(cell);
   if (key === null || !cell.session) return;
-  const seed = (latestMetaSeed.get(key) ?? 0) + 1;
-  latestMetaSeed.set(key, seed);
+  const seed = metaRequests.begin(key);
   try {
     // The agent names the LOG the row's prompt and reply are read from, not just the badges
     // (#2121): a codex cell's are in its rollout, and a request that omits this is answered from
     // claude's transcript — where that session has no file, so both lines read empty.
     const res = await fetchWithTimeout(sessionDetailPath(cell.session, asTerminalAgent(cell.agent), cell.cwd, cell.remoteHost));
-    if (!res.ok || latestMetaSeed.get(key) !== seed) return;
+    if (!res.ok || !metaRequests.isLatest(key, seed)) return;
     const d: unknown = await res.json();
-    if (latestMetaSeed.get(key) !== seed) return;
+    if (!metaRequests.isLatest(key, seed)) return;
     sessionMeta.set(key, mergeSessionMeta(sessionMeta.get(key) ?? EMPTY_SESSION_META, isRecord(d) ? d : {}));
   } catch {
     // best-effort — the next poll retries
@@ -190,15 +189,14 @@ const refreshAllMeta = () => state.value.cells.forEach((c) => void seedMeta(c));
 // agent status. Keyed by cwd, not session — the phase is the branch's, so cells sharing a dir
 // share one fetch. Best-effort and cached server-side, so the roster poll can re-fetch cheaply.
 const phaseByCwd = reactive(new Map<string, PrPhase>());
-const latestPhaseSeed = new Map<string, number>();
+const phaseRequests = latestRequests();
 async function seedPhase(cwd: string) {
-  const seed = (latestPhaseSeed.get(cwd) ?? 0) + 1;
-  latestPhaseSeed.set(cwd, seed);
+  const seed = phaseRequests.begin(cwd);
   try {
     const res = await fetchWithTimeout(`/api/pr-phase?cwd=${encodeURIComponent(cwd)}`, undefined, SLOW_COMMAND_TIMEOUT_MS);
-    if (!res.ok || latestPhaseSeed.get(cwd) !== seed) return;
+    if (!res.ok || !phaseRequests.isLatest(cwd, seed)) return;
     const d: unknown = await res.json();
-    if (latestPhaseSeed.get(cwd) !== seed) return;
+    if (!phaseRequests.isLatest(cwd, seed)) return;
     const phase = isRecord(d) ? d.phase : undefined;
     if (isPrPhase(phase)) {
       // Before the set, so the previous value is still the one to compare against.
@@ -215,15 +213,14 @@ async function seedPhase(cwd: string) {
 // a row reads as the same directory as its terminal's header. Keyed by cwd (the config is
 // the directory's, like the phase), fetched through the shared dir-config cache.
 const chromeByCwd = reactive(new Map<string, RowChrome>());
-// A freshness token per cwd, exactly like latestPhaseSeed: two rapid dir-config edits can
+// A freshness token per cwd, exactly like phaseRequests: two rapid dir-config edits can
 // leave fetches resolving out of order, and without this a stale one would overwrite the
 // newer colour.
-const latestChromeSeed = new Map<string, number>();
+const chromeRequests = latestRequests();
 async function seedChrome(cwd: string) {
-  const seed = (latestChromeSeed.get(cwd) ?? 0) + 1;
-  latestChromeSeed.set(cwd, seed);
+  const seed = chromeRequests.begin(cwd);
   const config = await fetchDirConfig(cwd);
-  if (latestChromeSeed.get(cwd) !== seed) return; // a newer seed for this cwd already won
+  if (!chromeRequests.isLatest(cwd, seed)) return; // a newer seed for this cwd already won
   chromeByCwd.set(cwd, { headerColor: config.headerColor, headerTextColor: config.headerTextColor, iconUrl: config.iconUrl });
 }
 const refreshAllChrome = () => {
@@ -246,18 +243,12 @@ onBeforeUnmount(unsubscribeDirConfig);
 const forgetClosedCells = () => {
   const sessions = new Set(state.value.cells.flatMap((c) => activityKeyOf(c) || []));
   const cwds = new Set(state.value.cells.map((c) => c.cwd).filter((c): c is string => c !== null));
-  staleCacheKeys(sessionMeta.keys(), sessions).forEach((id) => {
-    sessionMeta.delete(id);
-    latestMetaSeed.delete(id);
-  });
-  staleCacheKeys(phaseByCwd.keys(), cwds).forEach((cwd) => {
-    phaseByCwd.delete(cwd);
-    latestPhaseSeed.delete(cwd);
-  });
-  staleCacheKeys(chromeByCwd.keys(), cwds).forEach((cwd) => {
-    chromeByCwd.delete(cwd);
-    latestChromeSeed.delete(cwd);
-  });
+  staleCacheKeys(sessionMeta.keys(), sessions).forEach((id) => sessionMeta.delete(id));
+  staleCacheKeys(phaseByCwd.keys(), cwds).forEach((cwd) => phaseByCwd.delete(cwd));
+  staleCacheKeys(chromeByCwd.keys(), cwds).forEach((cwd) => chromeByCwd.delete(cwd));
+  metaRequests.retain(sessions);
+  phaseRequests.retain(cwds);
+  chromeRequests.retain(cwds);
 };
 
 // This watch runs whether or not the roster is on screen, and it is what fills sessionMeta,

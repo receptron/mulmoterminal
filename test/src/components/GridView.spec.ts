@@ -2275,3 +2275,52 @@ describe("GridView and the office's document tabs", () => {
     w.unmount();
   });
 });
+
+// A detail request outlives the cell that sent it. When the cell leaves the roster and the same
+// session comes back, an answer to a request sent BEFORE it left must not be taken as the newest.
+describe("GridView roster detail requests across a cell leaving and coming back", () => {
+  const OTHER = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+  const RelaunchStub = {
+    name: "TerminalGrid",
+    props: ["cells", "listRows"],
+    emits: ["session", "cwd"],
+    template: '<div class="relaunch-stub" />',
+  };
+  const heldDetails = (): ((body: Record<string, string>) => void)[] => {
+    const pending: ((body: Record<string, string>) => void)[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+      const path = String(url);
+      if (path.startsWith(`/api/session/${IDS.idleA}?`)) return heldAnswer(pending);
+      if (path.startsWith(`/api/session/${OTHER}?`)) return detailAnswer({});
+      return realFetch(url, init);
+    }) as typeof fetch;
+    return pending;
+  };
+  const rowSummary = (grid: PairGrid): string | null | undefined => (grid.props("listRows") as Array<{ summary: string | null }>)[0]?.summary;
+
+  it("drops an answer to a request sent before the cell left", async () => {
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: [{ uid: 0, session: IDS.idleA, cwd: "/w" }] }));
+    const pending = heldDetails();
+    const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: RelaunchStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+    await flushPromises();
+    const grid = () => w.findComponent(RelaunchStub);
+    pending[0]({ aiTitle: "first" });
+    await flushPromises();
+    grid().vm.$emit("cwd", 0, "/w2"); // asks again; this answer is held
+    await flushPromises();
+    grid().vm.$emit("session", 0, OTHER); // the session leaves the roster
+    await flushPromises();
+    grid().vm.$emit("session", 0, IDS.idleA); // and comes back
+    await flushPromises();
+    grid().vm.$emit("cwd", 0, "/w3");
+    await flushPromises();
+    expect(pending).toHaveLength(4);
+    pending[3]({ aiTitle: "fresh" });
+    await flushPromises();
+    pending[1]({ aiTitle: "from before it left" });
+    await flushPromises();
+    expect(rowSummary(grid())).toBe("fresh");
+    w.unmount();
+  });
+});

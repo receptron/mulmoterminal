@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { staleCacheKeys, rosterCellsKey } from "../../../src/components/rosterCache";
+import { latestRequests, staleCacheKeys, rosterCellsKey } from "../../../src/components/rosterCache";
 
 const inUse = (...keys: string[]) => new Set(keys);
 
@@ -77,5 +77,67 @@ describe("rosterCellsKey", () => {
 
   it("distinguishes an empty session from an empty cwd", () => {
     expect(rosterCellsKey([cell(null, "x")])).not.toBe(rosterCellsKey([cell("x", null)]));
+  });
+});
+
+describe("latestRequests", () => {
+  it("takes only the newest request per key", () => {
+    const requests = latestRequests();
+    const older = requests.begin("a");
+    const newer = requests.begin("a");
+    expect(requests.isLatest("a", older)).toBe(false);
+    expect(requests.isLatest("a", newer)).toBe(true);
+  });
+
+  it("keeps keys apart", () => {
+    const requests = latestRequests();
+    const a = requests.begin("a");
+    const b = requests.begin("b");
+    expect(requests.isLatest("a", a)).toBe(true);
+    expect(requests.isLatest("b", b)).toBe(true);
+    expect(requests.isLatest("b", a)).toBe(false);
+    expect(requests.isLatest("a", b)).toBe(false);
+  });
+
+  it("knows no request for a key it never began", () => {
+    const requests = latestRequests();
+    expect(requests.isLatest("a", 0)).toBe(false);
+    expect(requests.isLatest("a", 1)).toBe(false);
+    expect(requests.isLatest("", 1)).toBe(false);
+  });
+
+  it("retires a key that never answered", () => {
+    const requests = latestRequests();
+    const pending = requests.begin("gone");
+    requests.retain(new Set());
+    expect(requests.isLatest("gone", pending)).toBe(false);
+  });
+
+  it("keeps the keys still in use", () => {
+    const requests = latestRequests();
+    const kept = requests.begin("kept");
+    requests.begin("gone");
+    requests.retain(new Set(["kept"]));
+    expect(requests.isLatest("kept", kept)).toBe(true);
+  });
+
+  // The defect: numbering restarted when a key came back, so an older request could match a newer one.
+  it("never gives a returning key a number an earlier request of its own carried", () => {
+    const requests = latestRequests();
+    const beforeLeaving = [requests.begin("a"), requests.begin("a")];
+    requests.retain(new Set());
+    const afterReturning = [requests.begin("a"), requests.begin("a"), requests.begin("a")];
+    afterReturning.forEach((request) => expect(beforeLeaving).not.toContain(request));
+    beforeLeaving.forEach((request) => expect(requests.isLatest("a", request)).toBe(false));
+  });
+
+  it("gives every request a distinct number across keys and retirements", () => {
+    const requests = latestRequests();
+    const seen = new Set<number>();
+    ["a", "b", "a", "c", "b"].forEach((key, step) => {
+      seen.add(requests.begin(key));
+      if (step % 2 === 1) requests.retain(new Set([key]));
+    });
+    expect(seen.size).toBe(5);
   });
 });
