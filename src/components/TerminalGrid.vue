@@ -31,6 +31,7 @@ import type { AgentAccount } from "../../common/agentAccounts";
 import { isCellSelfAction, isPaneAction, paneOfAction, type CellAction } from "../../common/headerActions";
 import { requestCanvasApps } from "../composables/canvasAppsRequest";
 import { actionAllowedOn, activityKeyOf, onThisMachine, paneAllowed, pathOnHost, sessionChannelOf } from "./remoteCell";
+import { isLocalCellOf } from "./localSessionCell";
 import { parseRemoteAskQuestion, REMOTE_ASK_QUESTION_CHANNEL, remoteSessionKey } from "../../common/remoteHosts";
 import { dirKeyOf } from "../composables/dirAddress";
 import { registerGridCellRunner } from "../composables/useGridCellAction";
@@ -1110,7 +1111,7 @@ function placementOf(cell: { uid: number; session: string | null }): CellPlaceme
  *  has none. */
 function paneTargetFor(cell: { session: string | null; command?: unknown }): HTMLElement | null {
   const claim = collectionTerminalClaim.value;
-  return claim && !cell.command && cell.session === claim.sessionId ? claim.el : null;
+  return claim && !cell.command && isLocalCellOf(cell, claim.sessionId) ? claim.el : null;
 }
 
 // GUI -> LLM for the cell the pane answers for (a submitted form's answer). App.vue routes this through the

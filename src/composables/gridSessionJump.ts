@@ -6,6 +6,7 @@ import { onBeforeUnmount, onMounted, shallowRef, type Ref } from "vue";
 import { router } from "../router";
 import { gridShownAtChoice } from "./officeMode";
 import type { GridState } from "../components/gridTabs";
+import { localCellOf } from "../components/localSessionCell";
 
 export interface GridSessionJump {
   has: (session: string) => boolean;
@@ -16,7 +17,7 @@ export interface GridSessionJump {
 
 export const gridSessionJump = shallowRef<GridSessionJump | null>(null);
 
-const uidOf = (state: GridState, session: string): number | null => state.cells.find((cell) => cell.session === session)?.uid ?? null;
+const uidOf = (state: GridState, session: string): number | null => localCellOf(state.cells, session)?.uid ?? null;
 
 /** Registered by the grid. `jumpToTerminal` is the grid's own move to a cell by uid. */
 export function useGridSessionJump(state: Ref<GridState>, jumpToTerminal: (uid: number) => void): void {

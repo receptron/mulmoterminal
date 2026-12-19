@@ -13,6 +13,7 @@ import { dirKeyOf } from "../../../src/composables/dirAddress";
 import { rememberPane } from "../../../src/components/filesPaneStore";
 import { setFileLinkOpensPane } from "../../../src/composables/fileLinkOpensPane";
 import { oneFile } from "./filesPaneFixture";
+import { claimCollectionTerminal, releaseCollectionTerminal } from "../../../src/composables/collectionTerminalClaim";
 import type { Cell } from "../../../src/components/gridTabs.js";
 
 const subscribed = vi.hoisted(() => ({ channels: [] as string[] }));
@@ -96,6 +97,41 @@ describe("an enlarged remote cell", () => {
 });
 
 // The one pane a remote cell has (#3506): its files, on its host.
+// A collection chat claims a session of THIS machine (#4157): a remote cell with the same id is
+// another conversation and stays in the grid.
+describe("a collection pane's claim", () => {
+  it("takes only the local cell when a remote cell carries the same session", async () => {
+    const pane = document.createElement("div");
+    document.body.appendChild(pane);
+    claimCollectionTerminal(SESSION, pane);
+    try {
+      const w = mount(TerminalGrid, {
+        attachTo: document.body,
+        props: {
+          cells: [cellOn(1, "box"), cellOn(2, undefined)],
+          expandedUid: null,
+          listRows: [],
+          cancelUid: null,
+          defaultCwd: "/work",
+          presets: [],
+          launchers: [],
+          home: "/work",
+          openSessionIds: [],
+          openCwds: [],
+          reorderable: false,
+          listMode: true,
+        },
+      });
+      await flushPromises();
+      expect(pane.querySelectorAll(".stub-cell")).toHaveLength(1);
+      w.unmount();
+    } finally {
+      releaseCollectionTerminal(SESSION);
+      pane.remove();
+    }
+  });
+});
+
 describe("a remote cell's Files pane", () => {
   const filesRequests = () => requested.filter((url) => url.includes("/api/files/"));
 

@@ -91,6 +91,7 @@ import { isDrawnResult } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
+import { localCellOf, localSessionIds } from "./localSessionCell";
 
 // The multi-terminal grid view, shown at /terminals. Leaving the grid is just a
 // route push from the shared toolbar (Chat / Collections / a favorite), so there's
@@ -145,7 +146,7 @@ const expandedUid = computed(() => zoomedUid(state.value));
 const displayCells = computed(() => cellsToDisplay(orderedCells.value, state.value.page, expandedUid.value !== null, collectionTerminalClaim.value?.sessionId));
 // What the grid holds, for the collection pane: a chat filed under a collection whose cell is gone
 // has nothing to be shown IN, and the pane borrows cells rather than owning terminals (#2001).
-watch(() => state.value.cells.map((cell) => cell.session).filter((id): id is string => !!id), publishGridSessions, { immediate: true });
+watch(() => localSessionIds(state.value.cells), publishGridSessions, { immediate: true });
 
 // The zoomed grid's cockpit roster: a text row per cell — status + dir + the user's memo +
 // AI summary + current prompt + the agent's latest reply — so many parallel agents can be
@@ -394,7 +395,7 @@ function enlargeForPane(uid: number): void {
   if (gridRef.value) gridRef.value.enlargeForPane(uid);
   else onToggleExpand(uid);
 }
-useRevealOnPaneCommand({ expandedUid, uidOfSession: (id) => state.value.cells.find((c) => c.session === id)?.uid, onTerminalsRoute, enlarge: enlargeForPane });
+useRevealOnPaneCommand({ expandedUid, uidOfSession: (id) => localCellOf(state.value.cells, id)?.uid, onTerminalsRoute, enlarge: enlargeForPane });
 const onRun = (uid: number, command: RunCommand) => (state.value = runCommand(state.value, uid, command));
 // A running cell's header Run menu: launch in a spare cell (next to it) so the session survives.
 const onRunSpare = (uid: number, command: RunCommand) => (state.value = runScriptInNewCell(state.value, uid, command));
@@ -663,7 +664,7 @@ const placeChat = ({ id, agent, canvas }: SpawnedChatRequest): boolean => {
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
   closeNotice.forget(id);
-  if (state.value.cells.some((cell) => cell.session === id)) return true;
+  if (localCellOf(state.value.cells, id)) return true;
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
   // `cwd`); the cell adopts whatever the PTY reports anyway. sessionCell carries the agent, which
   // matters because a spawn follows the Agent Picker's choice.
@@ -688,7 +689,7 @@ const placeChat = ({ id, agent, canvas }: SpawnedChatRequest): boolean => {
   // from here. Deliberately NOT done for an unseeded spawn: taking the screen to show an empty
   // pane is worse than leaving the grid as the user arranged it.
   if (canvas) {
-    const uid = placed.cells.find((cell) => cell.session === id)?.uid;
+    const uid = localCellOf(placed.cells, id)?.uid;
     // After the state renders: the grid has to be showing the cell before it can enlarge it.
     if (uid !== undefined) void nextTick(() => gridRef.value?.openCanvasFor(uid));
   }
@@ -730,7 +731,7 @@ async function adoptUnplacedSessions(): Promise<void> {
       // Already here: the server clears the mark when a cell attaches, but this tab may still be
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
-      if (state.value.cells.some((cell) => cell.session === row.id) || closedMeanwhile.has(row.id)) continue;
+      if (localCellOf(state.value.cells, row.id) || closedMeanwhile.has(row.id)) continue;
       const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
