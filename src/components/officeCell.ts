@@ -1,5 +1,6 @@
 import { closeCell, insertCellAfter, isOccupied, MAX_TERMINALS, runningCount, type Cell, type GridState, type NewCell } from "./gridTabs";
 import { cellForAgent, cellForPanelResume } from "./launchCell";
+import { activityKeyOf } from "./remoteCell";
 
 /** The cell office mode shows: a Claude session in the workspace directory, on this machine.
  *
@@ -94,8 +95,12 @@ export interface OfficeChatSource {
   runningKey?: string | null;
 }
 
+/** The listed conversations are this machine's, so a remote cell carrying the same id is another one. */
 function chatOf(row: OfficeChatSource, grid: Pick<GridState, "cells" | "expanded">): OfficeChat {
-  const holder = grid.cells.find((cell) => cell.session !== null && (cell.session === row.id || cell.session === row.runningKey));
+  const holder = grid.cells.find((cell) => {
+    const key = activityKeyOf(cell);
+    return key !== null && (key === row.id || key === row.runningKey);
+  });
   const base = { id: row.runningKey ?? row.id, title: row.title, mtime: row.mtime, account: row.account ?? null };
   if (holder) return { ...base, state: holder.uid === grid.expanded ? "current" : "open", uid: holder.uid };
   return { ...base, state: row.attached === true ? "busy" : "free", uid: null };

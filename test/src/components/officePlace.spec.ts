@@ -37,6 +37,17 @@ describe("a place's view of the grid", () => {
 });
 
 describe("adoptOfficeGrid", () => {
+  // A remote terminal with the same session id is not that conversation (#4152): the conversation gets its own cell.
+  it("does not count a remote cell with the same session id as already holding the conversation", () => {
+    const before = grid([{ ...cell(0, "b"), remoteHost: "box" }]);
+    const { state, shown } = adoptOfficeGrid(before, grid([cell(0, "b")], { expanded: 0 }));
+    expect(state.cells.map((each) => [each.session, each.remoteHost ?? null])).toEqual([
+      ["b", "box"],
+      ["b", null],
+    ]);
+    expect(shown).toBe(state.cells[1]?.uid);
+  });
+
   it("adds the conversations the grid does not hold, and keeps the grid's own view", () => {
     const before = grid([cell(1, "a", "/repo")], { expanded: 1, page: 0 });
     const { state, shown } = adoptOfficeGrid(before, grid([cell(0, "b"), cell(1, "c")], { expanded: 1 }));
