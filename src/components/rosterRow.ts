@@ -14,6 +14,7 @@ import type { Cell } from "./gridTabs";
 import type { CockpitRow } from "./TerminalGrid.vue";
 import type { AttentionStatus } from "./attentionStatus";
 import { rosterAgent } from "./rosterAgent";
+import { activityKeyOf } from "./remoteCell";
 import { EMPTY_SESSION_META, type PrPhase, type SessionMetaView } from "./rosterPhase";
 
 /** The directory's own look, as the roster row and the filmstrip thumbnail both wear it. */
@@ -32,7 +33,8 @@ const NO_PR_PHASE: PrPhase = "none";
 const NO_STATUS: AttentionStatus = "idle";
 
 export interface RosterLookups {
-  meta: (session: string) => SessionMetaView | undefined;
+  /** By `activityKeyOf`: a session id alone is not unique across hosts. */
+  meta: (sessionKey: string) => SessionMetaView | undefined;
   chrome: (cwd: string) => RowChrome | undefined;
   phase: (cwd: string) => PrPhase | undefined;
   status: (uid: number) => AttentionStatus | undefined;
@@ -80,7 +82,8 @@ const agentSummary = (agentTitle: string | null, prompt: string | null, kind: Ag
   agentTitle !== null && mayBeSuppressed(agentTitle, prompt, kind) ? null : agentTitle;
 
 export function rosterRow(c: Cell, look: RosterLookups): CockpitRow {
-  const meta = (c.session ? look.meta(c.session) : undefined) ?? EMPTY_SESSION_META;
+  const metaKey = activityKeyOf(c);
+  const meta = (metaKey ? look.meta(metaKey) : undefined) ?? EMPTY_SESSION_META;
   const chrome = (c.cwd ? look.chrome(c.cwd) : undefined) ?? NO_CHROME;
   return {
     uid: c.uid,

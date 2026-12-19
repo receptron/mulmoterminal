@@ -29,7 +29,17 @@ vi.mock("../../../src/composables/usePubSub", () => ({
 vi.mock("../../../src/components/TerminalCell.vue", () => ({
   default: { name: "TerminalCell", props: ["expanded"], template: '<div class="stub-cell" />' },
 }));
-vi.mock("../../../src/components/GuiPanel.vue", () => ({ default: { name: "GuiPanel", props: ["sessionId", "host", "unavailable"], template: "<div />" } }));
+const guiMounts = vi.hoisted(() => [] as (string | null)[]);
+vi.mock("../../../src/components/GuiPanel.vue", () => ({
+  default: {
+    name: "GuiPanel",
+    props: ["sessionId", "host", "unavailable"],
+    mounted(this: { host: string | null }) {
+      guiMounts.push(this.host);
+    },
+    template: "<div />",
+  },
+}));
 
 const SESSION = "0b8f0a0e-7c55-4c1e-9e0a-3f1d2c4b5a69";
 
@@ -132,6 +142,33 @@ describe("a collection pane's claim", () => {
   });
 });
 
+// Canvas and Tools follow the session id, and a remote cell can carry a local one's (#4157): moving
+// the zoom between the two must start them again on the other host, not keep the first one's feed.
+describe("Canvas and Tools moving between a local cell and a remote one with the same session", () => {
+  const moveZoom = async (pane: "canvas" | "tools") => {
+    localStorage.setItem("pane_open_by_session", JSON.stringify({ [SESSION]: [pane], [`lx/${SESSION}`]: [pane] }));
+    const grid = mountEnlarged(undefined, [cellOn(1, undefined), cellOn(2, "lx")]);
+    await flushPromises();
+    requested = [];
+    guiMounts.length = 0;
+    await grid.setProps({ expandedUid: 2 });
+    await flushPromises();
+    return grid;
+  };
+
+  it("starts the Canvas again on the other host", async () => {
+    const grid = await moveZoom("canvas");
+    expect(guiMounts).toEqual(["lx"]);
+    grid.unmount();
+  });
+
+  it("reads the Tools history from the other host", async () => {
+    const grid = await moveZoom("tools");
+    expect(requested).toContain(`/remote/lx/api/tool-calls/${SESSION}`);
+    grid.unmount();
+  });
+});
+
 describe("a remote cell's Files pane", () => {
   const filesRequests = () => requested.filter((url) => url.includes("/api/files/"));
 
@@ -153,7 +190,10 @@ describe("a remote cell's Files pane", () => {
   });
 
   // The same path on two machines is two directories: moving between them re-roots the pane.
+  // Both cells carry SESSION, and panes are remembered per host and session (#4157): the remote one is
+  // given a Files pane of its own to come back to, rather than inheriting the local cell's.
   it("moves to the other machine when the zoom moves to a cell there with the same path", async () => {
+    localStorage.setItem("pane_open_by_session", JSON.stringify({ [`lx/${SESSION}`]: ["files"] }));
     const grid = mountEnlarged(undefined, [cellOn(1, undefined), cellOn(2, "lx")]);
     await flushPromises();
     grid.vm.runCellAction("pane-files", 1);

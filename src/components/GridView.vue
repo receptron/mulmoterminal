@@ -78,7 +78,7 @@ import { reportActiveTerminals } from "../composables/useUnloadGuard";
 import { useAppConfig } from "../composables/useAppConfig";
 import { useGridOrder } from "../composables/useGridOrder";
 import { fetchDirConfig, invalidateDirConfig } from "../composables/useDirConfig";
-import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
+import { asTerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
 import { useCellCloseNotice } from "../composables/useCellCloseNotice";
@@ -151,6 +151,7 @@ watch(() => localSessionIds(state.value.cells), publishGridSessions, { immediate
 // The zoomed grid's cockpit roster: a text row per cell — status + dir + the user's memo +
 // AI summary + current prompt + the agent's latest reply — so many parallel agents can be
 // supervised past the 9-thumbnail grid, and the enlarged terminal is switched by picking a row.
+// Keyed by `activityKeyOf`, not the bare id: a remote cell can carry a local session's id (#4157).
 const sessionMeta = reactive(new Map<string, SessionMetaView>());
 // Single source of truth for the roster's prompt / summary / reply: each cell's on-disk
 // transcript, read via GET /api/session/:id (always current, and works for sessions this
@@ -162,27 +163,29 @@ const sessionMeta = reactive(new Map<string, SessionMetaView>());
 // one goes out. Only the newest may be applied: an older one describes a moment already
 // overtaken, and its fields would put back what the newer answer replaced (#620).
 const latestMetaSeed = new Map<string, number>();
-async function seedMeta(id: string, cwd: string | null, agent: TerminalAgent, remoteHost: string | undefined) {
-  const seed = (latestMetaSeed.get(id) ?? 0) + 1;
-  latestMetaSeed.set(id, seed);
+async function seedMeta(cell: GridState["cells"][number]) {
+  const key = activityKeyOf(cell);
+  if (key === null || !cell.session) return;
+  const seed = (latestMetaSeed.get(key) ?? 0) + 1;
+  latestMetaSeed.set(key, seed);
   try {
     // The agent names the LOG the row's prompt and reply are read from, not just the badges
     // (#2121): a codex cell's are in its rollout, and a request that omits this is answered from
     // claude's transcript — where that session has no file, so both lines read empty.
-    const res = await fetchWithTimeout(sessionDetailPath(id, agent, cwd, remoteHost));
-    if (!res.ok || latestMetaSeed.get(id) !== seed) return;
+    const res = await fetchWithTimeout(sessionDetailPath(cell.session, asTerminalAgent(cell.agent), cell.cwd, cell.remoteHost));
+    if (!res.ok || latestMetaSeed.get(key) !== seed) return;
     const d: unknown = await res.json();
-    if (latestMetaSeed.get(id) !== seed) return;
-    sessionMeta.set(id, mergeSessionMeta(sessionMeta.get(id) ?? EMPTY_SESSION_META, isRecord(d) ? d : {}));
+    if (latestMetaSeed.get(key) !== seed) return;
+    sessionMeta.set(key, mergeSessionMeta(sessionMeta.get(key) ?? EMPTY_SESSION_META, isRecord(d) ? d : {}));
   } catch {
     // best-effort — the next poll retries
   }
 }
-// `asTerminalAgent`, not `c.agent`: the field is absent for claude (the default is stored as the
+// `asTerminalAgent`, not `cell.agent`: the field is absent for claude (the default is stored as the
 // absence of the key) and equally absent on a launcher cell, which is not an agent session at all —
 // both mean claude to this route, which is what they were already getting.
 // A remote cell's detail comes through the gateway (#3506), so every cell is asked about here.
-const refreshAllMeta = () => state.value.cells.forEach((c) => c.session && void seedMeta(c.session, c.cwd, asTerminalAgent(c.agent), c.remoteHost));
+const refreshAllMeta = () => state.value.cells.forEach((c) => void seedMeta(c));
 // The PR workflow phase per directory (GET /api/pr-phase), shown in the roster beside the
 // agent status. Keyed by cwd, not session — the phase is the branch's, so cells sharing a dir
 // share one fetch. Best-effort and cached server-side, so the roster poll can re-fetch cheaply.
@@ -241,7 +244,7 @@ const unsubscribeDirConfig = usePubSub().subscribe("dir-config", (data) => {
 onBeforeUnmount(unsubscribeDirConfig);
 
 const forgetClosedCells = () => {
-  const sessions = new Set(state.value.cells.map((c) => c.session).filter((s): s is string => !!s));
+  const sessions = new Set(state.value.cells.flatMap((c) => activityKeyOf(c) || []));
   const cwds = new Set(state.value.cells.map((c) => c.cwd).filter((c): c is string => c !== null));
   staleCacheKeys(sessionMeta.keys(), sessions).forEach((id) => {
     sessionMeta.delete(id);
@@ -316,7 +319,7 @@ onBeforeUnmount(stopPoll);
 // DIFFERENT key — session, directory, directory, cell — which is why they go in separately rather
 // than as one "row state" object.
 const rosterLookups = (): RosterLookups => ({
-  meta: (session) => sessionMeta.get(session),
+  meta: (key) => sessionMeta.get(key),
   chrome: (cwd) => chromeByCwd.get(cwd),
   phase: (cwd) => phaseByCwd.get(cwd),
   status: (uid) => statusForSort.value[uid],
@@ -384,7 +387,7 @@ const onClose = (uid: number) => {
 // The local half of a close, which the server's cell-close push takes too (#4073): it must not reap,
 // because by the time the push lands the id may already be resumed somewhere else.
 function dropCell(closing: GridState["cells"][number]): void {
-  recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
+  recordClosedCellOf(closing, sessionMeta.get(activityKeyOf(closing) ?? ""));
   const onScreenOrder = displayCells.value.map((c) => c.uid);
   state.value = closeCell(state.value, closing.uid, onScreenOrder);
 }

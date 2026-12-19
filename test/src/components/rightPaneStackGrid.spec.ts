@@ -124,6 +124,50 @@ beforeEach(() => {
   );
 });
 
+// The stacks are remembered per session, and a session id is unique only on its host (#4157): a remote
+// cell carrying a local session's id is another terminal, with panes of its own.
+describe("panes remembered for a remote cell with a local session's id", () => {
+  const mountPair = (expandedUid: number) =>
+    mount(TerminalGrid, {
+      props: {
+        cells: [{ ...cell(1, "s1"), remoteHost: "box" }, cell(2, "s1")],
+        expandedUid,
+        listRows: [],
+        cancelUid: null,
+        defaultCwd: "/work",
+        presets: [],
+        launchers: [],
+        home: "/work",
+        openSessionIds: [],
+        openCwds: [],
+        reorderable: false,
+        listMode: true,
+      },
+      attachTo: document.body,
+    });
+
+  it("does not take the local session's panes, which an earlier version saved by bare id", async () => {
+    localStorage.setItem("pane_open_by_session", JSON.stringify({ s1: ["tools"] }));
+    const w = mountPair(1);
+    await flushPromises();
+    expect(shown(w)).toBeNull();
+    await w.setProps({ expandedUid: 2 });
+    await flushPromises();
+    expect(shown(w)).toBe("ToolsPane");
+    w.unmount();
+  });
+
+  it("files its own panes under its host, leaving the local session's entry alone", async () => {
+    localStorage.setItem("pane_open_by_session", JSON.stringify({ s1: ["tools"] }));
+    const w = mountPair(1);
+    await flushPromises();
+    w.findAllComponents({ name: "TerminalCell" })[0].vm.$emit("toggle-transcript");
+    await flushPromises();
+    expect(remembered()).toEqual({ s1: ["tools"], "box/s1": ["transcript"] });
+    w.unmount();
+  });
+});
+
 describe("stacked right panes", () => {
   it("shows the files pane again when the conversation opened over it is closed", async () => {
     const w = mountGrid();

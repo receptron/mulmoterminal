@@ -1,8 +1,8 @@
-// A cell whose terminal runs on another MulmoTerminal (#3506). Only its terminal travels through
-// the gateway; everything else a cell does asks THIS server, with the cell's cwd or session id. For a
-// remote cell that path names a directory on the other machine and the id a session this server has
-// never seen, so the call reads, writes or deletes the wrong thing. Until those features are routed
-// to the remote, they are withheld here.
+// A cell whose terminal runs on another MulmoTerminal (#3506). Its terminal, and the features listed
+// below as allowed, travel through the gateway to its host. Everything else a cell does asks THIS
+// server, with the cell's cwd or session id; for a remote cell that path names a directory on the
+// other machine and the id a session this server has never seen, so the call would read, write or
+// delete the wrong thing. Those features are withheld here until they are routed to the remote.
 import type { CellAction } from "../../common/headerActions";
 import type { RightPane } from "./gridCell";
 import { remoteHostSessionRoute, remotePath, remoteSessionChannel, remoteSessionKey } from "../../common/remoteHosts";
