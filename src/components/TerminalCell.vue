@@ -1073,7 +1073,8 @@ async function restartWith(reap: (sessionId: string) => Promise<boolean>): Promi
         cancelClearBox();
         // And the replacement has not started yet, whatever the old process had reported: the chat
         // asks the host again, and holds its window onto the terminal open until it says so.
-        if (id) noteAgentRestarted(id);
+        // Under the key the chat looks the session up by: a remote cell can carry a local one's id (#4157).
+        if (id) noteAgentRestarted(activityKeyOf({ session: id, remoteHost: props.remoteHost ?? undefined }) ?? id);
         connectKey.value++;
         void refreshUsage();
       },
@@ -1338,7 +1339,7 @@ const chatWanted = computed(() => (officeView.value ? !officeTerminal.value : ch
 // or Collections, officeDocuments.ts) is there to be read and sent: the chat comes back with it.
 // Nothing is written in the box while the terminal covers it, so text arriving is always a request.
 watch(
-  () => heldChatDraft(sessionId.value),
+  () => heldChatDraft(localSession.value),
   (text, before) => {
     if (officeTerminal.value && before === "" && text !== "") officeTerminal.value = false;
   },
@@ -1487,19 +1488,21 @@ function onChatDisplayed(): void {
 // box when the cell arrives.
 // The box shows the session's text and nothing of its own, so text put there after this cell
 // came up is shown too, in either order of arrival.
+// By THIS machine's session only: the store is keyed by bare id, and a remote cell can carry a local
+// one's (#4157). A remote cell's box is its own, as a cell with no session yet is.
 const draftWithoutSession = ref("");
 const chatDraft = computed({
-  get: () => (sessionId.value === null ? draftWithoutSession.value : heldChatDraft(sessionId.value)),
+  get: () => (localSession.value === null ? draftWithoutSession.value : heldChatDraft(localSession.value)),
   set: (text: string) => {
-    if (sessionId.value === null) draftWithoutSession.value = text;
-    else holdChatDraft(sessionId.value, text);
+    if (localSession.value === null) draftWithoutSession.value = text;
+    else holdChatDraft(localSession.value, text);
   },
 });
 // The session's id arrives after the cell, or moves under a chat that stays open: what is in the
 // box goes with it, and an empty box takes what is waiting for the session. At once, so the box
 // never shows the new session's text and then the carried one.
 watch(
-  sessionId,
+  localSession,
   (id, was) => {
     const carried = was === null ? draftWithoutSession.value : heldChatDraft(was);
     if (was === null) draftWithoutSession.value = "";

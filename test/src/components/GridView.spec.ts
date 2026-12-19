@@ -1069,16 +1069,25 @@ const pairUid = (grid: PairGrid, remote: boolean): number | undefined =>
 const pairSummary = (grid: PairGrid, remote: boolean): string | null | undefined =>
   (grid.props("listRows") as Array<{ uid: number; summary: string | null }>).find((row) => row.uid === pairUid(grid, remote))?.summary;
 const detailAnswer = (body: Record<string, string> | null): Response => ({ ok: body !== null, json: async () => body ?? {} }) as Response;
-/** Each machine's detail for that session: "here" from this one, "on box" from the host while `remoteAnswers()` holds. */
-const stubSessionDetails = (remoteAnswers: () => boolean = () => true): void => {
+/** Each machine's detail for that session: this one's from `local`, the host's from `remote`, called once per request. */
+const stubSessionDetails = (
+  remote: () => Response | Promise<Response> = () => detailAnswer({ aiTitle: "on box" }),
+  local: Record<string, string> = { aiTitle: "here" },
+): void => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
     const path = String(url);
-    if (path.startsWith(`/api/remote-hosts/box/session/${IDS.idleA}?`)) return detailAnswer(remoteAnswers() ? { aiTitle: "on box" } : null);
-    if (path.startsWith(`/api/session/${IDS.idleA}?`)) return detailAnswer({ aiTitle: "here" });
+    if (path.startsWith(`/api/remote-hosts/box/session/${IDS.idleA}?`)) return remote();
+    if (path.startsWith(`/api/session/${IDS.idleA}?`)) return detailAnswer(local);
     return realFetch(url, init);
   }) as typeof fetch;
 };
+/** An answer that arrives when the test calls the resolver it queued on `pending`. */
+const heldAnswer = (pending: ((body: Record<string, string>) => void)[]): Promise<Response> =>
+  new Promise<Response>((resolve) => pending.push((body) => resolve(detailAnswer(body))));
+/** The roster row's field for the pair's remote (true) or local cell. */
+const pairRowField = (grid: PairGrid, remote: boolean, field: "summary" | "prompt"): string | null | undefined =>
+  (grid.props("listRows") as Array<{ uid: number; summary: string | null; prompt: string | null }>).find((row) => row.uid === pairUid(grid, remote))?.[field];
 
 describe("GridView skill launch (#1111)", () => {
   const SPAWNED = "cccccccc-cccc-cccc-cccc-cccccccccccc";
@@ -1290,7 +1299,7 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     it("keeps its details when the local cell closes, and is recorded closed under its own title", async () => {
       seedRemoteAndLocalPair();
       let remoteAnswers = true;
-      stubSessionDetails(() => remoteAnswers);
+      stubSessionDetails(() => detailAnswer(remoteAnswers ? { aiTitle: "on box" } : null));
       const ClosingStub = {
         name: "TerminalGrid",
         props: ["cells", "listRows"],
@@ -1311,6 +1320,52 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
       await flushPromises();
       const stored: unknown = JSON.parse(localStorage.getItem("mt-recently-closed") ?? "[]");
       expect(Array.isArray(stored) ? stored.map((entry: { title?: string }) => entry.title) : null).toEqual(["on box", "here"]);
+      w.unmount();
+    });
+
+    const ClosablePairStub = {
+      name: "TerminalGrid",
+      props: ["cells", "listRows"],
+      emits: ["close"],
+      setup(_props: unknown, { expose }: { expose: (exposed: Record<string, unknown>) => void }) {
+        expose({ requestClose: () => false });
+      },
+      template: '<div class="closable-pair-stub" />',
+    };
+    // Closing the local cell is what makes the grid ask for every remaining cell's details again.
+    const mountPairThenCloseLocal = async (beforeClose: () => void = () => {}) => {
+      const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: ClosablePairStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+      await flushPromises();
+      const grid = () => w.findComponent(ClosablePairStub);
+      beforeClose();
+      grid().vm.$emit("close", pairUid(grid(), false));
+      await flushPromises();
+      return { w, grid };
+    };
+
+    // A later answer that leaves a field out keeps what the SAME cell had: not the local cell's.
+    it("keeps its own earlier prompt when a later answer leaves it out", async () => {
+      seedRemoteAndLocalPair();
+      const remoteAnswers = [{ aiTitle: "on box", lastPrompt: "asked on box" }, { aiTitle: "on box" }];
+      stubSessionDetails(() => detailAnswer(remoteAnswers.shift() ?? null), { aiTitle: "here", lastPrompt: "asked here" });
+      const { w, grid } = await mountPairThenCloseLocal();
+      expect(remoteAnswers).toEqual([]);
+      expect(pairRowField(grid(), true, "prompt")).toBe("asked on box");
+      w.unmount();
+    });
+
+    // Two requests for the remote cell overlap and the newer answers first: the older is dropped.
+    it("drops an older answer that arrives after a newer one", async () => {
+      seedRemoteAndLocalPair();
+      const pending: ((body: Record<string, string>) => void)[] = [];
+      stubSessionDetails(() => heldAnswer(pending));
+      const { w, grid } = await mountPairThenCloseLocal();
+      expect(pending).toHaveLength(2);
+      pending[1]({ aiTitle: "newer" });
+      await flushPromises();
+      pending[0]({ aiTitle: "older" });
+      await flushPromises();
+      expect(pairRowField(grid(), true, "summary")).toBe("newer");
       w.unmount();
     });
 
