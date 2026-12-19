@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 17.2.0
+as_of: 17.3.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -202,7 +202,7 @@ More: [Worktrees](worktree.html) · [GitHub](github.html)
 - The header shows the PR in progress and the issue it closes; the roster shows each PR's stage (draft, CI failing, ready, …)
 - Comment on the issue when work starts and when it merges; when it cannot, the header says why and how to fix it
 - GitHub board (experimental): each piece of work's issue, PR and terminals on one card, in columns by stage, with the review verdict and whether it can merge
-- Insights: a GitHub repository's development since its first issue and PR — issue and PR counts, time to close and merge, review comments, reasons for change, bugs and regressions, deploys and the CI failure rate — as tiles and monthly charts, kept up to date in the background
+- Insights: a GitHub repository's development since its first issue and PR — issue and PR counts, time to close and merge, review comments, reasons for change, bugs and regressions, deploys and the CI failure rate — as tiles and monthly charts, kept up to date in the background, each repository in a tab of its own
 - GitLab (self-hosted too) merge requests and issues
 
 ### Reviews and handing out issues
@@ -327,7 +327,7 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
-- MulmoOffice: a mode that uses the app without the terminals, switched by the name at the top left of the toolbar; its places are Documents and Collections, with a Chats menu (new chat, earlier chats) that shows one chat with the agent, and it is entered at Documents every time from that name, while the `/office` address starts from Documents, Collections or the chat by what there is. Both places offer examples of work to start from (minutes, an estimate, a customer list and so on), which put a request in the chat's message box to change and send: cards in an empty place, one row that can be put away otherwise. Documents holds what the agent made, kept with its versions, opened into the conversation about it that is still open (resumed when it is off screen) or, once that has closed after a long pause or grown large, a new one that starts from the note the last one left, gone back to at any version kept, or taken off the list; the conversation under a collection is a chat there too; `--office` or the `/office` address opens straight into it
+- MulmoOffice: a mode that uses the app without the terminals, switched by the name at the top left of the toolbar; its places are Documents and Collections, with a Chats menu (new chat, earlier chats) that shows one chat with the agent, and it is entered at Documents every time from that name, while the `/office` address starts from Documents, Collections or the chat by what there is. Both places offer examples of work to start from (minutes, an estimate, a customer list and so on), which put a request in the chat's message box to change and send: cards in an empty place, one row that can be put away otherwise. Documents holds what the agent made, kept with its versions, opened into the conversation about it that is still open (resumed when it is off screen) or, once that has closed after a long pause or grown large, a new one that starts from the note the last one left, gone back to at any version kept, or taken off the list; the conversation under a collection is a chat there too; a tab for each conversation about a document, named after the document, switches between them and closes one; `--office` or the `/office` address opens straight into it
 - Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects
