@@ -520,7 +520,7 @@ describe("remembered lists (scripts, skills)", () => {
 // launch form reads every path a user pauses on, so keeping it forever would grow with the typing.
 describe("createRememberedLists", () => {
   it("is released by every load however it settles: answered, failed or superseded", async () => {
-    // Other specs here leave a read hanging on purpose, so this counts only what it adds.
+    // Against a baseline, so a read another test leaves pending is not counted here.
     const before = dirListReadsInFlight();
     const superseded = deferred<ReturnType<typeof ok>>();
     globalThis.fetch = vi.fn(async (url: string) => {

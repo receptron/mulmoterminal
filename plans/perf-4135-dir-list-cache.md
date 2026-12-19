@@ -4,8 +4,8 @@
 
 Switching cells makes the header's Run and Skill buttons vanish and come back. `useDirList.load`
 empties the list before every read, and both buttons render only when their list is non-empty, so
-a directory read a moment ago is treated as never read. The read itself waits on the WebSocket
-session message (`serverCwd`), so the gap is the connection plus the read.
+a directory read a moment ago is treated as never read. The read starts from the cell's own
+directory; only a cell with none yet waits for the WebSocket session message (`serverCwd`) first.
 
 Several readers of the same directory (Run menu, Skill menu, the palette, the launch form) each
 send their own request, and `SkillMenu.vue` carries its own copy of the loader.
