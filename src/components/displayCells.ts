@@ -1,4 +1,5 @@
 import { pageSlice } from "./gridTabs";
+import { isLocalCellOf, localCellOf } from "./localSessionCell";
 
 // Which cells the grid actually renders.
 //
@@ -12,7 +13,7 @@ import { pageSlice } from "./gridTabs";
 // appended rather than substituted, because the page is what the user arranged and the extra cell
 // is invisible behind the overlay that asked for it.
 
-export function cellsToDisplay<T extends { session: string | null }>(
+export function cellsToDisplay<T extends { session: string | null; remoteHost?: string | undefined }>(
   ordered: readonly T[],
   page: number,
   zoomed: boolean,
@@ -20,7 +21,7 @@ export function cellsToDisplay<T extends { session: string | null }>(
 ): T[] {
   if (zoomed) return [...ordered];
   const shown = pageSlice([...ordered], page);
-  if (!claimedSession || shown.some((cell) => cell.session === claimedSession)) return shown;
-  const claimed = ordered.find((cell) => cell.session === claimedSession);
+  if (!claimedSession || shown.some((cell) => isLocalCellOf(cell, claimedSession))) return shown;
+  const claimed = localCellOf(ordered, claimedSession);
   return claimed ? [...shown, claimed] : shown;
 }

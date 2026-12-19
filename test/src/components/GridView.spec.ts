@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { router } from "../../../src/router";
+import { PANE_COMMAND_CHANNEL } from "../../../common/paneCommand";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 import { defineComponent, h, KeepAlive, type Component } from "vue";
 
@@ -1187,6 +1188,78 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
+  // The sessions placed here are this machine's (#4157): a remote cell carrying the same id is another
+  // conversation, so it neither counts as the session's cell nor stops the local one being placed.
+  describe("a remote cell with the session's id", () => {
+    const remoteHolding = (session: string) =>
+      JSON.stringify({ cells: [{ uid: 0, session, cwd: "/w", remoteHost: "box" }], expanded: null, page: 0, sortMode: "manual" });
+    const localCellsOf = (w: ReturnType<typeof mount>, session: string) =>
+      (w.findComponent(CellsStub).props("cells") as Array<{ session: string | null; remoteHost?: string }>).filter(
+        (c) => c.session === session && c.remoteHost === undefined,
+      );
+
+    it("does not stop a spawned chat being placed", async () => {
+      const w = await launchFrom(remoteHolding(SPAWNED));
+      expect(localCellsOf(w, SPAWNED)).toHaveLength(1);
+      w.unmount();
+    });
+
+    it("does not stop a session the server spawned being adopted", async () => {
+      const UNPLACED = "44444444-4444-4444-4444-444444444444";
+      localStorage.setItem("grid_v2", remoteHolding(UNPLACED));
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+        if (String(url).includes("/api/sessions/unplaced"))
+          return { ok: true, json: async () => ({ sessions: [{ id: UNPLACED, agent: "claude", cwd: "/w" }] }) } as Response;
+        return realFetch(url, init);
+      }) as typeof fetch;
+      const w = mountActivated(GridView, {
+        global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+      });
+      await flushPromises();
+      expect(localCellsOf(w, UNPLACED)).toHaveLength(1);
+      w.unmount();
+    });
+
+    // What the grid says it holds is read by the collection chats, which are this machine's.
+    it("is not among the sessions the grid says it holds", async () => {
+      const w = await launchFrom(remoteHolding(SPAWNED));
+      const { gridSessionIds } = await import("../../../src/composables/collectionTerminalClaim");
+      expect(gridSessionIds.value?.filter((id) => id === SPAWNED)).toEqual([SPAWNED]);
+      w.unmount();
+    });
+
+    it("is not the cell an agent's pane command enlarges", async () => {
+      const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+      localStorage.setItem(
+        "grid_v2",
+        JSON.stringify({
+          cells: [
+            { uid: 0, session: B, cwd: "/w", remoteHost: "box" },
+            { uid: 1, session: B, cwd: "/w" },
+          ],
+          expanded: null,
+          page: 0,
+          sortMode: "manual",
+        }),
+      );
+      const enlarged: number[] = [];
+      const PaneStub = {
+        name: "TerminalGrid",
+        props: ["cells"],
+        methods: { enlargeForPane: (uid: number) => enlarged.push(uid) },
+        template: '<div class="cells-stub" />',
+      };
+      const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: PaneStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+      await flushPromises();
+      const cells = w.findComponent(PaneStub).props("cells") as Array<{ uid: number; remoteHost?: string }>;
+      pubsub.handlers.get(PANE_COMMAND_CHANNEL)?.forEach((cb) => cb({ kind: "show", sessionId: B, cwd: "/w", path: "a.md", view: "preview" }));
+      await flushPromises();
+      expect(enlarged).toEqual([cells.find((c) => c.remoteHost === undefined)?.uid]);
+      w.unmount();
+    });
+  });
+
   // #4046: a coordinator's worker spawned with `reveal: false` gets its cell without taking the
   // enlarged view from the cell the user is in. The row without the field pins the other side:
   // an ordinary adoption still moves to the new cell.
@@ -1530,6 +1603,37 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     const placedUid = cells.find((c) => c.session === SPAWNED)?.uid;
     expect(placedUid).toBeDefined();
     expect(opened).toEqual([placedUid]);
+    w.unmount();
+  });
+
+  // The placed chat is this machine's (#4157): a remote cell carrying its id is not the one whose
+  // Canvas opens.
+  it("opens the Canvas of the placed cell, not a remote cell with the same session", async () => {
+    localStorage.setItem(
+      "grid_v2",
+      JSON.stringify({ cells: [{ uid: 0, session: SPAWNED, cwd: "/w", remoteHost: "box" }], expanded: null, page: 0, sortMode: "manual" }),
+    );
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const opened: number[] = [];
+    const CanvasGridStub = {
+      name: "TerminalGrid",
+      props: ["cells", "expandedUid"],
+      template: '<div class="canvas-stub" />',
+      setup: (_: unknown, { expose }: { expose: (api: Record<string, unknown>) => void }) => {
+        expose({ openCanvasFor: (uid: number) => opened.push(uid) });
+        return () => {};
+      },
+    };
+    const w = mountActivated(GridView, {
+      global: { stubs: { TerminalGrid: CanvasGridStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+    });
+    await flushPromises();
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, canvas: true });
+    await flushPromises();
+    const cells = w.findComponent(CanvasGridStub).props("cells") as Array<{ uid: number; session: string | null; remoteHost?: string }>;
+    const local = cells.find((c) => c.session === SPAWNED && c.remoteHost === undefined)?.uid;
+    expect(local).toBeDefined();
+    expect(opened).toEqual([local]);
     w.unmount();
   });
 

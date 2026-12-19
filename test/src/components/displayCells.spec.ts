@@ -38,6 +38,15 @@ describe("cellsToDisplay", () => {
     expect(cellsToDisplay(twelve, 0, false, undefined)).toHaveLength(9);
   });
 
+  // The claim names this machine's session (#4157): a remote cell carrying the same id on the page
+  // is another conversation, and the local one is still added.
+  it("adds the local claimed cell when a remote cell on the page carries the same id", () => {
+    const rows = [{ session: "s11", remoteHost: "box" }, ...cells(11).slice(1), { session: "s11" }];
+    const shown = cellsToDisplay(rows, 0, false, "s11");
+    expect(shown).toHaveLength(10);
+    expect(shown[9]).toEqual({ session: "s11" });
+  });
+
   it("never hands back the array it was given", () => {
     expect(cellsToDisplay(twelve, 0, true, null)).not.toBe(twelve);
   });

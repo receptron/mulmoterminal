@@ -223,8 +223,8 @@ describe("planWrite: across saves", () => {
   });
 });
 
-// A remote terminal whose session id equals a local one is another conversation (#4157): the two
-// are told apart by host as well as session, here as everywhere else the grid matches cells.
+// A remote terminal whose session id equals a local one is another conversation (#4157): the save
+// tells the two apart by host as well as session.
 describe("planWrite: a remote cell carrying a local session's id", () => {
   const remote = (uid: number, n: number): Cell => cell(uid, n, { remoteHost: "box" });
 
