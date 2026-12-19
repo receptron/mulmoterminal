@@ -2395,21 +2395,26 @@ describe("GridView roster detail requests across a cell leaving and coming back"
       }),
     );
     const asked: string[] = [];
+    let edited = false;
     const realFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
       const path = String(url);
       if (path.includes("/api/dir-config")) {
         asked.push(path);
-        return detailAnswer({});
+        return detailAnswer(edited ? { headerColor: "#123456" } : {});
       }
       return realFetch(url, init);
     }) as typeof fetch;
     const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: RelaunchStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
     await flushPromises();
     asked.length = 0;
+    edited = true;
     ["/gone", "/far", "/w"].forEach((cwd) => pubsub.handlers.get("dir-config")?.forEach((cb) => cb({ cwd })));
     await flushPromises();
     expect([...new Set(asked.map((path) => new URLSearchParams(path.slice(path.indexOf("?") + 1)).get("cwd")))]).toEqual(["/w"]);
+    const colourOf = (uid: number) =>
+      (w.findComponent(RelaunchStub).props("listRows") as Array<{ uid: number; headerColor: string | null }>).find((row) => row.uid === uid)?.headerColor;
+    expect(colourOf(0)).toBe("#123456");
     w.unmount();
   });
 });
