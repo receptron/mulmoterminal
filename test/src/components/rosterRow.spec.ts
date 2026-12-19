@@ -210,6 +210,17 @@ describe("rosterRow", () => {
     expect(asked).toEqual([]);
   });
 
+  // A remote cell's cwd is a path on its host; this machine's phase and colour for the same path are
+  // not its directory's.
+  it("looks no directory up for a remote cell, and still does for a local one with an empty host", () => {
+    const asked: string[] = [];
+    const look = lookups({ chrome: (cwd) => (asked.push(cwd), CHROME), phase: (cwd) => (asked.push(cwd), "ready") });
+    expect(rosterRow(cell({ remoteHost: "box" }), look)).toMatchObject({ headerColor: null, iconUrl: null, phase: "none" });
+    expect(asked).toEqual([]);
+    expect(rosterRow(cell({ remoteHost: "" }), look)).toMatchObject({ iconUrl: CHROME.iconUrl, phase: "ready" });
+    expect(asked).toEqual(["/a", "/a"]);
+  });
+
   it("looks nothing up for a cell holding no session", () => {
     const asked: string[] = [];
     const look = lookups({ meta: (session) => (asked.push(session), META) });
