@@ -524,7 +524,8 @@ describe("rootContaining", () => {
     const outside = makeTempDir("root-out-");
     expect(rootContaining([workspace], path.join(outside, "a.png"), home)).toBeNull();
     expect(rootContaining([], path.join(outside, "a.png"), home)).toBeNull();
-    expect(rootContaining([workspace], path.join(workspace, "..", path.basename(outside), "a.png"), home)).toBeNull();
+    // Joined by hand: path.join would normalise the `..` away and test nothing new.
+    expect(rootContaining([workspace], [workspace, "..", path.basename(outside), "a.png"].join(path.sep), home)).toBeNull();
     rmSync(workspace, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
   });

@@ -11,7 +11,8 @@
 // Security (this serves arbitrary files under a base dir):
 //   - Base: the workspace root by default, or the `?cwd=` dir when given — but only if
 //     that cwd is the root or a live session's directory (`deps.sessionCwds`), never an
-//     arbitrary absolute dir from the query. The `path` is then contained within that
+//     arbitrary absolute dir from the query. With no `?cwd=`, an absolute `path` takes as
+//     base whichever of those directories holds it. The `path` is then contained within that
 //     base — tilde-expanded, then rejected on `..` / absolute / symlink escape.
 //   - `Content-Security-Policy: sandbox` + `X-Content-Type-Options: nosniff` so an
 //     `.svg`/`.html` with embedded JS can't run in the app origin via direct
@@ -54,9 +55,10 @@ function servingBase(req: Request, root: string, sessionCwds: Iterable<string>):
     const projectRoot = typeof projectId === "string" ? rootForProjectId(projectId) : null;
     return projectRoot === null ? { kind: "refused", status: 400, error: "unknown project" } : { kind: "ok", dir: projectRoot };
   }
-  const cwd = typeof req.query.cwd === "string" ? req.query.cwd : null;
-  const absoluteBase = cwd === null ? absolutePathBase(req.query.path, root, sessionCwds) : null;
+  // PRESENCE again: a repeated `?cwd=` arrives as an array, and has always fallen back to the workspace.
+  const absoluteBase = Object.hasOwn(req.query, "cwd") ? null : absolutePathBase(req.query.path, root, sessionCwds);
   if (absoluteBase !== null) return { kind: "ok", dir: absoluteBase };
+  const cwd = typeof req.query.cwd === "string" ? req.query.cwd : null;
   const dir = authorizedServingBase(cwd, root, sessionCwds);
   return dir === null ? { kind: "refused", status: 403, error: "cwd is not an active session directory" } : { kind: "ok", dir };
 }
@@ -90,7 +92,8 @@ export function mountFilesRoutes(app: Express, deps: { workspace: string; sessio
       res.status(400).json({ error: "a download needs an absolute `cwd`" });
       return;
     }
-    // Base, in order: a named PROJECT, then the `?cwd=` dir, then the workspace root.
+    // Base, in order: a named PROJECT, then the `?cwd=` dir (or, with none, the served
+    // directory holding an absolute `path`), then the workspace root.
     //
     // `?project=` exists because a collection's `image` / `file` fields are workspace-relative to
     // ITS root, and the plugin binding turns them into this URL. Without it a project's records

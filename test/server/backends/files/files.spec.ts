@@ -13,8 +13,8 @@ import { canNameFile } from "../../../support/canNameFile";
 import { initProjectRoots, projectId } from "../../../../server/infra/fs/project-root.js";
 
 let request: ReturnType<typeof appRequest>;
-// A session project dir OUTSIDE the workspace root (a sibling repo), reachable only via
-// the `?cwd=` scope — mirrors an agent whose cwd is a different repo.
+// A session project dir OUTSIDE the workspace root (a sibling repo), reachable via the `?cwd=`
+// scope or by an absolute path — mirrors an agent whose cwd is a different repo.
 const QUOTED_NAME = 'weird";name.png';
 const quotedName = canNameFile(QUOTED_NAME);
 let sessionDir: string;
@@ -224,6 +224,11 @@ describe("GET /api/files/raw with an absolute path and no cwd", () => {
     const res = await request(`/api/files/raw?path=${encodeURIComponent(abs)}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
+  });
+
+  it("falls back to the workspace, as before, when `cwd` is repeated", async () => {
+    const abs = path.join(sessionDir, "assets", "media", "hero.gif");
+    expect((await request(`/api/files/raw?cwd=a&cwd=b&path=${encodeURIComponent(abs)}`)).status).toBe(403);
   });
 
   it("403s on a file under no served directory", async () => {
