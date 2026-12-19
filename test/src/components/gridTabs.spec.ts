@@ -1093,6 +1093,42 @@ describe("orderCells (priority sort)", () => {
     expect(ordered.map((c) => c.uid)).toEqual([1, 0, 9]);
   });
 
+  // The priorities are this machine's directories'. A remote cell's cwd is a path on its host, so
+  // a local priority for the same path is not its rank: it ranks as unset.
+  it("ranks a remote cell as unset even when this machine sets a priority for its path", () => {
+    const remote: Cell = { ...cell(0, U(0), "/a"), remoteHost: "box" };
+    const cells = [remote, cell(1, U(1), "/b"), cell(2, U(2), "/a")];
+    const ordered = orderCells(cells, NO_STATUS, "priority", { "/a": 1, "/b": 2 });
+    expect(ordered.map((c) => c.uid)).toEqual([2, 1, 0]);
+  });
+
+  it("still ranks a cell with an empty host by its directory", () => {
+    const cells = [cell(0, U(0), "/b"), { ...cell(1, U(1), "/a"), remoteHost: "" }];
+    const ordered = orderCells(cells, NO_STATUS, "priority", { "/a": 1 });
+    expect(ordered.map((c) => c.uid)).toEqual([1, 0]);
+  });
+
+  // Whatever this machine sets, a remote cell sorts exactly where the same cell with no directory
+  // would. Generated grids mixing local and remote cells, fixed seed.
+  it("orders a remote cell as the same cell with no directory (seed 4166)", () => {
+    const random = seededRandom(4166);
+    const dirs = ["/a", "/b", "/c", null];
+    const withoutRemoteDirs = (cells: Cell[]): Cell[] => cells.map((c) => (c.remoteHost ? { ...c, cwd: null } : c));
+    const mismatches = Array.from({ length: 1000 }, () => {
+      const cells = Array.from({ length: random.below(9) }, (_unused, uid): Cell => {
+        const base = cell(uid, random.below(4) === 0 ? null : U(uid), random.pick(dirs));
+        return random.below(3) === 0 ? { ...base, remoteHost: random.pick(["box", ""]) } : base;
+      });
+      const priorities = Object.fromEntries(["/a", "/b", "/c"].filter(() => random.below(2) === 0).map((dir) => [dir, random.below(5) - 2]));
+      const uids = (list: Cell[]) => list.map((c) => c.uid);
+      const same =
+        JSON.stringify(uids(orderCells(cells, NO_STATUS, "priority", priorities))) ===
+        JSON.stringify(uids(orderCells(withoutRemoteDirs(cells), NO_STATUS, "priority", priorities)));
+      return same ? null : cells;
+    }).filter((cells) => cells !== null);
+    expect(mismatches).toEqual([]);
+  });
+
   it("honours negative ranks, so a project can sort ahead of everything at 0", () => {
     const ordered = orderCells(inDirs(3), NO_STATUS, "priority", { "/p0": 0, "/p1": -5, "/p2": 3 });
     expect(ordered.map((c) => c.uid)).toEqual([1, 0, 2]);
