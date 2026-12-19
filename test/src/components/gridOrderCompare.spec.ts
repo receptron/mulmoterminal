@@ -160,6 +160,19 @@ describe("a user order through orderCells", () => {
     expect(ordered.map((c) => c.uid)).toEqual([2, 4, 3, 5, 1, 0, 6]);
   });
 
+  // A priority key in a user order reads the directory the same way the built-in order does: a
+  // remote cell's path is its host's, so this machine's priority for it is not its rank (#4166).
+  it("ranks a remote cell's directory as unset under a priority key", () => {
+    const byPriority = sanitizeGridOrders([{ id: "by-priority", label: "By priority", keys: [{ by: "status", rank: [["idle"]] }, { by: "priority" }] }]);
+    const inDirs: Cell[] = [
+      { uid: 0, id: "test-cell-0", session: "s0", cwd: "/a", remoteHost: "box" },
+      { uid: 1, id: "test-cell-1", session: "s1", cwd: "/b" },
+      { uid: 2, id: "test-cell-2", session: "s2", cwd: "/a" },
+    ];
+    const ordered = orderCells(inDirs, {}, customOrderMode("by-priority"), { "/a": 1, "/b": 2 }, { gridOrders: byPriority, sinceByUid: {} });
+    expect(ordered.map((c) => c.uid)).toEqual([2, 1, 0]);
+  });
+
   it("leaves the cells as arranged when the chosen order is gone from the config", () => {
     const all = [launch, ...cells];
     expect(orderCells(all, statusByUid, customOrderMode("gone"), {}, { gridOrders: orders, sinceByUid })).toBe(all);
