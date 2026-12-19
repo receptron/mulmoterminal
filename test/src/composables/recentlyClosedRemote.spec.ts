@@ -54,7 +54,25 @@ describe("a remote cell in recently closed", () => {
 
   it("is not offered while its session is open again", () => {
     const entry = closedCellOf(agentCell, "t", 1);
-    expect(entry && reopenableClosed([entry], [SESSION])).toEqual([]);
+    expect(entry && reopenableClosed([entry], [`lx/${SESSION}`])).toEqual([]);
+  });
+
+  // The open list names a cell by host and session (#4157): a LOCAL cell with the same id is another
+  // conversation, and neither stands in for the other.
+  it("is still offered when only a cell on this machine carries the same id", () => {
+    const entry = closedCellOf(agentCell, "t", 1);
+    expect(entry && reopenableClosed([entry], [SESSION])).toEqual([entry]);
+  });
+
+  it("hides a local entry only for a local cell, not for a remote one with the same id", () => {
+    const local = closedCellOf({ uid: 0, id: "test-cell-0", session: SESSION, cwd: "/srv/p", agent: "codex" }, "t", 1);
+    expect(local && reopenableClosed([local], [`lx/${SESSION}`])).toEqual([local]);
+    expect(local && reopenableClosed([local], [SESSION])).toEqual([]);
+  });
+
+  it("is still offered when the session is open on another host", () => {
+    const entry = closedCellOf(agentCell, "t", 1);
+    expect(entry && reopenableClosed([entry], [`box/${SESSION}`])).toEqual([entry]);
   });
 });
 

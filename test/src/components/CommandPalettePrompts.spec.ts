@@ -41,6 +41,7 @@ describe("CommandPalette — past prompts", () => {
       startDir: () => null,
       full: () => false,
       openSessionIds: () => [],
+      openKeys: () => [],
       promptSource: () => ({ uid: 9, slotKey: "cell-9", session: "s-9", agent: "claude", cwd: "/w", host: null }),
     });
     openCommandPalette();

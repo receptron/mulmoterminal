@@ -58,10 +58,10 @@ const cell = (uid: number, session: string, cwd: string): Cell => ({ uid, id: `t
 const CELLS = [cell(1, "s1", "/work/a"), cell(2, "s2", "/work/b")];
 const requests = mountRequests(CELLS.flatMap((c) => c.session ?? []));
 
-const mountGrid = (expandedUid: number | null = null) =>
+const mountGrid = (expandedUid: number | null = null, cells: Cell[] = CELLS) =>
   mount(TerminalGrid, {
     props: {
-      cells: CELLS,
+      cells,
       expandedUid,
       listRows: [],
       cancelUid: null,
@@ -114,6 +114,16 @@ describe("a path clicked on the tiled grid (#3238)", () => {
     expect(w.emitted("toggle-expand")).toBeUndefined();
     expect(filesPane(w).props("cwd")).toBe("/work/b");
     expect(openFile).toHaveBeenCalledWith("/work/b", "docs/a.md", undefined, false);
+    w.unmount();
+  });
+
+  // The click names its cell by session AND host (#4157): a remote tile carrying the same session id
+  // earlier in the grid is another terminal, and must not stand in for the one that was clicked.
+  it("opens beside the local tile when a remote tile earlier in the grid carries the same session", async () => {
+    const w = mountGrid(null, [{ ...cell(1, "s1", "/work/a"), remoteHost: "box" }, cell(2, "s1", "/work/a")]);
+    expect(click("/work/a", "docs/a.md", "s1")).toBe(true);
+    await flushPromises();
+    expect(openFile).toHaveBeenCalledWith("/work/a", "docs/a.md", undefined, false);
     w.unmount();
   });
 

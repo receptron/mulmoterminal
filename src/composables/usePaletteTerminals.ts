@@ -23,6 +23,7 @@ interface LaunchSources {
   defaultCwd: Ref<string | null>;
   full: () => boolean;
   openSessionIds: Readonly<Ref<readonly string[]>>;
+  openKeys: Readonly<Ref<readonly string[]>>;
 }
 
 export function usePaletteTerminals(rows: () => readonly TerminalRowSource[], home: Ref<string | null>, jumps: GridJumps, dirs: LaunchSources): void {
@@ -57,6 +58,7 @@ export function usePaletteTerminals(rows: () => readonly TerminalRowSource[], ho
         startDir,
         full: dirs.full,
         openSessionIds: () => dirs.openSessionIds.value,
+        openKeys: () => dirs.openKeys.value,
       })),
   );
   onBeforeUnmount(() => withdraw?.());

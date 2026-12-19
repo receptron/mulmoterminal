@@ -56,8 +56,10 @@ export interface PaletteTerminals {
   startDir: () => PaletteLaunchDir | null;
   /** Whose prompt history the palette lists, and where a picked prompt goes (#2523). */
   promptSource: () => PalettePromptSource | null;
-  /** The sessions the grid already has open, which a resume row must not offer again (#2498). */
+  /** This machine's sessions the grid already has open, which a resume row must not offer again (#2498). */
   openSessionIds: () => readonly string[];
+  /** Every open cell's session named with its host (`activityKeyOf`), for lists that hold both. */
+  openKeys: () => readonly string[];
   /** Whether the grid is at its terminal cap, where a launch would place nothing. */
   full: () => boolean;
 }

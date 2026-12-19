@@ -41,7 +41,13 @@ const mountGrid = (jump: (uid: number) => void) =>
           () => rows,
           ref("/home/me"),
           { jumpToTerminal: jump, currentUid: () => actingUid, currentCell: () => actingCell },
-          { presets: ref([{ label: "app", path: "/home/me/app" }]), defaultCwd: workspace, full: () => gridFull, openSessionIds: ref(["s-open"]) },
+          {
+            presets: ref([{ label: "app", path: "/home/me/app" }]),
+            defaultCwd: workspace,
+            full: () => gridFull,
+            openSessionIds: ref(["s-open"]),
+            openKeys: ref(["s-open"]),
+          },
         );
         return () => h("div");
       },

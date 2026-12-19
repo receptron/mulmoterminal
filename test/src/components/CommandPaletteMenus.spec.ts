@@ -58,6 +58,7 @@ function actingTerminal(menus: PaletteMenus | null): void {
       startDir: () => null,
       full: () => false,
       openSessionIds: () => [],
+      openKeys: () => [],
       promptSource: () => null,
     }),
     providePaletteHeaderEntries("cell-5", { buttons: () => [], commands: () => [], run: () => {}, menus: () => menus }),

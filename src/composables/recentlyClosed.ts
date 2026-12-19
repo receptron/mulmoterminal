@@ -3,7 +3,7 @@
 import { isRecord } from "../../common/isRecord";
 import { asTerminalAgent, isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { cellForPanelResume } from "../components/launchCell";
-import { isRemoteHost } from "../components/remoteCell";
+import { activityKeyOf, isRemoteHost } from "../components/remoteCell";
 import { isRemoteHostId } from "../../common/remoteHosts";
 import { isShellLauncher, shellCell, type Cell, type NewCell } from "../components/gridTabs";
 import type { SessionMetaView } from "../components/rosterPhase";
@@ -56,16 +56,15 @@ export const forgetClosed = (list: readonly ClosedCell[], entry: ClosedCell): Cl
   return list.filter((other) => closedCellId(other) !== id);
 };
 
-/** The entries worth offering: a conversation the grid has open again is not closed any more, and
+/** The entries worth offering: a conversation the grid has open again is not closed any more (`openKeys`
+ *  names an open cell as `activityKeyOf` does, so a session matches only on its own host), and
  *  one on a host since removed from the config would reopen as a cell that cannot connect. The entry
  *  is hidden, not forgotten, so adding the host back brings it back. */
-export const reopenableClosed = (
-  list: readonly ClosedCell[],
-  openSessionIds: readonly string[],
-  hostGone: (host: string) => boolean = () => false,
-): ClosedCell[] =>
+export const reopenableClosed = (list: readonly ClosedCell[], openKeys: readonly string[], hostGone: (host: string) => boolean = () => false): ClosedCell[] =>
   list.filter(
-    (entry) => (entry.kind === "shell" || !openSessionIds.includes(entry.session)) && (entry.remoteHost === undefined || !hostGone(entry.remoteHost)),
+    (entry) =>
+      (entry.kind === "shell" || !openKeys.includes(activityKeyOf({ session: entry.session, remoteHost: entry.remoteHost }) ?? "")) &&
+      (entry.remoteHost === undefined || !hostGone(entry.remoteHost)),
   );
 
 export const cellForClosed = (entry: ClosedCell): NewCell => ({

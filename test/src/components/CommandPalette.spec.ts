@@ -73,6 +73,8 @@ import { uiLanguage } from "../../../src/composables/uiLanguage";
 
 // #2266. The palette runs what is picked through the grid's host, and nothing that cannot run.
 // jsdom has no layout and no scrollIntoView; the palette calls it whenever the selection moves.
+/** A grid with no terminal open, as both of the palette's open-session lists read it. */
+const NOTHING_OPEN = { openSessionIds: () => [], openKeys: () => [] };
 const noScroll = function (this: Element): void {};
 beforeAll(() => {
   Element.prototype.scrollIntoView = noScroll;
@@ -244,7 +246,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const w = await mountPalette();
@@ -349,7 +351,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const withdrawEntries = providePaletteHeaderEntries("cell-5", {
@@ -377,7 +379,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const withdrawEntries = providePaletteHeaderEntries("cell-5", {
@@ -515,7 +517,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [{ path: "/home/me/work/app", label: "~/work/app" }],
       startDir: () => null,
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const w = await mountPalette();
@@ -538,7 +540,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [{ path: "/home/me/work/app", label: "~/work/app" }],
       startDir: () => null,
       full: () => true,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const w = await mountPalette();
@@ -560,7 +562,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const w = await mountPalette();
@@ -584,7 +586,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const w = await mountPalette();
@@ -608,7 +610,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const w = await mountPalette();
@@ -634,7 +636,7 @@ describe("CommandPalette", () => {
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,
-      openSessionIds: () => [],
+      ...NOTHING_OPEN,
       promptSource: () => null,
     });
     const w = await mountPalette();
