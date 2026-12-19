@@ -90,7 +90,7 @@ import { isRecord } from "../../common/isRecord";
 import { isDrawnResult } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
-import { actionAllowedOn, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
+import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
 import { localCellOf, localSessionIds } from "./localSessionCell";
 
 // The multi-terminal grid view, shown at /terminals. Leaving the grid is just a
@@ -329,7 +329,9 @@ const listRows = computed(() => {
 // Session ids currently held by cells (across all pages — off-page cells stay
 // live as background PTYs). A launcher uses this to warn before resuming a
 // session that's already open, since attaching would detach the other cell.
-const openSessionIds = computed(() => state.value.cells.map((c) => c.session).filter((s): s is string => s !== null));
+// Resuming reads THIS machine's session lists, so only local cells occupy a session there (#4157).
+const openSessionIds = computed(() => localSessionIds(state.value.cells));
+const openKeys = computed(() => state.value.cells.flatMap((cell) => activityKeyOf(cell) ?? []));
 // Directories that already have a running session (a launched cell), so the launcher
 // can flag preset chips whose dir is in use elsewhere.
 const openCwds = computed(() =>
@@ -488,7 +490,13 @@ function gridHasKeyboard(): boolean {
 // Single keys, two-key sequences (#2265) and the command palette's picks (#2266) — see useGridKeys.
 const filesPaneOpen = (): boolean => gridRef.value?.filesOpen() ?? false;
 const keys = useGridKeys(runShortcut, () => expandedUid.value !== null, gridHasKeyboard, reorderable, filesPaneOpen);
-usePaletteTerminals(() => listRows.value, home, jumps, { presets, defaultCwd, openSessionIds, full: () => runningCount(state.value.cells) >= MAX_TERMINALS });
+usePaletteTerminals(() => listRows.value, home, jumps, {
+  presets,
+  defaultCwd,
+  openSessionIds,
+  openKeys,
+  full: () => runningCount(state.value.cells) >= MAX_TERMINALS,
+});
 
 // gridShortcutFor has already refused the actions that need a terminal to act ON while
 // un-zoomed. The ones that reach here un-zoomed are the ways IN: `terminal-new`, plus

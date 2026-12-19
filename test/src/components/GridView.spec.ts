@@ -1229,6 +1229,18 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
       w.unmount();
     });
 
+    // Resuming checks THIS machine's session list against what the grid has open, so a remote cell
+    // carrying the id must not make the local conversation look taken. The closed list, which holds
+    // entries from both, matches by host as well.
+    it("does not make the local session look open, and is open under its host", async () => {
+      const w = await launchFrom(remoteHolding(IDS.idleA));
+      const { paletteTerminals } = await import("../../../src/composables/commandPalette");
+      expect(paletteTerminals.value?.openSessionIds()).not.toContain(IDS.idleA);
+      expect(paletteTerminals.value?.openKeys()).toContain(`box/${IDS.idleA}`);
+      expect(paletteTerminals.value?.openKeys()).not.toContain(IDS.idleA);
+      w.unmount();
+    });
+
     it("is not the cell an agent's pane command enlarges", async () => {
       const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
       localStorage.setItem(

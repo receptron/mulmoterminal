@@ -1467,7 +1467,7 @@ function openClickedPath(
   host: string | null,
 ): boolean {
   // On the tiled grid the click opens the pane beside its own cell (#3238), as that cell's menu would.
-  const beside = paneToOpenBeside({ zoomed: zoomed.value, fileLinkOpensPane: isFileLinkOpensPaneEnabled() }, cellBySession(session), cwd, host);
+  const beside = paneToOpenBeside({ zoomed: zoomed.value, fileLinkOpensPane: isFileLinkOpensPaneEnabled() }, cellOfClick(session, host), cwd, host);
   if (beside !== null) {
     void showClickedPathBeside(rootOfCell(beside), pathRel, location, newTab);
     return true;
@@ -1483,7 +1483,9 @@ function openClickedPath(
   return true;
 }
 
-const cellBySession = (session: string | null): Cell | undefined => (session === null ? undefined : props.cells.find((cell) => cell.session === session));
+// A session id is unique only on its host: a remote cell can carry the id of a local one (#4157).
+const cellOfClick = (session: string | null, host: string | null): Cell | undefined =>
+  session === null ? undefined : props.cells.find((cell) => cell.session === session && (cell.remoteHost ?? null) === host);
 
 /** The tiled grid's `showClickedPath` (#3238): put the pane beside the clicked cell first — the cell
  *  menu's move, which saves the pane it leaves — and open the file once the re-root has landed there,

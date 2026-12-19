@@ -11,7 +11,7 @@ import { remoteHostStatus } from "../components/remoteHostStatus";
 const hostGone = (host: string): boolean => remoteHostStatus(host, configuredRemoteHosts().value) === "gone";
 
 /** The closed cells worth offering: a conversation the grid has open again is not closed any more. */
-export const reopenableNow = (): ClosedCell[] => reopenableClosed(recentlyClosed.value, paletteTerminals.value?.openSessionIds() ?? [], hostGone);
+export const reopenableNow = (): ClosedCell[] => reopenableClosed(recentlyClosed.value, paletteTerminals.value?.openKeys() ?? [], hostGone);
 
 export function reopenClosedCell(closed: ClosedCell): void {
   forgetClosedCell(closed);

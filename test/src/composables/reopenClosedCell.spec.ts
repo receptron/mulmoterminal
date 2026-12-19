@@ -19,6 +19,7 @@ const terminals = (open: string[], full: boolean, current: number | null): Palet
   startDir: () => null,
   promptSource: () => null,
   openSessionIds: () => open,
+  openKeys: () => open,
   full: () => full,
 });
 
@@ -49,6 +50,15 @@ describe("reopenLastClosedCell", () => {
     expect(reopenableNow().map((closed) => closed.title)).toEqual(["old"]);
     expect(reopenLastClosedCell()).toBe(true);
     expect(m.openCellAt).toHaveBeenCalledWith({ session: "old", cwd: "/w" }, null);
+  });
+
+  // The closed list holds entries from every host, so it reads the open cells by host and session,
+  // not the local-only list a resume checks (#4157).
+  it("reads what is open from the host-qualified list", () => {
+    recordClosedCell(entry("old"));
+    recordClosedCell(entry("new"));
+    paletteTerminals.value = { ...terminals([], false, null), openKeys: () => ["new"] };
+    expect(reopenableNow().map((closed) => closed.title)).toEqual(["old"]);
   });
 
   it("works with no grid mounted, appending the cell", () => {
