@@ -115,12 +115,11 @@ function undisplayableHtmlPath(absPath: string): string {
  *  A session whose directory IS the workspace is left alone rather than rewritten to the
  *  same file's absolute path, and that is not just an optimisation: the markdown View
  *  resolves a document's relative image refs (`![](images/x.png)`) against the document's
- *  own directory and serves them workspace-relative through /api/files/raw, which an
- *  absolute document path breaks. Keeping the workspace case byte-identical means nothing
+ *  own directory and serves them workspace-relative through /api/files/raw, and an
+ *  absolute document path turns those URLs absolute. Keeping the workspace case byte-identical means nothing
  *  that works today stops working — including every caller that names no session, which
- *  resolves to the workspace anyway. (A document in ANOTHER project still loses its
- *  relative images; there is no way to say "this cwd" in that URL, and today those refs
- *  resolve against the wrong project entirely.) */
+ *  resolves to the workspace anyway. (A document in ANOTHER project gets absolute image
+ *  URLs, which /api/files/raw serves while a session is open in a directory holding them.) */
 export function mountPresentPathRoot(app: Express, deps: { cwdForSession: (id: string | null) => string; workspace: string }): void {
   app.post("/api/plugin/:toolName", (req: Request, res: Response, next: NextFunction) => {
     const toolName = req.params.toolName;

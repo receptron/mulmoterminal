@@ -511,7 +511,8 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
 
   // Raw file serving (GET /api/files/raw?path=[&cwd=]) — backs collection image/file
   // fields, custom-view <img> URLs, and terminal file-path links. Rooted at the shared
-  // workspace; a `?cwd=` is honoured only for a live session's own directory.
+  // workspace; a `?cwd=` is honoured only for a live session's own directory, and an absolute
+  // path with no `?cwd=` is served from whichever of those directories holds it.
   mountFilesRoutes(app, servedDirectories);
   mountFilesPageRoute(app, servedDirectories);
   mountFileGrantRoutes(app);
