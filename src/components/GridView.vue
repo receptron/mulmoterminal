@@ -223,10 +223,10 @@ async function seedChrome(cwd: string) {
   if (!chromeRequests.isLatest(cwd, seed)) return; // a newer seed for this cwd already won
   chromeByCwd.set(cwd, { headerColor: config.headerColor, headerTextColor: config.headerTextColor, iconUrl: config.iconUrl });
 }
-const refreshAllChrome = () => {
-  const cwds = new Set(localCells.value.map((c) => c.cwd).filter((c): c is string => c !== null));
-  cwds.forEach((cwd) => void seedChrome(cwd));
-};
+// The directories both per-directory caches describe: this machine's. A remote cell's cwd names a
+// directory on its host, so it neither asks for these nor keeps them.
+const localCwds = computed(() => new Set(localCells.value.map((c) => c.cwd).filter((c): c is string => c !== null)));
+const refreshAllChrome = () => localCwds.value.forEach((cwd) => void seedChrome(cwd));
 // A user editing .mulmoterminal.json is announced on the dir-config channel; re-fetch that
 // directory's chrome so an open roster recolours without a reload. The unsubscribe is kept
 // and called on unmount so a remounted grid doesn't stack duplicate handlers.
@@ -235,14 +235,14 @@ const unsubscribeDirConfig = usePubSub().subscribe("dir-config", (data) => {
   const cwd = cwdOf(data);
   if (cwd) {
     invalidateDirConfig(cwd);
-    void seedChrome(cwd);
+    if (localCwds.value.has(cwd)) void seedChrome(cwd);
   }
 });
 onBeforeUnmount(unsubscribeDirConfig);
 
 const forgetClosedCells = () => {
   const sessions = new Set(state.value.cells.flatMap((c) => activityKeyOf(c) || []));
-  const cwds = new Set(state.value.cells.map((c) => c.cwd).filter((c): c is string => c !== null));
+  const cwds = localCwds.value;
   staleCacheKeys(sessionMeta.keys(), sessions).forEach((id) => sessionMeta.delete(id));
   staleCacheKeys(phaseByCwd.keys(), cwds).forEach((cwd) => phaseByCwd.delete(cwd));
   staleCacheKeys(chromeByCwd.keys(), cwds).forEach((cwd) => chromeByCwd.delete(cwd));
@@ -265,10 +265,7 @@ watch(
   { immediate: true },
 );
 
-const refreshAllPhases = () => {
-  const cwds = new Set(localCells.value.map((c) => c.cwd).filter((c): c is string => c !== null));
-  cwds.forEach((cwd) => void seedPhase(cwd));
-};
+const refreshAllPhases = () => localCwds.value.forEach((cwd) => void seedPhase(cwd));
 
 const refreshRoster = () => {
   forgetClosedCells();
