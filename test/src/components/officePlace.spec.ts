@@ -48,6 +48,23 @@ describe("adoptOfficeGrid", () => {
     expect(shown).toBe(state.cells[1]?.uid);
   });
 
+  it.each([
+    ["a remote conversation the grid holds only locally", undefined, "box"],
+    ["conversations from two different hosts", "box", "other"],
+  ])("does not merge %s", (_name, gridHost, officeHost) => {
+    const before = grid([gridHost === undefined ? cell(0, "b") : { ...cell(0, "b"), remoteHost: gridHost }]);
+    const { state, shown } = adoptOfficeGrid(before, grid([{ ...cell(0, "b"), remoteHost: officeHost }], { expanded: 0 }));
+    expect(state.cells.map((each) => each.remoteHost ?? null)).toEqual([gridHost ?? null, officeHost]);
+    expect(shown).toBe(state.cells[1]?.uid);
+  });
+
+  it("names the grid's cell when it holds the same remote conversation", () => {
+    const before = grid([{ ...cell(5, "b"), remoteHost: "box" }]);
+    const { state, shown } = adoptOfficeGrid(before, grid([{ ...cell(0, "b"), remoteHost: "box" }], { expanded: 0 }));
+    expect(state).toBe(before);
+    expect(shown).toBe(5);
+  });
+
   it("adds the conversations the grid does not hold, and keeps the grid's own view", () => {
     const before = grid([cell(1, "a", "/repo")], { expanded: 1, page: 0 });
     const { state, shown } = adoptOfficeGrid(before, grid([cell(0, "b"), cell(1, "c")], { expanded: 1 }));
