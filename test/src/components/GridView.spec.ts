@@ -1281,6 +1281,26 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
       w.unmount();
     });
 
+    // A launch chip is a directory on THIS machine; a remote cell's cwd is a path on its host, so the
+    // same path there must not tint the chip as running here.
+    it("does not make its directory look in use on this machine", async () => {
+      localStorage.setItem(
+        "grid_v2",
+        JSON.stringify({
+          cells: [
+            { uid: 0, session: IDS.idleA, cwd: "/w", remoteHost: "box" },
+            { uid: 1, session: IDS.idleB, cwd: "/here" },
+            { uid: 2, session: null, cwd: "/not-started" },
+          ],
+        }),
+      );
+      const CwdsStub = { name: "TerminalGrid", props: ["cells", "openCwds"], template: '<div class="cwds-stub" />' };
+      const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CwdsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+      await flushPromises();
+      expect(w.findComponent(CwdsStub).props("openCwds")).toEqual(["/here"]);
+      w.unmount();
+    });
+
     // The roster's per-session details are cached by host and session: each terminal shows what its
     // own host said about it, not the other one's title.
     it("keeps its own roster details, apart from the local cell's", async () => {

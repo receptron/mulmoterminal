@@ -91,7 +91,7 @@ import { isDrawnResult } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
-import { localCellOf, localSessionIds } from "./localSessionCell";
+import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell";
 
 // The multi-terminal grid view, shown at /terminals. Leaving the grid is just a
 // route push from the shared toolbar (Chat / Collections / a favorite), so there's
@@ -323,14 +323,9 @@ const listRows = computed(() => {
 // Resuming reads THIS machine's session lists, so only local cells occupy a session there (#4157).
 const openSessionIds = computed(() => localSessionIds(state.value.cells));
 const openKeys = computed(() => state.value.cells.flatMap((cell) => activityKeyOf(cell) ?? []));
-// Directories that already have a running session (a launched cell), so the launcher
-// can flag preset chips whose dir is in use elsewhere.
-const openCwds = computed(() =>
-  state.value.cells
-    .filter((c) => c.session)
-    .map((c) => c.cwd)
-    .filter((c): c is string => c !== null),
-);
+// Directories on THIS machine that already have a running session (a launched cell), so the
+// launcher can flag preset chips whose dir is in use elsewhere.
+const openCwds = computed(() => localOpenCwds(state.value.cells));
 
 // The toolbar's `+`. It opens the panel rather than appending an empty cell (#1867): one form, one
 // place it appears, whatever the grid is showing. With no cell in view it starts on the default
