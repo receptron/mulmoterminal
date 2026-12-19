@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { marked } from "marked";
 import type { PDFOptions } from "puppeteer";
@@ -9,6 +10,7 @@ import {
   MERMAID_PDF_STYLE,
   drawDiagrams,
   drawDiagramsScript,
+  mermaidBundleScript,
   markdownPdfDocument,
   printMarkdown,
   type PrintablePage,
@@ -114,9 +116,9 @@ const recorder = (evaluate: () => Promise<unknown> = async () => undefined): Rec
     async goto(url) {
       calls.push(`goto ${url}`);
     },
-    async addScriptTag({ path }) {
+    async addScriptTag({ content }) {
       calls.push("addScriptTag");
-      scripts.push(path);
+      scripts.push(content);
     },
     async evaluate(script) {
       calls.push("evaluate");
@@ -135,12 +137,20 @@ const recorder = (evaluate: () => Promise<unknown> = async () => undefined): Rec
 const dist = installedMermaid();
 const SHORT_WAIT_MS = 20;
 
+// The placeholders carry mermaid's own class, and the single-file build renders such elements by
+// itself when it lands in a loaded page; the drawing then read the SVG's text back as the source.
+describe("mermaidBundleScript", () => {
+  it("is the build followed by startOnLoad turned off, in one script", () => {
+    expect(mermaidBundleScript("BUNDLE")).toBe("BUNDLE\n;globalThis.mermaid.initialize({ startOnLoad: false });");
+  });
+});
+
 describe("drawDiagrams", () => {
   it("puts the installed mermaid's single-file build into the page, then runs the drawing", async () => {
     const rec = recorder();
     expect(await drawDiagrams(rec.page, dist)).toBe(true);
     expect(rec.calls).toEqual(["addScriptTag", "evaluate"]);
-    expect(rec.scripts).toEqual([mermaidBundlePath(dist)]);
+    expect(rec.scripts).toEqual([mermaidBundleScript(readFileSync(mermaidBundlePath(dist), "utf8"))]);
     expect(rec.evaluated).toEqual([drawDiagramsScript()]);
   });
 

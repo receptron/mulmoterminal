@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import express from "express";
 import { routeCall } from "../../helpers/routeCall";
 import {
@@ -20,7 +21,7 @@ import {
 
 const dist = installedMermaid();
 const ENTRY = `/${dist.version}/mermaid.esm.min.mjs`;
-const CHUNK_DIR = "chunks/mermaid.esm.min";
+const CHUNK_DIR = "chunks";
 
 describe("installedMermaid", () => {
   it("finds the installed package's browser build and version", () => {
@@ -37,7 +38,10 @@ describe("mermaidBundlePath", () => {
     const bundle = mermaidBundlePath(dist);
     expect(path.basename(bundle)).toBe(MERMAID_BUNDLE_FILE);
     expect(existsSync(bundle)).toBe(true);
-    expect(readFileSync(bundle, "utf8").slice(-300)).toMatch(/globalThis\["mermaid"\]\s*=/);
+    // Run it rather than read it, in a process of its own: how the build assigns the global is
+    // minifier output, and only the assignment itself is what the drawing relies on.
+    const printRenderType = "process.stdout.write(typeof globalThis.mermaid?.render)";
+    expect(execFileSync(process.execPath, ["--require", bundle, "--eval", printRenderType], { encoding: "utf8" })).toBe("function");
     expect(mermaidAssetFile(`/${dist.version}/${MERMAID_BUNDLE_FILE}`, dist.version)).toBeNull();
   });
 });
@@ -52,8 +56,13 @@ describe("mermaidAssetFile", () => {
     ["another version", "/0.0.0/mermaid.esm.min.mjs"],
     ["the UMD build", "/{v}/mermaid.min.js"],
     ["a type declaration", "/{v}/mermaid.d.ts"],
-    ["a source map", "/{v}/chunks/mermaid.esm.min/chunk-ABC123.mjs.map"],
-    ["a climb out of the chunk directory", "/{v}/chunks/mermaid.esm.min/../../package.json"],
+    ["a source map", "/{v}/chunks/chunk-ABC123.mjs.map"],
+    ["a climb out of the chunk directory", "/{v}/chunks/../package.json"],
+    ["the unminified build's entry", "/{v}/mermaid.esm.mjs"],
+    ["a chunk of the unminified build", "/{v}/chunks/esm/chunk-ABC123.mjs"],
+    ["any folder below the chunk directory", "/{v}/chunks/mermaid.esm.min/chunk-ABC123.mjs"],
+    ["the bundler entry", "/{v}/index.js"],
+    ["a module name with a dot in it", "/{v}/chunks/chunk-ABC123.min.mjs"],
     ["the package file", "/{v}/../package.json"],
     ["a chunk outside the chunk directory", "/{v}/chunk-ABC123.mjs"],
     ["nothing", "/"],
@@ -69,7 +78,8 @@ describe("mermaidAssetFile", () => {
     const imported = [...entry.matchAll(/from"\.\/([^"]+)"|import"\.\/([^"]+)"/g)].map((match) => match[1] ?? match[2] ?? "");
     expect(imported.length).toBeGreaterThan(0);
     imported.forEach((rel) => expect(mermaidAssetFile(`/${dist.version}/${rel}`, dist.version)).toBe(rel));
-    const shipped = readdirSync(path.join(dist.dir, CHUNK_DIR)).filter((name) => name.endsWith(".mjs"));
+    const chunkDir = path.join(dist.dir, CHUNK_DIR);
+    const shipped = readdirSync(chunkDir).filter((name) => name.endsWith(".mjs") && statSync(path.join(chunkDir, name)).isFile());
     expect(shipped.length).toBeGreaterThan(0);
     shipped.forEach((name) => expect(mermaidAssetFile(`/${dist.version}/${CHUNK_DIR}/${name}`, dist.version)).toBe(`${CHUNK_DIR}/${name}`));
   });

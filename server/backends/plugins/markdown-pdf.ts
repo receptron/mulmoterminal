@@ -6,6 +6,7 @@
 // mermaid's entry from, so mermaid's single-file build is put into it from the installed package and
 // the drawing finds it as a global. MulmoClaude's PDF route prints the plain block; the two hosts
 // part here on purpose, because what the Canvas shows is what the PDF is asked for.
+import { readFile } from "node:fs/promises";
 import { Marked, Renderer } from "marked";
 import type { PDFOptions } from "puppeteer";
 import type { ExportPdfOptions } from "@mulmoclaude/markdown-plugin";
@@ -44,7 +45,7 @@ const BLANK_PAGE = "about:blank";
 export interface PrintablePage {
   setContent(html: string, options: { waitUntil: "load" }): Promise<void>;
   goto(url: string): Promise<unknown>;
-  addScriptTag(options: { path: string }): Promise<unknown>;
+  addScriptTag(options: { content: string }): Promise<unknown>;
   evaluate(script: string): Promise<unknown>;
   pdf(options: PDFOptions): Promise<Uint8Array>;
 }
@@ -66,6 +67,12 @@ export async function markdownPdfDocument(markdown: string): Promise<MarkdownPdf
   const style = MARKDOWN_PDF_CSS + (diagrams ? MERMAID_STYLE + MERMAID_PDF_STYLE : "");
   return { html: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${style}</style></head><body>${body}</body></html>`, diagrams };
 }
+
+/** mermaid's single-file build, then `startOnLoad` turned off in the same script. Landing in a page that
+ *  has already loaded, the build renders every `.mermaid` element itself in a microtask (which the
+ *  placeholders are), and only a switch made before that microtask runs keeps it from doing so; a
+ *  second script would come too late. */
+export const mermaidBundleScript = (bundle: string): string => `${bundle}\n;globalThis.mermaid.initialize({ startOnLoad: false });`;
 
 /** The drawing as one expression for `page.evaluate`: the Preview's text awaits at its top level, as
  *  a module may, so here it runs inside a function that may. */
@@ -91,7 +98,7 @@ const settledWithin = async (work: Promise<unknown>, ms: number): Promise<unknow
  *  running in the page when this returns. */
 export async function drawDiagrams(page: PrintablePage, dist: MermaidDist = installedMermaid(), timeoutMs = DIAGRAM_DRAW_TIMEOUT_MS): Promise<boolean> {
   try {
-    await page.addScriptTag({ path: mermaidBundlePath(dist) });
+    await page.addScriptTag({ content: mermaidBundleScript(await readFile(mermaidBundlePath(dist), "utf8")) });
     const settled = await settledWithin(page.evaluate(drawDiagramsScript()), timeoutMs);
     if (settled === EXPIRED) console.warn(`[markdown-pdf] the diagrams did not settle within ${timeoutMs}ms; printed as their blocks`);
     return settled !== EXPIRED;
