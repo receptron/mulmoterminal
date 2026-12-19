@@ -33,7 +33,8 @@ import { AMBIGUOUS_FIELD, AMBIGUOUS_STATUS } from "../../../common/ambiguousSpel
 
 /** Which directory this request may be served from, or the refusal to answer with.
  *
- *  In order: a named PROJECT, then the `?cwd=` dir, then the workspace root.
+ *  In order: a named PROJECT, then the `?cwd=` dir (or, with none, the served directory holding an
+ *  absolute `path`), then the workspace root.
  *
  *  `?project=` exists because a collection's `image` / `file` fields are relative to ITS root, and
  *  the plugin binding turns them into this URL. Without it a project's records pointed at the
