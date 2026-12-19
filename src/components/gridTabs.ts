@@ -5,6 +5,7 @@ import type { Translate } from "../i18n/translate";
 import type { LaunchChoice } from "./wsUrl";
 import { isGridOrderMode, orderKeysOf, type GridOrder, type GridOrderMode } from "../../common/gridOrder";
 import { compareByKeys } from "./gridOrderCompare";
+import { onThisMachine } from "./remoteCell";
 import { asTerminalAgent, type BadgedAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { isCustomAgentId } from "../../common/customAgents";
 import { isAccountId } from "../../common/agentAccounts";
@@ -596,8 +597,9 @@ export function orderCells(
   const keys = orderKeysOf(mode, more.gridOrders);
   if (keys.length === 0) return cells;
   const facts = { statusByUid, priorityByCwd, sinceByUid: more.sinceByUid };
+  // A remote cell's cwd is a path on its host, and the priorities are this machine's directories'.
   return cells
-    .map((c, i) => ({ c, i, o: { uid: c.uid, cwd: c.cwd, launch: isLaunchCell(c) } }))
+    .map((c, i) => ({ c, i, o: { uid: c.uid, cwd: onThisMachine(c.remoteHost, c.cwd), launch: isLaunchCell(c) } }))
     .sort((a, b) => Number(a.o.launch) - Number(b.o.launch) || compareByKeys(keys, a.o, b.o, facts) || a.i - b.i)
     .map((x) => x.c);
 }
