@@ -13,6 +13,7 @@ import { isUnknownArray } from "../../common/isUnknownArray";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeMode } from "./officeMode";
 import { adoptOfficeGrid, viewOf, withView, type PlaceView } from "../components/officePlace";
+import { activityKeyOf } from "../components/remoteCell";
 
 // The grid and the office show one set of cells, and each has its own view of them (officePlace.ts).
 // What is stored, here and on the server, is the cells with the GRID's view: the office's enlarged
@@ -28,21 +29,23 @@ let gridView: PlaceView | null = null;
 const stored = (state: GridState): GridState => (officeMode.value && gridView ? { ...state, ...gridView } : state);
 
 // The conversation the office has on screen. By cell number while the page lives, and by session
-// in storage: a grid read back from storage numbers its cells again from their position.
+// in storage: a grid read back from storage numbers its cells again from their position. The
+// session is stored with its host, so a remote terminal carrying the same id is not taken for it.
 let shownUid: number | null = null;
 
 /** The cell holding the conversation the office had on screen when it was last left. */
 export function officeShownLast(state: GridState): number | null {
   if (state.cells.some((cell) => cell.uid === shownUid)) return shownUid;
-  const session = localStorage.getItem(OFFICE_SHOWN_KEY);
-  return state.cells.find((cell) => session !== null && cell.session === session)?.uid ?? null;
+  const key = localStorage.getItem(OFFICE_SHOWN_KEY);
+  return state.cells.find((cell) => key !== null && activityKeyOf(cell) === key)?.uid ?? null;
 }
 
 function keepOfficeShown(state: GridState, uid: number | null): void {
   shownUid = uid;
-  const session = state.cells.find((cell) => cell.uid === uid)?.session ?? null;
-  if (session === null) localStorage.removeItem(OFFICE_SHOWN_KEY);
-  else localStorage.setItem(OFFICE_SHOWN_KEY, session);
+  const shown = state.cells.find((cell) => cell.uid === uid);
+  const key = shown ? activityKeyOf(shown) : null;
+  if (key === null) localStorage.removeItem(OFFICE_SHOWN_KEY);
+  else localStorage.setItem(OFFICE_SHOWN_KEY, key);
 }
 
 /** The office is coming on screen over `state`: the grid's view of it is kept to come back to. */

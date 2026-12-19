@@ -178,6 +178,27 @@ describe("officeChats", () => {
     ]);
   });
 
+  // A session id from another host names another conversation (#4152): choosing the local one must not
+  // enlarge the remote terminal, nor count the local one as open.
+  it("does not take a remote cell carrying the same id as the conversation's holder", () => {
+    const remote = claude(1, WORKSPACE, { session: "a", remoteHost: "box" });
+    const runningRemote = claude(2, WORKSPACE, { session: "s2", remoteHost: "box" });
+    const chats = officeChats(rows, shown([remote, runningRemote], 1), WORKSPACE);
+    expect(chats.map((chat) => [chat.title, chat.state, chat.uid])).toEqual([
+      ["newest", "free", null],
+      ["held", "busy", null],
+      ["older", "free", null],
+      ["running here", "free", null],
+    ]);
+  });
+
+  // A cell the office would not have picked itself (a custom agent's) still holds the conversation it runs.
+  it("takes any local cell running the conversation as its holder", () => {
+    const custom = claude(1, WORKSPACE, { session: "a", customAgent: "mine" });
+    const [, , older] = officeChats(rows, shown([custom], null), WORKSPACE);
+    expect([older?.title, older?.state, older?.uid]).toEqual(["older", "open", 1]);
+  });
+
   it("resumes a running conversation by its running key", () => {
     const [chat] = officeChats([{ id: "d", title: "t", mtime: 1, runningKey: "k" }], shown([], null), WORKSPACE);
     expect(chat?.id).toBe("k");

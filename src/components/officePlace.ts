@@ -2,6 +2,7 @@
 // on screen, the enlarged cell and the page, is its own: the office enlarges a conversation, and
 // going back to the grid finds it as it was left.
 import { insertCellAfter, isOccupied, MAX_TERMINALS, pageCount, runningCount, type Cell, type GridState } from "./gridTabs";
+import { activityKeyOf } from "./remoteCell";
 
 /** What a place has on screen. */
 export type PlaceView = Pick<GridState, "expanded" | "page">;
@@ -33,7 +34,7 @@ export function adoptOfficeGrid(grid: GridState, office: GridState): { state: Gr
   const view = viewOf(grid);
   for (const cell of office.cells) {
     if (!isOccupied(cell) || cell.session === null) continue;
-    const holder = state.cells.find((existing) => existing.session === cell.session);
+    const holder = state.cells.find((existing) => activityKeyOf(existing) === activityKeyOf(cell));
     let uid = holder?.uid ?? null;
     if (uid === null && runningCount(state.cells) < MAX_TERMINALS) {
       uid = state.nextUid;
