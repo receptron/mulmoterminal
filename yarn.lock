@@ -2166,10 +2166,10 @@
     js-yaml "^5.5.1"
     marked "^18.4.2"
 
-"@mulmoclaude/mulmoscript-plugin@^8.0.1":
-  version "8.0.1"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-8.0.1.tgz#afaf5d427293e12111aedb85399e6358e83ccdd7"
-  integrity sha512-ndq3JU5dLQBQS1TJ7CdZulpoYFuCFy3DZ3aa2Wu/fzzLHnqz8mzXdrIY6rOQcWMYemdZ8sEY3XGEM3z9HxDlYQ==
+"@mulmoclaude/mulmoscript-plugin@^8.1.0":
+  version "8.1.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-8.1.0.tgz#4fab3d400227cb048b63c494eb1aa3414a65754e"
+  integrity sha512-AquVblGd/6Jy3BTpWcqRKrTenb43Y7+myVBoMCcpi0ACppPWz8dGjKg2lN3uYn8eoasOtusPqxF+tQ2JcyJXpw==
 
 "@mulmoclaude/x-plugin@^1.0.6":
   version "1.0.6"
