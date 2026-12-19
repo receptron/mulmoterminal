@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.2.0 is out.** Insights shows how a GitHub repository has been developed, a link brings a
-> cell forward, and the Files pane downloads a file. [Setup guide](v17.2.0.html) · 17.1.0: a bathhouse and a steam locomotive behind a busy terminal ([guide](v17.1.0.html))
+> **17.3.0 is out.** MulmoOffice has a tab for each open document, insights open in a tab per
+> repository, and the GitHub screens show their last answer at once. [Setup guide](v17.3.0.html) · 17.2.0: insights, a link that brings a cell forward, and downloads from the Files pane ([guide](v17.2.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
