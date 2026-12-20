@@ -16,8 +16,9 @@ which the agent reads directly.
 - **Without LibreOffice the drop still works**: the answer is the `.pptx` (`path` = `originalPath`),
   as in MulmoClaude. Unlike MulmoClaude, the card says so in one line: no PDF was made, and if
   LibreOffice is not installed, installing it lets the agent read the slides as a PDF. The same
-  answer follows a failed conversion, so the line cannot say which it was. The client decides this from the answer
-  alone (a `.pptx` whose `path` equals its `originalPath`), so no field is added to the wire.
+  answer follows a failed conversion, so the line cannot say which it was. The client decides this from the dropped
+  file's name and the existing answer fields (a `.pptx` whose `path` equals its `originalPath`), so
+  no field is added to the wire.
 - **`.pptx` only.** `.docx` and `.xlsx` stay as they are: the agent reads their text and cells with
   its own tools, and a PDF of a spreadsheet loses the cells. `.ppt` / `.odp` are not converted
   either, matching MulmoClaude.
