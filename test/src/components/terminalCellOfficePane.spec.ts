@@ -363,6 +363,22 @@ describe("TerminalCell, a file dropped on the office chat", () => {
     w.unmount();
   });
 
+  it("keeps the card in place under the overlay while a file is dragged over it", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await dropCsv(w);
+    const button = w.get('[data-testid="office-drop-suggest-chart"]').element;
+    drag(button, "dragenter");
+    await flushPromises();
+    expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(true);
+    expect(button.isConnected).toBe(true);
+    drag(button, "dragleave");
+    await flushPromises();
+    expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(false);
+    w.unmount();
+  });
+
   it("keeps the card waiting for a choice when the cell is mounted anew", async () => {
     officeMode.value = true;
     const w = mountCell({ inCollectionPane: true });

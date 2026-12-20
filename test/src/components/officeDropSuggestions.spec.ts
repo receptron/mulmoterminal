@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { DROP_SUGGESTIONS, dropKind, dropSuggestions, withRequest, type DropKind } from "../../../src/components/officeDropSuggestions";
 import { officeDropFailureKey, uploadOfficeAttachment } from "../../../src/components/officeAttachUpload";
 import { ATTACHMENTS_ROUTE } from "../../../common/officeAttachment";
+import { MAX_DROP_BYTES } from "../../../common/dropUpload";
 import { officeEn } from "../../../src/i18n/office/en";
 import { officeJa } from "../../../src/i18n/office/ja";
 import { officeKo } from "../../../src/i18n/office/ko";
@@ -118,6 +119,14 @@ describe("the office upload", () => {
     expect(await uploadOfficeAttachment(file())).toEqual({ ok: false, status: 500 });
     stub(async () => Promise.reject(new Error("offline")));
     expect(await uploadOfficeAttachment(file())).toEqual({ ok: false, status: null });
+  });
+
+  it("refuses a file over the cap before sending anything", async () => {
+    const fetchMock = stub(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+    const big = file();
+    Object.defineProperty(big, "size", { value: MAX_DROP_BYTES + 1 });
+    expect(await uploadOfficeAttachment(big)).toEqual({ ok: false, status: 413 });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("maps a failure to what the user can do about it", () => {

@@ -50,14 +50,7 @@ const choose = (key: DropSuggestion): void => {
   <div ref="root" class="pointer-events-none absolute inset-0 z-[15] font-sans text-fg">
     <input :ref="drop.bindFileInput" type="file" class="hidden" data-testid="office-drop-input" @change="drop.picked()" />
     <div
-      v-if="dragging"
-      data-testid="office-drop-overlay"
-      class="absolute inset-2 flex items-center justify-center rounded border-2 border-dashed border-accent bg-base/85 p-6 text-center text-[14px]"
-    >
-      {{ t("officeDrop.overlay") }}
-    </div>
-    <div
-      v-else-if="state.phase !== 'idle'"
+      v-if="state.phase !== 'idle'"
       data-testid="office-drop-card"
       role="status"
       class="pointer-events-auto absolute inset-x-3 top-3 flex flex-col gap-2 rounded border border-border bg-panel p-3 shadow-lg"
@@ -92,6 +85,16 @@ const choose = (key: DropSuggestion): void => {
           <span>{{ t(`officeDrop.suggest.${key}.title`) }}</span>
         </button>
       </div>
+    </div>
+    <!-- Drawn over the card, never in its place: a card removed mid-drag never gets the leave
+         that balances its enter, and the overlay would outlive a cancelled drag. It takes no
+         pointer events, so the drag still lands on the card or the chat. -->
+    <div
+      v-if="dragging"
+      data-testid="office-drop-overlay"
+      class="absolute inset-2 flex items-center justify-center rounded border-2 border-dashed border-accent bg-base/85 p-6 text-center text-[14px]"
+    >
+      {{ t("officeDrop.overlay") }}
     </div>
   </div>
 </template>

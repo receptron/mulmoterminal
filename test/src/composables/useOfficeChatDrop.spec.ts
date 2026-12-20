@@ -179,6 +179,9 @@ describe("choosing a file", () => {
     drop.choose();
     expect(click).toHaveBeenCalledTimes(1);
     Object.defineProperty(input, "files", { value: [file("a.csv")], configurable: true });
+    // jsdom will not hold a path in a file input's value, so the browser's is stood in for.
+    let shown = "C:\\fakepath\\a.csv";
+    Object.defineProperty(input, "value", { get: () => shown, set: (next: string) => (shown = next), configurable: true });
     drop.picked();
     await flushPromises();
     expect(upload).toHaveBeenCalledTimes(1);
