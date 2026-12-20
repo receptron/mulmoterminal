@@ -6,7 +6,7 @@ import pty from "node-pty";
 import type { IPty } from "node-pty";
 import os from "node:os";
 import path from "node:path";
-import { sanitizePtyEnv, withFallbackLocale } from "../../infra/process/pty-env.js";
+import { sanitizePtyEnv, withFallbackLocale, withoutNamesIgnoringCase } from "../../infra/process/pty-env.js";
 import { resolvePtyLaunchForEnv, resolveTmuxPaneLaunchForEnv } from "../../infra/process/resolve-bin.js";
 import { binaryProblemMessage, diagnoseBinary, type BinaryDiagnosis } from "../../infra/process/has-binary.js";
 import { cwdProblemMessage, diagnoseSpawnCwd, type CwdDiagnosis } from "../../infra/process/spawn-cwd.js";
@@ -17,9 +17,11 @@ import { reservedWorktreeEnv } from "../../config/worktree/worktree-env.js";
 import {
   ownBindPort,
   tmuxAvailable,
+  tmuxClientDroppedNames,
   tmuxClientUnsetNames,
   tmuxDiscardPaneExitRecord,
   tmuxHasSession,
+  tmuxIsPsmux,
   tmuxNewSessionArgs,
   tmuxPsmuxVtInput,
   tmuxScrubEnvNames,
@@ -77,8 +79,16 @@ const spawnEnvFor = (cwd: string, requested: Readonly<Record<string, string>>): 
 
 // pty.spawn with the binary as a PARAMETER (never a string literal at the call site),
 // so the tmux/shell/claude spawns aren't flagged as spawn-of-a-string-literal.
-export function spawnPty(bin: string, args: string[], cwd: string, unset: readonly string[] = [], extra: Readonly<Record<string, string>> = {}): IPty {
-  const env = ptyEnv(unset, spawnEnvFor(cwd, extra));
+// `dropped` is removed LAST, after the merges above, so nothing they add can bring it back.
+export function spawnPty(
+  bin: string,
+  args: string[],
+  cwd: string,
+  unset: readonly string[] = [],
+  extra: Readonly<Record<string, string>> = {},
+  dropped: readonly string[] = [],
+): IPty {
+  const env = withoutNamesIgnoringCase(ptyEnv(unset, spawnEnvFor(cwd, extra)), dropped);
   // On Windows neither the name nor the arguments reach node-pty as they are: its PATH
   // lookup ignores executable extensions (so `claude` misses claude.exe, #794), and a batch
   // shim has to be run through cmd.exe (#798). See infra/process/resolve-bin.ts.
@@ -266,6 +276,10 @@ export function ptySpawn(
     // its whole life — so our own bind port would reach every pane it ever opens (#1919). A PORT that
     // is NOT ours (`PORT=3000 mulmoterminal --port 34601`) is the user's and still travels (#1873).
     //
+    // A server started inside a psmux pane carries that pane's variables, and a psmux client
+    // seeing them refuses to start or attach, so the cell ends at once (#4175). They are dropped
+    // from the client's final environment; the pane's own comes from `-e` and is untouched.
+    //
     // A psmux client is started on its VT input route, so a bracketed paste keeps its markers and
     // the Enter after it is not taken into the paste (see psmuxVtInputFor). A real tmux gets no such override.
     return {
@@ -275,6 +289,7 @@ export function ptySpawn(
         TMUX_CLIENT_CWD,
         [...unset, ...tmuxClientUnsetNames(process.env.PORT, ownBindPort())],
         tmuxPsmuxVtInput() ? PSMUX_VT_INPUT_ENV : {},
+        tmuxClientDroppedNames(tmuxIsPsmux()),
       ),
       tmux: true,
       reattached,

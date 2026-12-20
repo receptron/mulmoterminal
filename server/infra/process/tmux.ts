@@ -17,7 +17,16 @@ import { isLauncherEnvVar } from "./pty-env.js";
 import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.js";
 import { KEY_ROUTE_CLIENT_FORMAT, KEY_ROUTE_PANE_FORMAT, parseClients, parsePaneInput, type KeyRoute } from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
-import { isPsmuxVersion, psmuxConfLine, psmuxGlobalOptions, psmuxVersionOf, psmuxVtInputFor, type PsmuxGlobalOption, type PsmuxVersion } from "./psmux.js";
+import {
+  isPsmuxVersion,
+  PSMUX_PANE_ENV_NAMES,
+  psmuxConfLine,
+  psmuxGlobalOptions,
+  psmuxVersionOf,
+  psmuxVtInputFor,
+  type PsmuxGlobalOption,
+  type PsmuxVersion,
+} from "./psmux.js";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
 import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "../../../common/tmuxPrefix.js";
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
@@ -315,6 +324,11 @@ export function isScrubbedGlobalEnvEntry(name: string, value: string, boundPort:
 export function tmuxClientUnsetNames(inheritedPort: string | undefined, boundPort: string): readonly string[] {
   return isOwnBindPort(inheritedPort, boundPort) ? ["PORT"] : [];
 }
+
+/** Names removed from the FINAL environment of a cell's tmux client, after every merge, matched
+ *  without case since Windows env names are. Only psmux needs it (see PSMUX_PANE_ENV_NAMES); a real
+ *  tmux client keeps its environment as before. */
+export const tmuxClientDroppedNames = (psmux: boolean): readonly string[] => (psmux ? PSMUX_PANE_ENV_NAMES : []);
 
 function scrubGlobalEnvironment(): void {
   const r = tmux(["show-environment", "-g"]);

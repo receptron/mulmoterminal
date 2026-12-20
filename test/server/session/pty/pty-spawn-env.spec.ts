@@ -17,6 +17,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => tmuxOn,
   tmuxPsmuxVtInput: () => psmuxVtInput,
+  tmuxIsPsmux: () => psmux,
   tmuxHasSession: (id: string) => liveTmuxSessions.has(id),
   // The real one turns `env` into `-e KEY=VALUE` pairs, which is the only way a variable
   // reaches a tmux PANE — so the fake has to carry it or the #1367 assertions below prove nothing.
@@ -51,6 +52,7 @@ vi.mock("../../../../server/config/worktree/worktree-env.js", () => ({ reservedW
 
 let tmuxOn = false;
 let psmuxVtInput = false;
+let psmux = false;
 // What ptySpawn handed tmuxNewSessionArgs as the PANE's directory (the `-c` the real one builds).
 let newSessionCwd = "";
 // ...and as the pane's program: the words after `--` and the `-e` environment.
@@ -85,6 +87,7 @@ beforeEach(() => {
   newSessionProgram = null;
   tmuxOn = false;
   psmuxVtInput = false;
+  psmux = false;
   reserved = {};
   liveTmuxSessions.clear();
   process.env.ANTHROPIC_API_KEY = "sk-ant-leftover";
@@ -233,6 +236,46 @@ describe("ptySpawn — what a tmux server we create is allowed to inherit", () =
     reserved = { PORT: "3010" };
     ptySpawn(S1, "claude", [], EXISTING_CWD, true);
     expect(argsOf()).toContain("PORT=3010");
+  });
+
+  // Started from inside a psmux pane, the server carries that pane's variables, and a psmux client
+  // seeing PSMUX_SESSION refuses to attach: the cell printed "nested with care" and ended (#4175).
+  const PANE_VARS = ["PSMUX_SESSION", "PSMUX_ACTIVE", "PSMUX_SESSION_NAME", "PSMUX_TARGET_SESSION", "TMUX", "TMUX_PANE"];
+  const namesFolded = (env: NodeJS.ProcessEnv): string[] => Object.keys(env).map((name) => name.toLowerCase());
+
+  it("on psmux, does not hand the client the variables of a pane we were started from", () => {
+    psmux = true;
+    PANE_VARS.forEach((name) => vi.stubEnv(name, "outer"));
+    vi.stubEnv("PSMUX_ACTIVE", "1");
+    ptySpawn(S1, "claude", [], EXISTING_CWD, true);
+    PANE_VARS.forEach((name) => expect(namesFolded(envOf())).not.toContain(name.toLowerCase()));
+    expect(envOf().MT_KEEP_ME).toBe("kept");
+  });
+
+  // Windows matches env names without case, so psmux reads `Psmux_Session` as PSMUX_SESSION.
+  it("on psmux, drops a pane variable whatever its spelling", () => {
+    psmux = true;
+    vi.stubEnv("Psmux_Session", "outer");
+    vi.stubEnv("psmux_active", "1");
+    ptySpawn(S1, "claude", [], EXISTING_CWD, true);
+    expect(namesFolded(envOf())).not.toContain("psmux_session");
+    expect(namesFolded(envOf())).not.toContain("psmux_active");
+  });
+
+  // A directory's reserved values are merged into the client's environment after the unset, so the
+  // drop has to come after them; the pane still gets the reserved value through `-e`.
+  it("on psmux, drops a pane variable even when a reservation would bring it back", () => {
+    psmux = true;
+    reserved = { PSMUX_SESSION: "reserved" };
+    ptySpawn(S1, "claude", [], EXISTING_CWD, true);
+    expect(namesFolded(envOf())).not.toContain("psmux_session");
+    expect(argsOf()).toContain("PSMUX_SESSION=reserved");
+  });
+
+  it("leaves a real tmux client's TMUX alone", () => {
+    vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
+    ptySpawn(S1, "claude", [], EXISTING_CWD, true);
+    expect(envOf().TMUX).toBe("/tmp/tmux-501/default,1,0");
   });
 
   // The deliberate asymmetry (#955, #1873): with no tmux there is no long-lived server to poison,
