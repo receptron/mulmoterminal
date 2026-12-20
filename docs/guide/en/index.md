@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.3.1 is out.** On Windows, starting MulmoTerminal inside psmux no longer closes every terminal at once. [Setup guide](v17.3.1.html) · 17.3.0: a tab for each document in MulmoOffice, insights in a tab per repository, and GitHub screens that show their last answer at once ([guide](v17.3.0.html))
+> **17.4.0 is out.** MulmoOffice opens on examples to start from, and a file dropped on its chat becomes the starting point; slides are also saved as a PDF when LibreOffice is installed. [Setup guide](v17.4.0.html) · 17.3.1: on Windows, starting MulmoTerminal inside psmux no longer closes every terminal at once ([guide](v17.3.1.html))
 
 ## What is MulmoTerminal? {#what-is}
 
