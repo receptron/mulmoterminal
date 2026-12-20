@@ -9,8 +9,8 @@ export const ATTACHMENTS_ROUTE = "/api/attachments";
 export interface AttachmentUploadResponse {
   /** Relative to the workspace, as MulmoClaude answers. */
   path: string;
-  /** The file as uploaded. MulmoClaude always sends it, equal to `path` unless it converted the
-   *  file into a companion (#4182); nothing is converted here, so it is always `path`. */
+  /** The file as uploaded. Equal to `path` unless a companion was made from it — a PDF of a
+   *  .pptx, which `path` then names — as in MulmoClaude. */
   originalPath: string;
   /** The same file, absolute. Ours alone: an office chat can be a cell launched in another
    *  directory, where the relative path would name nothing. */

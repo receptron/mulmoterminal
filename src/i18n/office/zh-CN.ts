@@ -113,6 +113,7 @@ export const officeZhCN = {
     choose: "选择文件",
     uploading: "正在把“{name}”放进工作区…",
     saved: "“{name}”已放进工作区。要怎么处理它？",
+    slidesUnconverted: "未能把这些幻灯片转为 PDF，所以直接交给智能体 .pptx 文件。如果尚未安装 LibreOffice，安装后即可转为 PDF 读取。",
     close: "关闭",
     tooLarge: "文件太大，无法放进工作区。",
     unreachable: "无法确认文件是否已保存。它可能已经在工作区中。",

@@ -1,7 +1,7 @@
 // What the office chat offers for a file put into the workspace, and where a chosen request goes.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { DROP_SUGGESTIONS, dropKind, dropSuggestions, withRequest, type DropKind } from "../../../src/components/officeDropSuggestions";
-import { officeDropFailureKey, uploadOfficeAttachment } from "../../../src/components/officeAttachUpload";
+import { officeDropFailureKey, slidesLeftUnconverted, uploadOfficeAttachment } from "../../../src/components/officeAttachUpload";
 import { ATTACHMENTS_ROUTE } from "../../../common/officeAttachment";
 import { MAX_DROP_BYTES } from "../../../common/dropUpload";
 import { officeEn } from "../../../src/i18n/office/en";
@@ -64,6 +64,11 @@ describe("the suggestions' wording", () => {
       expect(locale.officeDrop.suggest[key].title).not.toBe("");
       expect(locale.officeDrop.suggest[key].ask).toContain("{path}");
     });
+  });
+
+  it.each(Object.entries(locales))("%s says what LibreOffice would change for slides left as .pptx", (_, locale) => {
+    expect(locale.officeDrop.slidesUnconverted).toContain("LibreOffice");
+    expect(locale.officeDrop.slidesUnconverted).toContain(".pptx");
   });
 });
 
@@ -134,5 +139,20 @@ describe("the office upload", () => {
     expect(officeDropFailureKey(null)).toBe("unreachable");
     expect(officeDropFailureKey(500)).toBe("failed");
     expect(officeDropFailureKey(400)).toBe("failed");
+  });
+});
+
+describe("slidesLeftUnconverted", () => {
+  const as = (path: string, originalPath: string) => ({ path, originalPath, absolutePath: `/w/${path}`, mimeType: "x" });
+
+  it.each([
+    ["a .pptx answered as itself", "deck.pptx", as("a/1.pptx", "a/1.pptx"), true],
+    ["a .PPTX answered as itself", "DECK.PPTX", as("a/1.pptx", "a/1.pptx"), true],
+    ["a .pptx answered with its PDF", "deck.pptx", as("a/1.pdf", "a/1.pptx"), false],
+    ["a .ppt, which is never converted", "deck.ppt", as("a/1.ppt", "a/1.ppt"), false],
+    ["a .docx", "notes.docx", as("a/1.docx", "a/1.docx"), false],
+    ["a name only containing .pptx", "deck.pptx.zip", as("a/1.zip", "a/1.zip"), false],
+  ])("%s -> %s", (_label, name, answer, expected) => {
+    expect(slidesLeftUnconverted(name, answer)).toBe(expected);
   });
 });

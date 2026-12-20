@@ -113,6 +113,8 @@ export const officeJa = {
     choose: "ファイルを選ぶ",
     uploading: "「{name}」をワークスペースに入れています…",
     saved: "「{name}」をワークスペースに入れました。これをどうしますか？",
+    slidesUnconverted:
+      "このスライドは PDF にできなかったので、.pptx のままエージェントに渡します。LibreOffice が入っていなければ、入れると PDF にして読めるようになります。",
     close: "閉じる",
     tooLarge: "ファイルが大きすぎて、ワークスペースに入れられません。",
     unreachable: "ファイルを保存できたか確かめられませんでした。すでにワークスペースに入っているかもしれません。",
