@@ -14,24 +14,34 @@ which the agent reads directly.
   `path` = the PDF, `originalPath` = the `.pptx`, `mimeType` = `application/pdf`, and
   `absolutePath` = the PDF, so the suggestion buttons hand the agent the PDF.
 - **Without LibreOffice the drop still works**: the answer is the `.pptx` (`path` = `originalPath`),
-  as in MulmoClaude. Unlike MulmoClaude, the card says so in one line, and that installing
-  LibreOffice lets the agent read the slides as a PDF. The client decides this from the answer
+  as in MulmoClaude. Unlike MulmoClaude, the card says so in one line: no PDF was made, and if
+  LibreOffice is not installed, installing it lets the agent read the slides as a PDF. The same
+  answer follows a failed conversion, so the line cannot say which it was. The client decides this from the answer
   alone (a `.pptx` whose `path` equals its `originalPath`), so no field is added to the wire.
 - **`.pptx` only.** `.docx` and `.xlsx` stay as they are: the agent reads their text and cells with
   its own tools, and a PDF of a spreadsheet loses the cells. `.ppt` / `.odp` are not converted
   either, matching MulmoClaude.
 - **A failed conversion is never a failed upload.** No LibreOffice, a non-zero exit, a timeout, a
-  missing output or a failed companion write all fall back to the `.pptx` answer, with a warning in
-  the server log.
+  missing or empty output or a failed companion write all fall back to the `.pptx` answer. Each
+  failure logs a warning; no LibreOffice does not, being an optional install.
+- **Chosen by the saved suffix, not the MIME type** as MulmoClaude does: a browser may send a
+  `.pptx` as `application/octet-stream`.
 
 ## How LibreOffice is found and run
 
-- Candidates, first executable wins: `soffice` then `libreoffice` in each `PATH` directory, then on
-  macOS `/Applications/LibreOffice.app/Contents/MacOS/soffice` (the app's own binary is not on
-  `PATH`, and Homebrew's cask links only `soffice`). MulmoClaude probes `libreoffice` only, and has
+- Candidates, the first that is a regular file this process may execute wins: `soffice` then
+  `libreoffice` in each absolute `PATH` directory, then on macOS
+  `/Applications/LibreOffice.app/Contents/MacOS/soffice` (the app's own binary is not on `PATH`, and
+  Homebrew's cask links only `soffice`). On Windows `soffice.exe` / `soffice.com` in each `PATH`
+  directory (quotes stripped, as `resolve-bin` does), then `%ProgramFiles%\LibreOffice\program\soffice.exe`. MulmoClaude probes `libreoffice` only, and has
   a Docker image to fall back on; MulmoTerminal has no such image.
-- `soffice --headless --convert-to pdf --outdir <tmp> <tmp>/input.pptx`, through `execFile` (no
-  shell), with a timeout, in a fresh temporary directory removed afterwards.
+- `soffice --headless --convert-to pdf --outdir <tmp> <tmp>/input.pptx`, spawned without a shell,
+  in a fresh temporary directory removed afterwards.
+- **A deadline the conversion cannot outlive** (`server/office/runBounded.ts`): `execFile`'s timeout
+  only signals the child, and neither waits for a child that ignores it nor reaches what the child
+  started (Homebrew's `soffice` is a script that starts the real binary). So the child runs in a
+  process group of its own, killed at the deadline and again once the child exits; on Windows
+  `taskkill /T`. The upload answers the `.pptx` at the deadline without waiting for anything.
 - **A profile of its own per run** (`-env:UserInstallation=file://<tmp>/profile`): a second soffice
   on the default profile hands its job to a LibreOffice already open on the desktop. A fresh
   profile costs a few seconds of start-up, measured on this Mac, against a second or two warm.

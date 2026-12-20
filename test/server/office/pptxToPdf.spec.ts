@@ -1,20 +1,22 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from "vitest";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { conversionArgs, convertPptxToPdf, findLibreOffice } from "../../../server/office/pptxToPdf";
-import type { Captured } from "../../../server/infra/process/spawnCapture";
+import { pathToFileURL } from "node:url";
+import { CONVERSION_TIMEOUT_MS, conversionArgs, convertPptxToPdf, findLibreOffice } from "../../../server/office/pptxToPdf";
+import type { BoundedRun } from "../../../server/office/runBounded";
 
 const PDF = Buffer.from("%PDF-1.7 slides");
-const ok: Captured = { status: 0, stdout: "", stderr: "" };
+const ok: BoundedRun = { status: 0, stderr: "", timedOut: false };
+const outdirOf = (args: string[]): string => args[args.indexOf("--outdir") + 1] ?? "";
 
 // Stands in for soffice: reads its own arguments for the output directory and writes the PDF there.
-const fakeSoffice = (output: Buffer | null, result: Captured = ok) => {
-  const seen: { bin: string; args: string[]; input: Buffer | null }[] = [];
-  const run = vi.fn(async (bin: string, args: string[]) => {
-    const dir = args[args.indexOf("--outdir") + 1] ?? "";
-    seen.push({ bin, args, input: readFileSync(path.join(dir, "input.pptx")) });
+const fakeSoffice = (output: Buffer | null, result: BoundedRun = ok) => {
+  const seen: { bin: string; args: string[]; timeoutMs: number; input: Buffer }[] = [];
+  const run = vi.fn(async (bin: string, args: string[], timeoutMs: number) => {
+    const dir = outdirOf(args);
+    seen.push({ bin, args, timeoutMs, input: readFileSync(path.join(dir, "input.pptx")) });
     if (output !== null) writeFileSync(path.join(dir, "input.pdf"), output);
     return result;
   });
@@ -23,57 +25,90 @@ const fakeSoffice = (output: Buffer | null, result: Captured = ok) => {
 
 const deps = (run: ReturnType<typeof fakeSoffice>["run"], found: string | null = "/opt/lo/soffice") => ({
   candidates: () => ["/nowhere/soffice", "/opt/lo/soffice"],
-  isExecutable: async (file: string) => file === found,
+  probe: { isFile: (file: string) => file === found, isExecutable: () => true },
   run,
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("findLibreOffice", () => {
-  it("takes the first executable candidate", async () => {
-    expect(await findLibreOffice(["/a", "/b", "/c"], async (file) => file !== "/a")).toBe("/b");
+  it("takes the first candidate that is a regular file this process may execute", () => {
+    const probe = { isFile: (file: string) => file !== "/dir", isExecutable: (file: string) => file !== "/noexec" };
+    expect(findLibreOffice(["/dir", "/noexec", "/ok", "/later"], probe)).toBe("/ok");
   });
 
-  it("finds nothing among none, or none executable", async () => {
-    expect(await findLibreOffice([], async () => true)).toBeNull();
-    expect(await findLibreOffice(["/a"], async () => false)).toBeNull();
+  it("finds nothing among none, or none usable", () => {
+    expect(findLibreOffice([], { isFile: () => true, isExecutable: () => true })).toBeNull();
+    expect(findLibreOffice(["/a"], { isFile: () => false, isExecutable: () => true })).toBeNull();
   });
 });
 
 describe("conversionArgs", () => {
   it("converts input.pptx to PDF into the same directory, headless, on a profile kept there", () => {
-    const args = conversionArgs("/tmp/x");
-    expect(args.slice(1)).toEqual(["--headless", "--convert-to", "pdf", "--outdir", "/tmp/x", "/tmp/x/input.pptx"]);
-    const profile = args[0]?.replace("-env:UserInstallation=", "") ?? "";
-    expect(fileURLToPath(profile)).toBe("/tmp/x/profile");
+    const dir = path.join(os.tmpdir(), "conversion-args");
+    expect(conversionArgs(dir)).toEqual([
+      `-env:UserInstallation=${pathToFileURL(path.join(dir, "profile")).href}`,
+      "--headless",
+      "--convert-to",
+      "pdf",
+      "--outdir",
+      dir,
+      path.join(dir, "input.pptx"),
+    ]);
   });
 });
 
 describe("convertPptxToPdf", () => {
-  it("hands LibreOffice the bytes and answers the PDF it wrote", async () => {
+  it("hands LibreOffice the bytes under the deadline and answers the PDF it wrote", async () => {
     const soffice = fakeSoffice(PDF);
     expect(await convertPptxToPdf(Buffer.from("pptx bytes"), deps(soffice.run))).toEqual(PDF);
     expect(soffice.seen[0]?.bin).toBe("/opt/lo/soffice");
-    expect(soffice.seen[0]?.input?.toString()).toBe("pptx bytes");
+    expect(soffice.seen[0]?.input.toString()).toBe("pptx bytes");
+    expect(soffice.seen[0]?.timeoutMs).toBe(CONVERSION_TIMEOUT_MS);
   });
 
   it("removes its working directory afterwards, whatever the outcome", async () => {
-    for (const soffice of [fakeSoffice(PDF), fakeSoffice(null), fakeSoffice(null, { status: 1, stdout: "", stderr: "boom" })]) {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const soffice of [fakeSoffice(PDF), fakeSoffice(null), fakeSoffice(null, { status: 1, stderr: "boom", timedOut: false })]) {
       await convertPptxToPdf(Buffer.from("x"), deps(soffice.run));
-      const dir = soffice.seen[0]?.args[soffice.seen[0].args.indexOf("--outdir") + 1] ?? "";
-      expect(existsSync(dir)).toBe(false);
+      expect(existsSync(outdirOf(soffice.seen[0]?.args ?? []))).toBe(false);
     }
   });
 
-  it("answers null without running anything when LibreOffice is not installed", async () => {
+  it("answers null quietly without running anything when LibreOffice is not installed", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const soffice = fakeSoffice(PDF);
     expect(await convertPptxToPdf(Buffer.from("x"), deps(soffice.run, null))).toBeNull();
     expect(soffice.run).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it("answers null when LibreOffice fails or writes no PDF", async () => {
+  it.each([
+    ["exits non-zero", fakeSoffice(PDF, { status: 1, stderr: "boom", timedOut: false })],
+    ["runs past the deadline, even with a PDF written", fakeSoffice(PDF, { status: null, stderr: "", timedOut: true })],
+    ["writes no PDF", fakeSoffice(null)],
+    ["writes an empty PDF", fakeSoffice(Buffer.alloc(0))],
+  ])("answers null with a warning when LibreOffice %s", async (_label, soffice) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    expect(await convertPptxToPdf(Buffer.from("x"), deps(fakeSoffice(PDF, { status: 1, stdout: "", stderr: "boom" }).run))).toBeNull();
-    expect(await convertPptxToPdf(Buffer.from("x"), deps(fakeSoffice(null).run))).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(2);
-    warn.mockRestore();
+    expect(await convertPptxToPdf(Buffer.from("x"), deps(soffice.run))).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds a real executable among real files, skipping a directory of the same name", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "find-lo-"));
+    try {
+      const shadow = path.join(root, "a", "soffice");
+      const real = path.join(root, "b", "soffice");
+      const { mkdirSync, chmodSync } = await import("node:fs");
+      mkdirSync(shadow, { recursive: true });
+      mkdirSync(path.dirname(real), { recursive: true });
+      writeFileSync(real, "#!/bin/sh\n");
+      chmodSync(real, 0o755);
+      const soffice = fakeSoffice(PDF);
+      await convertPptxToPdf(Buffer.from("x"), { candidates: () => [shadow, real], run: soffice.run });
+      expect(soffice.seen[0]?.bin).toBe(real);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

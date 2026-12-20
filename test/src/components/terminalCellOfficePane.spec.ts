@@ -269,6 +269,19 @@ describe("TerminalCell, the examples in an office chat nothing has been said in"
 
 describe("TerminalCell, a file dropped on the office chat", () => {
   const SAVED = "/w/data/attachments/2026/12/0a.csv";
+  // What the server answers for the dropped name: a .pptx as its PDF when one was made.
+  const answerFor = (name: string, pdfMade: boolean) => {
+    const original = `data/attachments/2026/12/0a${name.slice(name.lastIndexOf("."))}`;
+    if (name.endsWith(".pptx") && pdfMade) {
+      return {
+        path: "data/attachments/2026/12/0a.pdf",
+        originalPath: original,
+        absolutePath: "/w/data/attachments/2026/12/0a.pdf",
+        mimeType: "application/pdf",
+      };
+    }
+    return { path: original, originalPath: original, absolutePath: `/w/${original}`, mimeType: "text/csv" };
+  };
   const empty = { working: false, waiting: false, lastPrompt: null, question: null, view: { status: "ok", turns: [], truncated: false }, older: null };
   let attachments: string[] = [];
   // Whether the server made a PDF of a .pptx: the answer then names the PDF, not the file sent.
@@ -285,12 +298,7 @@ describe("TerminalCell, a file dropped on the office chat", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            path: pdfMade ? "data/attachments/2026/12/0a.pdf" : "data/attachments/2026/12/0a.csv",
-            originalPath: "data/attachments/2026/12/0a.csv",
-            absolutePath: SAVED,
-            mimeType: "text/csv",
-          }),
+          json: async () => answerFor(String(new Headers(init?.headers).get("x-drop-filename")), pdfMade),
         };
       }),
     );
@@ -397,6 +405,20 @@ describe("TerminalCell, a file dropped on the office chat", () => {
     await flushPromises();
     expect(w.find('[data-testid="office-drop-card"]').exists()).toBe(true);
     expect(w.find('[data-testid="office-drop-slides-note"]').exists()).toBe(noted);
+    w.unmount();
+  });
+
+  it("asks about the PDF when one was made of a dropped .pptx", async () => {
+    pdfMade = true;
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    const view = w.get('[data-testid="chat-view"]').element;
+    drag(view, "dragenter");
+    drag(view, "drop", [new File(["x"], "deck.pptx")]);
+    await flushPromises();
+    await w.get('[data-testid="office-drop-suggest-summariseSlides"]').trigger("click");
+    expect((w.get('[data-testid="chat-input"]').element as HTMLTextAreaElement).value).toContain("/w/data/attachments/2026/12/0a.pdf");
     w.unmount();
   });
 

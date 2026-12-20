@@ -2,10 +2,9 @@
 // into the workspace at data/attachments/YYYY/MM/<id>.<ext>, so the spawned
 // `claude` session can Read it by path.
 //
-// A lean port of MulmoClaude's server/utils/files/attachment-store.ts — no hooks,
-// companions, or loaders (the terminal only needs the bytes on disk at a
-// referenceable workspace-relative path). Writes atomically (temp + rename), the
-// same pattern the other MulmoTerminal backends use.
+// A lean port of MulmoClaude's server/utils/files/attachment-store.ts — no hooks or
+// loaders, and one companion (a PDF beside a .pptx). Writes atomically (temp + rename),
+// the same pattern the other MulmoTerminal backends use.
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -16,8 +15,6 @@ export interface SavedAttachment {
   mimeType: string;
 }
 
-// A writer bound to the workspace root: `bytes` under a new name ending in `extension`, answered
-// with the workspace-relative path. `now` is injected so a test gets a stable partition directory.
 async function writeAtomically(absPath: string, bytes: Buffer): Promise<void> {
   await mkdir(path.dirname(absPath), { recursive: true });
   const tmp = `${absPath}.${randomUUID()}.tmp`;
@@ -30,6 +27,8 @@ async function writeAtomically(absPath: string, bytes: Buffer): Promise<void> {
   }
 }
 
+// A writer bound to the workspace root: `bytes` under a new name ending in `extension`, answered
+// with the workspace-relative path. `now` is injected so a test gets a stable partition directory.
 export function createWriteAttachment(workspaceRoot: string, now: () => Date = () => new Date()) {
   return async function writeAttachment(bytes: Buffer, extension: string): Promise<string> {
     const partition = yearMonthUtc(now());

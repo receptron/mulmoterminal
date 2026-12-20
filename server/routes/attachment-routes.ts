@@ -35,6 +35,8 @@ export function mountAttachmentRoutes(app: Express, deps: AttachmentRouteDeps): 
     const mimeType = req.get("content-type") ?? FALLBACK_MIME;
     try {
       const saved = await writeAttachment(bytes, dropExtension(originalFilename(req), mimeType));
+      // By the saved suffix, not by MIME as MulmoClaude does: a browser may send a .pptx as
+      // application/octet-stream, and the suffix is what names the saved file anyway.
       const pdf = path.posix.extname(saved) === ".pptx" ? await withPdf(saved, bytes) : null;
       return res.json(pdf === null ? answer(saved, saved, mimeType) : answer(pdf, saved, PDF_MIME));
     } catch (err) {

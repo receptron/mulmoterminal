@@ -1,38 +1,30 @@
 // A PDF of a dropped .pptx, made by LibreOffice when it is installed, so the agent reads the slides
-// directly instead of unpacking the zip. Anything going wrong answers null: the caller keeps the .pptx.
-import { constants } from "node:fs";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+// directly instead of unpacking the zip. No LibreOffice answers null quietly, since it is an optional
+// install; a failed, timed-out or empty conversion answers null with a warning. The caller keeps the
+// .pptx either way. Creating or removing the working directory can still throw, to the caller.
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { spawnCaptureAsync, type Captured } from "../infra/process/spawnCapture.js";
+import { fsBinaryProbe, type BinaryProbe } from "../infra/process/has-binary.js";
 import { libreOfficeCandidates } from "./libreOfficeCandidates.js";
+import { runBounded, type BoundedRun } from "./runBounded.js";
 
-const CONVERSION_TIMEOUT_MS = 120_000;
+export const CONVERSION_TIMEOUT_MS = 120_000;
 const INPUT_NAME = "input.pptx";
 const OUTPUT_NAME = "input.pdf";
 
+type Run = (bin: string, args: string[], timeoutMs: number) => Promise<BoundedRun>;
+
 export interface PptxToPdfDeps {
   candidates?: () => string[];
-  isExecutable?: (file: string) => Promise<boolean>;
-  run?: (bin: string, args: string[], timeoutMs: number) => Promise<Captured>;
+  probe?: BinaryProbe;
+  run?: Run;
 }
 
-const isExecutableFile = async (file: string): Promise<boolean> => {
-  try {
-    await access(file, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-export async function findLibreOffice(candidates: string[], isExecutable: (file: string) => Promise<boolean>): Promise<string | null> {
-  for (const candidate of candidates) {
-    if (await isExecutable(candidate)) return candidate;
-  }
-  return null;
-}
+// A regular file this process may execute: a directory on PATH named `soffice` must not win.
+export const findLibreOffice = (candidates: string[], probe: BinaryProbe): string | null =>
+  candidates.find((candidate) => probe.isFile(candidate) && probe.isExecutable(candidate)) ?? null;
 
 // Its own profile per run: on the default one, a second soffice hands the job to a LibreOffice
 // already open on the desktop instead of converting.
@@ -46,23 +38,26 @@ export const conversionArgs = (dir: string): string[] => [
   path.join(dir, INPUT_NAME),
 ];
 
-async function convertIn(dir: string, bin: string, bytes: Buffer, run: NonNullable<PptxToPdfDeps["run"]>): Promise<Buffer | null> {
+async function convertIn(dir: string, bin: string, bytes: Buffer, run: Run): Promise<Buffer | null> {
   await writeFile(path.join(dir, INPUT_NAME), bytes);
   const result = await run(bin, conversionArgs(dir), CONVERSION_TIMEOUT_MS);
-  if (result.status !== 0) {
-    console.warn(`[attachments] LibreOffice (${bin}) could not convert a .pptx: ${result.stderr.trim()}`);
+  if (result.timedOut || result.status !== 0) {
+    console.warn(`[attachments] LibreOffice (${bin}) could not convert a .pptx${result.timedOut ? " in time" : ""}: ${result.stderr.trim()}`);
     return null;
   }
-  return readFile(path.join(dir, OUTPUT_NAME));
+  const pdf = await readFile(path.join(dir, OUTPUT_NAME));
+  if (pdf.length > 0) return pdf;
+  console.warn(`[attachments] LibreOffice (${bin}) wrote an empty PDF`);
+  return null;
 }
 
 export async function convertPptxToPdf(bytes: Buffer, deps: PptxToPdfDeps = {}): Promise<Buffer | null> {
-  const candidates = deps.candidates?.() ?? libreOfficeCandidates(process.env.PATH, process.platform);
-  const bin = await findLibreOffice(candidates, deps.isExecutable ?? isExecutableFile);
+  const candidates = deps.candidates?.() ?? libreOfficeCandidates(process.env, process.platform);
+  const bin = findLibreOffice(candidates, deps.probe ?? fsBinaryProbe);
   if (bin === null) return null;
   const dir = await mkdtemp(path.join(os.tmpdir(), "mulmoterminal-pptx-"));
   try {
-    return await convertIn(dir, bin, bytes, deps.run ?? ((file, args, timeoutMs) => spawnCaptureAsync(file, args, { timeoutMs })));
+    return await convertIn(dir, bin, bytes, deps.run ?? runBounded);
   } catch (err) {
     console.warn("[attachments] a .pptx could not be converted to PDF:", err);
     return null;

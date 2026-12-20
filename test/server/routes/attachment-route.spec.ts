@@ -2,7 +2,7 @@
 // The POST /api/attachments contract, pinned at the route: raw bytes in, a workspace-relative path
 // the server chose out, the file's suffix taken only when it is a safe extension.
 import { describe, it, expect, afterAll, vi } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import express from "express";
@@ -135,6 +135,25 @@ describe("POST /api/attachments with a .pptx", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const res = await postTo(async () => {
       throw new Error("soffice crashed");
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.path).toBe(res.body.originalPath);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("answers the .pptx itself when the PDF cannot be saved", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // Put a non-empty directory where the PDF goes, once the .pptx is saved, so its rename fails.
+    const res = await postTo(async () => {
+      const dir = path.join(workspace, "data/attachments/2026/12");
+      const newest = readdirSync(dir)
+        .filter((name) => name.endsWith(".pptx"))
+        .map((name) => ({ name, at: statSync(path.join(dir, name)).mtimeMs }))
+        .sort((a, b) => b.at - a.at)[0];
+      const blocker = path.join(dir, String(newest?.name).replace(/\.pptx$/, ".pdf"));
+      mkdirSync(path.join(blocker, "in-the-way"), { recursive: true });
+      return PDF;
     });
     expect(res.status).toBe(200);
     expect(res.body.path).toBe(res.body.originalPath);

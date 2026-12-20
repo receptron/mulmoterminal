@@ -114,7 +114,8 @@ export const officeEn = {
     choose: "Choose a file",
     uploading: "Putting “{name}” into your workspace…",
     saved: "“{name}” is in your workspace. What should be done with it?",
-    slidesUnconverted: "Install LibreOffice and the agent can read slides like these as a PDF. For now it is given the .pptx itself.",
+    slidesUnconverted:
+      "No PDF was made of these slides, so the agent is given the .pptx itself. If LibreOffice is not installed, installing it lets the agent read slides like these as a PDF.",
     close: "Close",
     tooLarge: "That file is too large to put into the workspace.",
     unreachable: "Could not confirm that the file was saved. It may already be in your workspace.",
