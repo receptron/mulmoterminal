@@ -13,6 +13,7 @@ import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows } from "../../common/officeD
 import { readOfficeCollections } from "../composables/officeCollections";
 import { browseGotoIndex } from "../composables/useCollectionBrowse";
 import { OFFICE_DOCUMENTS_PLACE, OFFICE_ROUTE } from "../composables/officeMode";
+import { firstOfficePlace } from "./officeFirstLook";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeChoices, officeStartDecided } from "../composables/officeBarState";
 
@@ -30,15 +31,15 @@ const showChat = (): void => {
 const { chats, status, hasRoom, load, startNew, open } = useOfficeChats();
 const listOpen = ref(false);
 
-// Someone with documents starts from them, someone with only collections from those, and someone
-// with neither in the chat. Once per page: coming back to the chat finds it as it was left.
+// Where the office opens is by what the reader has (officeFirstLook.ts). Once per page: coming back
+// to the chat finds it as it was left.
 let asking = false;
-async function hasDocuments(): Promise<boolean> {
+async function countDocuments(): Promise<number | null> {
   try {
     const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
-    return res.ok && officeDocumentRows(await res.json()).length > 0;
+    return res.ok ? officeDocumentRows(await res.json()).length : null;
   } catch {
-    return false;
+    return null;
   }
 }
 onMounted(async () => {
@@ -46,13 +47,13 @@ onMounted(async () => {
   if (router.currentRoute.value.name !== OFFICE_ROUTE || officeStartDecided()) return;
   asking = true;
   const choicesBefore = officeChoices();
-  // Either list that could not be read counts as empty: the chat is there either way.
-  const [documents, collections] = await Promise.all([hasDocuments(), readOfficeCollections()]);
+  const [documents, collections] = await Promise.all([countDocuments(), readOfficeCollections()]);
   // Asked from the chat, and answered for it: the user may have gone somewhere, or begun here.
   if (!asking || officeChoices() !== choicesBefore || router.currentRoute.value.name !== OFFICE_ROUTE) return;
   // In place of the chat's entry, which nobody chose: going back does not land on it.
-  if (documents) void router.replace({ name: OFFICE_DOCUMENTS_PLACE });
-  else if ((collections?.length ?? 0) > 0) browseGotoIndex("collection", null);
+  const place = firstOfficePlace(documents, collections === null ? null : collections.length);
+  if (place === "documents") void router.replace({ name: OFFICE_DOCUMENTS_PLACE });
+  else if (place === "collections") browseGotoIndex("collection", null);
 });
 // Left before the answer came: it must not move someone who is already elsewhere, nor someone who
 // went elsewhere and came back to the conversation by their own choice.

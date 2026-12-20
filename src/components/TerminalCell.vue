@@ -111,6 +111,7 @@ import { canStartTalk } from "./cellTalkStart";
 import { connView, focus as focusTerminal, sendAttention } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
 import OfficeChatStart from "./OfficeChatStart.vue";
+import OfficeChatExamples from "./OfficeChatExamples.vue";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
@@ -2398,9 +2399,10 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           @terminal="setChatMode(false)"
         >
           <!-- In the office a conversation about a document begins with what the one before it left
-               off with (OfficeChatStart.vue). -->
-          <template v-if="officeView" #start="{ startedAt }">
+               off with (OfficeChatStart.vue); one with nothing said offers examples (OfficeChatExamples.vue). -->
+          <template v-if="officeView" #start="{ startedAt, empty }">
             <OfficeChatStart :session-id="sessionId" :started-at="startedAt" />
+            <OfficeChatExamples :empty="empty" :draft="chatDraft" @start="(request: string) => (chatDraft = request)" />
           </template>
         </ChatView>
         <!-- The frame around the terminal window opened for a dialog. The terminal itself is lifted

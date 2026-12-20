@@ -668,7 +668,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </div>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
         <p v-if="headKey" data-testid="chat-head" class="m-0 text-center text-[11px] text-dim">{{ t(headKey) }}</p>
-        <slot v-if="loaded && atStart && !unreadableKey && (keyed.length === 0 || startedAt !== null)" name="start" :started-at="startedAt" />
+        <slot v-if="loaded && atStart && !unreadableKey && (keyed.length === 0 || startedAt !== null)" name="start" :started-at="startedAt" :empty="empty" />
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
           <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>

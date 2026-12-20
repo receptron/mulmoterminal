@@ -77,10 +77,11 @@ describe("where the office starts", () => {
     wrapper.unmount();
   });
 
-  it("is the chat for someone with neither, and when neither list could be read", async () => {
+  it("is the documents for someone with neither, and the chat when neither list could be read", async () => {
     const empty = await showAt("/office");
-    expect(router.currentRoute.value.name).toBe("office");
+    expect(router.currentRoute.value.name).toBe("officeDocuments");
     empty.unmount();
+    await router.push("/terminals");
     decided = false;
     collections = null;
     vi.stubGlobal(

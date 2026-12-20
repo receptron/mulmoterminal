@@ -178,6 +178,19 @@ describe("ChatView, the turns above the newest page", () => {
     w.unmount();
   });
 
+  it("tells its start slot the conversation is empty until a message is sent", async () => {
+    stubPages(() => ({ view: { status: "none" }, older: null }), {});
+    const w = mountChat({}, { start: (slot: { empty: boolean }) => (slot.empty ? "nothing yet" : "something sent") });
+    await flushPromises();
+    expect(w.text()).toContain("nothing yet");
+    await w.get('[data-testid="chat-input"]').setValue("hello");
+    await w.get('[data-testid="chat-send-btn"]').trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("something sent");
+    expect(w.text()).not.toContain("nothing yet");
+    w.unmount();
+  });
+
   /** The newest page from `newest()`; every page above stays out until `answer` is called. */
   function holdOlderPages(newest: () => unknown) {
     const out: ((payload: unknown) => void)[] = [];
