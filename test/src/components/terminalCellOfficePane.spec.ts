@@ -213,6 +213,45 @@ describe("TerminalCell, the examples in an office chat nothing has been said in"
     w.unmount();
   });
 
+  it("offers them again when a word left mid-composition is abandoned by leaving or closing the chat", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await w.get('[data-testid="chat-input"]').trigger("compositionstart");
+    await w.get('[data-testid="chat-input"]').trigger("focusout");
+    expect(examples(w)).toBe(true);
+    await w.get('[data-testid="chat-input"]').trigger("compositionstart");
+    await w.get('[data-testid="chat-terminal-btn"]').trigger("click");
+    await flushPromises();
+    expect(chat(w)).toBe(false);
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await flushPromises();
+    expect(examples(w)).toBe(true);
+    w.unmount();
+  });
+
+  it("does not offer them above a conversation that has something in it", async () => {
+    officeMode.value = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        answers({
+          working: false,
+          waiting: false,
+          lastPrompt: null,
+          question: null,
+          view: { status: "ok", turns: [{ at: "2026-12-02T01:00:00.000Z", rows: [{ kind: "user", text: "hello" }] }], truncated: false },
+          older: null,
+        }),
+      ),
+    );
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-user"]').exists()).toBe(true);
+    expect(examples(w)).toBe(false);
+    w.unmount();
+  });
+
   it("does not offer them in a chat in the terminals", async () => {
     const w = mountCell({ expanded: true });
     await flushPromises();

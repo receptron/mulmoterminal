@@ -1492,8 +1492,12 @@ function onChatDisplayed(): void {
 // By THIS machine's session only: the store is keyed by bare id, and a remote cell can carry a local
 // one's (#4157). A remote cell's box is its own, as a cell with no session yet is.
 const draftWithoutSession = ref("");
-// A word being composed with an IME is in the box before the draft sees it.
+// A word being composed with an IME is in the box before the draft sees it. A box torn down or left
+// mid-word may never say the word ended (imeComposition.ts), so leaving or closing the chat ends it.
 const chatComposing = ref(false);
+watch(chatShown, (shown) => {
+  if (!shown) chatComposing.value = false;
+});
 const chatDraft = computed({
   get: () => (localSession.value === null ? draftWithoutSession.value : heldChatDraft(localSession.value)),
   set: (text: string) => {
@@ -2399,6 +2403,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           @displayed="onChatDisplayed"
           @compositionstart="chatComposing = true"
           @compositionend="chatComposing = false"
+          @focusout="chatComposing = false"
           @terminal-needed="onTerminalNeeded"
           @terminal="setChatMode(false)"
         >
