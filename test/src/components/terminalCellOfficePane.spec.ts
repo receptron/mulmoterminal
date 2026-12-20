@@ -7,6 +7,8 @@ import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { officeMode } from "../../../src/composables/officeMode";
 import { chatSendPath } from "../../../common/chatSend";
 import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
+import { officeEn } from "../../../src/i18n/office/en";
+import { officeChoices } from "../../../src/composables/officeBarState";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -177,5 +179,61 @@ describe("TerminalCell under a collection", () => {
     expect(chat(w)).toBe(false);
     expect(thumbnail(w)).toBe(true);
     w.unmount();
+  });
+});
+
+describe("TerminalCell, the examples in an office chat nothing has been said in", () => {
+  const examples = (w: VueWrapper): boolean => w.find('[data-testid="office-guide"]').exists();
+  const box = (w: VueWrapper): HTMLTextAreaElement => w.get('[data-testid="chat-input"]').element as HTMLTextAreaElement;
+
+  it("offers them while the box is empty, and a choice fills the box and goes to it", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    expect(examples(w)).toBe(true);
+    await w.get('[data-testid="office-guide-start-minutes"]').trigger("click");
+    await flushPromises();
+    expect(box(w).value).toBe(officeEn.officeGuide.documents.minutes.ask);
+    expect(examples(w)).toBe(false);
+    expect(document.activeElement).toBe(box(w));
+    await w.get('[data-testid="chat-input"]').setValue("");
+    expect(examples(w)).toBe(true);
+    await w.get('[data-testid="chat-input"]').setValue("my own words");
+    expect(examples(w)).toBe(false);
+    w.unmount();
+  });
+
+  it("counts writing in the box as a choice, so the office's first look does not move it", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    const before = officeChoices();
+    await w.get('[data-testid="office-guide-start-report"]').trigger("click");
+    expect(officeChoices()).toBeGreaterThan(before);
+    const afterChoice = officeChoices();
+    await w.get('[data-testid="chat-input"]').setValue("typed");
+    expect(officeChoices()).toBeGreaterThan(afterChoice);
+    w.unmount();
+  });
+
+  it("does not offer them in the terminals", async () => {
+    const w = mountCell({ expanded: true });
+    await flushPromises();
+    expect(examples(w)).toBe(false);
+    w.unmount();
+  });
+
+  it("does not offer them again when the cell is mounted anew before the first turn is read", async () => {
+    officeMode.value = true;
+    const first = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await first.get('[data-testid="chat-input"]').setValue("hello");
+    await first.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    first.unmount();
+    const again = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    expect(examples(again)).toBe(false);
+    again.unmount();
   });
 });

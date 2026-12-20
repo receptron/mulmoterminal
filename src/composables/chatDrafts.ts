@@ -30,7 +30,19 @@ export function dropSentChatDraft(sessionId: string, text: string): void {
   if (typedOnly(heldChatDraft(sessionId)).trim() === text) drafts.delete(sessionId);
 }
 
-/** Test seam: forget every draft. Not used by the app. */
+// The sessions a message was sent in from a chat. Kept here, outside the cell, for the draft's
+// reason: a cell mounted anew while its first turn has not reached the transcript would otherwise
+// read as a conversation nothing was said in.
+const sentIn = reactive(new Set<string>());
+
+export const chatSentIn = (sessionId: string | null): boolean => sessionId !== null && sentIn.has(sessionId);
+
+export function noteChatSent(sessionId: string): void {
+  sentIn.add(sessionId);
+}
+
+/** Test seam: forget every draft and every send. Not used by the app. */
 export function resetChatDrafts(): void {
   drafts.clear();
+  sentIn.clear();
 }

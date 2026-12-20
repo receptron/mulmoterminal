@@ -91,6 +91,16 @@ describe("where the office starts", () => {
     const unread = await showAt("/office");
     expect(router.currentRoute.value.name).toBe("office");
     unread.unmount();
+    // An answer that carries no list is not a list known to be empty.
+    decided = false;
+    collections = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    const malformed = await showAt("/office");
+    expect(router.currentRoute.value.name).toBe("office");
+    malformed.unmount();
   });
 
   it("is decided once: coming back to the chat stays in the chat", async () => {

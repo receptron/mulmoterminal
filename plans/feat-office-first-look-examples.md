@@ -10,16 +10,21 @@ chat after that is blank in the same way.
 ## Decisions (agreed with the user)
 
 1. **Both lists read and both empty → the first look goes to Documents**, where the cards are drawn
-   large. A list that could not be read still leaves the reader in the chat: not knowing is not
-   "empty", and the chat now has the cards too.
+   large. A list with something in it still decides first (documents, then collections). When
+   neither has anything and either could not be read, the reader stays in the chat: not knowing is
+   not "empty", and the chat now has the cards too. A documents answer that carries no list counts
+   as unread. Writing in the chat, or choosing an example there, counts as a choice, so a late
+   answer does not move someone already writing.
    The rule moves into a pure function, `firstOfficePlace` (`src/components/officeFirstLook.ts`),
    so each case is tested without mounting the bar.
 2. **An office chat with nothing said and nothing sent shows the document example cards**, through
    the chat's existing `start` slot. `ChatView` passes `empty` to the slot so a message that was
    sent and has no turn yet does not leave the cards up. Choosing one puts its request in the
    message box, which is what choosing one in Documents leads to. The cards show only while the
-   box is empty, so a choice never replaces typed text. That condition lives in
-   `OfficeChatExamples.vue`, tested alone: no spec mounts `TerminalCell` in the office view.
+   box is empty, so a choice never replaces typed text, and the box takes the focus. A session a
+   message was sent in is remembered outside the cell (`chatDrafts.ts`), so a cell mounted anew
+   before the first turn is read does not offer them again. The wiring is tested by mounting the
+   cell in the office (`terminalCellOfficePane.spec.ts`).
 
 ## Out of scope
 

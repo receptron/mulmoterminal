@@ -70,6 +70,11 @@ function rowOf(value: unknown): OfficeDocumentRow | null {
   };
 }
 
+/** The rows in a list answer, or null when the answer carries no list: not known to be empty. */
+export function listedDocumentRows(answer: unknown): OfficeDocumentRow[] | null {
+  return isRecord(answer) && Array.isArray(answer.documents) ? officeDocumentRows(answer) : null;
+}
+
 /** The rows in a list answer, dropping any that is not one. */
 export function officeDocumentRows(answer: unknown): OfficeDocumentRow[] {
   const list = isRecord(answer) ? answer.documents : null;

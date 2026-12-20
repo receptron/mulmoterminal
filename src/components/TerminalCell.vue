@@ -118,7 +118,8 @@ import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
 import { isGridScreen, officeMode } from "../composables/officeMode";
-import { dropSentChatDraft, heldChatDraft, holdChatDraft } from "../composables/chatDrafts";
+import { chatSentIn, dropSentChatDraft, heldChatDraft, holdChatDraft, noteChatSent } from "../composables/chatDrafts";
+import { noteOfficeChoice } from "../composables/officeBarState";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
 import { noteAgentRestarted } from "../composables/openQuestion";
@@ -1391,6 +1392,7 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
     // is out (the collection pane taking it or giving it back), and Vue drops what a view that has
     // gone tells its parent. So the session's text is emptied from here, which still runs.
     if (outcome === "sent" || outcome === "typed") dropSentChatDraft(id, text);
+    if (outcome === "sent") noteChatSent(id);
     return outcome;
   } catch {
     return "failed";
@@ -1495,6 +1497,8 @@ const draftWithoutSession = ref("");
 const chatDraft = computed({
   get: () => (localSession.value === null ? draftWithoutSession.value : heldChatDraft(localSession.value)),
   set: (text: string) => {
+    // Writing in the office's chat is being somewhere by choice: the first look must not move it.
+    if (officeView.value && text !== "") noteOfficeChoice();
     if (localSession.value === null) draftWithoutSession.value = text;
     else holdChatDraft(localSession.value, text);
   },
@@ -2399,10 +2403,20 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           @terminal="setChatMode(false)"
         >
           <!-- In the office a conversation about a document begins with what the one before it left
-               off with (OfficeChatStart.vue); one with nothing said offers examples (OfficeChatExamples.vue). -->
-          <template v-if="officeView" #start="{ startedAt, empty }">
+               off with (OfficeChatStart.vue); one with nothing said offers examples (OfficeChatExamples.vue).
+               A chosen example takes the focus to the box: the button that put it there is gone. -->
+          <template v-if="officeView" #start="{ startedAt, empty, focusInput }">
             <OfficeChatStart :session-id="sessionId" :started-at="startedAt" />
-            <OfficeChatExamples :empty="empty" :draft="chatDraft" @start="(request: string) => (chatDraft = request)" />
+            <OfficeChatExamples
+              :empty="empty && !chatSentIn(localSession)"
+              :draft="chatDraft"
+              @start="
+                (request: string) => {
+                  chatDraft = request;
+                  focusInput();
+                }
+              "
+            />
           </template>
         </ChatView>
         <!-- The frame around the terminal window opened for a dialog. The terminal itself is lifted

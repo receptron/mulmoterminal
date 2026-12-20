@@ -9,7 +9,7 @@ import { useI18n } from "vue-i18n";
 import { router } from "../router";
 import { useOfficeChats } from "../composables/officeChats";
 import { agoIn, type OfficeChat } from "./officeCell";
-import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows } from "../../common/officeDocuments";
+import { OFFICE_DOCUMENTS_ROUTE, listedDocumentRows } from "../../common/officeDocuments";
 import { readOfficeCollections } from "../composables/officeCollections";
 import { browseGotoIndex } from "../composables/useCollectionBrowse";
 import { OFFICE_DOCUMENTS_PLACE, OFFICE_ROUTE } from "../composables/officeMode";
@@ -37,7 +37,7 @@ let asking = false;
 async function countDocuments(): Promise<number | null> {
   try {
     const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
-    return res.ok ? officeDocumentRows(await res.json()).length : null;
+    return res.ok ? (listedDocumentRows(await res.json())?.length ?? null) : null;
   } catch {
     return null;
   }
