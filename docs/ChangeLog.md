@@ -8,6 +8,20 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.3.1 — 2026-12-20
+
+> **Setup guide:** [17.3.1 — Starting MulmoTerminal from inside psmux works on Windows](https://receptron.github.io/mulmoterminal/guide/en/v17.3.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.3.1.html))
+
+A Windows fix for a server started inside a psmux pane, and a spreadsheet plugin update. Nothing to configure.
+
+### Fixes
+
+- [#4177](https://github.com/receptron/mulmoterminal/pull/4177) — on Windows, a MulmoTerminal started from inside a psmux pane opened every cell to `psmux: sessions should be nested with care, unset PSMUX_SESSION to force` and `[session ended]` (#4175). The server inherited the pane's `PSMUX_SESSION` / `TMUX` / `TMUX_PANE`, the cell's tmux client inherited them in turn, and psmux refuses an attaching `new-session` from what looks like one of its panes, whichever server `-L` names. On psmux those names (plus `PSMUX_ACTIVE` and the routing names `PSMUX_SESSION_NAME` / `PSMUX_TARGET_SESSION`) are now removed from the client's final environment, after the directory's reserved values are merged and matched without case. The pane's own `-e` environment is untouched; a real tmux client keeps `TMUX` as before.
+
+### Dependencies
+
+- [#4174](https://github.com/receptron/mulmoterminal/pull/4174) — `@gui-chat-plugin/spreadsheet` 6.2.1, whose bundled agentcalc 1.4.1 carries accuracy fixes only.
+
 ## mulmoterminal@17.3.0 — 2026-12-19
 
 > **Setup guide:** [17.3.0 — Document tabs, and screens that come back at once](https://receptron.github.io/mulmoterminal/guide/en/v17.3.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.3.0.html))

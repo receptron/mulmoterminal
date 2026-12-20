@@ -8,8 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.3.0 is out.** MulmoOffice has a tab for each open document, insights open in a tab per
-> repository, and the GitHub screens show their last answer at once. [Setup guide](v17.3.0.html) · 17.2.0: insights, a link that brings a cell forward, and downloads from the Files pane ([guide](v17.2.0.html))
+> **17.3.1 is out.** On Windows, starting MulmoTerminal inside psmux no longer closes every terminal at once. [Setup guide](v17.3.1.html) · 17.3.0: a tab for each document in MulmoOffice, insights in a tab per repository, and GitHub screens that show their last answer at once ([guide](v17.3.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
