@@ -111,4 +111,15 @@ describe("captureStderr", () => {
     await new Promise((resolve) => stderr.once("end", resolve).resume());
     expect(captured.text()).toBe("y".repeat(STDERR_LIMIT_CHARS));
   });
+
+  it("keeps a character whole when a chunk ends inside it", async () => {
+    const stderr = new PassThrough();
+    const captured = captureStderr({ stderr });
+    const bytes = Buffer.from("変換に失敗");
+    stderr.write(bytes.subarray(0, 1));
+    stderr.write(bytes.subarray(1, 7));
+    stderr.end(bytes.subarray(7));
+    await new Promise((resolve) => stderr.once("end", resolve).resume());
+    expect(captured.text()).toBe("変換に失敗");
+  });
 });

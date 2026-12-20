@@ -42,8 +42,10 @@ which the agent reads directly.
   a script that starts the real binary). So the child leads a process group of its own; at the
   deadline the group is killed outright (SIGKILL; on Windows `taskkill /T /F`), and the runner
   answers once the child has exited, or a few seconds later at the latest. Only then is the working
-  directory removed, so removal does not race the converter. A child exiting on its own has its
-  group killed too, sweeping what it left. Its stderr is kept only up to a limit.
+  directory removed, so removal does not race the converter. On POSIX a child exiting on its own has
+  its group killed too, sweeping what it left; on Windows a pid names nothing once its process has
+  exited, so the tree is killed at the deadline only, and what a launcher leaves after exiting on
+  its own is not reached. Its stderr is kept only up to a limit, decoded across chunks.
 - **A profile of its own per run** (`-env:UserInstallation=file://<tmp>/profile`): a second soffice
   on the default profile hands its job to a LibreOffice already open on the desktop. A fresh
   profile costs a few seconds of start-up, measured on this Mac, against a second or two warm.

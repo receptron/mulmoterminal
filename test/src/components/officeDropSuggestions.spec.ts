@@ -65,6 +65,11 @@ describe("the suggestions' wording", () => {
       expect(locale.officeDrop.suggest[key].ask).toContain("{path}");
     });
   });
+
+  it.each(Object.entries(locales))("%s says what LibreOffice would change for slides left as .pptx", (_, locale) => {
+    expect(locale.officeDrop.slidesUnconverted).toContain("LibreOffice");
+    expect(locale.officeDrop.slidesUnconverted).toContain(".pptx");
+  });
 });
 
 describe("withRequest", () => {
