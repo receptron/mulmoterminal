@@ -67,6 +67,13 @@ describe("convertPptxToPdf", () => {
     expect(soffice.seen[0]?.timeoutMs).toBe(CONVERSION_TIMEOUT_MS);
   });
 
+  it("hands the runner every argument, the profile included, for the directory it made", async () => {
+    const soffice = fakeSoffice(PDF);
+    await convertPptxToPdf(Buffer.from("x"), deps(soffice.run));
+    const args = soffice.seen[0]?.args ?? [];
+    expect(args).toEqual(conversionArgs(outdirOf(args)));
+  });
+
   it("removes its working directory afterwards, whatever the outcome", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     for (const soffice of [fakeSoffice(PDF), fakeSoffice(null), fakeSoffice(null, { status: 1, stderr: "boom", timedOut: false })]) {
