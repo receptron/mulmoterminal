@@ -1256,12 +1256,12 @@
     three-bvh-csg "^0.0.19"
     three-mesh-bvh "0.9.18"
 
-"@gui-chat-plugin/spreadsheet@^6.2.0":
-  version "6.2.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.2.0.tgz#4673579d3c43ea1b100cb3e631b4c2d14686a2a8"
-  integrity sha512-/5ACTK4Q+BVe5rWj+VEU+9QmIfMzKPWlmb6JpqTwQi4BFtc9fAtICiB6TUOqhYiX0qSZ7ec9SbvnLXUKaONupQ==
+"@gui-chat-plugin/spreadsheet@^6.2.1":
+  version "6.2.1"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.2.1.tgz#6cde3b297b7ac71ff3c9c198b8f052d5bfd4703e"
+  integrity sha512-3fW+7uOfB+odgG2p3qTX9BwC2i4qEnMD+dJ/DngL/KKslL8u9stH6tkxPZ1Srcvy+BsLb3b/bSuVP38T7hHEeQ==
   dependencies:
-    agentcalc "1.4.0"
+    agentcalc "1.4.1"
     hyparquet "^1.35.1"
 
 "@hono/node-server@^1.19.9 || ^2.0.5":
@@ -3506,10 +3506,10 @@ agent-base@^7.1.2:
   resolved "https://registry.yarnpkg.com/agent-base/-/agent-base-7.1.4.tgz#e3cd76d4c548ee895d3c3fd8dc1f6c5b9032e7a8"
   integrity sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==
 
-agentcalc@1.4.0:
-  version "1.4.0"
-  resolved "https://registry.yarnpkg.com/agentcalc/-/agentcalc-1.4.0.tgz#72e174680c2304fb3a668e358499872eda3d4ab4"
-  integrity sha512-J0B6x4dzOg45cuBAKZiI3JNgoTrbRZyYU9fsusvg+T6YS0qrMPjN27SQiHC3H/wvdO1UNM/pVDhzKWnBvGAykQ==
+agentcalc@1.4.1:
+  version "1.4.1"
+  resolved "https://registry.yarnpkg.com/agentcalc/-/agentcalc-1.4.1.tgz#f08732460574930aaf2b24d794746470020a0f53"
+  integrity sha512-uIUsm4T+AEGgWH80TTQ/PBEm8r+bbs1YBNE5sufuRrf/euhApG6x6KZS5RMYYmtxOIoXpR3Rg7HXAmrELVJ7sA==
   dependencies:
     "@jitl/quickjs-singlefile-mjs-release-sync" "^0.32.0"
     quickjs-emscripten-core "^0.32.0"
