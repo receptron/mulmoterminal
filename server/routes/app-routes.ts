@@ -95,6 +95,7 @@ import { mountDirConfigWriteRoute } from "../routes/dir-config-write-route.js";
 import { mountDirConfigEntriesRoute } from "../routes/dir-config-entries-route.js";
 import { mountGuiMcpRoutes } from "../routes/gui-mcp-routes.js";
 import { mountDropRoutes } from "../routes/drop-routes.js";
+import { mountAttachmentRoutes } from "../routes/attachment-routes.js";
 import { mountOpenDirRoute } from "../files/open-dir.js";
 import { mountDirSuggestRoute } from "../files/dir-suggest-route.js";
 import { mountRevealRoute } from "../files/reveal.js";
@@ -388,14 +389,20 @@ function mountIssueSessions(
   });
 }
 
+// Ahead of express.json, each carrying its own raw parser: an uploaded file is bytes under its own
+// content type, and a .json would otherwise be parsed as a document rather than saved.
+function mountRawBodyRoutes(app: Express): void {
+  mountDropRoutes(app);
+  // The office chat's file (attachment-routes.ts).
+  mountAttachmentRoutes(app, { workspace: CLAUDE_CWD });
+  // The gateway's drop (#3506).
+  mountRemoteRawForwardRoutes(app, { remoteHosts: () => loadRemoteHosts(APP_CONFIG_FILE).hosts });
+}
+
 export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // FIRST, before any route, parser or static file (request-gates.ts).
   mountRequestGates(app, deps);
-  // Ahead of express.json, carrying its own raw parser: a dropped file is bytes under its own
-  // content type, and a dropped .json would otherwise be parsed as a document rather than saved.
-  mountDropRoutes(app);
-  // The gateway's drop (#3506), at the same point for the same reason.
-  mountRemoteRawForwardRoutes(app, { remoteHosts: () => loadRemoteHosts(APP_CONFIG_FILE).hosts });
+  mountRawBodyRoutes(app);
 
   app.use(express.json({ limit: "25mb" }));
 
