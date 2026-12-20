@@ -30,30 +30,7 @@ export function dropSentChatDraft(sessionId: string, text: string): void {
   if (typedOnly(heldChatDraft(sessionId)).trim() === text) drafts.delete(sessionId);
 }
 
-// Which conversation of a session a message was sent in from a chat. Kept here, outside the cell,
-// for the draft's reason: a cell mounted anew while its first turn has not reached the transcript
-// would otherwise read as a conversation nothing was said in. By conversation, since a `/clear`
-// keeps the session and starts one nothing was said in.
-const conversations = reactive(new Map<string, number>());
-const sentIn = reactive(new Map<string, number>());
-
-/** The session's conversation now: counted up each time one ends. Read when a send starts. */
-export const chatConversation = (sessionId: string): number => conversations.get(sessionId) ?? 0;
-
-export function noteChatConversationEnded(sessionId: string): void {
-  conversations.set(sessionId, chatConversation(sessionId) + 1);
-}
-
-/** A send started in `conversation` went through; one that ended meanwhile marks nothing now. */
-export function noteChatSent(sessionId: string, conversation: number): void {
-  sentIn.set(sessionId, conversation);
-}
-
-export const chatSentIn = (sessionId: string | null): boolean => sessionId !== null && sentIn.get(sessionId) === chatConversation(sessionId);
-
-/** Test seam: forget every draft and every send. Not used by the app. */
+/** Test seam: forget every draft. Not used by the app. */
 export function resetChatDrafts(): void {
   drafts.clear();
-  sentIn.clear();
-  conversations.clear();
 }

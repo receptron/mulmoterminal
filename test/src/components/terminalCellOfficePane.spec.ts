@@ -9,21 +9,9 @@ import { chatSendPath } from "../../../common/chatSend";
 import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 import { officeEn } from "../../../src/i18n/office/en";
 
-const listeners = vi.hoisted(() => new Map<string, ((data: unknown) => void)[]>());
 vi.mock("../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({
-    subscribe: (channel: string, fn: (data: unknown) => void) => {
-      listeners.set(channel, [...(listeners.get(channel) ?? []), fn]);
-      return () =>
-        listeners.set(
-          channel,
-          (listeners.get(channel) ?? []).filter((each) => each !== fn),
-        );
-    },
-    onReconnect: () => () => {},
-  }),
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
 }));
-const publish = (channel: string, data: unknown): void => (listeners.get(channel) ?? []).forEach((fn) => fn(data));
 
 vi.mock("../../../src/components/Terminal.vue", () => ({
   default: {
@@ -47,7 +35,6 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  listeners.clear();
   officeMode.value = false;
   resetChatDrafts();
   vi.unstubAllGlobals();
@@ -158,8 +145,6 @@ describe("TerminalCell under a collection", () => {
     sent[0]?.({ ok: true });
     await flushPromises();
     expect(box.value).toBe("");
-    // The send went through after the cell was mounted anew: the conversation is not empty.
-    expect(again.find('[data-testid="office-guide"]').exists()).toBe(false);
     again.unmount();
   });
 
@@ -228,65 +213,13 @@ describe("TerminalCell, the examples in an office chat nothing has been said in"
     w.unmount();
   });
 
-  it("offers them again in the conversation a /clear starts in the same session", async () => {
-    officeMode.value = true;
-    const w = mountCell({ inCollectionPane: true });
-    await flushPromises();
-    await w.get('[data-testid="chat-input"]').setValue("hello");
-    await w.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
-    await flushPromises();
-    w.unmount();
-    const again = mountCell({ inCollectionPane: true });
-    await flushPromises();
-    expect(examples(again)).toBe(false);
-    publish("sessions", { id: SESSION, lastPrompt: "" });
-    await flushPromises();
-    expect(examples(again)).toBe(true);
-    again.unmount();
-  });
-
-  it("does not let a send that finishes after a /clear mark the new conversation", async () => {
-    officeMode.value = true;
-    const sent: ((res: { ok: boolean }) => void)[] = [];
-    const reads = vi.mocked(fetch).getMockImplementation();
-    vi.mocked(fetch).mockImplementation(async (url, init) => {
-      if (String(url).startsWith(chatSendPath(SESSION))) return await new Promise<never>((resolve) => sent.push(resolve as never));
-      if (!reads) throw new Error("no fetch stub to fall back to");
-      return await reads(url, init);
-    });
-    const first = mountCell({ inCollectionPane: true });
-    await flushPromises();
-    await first.get('[data-testid="chat-input"]').setValue("before the clear");
-    await first.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
-    await flushPromises();
-    first.unmount();
-    const again = mountCell({ inCollectionPane: true });
-    await flushPromises();
-    publish("sessions", { id: SESSION, lastPrompt: "" });
-    sent[0]?.({ ok: true });
-    await flushPromises();
-    expect(examples(again)).toBe(true);
-    again.unmount();
-  });
-
-  it("does not offer them in the terminals", async () => {
+  it("does not offer them in a chat in the terminals", async () => {
     const w = mountCell({ expanded: true });
     await flushPromises();
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await flushPromises();
+    expect(chat(w)).toBe(true);
     expect(examples(w)).toBe(false);
     w.unmount();
-  });
-
-  it("does not offer them again when the cell is mounted anew before the first turn is read", async () => {
-    officeMode.value = true;
-    const first = mountCell({ inCollectionPane: true });
-    await flushPromises();
-    await first.get('[data-testid="chat-input"]').setValue("hello");
-    await first.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
-    await flushPromises();
-    first.unmount();
-    const again = mountCell({ inCollectionPane: true });
-    await flushPromises();
-    expect(examples(again)).toBe(false);
-    again.unmount();
   });
 });

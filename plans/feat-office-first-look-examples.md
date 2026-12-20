@@ -15,7 +15,7 @@ chat after that is blank in the same way.
    not "empty", and the chat now has the cards too. A documents answer that carries no list counts
    as unread. **Anything the user does while the lists are read** — a key, a press, the start of IME
    composition, anywhere in the page — keeps them where they are (`watchUserInput`,
-   `src/composables/userInputSince.ts`). This is a rule of what is PERMITTED to move them (nothing
+   `src/composables/userInputSince.ts`), or text put in a box by other means such as a paste. This is a rule of what is PERMITTED to move them (nothing
    at all happened) rather than a list of actions that count as a choice: review found that list
    one action short three times running (typing, IME composition, the terminal button). It also
    keeps a few readers in the chat who merely clicked somewhere, which is the old behaviour.
@@ -26,10 +26,12 @@ chat after that is blank in the same way.
    sent and has no turn yet does not leave the cards up. Choosing one puts its request in the
    message box, which is what choosing one in Documents leads to. The cards show only while the
    box is empty and nothing is being composed in it, so a choice never replaces typed text, and the
-   box takes the focus. Which CONVERSATION of a session a message was sent in is remembered outside
-   the cell (`chatDrafts.ts`), so a cell mounted anew before the first turn is read does not offer
-   them again, while a `/clear` (a new conversation in the same session) does. The conversation is
-   read when the send starts, so a send that finishes after a `/clear` marks nothing. The wiring is tested by mounting the
+   box takes the focus. Nothing remembers that a message was sent: a cell mounted anew in the
+   seconds before the first turn is read may offer them again. That remounted view shows no echo of
+   the message either, so the cards match what is on screen, and they go once the turn is read.
+   Remembering it was tried and dropped in review: keeping it right needs the client to see
+   conversation boundaries (`/clear` keeps the session id, and an empty `lastPrompt` is a snapshot
+   that repeats, not an event), which it cannot reliably do. The wiring is tested by mounting the
    cell in the office (`terminalCellOfficePane.spec.ts`).
 
 ## Out of scope

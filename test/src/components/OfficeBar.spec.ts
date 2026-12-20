@@ -127,6 +127,7 @@ describe("where the office starts", () => {
     ["a key", () => new KeyboardEvent("keydown", { key: "a" })],
     ["a press", () => new Event("pointerdown")],
     ["IME composition", () => new CompositionEvent("compositionstart")],
+    ["text put in a box (a paste from the menu)", () => new Event("input")],
   ])("moves nobody who did something (%s) before the answer came", async (_name, input) => {
     let answer: () => void = () => undefined;
     const held = new Promise<Response>((resolve) => {
