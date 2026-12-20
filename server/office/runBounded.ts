@@ -1,13 +1,15 @@
-// Runs a converter with a deadline it cannot outlive. A timeout that only signals the child
-// (execFile's) neither waits for nor reaches what it started: Homebrew's soffice is a script that
-// starts the real binary, and a child ignoring SIGTERM keeps the caller waiting. So the child gets
-// a process group of its own (killTree's rule), and the whole group is ended at the deadline and
-// again once the child exits, which also sweeps anything it left behind. The answer does not wait
-// for either. Never the desktop LibreOffice: that runs in no group of ours.
-import { spawn } from "node:child_process";
+// Runs a converter under a deadline. execFile's timeout only signals the child, so it neither
+// stops a child ignoring SIGTERM nor reaches what the child started (Homebrew's soffice is a
+// script that starts the real binary). Here the child leads a process group of its own; at the
+// deadline the whole group is killed outright, and the answer comes once the child has exited,
+// or SETTLE_AFTER_KILL_MS later at the latest, so the caller's cleanup does not race it. A child
+// that exits on its own has its group killed too, sweeping anything it left behind. Never the
+// desktop LibreOffice: that runs in no group of ours. On Windows the tree goes by taskkill.
+import { spawn, type ChildProcess } from "node:child_process";
 import { killTree, spawnsOwnGroup } from "../git/kill-tree.js";
 
-const STDERR_LIMIT_CHARS = 4_000;
+export const STDERR_LIMIT_CHARS = 4_000;
+const SETTLE_AFTER_KILL_MS = 3_000;
 
 export interface BoundedRun {
   status: number | null;
@@ -15,19 +17,51 @@ export interface BoundedRun {
   timedOut: boolean;
 }
 
+function killGroupNow(child: ChildProcess): void {
+  if (!spawnsOwnGroup || child.pid === undefined) return killTree(child);
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // ESRCH: every process in the group has already gone.
+  }
+}
+
+// Keeps the first STDERR_LIMIT_CHARS and drains the rest, so a noisy converter costs no memory.
+export function captureStderr(child: Pick<ChildProcess, "stderr">): { text: () => string } {
+  const kept: string[] = [];
+  const size = { chars: 0 };
+  child.stderr?.on("data", (chunk: Buffer) => {
+    if (size.chars >= STDERR_LIMIT_CHARS) return;
+    const piece = chunk.toString().slice(0, STDERR_LIMIT_CHARS - size.chars);
+    kept.push(piece);
+    size.chars += piece.length;
+  });
+  return { text: () => kept.join("") };
+}
+
 export function runBounded(bin: string, args: string[], timeoutMs: number): Promise<BoundedRun> {
   return new Promise((resolve) => {
     const child = spawn(bin, args, { detached: spawnsOwnGroup, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
-    const stderr: string[] = [];
-    child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk.toString()));
-    const finish = (run: Omit<BoundedRun, "stderr">, extra = ""): void => {
-      clearTimeout(timer);
-      killTree(child);
-      resolve({ ...run, stderr: (stderr.join("") + extra).slice(0, STDERR_LIMIT_CHARS) });
+    const stderr = captureStderr(child);
+    const state = { settled: false, timedOut: false };
+    const timers: NodeJS.Timeout[] = [];
+    const settle = (status: number | null, extra = ""): void => {
+      if (state.settled) return;
+      state.settled = true;
+      timers.forEach(clearTimeout);
+      child.stderr?.destroy();
+      resolve({ status, timedOut: state.timedOut, stderr: (stderr.text() + extra).slice(0, STDERR_LIMIT_CHARS) });
     };
-    const timer = setTimeout(() => finish({ status: null, timedOut: true }), timeoutMs);
-    child.once("error", (err) => finish({ status: null, timedOut: false }, err.message));
-    // `exit`, not `close`: a descendant holding stderr open would delay `close` past the child.
-    child.once("exit", (code) => finish({ status: code, timedOut: false }));
+    const onDeadline = (): void => {
+      state.timedOut = true;
+      killGroupNow(child);
+      timers.push(setTimeout(() => settle(null), SETTLE_AFTER_KILL_MS));
+    };
+    timers.push(setTimeout(onDeadline, timeoutMs));
+    child.once("error", (err) => settle(null, err.message));
+    child.once("exit", (code) => {
+      killGroupNow(child);
+      settle(state.timedOut ? null : code);
+    });
   });
 }

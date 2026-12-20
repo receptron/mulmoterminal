@@ -14,7 +14,7 @@ export interface CandidateEnv {
 }
 
 // `path.posix` / `path.win32` by the platform asked about, not the host's, so either is checkable anywhere.
-// A relative PATH entry is skipped: it would be resolved against this server's directory, not a user's.
+// A relative PATH entry is skipped on both: it would be resolved against this server's directory.
 function posixCandidates(pathEnv: string | undefined, platform: NodeJS.Platform): string[] {
   const dirs = (pathEnv ?? "").split(path.posix.delimiter).filter((dir) => path.posix.isAbsolute(dir));
   const onPath = dirs.flatMap((dir) => POSIX_NAMES.map((name) => path.posix.join(dir, name)));
@@ -22,8 +22,10 @@ function posixCandidates(pathEnv: string | undefined, platform: NodeJS.Platform)
 }
 
 function windowsCandidates(env: CandidateEnv): string[] {
-  const onPath = windowsSearchDirectories(env.PATH).flatMap((dir) => WINDOWS_NAMES.map((name) => path.win32.join(dir, name)));
-  const installed = path.win32.join(env.ProgramFiles ?? WINDOWS_DEFAULT_PROGRAM_FILES, "LibreOffice", "program", "soffice.exe");
+  const dirs = windowsSearchDirectories(env.PATH).filter((dir) => path.win32.isAbsolute(dir));
+  const onPath = dirs.flatMap((dir) => WINDOWS_NAMES.map((name) => path.win32.join(dir, name)));
+  const programFiles = env.ProgramFiles !== undefined && path.win32.isAbsolute(env.ProgramFiles) ? env.ProgramFiles : WINDOWS_DEFAULT_PROGRAM_FILES;
+  const installed = path.win32.join(programFiles, "LibreOffice", "program", "soffice.exe");
   return [...onPath, installed];
 }
 

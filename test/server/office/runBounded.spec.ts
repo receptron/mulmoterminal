@@ -5,10 +5,10 @@ import { describe, it, expect } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runBounded } from "../../../server/office/runBounded";
+import { PassThrough } from "node:stream";
+import { captureStderr, runBounded, STDERR_LIMIT_CHARS } from "../../../server/office/runBounded";
 
 const DEADLINE_MS = 400;
-// killTree sends SIGTERM, then SIGKILL two seconds later.
 const GONE_WAIT_MS = 5_000;
 const node = process.execPath;
 
@@ -42,6 +42,12 @@ describe("runBounded", () => {
     expect(run).toEqual({ status: 3, stderr: "nope", timedOut: false });
   });
 
+  it("keeps only the start of a flood of stderr", async () => {
+    const run = await runBounded(node, ["-e", "process.stderr.write('x'.repeat(1_000_000), () => process.exit(1))"], 10_000);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toHaveLength(4_000);
+  });
+
   it("answers a binary that cannot start instead of throwing", async () => {
     const run = await runBounded(path.join(os.tmpdir(), "no-such-binary-anywhere"), [], 10_000);
     expect(run.status).toBeNull();
@@ -59,7 +65,8 @@ describe("runBounded", () => {
       const pid = Number(await waitForFile(pidFile));
       expect((await run).timedOut).toBe(true);
       expect(Date.now() - started).toBeLessThan(GONE_WAIT_MS);
-      expect(await waitUntilGone(pid)).toBe(true);
+      // Gone by the time the answer comes, so the caller's cleanup does not race it.
+      expect(alive(pid)).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -92,5 +99,16 @@ describe("runBounded", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("captureStderr", () => {
+  it("holds no more than the limit however much arrives, in pieces of any size", async () => {
+    const stderr = new PassThrough();
+    const captured = captureStderr({ stderr });
+    [10, 3_000, 2_500, 50_000, 1].forEach((size) => stderr.write("y".repeat(size)));
+    stderr.end();
+    await new Promise((resolve) => stderr.once("end", resolve).resume());
+    expect(captured.text()).toBe("y".repeat(STDERR_LIMIT_CHARS));
   });
 });

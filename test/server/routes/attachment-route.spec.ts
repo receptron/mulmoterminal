@@ -2,7 +2,7 @@
 // The POST /api/attachments contract, pinned at the route: raw bytes in, a workspace-relative path
 // the server chose out, the file's suffix taken only when it is a safe extension.
 import { describe, it, expect, afterAll, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import express from "express";
@@ -142,23 +142,29 @@ describe("POST /api/attachments with a .pptx", () => {
     warn.mockRestore();
   });
 
-  it("answers the .pptx itself when the PDF cannot be saved", async () => {
+  it("answers the .pptx itself when the PDF cannot be saved, leaving no staging file", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    // Put a non-empty directory where the PDF goes, once the .pptx is saved, so its rename fails.
-    const res = await postTo(async () => {
-      const dir = path.join(workspace, "data/attachments/2026/12");
-      const newest = readdirSync(dir)
-        .filter((name) => name.endsWith(".pptx"))
-        .map((name) => ({ name, at: statSync(path.join(dir, name)).mtimeMs }))
-        .sort((a, b) => b.at - a.at)[0];
-      const blocker = path.join(dir, String(newest?.name).replace(/\.pptx$/, ".pdf"));
-      mkdirSync(path.join(blocker, "in-the-way"), { recursive: true });
+    const own = mkdtempSync(path.join(os.tmpdir(), "attachments-blocked-"));
+    const dir = path.join(own, "data/attachments/2026/12");
+    // The only .pptx in this workspace: put a non-empty directory where its PDF goes, so the rename fails.
+    const blockPdf = async (): Promise<Buffer> => {
+      const saved = readdirSync(dir).find((name) => name.endsWith(".pptx")) ?? "";
+      mkdirSync(path.join(dir, saved.replace(/\.pptx$/, ".pdf"), "in-the-way"), { recursive: true });
       return PDF;
+    };
+    const blocked = express();
+    mountAttachmentRoutes(blocked, { workspace: own, now: NOW, convertPptx: blockPdf });
+    const res = await routeCall(blocked)(ATTACHMENTS_ROUTE, {
+      method: "POST",
+      headers: { "content-type": PPTX_MIME, "x-drop-filename": "deck.pptx" },
+      body: Buffer.from("pptx bytes"),
     });
     expect(res.status).toBe(200);
     expect(res.body.path).toBe(res.body.originalPath);
+    expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+    rmSync(own, { recursive: true, force: true });
   });
 
   it("converts nothing that is not a .pptx", async () => {

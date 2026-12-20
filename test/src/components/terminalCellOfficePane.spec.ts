@@ -404,7 +404,9 @@ describe("TerminalCell, a file dropped on the office chat", () => {
     drag(view, "drop", [new File(["x"], name)]);
     await flushPromises();
     expect(w.find('[data-testid="office-drop-card"]').exists()).toBe(true);
-    expect(w.find('[data-testid="office-drop-slides-note"]').exists()).toBe(noted);
+    const note = w.find('[data-testid="office-drop-slides-note"]');
+    expect(note.exists()).toBe(noted);
+    if (noted) expect(note.text()).toBe(officeEn.officeDrop.slidesUnconverted);
     w.unmount();
   });
 

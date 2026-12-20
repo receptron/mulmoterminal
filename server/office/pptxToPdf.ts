@@ -11,6 +11,8 @@ import { libreOfficeCandidates } from "./libreOfficeCandidates.js";
 import { runBounded, type BoundedRun } from "./runBounded.js";
 
 export const CONVERSION_TIMEOUT_MS = 120_000;
+const RM_RETRIES = 3;
+const RM_RETRY_DELAY_MS = 200;
 const INPUT_NAME = "input.pptx";
 const OUTPUT_NAME = "input.pdf";
 
@@ -62,6 +64,7 @@ export async function convertPptxToPdf(bytes: Buffer, deps: PptxToPdfDeps = {}):
     console.warn("[attachments] a .pptx could not be converted to PDF:", err);
     return null;
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    // Retries ride out a file Windows still holds open for a moment after its process ended.
+    await rm(dir, { recursive: true, force: true, maxRetries: RM_RETRIES, retryDelay: RM_RETRY_DELAY_MS });
   }
 }

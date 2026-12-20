@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { CONVERSION_TIMEOUT_MS, conversionArgs, convertPptxToPdf, findLibreOffice } from "../../../server/office/pptxToPdf";
-import type { BoundedRun } from "../../../server/office/runBounded";
+import { runBounded, type BoundedRun } from "../../../server/office/runBounded";
 
 const PDF = Buffer.from("%PDF-1.7 slides");
 const ok: BoundedRun = { status: 0, stderr: "", timedOut: false };
@@ -86,6 +86,7 @@ describe("convertPptxToPdf", () => {
   it.each([
     ["exits non-zero", fakeSoffice(PDF, { status: 1, stderr: "boom", timedOut: false })],
     ["runs past the deadline, even with a PDF written", fakeSoffice(PDF, { status: null, stderr: "", timedOut: true })],
+    ["runs past the deadline even when an exit status of 0 is reported", fakeSoffice(PDF, { status: 0, stderr: "", timedOut: true })],
     ["writes no PDF", fakeSoffice(null)],
     ["writes an empty PDF", fakeSoffice(Buffer.alloc(0))],
   ])("answers null with a warning when LibreOffice %s", async (_label, soffice) => {
@@ -110,5 +111,28 @@ describe("convertPptxToPdf", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("convertPptxToPdf with a real converter that outlives its deadline", () => {
+  it.skipIf(process.platform === "win32")("removes the working directory only once the converter is gone", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const pidFile = path.join(mkdtempSync(path.join(os.tmpdir(), "outlive-")), "pid");
+    // Ignores SIGTERM and keeps writing into the directory it was given, as a stuck soffice might.
+    const script = `const dir = process.argv[process.argv.indexOf('--outdir') + 1]; require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.on('SIGTERM', () => {}); setInterval(() => require('fs').writeFileSync(require('path').join(dir, 'busy'), 'x'), 10);`;
+    const seen: string[] = [];
+    const result = await convertPptxToPdf(Buffer.from("x"), {
+      candidates: () => ["/opt/lo/soffice"],
+      probe: { isFile: () => true, isExecutable: () => true },
+      run: (_bin, args) => {
+        seen.push(outdirOf(args));
+        return runBounded(process.execPath, ["-e", script, "--", ...args], 300);
+      },
+    });
+    expect(result).toBeNull();
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    expect(() => process.kill(pid, 0)).toThrow();
+    expect(existsSync(seen[0] ?? "")).toBe(false);
+    rmSync(path.dirname(pidFile), { recursive: true, force: true });
   });
 });

@@ -37,11 +37,13 @@ which the agent reads directly.
   a Docker image to fall back on; MulmoTerminal has no such image.
 - `soffice --headless --convert-to pdf --outdir <tmp> <tmp>/input.pptx`, spawned without a shell,
   in a fresh temporary directory removed afterwards.
-- **A deadline the conversion cannot outlive** (`server/office/runBounded.ts`): `execFile`'s timeout
-  only signals the child, and neither waits for a child that ignores it nor reaches what the child
-  started (Homebrew's `soffice` is a script that starts the real binary). So the child runs in a
-  process group of its own, killed at the deadline and again once the child exits; on Windows
-  `taskkill /T`. The upload answers the `.pptx` at the deadline without waiting for anything.
+- **A deadline** (`server/office/runBounded.ts`): `execFile`'s timeout only signals the child, and
+  neither stops a child that ignores it nor reaches what the child started (Homebrew's `soffice` is
+  a script that starts the real binary). So the child leads a process group of its own; at the
+  deadline the group is killed outright (SIGKILL; on Windows `taskkill /T /F`), and the runner
+  answers once the child has exited, or a few seconds later at the latest. Only then is the working
+  directory removed, so removal does not race the converter. A child exiting on its own has its
+  group killed too, sweeping what it left. Its stderr is kept only up to a limit.
 - **A profile of its own per run** (`-env:UserInstallation=file://<tmp>/profile`): a second soffice
   on the default profile hands its job to a LibreOffice already open on the desktop. A fresh
   profile costs a few seconds of start-up, measured on this Mac, against a second or two warm.

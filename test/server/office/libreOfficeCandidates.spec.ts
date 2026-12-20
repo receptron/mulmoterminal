@@ -44,6 +44,21 @@ describe("libreOfficeCandidates on Windows", () => {
     ]);
   });
 
+  it("skips a relative, drive-relative or quoted relative PATH entry", () => {
+    expect(libreOfficeCandidates({ PATH: '.;tools;"rel dir";C:bin;C:\\bin' }, "win32")).toEqual([
+      "C:\\bin\\soffice.exe",
+      "C:\\bin\\soffice.com",
+      "C:\\Program Files\\LibreOffice\\program\\soffice.exe",
+    ]);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["relative", "Apps"],
+  ])("falls back to C:\\Program Files when %ProgramFiles% is %s", (_label, programFiles) => {
+    expect(libreOfficeCandidates({ ProgramFiles: programFiles }, "win32")).toEqual(["C:\\Program Files\\LibreOffice\\program\\soffice.exe"]);
+  });
+
   it("looks for the install folder under %ProgramFiles% when it is set", () => {
     expect(libreOfficeCandidates({ ProgramFiles: "D:\\Apps" }, "win32")).toEqual(["D:\\Apps\\LibreOffice\\program\\soffice.exe"]);
   });
