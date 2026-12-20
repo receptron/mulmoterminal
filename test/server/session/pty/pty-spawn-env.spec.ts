@@ -17,6 +17,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => tmuxOn,
   tmuxPsmuxVtInput: () => psmuxVtInput,
+  tmuxIsPsmux: () => psmux,
   tmuxHasSession: (id: string) => liveTmuxSessions.has(id),
   // The real one turns `env` into `-e KEY=VALUE` pairs, which is the only way a variable
   // reaches a tmux PANE — so the fake has to carry it or the #1367 assertions below prove nothing.
@@ -51,6 +52,7 @@ vi.mock("../../../../server/config/worktree/worktree-env.js", () => ({ reservedW
 
 let tmuxOn = false;
 let psmuxVtInput = false;
+let psmux = false;
 // What ptySpawn handed tmuxNewSessionArgs as the PANE's directory (the `-c` the real one builds).
 let newSessionCwd = "";
 // ...and as the pane's program: the words after `--` and the `-e` environment.
@@ -85,6 +87,7 @@ beforeEach(() => {
   newSessionProgram = null;
   tmuxOn = false;
   psmuxVtInput = false;
+  psmux = false;
   reserved = {};
   liveTmuxSessions.clear();
   process.env.ANTHROPIC_API_KEY = "sk-ant-leftover";
@@ -233,6 +236,26 @@ describe("ptySpawn — what a tmux server we create is allowed to inherit", () =
     reserved = { PORT: "3010" };
     ptySpawn(S1, "claude", [], EXISTING_CWD, true);
     expect(argsOf()).toContain("PORT=3010");
+  });
+
+  // Started from inside a psmux pane, the server carries that pane's variables, and a psmux client
+  // seeing PSMUX_SESSION refuses to attach: the cell printed "nested with care" and ended (#4175).
+  it("on psmux, does not hand the client the variables of a pane we were started from", () => {
+    psmux = true;
+    vi.stubEnv("PSMUX_SESSION", "outer");
+    vi.stubEnv("TMUX", "/tmp/psmux-outer,1,0");
+    vi.stubEnv("TMUX_PANE", "%0");
+    ptySpawn(S1, "claude", [], EXISTING_CWD, true);
+    expect(envOf()).not.toHaveProperty("PSMUX_SESSION");
+    expect(envOf()).not.toHaveProperty("TMUX");
+    expect(envOf()).not.toHaveProperty("TMUX_PANE");
+    expect(envOf().MT_KEEP_ME).toBe("kept");
+  });
+
+  it("leaves a real tmux client's TMUX alone, since tmux checks nesting per socket", () => {
+    vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
+    ptySpawn(S1, "claude", [], EXISTING_CWD, true);
+    expect(envOf().TMUX).toBe("/tmp/tmux-501/default,1,0");
   });
 
   // The deliberate asymmetry (#955, #1873): with no tmux there is no long-lived server to poison,

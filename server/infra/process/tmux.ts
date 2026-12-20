@@ -17,7 +17,16 @@ import { isLauncherEnvVar } from "./pty-env.js";
 import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.js";
 import { KEY_ROUTE_CLIENT_FORMAT, KEY_ROUTE_PANE_FORMAT, parseClients, parsePaneInput, type KeyRoute } from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
-import { isPsmuxVersion, psmuxConfLine, psmuxGlobalOptions, psmuxVersionOf, psmuxVtInputFor, type PsmuxGlobalOption, type PsmuxVersion } from "./psmux.js";
+import {
+  isPsmuxVersion,
+  PSMUX_PANE_ENV_NAMES,
+  psmuxConfLine,
+  psmuxGlobalOptions,
+  psmuxVersionOf,
+  psmuxVtInputFor,
+  type PsmuxGlobalOption,
+  type PsmuxVersion,
+} from "./psmux.js";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
 import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "../../../common/tmuxPrefix.js";
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
@@ -311,9 +320,13 @@ export function isScrubbedGlobalEnvEntry(name: string, value: string, boundPort:
  *  not start a server, so a spawn's client is the only way in.
  *
  *  Only server CREATION is affected. A pane's environment comes from `new-session -e`, so a
- *  directory that reserved PORT for its worktree (#1367) still gets it. */
-export function tmuxClientUnsetNames(inheritedPort: string | undefined, boundPort: string): readonly string[] {
-  return isOwnBindPort(inheritedPort, boundPort) ? ["PORT"] : [];
+ *  directory that reserved PORT for its worktree (#1367) still gets it.
+ *
+ *  On psmux the variables of a pane we were started from go too: they make the client refuse to
+ *  attach (see PSMUX_PANE_ENV_NAMES). A real tmux keeps them, since its check is per socket. */
+export function tmuxClientUnsetNames(inheritedPort: string | undefined, boundPort: string, psmux: boolean): readonly string[] {
+  const port = isOwnBindPort(inheritedPort, boundPort) ? ["PORT"] : [];
+  return psmux ? [...port, ...PSMUX_PANE_ENV_NAMES] : port;
 }
 
 function scrubGlobalEnvironment(): void {

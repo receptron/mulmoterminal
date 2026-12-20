@@ -20,6 +20,7 @@ import {
   tmuxClientUnsetNames,
   tmuxDiscardPaneExitRecord,
   tmuxHasSession,
+  tmuxIsPsmux,
   tmuxNewSessionArgs,
   tmuxPsmuxVtInput,
   tmuxScrubEnvNames,
@@ -266,6 +267,9 @@ export function ptySpawn(
     // its whole life — so our own bind port would reach every pane it ever opens (#1919). A PORT that
     // is NOT ours (`PORT=3000 mulmoterminal --port 34601`) is the user's and still travels (#1873).
     //
+    // A server started from inside a psmux pane carries that pane's variables, and a psmux client
+    // seeing them refuses to attach anywhere, so the cell ends at once (#4175).
+    //
     // A psmux client is started on its VT input route, so a bracketed paste keeps its markers and
     // the Enter after it is not taken into the paste (see psmuxVtInputFor). A real tmux gets no such override.
     return {
@@ -273,7 +277,7 @@ export function ptySpawn(
         "tmux",
         tmuxNewSessionArgs(sessionId, pane.file, pane.args, cwd, { ...env, ...pane.env }, { recordExit: options.recordExit === true }),
         TMUX_CLIENT_CWD,
-        [...unset, ...tmuxClientUnsetNames(process.env.PORT, ownBindPort())],
+        [...unset, ...tmuxClientUnsetNames(process.env.PORT, ownBindPort(), tmuxIsPsmux())],
         tmuxPsmuxVtInput() ? PSMUX_VT_INPUT_ENV : {},
       ),
       tmux: true,

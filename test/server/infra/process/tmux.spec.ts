@@ -28,6 +28,7 @@ import {
   isScrubbedGlobalEnvEntry,
   tmuxClientUnsetNames,
 } from "../../../../server/infra/process/tmux";
+import { PSMUX_PANE_ENV_NAMES } from "../../../../server/infra/process/psmux";
 
 describe("tmuxSessionName", () => {
   it("prefixes the session id", () => {
@@ -421,12 +422,27 @@ describe("isScrubbedGlobalEnvEntry", () => {
 // it keeps the client's environment for life, so our own bind port is dropped from the client too.
 describe("tmuxClientUnsetNames", () => {
   it("drops PORT when what we carry IS the port we bind", () => {
-    expect([...tmuxClientUnsetNames("34719", "34719")]).toEqual(["PORT"]);
+    expect([...tmuxClientUnsetNames("34719", "34719", false)]).toEqual(["PORT"]);
   });
 
   it("keeps the user's own PORT that --port displaced, and adds nothing when we carry none", () => {
-    expect([...tmuxClientUnsetNames("3000", "34601")]).toEqual([]);
-    expect([...tmuxClientUnsetNames(undefined, "34567")]).toEqual([]);
+    expect([...tmuxClientUnsetNames("3000", "34601", false)]).toEqual([]);
+    expect([...tmuxClientUnsetNames(undefined, "34567", false)]).toEqual([]);
+  });
+
+  // A server started inside a psmux pane carries PSMUX_SESSION, and a psmux client seeing it
+  // refuses to attach to ANY server (#4175). A real tmux compares $TMUX with its own socket instead.
+  it("drops every psmux pane variable on psmux, beside the PORT rule", () => {
+    expect([...tmuxClientUnsetNames(undefined, "34567", true)]).toEqual([...PSMUX_PANE_ENV_NAMES]);
+    expect([...tmuxClientUnsetNames("34719", "34719", true)]).toEqual(["PORT", ...PSMUX_PANE_ENV_NAMES]);
+  });
+
+  it("names the two variables psmux's nesting guard reads", () => {
+    expect(PSMUX_PANE_ENV_NAMES).toEqual(expect.arrayContaining(["PSMUX_SESSION", "PSMUX_ACTIVE"]));
+  });
+
+  it("keeps TMUX and TMUX_PANE for a real tmux", () => {
+    expect(tmuxClientUnsetNames(undefined, "34567", false)).not.toContain("TMUX");
   });
 });
 
