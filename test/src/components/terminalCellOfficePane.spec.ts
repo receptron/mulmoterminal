@@ -8,6 +8,7 @@ import { officeMode } from "../../../src/composables/officeMode";
 import { chatSendPath } from "../../../common/chatSend";
 import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 import { officeEn } from "../../../src/i18n/office/en";
+import { resetOfficeDrops } from "../../../src/composables/useOfficeChatDrop";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -37,6 +38,9 @@ beforeEach(() => {
 afterEach(() => {
   officeMode.value = false;
   resetChatDrafts();
+  // A cell's chat-or-terminal choice is remembered here, and would carry into the next test.
+  localStorage.clear();
+  resetOfficeDrops();
   vi.unstubAllGlobals();
 });
 
@@ -259,6 +263,158 @@ describe("TerminalCell, the examples in an office chat nothing has been said in"
     await flushPromises();
     expect(chat(w)).toBe(true);
     expect(examples(w)).toBe(false);
+    w.unmount();
+  });
+});
+
+describe("TerminalCell, a file dropped on the office chat", () => {
+  const SAVED = "/w/data/attachments/2026/12/0a.csv";
+  const empty = { working: false, waiting: false, lastPrompt: null, question: null, view: { status: "ok", turns: [], truncated: false }, older: null };
+  let attachments: string[] = [];
+
+  beforeEach(() => {
+    attachments = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url !== "/api/attachments") return answers(empty);
+        attachments.push(String(new Headers(init?.headers).get("x-drop-filename")));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            path: "data/attachments/2026/12/0a.csv",
+            originalPath: "data/attachments/2026/12/0a.csv",
+            absolutePath: SAVED,
+            mimeType: "text/csv",
+          }),
+        };
+      }),
+    );
+  });
+
+  function drag(target: Element, type: string, files: File[] = []): void {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files } });
+    target.dispatchEvent(event);
+  }
+  const csv = new File(["a,b"], "sales.csv", { type: "text/csv" });
+  const input = (w: VueWrapper) => w.get<HTMLTextAreaElement>('[data-testid="chat-input"]');
+
+  async function dropCsv(w: VueWrapper): Promise<void> {
+    const view = w.get('[data-testid="chat-view"]').element;
+    drag(view, "dragenter");
+    await flushPromises();
+    expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(true);
+    drag(view, "drop", [csv]);
+    await flushPromises();
+  }
+
+  it("puts it into the workspace, offers what to do with it, and a choice fills the box and focuses it", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await dropCsv(w);
+    expect(attachments).toEqual(["sales.csv"]);
+    expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(false);
+    expect(w.get('[data-testid="office-drop-card"]').text()).toContain("sales.csv");
+    await w.get('[data-testid="office-drop-suggest-chart"]').trigger("click");
+    await flushPromises();
+    expect(input(w).element.value).toBe(officeEn.officeDrop.suggest.chart.ask.replace("{path}", SAVED));
+    expect(document.activeElement).toBe(input(w).element);
+    expect(w.find('[data-testid="office-drop-card"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("puts the request after what was typed, never over it", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await input(w).setValue("Use the March figures.");
+    await dropCsv(w);
+    await w.get('[data-testid="office-drop-suggest-figures"]').trigger("click");
+    expect(input(w).element.value).toBe(`Use the March figures.\n\n${officeEn.officeDrop.suggest.figures.ask.replace("{path}", SAVED)}`);
+    w.unmount();
+  });
+
+  it("offers a file picker beside the examples, opening the cell's own file input", async () => {
+    officeMode.value = true;
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await w.get('[data-testid="office-drop-choose"]').trigger("click");
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(click.mock.contexts[0]).toBe(w.get('[data-testid="office-drop-input"]').element);
+    click.mockRestore();
+    w.unmount();
+  });
+
+  it("takes another file dropped on the card itself, which the chat underneath never sees", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await dropCsv(w);
+    const card = w.get('[data-testid="office-drop-card"]').element;
+    drag(card, "dragenter");
+    drag(card, "drop", [new File(["x"], "next.docx")]);
+    await flushPromises();
+    expect(attachments).toEqual(["sales.csv", "next.docx"]);
+    expect(w.find('[data-testid="office-drop-suggest-summarise"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("keeps the card in place under the overlay while a file is dragged over it", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await dropCsv(w);
+    const button = w.get('[data-testid="office-drop-suggest-chart"]').element;
+    drag(button, "dragenter");
+    await flushPromises();
+    expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(true);
+    expect(button.isConnected).toBe(true);
+    drag(button, "dragleave");
+    await flushPromises();
+    expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("keeps the card waiting for a choice when the cell is mounted anew", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await dropCsv(w);
+    w.unmount();
+    const again = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    expect(again.find('[data-testid="office-drop-suggest-chart"]').exists()).toBe(true);
+    again.unmount();
+  });
+
+  it("uploads the file picked in the cell's file input", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    const picker = w.get('[data-testid="office-drop-input"]');
+    Object.defineProperty(picker.element, "files", { value: [csv], configurable: true });
+    await picker.trigger("change");
+    await flushPromises();
+    expect(attachments).toEqual(["sales.csv"]);
+    w.unmount();
+  });
+
+  it("takes no file in a chat in the terminals", async () => {
+    const w = mountCell({ expanded: true });
+    await flushPromises();
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await flushPromises();
+    const view = w.get('[data-testid="chat-view"]').element;
+    drag(view, "dragenter");
+    drag(view, "drop", [csv]);
+    await flushPromises();
+    expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(false);
+    expect(w.find('[data-testid="office-drop-card"]').exists()).toBe(false);
+    expect(attachments).toEqual([]);
     w.unmount();
   });
 });

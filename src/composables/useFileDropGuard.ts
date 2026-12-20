@@ -14,7 +14,7 @@ type DragTarget = Pick<Window, "addEventListener" | "removeEventListener">;
 // it a DragEvent: `addEventListener` types its listener with the base `Event`, and `instanceof
 // DragEvent` is not an option — jsdom (and any non-browser host) does not define the constructor,
 // so the check would throw where the old assertion merely lied.
-const dragTypesOf = (event: Event): readonly string[] => {
+export const dragTypesOf = (event: Event): readonly string[] => {
   const dataTransfer: unknown = Reflect.get(event, "dataTransfer");
   if (!dataTransfer || typeof dataTransfer !== "object") return [];
   const types: unknown = Reflect.get(dataTransfer, "types");
