@@ -8,6 +8,7 @@ import {
   sanitizePathEntries,
   sanitizePtyEnv,
   withFallbackLocale,
+  withoutNamesIgnoringCase,
 } from "../../../../server/infra/process/pty-env";
 
 describe("isLauncherEnvVar", () => {
@@ -314,5 +315,26 @@ describe("a quoted PATH entry, where the search dequotes and where it does not",
     const env = { Path: [QUOTED_RUN_SCRIPT, "C:\\Windows"].join(";") };
     expect(sanitizePtyEnv(env, ";", "win32").Path).toBe("C:\\Windows");
     expect(sanitizePtyEnv(env, ";", "linux").Path).toBe([QUOTED_RUN_SCRIPT, "C:\\Windows"].join(";"));
+  });
+});
+
+describe("withoutNamesIgnoringCase", () => {
+  it("removes a name in any spelling", () => {
+    expect(withoutNamesIgnoringCase({ Psmux_Session: "a", PSMUX_ACTIVE: "1", tmux: "t", KEEP: "k" }, ["PSMUX_SESSION", "psmux_active", "TMUX"])).toEqual({
+      KEEP: "k",
+    });
+  });
+
+  it("returns the same object when nothing is named", () => {
+    const env = { A: "1" };
+    expect(withoutNamesIgnoringCase(env, [])).toBe(env);
+  });
+
+  it("keeps a name that only shares a prefix", () => {
+    expect(withoutNamesIgnoringCase({ PSMUX_SESSIONS: "x", TMUX_TMPDIR: "/t" }, ["PSMUX_SESSION", "TMUX"])).toEqual({ PSMUX_SESSIONS: "x", TMUX_TMPDIR: "/t" });
+  });
+
+  it("handles an empty environment", () => {
+    expect(withoutNamesIgnoringCase({}, ["TMUX"])).toEqual({});
   });
 });

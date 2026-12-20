@@ -27,6 +27,7 @@ import {
   parseTmuxPaneCwds,
   isScrubbedGlobalEnvEntry,
   tmuxClientUnsetNames,
+  tmuxClientDroppedNames,
 } from "../../../../server/infra/process/tmux";
 
 describe("tmuxSessionName", () => {
@@ -427,6 +428,25 @@ describe("tmuxClientUnsetNames", () => {
   it("keeps the user's own PORT that --port displaced, and adds nothing when we carry none", () => {
     expect([...tmuxClientUnsetNames("3000", "34601")]).toEqual([]);
     expect([...tmuxClientUnsetNames(undefined, "34567")]).toEqual([]);
+  });
+});
+
+// A server started inside a psmux pane carries PSMUX_SESSION, and a psmux client seeing it refuses
+// to start or attach a session on any server (#4175). Literal names, so dropping one goes red here.
+describe("tmuxClientDroppedNames", () => {
+  it("names every psmux pane variable on psmux", () => {
+    expect([...tmuxClientDroppedNames(true)].sort()).toEqual([
+      "PSMUX_ACTIVE",
+      "PSMUX_SESSION",
+      "PSMUX_SESSION_NAME",
+      "PSMUX_TARGET_SESSION",
+      "TMUX",
+      "TMUX_PANE",
+    ]);
+  });
+
+  it("names nothing for a real tmux, whose client keeps TMUX as before", () => {
+    expect(tmuxClientDroppedNames(false)).toEqual([]);
   });
 });
 
