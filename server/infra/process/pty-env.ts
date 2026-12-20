@@ -53,6 +53,14 @@ export function envValue(env: NodeJS.ProcessEnv, name: string): string | undefin
   return Object.entries(env).find(([key]) => key.toLowerCase() === wanted)?.[1];
 }
 
+/** `env` without any of `names`, matched case-insensitively — the way Windows matches, so a copy
+ *  keeping `Psmux_Session` loses it as surely as one keeping `PSMUX_SESSION`. */
+export function withoutNamesIgnoringCase(env: NodeJS.ProcessEnv, names: readonly string[]): NodeJS.ProcessEnv {
+  if (names.length === 0) return env;
+  const removed = new Set(names.map((name) => name.toLowerCase()));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !removed.has(name.toLowerCase())));
+}
+
 export const pathFromEnv = (env: NodeJS.ProcessEnv): string | undefined => envValue(env, "PATH");
 
 // yarn v1's temp dir is `yarn--` + a timestamp.

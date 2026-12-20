@@ -12,10 +12,10 @@ export const PSMUX_VT_INPUT_SINCE: PsmuxVersion = [3, 4, 0];
 // The first release with the `warm` option (psmux#120); 3.3.0 does not know it.
 export const PSMUX_WARM_OPTION_SINCE: PsmuxVersion = [3, 3, 1];
 
-// What a psmux pane plants on its children, so a server started from inside one carries them all.
-// Its client refuses to attach while PSMUX_SESSION or PSMUX_ACTIVE says "already in a pane" — on any
-// server, unlike tmux, which compares $TMUX's socket with its own — and the routing names point at
-// the OUTER server, never at ours (#4175).
+// A server started inside a psmux pane inherits that pane's PSMUX_SESSION, TMUX and TMUX_PANE, and
+// can carry psmux's own state besides. Its client refuses to start or attach a session while
+// PSMUX_SESSION or PSMUX_ACTIVE says "already in a pane", whichever server `-L` names (#4175); the
+// routing names, if inherited, describe the OUTER server and never ours.
 export const PSMUX_PANE_ENV_NAMES: readonly string[] = ["PSMUX_SESSION", "PSMUX_ACTIVE", "PSMUX_SESSION_NAME", "PSMUX_TARGET_SESSION", "TMUX", "TMUX_PANE"];
 
 export type PsmuxGlobalOption = { readonly name: string; readonly value: string };

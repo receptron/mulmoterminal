@@ -320,14 +320,15 @@ export function isScrubbedGlobalEnvEntry(name: string, value: string, boundPort:
  *  not start a server, so a spawn's client is the only way in.
  *
  *  Only server CREATION is affected. A pane's environment comes from `new-session -e`, so a
- *  directory that reserved PORT for its worktree (#1367) still gets it.
- *
- *  On psmux the variables of a pane we were started from go too: they make the client refuse to
- *  attach (see PSMUX_PANE_ENV_NAMES). A real tmux keeps them, since its check is per socket. */
-export function tmuxClientUnsetNames(inheritedPort: string | undefined, boundPort: string, psmux: boolean): readonly string[] {
-  const port = isOwnBindPort(inheritedPort, boundPort) ? ["PORT"] : [];
-  return psmux ? [...port, ...PSMUX_PANE_ENV_NAMES] : port;
+ *  directory that reserved PORT for its worktree (#1367) still gets it. */
+export function tmuxClientUnsetNames(inheritedPort: string | undefined, boundPort: string): readonly string[] {
+  return isOwnBindPort(inheritedPort, boundPort) ? ["PORT"] : [];
 }
+
+/** Names removed from the FINAL environment of a cell's tmux client, after every merge, matched
+ *  without case since Windows env names are. Only psmux needs it (see PSMUX_PANE_ENV_NAMES); a real
+ *  tmux client keeps its environment as before. */
+export const tmuxClientDroppedNames = (psmux: boolean): readonly string[] => (psmux ? PSMUX_PANE_ENV_NAMES : []);
 
 function scrubGlobalEnvironment(): void {
   const r = tmux(["show-environment", "-g"]);
