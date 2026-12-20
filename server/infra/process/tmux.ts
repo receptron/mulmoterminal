@@ -28,6 +28,7 @@ import {
   type PsmuxVersion,
 } from "./psmux.js";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
+import { psmuxDataDir, psmuxPidFile, psmuxServerPid, psmuxSessionAnswered } from "./psmuxUnanswering.js";
 import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "../../../common/tmuxPrefix.js";
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
 import { PANE_MODE_FORMAT, parsePaneModeState, type PaneModeState } from "./tmux-pane-mode.js";
@@ -489,8 +490,52 @@ export async function tmuxClearStartupMark(id: string): Promise<void> {
 }
 
 // Is a persistent session for this id currently alive in our tmux server?
+const tmuxHasSessionRaw = (id: string): boolean => tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
+
+// On psmux `has-session` alone is not enough: a server that accepts a connection and never replies
+// passes it (#4187), and attaching to it fails for good. Such a session is not one anybody can
+// reach, so it is ended here, which lets the cell start again by resuming its conversation.
 export function tmuxHasSession(id: string): boolean {
-  return tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
+  if (!tmuxHasSessionRaw(id)) return false;
+  if (!cachedPsmux || psmuxSessionAnswers(id)) return true;
+  endUnansweringPsmuxServer(id);
+  return tmuxHasSessionRaw(id);
+}
+
+// A second read before giving up on a server, which psmux bounds itself; the cap keeps a stuck
+// client from holding this synchronous probe for its whole default timeout.
+const PSMUX_READ_ATTEMPTS = 2;
+const PSMUX_READ_TIMEOUT_MS = 4_000;
+
+function psmuxSessionAnswers(id: string): boolean {
+  const args = ["-L", SERVER_SOCKET, "display-message", "-p", "-t", tmuxPaneTarget(id), "#{session_name}"];
+  return Array.from({ length: PSMUX_READ_ATTEMPTS }).some(() =>
+    psmuxSessionAnswered(spawnCapture("tmux", args, { timeoutMs: PSMUX_READ_TIMEOUT_MS }), tmuxSessionName(id)),
+  );
+}
+
+// By its absolute path, so nothing on PATH can stand in for it.
+const taskkillPath = (): string => path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+
+// The server and everything under it (the agent it was running), as the reporter of #4187 ended it
+// by hand. The pid comes from the file that server keeps for itself, read just after psmux reached it.
+function endUnansweringPsmuxServer(id: string): void {
+  const pidFile = psmuxPidFile(path, psmuxDataDir(path, process.env, os.homedir()), SERVER_SOCKET, tmuxSessionName(id));
+  const pid = psmuxServerPid(readTextOr(pidFile, ""));
+  if (pid === null) {
+    console.warn(`[tmux] psmux session ${tmuxSessionName(id)} does not answer, and its server pid could not be read from ${pidFile}`);
+    return;
+  }
+  const ended = spawnCapture(taskkillPath(), ["/PID", String(pid), "/T", "/F"], { timeoutMs: PSMUX_READ_TIMEOUT_MS });
+  console.warn(`[tmux] psmux session ${tmuxSessionName(id)} does not answer; ended its server (pid ${pid}): taskkill exit ${ended.status}`);
+}
+
+function readTextOr(file: string, fallback: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return fallback;
+  }
 }
 
 // End a persistent session (explicit close / reap). Killing the pty only detaches our
