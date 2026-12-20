@@ -38,6 +38,7 @@ describe("runBounded where a process has no group of its own (Windows)", () => {
     const run = runBounded("soffice.exe", [], 1_000);
     lastChild().emit("exit", 0);
     expect(await run).toEqual({ status: 0, stderr: "", timedOut: false });
+    await vi.advanceTimersByTimeAsync(1_001);
     expect(fake.killTree).not.toHaveBeenCalled();
   });
 
