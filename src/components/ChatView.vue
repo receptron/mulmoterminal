@@ -15,7 +15,7 @@
 // describe it — and it is answered here, whatever `questionPaneEnabled` says: that setting is about
 // a panel beside a terminal you can see (CHAT_SURFACE in common/askQuestion.ts). For everything else
 // the view says the session is waiting and offers the terminal, which is always one click away.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MarkdownProse from "./MarkdownProse.vue";
 import QuestionPane from "./QuestionPane.vue";
 import { groupTurnRows, toolBlockLabel, type TranscriptBlock } from "./transcriptBlocks";
@@ -552,6 +552,7 @@ const keyed = computed(() => keyedTurns([...earlierTurns.value, ...turns.value])
  *  has been said. A conversation whose agent reports no time is not offered the slot: what came
  *  before it cannot be told from what came after. */
 const startedAt = computed(() => startedAtOf(keyed.value[0]?.turn));
+const startOffered = computed(() => loaded.value && atStart.value && !unreadableKey.value && (keyed.value.length === 0 || startedAt.value !== null));
 function toggleTools(key: string): void {
   const next = new Set(openTools.value);
   if (!next.delete(key)) next.add(key);
@@ -668,7 +669,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </div>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
         <p v-if="headKey" data-testid="chat-head" class="m-0 text-center text-[11px] text-dim">{{ t(headKey) }}</p>
-        <slot v-if="loaded && atStart && !unreadableKey && (keyed.length === 0 || startedAt !== null)" name="start" :started-at="startedAt" />
+        <slot v-if="startOffered" name="start" :started-at="startedAt" :empty="empty" :focus-input="() => nextTick(() => input?.focus())" />
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
           <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>

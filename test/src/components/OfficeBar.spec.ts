@@ -77,10 +77,11 @@ describe("where the office starts", () => {
     wrapper.unmount();
   });
 
-  it("is the chat for someone with neither, and when neither list could be read", async () => {
+  it("is the documents for someone with neither, and the chat when neither list could be read", async () => {
     const empty = await showAt("/office");
-    expect(router.currentRoute.value.name).toBe("office");
+    expect(router.currentRoute.value.name).toBe("officeDocuments");
     empty.unmount();
+    await router.push("/terminals");
     decided = false;
     collections = null;
     vi.stubGlobal(
@@ -90,6 +91,16 @@ describe("where the office starts", () => {
     const unread = await showAt("/office");
     expect(router.currentRoute.value.name).toBe("office");
     unread.unmount();
+    // An answer that carries no list is not a list known to be empty.
+    decided = false;
+    collections = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    const malformed = await showAt("/office");
+    expect(router.currentRoute.value.name).toBe("office");
+    malformed.unmount();
   });
 
   it("is decided once: coming back to the chat stays in the chat", async () => {
@@ -112,6 +123,29 @@ describe("where the office starts", () => {
   });
 
   // A document tab chosen while the lists are still being read is a choice; the start must not override it.
+  it.each([
+    ["a key", () => new KeyboardEvent("keydown", { key: "a" })],
+    ["a press", () => new Event("pointerdown")],
+    ["IME composition", () => new CompositionEvent("compositionstart")],
+    ["text put in a box (a paste from the menu)", () => new Event("input")],
+  ])("moves nobody who did something (%s) before the answer came", async (_name, input) => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<Response>((resolve) => {
+      answer = () => resolve(new Response(JSON.stringify({ documents: [] })));
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => held),
+    );
+    await router.push("/office");
+    const wrapper = mount(OfficeBar, { global: { plugins: [i18n, router] } });
+    document.body.dispatchEvent(input());
+    answer();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("office");
+    wrapper.unmount();
+  });
+
   it("moves nobody who chose a conversation before the answer came", async () => {
     documents = [DOC];
     let answer: () => void = () => undefined;

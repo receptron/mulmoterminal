@@ -111,6 +111,7 @@ import { canStartTalk } from "./cellTalkStart";
 import { connView, focus as focusTerminal, sendAttention } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
 import OfficeChatStart from "./OfficeChatStart.vue";
+import OfficeChatExamples from "./OfficeChatExamples.vue";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
@@ -1491,6 +1492,12 @@ function onChatDisplayed(): void {
 // By THIS machine's session only: the store is keyed by bare id, and a remote cell can carry a local
 // one's (#4157). A remote cell's box is its own, as a cell with no session yet is.
 const draftWithoutSession = ref("");
+// A word being composed with an IME is in the box before the draft sees it. A box torn down or left
+// mid-word may never say the word ended (imeComposition.ts), so leaving or closing the chat ends it.
+const chatComposing = ref(false);
+watch(chatShown, (shown) => {
+  if (!shown) chatComposing.value = false;
+});
 const chatDraft = computed({
   get: () => (localSession.value === null ? draftWithoutSession.value : heldChatDraft(localSession.value)),
   set: (text: string) => {
@@ -2394,13 +2401,27 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :panel-over="chatCovered"
           :interrupt="interruptChat"
           @displayed="onChatDisplayed"
+          @compositionstart="chatComposing = true"
+          @compositionend="chatComposing = false"
+          @focusout="chatComposing = false"
           @terminal-needed="onTerminalNeeded"
           @terminal="setChatMode(false)"
         >
           <!-- In the office a conversation about a document begins with what the one before it left
-               off with (OfficeChatStart.vue). -->
-          <template v-if="officeView" #start="{ startedAt }">
+               off with (OfficeChatStart.vue); one with nothing said offers examples (OfficeChatExamples.vue).
+               A chosen example takes the focus to the box: the button that put it there is gone. -->
+          <template v-if="officeView" #start="{ startedAt, empty, focusInput }">
             <OfficeChatStart :session-id="sessionId" :started-at="startedAt" />
+            <OfficeChatExamples
+              :empty="empty && !chatComposing"
+              :draft="chatDraft"
+              @start="
+                (request: string) => {
+                  chatDraft = request;
+                  focusInput();
+                }
+              "
+            />
           </template>
         </ChatView>
         <!-- The frame around the terminal window opened for a dialog. The terminal itself is lifted
