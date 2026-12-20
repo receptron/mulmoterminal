@@ -118,8 +118,15 @@ import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
 import { isGridScreen, officeMode } from "../composables/officeMode";
-import { chatSentIn, dropSentChatDraft, heldChatDraft, holdChatDraft, noteChatSent } from "../composables/chatDrafts";
-import { noteOfficeChoice } from "../composables/officeBarState";
+import {
+  chatConversation,
+  chatSentIn,
+  dropSentChatDraft,
+  heldChatDraft,
+  holdChatDraft,
+  noteChatConversationEnded,
+  noteChatSent,
+} from "../composables/chatDrafts";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
 import { noteAgentRestarted } from "../composables/openQuestion";
@@ -439,6 +446,7 @@ function applyActivity(d: ActivityPush) {
   // it ended. Waiting for the next fetch would leave the old name on an idle cell.
   if (d.lastPrompt === "") {
     clearGen++;
+    if (!isRemote && sessionId.value) noteChatConversationEnded(sessionId.value);
     customTitle.value = null;
   }
   const next = applyActivityPush(
@@ -1385,6 +1393,7 @@ function chatSendRefusal(body: unknown): ChatSendOutcome {
 async function sendChat(text: string): Promise<ChatSendOutcome> {
   const id = sessionId.value;
   if (id === null) return "failed";
+  const conversation = chatConversation(id);
   try {
     const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
     const outcome = res.ok ? "sent" : chatSendRefusal(await res.json().catch(() => null));
@@ -1392,7 +1401,7 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
     // is out (the collection pane taking it or giving it back), and Vue drops what a view that has
     // gone tells its parent. So the session's text is emptied from here, which still runs.
     if (outcome === "sent" || outcome === "typed") dropSentChatDraft(id, text);
-    if (outcome === "sent") noteChatSent(id);
+    if (outcome === "sent") noteChatSent(id, conversation);
     return outcome;
   } catch {
     return "failed";
@@ -1494,11 +1503,11 @@ function onChatDisplayed(): void {
 // By THIS machine's session only: the store is keyed by bare id, and a remote cell can carry a local
 // one's (#4157). A remote cell's box is its own, as a cell with no session yet is.
 const draftWithoutSession = ref("");
+// A word being composed with an IME is in the box before the draft sees it.
+const chatComposing = ref(false);
 const chatDraft = computed({
   get: () => (localSession.value === null ? draftWithoutSession.value : heldChatDraft(localSession.value)),
   set: (text: string) => {
-    // Writing in the office's chat is being somewhere by choice: the first look must not move it.
-    if (officeView.value && text !== "") noteOfficeChoice();
     if (localSession.value === null) draftWithoutSession.value = text;
     else holdChatDraft(localSession.value, text);
   },
@@ -2399,6 +2408,8 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :panel-over="chatCovered"
           :interrupt="interruptChat"
           @displayed="onChatDisplayed"
+          @compositionstart="chatComposing = true"
+          @compositionend="chatComposing = false"
           @terminal-needed="onTerminalNeeded"
           @terminal="setChatMode(false)"
         >
@@ -2408,7 +2419,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           <template v-if="officeView" #start="{ startedAt, empty, focusInput }">
             <OfficeChatStart :session-id="sessionId" :started-at="startedAt" />
             <OfficeChatExamples
-              :empty="empty && !chatSentIn(localSession)"
+              :empty="empty && !chatSentIn(localSession) && !chatComposing"
               :draft="chatDraft"
               @start="
                 (request: string) => {

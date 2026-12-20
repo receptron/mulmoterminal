@@ -123,6 +123,28 @@ describe("where the office starts", () => {
   });
 
   // A document tab chosen while the lists are still being read is a choice; the start must not override it.
+  it.each([
+    ["a key", () => new KeyboardEvent("keydown", { key: "a" })],
+    ["a press", () => new Event("pointerdown")],
+    ["IME composition", () => new CompositionEvent("compositionstart")],
+  ])("moves nobody who did something (%s) before the answer came", async (_name, input) => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<Response>((resolve) => {
+      answer = () => resolve(new Response(JSON.stringify({ documents: [] })));
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => held),
+    );
+    await router.push("/office");
+    const wrapper = mount(OfficeBar, { global: { plugins: [i18n, router] } });
+    document.body.dispatchEvent(input());
+    answer();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("office");
+    wrapper.unmount();
+  });
+
   it("moves nobody who chose a conversation before the answer came", async () => {
     documents = [DOC];
     let answer: () => void = () => undefined;

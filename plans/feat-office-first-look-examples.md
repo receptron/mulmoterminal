@@ -13,17 +13,23 @@ chat after that is blank in the same way.
    large. A list with something in it still decides first (documents, then collections). When
    neither has anything and either could not be read, the reader stays in the chat: not knowing is
    not "empty", and the chat now has the cards too. A documents answer that carries no list counts
-   as unread. Writing in the chat, or choosing an example there, counts as a choice, so a late
-   answer does not move someone already writing.
+   as unread. **Anything the user does while the lists are read** — a key, a press, the start of IME
+   composition, anywhere in the page — keeps them where they are (`watchUserInput`,
+   `src/composables/userInputSince.ts`). This is a rule of what is PERMITTED to move them (nothing
+   at all happened) rather than a list of actions that count as a choice: review found that list
+   one action short three times running (typing, IME composition, the terminal button). It also
+   keeps a few readers in the chat who merely clicked somewhere, which is the old behaviour.
    The rule moves into a pure function, `firstOfficePlace` (`src/components/officeFirstLook.ts`),
    so each case is tested without mounting the bar.
 2. **An office chat with nothing said and nothing sent shows the document example cards**, through
    the chat's existing `start` slot. `ChatView` passes `empty` to the slot so a message that was
    sent and has no turn yet does not leave the cards up. Choosing one puts its request in the
    message box, which is what choosing one in Documents leads to. The cards show only while the
-   box is empty, so a choice never replaces typed text, and the box takes the focus. A session a
-   message was sent in is remembered outside the cell (`chatDrafts.ts`), so a cell mounted anew
-   before the first turn is read does not offer them again. The wiring is tested by mounting the
+   box is empty and nothing is being composed in it, so a choice never replaces typed text, and the
+   box takes the focus. Which CONVERSATION of a session a message was sent in is remembered outside
+   the cell (`chatDrafts.ts`), so a cell mounted anew before the first turn is read does not offer
+   them again, while a `/clear` (a new conversation in the same session) does. The conversation is
+   read when the send starts, so a send that finishes after a `/clear` marks nothing. The wiring is tested by mounting the
    cell in the office (`terminalCellOfficePane.spec.ts`).
 
 ## Out of scope

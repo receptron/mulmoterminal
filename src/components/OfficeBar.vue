@@ -14,6 +14,7 @@ import { readOfficeCollections } from "../composables/officeCollections";
 import { browseGotoIndex } from "../composables/useCollectionBrowse";
 import { OFFICE_DOCUMENTS_PLACE, OFFICE_ROUTE } from "../composables/officeMode";
 import { firstOfficePlace } from "./officeFirstLook";
+import { watchUserInput } from "../composables/userInputSince";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeChoices, officeStartDecided } from "../composables/officeBarState";
 
@@ -47,9 +48,12 @@ onMounted(async () => {
   if (router.currentRoute.value.name !== OFFICE_ROUTE || officeStartDecided()) return;
   asking = true;
   const choicesBefore = officeChoices();
+  // Not a list of the things that count as beginning here: anything the user does moves nothing.
+  const input = watchUserInput();
   const [documents, collections] = await Promise.all([countDocuments(), readOfficeCollections()]);
+  input.stop();
   // Asked from the chat, and answered for it: the user may have gone somewhere, or begun here.
-  if (!asking || officeChoices() !== choicesBefore || router.currentRoute.value.name !== OFFICE_ROUTE) return;
+  if (!asking || input.touched() || officeChoices() !== choicesBefore || router.currentRoute.value.name !== OFFICE_ROUTE) return;
   // In place of the chat's entry, which nobody chose: going back does not land on it.
   const place = firstOfficePlace(documents, collections === null ? null : collections.length);
   if (place === "documents") void router.replace({ name: OFFICE_DOCUMENTS_PLACE });
