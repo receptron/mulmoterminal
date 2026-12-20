@@ -59,7 +59,12 @@ const choose = (key: DropSuggestion): void => {
       <div class="flex items-start gap-2 text-[13px]">
         <span class="min-w-0 flex-auto">
           <template v-if="state.phase === 'uploading'">{{ t("officeDrop.uploading", { name: state.name }) }}</template>
-          <template v-else-if="state.phase === 'saved'">{{ t("officeDrop.saved", { name: state.name }) }}</template>
+          <template v-else-if="state.phase === 'saved'">
+            {{ t("officeDrop.saved", { name: state.name }) }}
+            <span v-if="state.unconvertedSlides" data-testid="office-drop-slides-note" class="mt-1 block text-[12px] text-dim">{{
+              t("officeDrop.slidesUnconverted")
+            }}</span>
+          </template>
           <template v-else>{{ t(`officeDrop.${officeDropFailureKey(state.status)}`) }}</template>
         </span>
         <button

@@ -271,9 +271,12 @@ describe("TerminalCell, a file dropped on the office chat", () => {
   const SAVED = "/w/data/attachments/2026/12/0a.csv";
   const empty = { working: false, waiting: false, lastPrompt: null, question: null, view: { status: "ok", turns: [], truncated: false }, older: null };
   let attachments: string[] = [];
+  // Whether the server made a PDF of a .pptx: the answer then names the PDF, not the file sent.
+  let pdfMade = false;
 
   beforeEach(() => {
     attachments = [];
+    pdfMade = false;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -283,7 +286,7 @@ describe("TerminalCell, a file dropped on the office chat", () => {
           ok: true,
           status: 200,
           json: async () => ({
-            path: "data/attachments/2026/12/0a.csv",
+            path: pdfMade ? "data/attachments/2026/12/0a.pdf" : "data/attachments/2026/12/0a.csv",
             originalPath: "data/attachments/2026/12/0a.csv",
             absolutePath: SAVED,
             mimeType: "text/csv",
@@ -376,6 +379,24 @@ describe("TerminalCell, a file dropped on the office chat", () => {
     drag(button, "dragleave");
     await flushPromises();
     expect(w.find('[data-testid="office-drop-overlay"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it.each([
+    ["no PDF was made of a .pptx", "deck.pptx", false, true],
+    ["a PDF was made of a .pptx", "deck.pptx", true, false],
+    ["the file is not a .pptx", "notes.docx", false, false],
+  ])("says LibreOffice would help only when %s", async (_label, name, made, noted) => {
+    pdfMade = made;
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    const view = w.get('[data-testid="chat-view"]').element;
+    drag(view, "dragenter");
+    drag(view, "drop", [new File(["x"], name)]);
+    await flushPromises();
+    expect(w.find('[data-testid="office-drop-card"]').exists()).toBe(true);
+    expect(w.find('[data-testid="office-drop-slides-note"]').exists()).toBe(noted);
     w.unmount();
   });
 

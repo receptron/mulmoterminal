@@ -18,6 +18,18 @@ export interface SavedAttachment {
 
 // A writer bound to the workspace root: `bytes` under a new name ending in `extension`, answered
 // with the workspace-relative path. `now` is injected so a test gets a stable partition directory.
+async function writeAtomically(absPath: string, bytes: Buffer): Promise<void> {
+  await mkdir(path.dirname(absPath), { recursive: true });
+  const tmp = `${absPath}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, bytes);
+    await rename(tmp, absPath);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
 export function createWriteAttachment(workspaceRoot: string, now: () => Date = () => new Date()) {
   return async function writeAttachment(bytes: Buffer, extension: string): Promise<string> {
     const partition = yearMonthUtc(now());
@@ -25,16 +37,18 @@ export function createWriteAttachment(workspaceRoot: string, now: () => Date = (
     // clash, and 32 bits collides at realistic upload counts (birthday bound ~77k files).
     const filename = `${randomUUID()}${extension}`;
     const relativePath = path.posix.join(ATTACHMENTS_DIR, partition, filename);
-    const absPath = path.join(workspaceRoot, ATTACHMENTS_DIR, partition, filename);
-    await mkdir(path.dirname(absPath), { recursive: true });
-    const tmp = `${absPath}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(tmp, bytes);
-      await rename(tmp, absPath);
-    } catch (err) {
-      await rm(tmp, { force: true }).catch(() => undefined);
-      throw err;
-    }
+    await writeAtomically(path.join(workspaceRoot, ATTACHMENTS_DIR, partition, filename), bytes);
+    return relativePath;
+  };
+}
+
+/** A file made from a saved attachment (a PDF of a .pptx), beside it under the same id, as
+ *  MulmoClaude's saveCompanion names it. */
+export function createWriteCompanion(workspaceRoot: string) {
+  return async function writeCompanion(originalRelativePath: string, bytes: Buffer, extension: string): Promise<string> {
+    const { dir, name } = path.posix.parse(originalRelativePath);
+    const relativePath = path.posix.join(dir, `${name}${extension}`);
+    await writeAtomically(path.join(workspaceRoot, ...relativePath.split("/")), bytes);
     return relativePath;
   };
 }

@@ -6,11 +6,14 @@ import { onBeforeUnmount, ref, type Ref } from "vue";
 import type { AttachmentUploadResponse } from "../../common/officeAttachment";
 import { dragCarriesFiles } from "../components/dropPaths";
 import type { RawFileResult } from "../components/dropUpload";
-import { uploadOfficeAttachment } from "../components/officeAttachUpload";
+import { slidesLeftUnconverted, uploadOfficeAttachment } from "../components/officeAttachUpload";
 import { dragTypesOf } from "./useFileDropGuard";
 
 export type OfficeDropState =
-  { phase: "idle" } | { phase: "uploading"; name: string } | { phase: "saved"; name: string; path: string } | { phase: "failed"; status: number | null };
+  | { phase: "idle" }
+  | { phase: "uploading"; name: string }
+  | { phase: "saved"; name: string; path: string; unconvertedSlides: boolean }
+  | { phase: "failed"; status: number | null };
 
 type Upload = (file: File) => Promise<RawFileResult<AttachmentUploadResponse>>;
 
@@ -53,7 +56,9 @@ export function useOfficeChatDrop(cell: number, upload: Upload = uploadOfficeAtt
     state.value = { phase: "uploading", name: file.name };
     const result = await upload(file);
     if (mine !== upheld.generation) return;
-    state.value = result.ok ? { phase: "saved", name: file.name, path: result.answer.absolutePath } : { phase: "failed", status: result.status };
+    state.value = result.ok
+      ? { phase: "saved", name: file.name, path: result.answer.absolutePath, unconvertedSlides: slidesLeftUnconverted(file.name, result.answer) }
+      : { phase: "failed", status: result.status };
   };
   const dismiss = (): void => {
     upheld.generation += 1;

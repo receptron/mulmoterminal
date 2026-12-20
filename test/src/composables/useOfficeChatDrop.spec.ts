@@ -107,7 +107,7 @@ describe("the drop", () => {
     await flushPromises();
     expect(upload).toHaveBeenCalledTimes(1);
     expect(upload.mock.calls[0]?.[0].name).toBe("a.csv");
-    expect(drop.state.value).toEqual({ phase: "saved", name: "a.csv", path: "/w/data/attachments/2026/12/a.csv" });
+    expect(drop.state.value).toEqual({ phase: "saved", name: "a.csv", path: "/w/data/attachments/2026/12/a.csv", unconvertedSlides: false });
   });
 
   it("leaves a drop with no file, or of text, alone", async () => {
@@ -136,7 +136,7 @@ describe("the drop", () => {
     pending[1]?.(saved("second.csv"));
     pending[0]?.(saved("first.csv"));
     await flushPromises();
-    expect(drop.state.value).toEqual({ phase: "saved", name: "second.csv", path: "/w/data/attachments/2026/12/second.csv" });
+    expect(drop.state.value).toEqual({ phase: "saved", name: "second.csv", path: "/w/data/attachments/2026/12/second.csv", unconvertedSlides: false });
 
     void drop.put(file("third.csv"));
     drop.dismiss();
@@ -157,7 +157,7 @@ describe("a cell mounted anew", () => {
     expect(again.state.value).toEqual({ phase: "uploading", name: "a.csv" });
     pending[0]?.(saved("a.csv"));
     await flushPromises();
-    expect(again.state.value).toEqual({ phase: "saved", name: "a.csv", path: "/w/data/attachments/2026/12/a.csv" });
+    expect(again.state.value).toEqual({ phase: "saved", name: "a.csv", path: "/w/data/attachments/2026/12/a.csv", unconvertedSlides: false });
   });
 
   it("is another cell's own when the uid differs", async () => {

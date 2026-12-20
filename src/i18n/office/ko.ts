@@ -113,6 +113,7 @@ export const officeKo = {
     choose: "파일 선택",
     uploading: "“{name}”을(를) 작업 공간에 넣는 중…",
     saved: "“{name}”이(가) 작업 공간에 들어갔습니다. 어떻게 할까요?",
+    slidesUnconverted: "LibreOffice를 설치하면 이런 슬라이드를 PDF로 바꿔 에이전트가 읽을 수 있습니다. 지금은 .pptx 그대로 전달합니다.",
     close: "닫기",
     tooLarge: "파일이 너무 커서 작업 공간에 넣을 수 없습니다.",
     unreachable: "파일이 저장되었는지 확인하지 못했습니다. 이미 작업 공간에 있을 수 있습니다.",

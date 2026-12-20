@@ -16,6 +16,10 @@ export const uploadOfficeAttachment = (file: File): Promise<RawFileResult<Attach
 
 /** The `officeDrop` message for an upload that did not succeed: too large, refused, or unconfirmed —
  *  a lost answer can follow a file that was saved, so that one must not say it was not. */
+/** A .pptx that came back as itself: no PDF was made of it, so LibreOffice is missing or failed. */
+export const slidesLeftUnconverted = (name: string, answer: AttachmentUploadResponse): boolean =>
+  name.toLowerCase().endsWith(".pptx") && answer.path === answer.originalPath;
+
 export function officeDropFailureKey(status: number | null): "tooLarge" | "unreachable" | "failed" {
   if (status === 413) return "tooLarge";
   return status === null ? "unreachable" : "failed";

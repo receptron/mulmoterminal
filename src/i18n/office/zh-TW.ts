@@ -113,6 +113,7 @@ export const officeZhTW = {
     choose: "選擇檔案",
     uploading: "正在把「{name}」放進工作區…",
     saved: "「{name}」已放進工作區。要怎麼處理它？",
+    slidesUnconverted: "安裝 LibreOffice 後，這類投影片會轉成 PDF，讓代理程式能直接讀取。目前會直接交給它 .pptx 檔案。",
     close: "關閉",
     tooLarge: "檔案太大，無法放進工作區。",
     unreachable: "無法確認檔案是否已儲存。它可能已經在工作區中。",
