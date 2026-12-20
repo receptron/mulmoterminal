@@ -8,6 +8,22 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.4.0 — 2026-12-21
+
+> **Setup guide:** [17.4.0 — MulmoOffice shows where to start, and takes a file you drop](https://receptron.github.io/mulmoterminal/guide/en/v17.4.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.4.0.html))
+
+A way into MulmoOffice besides a blank message box: a first visit opens on examples, an empty chat shows them as cards, and a file dropped on an office chat becomes the starting point, with a `.pptx` also saved as a PDF when LibreOffice is installed. Nothing to configure.
+
+### Features
+
+- [#4181](https://github.com/receptron/mulmoterminal/pull/4181) — a first MulmoOffice visit with no documents and no collections opens **Documents**, where the examples are drawn as cards, instead of an empty chat (#4178). A list with something in it still decides first; when neither has anything and a list could not be read, the office stays in the chat, since not knowing is not "empty". Anything the user does while the lists load (a key, a press, IME composition, a paste) keeps them where they are. The rule is a pure function, `firstOfficePlace`. An office chat with nothing said shows the document examples as cards while its message box is empty (`OfficeChatExamples.vue`, through `ChatView`'s `start` slot); choosing one writes its request in the box, never over typed text.
+- [#4183](https://github.com/receptron/mulmoterminal/pull/4183) — a file dropped on an office chat, or chosen with **Choose a file**, is copied into the workspace under `data/attachments/` (#4179), and the chat offers what to do with it by its kind: a chart, a summary of the figures or a tidied table for a spreadsheet; a summary, a report or action items for a document; a summary or a new deck for slides; a description or a table for an image; **Ask about this file** otherwise. A choice puts a request naming the saved file in the message box after anything typed. Failures (too large, not confirmed saved, not saved) are said on the card.
+- [#4184](https://github.com/receptron/mulmoterminal/pull/4184) — a dropped `.pptx` is also saved as a PDF beside it when LibreOffice is installed, and the answer names the PDF, as MulmoClaude does (#4182). LibreOffice is found on `PATH` (absolute entries only), in the macOS app, or under `%ProgramFiles%`, and runs headless on a profile of its own per conversion, so a desktop instance does not take the job. The conversion runs under a two-minute deadline in a process group of its own, killed outright at the deadline; its working directory is removed once it has exited, and its stderr is kept only up to a limit. On Windows the tree is killed at the deadline only. With no LibreOffice, a failed or late conversion, or a PDF that cannot be saved, the drop still succeeds with the `.pptx` (MulmoClaude answers a server error for the last), and the card says no PDF was made. `.docx` and `.xlsx` are not converted.
+
+### Tests
+
+- [#4185](https://github.com/receptron/mulmoterminal/pull/4185) — pins the whole argument list the converter hands LibreOffice, so dropping the profile argument at the call fails a test.
+
 ## mulmoterminal@17.3.1 — 2026-12-20
 
 > **Setup guide:** [17.3.1 — Starting MulmoTerminal from inside psmux works on Windows](https://receptron.github.io/mulmoterminal/guide/en/v17.3.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.3.1.html))
