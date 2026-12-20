@@ -116,7 +116,7 @@ export const officeEn = {
     saved: "“{name}” is in your workspace. What should be done with it?",
     close: "Close",
     tooLarge: "That file is too large to put into the workspace.",
-    unreachable: "Could not reach MulmoTerminal, so the file was not saved. Try again.",
+    unreachable: "Could not confirm that the file was saved. It may already be in your workspace.",
     failed: "The file could not be saved. Try again.",
     suggest: {
       chart: { title: "Make a chart", ask: "Make a chart from the spreadsheet at {path}. First tell me what is in it and which chart you suggest." },

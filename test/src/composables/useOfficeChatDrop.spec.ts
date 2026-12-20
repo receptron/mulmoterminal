@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { defineComponent, h } from "vue";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
-import { useOfficeChatDrop, type OfficeChatDrop } from "../../../src/composables/useOfficeChatDrop";
+import { resetOfficeDrops, useOfficeChatDrop, type OfficeChatDrop } from "../../../src/composables/useOfficeChatDrop";
 import type { AttachmentUploadResponse } from "../../../common/officeAttachment";
 import type { RawFileResult } from "../../../src/components/dropUpload";
 
@@ -10,21 +10,29 @@ type Upload = (file: File) => Promise<RawFileResult<AttachmentUploadResponse>>;
 
 const saved = (name: string): RawFileResult<AttachmentUploadResponse> => ({
   ok: true,
-  answer: { path: `data/attachments/2026/12/${name}`, absolutePath: `/w/data/attachments/2026/12/${name}`, mimeType: "text/csv" },
+  answer: {
+    path: `data/attachments/2026/12/${name}`,
+    originalPath: `data/attachments/2026/12/${name}`,
+    absolutePath: `/w/data/attachments/2026/12/${name}`,
+    mimeType: "text/csv",
+  },
 });
 
 let wrapper: VueWrapper | null = null;
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
+  resetOfficeDrops();
 });
 
-function host(upload: Upload): OfficeChatDrop {
+const CELL = 7;
+
+function host(upload: Upload, cell = CELL): OfficeChatDrop {
   let drop: OfficeChatDrop | null = null;
   wrapper = mount(
     defineComponent({
       setup() {
-        drop = useOfficeChatDrop(upload);
+        drop = useOfficeChatDrop(cell, upload);
         return () => h("div");
       },
     }),
@@ -135,6 +143,28 @@ describe("the drop", () => {
     pending[2]?.(saved("third.csv"));
     await flushPromises();
     expect(drop.state.value).toEqual({ phase: "idle" });
+  });
+});
+
+describe("a cell mounted anew", () => {
+  it("gets the answer that arrives after the mount it was dropped on is gone", async () => {
+    const pending: ((value: RawFileResult<AttachmentUploadResponse>) => void)[] = [];
+    const upload: Upload = () => new Promise((resolve) => pending.push(resolve));
+    const first = host(upload);
+    void first.put(file("a.csv"));
+    wrapper?.unmount();
+    const again = host(upload);
+    expect(again.state.value).toEqual({ phase: "uploading", name: "a.csv" });
+    pending[0]?.(saved("a.csv"));
+    await flushPromises();
+    expect(again.state.value).toEqual({ phase: "saved", name: "a.csv", path: "/w/data/attachments/2026/12/a.csv" });
+  });
+
+  it("is another cell's own when the uid differs", async () => {
+    const drop = host(async () => saved("a.csv"), 1);
+    await drop.put(file("a.csv"));
+    wrapper?.unmount();
+    expect(host(async () => saved("b.csv"), 2).state.value).toEqual({ phase: "idle" });
   });
 });
 

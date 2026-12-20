@@ -37,6 +37,7 @@ describe("POST /api/attachments", () => {
     const saved = savedPath(res.body);
     expect(saved).toMatch(/^data\/attachments\/2026\/12\/[0-9a-f-]{36}\.csv$/);
     expect(res.body.mimeType).toBe("text/csv");
+    expect(res.body.originalPath).toBe(saved);
     expect(res.body.absolutePath).toBe(path.join(workspace, saved));
     expect(readFileSync(path.join(workspace, saved), "utf8")).toBe("a,b\n1,2\n");
   });
@@ -84,7 +85,8 @@ describe("POST /api/attachments", () => {
     expect(res.status).toBe(400);
   });
 
-  it("leaves no temporary file behind", () => {
+  it("leaves no temporary file behind", async () => {
+    await post("text/plain", Buffer.from("x"), "x.txt");
     const dir = path.join(workspace, "data/attachments/2026/12");
     expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });

@@ -87,18 +87,26 @@ describe("the office upload", () => {
   };
 
   it("sends the bytes raw to the attachments route, with the name encoded", async () => {
-    const answer = { path: "data/attachments/2026/12/a.xlsx", absolutePath: "/w/data/attachments/2026/12/a.xlsx", mimeType: "application/octet-stream" };
+    const answer = {
+      path: "data/attachments/2026/12/a.xlsx",
+      originalPath: "data/attachments/2026/12/a.xlsx",
+      absolutePath: "/w/data/attachments/2026/12/a.xlsx",
+      mimeType: "application/octet-stream",
+    };
     const fetchMock = stub(async () => ({ ok: true, status: 200, json: async () => answer }));
-    expect(await uploadOfficeAttachment(file())).toEqual({ ok: true, answer });
+    const sent = file();
+    expect(await uploadOfficeAttachment(sent)).toEqual({ ok: true, answer });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.body).toBe(sent);
     expect(url).toBe(ATTACHMENTS_ROUTE);
     expect(init.headers).toEqual({ "content-type": "application/octet-stream", "x-drop-filename": encodeURIComponent("売上 3月.xlsx") });
   });
 
   it.each([
-    ["no absolute path", { path: "data/a", mimeType: "x" }],
-    ["an empty absolute path", { path: "data/a", absolutePath: "", mimeType: "x" }],
-    ["no type", { path: "data/a", absolutePath: "/w/data/a" }],
+    ["no absolute path", { path: "data/a", originalPath: "data/a", mimeType: "x" }],
+    ["no original path", { path: "data/a", absolutePath: "/w/data/a", mimeType: "x" }],
+    ["an empty absolute path", { path: "data/a", originalPath: "data/a", absolutePath: "", mimeType: "x" }],
+    ["no type", { path: "data/a", originalPath: "data/a", absolutePath: "/w/data/a" }],
     ["not an object", "ok"],
   ])("treats an answer with %s as not reached", async (_, body) => {
     stub(async () => ({ ok: true, status: 200, json: async () => body }));

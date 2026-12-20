@@ -8,6 +8,7 @@ import { officeMode } from "../../../src/composables/officeMode";
 import { chatSendPath } from "../../../common/chatSend";
 import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 import { officeEn } from "../../../src/i18n/office/en";
+import { resetOfficeDrops } from "../../../src/composables/useOfficeChatDrop";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -39,6 +40,7 @@ afterEach(() => {
   resetChatDrafts();
   // A cell's chat-or-terminal choice is remembered here, and would carry into the next test.
   localStorage.clear();
+  resetOfficeDrops();
   vi.unstubAllGlobals();
 });
 
@@ -277,7 +279,16 @@ describe("TerminalCell, a file dropped on the office chat", () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         if (url !== "/api/attachments") return answers(empty);
         attachments.push(String(new Headers(init?.headers).get("x-drop-filename")));
-        return { ok: true, status: 200, json: async () => ({ path: "data/attachments/2026/12/0a.csv", absolutePath: SAVED, mimeType: "text/csv" }) };
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            path: "data/attachments/2026/12/0a.csv",
+            originalPath: "data/attachments/2026/12/0a.csv",
+            absolutePath: SAVED,
+            mimeType: "text/csv",
+          }),
+        };
       }),
     );
   });
@@ -335,6 +346,44 @@ describe("TerminalCell, a file dropped on the office chat", () => {
     expect(click).toHaveBeenCalledTimes(1);
     expect(click.mock.contexts[0]).toBe(w.get('[data-testid="office-drop-input"]').element);
     click.mockRestore();
+    w.unmount();
+  });
+
+  it("takes another file dropped on the card itself, which the chat underneath never sees", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await dropCsv(w);
+    const card = w.get('[data-testid="office-drop-card"]').element;
+    drag(card, "dragenter");
+    drag(card, "drop", [new File(["x"], "next.docx")]);
+    await flushPromises();
+    expect(attachments).toEqual(["sales.csv", "next.docx"]);
+    expect(w.find('[data-testid="office-drop-suggest-summarise"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("keeps the card waiting for a choice when the cell is mounted anew", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await dropCsv(w);
+    w.unmount();
+    const again = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    expect(again.find('[data-testid="office-drop-suggest-chart"]').exists()).toBe(true);
+    again.unmount();
+  });
+
+  it("uploads the file picked in the cell's file input", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    const picker = w.get('[data-testid="office-drop-input"]');
+    Object.defineProperty(picker.element, "files", { value: [csv], configurable: true });
+    await picker.trigger("change");
+    await flushPromises();
+    expect(attachments).toEqual(["sales.csv"]);
     w.unmount();
   });
 

@@ -115,7 +115,7 @@ export const officeZhTW = {
     saved: "「{name}」已放進工作區。要怎麼處理它？",
     close: "關閉",
     tooLarge: "檔案太大，無法放進工作區。",
-    unreachable: "無法連線到 MulmoTerminal，檔案沒有儲存。請再試一次。",
+    unreachable: "無法確認檔案是否已儲存。它可能已經在工作區中。",
     failed: "無法儲存檔案。請再試一次。",
     suggest: {
       chart: { title: "做成圖表", ask: "用 {path} 的表格做一個圖表。先告訴我裡面有什麼，以及建議用哪種圖表。" },

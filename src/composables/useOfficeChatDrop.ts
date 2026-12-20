@@ -1,5 +1,7 @@
 // A file dropped on (or chosen for) the office chat: where the drag is, the upload, and what came
 // back. One file at a time: a second file starts over, and the first one's answer is then ignored.
+// The upload is held by the cell's uid, outside the mount: taking a cell into or out of a collection
+// pane remounts it, and an answer still in flight, or a card waiting for a choice, must survive that.
 import { onBeforeUnmount, ref, type Ref } from "vue";
 import type { AttachmentUploadResponse } from "../../common/officeAttachment";
 import { dragCarriesFiles } from "../components/dropPaths";
@@ -25,19 +27,36 @@ export interface OfficeChatDrop {
   dismiss: () => void;
 }
 
-export function useOfficeChatDrop(upload: Upload = uploadOfficeAttachment): OfficeChatDrop {
-  const state = ref<OfficeDropState>({ phase: "idle" });
-  let generation = 0;
+interface HeldUpload {
+  state: Ref<OfficeDropState>;
+  generation: number;
+}
+// One small entry per cell mounted in this page, kept for the page; uids are never reused.
+const held = new Map<number, HeldUpload>();
+
+function heldFor(cell: number): HeldUpload {
+  const existing = held.get(cell);
+  if (existing) return existing;
+  const created: HeldUpload = { state: ref<OfficeDropState>({ phase: "idle" }), generation: 0 };
+  held.set(cell, created);
+  return created;
+}
+
+export const resetOfficeDrops = (): void => held.clear();
+
+export function useOfficeChatDrop(cell: number, upload: Upload = uploadOfficeAttachment): OfficeChatDrop {
+  const upheld = heldFor(cell);
+  const state = upheld.state;
   const put = async (file: File): Promise<void> => {
-    generation += 1;
-    const mine = generation;
+    upheld.generation += 1;
+    const mine = upheld.generation;
     state.value = { phase: "uploading", name: file.name };
     const result = await upload(file);
-    if (mine !== generation) return;
+    if (mine !== upheld.generation) return;
     state.value = result.ok ? { phase: "saved", name: file.name, path: result.answer.absolutePath } : { phase: "failed", status: result.status };
   };
   const dismiss = (): void => {
-    generation += 1;
+    upheld.generation += 1;
     state.value = { phase: "idle" };
   };
   const fileInput = ref<HTMLInputElement | null>(null);

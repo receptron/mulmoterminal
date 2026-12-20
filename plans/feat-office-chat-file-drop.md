@@ -22,7 +22,7 @@ a first-time user does not have yet.
 - **MulmoClaude** (the reference host, same workspace on disk): `POST /api/attachments`
   (`packages/mulmoclaude/src/config/apiRoutes.ts`, `server/api/routes/attachment.ts`) saves a
   pasted, dropped or picked file into the SAME `data/attachments/YYYY/MM/` and answers
-  `{ path, originalPath?, mimeType }`, `path` workspace-relative. Its drop zone is
+  `{ path, originalPath, mimeType }`, `path` workspace-relative. Its drop zone is
   `src/composables/useFileDropZone.ts` (Files-only gate, enter/leave counter, a window guard so a
   missed drop does not navigate away).
 
@@ -33,16 +33,19 @@ a drop zone on the office chat.
 
 ### Server: `POST /api/attachments`
 
-- **Same path as MulmoClaude, and its `path` and `mimeType`**, `path` relative to the workspace.
-  Someone running both hosts gets files in one place under one name scheme. One field more,
-  `absolutePath`: an office chat can be a cell launched in another directory, where the relative
-  path names nothing, so the requests name the absolute one. No `originalPath` (that is the PPTX
-  companion's, #4182).
+- **Same path as MulmoClaude, and its `path`, `originalPath` and `mimeType`**, paths relative to
+  the workspace. MulmoClaude always sends `originalPath`, equal to `path` unless it converted the
+  file (#4182); nothing is converted here, so the two are always equal. Someone running both hosts
+  gets files in one place under one name scheme. One field more, `absolutePath`: an office chat can
+  be a cell launched in another directory, where the relative path names nothing, so the requests
+  name the absolute one.
 - Saved into the office workspace (`CLAUDE_CWD`) by the same writer as the phone's attachments.
   That writer names a file by MIME only (an `.xlsx` would become `.bin`), so its byte-writing half
   is split out, the phone path keeps calling it unchanged, and an office upload is named by
   `dropExtension` (the filename's suffix first), as the terminal's drop is. It is keyed by the workspace, not
-  a session, so it works **before any session exists**.
+  a session, so the route needs none. The office chat itself appears only once its session has
+  started, so that is when a drop works; before that the screen is the starting terminal, whose
+  own drop is unchanged. A pre-session upload surface is not part of this change.
 - **Body: raw bytes with the filename in a header** (the drop route's contract, `common/dropUpload.ts`),
   not MulmoClaude's JSON `dataUrl`. Deliberate divergence, said in a comment and in the PR: base64
   inside JSON inflates by a third, and this server's JSON parser is capped at 25mb

@@ -115,7 +115,7 @@ export const officeKo = {
     saved: "“{name}”이(가) 작업 공간에 들어갔습니다. 어떻게 할까요?",
     close: "닫기",
     tooLarge: "파일이 너무 커서 작업 공간에 넣을 수 없습니다.",
-    unreachable: "MulmoTerminal에 연결하지 못해 파일이 저장되지 않았습니다. 다시 시도하세요.",
+    unreachable: "파일이 저장되었는지 확인하지 못했습니다. 이미 작업 공간에 있을 수 있습니다.",
     failed: "파일을 저장하지 못했습니다. 다시 시도하세요.",
     suggest: {
       chart: { title: "차트 만들기", ask: "{path}의 표로 차트를 만들어 주세요. 먼저 무엇이 들어 있는지와 어떤 차트가 좋을지 알려 주세요." },

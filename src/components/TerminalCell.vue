@@ -1498,7 +1498,7 @@ const draftWithoutSession = ref("");
 // A word being composed with an IME is in the box before the draft sees it. A box torn down or left
 // mid-word may never say the word ended (imeComposition.ts), so leaving or closing the chat ends it.
 const chatComposing = ref(false);
-const officeDrop = useOfficeChatDrop();
+const officeDrop = useOfficeChatDrop(props.uid);
 watch(chatShown, (shown) => {
   if (!shown) chatComposing.value = false;
 });

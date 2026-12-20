@@ -27,7 +27,7 @@ export function mountAttachmentRoutes(app: Express, deps: AttachmentRouteDeps): 
     const mimeType = req.get("content-type") ?? FALLBACK_MIME;
     try {
       const saved = await writeAttachment(bytes, dropExtension(originalFilename(req), mimeType));
-      const body: AttachmentUploadResponse = { path: saved, absolutePath: path.join(deps.workspace, saved), mimeType };
+      const body: AttachmentUploadResponse = { path: saved, originalPath: saved, absolutePath: path.join(deps.workspace, saved), mimeType };
       return res.json(body);
     } catch (err) {
       console.error(`[attachments] could not save an uploaded file under ${deps.workspace}:`, err);

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Over the office chat: where a file can be dropped, and once it is in the workspace, what to do
 // with it. Takes no pointer events itself, so a drag reaches the chat underneath, which carries
-// the drop zone; only the card answers clicks.
+// the drop zone; only the card answers clicks, and it takes a dropped file too, since a drag
+// released on it never reaches the chat.
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { OfficeChatDrop } from "../composables/useOfficeChatDrop";
@@ -60,6 +61,7 @@ const choose = (key: DropSuggestion): void => {
       data-testid="office-drop-card"
       role="status"
       class="pointer-events-auto absolute inset-x-3 top-3 flex flex-col gap-2 rounded border border-border bg-panel p-3 shadow-lg"
+      v-on="drop.handlers"
     >
       <div class="flex items-start gap-2 text-[13px]">
         <span class="min-w-0 flex-auto">
