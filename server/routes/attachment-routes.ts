@@ -2,6 +2,7 @@
 // (common/officeAttachment.ts). Keyed by the workspace, not a session, so it works before any
 // conversation has started. The request names no path: only bytes, a type and a filename whose
 // suffix alone is used (dropExtension), so the saved path is the server's choice.
+import path from "node:path";
 import express, { type Express } from "express";
 import { MAX_DROP_BYTES } from "../../common/dropUpload.js";
 import { ATTACHMENTS_ROUTE, type AttachmentUploadResponse } from "../../common/officeAttachment.js";
@@ -25,7 +26,8 @@ export function mountAttachmentRoutes(app: Express, deps: AttachmentRouteDeps): 
     if (!Buffer.isBuffer(bytes)) return res.status(400).json({ error: "a raw body is required" });
     const mimeType = req.get("content-type") ?? FALLBACK_MIME;
     try {
-      const body: AttachmentUploadResponse = { path: await writeAttachment(bytes, dropExtension(originalFilename(req), mimeType)), mimeType };
+      const saved = await writeAttachment(bytes, dropExtension(originalFilename(req), mimeType));
+      const body: AttachmentUploadResponse = { path: saved, absolutePath: path.join(deps.workspace, saved), mimeType };
       return res.json(body);
     } catch (err) {
       console.error(`[attachments] could not save an uploaded file under ${deps.workspace}:`, err);

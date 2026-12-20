@@ -7,7 +7,10 @@
 export const ATTACHMENTS_ROUTE = "/api/attachments";
 
 export interface AttachmentUploadResponse {
-  /** Relative to the workspace, which is where the agent runs. */
+  /** Relative to the workspace, as MulmoClaude answers. */
   path: string;
+  /** The same file, absolute. Ours alone: an office chat can be a cell launched in another
+   *  directory, where the relative path would name nothing. */
+  absolutePath: string;
   mimeType: string;
 }

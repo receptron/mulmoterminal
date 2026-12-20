@@ -75,11 +75,16 @@ export async function uploadDropBatch(
   return currentSession() === session ? { kind: "inserted", paths } : { kind: "stale" };
 }
 
-export async function uploadDroppedFile(sessionId: string, file: File, host: string | null = null): Promise<DropUploadResult> {
+export type RawFileResult<T> = { ok: true; answer: T } | { ok: false; status: number | null };
+
+/** POST a file's bytes as the body, its name in the drop header, and read the answer. A `null`
+ *  status is anything that is not the server saying no: an answer of the wrong shape, an abort,
+ *  being offline, or the host going away mid-upload. */
+export async function postRawFile<T>(url: string, file: File, isAnswer: (value: unknown) => value is T): Promise<RawFileResult<T>> {
   if (isTooLargeToDrop(file.size)) return { ok: false, status: 413 };
   try {
     const res = await fetchWithTimeout(
-      dropUploadUrl(sessionId, host),
+      url,
       {
         method: "POST",
         headers: { "content-type": file.type || FALLBACK_MIME, [DROP_FILENAME_HEADER]: encodeURIComponent(file.name) },
@@ -89,8 +94,13 @@ export async function uploadDroppedFile(sessionId: string, file: File, host: str
     );
     if (!res.ok) return { ok: false, status: res.status };
     const data: unknown = await res.json();
-    return isDropUploadResponse(data) ? { ok: true, path: data.path } : { ok: false, status: null };
+    return isAnswer(data) ? { ok: true, answer: data } : { ok: false, status: null };
   } catch {
-    return { ok: false, status: null }; // aborted, offline, or the host went away mid-upload
+    return { ok: false, status: null };
   }
+}
+
+export async function uploadDroppedFile(sessionId: string, file: File, host: string | null = null): Promise<DropUploadResult> {
+  const result = await postRawFile(dropUploadUrl(sessionId, host), file, isDropUploadResponse);
+  return result.ok ? { ok: true, path: result.answer.path } : result;
 }

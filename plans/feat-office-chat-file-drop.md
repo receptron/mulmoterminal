@@ -33,9 +33,11 @@ a drop zone on the office chat.
 
 ### Server: `POST /api/attachments`
 
-- **Same path and response shape as MulmoClaude**: `{ path, originalPath?, mimeType }`, `path`
-  relative to the workspace. Someone running both hosts gets files in one place under one name
-  scheme.
+- **Same path as MulmoClaude, and its `path` and `mimeType`**, `path` relative to the workspace.
+  Someone running both hosts gets files in one place under one name scheme. One field more,
+  `absolutePath`: an office chat can be a cell launched in another directory, where the relative
+  path names nothing, so the requests name the absolute one. No `originalPath` (that is the PPTX
+  companion's, #4182).
 - Saved into the office workspace (`CLAUDE_CWD`) by the same writer as the phone's attachments.
   That writer names a file by MIME only (an `.xlsx` would become `.bin`), so its byte-writing half
   is split out, the phone path keeps calling it unchanged, and an office upload is named by
@@ -56,7 +58,7 @@ a drop zone on the office chat.
   crossing children does not flicker, and guard the window so a missed drop does not open the file
   in place of the app.
 - **A "choose a file" button** for keyboard users and anyone who does not drag: in the empty chat's
-  examples, and in the panel a drop opens. Not beside the message box: `ChatView.vue` is at its
+  examples. It clicks a hidden file input kept in the document, as MulmoClaude's does. Not beside the message box: `ChatView.vue` is at its
   file-size limit and `TerminalCell.vue` is on the over-the-limit list, so the feature lives in its
   own components (`OfficeChatDrop.vue`, `useOfficeAttach`) and the cell only places them. A button
   in the middle of a conversation without a drop first is a follow-up.
@@ -78,7 +80,7 @@ tested across kinds, upper-case extensions, no extension and unknown ones:
 | anything else | | one button: "ask about this file" |
 
 Each button puts a request naming the saved path in the message box, never over what the user
-typed (the #4178 rule). The wording lives in `src/i18n/office/*` in every locale.
+typed (the #4178 rule): into an empty box as it is, otherwise after what is there. The wording lives in `src/i18n/office/*` in every locale.
 
 The empty chat's example cards (#4178) get one more line: "or drop a file here".
 

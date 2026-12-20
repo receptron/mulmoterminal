@@ -37,6 +37,7 @@ describe("POST /api/attachments", () => {
     const saved = savedPath(res.body);
     expect(saved).toMatch(/^data\/attachments\/2026\/12\/[0-9a-f-]{36}\.csv$/);
     expect(res.body.mimeType).toBe("text/csv");
+    expect(res.body.absolutePath).toBe(path.join(workspace, saved));
     expect(readFileSync(path.join(workspace, saved), "utf8")).toBe("a,b\n1,2\n");
   });
 

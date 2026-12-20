@@ -112,6 +112,9 @@ import { connView, focus as focusTerminal, sendAttention } from "../composables/
 import ChatView from "./ChatView.vue";
 import OfficeChatStart from "./OfficeChatStart.vue";
 import OfficeChatExamples from "./OfficeChatExamples.vue";
+import OfficeChatDrop from "./OfficeChatDrop.vue";
+import { withRequest } from "./officeDropSuggestions";
+import { useOfficeChatDrop } from "../composables/useOfficeChatDrop";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
@@ -1495,6 +1498,7 @@ const draftWithoutSession = ref("");
 // A word being composed with an IME is in the box before the draft sees it. A box torn down or left
 // mid-word may never say the word ended (imeComposition.ts), so leaving or closing the chat ends it.
 const chatComposing = ref(false);
+const officeDrop = useOfficeChatDrop();
 watch(chatShown, (shown) => {
   if (!shown) chatComposing.value = false;
 });
@@ -2404,6 +2408,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           @compositionstart="chatComposing = true"
           @compositionend="chatComposing = false"
           @focusout="chatComposing = false"
+          v-on="officeView ? officeDrop.handlers : {}"
           @terminal-needed="onTerminalNeeded"
           @terminal="setChatMode(false)"
         >
@@ -2421,9 +2426,12 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
                   focusInput();
                 }
               "
+              @choose="officeDrop.choose()"
             />
           </template>
         </ChatView>
+        <!-- A file dropped on the office chat, or chosen, is put into the workspace (OfficeChatDrop.vue). -->
+        <OfficeChatDrop v-if="chatShown && officeView" :drop="officeDrop" @start="(request: string) => (chatDraft = withRequest(chatDraft, request))" />
         <!-- The frame around the terminal window opened for a dialog. The terminal itself is lifted
              above the chat by dialogPeek.ts; this only marks where it is and takes no clicks. -->
         <div

@@ -107,6 +107,40 @@ export const officeEn = {
       },
     },
   },
+  // A file put into the workspace from the office chat (OfficeChatDrop.vue).
+  officeDrop: {
+    overlay: "Drop the file here. A copy goes into your workspace; the original stays where it is.",
+    orDrop: "Already have a file? Drop it on this chat, or",
+    choose: "Choose a file",
+    uploading: "Putting “{name}” into your workspace…",
+    saved: "“{name}” is in your workspace. What should be done with it?",
+    close: "Close",
+    tooLarge: "That file is too large to put into the workspace.",
+    unreachable: "Could not reach MulmoTerminal, so the file was not saved. Try again.",
+    failed: "The file could not be saved. Try again.",
+    suggest: {
+      chart: { title: "Make a chart", ask: "Make a chart from the spreadsheet at {path}. First tell me what is in it and which chart you suggest." },
+      figures: {
+        title: "Summarise the figures",
+        ask: "Read the spreadsheet at {path} and summarise its figures: the totals, the largest items and anything unusual.",
+      },
+      tidyTable: {
+        title: "Tidy the table",
+        ask: "Tidy the table in {path} into a clean spreadsheet: one header row, consistent columns, and totals worked out with formulas.",
+      },
+      summarise: { title: "Summarise", ask: "Read the document at {path} and summarise it in a few lines." },
+      report: { title: "Turn into a report", ask: "Turn the document at {path} into a tidy report. First ask me who it is for." },
+      actions: { title: "List the action items", ask: "Read the document at {path} and list its action items, with who and by when where it says." },
+      summariseSlides: { title: "Summarise the slides", ask: "Read the slides at {path} and summarise them, slide by slide." },
+      newDeck: {
+        title: "Rework as a new deck",
+        ask: "Rework the slides at {path} as a new presentation. First ask me who it is for and how long it should be.",
+      },
+      describe: { title: "Describe it", ask: "Look at the image at {path} and describe what it shows." },
+      toTable: { title: "Turn into a table", ask: "Read the image at {path} and turn the figures or text in it into a spreadsheet." },
+      askAbout: { title: "Ask about this file", ask: "I put a file at {path}. " },
+    },
+  },
   chatView: {
     title: "Chat",
     working: "Working…",
