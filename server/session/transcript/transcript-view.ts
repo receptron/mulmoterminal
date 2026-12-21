@@ -149,13 +149,15 @@ function renderBlock(part: unknown, speaker: TranscriptRowKind): TranscriptRow[]
     // like prose rather than discarded by name, so the day upstream writes a body it appears.
     case "thinking":
       return proseRows(part.thinking, speaker);
-    case "tool_use": {
+    case "tool_use":
+    case "mcp_tool_use": {
       // The name only — arguments are what make a tool call long, and the result below says what it
       // did. A tool_use with no usable name is a shape change, so it says so.
       const name = readString(part.name).trim();
       return name ? [{ kind: "tool", text: name, call: true }] : [unknownRow(part)];
     }
-    case "tool_result": {
+    case "tool_result":
+    case "mcp_tool_result": {
       const text = resultText(part.content);
       return text === null ? [] : [toolResultRow(text)];
     }
@@ -164,10 +166,16 @@ function renderBlock(part: unknown, speaker: TranscriptRowKind): TranscriptRow[]
   }
 }
 
+// Records that carry a `message` and are not the conversation. `api-request-blob` is Claude Code's
+// copy of what it sent to the API — system prompt, reminders, CLAUDE.md — so rendering it put the
+// system prompt on screen under the unknown speaker. Named, so any OTHER new type still shows.
+const NOT_CONVERSATION_RECORDS: ReadonlySet<string> = new Set(["api-request-blob"]);
+
 /** One record's rows, in the order its content blocks appear — never merged, never reordered, since
  *  the order is what makes "it said this, then ran that" readable. A record with no message or no
  *  usable content contributes nothing. */
 export function renderRecord(record: Record<string, unknown>): TranscriptRow[] {
+  if (NOT_CONVERSATION_RECORDS.has(readString(record.type))) return [];
   const message = isRecord(record.message) ? record.message : null;
   const blocks = message ? contentBlocks(message.content) : null;
   if (!blocks) return [];

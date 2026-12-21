@@ -141,6 +141,49 @@ describe("renderRecord", () => {
     expect(renderRecord(assistantRecord([]))).toEqual([]);
   });
 
+  describe("api-request-blob records (Claude Code's copy of the API request)", () => {
+    const blob = (role: string, content: unknown) => ({ type: "api-request-blob", sessionId: "s", hash: "h", message: { role, content } });
+
+    it("renders nothing for any role, so the system prompt never shows as an unknown speaker", () => {
+      expect(renderRecord(blob("user", [{ type: "text", text: "<system-reminder>\nCodebase and user instructions" }]))).toEqual([]);
+      expect(renderRecord(blob("system", [{ type: "text", text: "# Environment\nYou have been invoked" }]))).toEqual([]);
+      expect(renderRecord(blob("assistant", [{ type: "tool_use", id: "t", name: "Write", input: {} }]))).toEqual([]);
+      expect(renderRecord(blob("user", "plain string"))).toEqual([]);
+    });
+
+    it("leaves a conversation around it intact", () => {
+      const view = okView(
+        viewOf([userRecord("hello"), blob("system", [{ type: "text", text: "# Environment" }]), assistantRecord([{ type: "text", text: "hi" }])]),
+      );
+      expect(view.turns.map((turn) => turn.rows)).toEqual([
+        [
+          { kind: "user", text: "hello" },
+          { kind: "assistant", text: "hi" },
+        ],
+      ]);
+    });
+
+    it("still shows any OTHER unrecognised record type that carries text", () => {
+      expect(renderRecord({ type: "some-future-record", message: { content: [{ type: "text", text: "x" }] } })).toEqual([{ kind: "unknown", text: "x" }]);
+    });
+  });
+
+  describe("MCP tool blocks", () => {
+    it("renders mcp_tool_use as a tool call by name, like tool_use", () => {
+      const call = { type: "mcp_tool_use", id: "call_1", name: "webReader", server_name: "web_reader", input: { url: "https://example.com" } };
+      expect(renderRecord(assistantRecord([call]))).toEqual([{ kind: "tool", text: "webReader", call: true }]);
+    });
+
+    it("renders mcp_tool_result as a tool result, like tool_result", () => {
+      const result = { type: "mcp_tool_result", tool_use_id: "call_1", content: [{ type: "text", text: "l1\nl2\nl3\nl4\nl5\nl6\nl7" }] };
+      expect(renderRecord(assistantRecord([result]))).toEqual([{ kind: "tool", text: "l1\nl2\nl3\nl4\nl5\nl6", clipped: true }]);
+    });
+
+    it("still says so when an mcp_tool_use has no usable name", () => {
+      expect(renderRecord(assistantRecord([{ type: "mcp_tool_use", id: "c" }]))).toEqual([{ kind: "unknown", text: "[unknown block: mcp_tool_use]" }]);
+    });
+  });
+
   describe("broken fields still produce a string", () => {
     it("falls back to unknown when tool_use has no usable name", () => {
       expect(renderRecord(assistantRecord([{ type: "tool_use", id: "t", input: {} }]))).toEqual([{ kind: "unknown", text: "[unknown block: tool_use]" }]);
