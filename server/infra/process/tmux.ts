@@ -550,7 +550,7 @@ export const tmuxReclaimApplies = (id: string): boolean =>
 // When a cell connecting to a psmux session finds its server answering nothing (#4187), that server
 // is ended so the cell resumes rather than attaching to it forever. Callers hold the session's
 // connect turn, so two attempts for one id never overlap.
-export function tmuxReclaimUnansweringSession(id: string, stillWanted: () => boolean): Promise<PsmuxReclaimOutcome | "skipped"> {
+export function tmuxReclaimUnansweringSession(id: string, stillWanted: () => boolean | Promise<boolean>): Promise<PsmuxReclaimOutcome | "skipped"> {
   if (!tmuxReclaimApplies(id)) return Promise.resolve("skipped");
   return reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps, stillWanted);
 }

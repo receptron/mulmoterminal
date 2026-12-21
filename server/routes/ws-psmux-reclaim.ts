@@ -1,46 +1,35 @@
 import type { WebSocket } from "ws";
 import { tmuxHasSessionAsync, tmuxReclaimApplies, tmuxReclaimUnansweringSession } from "../infra/process/tmux.js";
+import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { ptys } from "../session/registry.js";
 import { foreignTmuxSurvivorReason } from "../session/reaping/survivor-agent-guard.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
-import { clientStillConnected } from "./ws-accept.js";
-import { sessionConnects } from "./session-connects.js";
+import { acceptTerminalConnection, clientStillConnected, type WsUpgradeRequest } from "./ws-accept.js";
 import type { TerminalWsKind } from "./terminal-ws-path.js";
 
-// How many times a session's psmux server has been ended, and the count each connection saw when
-// it went on to read the session's state. A connection whose count moved decided for a server
-// that is gone.
-const serversEnded = new Map<string, number>();
-const countSeen = new WeakMap<WebSocket, { sessionId: string; ended: number }>();
+const psmuxConnections = createKeySerializer();
+
+/** On psmux, one connection per requested session at a time, from its reclaim to its placement
+ *  (#4187): a connection that read the server as alive is placed before another may end it. The
+ *  socket is accepted first, so a connection that waits keeps the frames it is sent meanwhile. */
+export function onePerPsmuxSession(ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> {
+  const { requested } = acceptTerminalConnection(ws, req);
+  if (requested === null || !tmuxReclaimApplies(requested)) return connect();
+  return psmuxConnections(requested, connect);
+}
 
 /** Ends a psmux server that answers nothing (#4187) before anything reads tmux liveness, so the
- *  workspace check, the resume, the launcher and the worktree env all see a cold start. A wrong
- *  agent's survivor is left alone, for admission to refuse. Null when there is nothing to do,
- *  so a real tmux goes on without an await. */
+ *  workspace check, the resume, the launcher and the worktree env all see a cold start. Null when
+ *  there is nothing to do, so a real tmux goes on without an await. */
 export function reclaimBeforeResolving(ws: WebSocket, kind: TerminalWsKind, requested: string | null, early: EarlyFrames): Promise<boolean> | null {
-  if (requested === null || !tmuxReclaimApplies(requested)) return null;
-  return sessionConnects(requested, async () => {
-    const carryOn = await reclaimIfUnanswering(ws, kind, requested, early);
-    countSeen.set(ws, { sessionId: requested, ended: serversEnded.get(requested) ?? 0 });
-    return carryOn;
-  });
+  if (requested === null || ptys.has(requested) || !tmuxReclaimApplies(requested)) return null;
+  return reclaimIfUnanswering(ws, kind, requested, early);
 }
 
 async function reclaimIfUnanswering(ws: WebSocket, kind: TerminalWsKind, requested: string, early: EarlyFrames): Promise<boolean> {
-  if (ptys.has(requested) || (await foreignTmuxSurvivorReason(kind, requested, tmuxHasSessionAsync))) return true;
-  const reclaim = await tmuxReclaimUnansweringSession(requested, () => ws.readyState === ws.OPEN);
-  if (reclaim === "ended") serversEnded.set(requested, (serversEnded.get(requested) ?? 0) + 1);
+  // The wrong-agent guard is asked only for a server about to be ended; another agent's survivor
+  // is left for admission to refuse.
+  const stillWanted = async (): Promise<boolean> => ws.readyState === ws.OPEN && !(await foreignTmuxSurvivorReason(kind, requested, tmuxHasSessionAsync));
+  const reclaim = await tmuxReclaimUnansweringSession(requested, stillWanted);
   return reclaim === "skipped" || clientStillConnected(ws, kind, requested, early);
-}
-
-/** Inside the session's connect turn: true, with the socket closed so its client reconnects, when
- *  another connection ended this session's server after this one read it. Its decisions were an
- *  attach's, and the reconnect makes them again for the server that is gone. */
-export function serverEndedSinceResolving(ws: WebSocket, kind: TerminalWsKind, sessionId: string, early: EarlyFrames): boolean {
-  const seen = countSeen.get(ws);
-  if (seen?.sessionId !== sessionId || (serversEnded.get(sessionId) ?? 0) === seen.ended) return false;
-  console.log(`[ws/${kind}] ${sessionId}: its psmux server was ended by another connection meanwhile — closing so the client reconnects`);
-  early.discard();
-  ws.close();
-  return true;
 }

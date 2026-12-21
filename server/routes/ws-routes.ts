@@ -83,11 +83,13 @@ import { ensureWorktreeEnv } from "../config/worktree/worktree-env.js";
 import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
 import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
-import { sessionConnects } from "./session-connects.js";
-import { reclaimBeforeResolving, serverEndedSinceResolving } from "./ws-psmux-reclaim.js";
+import { createKeySerializer } from "../infra/async/serialize-per-key.js";
+import { onePerPsmuxSession, reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
 import { codexSessionGrantsHydrated } from "../session/spawn/agents/codex-session-grants.js";
+
+const sessionConnects = createKeySerializer();
 
 export interface WsRouteDeps {
   /** The http servers these endpoints hang their `upgrade` handler off.
@@ -244,7 +246,6 @@ export async function admitAgentSession(
   },
 ): Promise<boolean> {
   const { requested, sessionId, live, cwd, devTerminal, worktreeLimited = true, early } = session;
-  if (serverEndedSinceResolving(ws, kind, sessionId, early)) return false;
   // A live entry is already agent-checked by settledEntry (wrongEndpointReason); a tmux-only
   // survivor — a reconnect after a server restart — has no entry to check, and `tmux
   // new-session -A` would attach whatever runs in the pane under THIS endpoint's identity.
@@ -1100,13 +1101,16 @@ export function mountTerminalWebSockets(deps: WsRouteDeps) {
   };
   deps.servers.forEach((server) => server.on("upgrade", onUpgrade));
 
-  wss.on("connection", (ws, req) => void handleClaudeConnection(deps, ws, req));
+  wss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleClaudeConnection(deps, ws, req)));
   runWss.on("connection", (ws, req) => handleRunConnection(deps, ws, req));
-  runLaunchWss.on("connection", (ws, req) => void handleLaunchConnection(deps, ws, req));
-  runCodexWss.on("connection", (ws, req) => void handleCodexConnection(deps, ws, req));
-  runAntigravityWss.on("connection", (ws, req) => void handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, deps, ws, req));
-  runGrokWss.on("connection", (ws, req) => void handleDirectoryMcpAgentConnection(GROK_WS_AGENT, deps, ws, req));
-  runMuseWss.on("connection", (ws, req) => void handleDirectoryMcpAgentConnection(MUSE_WS_AGENT, deps, ws, req));
-  runCopilotWss.on("connection", (ws, req) => void handleCopilotConnection(deps, ws, req));
-  runCursorWss.on("connection", (ws, req) => void handleCursorConnection(deps, ws, req));
+  runLaunchWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleLaunchConnection(deps, ws, req)));
+  runCodexWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleCodexConnection(deps, ws, req)));
+  runAntigravityWss.on(
+    "connection",
+    (ws, req) => void onePerPsmuxSession(ws, req, () => handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, deps, ws, req)),
+  );
+  runGrokWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleDirectoryMcpAgentConnection(GROK_WS_AGENT, deps, ws, req)));
+  runMuseWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleDirectoryMcpAgentConnection(MUSE_WS_AGENT, deps, ws, req)));
+  runCopilotWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleCopilotConnection(deps, ws, req)));
+  runCursorWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleCursorConnection(deps, ws, req)));
 }

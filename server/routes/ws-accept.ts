@@ -48,7 +48,18 @@ export function workspaceFromUrl(url: URL): { cwd: string; unusable: string | nu
   return { cwd: request.cwd, unusable: null };
 }
 
+const accepted = new WeakMap<object, AcceptedTerminalConnection>();
+
+/** Once per socket: a second call hands back the first acceptance, its frame buffer included. */
 export function acceptTerminalConnection(ws: Pick<WebSocket, "on" | "off">, req: WsUpgradeRequest): AcceptedTerminalConnection {
+  const known = accepted.get(ws);
+  if (known) return known;
+  const connection = acceptOnce(ws, req);
+  accepted.set(ws, connection);
+  return connection;
+}
+
+function acceptOnce(ws: Pick<WebSocket, "on" | "off">, req: WsUpgradeRequest): AcceptedTerminalConnection {
   const url = new URL(req.url ?? "/", "http://localhost");
   const raw = url.searchParams.get("session");
   const requested = raw && SESSION_ID_RE.test(raw) ? raw : null;

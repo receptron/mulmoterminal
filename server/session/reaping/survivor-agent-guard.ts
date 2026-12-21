@@ -108,13 +108,15 @@ export async function foreignTmuxSurvivorReason(
   endpoint: TerminalWsKind,
   sessionId: string,
   // A caller that must not block on tmux passes an asynchronous probe; both checks use it.
-  survives: (id: string) => boolean | Promise<boolean> = (id) => ptyWouldReattach(id, true),
+  survives?: (id: string) => Promise<boolean>,
 ): Promise<string | null> {
-  if (endpoint === "run" || !(await survives(sessionId))) return null;
+  if (endpoint === "run" || !(survives ? await survives(sessionId) : ptyWouldReattach(sessionId, true))) return null;
   const reason = foreignSurvivorReason(endpoint, survivorAgents(sessionId, await sharedSurvivorEvidence()));
   // Re-asked AFTER the evidence await: the pane can exit while the disk is read, and then
   // there is no survivor left to protect — the refusal is terminal to the client, so issuing
   // it on old transcript data would permanently refuse a request that should fall through to
   // a fresh spawn (Codex review on #1541). Only a still-live pane is worth refusing over.
-  return reason && (await survives(sessionId)) ? reason : null;
+  if (!reason) return null;
+  const stillLive = survives ? await survives(sessionId) : ptyWouldReattach(sessionId, true);
+  return stillLive ? reason : null;
 }

@@ -2,28 +2,15 @@
 //
 // A psmux server that answers nothing is ended BEFORE the connection reads tmux liveness (#4187), so
 // the workspace check, the resume, the launcher and the worktree env all treat it as a cold start.
-// It is ended only once the wrong-agent guard has let the cell through, inside the session's connect
-// turn, and never for a cell that left. A connection that read the server before ANOTHER one ended
-// it is closed at admission, so its client reconnects and decides again.
+// The wrong-agent guard is asked only for a server about to be ended, and a cell that left never
+// gets one ended. On psmux, connections to one session run one at a time from reclaim to placement.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import type { WebSocket } from "ws";
 
-type Outcome = "ended" | "inconclusive" | "answering" | "skipped";
 const order: string[] = [];
-const state = {
-  psmux: true,
-  foreign: null as string | null,
-  outcomes: [] as Outcome[],
-  leaving: null as Sock | null,
-  wantedAfter: true,
-  hold: Promise.resolve(),
-  probe: null as unknown,
-};
+const state = { psmux: true, foreign: null as string | null, wouldEnd: true, leaving: false, probe: null as unknown };
 const ptys = new Map<string, unknown>();
-
-type Sock = { readyState: number; OPEN: number; close: ReturnType<typeof vi.fn>; send: () => void };
-const sock = (): Sock => ({ readyState: 1, OPEN: 1, close: vi.fn(), send: () => undefined });
 
 vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/registry.js")>()),
@@ -32,13 +19,12 @@ vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxReclaimApplies: () => state.psmux,
-  tmuxReclaimUnansweringSession: async (id: string, stillWanted: () => boolean) => {
-    order.push(`reclaim ${id} wanted=${stillWanted()}`);
-    await state.hold;
-    order.push(`reclaimed ${id}`);
-    if (state.leaving) state.leaving.readyState = 3;
-    state.wantedAfter = stillWanted();
-    return state.outcomes.shift() ?? "ended";
+  // Like the real one: the guard callback is asked only when two silent reads would end the server.
+  tmuxReclaimUnansweringSession: async (id: string, stillWanted: () => boolean | Promise<boolean>) => {
+    order.push(`reclaim ${id}`);
+    if (state.leaving) socket.readyState = 3;
+    if (!state.wouldEnd) return "answering";
+    return (await stillWanted()) ? "ended" : "abandoned";
   },
 }));
 vi.mock("../../../server/session/reaping/survivor-agent-guard.js", async (importOriginal) => ({
@@ -50,105 +36,103 @@ vi.mock("../../../server/session/reaping/survivor-agent-guard.js", async (import
   },
 }));
 
-const { reclaimBeforeResolving, serverEndedSinceResolving } = await import("../../../server/routes/ws-psmux-reclaim.js");
+const { onePerPsmuxSession, reclaimBeforeResolving } = await import("../../../server/routes/ws-psmux-reclaim.js");
 const { tmuxHasSessionAsync } = await import("../../../server/infra/process/tmux.js");
+const { acceptTerminalConnection } = await import("../../../server/routes/ws-accept.js");
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
-const OTHER = "66666666-7777-4888-8999-aaaaaaaaaaaa";
 const early = { discard: vi.fn() };
-const asWs = (socket: Sock) => socket as unknown as WebSocket;
-const reclaim = (socket: Sock = sock(), requested: string | null = SESSION) => reclaimBeforeResolving(asWs(socket), "claude", requested, early as never);
-const stale = (socket: Sock, id = SESSION) => serverEndedSinceResolving(asWs(socket), "claude", id, early as never);
+const fakeSocket = () => ({ readyState: 1, OPEN: 1, close: vi.fn(), send: () => undefined, on: vi.fn(), off: vi.fn() });
+let socket = fakeSocket();
+const asWs = (s: ReturnType<typeof fakeSocket>) => s as unknown as WebSocket;
+const reclaim = (requested: string | null = SESSION) => reclaimBeforeResolving(asWs(socket), "claude", requested, early as never);
 
 beforeEach(() => {
   order.splice(0);
   ptys.clear();
-  Object.assign(state, { psmux: true, foreign: null, outcomes: [], leaving: null, wantedAfter: true, hold: Promise.resolve(), probe: null });
+  socket = fakeSocket();
+  Object.assign(state, { psmux: true, foreign: null, wouldEnd: true, leaving: false, probe: null });
   early.discard.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
 });
 
 describe("reclaimBeforeResolving", () => {
-  it("reclaims after the guard passes, asking whether the cell is still there", async () => {
+  it("asks the guard, through the asynchronous probe, only before ending the server", async () => {
     expect(await reclaim()).toBe(true);
-    expect(order).toEqual([`guard claude ${SESSION}`, `reclaim ${SESSION} wanted=true`, `reclaimed ${SESSION}`]);
-    // Asked through the asynchronous probe, so the guard does not block the event loop on tmux.
+    expect(order).toEqual([`reclaim ${SESSION}`, `guard claude ${SESSION}`]);
     expect(state.probe).toBe(tmuxHasSessionAsync);
   });
 
-  it("lets two connects for one session reclaim one after the other, never together", async () => {
-    let release: () => void = () => undefined;
-    state.hold = new Promise<void>((resolve) => (release = resolve));
-    const both = Promise.all([reclaim(), reclaim()]);
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(order).toEqual([`guard claude ${SESSION}`, `reclaim ${SESSION} wanted=true`]);
-    release();
-    await both;
-    expect(order.slice(2)).toEqual([`reclaimed ${SESSION}`, `guard claude ${SESSION}`, `reclaim ${SESSION} wanted=true`, `reclaimed ${SESSION}`]);
+  it("walks no evidence for a server that answers", async () => {
+    state.wouldEnd = false;
+    expect(await reclaim()).toBe(true);
+    expect(order).toEqual([`reclaim ${SESSION}`]);
   });
 
   it("ends nothing for a cell the guard refuses, and leaves the refusal to admission", async () => {
     state.foreign = "this session is a codex session";
     expect(await reclaim()).toBe(true);
-    expect(order).toEqual([`guard claude ${SESSION}`]);
+    expect(early.discard).not.toHaveBeenCalled();
   });
 
-  it("does nothing when this process already holds the session", async () => {
-    ptys.set(SESSION, {});
-    expect(await reclaim()).toBe(true);
-    expect(order).toEqual([]);
+  it("ends nothing for a cell that left, without asking the guard, and stops the connection", async () => {
+    state.leaving = true;
+    expect(await reclaim()).toBe(false);
+    expect(order).toEqual([`reclaim ${SESSION}`]);
+    expect(early.discard).toHaveBeenCalled();
   });
 
   // Null, not a resolved promise: awaiting even that would put a real tmux connection behind
   // whatever else is queued, which main never did.
-  it("hands back nothing to wait for on a real tmux, or for a fresh cell", () => {
+  it("hands back nothing to wait for on a real tmux, for a fresh cell, or for a session held here", () => {
     state.psmux = false;
     expect(reclaim()).toBeNull();
     state.psmux = true;
-    expect(reclaim(sock(), null)).toBeNull();
+    expect(reclaim(null)).toBeNull();
+    ptys.set(SESSION, {});
+    expect(reclaim()).toBeNull();
     expect(order).toEqual([]);
-  });
-
-  it("stops the connection when the cell left during the reclaim, and tells the reclaim", async () => {
-    const leaving = sock();
-    state.leaving = leaving;
-    expect(await reclaim(leaving)).toBe(false);
-    expect(early.discard).toHaveBeenCalled();
-    expect(state.wantedAfter).toBe(false);
-  });
-
-  it("leaves a socket that closed meanwhile to the later checks when no reclaim ran", async () => {
-    const leaving = sock();
-    Object.assign(state, { leaving, outcomes: ["skipped"] });
-    expect(await reclaim(leaving)).toBe(true);
-    expect(early.discard).not.toHaveBeenCalled();
   });
 });
 
-describe("serverEndedSinceResolving", () => {
-  it("closes a connection that read the server before another connection ended it", async () => {
-    const first = sock();
-    const second = sock();
-    state.outcomes = ["inconclusive", "ended"];
-    await Promise.all([reclaim(first), reclaim(second)]);
-    expect(stale(first)).toBe(true);
-    expect(first.close).toHaveBeenCalled();
-    expect(early.discard).toHaveBeenCalled();
-    expect(stale(second)).toBe(false);
-    expect(second.close).not.toHaveBeenCalled();
+describe("onePerPsmuxSession", () => {
+  const request = { url: `/ws?session=${SESSION}` };
+
+  it("runs a second connection to the same session only once the first is placed", async () => {
+    let release: () => void = () => undefined;
+    const first = fakeSocket();
+    const second = fakeSocket();
+    const both = Promise.all([
+      onePerPsmuxSession(asWs(first), request, async () => {
+        order.push("first starts");
+        await new Promise<void>((resolve) => (release = resolve));
+        order.push("first placed");
+      }),
+      onePerPsmuxSession(asWs(second), request, async () => void order.push("second starts")),
+    ]);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(order).toEqual(["first starts"]);
+    // The waiting socket was accepted at once, so its frames are buffered while it waits.
+    expect(second.on).toHaveBeenCalled();
+    release();
+    await both;
+    expect(order).toEqual(["first starts", "first placed", "second starts"]);
   });
 
-  it("lets a connection through when nothing was ended after it read, or it read another session", async () => {
-    const socket = sock();
-    state.outcomes = ["answering"];
-    await reclaim(socket);
-    expect(stale(socket)).toBe(false);
-    state.outcomes = ["ended"];
-    await reclaim(sock());
-    expect(stale(socket, OTHER)).toBe(false);
-    expect(stale(sock())).toBe(false);
-    expect(socket.close).not.toHaveBeenCalled();
+  it("starts at once, with no wait, on a real tmux or for a fresh cell", () => {
+    state.psmux = false;
+    const connect = vi.fn(() => Promise.resolve());
+    void onePerPsmuxSession(asWs(fakeSocket()), request, connect);
+    state.psmux = true;
+    void onePerPsmuxSession(asWs(fakeSocket()), { url: "/ws" }, connect);
+    expect(connect).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts a socket once, so the handler's own acceptance keeps the frames buffered while it waited", () => {
+    const sock = fakeSocket();
+    expect(acceptTerminalConnection(sock, request)).toBe(acceptTerminalConnection(sock, request));
+    expect(sock.on).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -167,12 +151,19 @@ describe("every agent connection", () => {
     });
   });
 
-  it("is admitted inside its session's connect turn, where a stale read is caught", () => {
+  it("is mounted one psmux connection per session at a time, except the run terminal", () => {
+    const mount = source.slice(source.indexOf("export function mountTerminalWebSockets("));
+    const mounts = mount.split(/\.on\(\s*"connection",\s*\(ws, req\) =>/).slice(1);
+    expect(mounts).toHaveLength(9);
+    const wrapped = mounts.filter((mounted) => /^\s*void onePerPsmuxSession\(ws, req, \(\) =>\s*handle\w+Connection\(/.test(mounted));
+    expect(wrapped).toHaveLength(8);
+    expect(mounts.filter((mounted) => mounted.trimStart().startsWith("handleRunConnection("))).toHaveLength(1);
+  });
+
+  it("is admitted inside its session's connect turn", () => {
     const turns = source.split("await sessionConnects(sessionId, async () => {").slice(1);
     expect(turns).toHaveLength(6);
     turns.forEach((turn) => expect(turn.slice(0, 600)).toMatch(/admitAgentSession\(ws, |admitInSessionDir\(ws, /));
     expect(source).toMatch(/return \(await admitAgentSession\(ws, kind, \{ requested, sessionId, live, cwd: sessionDir/);
-    const admission = source.slice(source.indexOf("export async function admitAgentSession("));
-    expect(admission.slice(0, 1200)).toMatch(/\} = session;\n\s+if \(serverEndedSinceResolving\(ws, kind, sessionId, early\)\) return false;/);
   });
 });

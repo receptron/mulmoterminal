@@ -23,9 +23,13 @@ export type PsmuxReclaimOutcome =
 // psmux bounds a read itself; a second one rules out a single lost reply.
 export const PSMUX_SILENT_READS_REQUIRED = 2;
 
-/** `stillWanted` is asked right before anything is ended: a cell that left while the server was
- *  being checked no longer needs it gone. */
-export async function reclaimUnansweringPsmuxSession(id: string, deps: PsmuxReclaimDeps, stillWanted: () => boolean): Promise<PsmuxReclaimOutcome> {
+/** `stillWanted` is asked right before anything is ended, and only then: a cell that left, or
+ *  one the session does not belong to, does not get it ended. */
+export async function reclaimUnansweringPsmuxSession(
+  id: string,
+  deps: PsmuxReclaimDeps,
+  stillWanted: () => boolean | Promise<boolean>,
+): Promise<PsmuxReclaimOutcome> {
   if (!(await deps.hasSession(id))) return "absent";
   const pidFileBefore = await deps.readPidFile(id);
   const heard = await readUntilNotSilent(id, deps, PSMUX_SILENT_READS_REQUIRED);
@@ -37,7 +41,7 @@ export async function reclaimUnansweringPsmuxSession(id: string, deps: PsmuxRecl
   if (!sameCreationTime(record.creationTime, await deps.processCreationTime(record.pid))) {
     return reported(deps, id, "identity-mismatch", `pid ${record.pid} is no longer the server psmux recorded`);
   }
-  if (!stillWanted()) return reported(deps, id, "abandoned", "the cell that asked left before its server was ended");
+  if (!(await stillWanted())) return reported(deps, id, "abandoned", "the cell that asked left, or is not this session's agent");
   const status = await deps.endProcessTree(record.pid);
   return reported(deps, id, status === 0 ? "ended" : "end-failed", `ending its server (pid ${record.pid}) exited ${status}`);
 }

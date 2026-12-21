@@ -55,3 +55,17 @@ describe("foreignTmuxSurvivorReason without one", () => {
     expect(syncProbe).toHaveBeenCalledWith(CODEX_ID, true);
   });
 });
+
+describe("foreignTmuxSurvivorReason on the default path", () => {
+  // Every existing caller is on this path, and main answers it without an await: a guard that
+  // suspended here would let other queued work run before the connection's next step.
+  it("settles in the first microtask when no survivor is found", async () => {
+    syncProbe.mockReturnValueOnce(false);
+    let settled = false;
+    void foreignTmuxSurvivorReason("claude", CODEX_ID).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(true);
+  });
+});
