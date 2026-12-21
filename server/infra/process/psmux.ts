@@ -9,6 +9,10 @@ export type PsmuxVersion = readonly [number, number, number];
 // The first release with PSMUX_VT_INPUT (psmux#766).
 export const PSMUX_VT_INPUT_SINCE: PsmuxVersion = [3, 4, 0];
 
+// The first release that strips a target's leading `=`. Before it, `=mt-…:` names no session, and a
+// read that names nothing must never be taken for a server that answers nothing.
+export const PSMUX_EXACT_TARGET_SINCE: PsmuxVersion = [3, 3, 8];
+
 // The first release with the `warm` option (psmux#120); 3.3.0 does not know it.
 export const PSMUX_WARM_OPTION_SINCE: PsmuxVersion = [3, 3, 1];
 
