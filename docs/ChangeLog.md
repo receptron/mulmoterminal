@@ -8,6 +8,20 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.5.2 — 2026-12-22
+
+> **Setup guide:** [17.5.2 — A remote host's launch form filters its directory chips](https://receptron.github.io/mulmoterminal/guide/en/v17.5.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.5.2.html))
+
+The remote host launch form catches up with the local one. Nothing to configure.
+
+### Fixes
+
+- [#4202](https://github.com/receptron/mulmoterminal/pull/4202) — the remote host launch form (`RemoteLaunchForm.vue`) listed every directory launched on that host as chips with no filter, and put its rows in another order than the local form (#4201, reported with fork implementations by @highfar-projects).
+  - The filter state, the per-key `input` read that follows an IME composition, and the Escape handling moved out of `CellLaunchForm.vue` into `src/composables/usePresetChipFilter.ts`, which both forms use. The threshold (`PRESET_FILTER_MIN_CHIPS`), the matching (`filterPresetChips`), the no-match line, its `role="status"` region and the strings are the local form's.
+  - The remote form is a `<form>`: Enter in the filter box is held back so it does not start a cell in the prefilled directory, unless an IME composition is open.
+  - The filter row always keeps clear of the close button, which this form always shows.
+  - Rows now run filter, chips, agents, directory, start, as in the local form; only the directory input moved.
+
 ## mulmoterminal@17.5.1 — 2026-12-21
 
 > **Setup guide:** [17.5.1 — The conversation view stops showing unreadable blocks and reads interruptions right](https://receptron.github.io/mulmoterminal/guide/en/v17.5.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.5.1.html))

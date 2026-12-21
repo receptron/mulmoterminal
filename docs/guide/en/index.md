@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.5.1 is out.** A fix-only release: the conversation view no longer shows "Unreadable block" rows from newer Claude Code, and stopping a turn reads right in the chat view. [Setup guide](v17.5.1.html) · 17.5.0: the launch screen filters its directory chips as you type ([guide](v17.5.0.html))
+> **17.5.2 is out.** A remote host's launch form now filters its directory chips as you type, and lays its rows out as the local form does. [Setup guide](v17.5.2.html) · 17.5.1: the conversation view no longer shows "Unreadable block" rows ([guide](v17.5.1.html))
 
 ## What is MulmoTerminal? {#what-is}
 
