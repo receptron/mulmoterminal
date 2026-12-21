@@ -215,7 +215,13 @@ describe("ChatView", () => {
 
   it("reads an interrupted turn as stopped, though no hook ever says the turn ended", async () => {
     stubFetch(() =>
-      page([turn({ kind: "user", text: "go" }, { kind: "assistant", text: "starting" }, { kind: "user", text: "[Request interrupted by user]" })]),
+      page([
+        turn(
+          { kind: "user", text: "go" },
+          { kind: "assistant", text: "starting" },
+          { kind: "user", text: "[Request interrupted by user]", interruption: true },
+        ),
+      ]),
     );
     const w = mountChat({ status: "working" });
     await flushPromises();
@@ -246,14 +252,14 @@ describe("ChatView", () => {
   // thing that finds that turn: stopping them while the view shows "stopped" would leave a running
   // turn shown as stopped (#3631, item 3).
   it("keeps reading after an interruption, which is how a turn typed in the terminal is found", async () => {
-    const interrupted = page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user]" })]);
+    const interrupted = page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user]", interruption: true })]);
     let current = interrupted;
     stubFetch(() => current);
     const w = mountChat({ status: "working" });
     await flushPromises();
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
     const typed = { at: "2026-11-28T01:05:00.000Z", rows: [{ kind: "user", text: "typed in the terminal" }] };
-    current = page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user]" }), typed]);
+    current = page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user]", interruption: true }), typed]);
     await vi.advanceTimersByTimeAsync(FOLLOW_MS);
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
     w.unmount();
@@ -271,7 +277,7 @@ describe("ChatView", () => {
   });
 
   it("draws an interruption on its own line, without hiding the prompt it followed", async () => {
-    stubFetch(() => page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user for tool use]" })]));
+    stubFetch(() => page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user for tool use]", interruption: true })]));
     const w = mountChat({ status: "working" });
     await flushPromises();
     expect(w.findAll('[data-testid="chat-user"]').map((bubble) => bubble.text())).toEqual(["go"]);
@@ -280,14 +286,14 @@ describe("ChatView", () => {
     w.unmount();
   });
 
-  it("reads the interruption record as it really arrives: an unknown row, with the prompt repeated", async () => {
-    stubFetch(() =>
-      page([turn({ kind: "user", text: "next" }, { kind: "unknown", text: "[Request interrupted by user]\n" }, { kind: "unknown", text: "next" })]),
-    );
-    const w = mountChat({ status: "idle" });
+  it("shows a message typed in exactly the interruption's words as a message, and keeps the turn running (#4195)", async () => {
+    const typed = "[Request interrupted by user]";
+    stubFetch(() => page([turn({ kind: "user", text: "fix it" }, { kind: "user", text: typed })]));
+    const w = mountChat({ status: "working" });
     await flushPromises();
-    expect(w.get('[data-testid="chat-stopped"]').text()).toBe("Stopped");
-    expect(w.findAll('[data-testid="chat-user"]')).toHaveLength(1);
+    expect(w.findAll('[data-testid="chat-user"] > p').map((row) => row.text())).toEqual(["fix it", typed]);
+    expect(w.find('[data-testid="chat-stopped"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
     w.unmount();
   });
 
