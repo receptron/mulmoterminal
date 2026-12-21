@@ -545,7 +545,8 @@ async function say(text: string): Promise<void> {
   }
 }
 
-const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows);
+// An interruption stands alone, so "Stopped" never takes the place of what was said beside it.
+const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows, isInterruption);
 /** By identity, not position: an opened tool block stays open on ITS turn when the page drops an older one. */
 const keyed = computed(() => keyedTurns([...earlierTurns.value, ...turns.value]));
 /** When the conversation's first turn began, for whoever fills the `start` slot; null when nothing
@@ -570,9 +571,9 @@ function toggleTools(key: string): void {
 //
 // The transcript, for an interruption made somewhere else (Escape in the terminal): when the record
 // does exist and is the newest thing in the conversation.
-const INTERRUPTED = "[Request interrupted by user";
-const isInterruption = (row: TranscriptRow | undefined): boolean =>
-  (row?.kind === "user" || row?.kind === "unknown") && row.text.trimStart().startsWith(INTERRUPTED);
+// The whole row, not a prefix: a message the user typed can start with the same words.
+const INTERRUPTED = /^\[Request interrupted by user[^\]\n]*\]$/;
+const isInterruption = (row: TranscriptRow | undefined): boolean => (row?.kind === "user" || row?.kind === "unknown") && INTERRUPTED.test(row.text.trim());
 /** The newest turn began after Stop was pressed: it is not the turn that was stopped. */
 const turnSinceStop = computed(() => {
   const pressed = stoppedAt.value;
@@ -676,17 +677,16 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
             <div
               v-else-if="block.kind === 'user'"
               data-testid="chat-user"
-              class="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-lg border border-accent/40 bg-subtle px-3 py-2 leading-[1.55] select-text"
+              class="ml-auto flex max-w-[85%] flex-col gap-2 whitespace-pre-wrap break-words rounded-lg border border-accent/40 bg-subtle px-3 py-2 leading-[1.55] select-text"
             >
-              <template v-for="(row, rowIndex) in block.rows" :key="rowIndex">{{ row.text }}</template>
+              <p v-for="(row, rowIndex) in block.rows" :key="rowIndex" class="m-0">{{ row.text }}</p>
             </div>
             <div v-else-if="block.kind === 'assistant'" data-testid="chat-assistant" class="min-w-0">
               <MarkdownProse v-for="(row, rowIndex) in block.rows" :key="rowIndex" :markdown="row.text" class="text-[13px] leading-[1.6]" />
             </div>
             <!-- An `unknown` block is deliberately not drawn, unlike in the conversation pane. Read
-                 from live sessions, what arrives as one is Claude Code's own bookkeeping — the
-                 prompt again, a queued-message record — and in a chat it reads as everything
-                 being said twice. The conversation pane still shows them, for whoever is
+                 from live sessions, what arrives as one is Claude Code's own bookkeeping, and in
+                 a chat it reads as everything being said twice. The conversation pane still shows them, for whoever is
                  looking for what could not be read. -->
             <div v-else-if="block.kind === 'tool'" class="min-w-0 text-[11px] text-dim">
               <button

@@ -48,6 +48,13 @@ const toolResultRecord = (content: unknown, over: Record<string, unknown> = {}) 
   ...over,
 });
 
+// A message typed while Claude is working, in the shape Claude Code writes it.
+const queuedRecord = (prompt: string, over: Record<string, unknown> = {}) => ({
+  type: "attachment",
+  timestamp: "2026-08-18T00:00:03.000Z",
+  attachment: { type: "queued_command", prompt, commandMode: "prompt", origin: { kind: "human" }, humanTurn: true, ...over },
+});
+
 const scanOf = (records: Record<string, unknown>[]): TranscriptScan => {
   const scan = emptyTranscriptScan();
   const boundary = emptyTurnBoundary();
@@ -139,6 +146,90 @@ describe("renderRecord", () => {
     expect(renderRecord({ type: "summary", summary: "…", leafUuid: "u" })).toEqual([]);
     expect(renderRecord({ type: "user", message: { content: 42 } })).toEqual([]);
     expect(renderRecord(assistantRecord([]))).toEqual([]);
+  });
+
+  describe("api-request-blob records (Claude Code's copy of the API request)", () => {
+    const blob = (role: string, content: unknown) => ({ type: "api-request-blob", sessionId: "s", hash: "h", message: { role, content } });
+
+    it("renders nothing for any role, so the system prompt never shows as an unknown speaker", () => {
+      expect(renderRecord(blob("user", [{ type: "text", text: "<system-reminder>\nCodebase and user instructions" }]))).toEqual([]);
+      expect(renderRecord(blob("system", [{ type: "text", text: "# Environment\nYou have been invoked" }]))).toEqual([]);
+      expect(renderRecord(blob("assistant", [{ type: "tool_use", id: "t", name: "Write", input: {} }]))).toEqual([]);
+      expect(renderRecord(blob("user", "plain string"))).toEqual([]);
+    });
+
+    it("leaves a conversation around it intact", () => {
+      const view = okView(
+        viewOf([userRecord("hello"), blob("system", [{ type: "text", text: "# Environment" }]), assistantRecord([{ type: "text", text: "hi" }])]),
+      );
+      expect(view.turns.map((turn) => turn.rows)).toEqual([
+        [
+          { kind: "user", text: "hello" },
+          { kind: "assistant", text: "hi" },
+        ],
+      ]);
+    });
+
+    it("keeps a message the user sent mid-turn, whose only other copy is inside the blob", () => {
+      const queued = queuedRecord("also check Windows");
+      const sentCopy = blob("user", [{ type: "text", text: "The user sent a new message while you were working:\nalso check Windows" }]);
+      const view = okView(viewOf([userRecord("fix it"), queued, sentCopy, assistantRecord([{ type: "text", text: "done" }])]));
+      expect(view.turns.map((turn) => turn.rows)).toEqual([
+        [
+          { kind: "user", text: "fix it" },
+          { kind: "user", text: "also check Windows" },
+          { kind: "assistant", text: "done" },
+        ],
+      ]);
+    });
+
+    it("still shows any OTHER unrecognised record type that carries text", () => {
+      expect(renderRecord({ type: "some-future-record", message: { content: [{ type: "text", text: "x" }] } })).toEqual([{ kind: "unknown", text: "x" }]);
+    });
+  });
+
+  describe("queued_command attachments", () => {
+    it("renders a human prompt as the user's row", () => {
+      expect(renderRecord(queuedRecord("one more thing"))).toEqual([{ kind: "user", text: "one more thing" }]);
+    });
+
+    it("renders nothing for a task notification or a peer message, which the user did not say", () => {
+      expect(renderRecord(queuedRecord("<task-notification>…", { commandMode: "task-notification", origin: { kind: "task-notification" } }))).toEqual([]);
+      expect(renderRecord(queuedRecord("from another session", { origin: { kind: "peer" }, isMeta: true }))).toEqual([]);
+    });
+
+    it("renders nothing for a malformed one", () => {
+      expect(renderRecord(queuedRecord("x", { origin: "human" }))).toEqual([]);
+      expect(renderRecord(queuedRecord("!ls", { commandMode: "bash" }))).toEqual([]);
+      expect(renderRecord({ ...queuedRecord("x"), type: "progress" })).toEqual([]);
+      expect(renderRecord(queuedRecord("x", { type: "edited_text_file" }))).toEqual([]);
+      expect(renderRecord(queuedRecord(""))).toEqual([]);
+      expect(renderRecord({ type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", origin: { kind: "human" }, prompt: 7 } })).toEqual(
+        [],
+      );
+      expect(renderRecord({ type: "attachment", attachment: null })).toEqual([]);
+    });
+
+    it("drops a sub-agent's queued prompt with the rest of the sidechain", () => {
+      const view = okView(viewOf([userRecord("go"), { ...queuedRecord("side"), isSidechain: true }]));
+      expect(view.turns[0]?.rows).toEqual([{ kind: "user", text: "go" }]);
+    });
+  });
+
+  describe("MCP tool blocks", () => {
+    it("renders mcp_tool_use as a tool call by name, like tool_use", () => {
+      const call = { type: "mcp_tool_use", id: "call_1", name: "webReader", server_name: "web_reader", input: { url: "https://example.com" } };
+      expect(renderRecord(assistantRecord([call]))).toEqual([{ kind: "tool", text: "webReader", call: true }]);
+    });
+
+    it("renders mcp_tool_result as a tool result, like tool_result", () => {
+      const result = { type: "mcp_tool_result", tool_use_id: "call_1", content: [{ type: "text", text: "l1\nl2\nl3\nl4\nl5\nl6\nl7" }] };
+      expect(renderRecord(assistantRecord([result]))).toEqual([{ kind: "tool", text: "l1\nl2\nl3\nl4\nl5\nl6", clipped: true }]);
+    });
+
+    it("still says so when an mcp_tool_use has no usable name", () => {
+      expect(renderRecord(assistantRecord([{ type: "mcp_tool_use", id: "c" }]))).toEqual([{ kind: "unknown", text: "[unknown block: mcp_tool_use]" }]);
+    });
   });
 
   describe("broken fields still produce a string", () => {

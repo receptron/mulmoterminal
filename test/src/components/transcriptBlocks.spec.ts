@@ -30,6 +30,18 @@ describe("groupTurnRows", () => {
     expect(groupTurnRows([row("user", "one"), row("assistant", "a"), row("user", "two")]).map((b) => b.kind)).toEqual(["user", "assistant", "user"]);
   });
 
+  it("keeps a row the caller marks standing alone out of its neighbours' frame", () => {
+    const rows: TranscriptRow[] = [
+      { kind: "user", text: "a" },
+      { kind: "user", text: "STOP" },
+      { kind: "user", text: "b" },
+      { kind: "user", text: "c" },
+    ];
+    const blocks = groupTurnRows(rows, (row) => row.text === "STOP");
+    expect(blocks.map((block) => block.rows.map((row) => row.text))).toEqual([["a"], ["STOP"], ["b", "c"]]);
+    expect(groupTurnRows(rows).map((block) => block.rows.length)).toEqual([4]);
+  });
+
   it("answers nothing for a turn with no rows", () => {
     expect(groupTurnRows([])).toEqual([]);
   });

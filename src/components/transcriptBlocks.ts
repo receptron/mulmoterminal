@@ -20,11 +20,13 @@ export interface TranscriptBlock {
 }
 
 /** Consecutive rows of one kind, in order. Never merges across a gap: `user, assistant, user` is
- *  three frames, because that is three things being said. */
-export function groupTurnRows(rows: readonly TranscriptRow[]): TranscriptBlock[] {
-  return rows.reduce<TranscriptBlock[]>((blocks, row) => {
+ *  three frames, because that is three things being said. A row `standsAlone` says is a block of its own. */
+export function groupTurnRows(rows: readonly TranscriptRow[], standsAlone: (row: TranscriptRow) => boolean = () => false): TranscriptBlock[] {
+  return rows.reduce<TranscriptBlock[]>((blocks, row, index) => {
     const last = blocks[blocks.length - 1];
-    const block = last?.kind === row.kind ? last : null;
+    const previous = rows[index - 1];
+    const joins = last?.kind === row.kind && !standsAlone(row) && (previous === undefined || !standsAlone(previous));
+    const block = joins ? last : null;
     if (block === null) blocks.push({ kind: row.kind, rows: [row], calls: callsOf([row]) });
     else {
       block.rows.push(row);

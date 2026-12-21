@@ -26,13 +26,13 @@ describe("ChatView pending echo", () => {
     const w = mountChat({ status: "working" });
     await flushPromises();
     await sendText(w, "also this");
-    // Claude absorbs a mid-turn prompt: the transcript grows, but no user row says it.
+    // A mid-turn prompt: the transcript grows before any user row says it (and never, for some agents).
     turns = [turn({ kind: "user", text: "start" }, { kind: "assistant", text: "still going" })];
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await flushPromises();
     expect(w.get('[data-testid="chat-assistant"]').text()).toContain("still going");
     expect(echoes(w)).toEqual(["also this"]);
-    // The turn ending is the last word: nothing will bring a row for it after that.
+    // The turn ending is the last word: a row it was going to get has arrived by then.
     await w.setProps({ status: "done" });
     await flushPromises();
     expect(echoes(w)).toEqual([]);
