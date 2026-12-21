@@ -42,6 +42,21 @@ describe("relayTurnOf", () => {
   it("answers null for a turn with no prompt row", () => {
     expect(relayTurnOf({ at: null, rows: [{ kind: "assistant", text: "x" }] })).toBeNull();
   });
+
+  it("never takes an interruption row for the prompt, though the same words typed are one (#4198)", () => {
+    const marker = "[Request interrupted by user]";
+    expect(relayTurnOf({ at: null, rows: [{ kind: "user", text: marker, interruption: true }] })).toBeNull();
+    expect(
+      relayTurnOf({
+        at: null,
+        rows: [
+          { kind: "user", text: marker, interruption: true },
+          { kind: "user", text: "go" },
+        ],
+      }),
+    ).toMatchObject({ prompt: "go" });
+    expect(relayTurnOf({ at: null, rows: [{ kind: "user", text: marker }] })).toMatchObject({ prompt: marker });
+  });
 });
 
 describe("relayFingerprint", () => {

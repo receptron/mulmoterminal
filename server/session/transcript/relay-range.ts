@@ -45,7 +45,7 @@ export type RelaySelection =
     };
 
 export function relayTurnOf(turn: TranscriptTurn): RelayTurn | null {
-  const promptRow = turn.rows.find((row) => row.kind === "user");
+  const promptRow = turn.rows.find((row) => row.kind === "user" && row.interruption !== true);
   if (promptRow === undefined) return null;
   const replies = turn.rows.filter((row) => row.kind === "assistant" && row.text.trim() !== "").map((row) => row.text);
   return { prompt: promptRow.text, promptClipped: promptRow.clipped === true, replies, at: turn.at };

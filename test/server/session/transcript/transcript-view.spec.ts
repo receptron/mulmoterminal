@@ -212,6 +212,17 @@ describe("renderRecord", () => {
       ]);
     });
 
+    it.each([marker, "[Request interrupted by user for tool use]"])("shows %s even when the record is marked meta (#4198)", (text) => {
+      const meta = { type: "user", isMeta: true, promptId: "p9", message: { role: "user", content: [{ type: "text", text }] } };
+      const view = okView(viewOf([userRecord("go"), meta]));
+      expect(view.turns.map((turn) => turn.rows)).toEqual([
+        [
+          { kind: "user", text: "go" },
+          { kind: "user", text, interruption: true },
+        ],
+      ]);
+    });
+
     it("is not a turn boundary, though the same words typed are one (#4198)", () => {
       expect(isTurnBoundary(written)).toBe(false);
       expect(isTurnBoundary(userRecord(marker))).toBe(true);

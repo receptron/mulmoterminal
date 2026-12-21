@@ -221,7 +221,10 @@ export const isTurnBoundary = (record: Record<string, unknown>): boolean => turn
 /** Claude Code's own UI does not show a meta record — and one that opens no turn is a skill's body or
  *  an image note, which shown here reads as something the user said. */
 const isHiddenMeta = (record: Record<string, unknown>, prompt: string | null): boolean =>
-  record.isMeta === true && prompt === null && userPromptText(isRecord(record.message) ? record.message.content : undefined) !== null;
+  record.isMeta === true &&
+  prompt === null &&
+  interruptionText(record) === null &&
+  userPromptText(isRecord(record.message) ? record.message.content : undefined) !== null;
 
 /** How much of `timestamp` is carried as a turn's `at`. An ISO-8601 instant is 24 characters, 29
  *  with an offset; past 64 bytes it is not a timestamp, and this field is read by a machine — so an
