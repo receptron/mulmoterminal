@@ -12,21 +12,28 @@ export interface PsmuxRead {
   status: number | null;
   stdout: string;
   stderr: string;
+  /** Our own client timed out: nothing is known about the server. */
+  timedOut?: true;
 }
 
 /** What one `display-message -p -t <session> '#{session_name}'` says about the server.
  *  `unknown` covers everything that is not one of the two clear answers, and never ends anything. */
 export type PsmuxReadVerdict = "answered" | "silent" | "unknown";
 
-// How psmux reports a reply it never got: 3.4.0 prints nothing at exit 0; later versions fail with
-// a lost-reply error (`no reply from server`, or an io TimedOut). Anything else is an answer.
-const LOST_REPLY_RE = /no reply from server|TimedOut|timed out|os error 10060/i;
+// The lost-reply error psmux builds when a command that always prints gets an empty reply
+// (exchange_requiring_reply in psmux's session.rs). An io timeout's wording is the OS's and
+// locale's, so it is not trusted to mean silence.
+const LOST_REPLY = "no reply from server";
 
+// Silence is a completed client that heard nothing: on psmux 3.4.0 nothing at all at exit 0, on later
+// versions psmux's own lost-reply error.
 export function psmuxReadVerdict(read: PsmuxRead, sessionName: string): PsmuxReadVerdict {
-  if (read.status === 0 && read.stdout.trim() === sessionName) return "answered";
-  if (read.status === 0 && read.stdout.trim() === "") return "silent";
-  if (read.status !== 0 && read.status !== null && read.stdout.trim() === "" && LOST_REPLY_RE.test(read.stderr)) return "silent";
-  return "unknown";
+  if (read.timedOut) return "unknown";
+  const stdout = read.stdout.trim();
+  if (read.status === 0 && stdout === sessionName) return "answered";
+  if (stdout !== "") return "unknown";
+  if (read.status === 0) return read.stderr.trim() === "" ? "silent" : "unknown";
+  return read.status !== null && read.stderr.includes(LOST_REPLY) ? "silent" : "unknown";
 }
 
 /** psmux's data directory: `PSMUX_DATA_DIR` when set, else `.psmux` in the home directory. */

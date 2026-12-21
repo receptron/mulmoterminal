@@ -64,3 +64,12 @@ export function releaseOnClose(ws: ClosableSocket, release: () => void): void {
   if (ws.readyState === ws.OPEN) ws.once("close", release);
   else release();
 }
+
+/** Whether the client is still there after an admission await; when it left, its early frames are
+ *  dropped and the caller must spawn nothing. */
+export function clientStillConnected(ws: Pick<WebSocket, "readyState" | "OPEN">, tag: string, sessionId: string, early: EarlyFrames): boolean {
+  if (ws.readyState === ws.OPEN) return true;
+  console.log(`[ws/${tag}] client left before spawn — abandoning ${sessionId}`);
+  early.discard();
+  return false;
+}

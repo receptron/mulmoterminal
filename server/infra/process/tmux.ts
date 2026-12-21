@@ -7,6 +7,7 @@
 // home, `mulmoterminal-<hash>` on an overridden HOME) and config file, so none of this touches the
 // user's own tmux sessions, keybindings, or status bar.
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 // The bind port, to tell OUR leaked PORT from the user's own (see isOwnPort). config/ is
@@ -501,9 +502,9 @@ const PSMUX_PROBE_TIMEOUT_MS = 10_000;
 // By absolute path, so nothing on PATH can stand in for a tool that ends processes.
 const windowsSystemTool = (...segments: string[]): string => path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...segments);
 
-function readTextOrNull(file: string): string | null {
+async function readTextOrNull(file: string): Promise<string | null> {
   try {
-    return readFileSync(file, "utf8");
+    return await readFile(file, "utf8");
   } catch {
     return null;
   }
@@ -526,7 +527,7 @@ const psmuxReclaimDeps: PsmuxReclaimDeps = {
     spawnCaptureAsync("tmux", ["-L", SERVER_SOCKET, "display-message", "-p", "-t", tmuxPaneTarget(id), "#{session_name}"], {
       timeoutMs: PSMUX_PROBE_TIMEOUT_MS,
     }),
-  readPidFile: (id) => {
+  readPidFile: async (id) => {
     const file = psmuxSessionPidFile(id);
     return file === null ? null : readTextOrNull(file);
   },
@@ -537,17 +538,12 @@ const psmuxReclaimDeps: PsmuxReclaimDeps = {
   warn: (message) => console.warn(message),
 };
 
-const psmuxReclaimsInFlight = new Map<string, Promise<PsmuxReclaimOutcome>>();
-
-// A cell connecting to a psmux session whose server answers nothing (#4187) gets that server ended,
-// so it resumes rather than attaching to it forever. Concurrent connects share one attempt.
-export function tmuxReclaimUnansweringSession(id: string): Promise<PsmuxReclaimOutcome | "skipped"> {
+// When a cell connecting to a psmux session finds its server answering nothing (#4187), that server
+// is ended so the cell resumes rather than attaching to it forever. Callers hold the session's
+// connect turn, so two attempts for one id never overlap.
+export function tmuxReclaimUnansweringSession(id: string, stillWanted: () => boolean): Promise<PsmuxReclaimOutcome | "skipped"> {
   if (!cachedPsmux || !SESSION_ID_RE.test(id)) return Promise.resolve("skipped");
-  const running = psmuxReclaimsInFlight.get(id);
-  if (running) return running;
-  const started = reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps).finally(() => psmuxReclaimsInFlight.delete(id));
-  psmuxReclaimsInFlight.set(id, started);
-  return started;
+  return reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps, stillWanted);
 }
 
 // End a persistent session (explicit close / reap). Killing the pty only detaches our

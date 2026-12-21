@@ -13,23 +13,29 @@ same way.
 
 ## The change
 
-- One new step, on the way in: every terminal connection that names a session it does not
-  already hold goes through `admitRequestedSession` (`server/routes/ws-admit.ts`), which calls
-  `tmuxReclaimUnansweringSession` before anything asks whether the session exists. A run terminal
-  names none.
+- One new step, in `admitAgentSession` (`server/routes/ws-routes.ts`), which every agent
+  connection goes through inside its session's connect turn. When no pty in this process holds
+  the session, and only AFTER the wrong-agent survivor guard has let the connection through,
+  `tmuxReclaimUnansweringSession` runs. So a cell opened from the wrong agent is refused before
+  anything is ended, and two connects for one id never reclaim at the same time. A run terminal
+  never gets there.
 - `tmuxHasSession` is unchanged and still only asks. Close, terminate, reap, the pty exit handler,
-  scheduled sweeps and blueprint recovery never end a session through it. An earlier version of
-  this change ended servers from inside `tmuxHasSession`, which let an old pty's exit end its
-  replacement and froze the event loop for up to the whole probe budget.
+  scheduled sweeps and blueprint recovery never end a session. An earlier version of this change
+  ended servers from inside `tmuxHasSession`, which let an old pty's exit end its replacement and
+  froze the event loop while it probed.
 - The reclaim (`server/infra/process/psmuxReclaim.ts`, IO injected) runs only on psmux and only
-  for a session id that matches `SESSION_ID_RE`. Connects that arrive together share one attempt.
-  It is asynchronous throughout. In order:
+  for an id that matches `SESSION_ID_RE`. Its subprocesses and file reads are asynchronous. In
+  order:
   1. `has-session`; gone means nothing to do.
   2. The session's `.pid` file is read (`<PSMUX_DATA_DIR or ~/.psmux>/<-L name>__<session>.pid`).
   3. `display-message -p -t <session> '#{session_name}'`, up to twice. The session's name means
-     it answers. Silence is either nothing at exit 0 (psmux 3.4.0, from the report) or psmux's own
-     lost-reply error (later versions retry a lost reply once and then fail with it). Anything else
-     (another name, an error, our client's own timeout) is inconclusive and ends nothing.
+     it answers. Silence is a client that COMPLETED and heard nothing. On psmux 3.4.0 (from the
+     report) that is no output at all at exit 0. On later versions it is psmux's own lost-reply
+     error, `no reply from server`, which its client builds for an empty reply.
+     Everything else is inconclusive and ends nothing:
+     - another name, or any other error;
+     - an io timeout, whose wording is the OS's and the locale's;
+     - our own client's timeout, which `spawnCaptureAsync` now reports as `timedOut`.
   4. Two silent reads, and the `.pid` file must hold `pid:creation_filetime`. psmux itself
      refuses to force-kill on a bare pid, and so does this.
   5. The `.pid` file is read again and must be unchanged, so a server that was replaced during the
@@ -37,11 +43,14 @@ same way.
   6. Windows is asked the pid's creation time now (PowerShell,
      `(Get-Process -Id <pid>).StartTime.ToFileTimeUtc()`), and it must equal the recorded one, so
      a reused pid is not ended. This is the identity check psmux's own `kill-server` makes.
-  7. `taskkill /PID <pid> /T /F` ends the server and the agent under it, as the reporter did by
+  7. The cell must still be connected. One that left no longer needs the server gone.
+  8. `taskkill /PID <pid> /T /F` ends the server and the agent under it, as the reporter did by
      hand. PowerShell and `taskkill` run by absolute path under `%SystemRoot%\System32`.
-  Every outcome is logged.
-- Then the connection carries on as before. With the server gone, `has-session` says so, and
-  the cell resumes its conversation.
+  Each outcome past the reads is logged.
+- After a reclaim that ran, the connection stops if its client left meanwhile. Otherwise it carries
+  on as before. With the server gone, nothing attaches to it, and the spawn runs the command the
+  resolution already built: claude resumes with `--resume`, which it is given whether or not tmux
+  was alive.
 
 ## Why ending it is the right call
 
@@ -53,6 +62,17 @@ is. Such a server's in-flight turn would be cut short and the cell would resume.
 
 The step runs only when a cell connects to a session no pty in this process holds, which is
 exactly when the cell would otherwise attach to that server.
+
+## Known and accepted
+
+- A close of the same session that lands while a connect is being admitted can still be followed
+  by that connect resuming the session. Every await in admission has this race today; the close
+  route does not take the session's connect turn. The reclaim lengthens that window only on psmux:
+  by its reads, and for a silent server also by the identity check and `taskkill`.
+- PowerShell checks the identity and `taskkill` ends the pid in a second process, so a pid that
+  ends and is reused in between would be ended. The gap is two process starts.
+- Another MulmoTerminal on the same home shares the tmux namespace, so it can reclaim a session
+  that the first one holds a pty for. It does so only after two silent reads.
 
 ## Not verified here
 
@@ -74,8 +94,11 @@ file holds.
 - `test/server/infra/process/psmuxReclaim.spec.ts`: every outcome of the reclaim, and the order
   of its steps.
 - `test/server/infra/process/tmux-psmux-unanswering.spec.ts`: the wiring. Exact commands, absolute
-  tool paths, timeouts, the shared attempt, an invalid id, a real tmux, and a `tmuxHasSession`
+  tool paths, timeouts, a cell that left, an invalid id, a real tmux, and a `tmuxHasSession`
   that probes nothing.
-- `test/server/routes/ws-admit-reclaim.spec.ts`: the reclaim runs before the existence check, and
-  never for a fresh or already-held session. No connection handler calls the workspace refusal
-  directly with a session id.
+- `test/server/infra/process/psmux-capture-boundary.spec.ts`: through the real `spawnCaptureAsync`,
+  a child our timeout ended is never silence, whatever it printed.
+- `test/server/routes/ws-admit-psmux-reclaim.spec.ts`:
+  - the reclaim runs only after the guard, never for a refused or already-held session;
+  - a cell that leaves during the reclaim is told to the reclaim and is not admitted;
+  - every connect turn goes through admission.

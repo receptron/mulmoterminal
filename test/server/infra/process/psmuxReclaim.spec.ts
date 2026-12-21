@@ -25,7 +25,7 @@ function harness(script: Script) {
   const deps: PsmuxReclaimDeps = {
     hasSession: async () => (log.push("has-session"), script.exists ?? true),
     readSessionName: async () => (log.push("read"), reads.shift() ?? SILENT),
-    readPidFile: () => (log.push("pid-file"), pidFiles.length > 1 ? (pidFiles.shift() ?? null) : (pidFiles[0] ?? null)),
+    readPidFile: async () => (log.push("pid-file"), pidFiles.length > 1 ? (pidFiles.shift() ?? null) : (pidFiles[0] ?? null)),
     processCreationTime: async (pid) => (log.push(`creation ${pid}`), script.creationTime === undefined ? "133790000000000000" : script.creationTime),
     endProcessTree: async (pid) => (log.push(`end ${pid}`), script.endStatus === undefined ? 0 : script.endStatus),
     sessionName: (id) => `mt-${id}`,
@@ -37,7 +37,7 @@ function harness(script: Script) {
 describe("reclaimUnansweringPsmuxSession", () => {
   it("ends a silent server whose recorded identity still holds", async () => {
     const { deps, log, ended } = harness({});
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe("ended");
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe("ended");
     expect(ended()).toEqual(["end 4242"]);
     // The pid file is read before the probes and again just before acting on it.
     expect(log.filter((entry) => !entry.startsWith("warn"))).toEqual(["has-session", "pid-file", "read", "read", "pid-file", "creation 4242", "end 4242"]);
@@ -45,20 +45,20 @@ describe("reclaimUnansweringPsmuxSession", () => {
 
   it("asks nothing more of a session has-session does not find", async () => {
     const { deps, log } = harness({ exists: false });
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe("absent");
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe("absent");
     expect(log).toEqual(["has-session"]);
   });
 
   it("leaves an answering server after one read", async () => {
     const { deps, log, ended } = harness({ reads: [ANSWER] });
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe("answering");
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe("answering");
     expect(log.filter((entry) => entry === "read")).toHaveLength(1);
     expect(ended()).toEqual([]);
   });
 
   it("leaves a server that answers the second read", async () => {
     const { deps, ended } = harness({ reads: [SILENT, ANSWER] });
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe("answering");
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe("answering");
     expect(ended()).toEqual([]);
   });
 
@@ -68,7 +68,7 @@ describe("reclaimUnansweringPsmuxSession", () => {
     ["silence, then an error", [SILENT, ERROR]],
   ])("ends nothing on %s", async (_label, reads) => {
     const { deps, ended } = harness({ reads });
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe("inconclusive");
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe("inconclusive");
     expect(ended()).toEqual([]);
   });
 
@@ -79,7 +79,7 @@ describe("reclaimUnansweringPsmuxSession", () => {
     ["a pid file removed during the probes", [RECORD, null], "replaced"],
   ])("ends nothing with %s", async (_label, pidFiles, outcome) => {
     const { deps, ended } = harness({ pidFiles });
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe(outcome);
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe(outcome);
     expect(ended()).toEqual([]);
   });
 
@@ -88,13 +88,19 @@ describe("reclaimUnansweringPsmuxSession", () => {
     ["the pid is gone", null],
   ])("ends nothing when %s", async (_label, creationTime) => {
     const { deps, ended } = harness({ creationTime });
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe("identity-mismatch");
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe("identity-mismatch");
+    expect(ended()).toEqual([]);
+  });
+
+  it("ends nothing once the cell that asked has left, and checks that last", async () => {
+    const { deps, log, ended } = harness({});
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => !log.includes("creation 4242"))).toBe("abandoned");
     expect(ended()).toEqual([]);
   });
 
   it.each([1, null])("reports an attempt that exited %s as failed", async (endStatus) => {
     const { deps, log } = harness({ endStatus });
-    expect(await reclaimUnansweringPsmuxSession(ID, deps)).toBe("end-failed");
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, () => true)).toBe("end-failed");
     expect(log.some((entry) => entry.startsWith("warn") && entry.includes("end-failed"))).toBe(true);
   });
 });

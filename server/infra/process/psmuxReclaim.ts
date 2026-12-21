@@ -1,5 +1,5 @@
 // Ends a psmux session whose server accepts connections and answers nothing (#4187), so the cell
-// that asked for it starts again by resuming its conversation. Run once, when a cell connects:
+// that asked for it starts again by resuming its conversation. Run only while a cell is admitted:
 // every other caller only asks whether a session exists, and must not end one as a side effect.
 // Every step that cannot be sure stops without ending anything, which leaves today's behaviour.
 import { psmuxPidRecord, psmuxReadVerdict, sameCreationTime, type PsmuxRead } from "./psmuxUnanswering.js";
@@ -8,7 +8,7 @@ export interface PsmuxReclaimDeps {
   hasSession(id: string): Promise<boolean>;
   readSessionName(id: string): Promise<PsmuxRead>;
   /** The session's `.pid` file body, or null when it cannot be read. */
-  readPidFile(id: string): string | null;
+  readPidFile(id: string): Promise<string | null>;
   /** The creation FILETIME Windows reports for the pid now, in decimal, or null. */
   processCreationTime(pid: number): Promise<string | null>;
   /** Ends the process and its children; the exit status of the attempt. */
@@ -17,22 +17,27 @@ export interface PsmuxReclaimDeps {
   warn(message: string): void;
 }
 
-export type PsmuxReclaimOutcome = "absent" | "answering" | "inconclusive" | "no-identity" | "replaced" | "identity-mismatch" | "ended" | "end-failed";
+export type PsmuxReclaimOutcome =
+  "absent" | "answering" | "inconclusive" | "no-identity" | "replaced" | "identity-mismatch" | "abandoned" | "ended" | "end-failed";
 
 // psmux bounds a read itself; a second one rules out a single lost reply.
 export const PSMUX_SILENT_READS_REQUIRED = 2;
 
-export async function reclaimUnansweringPsmuxSession(id: string, deps: PsmuxReclaimDeps): Promise<PsmuxReclaimOutcome> {
+/** `stillWanted` is asked right before anything is ended: a cell that left while the server was
+ *  being checked no longer needs it gone. */
+export async function reclaimUnansweringPsmuxSession(id: string, deps: PsmuxReclaimDeps, stillWanted: () => boolean): Promise<PsmuxReclaimOutcome> {
   if (!(await deps.hasSession(id))) return "absent";
-  const pidFileBefore = deps.readPidFile(id);
+  const pidFileBefore = await deps.readPidFile(id);
   const heard = await readUntilNotSilent(id, deps, PSMUX_SILENT_READS_REQUIRED);
-  if (heard !== "silent") return heard === "answered" ? "answering" : "inconclusive";
+  if (heard !== "silent")
+    return heard === "answered" ? "answering" : reported(deps, id, "inconclusive", "it gave an answer that is neither its name nor silence");
   const record = pidFileBefore === null ? null : psmuxPidRecord(pidFileBefore);
   if (record === null) return reported(deps, id, "no-identity", "its server pid file could not be read");
-  if (deps.readPidFile(id) !== pidFileBefore) return reported(deps, id, "replaced", "its server was replaced while it was being checked");
+  if ((await deps.readPidFile(id)) !== pidFileBefore) return reported(deps, id, "replaced", "its server was replaced while it was being checked");
   if (!sameCreationTime(record.creationTime, await deps.processCreationTime(record.pid))) {
     return reported(deps, id, "identity-mismatch", `pid ${record.pid} is no longer the server psmux recorded`);
   }
+  if (!stillWanted()) return reported(deps, id, "abandoned", "the cell that asked left before its server was ended");
   const status = await deps.endProcessTree(record.pid);
   return reported(deps, id, status === 0 ? "ended" : "end-failed", `ending its server (pid ${record.pid}) exited ${status}`);
 }

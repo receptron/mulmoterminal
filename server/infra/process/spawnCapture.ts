@@ -13,6 +13,8 @@ export interface Captured {
   status: number | null;
   stdout: string;
   stderr: string;
+  /** Set when OUR timeout ended the child: its status then says nothing about what it ran. */
+  timedOut?: true;
 }
 
 // SYNCHRONOUS, and therefore only for callers that run at boot or between requests — a docker
@@ -62,10 +64,12 @@ export async function spawnCaptureAsync(
     // `unknown` — read each field only when it really is the type this reports.
     const err = isRecord(e) ? e : {};
     const text = (value: unknown): string => (typeof value === "string" ? value : "");
+    const timedOut: Pick<Captured, "timedOut"> = err.killed === true ? { timedOut: true } : {};
     return {
       status: typeof err.code === "number" ? err.code : 1,
       stdout: text(err.stdout),
       stderr: text(err.stderr) || text(err.message),
+      ...timedOut,
     };
   }
 }

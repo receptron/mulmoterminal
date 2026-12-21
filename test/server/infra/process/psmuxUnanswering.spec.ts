@@ -19,19 +19,24 @@ describe("psmuxReadVerdict", () => {
     [read(0, ""), "silent"],
     [read(0, "\r\n"), "silent"],
     [read(1, "", "psmux: no reply from server for 'display-message' (the connection closed before the reply arrived)"), "silent"],
-    [read(1, "", 'Error: Os { code: 10060, kind: TimedOut, message: "A connection attempt failed" }'), "silent"],
-    [read(1, "", "connect timed out"), "silent"],
+    [read(1, "", "Error: Custom { kind: UnexpectedEof, error: \"no reply from server for 'display-message'\" }"), "silent"],
     // An answer, even a wrong or failing one, is not silence.
     [read(0, "mt-b\n"), "unknown"],
     [read(0, "ERROR: Invalid session key\n"), "unknown"],
+    [read(0, "", "invalid session"), "unknown"],
     [read(1, "", "psmux: can't find session: mt-a"), "unknown"],
     [read(1, "mt-a\n"), "unknown"],
-    [read(1, "partial", "timed out"), "unknown"],
+    [read(1, "partial", "no reply from server"), "unknown"],
+    // A timeout's wording is the OS's, and a connect that timed out never reached a server.
+    [read(1, "", "connect timed out"), "unknown"],
+    [read(1, "", 'Error: Os { code: 10060, kind: TimedOut, message: "A connection attempt failed" }'), "unknown"],
     // Our own client giving up, or failing to start, says nothing about the server.
+    [{ ...read(1, "", "no reply from server"), timedOut: true }, "unknown"],
+    [{ ...read(0, ""), timedOut: true }, "unknown"],
     [read(1, "", "Command failed: tmux -L mulmoterminal display-message"), "unknown"],
     [read(1, "", ""), "unknown"],
-    [read(null, "", "timed out"), "unknown"],
-  ])("%o -> %s", (input, verdict) => {
+    [read(null, "", "no reply from server"), "unknown"],
+  ] satisfies [PsmuxRead, string][])("%o -> %s", (input, verdict) => {
     expect(psmuxReadVerdict(input, "mt-a")).toBe(verdict);
   });
 });
