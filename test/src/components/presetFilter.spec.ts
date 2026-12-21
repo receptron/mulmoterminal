@@ -34,6 +34,8 @@ describe("filterPresetChips", () => {
     expect(pathsOf(filterPresetChips(CHIPS, "api oss"))).toEqual(["/home/me/oss/api"]);
     expect(pathsOf(filterPresetChips(CHIPS, "oss api"))).toEqual(["/home/me/oss/api"]);
     expect(pathsOf(filterPresetChips(CHIPS, "api web"))).toEqual([]);
+    expect(pathsOf(filterPresetChips(CHIPS, "workspace ws"))).toEqual(["/home/me/ws"]);
+    expect(pathsOf(filterPresetChips(CHIPS, "ws workspace"))).toEqual(["/home/me/ws"]);
   });
 
   it("reads \\ and / alike, in the query and in the path", () => {

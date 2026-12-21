@@ -313,6 +313,21 @@ describe("the resume filter", () => {
     expect(titles(w)).toHaveLength(RESUME_FILTER_MIN_ROWS + 2);
   });
 
+  it("tells a screen reader when nothing matches, from a region that was already there", async () => {
+    mockFetch([], rows(RESUME_FILTER_MIN_ROWS + 2));
+    const w = mountForm();
+    await flushPromises();
+    const status = () => w.find('[data-testid="cell-resume-status"]');
+    expect(status().attributes("role")).toBe("status");
+    expect(status().text()).toBe("");
+    const region = status().element;
+
+    await w.find('[data-testid="cell-resume-filter"]').setValue("zzz");
+    expect(status().element).toBe(region);
+    expect(status().text()).toBe(w.find('[data-testid="cell-resume-nomatch"]').text());
+    expect(w.find('[data-testid="cell-resume-nomatch"]').attributes("aria-hidden")).toBe("true");
+  });
+
   // Stopping a session re-reads the list, and the read empties it for a moment. The query belongs to
   // the directory and the agent, not to that gap.
   it("keeps the query across the reload that stopping a session causes", async () => {
@@ -595,6 +610,44 @@ describe("the recent-directory filter", () => {
     await typeInto(w, "acme");
     await w.find('[data-testid="cell-chip-main"]').trigger("click");
     expect(w.emitted("update:dir")?.at(-1)).toEqual(["/home/me/clients/acme/api"]);
+  });
+
+  it("starts the narrowed chip from its play button and removes it from its close button", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    await typeInto(w, "acme");
+    await w.find('[data-testid="cell-chip-launch"]').trigger("click");
+    expect(w.emitted("start")?.at(-1)).toEqual(["/home/me/clients/acme/api"]);
+    await w.find('[data-testid="cell-chip-del"]').trigger("click");
+    expect(w.emitted("remove-preset")?.at(-1)).toEqual(["/home/me/clients/acme/api"]);
+  });
+
+  // Removing the one match drops the list under the minimum: the box goes, so the query must stop
+  // applying, or every remaining chip would stay hidden with nothing on screen to clear it with.
+  it("shows every chip again when a removal takes the box away", async () => {
+    const all = presets(PRESET_FILTER_MIN_CHIPS);
+    const w = mountForm([], { presets: all });
+    await flushPromises();
+    await typeInto(w, "acme");
+    expect(chipPaths(w)).toEqual(["/home/me/clients/acme/api"]);
+
+    await w.setProps({ presets: all.filter((p) => p.path !== "/home/me/clients/acme/api") });
+    expect(filterBox(w).exists()).toBe(false);
+    expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS - 1);
+  });
+
+  it("tells a screen reader when nothing matches, from a region that was already there", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    const status = () => w.find('[data-testid="cell-chip-status"]');
+    expect(status().attributes("role")).toBe("status");
+    expect(status().text()).toBe("");
+    const region = status().element;
+
+    await typeInto(w, "zzz");
+    expect(status().element).toBe(region);
+    expect(status().text()).toBe(w.find('[data-testid="cell-chip-nomatch"]').text());
+    expect(w.find('[data-testid="cell-chip-nomatch"]').attributes("aria-hidden")).toBe("true");
   });
 
   // The launch panel closes on a window-level Escape. A non-empty box must take the key for itself;

@@ -783,8 +783,14 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
       @input="onPresetFilterInput"
       @keydown.esc="onPresetFilterEscape"
     />
-    <span v-if="showPresetFilter && shownChips.length === 0" data-testid="cell-chip-nomatch" class="font-sans text-[12px] text-dim">{{
+    <!-- The visible line is hidden from a screen reader, which hears the same words from the status
+         region instead: a region mounted with its text already in it is not announced, so it stays
+         mounted while the box is on show and only its text changes. -->
+    <span v-if="showPresetFilter && shownChips.length === 0" data-testid="cell-chip-nomatch" class="font-sans text-[12px] text-dim" aria-hidden="true">{{
       t("launch.presetNoMatch")
+    }}</span>
+    <span v-if="showPresetFilter" data-testid="cell-chip-status" role="status" class="sr-only">{{
+      shownChips.length === 0 ? t("launch.presetNoMatch") : ""
     }}</span>
     <div v-if="shownChips.length" class="flex w-full flex-wrap justify-center gap-1.5">
       <span
@@ -1195,8 +1201,15 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
         :aria-label="t('launch.resumeFilterAria')"
         spellcheck="false"
       />
-      <span v-if="showResumeFilter && shownResumable.length === 0" data-testid="cell-resume-nomatch" class="font-sans text-[12px] text-dim">{{
-        t("launch.resumeNoMatch")
+      <span
+        v-if="showResumeFilter && shownResumable.length === 0"
+        data-testid="cell-resume-nomatch"
+        class="font-sans text-[12px] text-dim"
+        aria-hidden="true"
+        >{{ t("launch.resumeNoMatch") }}</span
+      >
+      <span v-if="showResumeFilter" data-testid="cell-resume-status" role="status" class="sr-only">{{
+        shownResumable.length === 0 ? t("launch.resumeNoMatch") : ""
       }}</span>
       <div class="flex w-full flex-col gap-1">
         <div v-for="s in shownResumable" :key="s.id" class="flex w-full items-center gap-1.5">
