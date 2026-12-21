@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 17.5.1
+as_of: 17.5.2
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -37,7 +37,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - The toolbar's More features menu gathers Rooms, Blueprints, Worklog and the like, hiding what is not set up
 
 ### Starting and closing
-- Start from the launch screen — it opens at the right edge from any view, and from a header's + — by choosing an agent and a directory. Chips carry the directory's colour and show when it is running. Directories used before appear as chips, and from eight chips a box filters them by name or path as you type; the OS folder picker, `~` and subdirectory suggestions work too. A deleted directory is dropped from the chips; one that is only unreachable, like an unplugged drive, is hidden until it returns
+- Start from the launch screen — it opens at the right edge from any view, and from a header's + — by choosing an agent and a directory. Chips carry the directory's colour and show when it is running. Directories used before appear as chips, and from eight chips a box filters them by name or path as you type, on a remote host's launch form too; the OS folder picker, `~` and subdirectory suggestions work too. A deleted directory is dropped from the chips; one that is only unreachable, like an unplugged drive, is hidden until it returns
 - Resume a past conversation in that directory from the launch screen; a long list can be filtered by words, and a running conversation nobody is attached to can be stopped there
 - The first chip is always the workspace, and sessions started there are marked WORKSPACE; the OS shell opens with no setup
 - Run a configured program (a shell, codex, …) as a resident terminal
