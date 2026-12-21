@@ -1,7 +1,8 @@
 // @vitest-environment node
 //
-// psmux's has-session passes for a server that accepts a connection and never replies (#4187).
-// tmux itself is replaced by a recorder; the server's `.pid` file is real, in a scratch data dir.
+// The wiring of the psmux reclaim (#4187): which commands it runs, by which paths, and when it runs
+// none. tmux, PowerShell and taskkill are replaced by a recorder; the server's `.pid` file is real,
+// in a scratch data dir.
 import { describe, it, expect, vi, afterAll, beforeEach } from "vitest";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,24 +20,32 @@ const scratch = await vi.hoisted(async () => {
 
 const ID = "e0236bf0-51de-495a-8a7c-17f702ffd4df";
 const NAME = `mt-${ID}`;
-const world = { psmux: true, alive: true, answer: "" as string, socket: "" };
-const calls: { bin: string; args: string[] }[] = [];
+const CREATED = "133790000000000000";
+const world = { psmux: true, alive: true, answer: "" };
+const calls: { bin: string; args: string[]; timeoutMs?: number | undefined }[] = [];
 
 vi.mock("../../../../server/infra/process/spawnCapture.js", () => ({
   spawnCapture: (bin: string, args: string[]) => {
     calls.push({ bin, args });
     if (args[0] === "-V") return { status: 0, stdout: world.psmux ? "tmux 3.4.0\npsmux 3.4.0 (20aa1d7)\n" : "tmux 3.4\n", stderr: "" };
+    if (args[2] === "has-session") return { status: world.alive ? 0 : 1, stdout: "", stderr: "" };
+    return { status: 0, stdout: "", stderr: "" };
+  },
+  spawnCaptureAsync: async (bin: string, args: string[], options: { timeoutMs?: number } = {}) => {
+    calls.push({ bin, args, timeoutMs: options.timeoutMs });
+    if (bin.endsWith("powershell.exe")) return { status: 0, stdout: `${CREATED}\r\n`, stderr: "" };
     if (bin.endsWith("taskkill.exe")) {
       world.alive = false;
       return { status: 0, stdout: "", stderr: "" };
     }
-    world.socket = args[1] ?? "";
     if (args[2] === "has-session") return { status: world.alive ? 0 : 1, stdout: "", stderr: "" };
     if (args[2] === "display-message") return { status: 0, stdout: world.answer, stderr: "" };
     return { status: 0, stdout: "", stderr: "" };
   },
-  spawnCaptureAsync: async () => ({ status: 0, stdout: "", stderr: "" }),
 }));
+
+const { HOME_SCOPE_SUFFIX } = await import("../../../../server/config/env.js");
+const SOCKET = `mulmoterminal${HOME_SCOPE_SUFFIX}`;
 
 afterAll(() => rmSync(scratch.home, { recursive: true, force: true }));
 beforeEach(() => {
@@ -49,61 +58,67 @@ beforeEach(() => {
 
 const load = async () => {
   const tmux = await import("../../../../server/infra/process/tmux.js");
-  expect(tmux.tmuxAvailable()).toBe(true);
-  tmux.tmuxHasSession(ID); // learns the -L name the module uses
+  tmux.tmuxAvailable();
   calls.splice(0);
-  Object.assign(world, { alive: true });
   return tmux;
 };
 const writePid = (contents: string): void => {
   mkdirSync(scratch.dataDir, { recursive: true });
-  writeFileSync(join(scratch.dataDir, `${world.socket}__${NAME}.pid`), contents);
+  writeFileSync(join(scratch.dataDir, `${SOCKET}__${NAME}.pid`), contents);
 };
-const ran = (command: string) => calls.filter((call) => call.args[2] === command);
-const taskkills = () => calls.filter((call) => call.bin.endsWith("taskkill.exe"));
+const reads = () => calls.filter((call) => call.args[2] === "display-message");
+const byTool = (tool: string) => calls.filter((call) => call.bin.endsWith(tool));
 
-describe("tmuxHasSession on psmux", () => {
-  it("is alive when the server answers with the session's name, asking once", async () => {
+describe("tmuxReclaimUnansweringSession on psmux", () => {
+  it("reads the session's name once from an answering server, and ends nothing", async () => {
     world.answer = `${NAME}\n`;
-    const { tmuxHasSession } = await load();
-    expect(tmuxHasSession(ID)).toBe(true);
-    expect(ran("display-message")).toHaveLength(1);
-    expect(ran("display-message")[0]?.args).toEqual(["-L", world.socket, "display-message", "-p", "-t", `=${NAME}:`, "#{session_name}"]);
-    expect(taskkills()).toHaveLength(0);
+    const { tmuxReclaimUnansweringSession } = await load();
+    expect(await tmuxReclaimUnansweringSession(ID)).toBe("answering");
+    expect(reads().map((call) => call.args)).toEqual([["-L", SOCKET, "display-message", "-p", "-t", `=${NAME}:`, "#{session_name}"]]);
+    expect(reads()[0]?.timeoutMs).toBe(10_000);
+    expect(byTool("taskkill.exe")).toHaveLength(0);
   });
 
-  it("ends a server that passes has-session but answers nothing, and reports the session gone", async () => {
-    const { tmuxHasSession } = await load();
-    writePid("4242:133790000000000000");
+  it("checks the recorded identity, then ends a silent server by absolute paths", async () => {
+    writePid(`4242:${CREATED}`);
+    const { tmuxReclaimUnansweringSession, tmuxHasSession } = await load();
+    expect(await tmuxReclaimUnansweringSession(ID)).toBe("ended");
+    const [powershell] = byTool("powershell.exe");
+    expect(powershell?.bin).toMatch(/^[A-Za-z]:\\.*\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/);
+    expect(powershell?.args).toEqual(["-NoProfile", "-NonInteractive", "-Command", "(Get-Process -Id 4242).StartTime.ToFileTimeUtc()"]);
+    expect(byTool("taskkill.exe").map((call) => [call.bin, call.args])).toEqual([
+      [expect.stringMatching(/^[A-Za-z]:\\.*\\System32\\taskkill\.exe$/), ["/PID", "4242", "/T", "/F"]],
+    ]);
+    expect([...byTool("powershell.exe"), ...byTool("taskkill.exe")].map((call) => call.timeoutMs)).toEqual([10_000, 10_000]);
     expect(tmuxHasSession(ID)).toBe(false);
-    expect(ran("display-message")).toHaveLength(2);
-    expect(taskkills().map((call) => call.args)).toEqual([["/PID", "4242", "/T", "/F"]]);
-    expect(taskkills()[0]?.bin).toMatch(/System32[\\/]taskkill\.exe$/);
   });
 
-  it("ends nothing when the server's pid cannot be read, and answers as has-session does", async () => {
-    const { tmuxHasSession } = await load();
-    expect(tmuxHasSession(ID)).toBe(true);
-    writePid("garbage");
-    expect(tmuxHasSession(ID)).toBe(true);
-    expect(taskkills()).toHaveLength(0);
+  it("shares one attempt between connections that arrive together", async () => {
+    writePid(`4242:${CREATED}`);
+    const { tmuxReclaimUnansweringSession } = await load();
+    expect(await Promise.all([tmuxReclaimUnansweringSession(ID), tmuxReclaimUnansweringSession(ID)])).toEqual(["ended", "ended"]);
+    expect(byTool("taskkill.exe")).toHaveLength(1);
   });
 
-  it("asks nothing more when has-session already says the session is gone", async () => {
+  it("runs nothing for an id that is not a session id", async () => {
+    const { tmuxReclaimUnansweringSession } = await load();
+    expect(await tmuxReclaimUnansweringSession("x/../../other")).toBe("skipped");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps tmuxHasSession a plain question that probes nothing", async () => {
     const { tmuxHasSession } = await load();
-    world.alive = false;
-    expect(tmuxHasSession(ID)).toBe(false);
-    expect(ran("display-message")).toHaveLength(0);
+    expect(tmuxHasSession(ID)).toBe(true);
+    expect(calls.map((call) => call.args[2])).toEqual(["has-session"]);
   });
 });
 
-describe("tmuxHasSession on a real tmux", () => {
-  it("trusts has-session, as before", async () => {
+describe("tmuxReclaimUnansweringSession on a real tmux", () => {
+  it("runs nothing", async () => {
     world.psmux = false;
-    const { tmuxHasSession } = await load();
-    writePid("4242:1");
-    expect(tmuxHasSession(ID)).toBe(true);
-    expect(ran("display-message")).toHaveLength(0);
-    expect(taskkills()).toHaveLength(0);
+    writePid(`4242:${CREATED}`);
+    const { tmuxReclaimUnansweringSession } = await load();
+    expect(await tmuxReclaimUnansweringSession(ID)).toBe("skipped");
+    expect(calls).toHaveLength(0);
   });
 });

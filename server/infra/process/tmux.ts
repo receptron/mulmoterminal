@@ -12,7 +12,7 @@ import os from "node:os";
 // The bind port, to tell OUR leaked PORT from the user's own (see isOwnPort). config/ is
 // otherwise above this layer; the alternative was threading the same two values through
 // tmuxAvailable's four call sites, where a path that forgot them would scrub nothing.
-import { HOME_SCOPE_SUFFIX, PORT } from "../../config/env.js";
+import { HOME_SCOPE_SUFFIX, PORT, SESSION_ID_RE } from "../../config/env.js";
 import { isLauncherEnvVar } from "./pty-env.js";
 import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.js";
 import { KEY_ROUTE_CLIENT_FORMAT, KEY_ROUTE_PANE_FORMAT, parseClients, parsePaneInput, type KeyRoute } from "./tmux-key-route.js";
@@ -28,7 +28,8 @@ import {
   type PsmuxVersion,
 } from "./psmux.js";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
-import { psmuxDataDir, psmuxPidFile, psmuxServerPid, psmuxSessionAnswered } from "./psmuxUnanswering.js";
+import { psmuxDataDir, psmuxPidFile } from "./psmuxUnanswering.js";
+import { reclaimUnansweringPsmuxSession, type PsmuxReclaimDeps, type PsmuxReclaimOutcome } from "./psmuxReclaim.js";
 import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "../../../common/tmuxPrefix.js";
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
 import { PANE_MODE_FORMAT, parsePaneModeState, type PaneModeState } from "./tmux-pane-mode.js";
@@ -490,52 +491,63 @@ export async function tmuxClearStartupMark(id: string): Promise<void> {
 }
 
 // Is a persistent session for this id currently alive in our tmux server?
-const tmuxHasSessionRaw = (id: string): boolean => tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
-
-// On psmux `has-session` alone is not enough: a server that accepts a connection and never replies
-// passes it (#4187), and attaching to it fails for good. Such a session is not one anybody can
-// reach, so it is ended here, which lets the cell start again by resuming its conversation.
 export function tmuxHasSession(id: string): boolean {
-  if (!tmuxHasSessionRaw(id)) return false;
-  if (!cachedPsmux || psmuxSessionAnswers(id)) return true;
-  endUnansweringPsmuxServer(id);
-  return tmuxHasSessionRaw(id);
+  return tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
 }
 
-// A second read before giving up on a server, which psmux bounds itself; the cap keeps a stuck
-// client from holding this synchronous probe for its whole default timeout.
-const PSMUX_READ_ATTEMPTS = 2;
-const PSMUX_READ_TIMEOUT_MS = 4_000;
+// Longer than psmux's own bounded read and its one retry, so psmux decides what silence is.
+const PSMUX_PROBE_TIMEOUT_MS = 10_000;
 
-function psmuxSessionAnswers(id: string): boolean {
-  const args = ["-L", SERVER_SOCKET, "display-message", "-p", "-t", tmuxPaneTarget(id), "#{session_name}"];
-  return Array.from({ length: PSMUX_READ_ATTEMPTS }).some(() =>
-    psmuxSessionAnswered(spawnCapture("tmux", args, { timeoutMs: PSMUX_READ_TIMEOUT_MS }), tmuxSessionName(id)),
-  );
-}
+// By absolute path, so nothing on PATH can stand in for a tool that ends processes.
+const windowsSystemTool = (...segments: string[]): string => path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...segments);
 
-// By its absolute path, so nothing on PATH can stand in for it.
-const taskkillPath = (): string => path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-
-// The server and everything under it (the agent it was running), as the reporter of #4187 ended it
-// by hand. The pid comes from the file that server keeps for itself, read just after psmux reached it.
-function endUnansweringPsmuxServer(id: string): void {
-  const pidFile = psmuxPidFile(path, psmuxDataDir(path, process.env, os.homedir()), SERVER_SOCKET, tmuxSessionName(id));
-  const pid = psmuxServerPid(readTextOr(pidFile, ""));
-  if (pid === null) {
-    console.warn(`[tmux] psmux session ${tmuxSessionName(id)} does not answer, and its server pid could not be read from ${pidFile}`);
-    return;
-  }
-  const ended = spawnCapture(taskkillPath(), ["/PID", String(pid), "/T", "/F"], { timeoutMs: PSMUX_READ_TIMEOUT_MS });
-  console.warn(`[tmux] psmux session ${tmuxSessionName(id)} does not answer; ended its server (pid ${pid}): taskkill exit ${ended.status}`);
-}
-
-function readTextOr(file: string, fallback: string): string {
+function readTextOrNull(file: string): string | null {
   try {
     return readFileSync(file, "utf8");
   } catch {
-    return fallback;
+    return null;
   }
+}
+
+function psmuxSessionPidFile(id: string): string | null {
+  return psmuxPidFile(path, psmuxDataDir(path, process.env, os.homedir()), SERVER_SOCKET, tmuxSessionName(id));
+}
+
+async function windowsProcessCreationTime(pid: number): Promise<string | null> {
+  const powershell = windowsSystemTool("WindowsPowerShell", "v1.0", "powershell.exe");
+  const command = `(Get-Process -Id ${pid}).StartTime.ToFileTimeUtc()`;
+  const read = await spawnCaptureAsync(powershell, ["-NoProfile", "-NonInteractive", "-Command", command], { timeoutMs: PSMUX_PROBE_TIMEOUT_MS });
+  return read.status === 0 ? read.stdout : null;
+}
+
+const psmuxReclaimDeps: PsmuxReclaimDeps = {
+  hasSession: async (id) => (await tmuxAsync(["has-session", "-t", tmuxSessionTarget(id)])).status === 0,
+  readSessionName: (id) =>
+    spawnCaptureAsync("tmux", ["-L", SERVER_SOCKET, "display-message", "-p", "-t", tmuxPaneTarget(id), "#{session_name}"], {
+      timeoutMs: PSMUX_PROBE_TIMEOUT_MS,
+    }),
+  readPidFile: (id) => {
+    const file = psmuxSessionPidFile(id);
+    return file === null ? null : readTextOrNull(file);
+  },
+  processCreationTime: windowsProcessCreationTime,
+  endProcessTree: async (pid) =>
+    (await spawnCaptureAsync(windowsSystemTool("taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { timeoutMs: PSMUX_PROBE_TIMEOUT_MS })).status,
+  sessionName: tmuxSessionName,
+  warn: (message) => console.warn(message),
+};
+
+const psmuxReclaimsInFlight = new Map<string, Promise<PsmuxReclaimOutcome>>();
+
+// A cell connecting to a psmux session whose server answers nothing (#4187) gets that server ended,
+// so it resumes rather than attaching to it forever. Concurrent connects share one attempt.
+export function tmuxReclaimUnansweringSession(id: string): Promise<PsmuxReclaimOutcome | "skipped"> {
+  if (!cachedPsmux || !SESSION_ID_RE.test(id)) return Promise.resolve("skipped");
+  const running = psmuxReclaimsInFlight.get(id);
+  if (running) return running;
+  const started = reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps).finally(() => psmuxReclaimsInFlight.delete(id));
+  psmuxReclaimsInFlight.set(id, started);
+  return started;
 }
 
 // End a persistent session (explicit close / reap). Killing the pty only detaches our
