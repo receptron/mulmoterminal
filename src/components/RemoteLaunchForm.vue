@@ -13,6 +13,7 @@ import { useResumableSessions, type ResumableSession } from "../composables/useD
 import { dirKeyOf } from "../composables/dirAddress";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { LAUNCH_ROW } from "./launchFormClasses";
+import { usePresetChipFilter } from "../composables/usePresetChipFilter";
 import RemoteWorktrees from "./RemoteWorktrees.vue";
 import type { RemoteHostSummary } from "../../common/remoteHosts";
 
@@ -36,6 +37,12 @@ const chips = computed(() => {
   const workspace = answer.cwd ? [{ label: t("tips.launch.remote.workspace"), path: answer.cwd }] : [];
   return [...workspace, ...answer.presets.filter((preset) => preset.path !== answer.cwd)];
 });
+const { presetQuery, showPresetFilter, shownChips, onPresetFilterInput, onPresetFilterEscape } = usePresetChipFilter(chips);
+// This form is a <form>, so Enter in the filter would submit it and start a cell in the prefilled
+// directory. An Enter that confirms an IME conversion is left alone.
+function onPresetFilterEnter(event: KeyboardEvent): void {
+  if (!event.isComposing) event.preventDefault();
+}
 const agent = ref<LaunchAgent>("claude");
 const startable = computed(() => remoteDirOf(dir.value) !== null);
 const showDirHint = computed(() => dir.value.trim() !== "" && !startable.value);
@@ -92,23 +99,30 @@ function resume(session: ResumableSession): void {
     >
       <span class="material-symbols-outlined" aria-hidden="true">close</span>
     </button>
-    <label :class="LAUNCH_ROW" class="flex flex-col gap-1 text-[12px] text-secondary">
-      {{ t("tips.launch.remote.dirLabel", { label: host.label }) }}
+    <!-- The panel's close button sits over the form's top-right corner, and this is the first row under
+         it: the right padding keeps the box out from under it. -->
+    <div v-if="showPresetFilter" data-testid="remote-chip-filter-row" class="flex flex-col items-center gap-1.5 pr-8" :class="LAUNCH_ROW">
       <input
-        v-model="dir"
-        data-testid="cell-dir-input"
-        class="box-border w-full rounded-md border border-border bg-input px-2.5 py-[7px] font-mono text-[12px] text-fg focus:border-accent focus:outline-none"
-        :placeholder="t('tips.launch.remote.dirPlaceholder')"
+        :value="presetQuery"
+        data-testid="remote-chip-filter"
+        class="w-full rounded-md border border-border bg-input px-2.5 py-[5px] font-sans text-[12px] text-fg focus:border-accent focus:outline-none"
+        type="text"
+        :placeholder="t('launch.presetFilterPlaceholder')"
+        :aria-label="t('launch.presetFilterAria')"
         spellcheck="false"
-        autocomplete="off"
+        @input="onPresetFilterInput"
+        @keydown.esc="onPresetFilterEscape"
+        @keydown.enter="onPresetFilterEnter"
       />
-      <span v-if="showDirHint" data-testid="remote-dir-hint" class="font-sans text-[11px] leading-snug text-amber">{{
-        t("tips.launch.remote.dirNeedsAbsolute", { label: host.label })
+      <!-- Hidden from a screen reader, which hears the same words from the status region instead. -->
+      <span v-if="shownChips.length === 0" data-testid="remote-chip-nomatch" class="font-sans text-[12px] text-dim" aria-hidden="true">{{
+        t("launch.presetNoMatch")
       }}</span>
-    </label>
-    <div v-if="chips.length" class="flex w-full flex-wrap justify-center gap-1.5">
+      <span data-testid="remote-chip-status" role="status" class="sr-only">{{ shownChips.length === 0 ? t("launch.presetNoMatch") : "" }}</span>
+    </div>
+    <div v-if="shownChips.length" class="flex w-full flex-wrap justify-center gap-1.5">
       <button
-        v-for="chip in chips"
+        v-for="chip in shownChips"
         :key="chip.path"
         type="button"
         data-testid="remote-dir-chip"
@@ -138,6 +152,20 @@ function resume(session: ResumableSession): void {
         {{ option.label }}
       </button>
     </div>
+    <label :class="LAUNCH_ROW" class="flex flex-col gap-1 text-[12px] text-secondary">
+      {{ t("tips.launch.remote.dirLabel", { label: host.label }) }}
+      <input
+        v-model="dir"
+        data-testid="cell-dir-input"
+        class="box-border w-full rounded-md border border-border bg-input px-2.5 py-[7px] font-mono text-[12px] text-fg focus:border-accent focus:outline-none"
+        :placeholder="t('tips.launch.remote.dirPlaceholder')"
+        spellcheck="false"
+        autocomplete="off"
+      />
+      <span v-if="showDirHint" data-testid="remote-dir-hint" class="font-sans text-[11px] leading-snug text-amber">{{
+        t("tips.launch.remote.dirNeedsAbsolute", { label: host.label })
+      }}</span>
+    </label>
     <button
       type="submit"
       data-testid="remote-start"

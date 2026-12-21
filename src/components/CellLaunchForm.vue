@@ -10,7 +10,7 @@ import { CHIP_IDLE, CHIP_RUNNING, CHIP_DOT_RUNNING } from "./dirChipColor";
 import { relativeTime as relativeTimeFrom } from "./cellDisplay";
 import { agentPickerOptions } from "./agentPicker";
 import { filterResumable, RESUME_FILTER_MIN_ROWS } from "./resumeFilter";
-import { filterPresetChips, PRESET_FILTER_MIN_CHIPS } from "./presetFilter";
+import { usePresetChipFilter } from "../composables/usePresetChipFilter";
 import { useI18n } from "vue-i18n";
 import { useAgentAvailability } from "../composables/useAgentAvailability";
 import type { AgentUnavailableReason } from "../../common/agentAvailability";
@@ -195,23 +195,8 @@ const chips = computed(() =>
 // stripe means the same thing there as everywhere else.
 const presetPaths = computed(() => chips.value.map((p) => p.path));
 
-// What the person typed to narrow the chips. Only applied while the box is on show: a list that
-// shrank under the minimum has no box to clear a query with.
-const presetQuery = ref("");
-const showPresetFilter = computed(() => chips.value.length >= PRESET_FILTER_MIN_CHIPS);
-const shownChips = computed(() => filterPresetChips(chips.value, showPresetFilter.value ? presetQuery.value : ""));
-// Read on `input` rather than through v-model, which holds the value back until an IME
-// composition ends — the chips should follow each key while typing Japanese too.
-function onPresetFilterInput(event: Event): void {
-  if (event.target instanceof HTMLInputElement) presetQuery.value = event.target.value;
-}
-// A non-empty box is emptied and the key stops here, so the launch panel's window-level Escape
-// does not close the panel with it. An empty box lets it through, which closes the panel as before.
-function onPresetFilterEscape(event: KeyboardEvent): void {
-  if (event.isComposing || presetQuery.value === "") return;
-  event.stopPropagation();
-  presetQuery.value = "";
-}
+// What the person typed to narrow the chips, and the chips it leaves.
+const { presetQuery, showPresetFilter, shownChips, onPresetFilterInput, onPresetFilterEscape } = usePresetChipFilter(chips);
 const { colors: presetColors } = useDirColors(presetPaths);
 const { icons: presetIcons } = useDirIcons(presetPaths);
 
