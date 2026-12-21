@@ -124,7 +124,8 @@ file holds.
   data dir.
 - `test/server/infra/process/psmuxReclaim.spec.ts`: every outcome of the reclaim, and the order
   of its steps. An asynchronous authorization that refuses, one still pending, a cell that leaves
-  during it, and a pid reused or a server replaced during it all end nothing.
+  during it, and a pid reused or a server replaced during it all end nothing. A cell that has
+  already left is not authorized or identity-checked at all.
 - `test/server/infra/process/tmux-psmux-unanswering.spec.ts`: the wiring. Exact commands, absolute
   tool paths, timeouts, a cell that left, an invalid id, a real tmux, a psmux before 3.3.8, and a
   `tmuxHasSession` that probes nothing.

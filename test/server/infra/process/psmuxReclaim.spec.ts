@@ -117,6 +117,15 @@ describe("reclaimUnansweringPsmuxSession", () => {
     expect(ended()).toEqual([]);
   });
 
+  it("asks nothing more of a cell that has already left", async () => {
+    const { deps, log, ended } = harness({});
+    expect(await reclaimUnansweringPsmuxSession(ID, deps, cell(log, { connected: () => false }))).toBe("abandoned");
+    expect(log).not.toContain("authorize");
+    expect(log.filter((entry) => entry === "pid-file")).toHaveLength(1);
+    expect(log.some((entry) => entry.startsWith("creation"))).toBe(false);
+    expect(ended()).toEqual([]);
+  });
+
   it("ends nothing for a cell whose asynchronous authorization is refused", async () => {
     const { deps, log, ended } = harness({});
     expect(await reclaimUnansweringPsmuxSession(ID, deps, cell(log, { authorized: () => Promise.resolve(false) }))).toBe("refused");
