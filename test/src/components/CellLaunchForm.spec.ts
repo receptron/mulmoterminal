@@ -550,9 +550,6 @@ describe("an MCP group row whose write failed", () => {
   });
 });
 
-// The workspace is where every GUI tool is reachable, so the launcher offers it whether or not it
-// has ever been recorded as a recent directory — the recorded list is auto-populated by launching,
-// which made the one directory that matters most the one you might not be able to click.
 describe("the recent-directory filter", () => {
   // `count` chips in all: the workspace chip plus `count - 1` recorded ones. One of them sits under a
   // parent folder no other path has, so the path match can be told from the label match.
@@ -604,7 +601,7 @@ describe("the recent-directory filter", () => {
     expect(chipPaths(w)).toEqual(["/home/me/clients/acme/api"]);
   });
 
-  it("launches the chip that was picked from the narrowed list", async () => {
+  it("fills the directory from a chip in the narrowed list", async () => {
     const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
     await flushPromises();
     await typeInto(w, "acme");
@@ -679,6 +676,9 @@ describe("the recent-directory filter", () => {
   });
 });
 
+// The workspace is where every GUI tool is reachable, so the launcher offers it whether or not it
+// has ever been recorded as a recent directory — the recorded list is auto-populated by launching,
+// which made the one directory that matters most the one you might not be able to click.
 describe("the workspace chip", () => {
   // A Material Symbols icon IS its ligature text, so the glyph's name is part of the button's
   // text() — the chip reads "workspacesws" unless the icon is subtracted. Subtracted by element
