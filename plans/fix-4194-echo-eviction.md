@@ -21,7 +21,9 @@ it. That last count is taken over matching rows only, so a turn that does not sa
 rename one that does (review round 2). The text itself is part of the name too, since two turns
 can share an identity and a row taken for one text must not count as taken for another (round 3). Each echo keeps the rows saying its text that are NOT its own (`claimed`):
 
-- the ones on screen when it was sent;
+- the ones any applied page had shown before it was sent (`withShown`), not only the page on screen —
+  overlapping reads can reach the host in the other order, so a newer-numbered page can be OLDER than
+  the one before it (review round 4);
 - the ones on a page asked for before it was sent (such a page retires nothing);
 - the ones already taken by an echo ahead of it.
 
@@ -41,7 +43,8 @@ can be taken once.
   `seenBefore` field rewritten as which echoes stay and which retire; eviction cases; one case per
   sequence from review round 1.
 - `test/src/components/chatPendingProperty.spec.ts`: conversations generated the way ChatView drives
-  chatPending — reads capture the transcript when they start and land later, after sends or behind a
+  chatPending — reads are numbered when they start, snapshotted around then (two overlapping reads
+  sometimes in the other order) and land later, after sends or behind a
   newer read (dropped); an unchanged page is not applied; turns are evicted from the front. The oracle
   reads no PendingEcho field: per text, the retired messages must each match a distinct shown row the
   client could not know was older, and no more messages may match a row written after them than have
@@ -52,7 +55,10 @@ can be taken once.
 ## Known limits
 
 - A row written just before the send that no page had shown yet looks exactly like the message's own
-  row, and retires it. Nothing the client observes tells them apart; the count rule did the same.
+  row, and retires it. Nothing the client observes tells them apart. The count rule did the same when
+  such a row raised the count. This rule also does it when an older identical row leaves at the same
+  moment, where the count rule kept the echo — the same sequence as #4194 itself, in which keeping it
+  was the bug, so the two cannot both be had.
 - When the host widens its read window (no turn boundary in the first tail), older turns can come
   back into view, and an older row with the same words can retire the echo. The count rule did the same.
 - The other way round: a read asked for before the send can still be answered after it and carry the

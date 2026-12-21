@@ -47,9 +47,30 @@ export function rowIdsSaying(turns: readonly TranscriptTurn[], text: string): st
   );
 }
 
-/** The echoes once `text` has been sent, with `turns` on screen and `lastRead` the newest read started. */
-export function withSent(echoes: readonly PendingEcho[], text: string, turns: readonly TranscriptTurn[], lastRead: number): PendingEcho[] {
-  return [...echoes, { text, claimed: rowIdsSaying(turns, text), lastReadBefore: lastRead }];
+/** Every user row any applied page has shown, by its trimmed text. A page can be OLDER than the one
+ *  before it — overlapping reads can reach the host in the other order — so what is on screen at a
+ *  send is not all the client has seen. */
+export type ShownRows = ReadonlyMap<string, readonly string[]>;
+
+/** `shown` once `turns` has been on screen too. */
+export function withShown(shown: ShownRows, turns: readonly TranscriptTurn[]): ShownRows {
+  const texts = new Set(turns.flatMap((turn) => turn.rows.filter((row) => row.kind === "user").map((row) => row.text.trim())));
+  const next = new Map(shown);
+  texts.forEach((text) => next.set(text, [...new Set([...(shown.get(text) ?? []), ...rowIdsSaying(turns, text)])]));
+  return next;
+}
+
+/** The echoes once `text` has been sent, with `turns` on screen, `shown` every row shown before, and
+ *  `lastRead` the newest read started. */
+export function withSent(
+  echoes: readonly PendingEcho[],
+  text: string,
+  turns: readonly TranscriptTurn[],
+  lastRead: number,
+  shown: ShownRows = new Map(),
+): PendingEcho[] {
+  const claimed = [...new Set([...(shown.get(text.trim()) ?? []), ...rowIdsSaying(turns, text)])];
+  return [...echoes, { text, claimed, lastReadBefore: lastRead }];
 }
 
 /** One echo against a page: retired by the first row saying it that nobody has claimed, which is then

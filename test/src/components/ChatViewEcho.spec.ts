@@ -61,6 +61,35 @@ describe("ChatView pending echo", () => {
   });
 });
 
+describe("ChatView pending echo, after a page older than the one before it", () => {
+  // Overlapping reads can reach the host in the other order, so a newer-numbered page can be older.
+  it("is not retired by a row shown before the send that the older page had taken off screen", async () => {
+    const first = {
+      at: "2026-11-28T01:00:00.000Z",
+      rows: [
+        { kind: "user", text: "ok" },
+        { kind: "assistant", text: "sure" },
+      ],
+    };
+    const second = (...rows: { kind: string; text: string }[]) => ({ at: "2026-11-28T01:05:00.000Z", rows });
+    const newer = [second({ kind: "user", text: "go" }, { kind: "user", text: "ok" })];
+    let turns: unknown[] = newer;
+    stubFetch(() => page(turns));
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    turns = [first, second({ kind: "user", text: "go" })];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await flushPromises();
+    await sendText(w, "ok");
+    turns = newer;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await flushPromises();
+    expect(w.findAll('[data-testid="chat-user"] > p').map((el) => el.text())).toEqual(["go", "ok"]);
+    expect(echoes(w)).toEqual(["ok"]);
+    w.unmount();
+  });
+});
+
 describe("ChatView pending echo, against a read already on its way", () => {
   it("is not retired by an older same-text row in a page asked for before the send", async () => {
     let release: (body: unknown) => void = () => {};

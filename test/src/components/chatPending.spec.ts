@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rowIdsSaying, stillPending, turnEnded, withSent, type PendingEcho } from "../../../src/components/chatPending";
+import { rowIdsSaying, stillPending, turnEnded, withSent, withShown, type PendingEcho } from "../../../src/components/chatPending";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
 import type { TranscriptRowKind, TranscriptTurn } from "../../../common/transcriptView";
 
@@ -32,6 +32,23 @@ describe("rowIdsSaying", () => {
     const [, kept] = rowIdsSaying([first, second], "go");
     expect(rowIdsSaying([second], "go")).toEqual([kept]);
     expect(rowIdsSaying([turnAt("t2", ["user", "x"], ["assistant", "y"], ["user", "go"], ["user", "go"])], "go")[0]).toBe(kept);
+  });
+});
+
+describe("withShown", () => {
+  it("keeps every user row any page showed, by its text, after the page that showed it is gone", () => {
+    const first = [turnAt("t1", ["user", "ok"], ["assistant", "ok"])];
+    const shown = withShown(withShown(new Map(), first), [turnAt("t2", ["user", " go "])]);
+    expect(shown.get("ok")).toEqual(rowIdsSaying(first, "ok"));
+    expect(shown.get("go")).toHaveLength(1);
+    expect([...shown.keys()].sort()).toEqual(["go", "ok"]);
+  });
+
+  it("adds nothing for no turns and leaves the map it was given alone", () => {
+    const shown = withShown(new Map(), [turnAt("t1", ["user", "ok"])]);
+    expect(withShown(shown, [])).toEqual(shown);
+    withShown(shown, [turnAt("t2", ["user", "ok"])]);
+    expect(shown.get("ok")).toHaveLength(1);
   });
 });
 
@@ -175,6 +192,14 @@ describe("stillPending, over the sequences Codex review found (PR #4196 round 1)
     const head = "x".repeat(120);
     const both = send(send([], `${head}A`), `${head}B`);
     expect(after(both, [turn(["user", `${head}A`]), turn(["user", `${head}B`])])).toEqual([]);
+  });
+
+  it("is not retired by a row shown before the send, after an older page replaced it on screen (round 4)", () => {
+    const older = [turnAt("t1", ["user", "ok"], ["assistant", "long answer"]), turnAt("t2", ["user", "go"])];
+    const newer = [turnAt("t2", ["user", "go"], ["user", "ok"])];
+    const shown = withShown(withShown(new Map(), newer), older);
+    const sent = withSent([], "ok", older, READ_BEFORE_SEND, shown);
+    expect(after(sent, newer)).toHaveLength(1);
   });
 
   it("gives a row to the oldest of identical messages, leaving the newest pending", () => {
