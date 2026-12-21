@@ -32,7 +32,7 @@ import { remoteSessionKey } from "../../common/remoteHosts";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
 import { blockKey, keyedTurns, startedAtOf } from "./chatTurnKeys";
-import { stillPending, turnEnded, withSent, type PendingEcho } from "./chatPending";
+import { stillPending, turnEnded, withSent, withShown, type PendingEcho, type ShownRows } from "./chatPending";
 import { useI18n } from "vue-i18n";
 import { useImeAwareEnter } from "../composables/useImeAwareEnter";
 
@@ -172,6 +172,7 @@ const openTools = ref(new Set<string>());
 // Bumped per session, so a read for the session this view just left cannot land in the next one.
 let generation = 0;
 let lastBody = "";
+let shownRows: ShownRows = new Map();
 // Each read is numbered, and one that finishes after a NEWER read has been applied is dropped: two
 // reads of one session share a generation, so that check alone lets a slow old answer replace a
 // fresh one — and on an idle session nothing would come along to correct it.
@@ -199,6 +200,7 @@ async function showTurns(next: TranscriptTurn[], older: string | null, read: num
   const stick = first || scroll.nearBottom();
   scroll.newest(turns.value, next, older, stick);
   turns.value = next;
+  shownRows = withShown(first ? new Map() : shownRows, next);
   pending.value = stillPending(pending.value, next, read);
   if (stick) await scroll.toBottom();
   if (first) void scroll.fill();
@@ -457,7 +459,7 @@ async function submit(): Promise<void> {
   }
   stoppedAt.value = null;
   if (idleNudge.value) sentInNudge.value = true;
-  pending.value = withSent(pending.value, text, turns.value, readSeq);
+  pending.value = withSent(pending.value, text, turns.value, readSeq, lastBody === "" ? undefined : shownRows);
   // Only what was sent: the box stays editable while the send is out, and what was typed since is
   // the next message.
   if (typedOnly(draft.value).trim() === text) draft.value = "";
