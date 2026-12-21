@@ -171,6 +171,12 @@ describe("stillPending, over the sequences Codex review found (PR #4196 round 1)
     expect(after(sent, [turn(["user", "start"], ["user", "ok"], ["assistant", "more"])])).toHaveLength(1);
   });
 
+  it("retires two different messages whose untimed turns share an identity, arriving together (round 3)", () => {
+    const head = "x".repeat(120);
+    const both = send(send([], `${head}A`), `${head}B`);
+    expect(after(both, [turn(["user", `${head}A`]), turn(["user", `${head}B`])])).toEqual([]);
+  });
+
   it("gives a row to the oldest of identical messages, leaving the newest pending", () => {
     const both = withSent(send([], "ok"), "ok", [], READ_AFTER_SEND);
     const left = stillPending(both, [turnAt("t1", ["user", "ok"])], READ_AFTER_SEND + 1);

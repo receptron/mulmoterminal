@@ -29,7 +29,9 @@ const sameText = (a: string, b: string): boolean => a.trim() === b.trim();
 /** The user rows in `turns` saying `text`, each named by its turn's identity (`turnIdOf`), its place
  *  among that turn's user rows — fixed while the turn is on the page, since rows are only appended —
  *  and, among rows saying it with that same name, how many came before. That count is taken over
- *  matching rows only, so a turn that does not say `text` can never rename one that does. */
+ *  matching rows only, so a turn that does not say `text` can never rename one that does. The text is
+ *  part of the name because two turns can share an identity, and a row taken for one text must not
+ *  count as taken for another. */
 export function rowIdsSaying(turns: readonly TranscriptTurn[], text: string): string[] {
   const repeats = new Map<string, number>();
   return turns.flatMap((turn) =>
@@ -37,7 +39,7 @@ export function rowIdsSaying(turns: readonly TranscriptTurn[], text: string): st
       .filter((row) => row.kind === "user")
       .flatMap((row, index) => {
         if (!sameText(row.text, text)) return [];
-        const name = JSON.stringify([turnIdOf(turn), index]);
+        const name = JSON.stringify([text.trim(), turnIdOf(turn), index]);
         const repeat = repeats.get(name) ?? 0;
         repeats.set(name, repeat + 1);
         return [JSON.stringify([name, repeat])];

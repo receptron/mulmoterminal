@@ -12,7 +12,8 @@ import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
 //   safe — the messages retired so far can each be given a distinct shown row the client could not
 //          know was older: shown on no page before it was sent, nor on a page asked for before it. (A row
 //          written just before the send that no page had shown yet looks no different from its own.)
-//   live — no more than that: if one more message could be given such a row, it should have retired.
+//   live — at least as many as can each be given a distinct shown row written AFTER they were sent (a
+//          row written before the send that no page had shown may go either way).
 
 const CASES = 300;
 const STEPS = 30;
@@ -158,7 +159,7 @@ function runCase(random: SeededRandom): string | null {
 }
 
 describe("chatPending, over generated conversations", () => {
-  it(`retires exactly the messages whose own row a page has shown (seed ${SEED})`, () => {
+  it(`retires no more messages than older-looking rows allow, and no fewer than rows written after them (seed ${SEED})`, () => {
     const random = seededRandom(SEED);
     const failures = Array.from({ length: CASES }, () => runCase(random)).filter((failure) => failure !== null);
     expect(failures.slice(0, 1), `seed ${SEED}`).toEqual([]);

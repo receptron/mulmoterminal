@@ -18,7 +18,8 @@ Name ROWS instead of counting them. A row saying the echo's text is named by its
 (`turnIdOf` in `chatTurnKeys.ts`), its place among that turn's user rows (fixed while the turn is on
 the page, since rows are only appended), and how many matching rows with that same name came before
 it. That last count is taken over matching rows only, so a turn that does not say the text cannot
-rename one that does (review round 2). Each echo keeps the rows saying its text that are NOT its own (`claimed`):
+rename one that does (review round 2). The text itself is part of the name too, since two turns
+can share an identity and a row taken for one text must not count as taken for another (round 3). Each echo keeps the rows saying its text that are NOT its own (`claimed`):
 
 - the ones on screen when it was sent;
 - the ones on a page asked for before it was sent (such a page retires nothing);
