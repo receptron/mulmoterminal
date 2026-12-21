@@ -17,7 +17,7 @@ import { buildHeaderContext, loadHeaderConfig } from "../config/header/header-co
 import { resolveButtonCommand } from "../config/header/header-resolve.js";
 import { resolveScript } from "../files/scripts.js";
 import { shellQuoteFor } from "../infra/process/shell-quote.js";
-import { tmuxHasSession, tmuxReclaimUnansweringSession } from "../infra/process/tmux.js";
+import { tmuxHasSession } from "../infra/process/tmux.js";
 import { defaultShellTarget, type LaunchTarget } from "../session/spawn/shell-command.js";
 import { launchChoiceFromParams } from "../session/spawn/launch-choice.js";
 import { antigravityBrainRoot, antigravityConversationExists } from "../agents/antigravity/antigravity-session.js";
@@ -83,12 +83,11 @@ import { ensureWorktreeEnv } from "../config/worktree/worktree-env.js";
 import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
 import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
-import { createKeySerializer } from "../infra/async/serialize-per-key.js";
+import { sessionConnects } from "./session-connects.js";
+import { reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
 import { codexSessionGrantsHydrated } from "../session/spawn/agents/codex-session-grants.js";
-
-const sessionConnects = createKeySerializer();
 
 export interface WsRouteDeps {
   /** The http servers these endpoints hang their `upgrade` handler off.
@@ -279,9 +278,6 @@ export async function admitAgentSession(
       early.discard();
       return false;
     }
-    // Only once the guard has passed: a psmux server that answers nothing is ended, so this cell resumes (#4187).
-    const reclaim = await tmuxReclaimUnansweringSession(sessionId, () => ws.readyState === ws.OPEN);
-    if (reclaim !== "skipped" && !clientStillConnected(ws, kind, sessionId, early)) return false;
   }
   if (worktreeLimited && (await refuseSecondWorktreeSession(ws, kind, cwd, { requested, sessionId }))) {
     early.discard();
@@ -500,6 +496,7 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
   // new sessions we generate the id ourselves (--session-id) so the server always
   // knows the current session's id, even before any file exists.
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
+  if (!(await reclaimBeforeResolving(ws, "claude", requested, early))) return;
   if (refuseUnusableWorkspace(ws, "claude", unusable, requested)) return early.discard();
   // A bad id is never silently reused — closing the socket without a replacement
   // makes the client auto-reconnect with the same bad id forever, so we warn and
@@ -646,6 +643,7 @@ function announceSession(ws: WebSocket, sessionId: string, cwd: string): void {
 // and is marked a dev-terminal session so it stays out of the chat sidebar.
 async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
+  if (!(await reclaimBeforeResolving(ws, "launch", requested, early))) return;
   if (refuseUnusableWorkspace(ws, "launch", unusable, requested)) return early.discard();
   const index = parseIndexParam(url.searchParams.get("launcher"));
   const shell = url.searchParams.get("shell") === "1";
@@ -705,6 +703,7 @@ async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsU
 // MCP so codex drives the GUI panel like claude.
 export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
+  if (!(await reclaimBeforeResolving(ws, "codex", requested, early))) return;
   if (refuseUnusableWorkspace(ws, "codex", unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
 
@@ -802,6 +801,7 @@ async function admitInSessionDir(ws: WebSocket, kind: TerminalWsKind, session: S
 // rollout hydration and the separate resume id; both are absent here on purpose.
 export async function handleCopilotConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
+  if (!(await reclaimBeforeResolving(ws, "copilot", requested, early))) return;
   if (refuseUnusableWorkspace(ws, "copilot", unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
   // The remembered-cwd map the resolver reads is hydrated from disk; a reconnect arriving mid-read
@@ -846,6 +846,7 @@ export async function resolveCursorSession(requested: string | null, cwd: string
 
 export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
+  if (!(await reclaimBeforeResolving(ws, "cursor", requested, early))) return;
   if (refuseUnusableWorkspace(ws, "cursor", unusable, requested)) return early.discard();
   // `?gui=` carries TWO things for the other agents — whether to attach the GUI MCP, and whether
   // this socket is the actively-viewed pane — and cursor reads it only for the second, because it
@@ -1012,6 +1013,7 @@ export const MUSE_WS_AGENT: DirectoryMcpWsAgent = {
 // is only in what the spawner then does with that list.
 export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAgent, deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
+  if (!(await reclaimBeforeResolving(ws, agent.kind, requested, early))) return;
   if (refuseUnusableWorkspace(ws, agent.kind, unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
   if (agent.hydrated) await agent.hydrated;

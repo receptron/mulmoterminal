@@ -19,7 +19,9 @@ import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.j
 import { KEY_ROUTE_CLIENT_FORMAT, KEY_ROUTE_PANE_FORMAT, parseClients, parsePaneInput, type KeyRoute } from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
 import {
+  isAtLeast,
   isPsmuxVersion,
+  PSMUX_EXACT_TARGET_SINCE,
   PSMUX_PANE_ENV_NAMES,
   psmuxConfLine,
   psmuxGlobalOptions,
@@ -538,11 +540,15 @@ const psmuxReclaimDeps: PsmuxReclaimDeps = {
   warn: (message) => console.warn(message),
 };
 
+/** Whether a session id can be reclaimed at all: on a psmux that reads `=` targets, for a well-formed id. */
+export const tmuxReclaimApplies = (id: string): boolean =>
+  cachedPsmux && cachedPsmuxVersion !== null && isAtLeast(cachedPsmuxVersion, PSMUX_EXACT_TARGET_SINCE) && SESSION_ID_RE.test(id);
+
 // When a cell connecting to a psmux session finds its server answering nothing (#4187), that server
 // is ended so the cell resumes rather than attaching to it forever. Callers hold the session's
 // connect turn, so two attempts for one id never overlap.
 export function tmuxReclaimUnansweringSession(id: string, stillWanted: () => boolean): Promise<PsmuxReclaimOutcome | "skipped"> {
-  if (!cachedPsmux || !SESSION_ID_RE.test(id)) return Promise.resolve("skipped");
+  if (!tmuxReclaimApplies(id)) return Promise.resolve("skipped");
   return reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps, stillWanted);
 }
 

@@ -17,6 +17,8 @@ import type { WebSocket } from "ws";
 const mocks = vi.hoisted(() => ({
   // Whether tmux still holds the requested session — the restart-survivor case.
   tmuxHas: false,
+  // Whether tmux is psmux and its server for the session answers nothing, so a connect ends it (#4187).
+  psmuxSilent: false,
   // Worktree launch claims taken, and released.
   claims: 0,
   releases: 0,
@@ -103,6 +105,12 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => true,
   tmuxHasSession: () => mocks.tmuxHas,
+  tmuxReclaimApplies: () => mocks.psmuxSilent,
+  tmuxReclaimUnansweringSession: () => {
+    if (!mocks.psmuxSilent || !mocks.tmuxHas) return Promise.resolve("skipped");
+    mocks.tmuxHas = false;
+    return Promise.resolve("ended");
+  },
 }));
 
 // The rollout probe walks codex's real sessions root on disk; the resolver must not.
@@ -191,6 +199,7 @@ beforeEach(() => {
   codexRollouts.clear();
   vi.clearAllMocks();
   mocks.tmuxHas = false;
+  mocks.psmuxSilent = false;
   mocks.claims = 0;
   mocks.releases = 0;
   mocks.rememberedCwd = null;
@@ -458,5 +467,53 @@ describe("worktree launch claim of a socket that closed mid-connect", () => {
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request());
     expect([mocks.claims, mocks.releases]).toEqual([1, 0]);
     expect(spawnClaudePty).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A psmux server that answers nothing is ended before the connection reads tmux liveness (#4187), so
+// everything after it makes the decisions of a cold start rather than of an attach.
+describe("a reconnect that ends an unanswering psmux server", () => {
+  const survivor = (silent: boolean) => {
+    mocks.tmuxHas = true;
+    mocks.psmuxSilent = silent;
+  };
+
+  it("resumes codex's known rollout, where an attach would pass none", async () => {
+    codexRollouts.set(SID, { sessionId: SID, conversationId: "rollout-1", cwd: dir, startedAt: 1 });
+    survivor(true);
+    await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), "rollout-1", expect.anything(), false, expect.anything());
+  });
+
+  it("passes no rollout when the server answers, which is the attach it was", async () => {
+    codexRollouts.set(SID, { sessionId: SID, conversationId: "rollout-1", cwd: dir, startedAt: 1 });
+    survivor(false);
+    await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), null, expect.anything(), false, expect.anything());
+  });
+
+  it("refuses a workspace that is gone, rather than starting the agent in the default one", async () => {
+    survivor(true);
+    const gone = path.join(dir, "removed");
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, { url: `/ws?cwd=${encodeURIComponent(gone)}&session=${SID}` });
+    expect(spawnClaudePty).not.toHaveBeenCalled();
+  });
+
+  it("still lets an answering survivor in a gone workspace attach, as before", async () => {
+    survivor(false);
+    const gone = path.join(dir, "removed");
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, { url: `/ws?cwd=${encodeURIComponent(gone)}&session=${SID}` });
+    expect(spawnClaudePty).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves the worktree env the fresh agent needs, which an attach skips", async () => {
+    let reserved = 0;
+    mocks.onEnsureWorktreeEnv = () => (reserved += 1);
+    survivor(true);
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    survivor(false);
+    ptys.clear();
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    expect(reserved).toBe(1);
   });
 });

@@ -21,13 +21,13 @@ const scratch = await vi.hoisted(async () => {
 const ID = "e0236bf0-51de-495a-8a7c-17f702ffd4df";
 const NAME = `mt-${ID}`;
 const CREATED = "133790000000000000";
-const world = { psmux: true, alive: true, answer: "" };
+const world = { psmux: true, version: "3.4.0", alive: true, answer: "" };
 const calls: { bin: string; args: string[]; timeoutMs?: number | undefined }[] = [];
 
 vi.mock("../../../../server/infra/process/spawnCapture.js", () => ({
   spawnCapture: (bin: string, args: string[]) => {
     calls.push({ bin, args });
-    if (args[0] === "-V") return { status: 0, stdout: world.psmux ? "tmux 3.4.0\npsmux 3.4.0 (20aa1d7)\n" : "tmux 3.4\n", stderr: "" };
+    if (args[0] === "-V") return { status: 0, stdout: world.psmux ? `tmux ${world.version}\npsmux ${world.version} (20aa1d7)\n` : "tmux 3.4\n", stderr: "" };
     if (args[2] === "has-session") return { status: world.alive ? 0 : 1, stdout: "", stderr: "" };
     return { status: 0, stdout: "", stderr: "" };
   },
@@ -50,7 +50,7 @@ const SOCKET = `mulmoterminal${HOME_SCOPE_SUFFIX}`;
 afterAll(() => rmSync(scratch.home, { recursive: true, force: true }));
 beforeEach(() => {
   calls.splice(0);
-  Object.assign(world, { psmux: true, alive: true, answer: "" });
+  Object.assign(world, { psmux: true, version: "3.4.0", alive: true, answer: "" });
   rmSync(scratch.dataDir, { recursive: true, force: true });
   vi.resetModules();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -77,6 +77,7 @@ describe("tmuxReclaimUnansweringSession on psmux", () => {
     expect(reads().map((call) => call.args)).toEqual([["-L", SOCKET, "display-message", "-p", "-t", `=${NAME}:`, "#{session_name}"]]);
     expect(reads()[0]?.timeoutMs).toBe(10_000);
     expect(byTool("taskkill.exe")).toHaveLength(0);
+    expect(calls.filter((call) => call.args[2] === "has-session").map((call) => call.args)).toEqual([["-L", SOCKET, "has-session", "-t", `=${NAME}`]]);
   });
 
   it("checks the recorded identity, then ends a silent server by absolute paths", async () => {
@@ -120,5 +121,24 @@ describe("tmuxReclaimUnansweringSession on a real tmux", () => {
     const { tmuxReclaimUnansweringSession } = await load();
     expect(await tmuxReclaimUnansweringSession(ID, () => true)).toBe("skipped");
     expect(calls).toHaveLength(0);
+  });
+});
+
+// Before 3.3.8 psmux kept a target's `=`, so the read names no session and could come back empty
+// from a server that answers perfectly well.
+describe("tmuxReclaimUnansweringSession on a psmux older than 3.3.8", () => {
+  it("runs nothing", async () => {
+    world.version = "3.3.7";
+    writePid(`4242:${CREATED}`);
+    const { tmuxReclaimUnansweringSession, tmuxReclaimApplies } = await load();
+    expect(tmuxReclaimApplies(ID)).toBe(false);
+    expect(await tmuxReclaimUnansweringSession(ID, () => true)).toBe("skipped");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("runs from 3.3.8 on", async () => {
+    world.version = "3.3.8";
+    const { tmuxReclaimApplies } = await load();
+    expect(tmuxReclaimApplies(ID)).toBe(true);
   });
 });

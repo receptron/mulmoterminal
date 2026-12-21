@@ -13,19 +13,36 @@ same way.
 
 ## The change
 
-- One new step, in `admitAgentSession` (`server/routes/ws-routes.ts`), which every agent
-  connection goes through inside its session's connect turn. When no pty in this process holds
-  the session, and only AFTER the wrong-agent survivor guard has let the connection through,
-  `tmuxReclaimUnansweringSession` runs. So a cell opened from the wrong agent is refused before
-  anything is ended, and two connects for one id never reclaim at the same time. A run terminal
-  never gets there.
+- One new step, `reclaimBeforeResolving` (`server/routes/ws-psmux-reclaim.ts`), is the first thing
+  every agent connection does after accepting the socket. It runs before the workspace check and
+  before the session is resolved. Anything that reads tmux liveness after it therefore sees a
+  server it ended as gone, and makes a cold start's decisions:
+  - a workspace that no longer exists is refused, rather than letting an attach-only exception
+    start the agent in the default workspace;
+  - codex resumes its known rollout, where an attach passes none;
+  - a configured launcher runs its own command rather than a shell;
+  - the worktree env is reserved for the fresh agent.
+
+  A run terminal never gets there.
+- The step does nothing when:
+  - the cell names no session;
+  - tmux is not psmux 3.3.8 or later, the first psmux that reads the `=` in `=mt-…:`;
+  - or the id is not well formed.
+
+  Otherwise it takes the session's connect turn (`server/routes/session-connects.ts`) and, in that
+  turn:
+  - does nothing if this process holds a pty for the session;
+  - does nothing if the wrong-agent survivor guard finds another agent's session, leaving that to
+    admission to refuse;
+  - otherwise runs `tmuxReclaimUnansweringSession`.
+
+  If a reclaim ran and the client left meanwhile, the connection stops there.
 - `tmuxHasSession` is unchanged and still only asks. Close, terminate, reap, the pty exit handler,
   scheduled sweeps and blueprint recovery never end a session. An earlier version of this change
   ended servers from inside `tmuxHasSession`, which let an old pty's exit end its replacement and
-  froze the event loop while it probed.
-- The reclaim (`server/infra/process/psmuxReclaim.ts`, IO injected) runs only on psmux and only
-  for an id that matches `SESSION_ID_RE`. Its subprocesses and file reads are asynchronous. In
-  order:
+  froze the event loop while it probed. A later one reclaimed inside admission, after resolution,
+  so every decision above had already been made for an attach.
+- The reclaim (`server/infra/process/psmuxReclaim.ts`, IO injected) runs asynchronously. In order:
   1. `has-session`; gone means nothing to do.
   2. The session's `.pid` file is read (`<PSMUX_DATA_DIR or ~/.psmux>/<-L name>__<session>.pid`).
   3. `display-message -p -t <session> '#{session_name}'`, up to twice. The session's name means
@@ -47,10 +64,6 @@ same way.
   8. `taskkill /PID <pid> /T /F` ends the server and the agent under it, as the reporter did by
      hand. PowerShell and `taskkill` run by absolute path under `%SystemRoot%\System32`.
   Each outcome past the reads is logged.
-- After a reclaim that ran, the connection stops if its client left meanwhile. Otherwise it carries
-  on as before. With the server gone, nothing attaches to it, and the spawn runs the command the
-  resolution already built: claude resumes with `--resume`, which it is given whether or not tmux
-  was alive.
 
 ## Why ending it is the right call
 
@@ -73,6 +86,11 @@ exactly when the cell would otherwise attach to that server.
   ends and is reused in between would be ended. The gap is two process starts.
 - Another MulmoTerminal on the same home shares the tmux namespace, so it can reclaim a session
   that the first one holds a pty for. It does so only after two silent reads.
+- The survivor guard and the reclaim each ask `has-session`. If the guard's ask fails once and the
+  reclaim's succeeds, the guard has not checked whose session it is. The report shows
+  `has-session` succeeding steadily against the broken server, not alternating.
+- None of the psmux reads has been run on Windows here. A healthy server answering the exact
+  `display-message` with its name is what the reporter is asked to confirm.
 
 ## Not verified here
 
@@ -94,11 +112,15 @@ file holds.
 - `test/server/infra/process/psmuxReclaim.spec.ts`: every outcome of the reclaim, and the order
   of its steps.
 - `test/server/infra/process/tmux-psmux-unanswering.spec.ts`: the wiring. Exact commands, absolute
-  tool paths, timeouts, a cell that left, an invalid id, a real tmux, and a `tmuxHasSession`
-  that probes nothing.
+  tool paths, timeouts, a cell that left, an invalid id, a real tmux, a psmux before 3.3.8, and a
+  `tmuxHasSession` that probes nothing.
 - `test/server/infra/process/psmux-capture-boundary.spec.ts`: through the real `spawnCaptureAsync`,
   a child our timeout ended is never silence, whatever it printed.
-- `test/server/routes/ws-admit-psmux-reclaim.spec.ts`:
-  - the reclaim runs only after the guard, never for a refused or already-held session;
-  - a cell that leaves during the reclaim is told to the reclaim and is not admitted;
-  - every connect turn goes through admission.
+- `test/server/routes/ws-psmux-reclaim.spec.ts`:
+  - the step runs after the guard, inside the connect turn, one connect at a time;
+  - it runs never for a refused or already-held session;
+  - a cell that leaves during the reclaim is told to the reclaim and stops;
+  - every agent handler runs it right after accepting, before its workspace check.
+- `test/server/routes/ws-restart-reattach.spec.ts`: through the real handlers, a reconnect that
+  ends the server resumes codex's rollout, refuses a gone workspace and reserves the worktree env.
+  An answering survivor still attaches as before.
