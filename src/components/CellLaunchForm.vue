@@ -771,27 +771,29 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
       Couldn't reach the server, so your saved directories aren't listed.
       <button type="button" class="underline underline-offset-2 hover:opacity-100" @click="emit('retry-config')">Try again</button>
     </p>
-    <input
-      v-if="showPresetFilter"
-      :value="presetQuery"
-      data-testid="cell-chip-filter"
-      class="w-full rounded-md border border-border bg-input px-2.5 py-[5px] font-sans text-[12px] text-fg focus:border-accent focus:outline-none"
-      type="text"
-      :placeholder="t('launch.presetFilterPlaceholder')"
-      :aria-label="t('launch.presetFilterAria')"
-      spellcheck="false"
-      @input="onPresetFilterInput"
-      @keydown.esc="onPresetFilterEscape"
-    />
-    <!-- The visible line is hidden from a screen reader, which hears the same words from the status
-         region instead: a region mounted with its text already in it is not announced, so it stays
-         mounted while the box is on show and only its text changes. -->
-    <span v-if="showPresetFilter && shownChips.length === 0" data-testid="cell-chip-nomatch" class="font-sans text-[12px] text-dim" aria-hidden="true">{{
-      t("launch.presetNoMatch")
-    }}</span>
-    <span v-if="showPresetFilter" data-testid="cell-chip-status" role="status" class="sr-only">{{
-      shownChips.length === 0 ? t("launch.presetNoMatch") : ""
-    }}</span>
+    <!-- A control, so it takes the controls' width rather than the chips' (launchFormClasses). The
+         panel's close button sits over the form's top-right corner, and this is the row that reaches
+         it: the right padding keeps the box out from under it, so a click there places the caret. -->
+    <div v-if="showPresetFilter" data-testid="cell-chip-filter-row" class="flex flex-col items-center gap-1.5" :class="[LAUNCH_ROW, { 'pr-8': cancellable }]">
+      <input
+        :value="presetQuery"
+        data-testid="cell-chip-filter"
+        class="w-full rounded-md border border-border bg-input px-2.5 py-[5px] font-sans text-[12px] text-fg focus:border-accent focus:outline-none"
+        type="text"
+        :placeholder="t('launch.presetFilterPlaceholder')"
+        :aria-label="t('launch.presetFilterAria')"
+        spellcheck="false"
+        @input="onPresetFilterInput"
+        @keydown.esc="onPresetFilterEscape"
+      />
+      <!-- The visible line is hidden from a screen reader, which hears the same words from the status
+           region instead: a region mounted with its text already in it is not announced, so it stays
+           mounted while the box is on show and only its text changes. -->
+      <span v-if="shownChips.length === 0" data-testid="cell-chip-nomatch" class="font-sans text-[12px] text-dim" aria-hidden="true">{{
+        t("launch.presetNoMatch")
+      }}</span>
+      <span data-testid="cell-chip-status" role="status" class="sr-only">{{ shownChips.length === 0 ? t("launch.presetNoMatch") : "" }}</span>
+    </div>
     <div v-if="shownChips.length" class="flex w-full flex-wrap justify-center gap-1.5">
       <span
         v-for="p in shownChips"
