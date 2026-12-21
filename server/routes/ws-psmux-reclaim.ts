@@ -13,9 +13,12 @@ const psmuxConnections = createKeySerializer();
  *  (#4187): a connection that read the server as alive is placed before another may end it. The
  *  socket is accepted first, so a connection that waits keeps the frames it is sent meanwhile. */
 export function onePerPsmuxSession(ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> {
-  const { requested } = acceptTerminalConnection(ws, req);
+  const { requested, early } = acceptTerminalConnection(ws, req);
   if (requested === null || !tmuxReclaimApplies(requested)) return connect();
-  return psmuxConnections(requested, connect);
+  return psmuxConnections(requested, async () => {
+    // A socket that closed while it waited gives its turn up, rather than probing for nobody.
+    if (clientStillConnected(ws, "psmux", requested, early)) await connect();
+  });
 }
 
 /** Ends a psmux server that answers nothing (#4187) before anything reads tmux liveness, so the
@@ -29,7 +32,9 @@ export function reclaimBeforeResolving(ws: WebSocket, kind: TerminalWsKind, requ
 async function reclaimIfUnanswering(ws: WebSocket, kind: TerminalWsKind, requested: string, early: EarlyFrames): Promise<boolean> {
   // The wrong-agent guard is asked only for a server about to be ended; another agent's survivor
   // is left for admission to refuse.
-  const stillWanted = async (): Promise<boolean> => ws.readyState === ws.OPEN && !(await foreignTmuxSurvivorReason(kind, requested, tmuxHasSessionAsync));
-  const reclaim = await tmuxReclaimUnansweringSession(requested, stillWanted);
+  const reclaim = await tmuxReclaimUnansweringSession(requested, {
+    authorized: async () => !(await foreignTmuxSurvivorReason(kind, requested, tmuxHasSessionAsync)),
+    connected: () => ws.readyState === ws.OPEN,
+  });
   return reclaim === "skipped" || clientStillConnected(ws, kind, requested, early);
 }

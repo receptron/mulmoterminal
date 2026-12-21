@@ -7,9 +7,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import type { WebSocket } from "ws";
+import type { PsmuxReclaimCell } from "../../../server/infra/process/psmuxReclaim.js";
 
 const order: string[] = [];
-const state = { psmux: true, foreign: null as string | null, wouldEnd: true, leaving: false, probe: null as unknown };
+const state = { psmux: true, foreign: null as string | null, wouldEnd: true, leaving: false, closeDuringGuard: false, probe: null as unknown };
 const ptys = new Map<string, unknown>();
 
 vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
@@ -19,12 +20,17 @@ vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxReclaimApplies: () => state.psmux,
-  // Like the real one: the guard callback is asked only when two silent reads would end the server.
-  tmuxReclaimUnansweringSession: async (id: string, stillWanted: () => boolean | Promise<boolean>) => {
+  // In the real one's order: the cell is asked only when two silent reads would end the server, and
+  // whether it is still connected is asked again after the authorization, right before the end.
+  tmuxReclaimUnansweringSession: async (id: string, cell: PsmuxReclaimCell) => {
     order.push(`reclaim ${id}`);
     if (state.leaving) socket.readyState = 3;
     if (!state.wouldEnd) return "answering";
-    return (await stillWanted()) ? "ended" : "abandoned";
+    if (!cell.connected()) return "abandoned";
+    if (!(await cell.authorized())) return "refused";
+    if (!cell.connected()) return "abandoned";
+    order.push("end");
+    return "ended";
   },
 }));
 vi.mock("../../../server/session/reaping/survivor-agent-guard.js", async (importOriginal) => ({
@@ -32,6 +38,7 @@ vi.mock("../../../server/session/reaping/survivor-agent-guard.js", async (import
   foreignTmuxSurvivorReason: async (kind: string, id: string, probe: unknown) => {
     order.push(`guard ${kind} ${id}`);
     state.probe = probe;
+    if (state.closeDuringGuard) socket.readyState = 3;
     return state.foreign;
   },
 }));
@@ -51,7 +58,7 @@ beforeEach(() => {
   order.splice(0);
   ptys.clear();
   socket = fakeSocket();
-  Object.assign(state, { psmux: true, foreign: null, wouldEnd: true, leaving: false, probe: null });
+  Object.assign(state, { psmux: true, foreign: null, wouldEnd: true, leaving: false, closeDuringGuard: false, probe: null });
   early.discard.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -60,7 +67,7 @@ beforeEach(() => {
 describe("reclaimBeforeResolving", () => {
   it("asks the guard, through the asynchronous probe, only before ending the server", async () => {
     expect(await reclaim()).toBe(true);
-    expect(order).toEqual([`reclaim ${SESSION}`, `guard claude ${SESSION}`]);
+    expect(order).toEqual([`reclaim ${SESSION}`, `guard claude ${SESSION}`, "end"]);
     expect(state.probe).toBe(tmuxHasSessionAsync);
   });
 
@@ -73,7 +80,15 @@ describe("reclaimBeforeResolving", () => {
   it("ends nothing for a cell the guard refuses, and leaves the refusal to admission", async () => {
     state.foreign = "this session is a codex session";
     expect(await reclaim()).toBe(true);
+    expect(order).not.toContain("end");
     expect(early.discard).not.toHaveBeenCalled();
+  });
+
+  it("ends nothing for a cell that leaves while the guard runs, and stops the connection", async () => {
+    state.closeDuringGuard = true;
+    expect(await reclaim()).toBe(false);
+    expect(order).toEqual([`reclaim ${SESSION}`, `guard claude ${SESSION}`]);
+    expect(early.discard).toHaveBeenCalled();
   });
 
   it("ends nothing for a cell that left, without asking the guard, and stops the connection", async () => {
@@ -118,6 +133,26 @@ describe("onePerPsmuxSession", () => {
     release();
     await both;
     expect(order).toEqual(["first starts", "first placed", "second starts"]);
+  });
+
+  it("skips a connection that closed while it waited, and runs the next one", async () => {
+    let release: () => void = () => undefined;
+    const middle = fakeSocket();
+    const skipped = vi.fn(() => Promise.resolve());
+    const all = Promise.all([
+      onePerPsmuxSession(asWs(fakeSocket()), request, async () => {
+        await new Promise<void>((resolve) => (release = resolve));
+        order.push("first placed");
+      }),
+      onePerPsmuxSession(asWs(middle), request, skipped),
+      onePerPsmuxSession(asWs(fakeSocket()), request, async () => void order.push("third starts")),
+    ]);
+    await new Promise((resolve) => setImmediate(resolve));
+    middle.readyState = 3;
+    release();
+    await all;
+    expect(skipped).not.toHaveBeenCalled();
+    expect(order).toEqual(["first placed", "third starts"]);
   });
 
   it("starts at once, with no wait, on a real tmux or for a fresh cell", () => {

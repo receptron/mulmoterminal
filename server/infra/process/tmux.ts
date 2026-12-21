@@ -32,7 +32,7 @@ import {
 } from "./psmux.js";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
 import { psmuxDataDir, psmuxPidFile } from "./psmuxUnanswering.js";
-import { reclaimUnansweringPsmuxSession, type PsmuxReclaimDeps, type PsmuxReclaimOutcome } from "./psmuxReclaim.js";
+import { reclaimUnansweringPsmuxSession, type PsmuxReclaimCell, type PsmuxReclaimDeps, type PsmuxReclaimOutcome } from "./psmuxReclaim.js";
 import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "../../../common/tmuxPrefix.js";
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
 import { PANE_MODE_FORMAT, parsePaneModeState, type PaneModeState } from "./tmux-pane-mode.js";
@@ -550,9 +550,9 @@ export const tmuxReclaimApplies = (id: string): boolean =>
 // When a cell connecting to a psmux session finds its server answering nothing (#4187), that server
 // is ended so the cell resumes rather than attaching to it forever. Callers hold the session's
 // connect turn, so two attempts for one id never overlap.
-export function tmuxReclaimUnansweringSession(id: string, stillWanted: () => boolean | Promise<boolean>): Promise<PsmuxReclaimOutcome | "skipped"> {
+export function tmuxReclaimUnansweringSession(id: string, cell: PsmuxReclaimCell): Promise<PsmuxReclaimOutcome | "skipped"> {
   if (!tmuxReclaimApplies(id)) return Promise.resolve("skipped");
-  return reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps, stillWanted);
+  return reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps, cell);
 }
 
 // End a persistent session (explicit close / reap). Killing the pty only detaches our

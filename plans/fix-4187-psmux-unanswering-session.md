@@ -33,16 +33,17 @@ same way.
   `tmuxReclaimUnansweringSession` if not. If a reclaim ran and the client left meanwhile, the
   connection stops there. When the step has nothing to do it returns no promise at all, so a real
   tmux connection reaches its workspace check without an await, as on main.
-- The wrong-agent survivor guard is asked as the last check before the server is ended, and only
-  then. A healthy server therefore costs no evidence walk. Another agent's session is left alone,
+- The wrong-agent survivor guard is asked only for a server about to be ended, after the two silent
+  reads and before the identity checks. A healthy server therefore costs no evidence walk. Another agent's session is left alone,
   for admission to refuse as before. The guard is the existing one, handed an asynchronous
   `has-session` for both of its asks. Without one it answers exactly as on main, with no await.
 - On psmux, connections to one requested session are mounted one at a time
   (`onePerPsmuxSession`), from the reclaim to placement or refusal. So a connection that read the
   server as alive is placed before another may end it, and no decision is made for a server that is
   gone by the time it is acted on. The socket is accepted before it waits, and acceptance is once
-  per socket, so the frames it is sent while waiting are kept. A real tmux, a fresh cell and the
-  run terminal are not held.
+  per socket, so the frames it is sent while waiting are kept. A connection whose socket closed
+  while it waited gives its turn up without probing. A real tmux, a fresh cell and the run
+  terminal are not held.
 - `tmuxHasSession` is unchanged and still only asks. Close, terminate, reap, the pty exit handler,
   scheduled sweeps and blueprint recovery never end a session. An earlier version of this change
   ended servers from inside `tmuxHasSession`, which let an old pty's exit end its replacement and
@@ -63,14 +64,17 @@ same way.
      - our own client's timeout, which `spawnCaptureAsync` now reports as `timedOut`.
   4. Two silent reads, and the `.pid` file must hold `pid:creation_filetime`. psmux itself
      refuses to force-kill on a bare pid, and so does this.
-  5. The `.pid` file is read again and must be unchanged, so a server that was replaced during the
-     probes is not touched.
-  6. Windows is asked the pid's creation time now (PowerShell,
+  5. The cell must still be connected, and the wrong-agent guard must let it through. One that
+     left no longer needs the server gone, and another agent's session is not this cell's. The
+     guard can wait on tmux and on the disk, so it comes before the identity checks below, never
+     between them and the end.
+  6. The `.pid` file is read again and must be unchanged, so a server that was replaced during the
+     probes or the guard is not touched.
+  7. Windows is asked the pid's creation time now (PowerShell,
      `(Get-Process -Id <pid>).StartTime.ToFileTimeUtc()`), and it must equal the recorded one, so
      a reused pid is not ended. This is the identity check psmux's own `kill-server` makes.
-  7. The cell must still be connected, and the wrong-agent guard must let it through. One that
-     left no longer needs the server gone, and another agent's session is not this cell's.
-  8. `taskkill /PID <pid> /T /F` ends the server and the agent under it, as the reporter did by
+  8. The cell must still be connected, asked without waiting.
+  9. `taskkill /PID <pid> /T /F` ends the server and the agent under it, as the reporter did by
      hand. PowerShell and `taskkill` run by absolute path under `%SystemRoot%\System32`.
   Each outcome past the reads is logged.
 
@@ -119,7 +123,8 @@ file holds.
   verdict, the pid record, the creation-time comparison, and pid-file names that could leave the
   data dir.
 - `test/server/infra/process/psmuxReclaim.spec.ts`: every outcome of the reclaim, and the order
-  of its steps.
+  of its steps. An asynchronous authorization that refuses, one still pending, a cell that leaves
+  during it, and a pid reused or a server replaced during it all end nothing.
 - `test/server/infra/process/tmux-psmux-unanswering.spec.ts`: the wiring. Exact commands, absolute
   tool paths, timeouts, a cell that left, an invalid id, a real tmux, a psmux before 3.3.8, and a
   `tmuxHasSession` that probes nothing.
@@ -129,7 +134,8 @@ file holds.
   - the guard is asked, through the asynchronous probe, only before ending, and never for a
     healthy server or a cell that left;
   - a second connection to one psmux session starts only once the first is placed, and was
-    accepted while it waited;
+    accepted while it waited; one that closed while it waited never starts;
+  - a cell that leaves while the guard runs ends nothing;
   - nothing is held or awaited on a real tmux, for a fresh cell, or for a session held here;
   - every agent handler reclaims first and is mounted through `onePerPsmuxSession`, and every
     connect turn goes through admission.

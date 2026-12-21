@@ -69,11 +69,13 @@ const writePid = (contents: string): void => {
 const reads = () => calls.filter((call) => call.args[2] === "display-message");
 const byTool = (tool: string) => calls.filter((call) => call.bin.endsWith(tool));
 
+const WANTED = { authorized: () => Promise.resolve(true), connected: () => true };
+
 describe("tmuxReclaimUnansweringSession on psmux", () => {
   it("reads the session's name once from an answering server, and ends nothing", async () => {
     world.answer = `${NAME}\n`;
     const { tmuxReclaimUnansweringSession } = await load();
-    expect(await tmuxReclaimUnansweringSession(ID, () => true)).toBe("answering");
+    expect(await tmuxReclaimUnansweringSession(ID, WANTED)).toBe("answering");
     expect(reads().map((call) => call.args)).toEqual([["-L", SOCKET, "display-message", "-p", "-t", `=${NAME}:`, "#{session_name}"]]);
     expect(reads()[0]?.timeoutMs).toBe(10_000);
     expect(byTool("taskkill.exe")).toHaveLength(0);
@@ -83,7 +85,7 @@ describe("tmuxReclaimUnansweringSession on psmux", () => {
   it("checks the recorded identity, then ends a silent server by absolute paths", async () => {
     writePid(`4242:${CREATED}`);
     const { tmuxReclaimUnansweringSession, tmuxHasSession } = await load();
-    expect(await tmuxReclaimUnansweringSession(ID, () => true)).toBe("ended");
+    expect(await tmuxReclaimUnansweringSession(ID, WANTED)).toBe("ended");
     const [powershell] = byTool("powershell.exe");
     expect(powershell?.bin).toMatch(/^[A-Za-z]:\\.*\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/);
     expect(powershell?.args).toEqual(["-NoProfile", "-NonInteractive", "-Command", "(Get-Process -Id 4242).StartTime.ToFileTimeUtc()"]);
@@ -97,13 +99,13 @@ describe("tmuxReclaimUnansweringSession on psmux", () => {
   it("ends nothing for a cell that has left", async () => {
     writePid(`4242:${CREATED}`);
     const { tmuxReclaimUnansweringSession } = await load();
-    expect(await tmuxReclaimUnansweringSession(ID, () => false)).toBe("abandoned");
+    expect(await tmuxReclaimUnansweringSession(ID, { ...WANTED, connected: () => false })).toBe("abandoned");
     expect(byTool("taskkill.exe")).toHaveLength(0);
   });
 
   it("runs nothing for an id that is not a session id", async () => {
     const { tmuxReclaimUnansweringSession } = await load();
-    expect(await tmuxReclaimUnansweringSession("x/../../other", () => true)).toBe("skipped");
+    expect(await tmuxReclaimUnansweringSession("x/../../other", WANTED)).toBe("skipped");
     expect(calls).toHaveLength(0);
   });
 
@@ -119,7 +121,7 @@ describe("tmuxReclaimUnansweringSession on a real tmux", () => {
     world.psmux = false;
     writePid(`4242:${CREATED}`);
     const { tmuxReclaimUnansweringSession } = await load();
-    expect(await tmuxReclaimUnansweringSession(ID, () => true)).toBe("skipped");
+    expect(await tmuxReclaimUnansweringSession(ID, WANTED)).toBe("skipped");
     expect(calls).toHaveLength(0);
   });
 });
@@ -132,7 +134,7 @@ describe("tmuxReclaimUnansweringSession on a psmux older than 3.3.8", () => {
     writePid(`4242:${CREATED}`);
     const { tmuxReclaimUnansweringSession, tmuxReclaimApplies } = await load();
     expect(tmuxReclaimApplies(ID)).toBe(false);
-    expect(await tmuxReclaimUnansweringSession(ID, () => true)).toBe("skipped");
+    expect(await tmuxReclaimUnansweringSession(ID, WANTED)).toBe("skipped");
     expect(calls).toHaveLength(0);
   });
 

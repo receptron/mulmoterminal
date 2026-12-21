@@ -109,12 +109,14 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   tmuxHasSession: () => mocks.tmuxHas,
   tmuxReclaimApplies: () => mocks.psmux,
   tmuxHasSessionAsync: () => Promise.resolve(mocks.tmuxHas),
-  // Like the real one: the server is ended only if the connection still wants it, asked last.
-  tmuxReclaimUnansweringSession: async (_id: string, stillWanted: () => boolean | Promise<boolean>) => {
+  // In the real one's order: a server is ended only if the cell is authorized and still connected.
+  tmuxReclaimUnansweringSession: async (_id: string, cell: { authorized(): Promise<boolean>; connected(): boolean }) => {
     reclaimed();
     const outcome = mocks.reclaims.shift() ?? "absent";
     if (outcome !== "ended") return outcome;
-    if (!(await stillWanted())) return "abandoned";
+    if (!cell.connected()) return "abandoned";
+    if (!(await cell.authorized())) return "refused";
+    if (!cell.connected()) return "abandoned";
     mocks.tmuxHas = false;
     return outcome;
   },
