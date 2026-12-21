@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The remote launch form's directory chips get the local form's filter box (#4201), and its rows
-// keep the local form's order so switching host moves nothing.
+// follow the local form's order.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import RemoteLaunchForm from "../../../src/components/RemoteLaunchForm.vue";
@@ -20,11 +20,14 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
 });
 
-// `count` chips in all, the workspace chip counted; one of them is reachable only through its path.
+// `count` chips in all, the workspace chip counted; one is reachable only through its path, one only
+// through its label.
 const presetsFor = (count: number) =>
-  Array.from({ length: count - 1 }, (_, i) =>
-    i === 3 ? { label: "api", path: "/home/u/clients/acme/api" } : { label: `proj-${i}`, path: `/home/u/src/proj-${i}` },
-  );
+  Array.from({ length: count - 1 }, (_, i) => {
+    if (i === 3) return { label: "api", path: "/home/u/clients/acme/api" };
+    if (i === 4) return { label: "billing", path: "/home/u/src/b2" };
+    return { label: `proj-${i}`, path: `/home/u/src/proj-${i}` };
+  });
 
 const mountForm = async (count: number) => {
   presets = presetsFor(count);
@@ -53,12 +56,21 @@ describe("the remote launch form's chip filter", () => {
 
     await typeInto(w, "cl");
     expect(chipPaths(w)).toEqual(["/home/u/clients/acme/api"]);
+    await typeInto(w, "billing");
+    expect(chipPaths(w)).toEqual(["/home/u/src/b2"]);
     expect(w.find('[data-testid="remote-chip-nomatch"]').exists()).toBe(false);
+
+    // A region mounted with its text already in it is not announced, so it must already be there.
+    const status = () => w.find('[data-testid="remote-chip-status"]');
+    expect(status().attributes("role")).toBe("status");
+    expect(status().text()).toBe("");
+    const region = status().element;
 
     await typeInto(w, "zzz");
     expect(chipPaths(w)).toEqual([]);
     expect(w.find('[data-testid="remote-chip-nomatch"]').attributes("aria-hidden")).toBe("true");
-    expect(w.find('[data-testid="remote-chip-status"]').text()).toBe(w.find('[data-testid="remote-chip-nomatch"]').text());
+    expect(status().element).toBe(region);
+    expect(status().text()).toBe(w.find('[data-testid="remote-chip-nomatch"]').text());
 
     await typeInto(w, "");
     expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS);
