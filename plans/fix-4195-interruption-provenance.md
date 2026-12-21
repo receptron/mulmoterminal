@@ -17,10 +17,15 @@ mid-turn (`queued_command`) path.
 
 - `common/transcriptView.ts`: `TranscriptRow.interruption?: boolean`, set by the host.
 - `server/session/transcript/interruption-record.ts` (pure): `interruptionText(record)` is the marker
-  when the record is a `user` record whose content is a list of exactly ONE text block saying the
-  whole-line marker. Measured over every record carrying the marker in the maintainer's transcripts:
-  all of Claude Code's interruption records have that shape (both texts, sidechain or not), while
-  typed prompts are plain strings or lists with an image, and a mid-turn message is an attachment.
+  when the record is a `user` record with no `promptSource` whose content is a list of exactly ONE
+  text block saying one of the two forms Claude Code writes (`[Request interrupted by user]`, `...
+  for tool use]`). Measured over every record carrying the marker in the maintainer's transcripts:
+  all of Claude Code's interruption records have that shape (both texts, sidechain or not). A
+  submitted prompt carries `promptSource` — and SDK prompts DO use the one-text-block list, so the
+  shape alone was not enough (review round 1); a typed prompt is a plain string or a list with an
+  image; a mid-turn message is an attachment.
+- `chatPending.ts` does not name a marked row, so an interruption never answers a pending message
+  typed in the same words.
 - `renderRecord` emits that record as `{ kind: "user", text, interruption: true }`.
 - ChatView trusts the mark: `isInterruption = row.interruption === true`.
 - Other agents: no reader sets the mark, since no other agent writes such a record. ChatView is
@@ -38,8 +43,13 @@ mid-turn (`queued_command`) path.
 - Mutations (text match in ChatView, any block count, any record type, prefix match, reader drops the
   mark) each turn a spec red.
 
-## Known limit
+## Known limits
 
-A ChatView connected to an OLDER remote host (one without this field) no longer recognises an
-interruption from the transcript; Stop pressed in the view still shows "Stopped", and the next prompt
-or status change moves on as before.
+- A ChatView connected to an OLDER remote host (one without this field) no longer recognises an
+  interruption from the transcript. The "Stopped" label is not drawn, and after a Stop pressed in the
+  view, once the unmarked interruption record arrives (it opens a turn with a later time), the view
+  forgets the press and shows the turn as running again until the next status change or send. Any
+  way to recognise an unmarked interruption has to read its text, which is this bug.
+- The interruption record opens a turn of its own, as every non-meta user record does, so on a long
+  exchange the line budget can evict the exchange it interrupted. Unchanged from before; the turn
+  boundary is shared by several readers and is a separate change.

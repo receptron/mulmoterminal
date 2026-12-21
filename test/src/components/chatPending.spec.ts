@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rowIdsSaying, stillPending, turnEnded, withSent, withShown, type PendingEcho } from "../../../src/components/chatPending";
+import { rowIdsByText, rowIdsSaying, stillPending, turnEnded, withSent, withShown, type PendingEcho } from "../../../src/components/chatPending";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
 import type { TranscriptRowKind, TranscriptTurn } from "../../../common/transcriptView";
 
@@ -32,6 +32,31 @@ describe("rowIdsSaying", () => {
     const [, kept] = rowIdsSaying([first, second], "go");
     expect(rowIdsSaying([second], "go")).toEqual([kept]);
     expect(rowIdsSaying([turnAt("t2", ["user", "x"], ["assistant", "y"], ["user", "go"], ["user", "go"])], "go")[0]).toBe(kept);
+  });
+});
+
+describe("an interruption row (#4195)", () => {
+  const marker = "[Request interrupted by user]";
+  it("never retires a message typed in the same words, which an unmarked row would", () => {
+    const sent = withSent([], marker, [], READ_BEFORE_SEND);
+    expect(
+      stillPending(sent, [turnAt("t1", ["user", "go"]), { at: "t2", rows: [{ kind: "user", text: marker, interruption: true }] }], READ_AFTER_SEND),
+    ).toHaveLength(1);
+    expect(stillPending(sent, [turnAt("t1", ["user", "go"], ["user", marker])], READ_AFTER_SEND)).toEqual([]);
+  });
+
+  it("is not named, and does not move the names of the rows after it", () => {
+    const plain = turnAt("t1", ["user", "go"], ["user", "ok"]);
+    const marked = {
+      at: "t1",
+      rows: [
+        { kind: "user" as const, text: "go" },
+        { kind: "user" as const, text: marker, interruption: true },
+        { kind: "user" as const, text: "ok" },
+      ],
+    };
+    expect(rowIdsByText([marked]).has(marker)).toBe(false);
+    expect(rowIdsByText([marked]).get("go")).toEqual(rowIdsByText([plain]).get("go"));
   });
 });
 

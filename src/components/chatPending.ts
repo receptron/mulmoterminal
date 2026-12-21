@@ -28,7 +28,8 @@ export interface PendingEcho {
  *  text, its turn's identity (`turnIdOf`), its place among that turn's user rows — fixed while the
  *  turn is on the page, since rows are only appended — and how many rows with that same text and
  *  place came before it. The text is in the name and the count is over rows with that text only, so a
- *  turn saying something else can neither collide with nor rename one that says it. */
+ *  turn saying something else can neither collide with nor rename one that says it. An interruption
+ *  row is the agent's own record, never a sent message, so it is not named at all. */
 export function rowIdsByText(turns: readonly TranscriptTurn[]): Map<string, string[]> {
   const repeats = new Map<string, number>();
   const byText = new Map<string, string[]>();
@@ -36,6 +37,7 @@ export function rowIdsByText(turns: readonly TranscriptTurn[]): Map<string, stri
     turn.rows
       .filter((row) => row.kind === "user")
       .forEach((row, index) => {
+        if (row.interruption === true) return;
         const text = row.text.trim();
         const name = JSON.stringify([text, turnIdOf(turn), index]);
         const repeat = repeats.get(name) ?? 0;

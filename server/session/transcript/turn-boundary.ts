@@ -22,7 +22,7 @@ export const windowTurnBoundary = (): TurnBoundaryState => ({ openPromptId: null
 /** Claude Code marks a SUBMITTED prompt with `promptSource` — typed, sdk, queued, and `system` for a
  *  peer message, a scheduled prompt or an auto-continuation. Text it writes into a turn (a skill's
  *  body, an image note, a harness nudge) never carries one. */
-const isSubmitted = (record: Record<string, unknown>): boolean => typeof record.promptSource === "string" && record.promptSource !== "";
+export const isSubmitted = (record: Record<string, unknown>): boolean => typeof record.promptSource === "string" && record.promptSource !== "";
 
 const promptIdOf = (record: Record<string, unknown>): string | null => (typeof record.promptId === "string" && record.promptId !== "" ? record.promptId : null);
 

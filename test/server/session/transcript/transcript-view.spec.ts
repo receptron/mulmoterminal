@@ -201,11 +201,21 @@ describe("renderRecord", () => {
       expect(renderRecord(queuedRecord(marker))).toEqual([{ kind: "user", text: marker }]);
     });
 
-    it("carries the mark through the fold, while a typed one in the same turn stays unmarked", () => {
+    it("carries the mark through the fold, while a typed one before it stays unmarked", () => {
+      // The interruption opens a turn of its own, as every non-meta user record does; the turn
+      // boundary is not part of this change.
       const view = okView(viewOf([userRecord("go"), queuedRecord(marker), written]));
-      const rows = view.turns.flatMap((turn) => turn.rows);
-      expect(rows.filter((row) => row.interruption === true)).toEqual([{ kind: "user", text: marker, interruption: true }]);
-      expect(rows.filter((row) => row.text === marker && row.interruption !== true)).toEqual([{ kind: "user", text: marker }]);
+      expect(view.turns.map((turn) => turn.rows)).toEqual([
+        [
+          { kind: "user", text: "go" },
+          { kind: "user", text: marker },
+        ],
+        [{ kind: "user", text: marker, interruption: true }],
+      ]);
+    });
+
+    it("leaves an SDK-submitted prompt in the marker's own shape unmarked", () => {
+      expect(renderRecord({ ...written, promptSource: "sdk" })).toEqual([{ kind: "user", text: `${marker}\n` }]);
     });
   });
 

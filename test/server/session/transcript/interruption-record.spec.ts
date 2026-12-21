@@ -27,11 +27,23 @@ describe("interruptionText", () => {
     expect(interruptionText({ type: "user", message: { role: "user", content: MARKER } })).toBeNull();
   });
 
+  it("is null for the same words submitted in the marker's own shape, which carries promptSource", () => {
+    [MARKER, FOR_TOOL].forEach((text) => {
+      expect(interruptionText(written(text, { promptSource: "sdk" }))).toBeNull();
+      expect(interruptionText(written(text, { promptSource: "typed" }))).toBeNull();
+      expect(interruptionText(written(text, { promptSource: "system", isMeta: true }))).toBeNull();
+    });
+    expect(interruptionText(written(MARKER, { promptSource: "" }))).toBe(MARKER);
+  });
+
   it("is null for text that only starts or ends like the marker", () => {
     expect(interruptionText(written(`${MARKER} why does this appear?`))).toBeNull();
     expect(interruptionText(written(`see ${MARKER}`))).toBeNull();
     expect(interruptionText(written("[Request interrupted by user\n]"))).toBeNull();
     expect(interruptionText(written("[Request interrupted]"))).toBeNull();
+    expect(interruptionText(written("[Request interrupted by userland]"))).toBeNull();
+    expect(interruptionText(written("[Request interrupted by user because I asked]"))).toBeNull();
+    expect(interruptionText(written("[Request interrupted by user for tool use ]"))).toBeNull();
   });
 
   it("is null when the content holds anything besides the one text block", () => {
