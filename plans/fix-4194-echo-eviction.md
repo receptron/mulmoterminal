@@ -69,4 +69,5 @@ can be taken once.
   already there and the echo stays until the turn ends — conservative, and unchanged from before.
 - Untimed turns (grok, cursor) that open with the same prompt AND both say the echo's text are told
   apart by order, so evicting the older renames the newer onto a claimed name and the echo stays until
-  the turn ends rather than retiring early. Today ChatView is offered for Claude cells only.
+  the turn ends rather than retiring early. The same holds when such a turn was only shown earlier and
+  has since left the page, since the shown-row history still names it. Today ChatView is offered for Claude cells only.

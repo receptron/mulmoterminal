@@ -148,6 +148,28 @@ describe("ChatView pending echo, across a session switch", () => {
     expect(echoes(w)).toEqual([]);
     w.unmount();
   });
+
+  it("forgets the previous session's rows once the new session's first page is shown", async () => {
+    const said = page([turn({ kind: "user", text: "ok" })]);
+    let secondSession: unknown = page([]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const payload = String(url).includes("/api/question/") ? { question: null } : String(url).includes("s2") ? secondSession : said;
+        return { ok: true, json: () => Promise.resolve(payload) };
+      }),
+    );
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    await w.setProps({ sessionId: "s2" });
+    await flushPromises();
+    await sendText(w, "ok");
+    secondSession = said;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await flushPromises();
+    expect(echoes(w)).toEqual([]);
+    w.unmount();
+  });
 });
 
 describe("ChatView focus on mount", () => {

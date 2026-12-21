@@ -202,6 +202,12 @@ describe("stillPending, over the sequences Codex review found (PR #4196 round 1)
     expect(after(sent, newer)).toHaveLength(1);
   });
 
+  it("stays pending when an untimed turn with the same prompt was shown earlier and evicted (accepted limit)", () => {
+    const shown = withShown(withShown(new Map(), [turn(["user", "ok"])]), [turn(["user", "go"])]);
+    const sent = withSent([], "ok", [turn(["user", "go"])], READ_BEFORE_SEND, shown);
+    expect(after(sent, [turn(["user", "go"]), turn(["user", "ok"])])).toHaveLength(1);
+  });
+
   it("gives a row to the oldest of identical messages, leaving the newest pending", () => {
     const both = withSent(send([], "ok"), "ok", [], READ_AFTER_SEND);
     const left = stillPending(both, [turnAt("t1", ["user", "ok"])], READ_AFTER_SEND + 1);

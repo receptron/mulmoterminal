@@ -178,7 +178,7 @@ function runCase(random: SeededRandom): string | null {
 }
 
 describe("chatPending, over generated conversations", () => {
-  it(`retires no more messages than older-looking rows allow, and no fewer than rows written after them (seed ${SEED})`, () => {
+  it(`retires no more messages than older-looking rows allow, and no fewer than rows written after them that no pre-send page carried (seed ${SEED})`, () => {
     const random = seededRandom(SEED);
     const failures = Array.from({ length: CASES }, () => runCase(random)).filter((failure) => failure !== null);
     expect(failures.slice(0, 1), `seed ${SEED}`).toEqual([]);
