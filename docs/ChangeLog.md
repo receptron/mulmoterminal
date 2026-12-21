@@ -8,6 +8,35 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.5.1 — 2026-12-21
+
+> **Setup guide:** [17.5.1 — The conversation view stops showing unreadable blocks and reads interruptions right](https://receptron.github.io/mulmoterminal/guide/en/v17.5.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.5.1.html))
+
+Fixes for how a Claude transcript is read, in the conversation pane and the chat view. Nothing to configure.
+
+### Fixes
+
+- [#4193](https://github.com/receptron/mulmoterminal/pull/4193) — newer Claude Code writes records the transcript reader did not know, and they piled up as "Unreadable block" rows (#4192):
+  - `api-request-blob` records, Claude Code's copy of the API request, carried the system prompt. They are now skipped by name.
+  - A message typed while Claude works is written as a `queued_command` attachment. It now renders as the user's row, while task notifications and peer messages in the same attachment type stay hidden.
+  - `mcp_tool_use` / `mcp_tool_result` blocks render as tool calls and results, instead of `[unknown block: …]`.
+  - In ChatView, consecutive user rows in one block are separate paragraphs, and an interruption marker is matched as a whole line in a block of its own.
+- [#4196](https://github.com/receptron/mulmoterminal/pull/4196) — a just-sent chat message could show twice until the turn ended (#4194). The pending echo was retired by a count of matching user rows, and that count stayed flat when the host evicted an older turn saying the same words. `chatPending.ts` now names the matching rows instead: by turn identity, place among the turn's user rows, and repeat count. An echo retires on the first matching row no page before the send had shown and no earlier echo has taken.
+- [#4197](https://github.com/receptron/mulmoterminal/pull/4197) — ChatView decided "Stopped" from a message's text, so a message typed as `[Request interrupted by user]` hid as an interruption and made a working session read as idle (#4195).
+  - The host now marks a row `interruption` from what wrote the record: `interruptionText` matches a `user` record with no `promptSource` whose content is exactly one text block, in one of the two forms Claude Code writes.
+  - ChatView reads only that mark, and a marked row never answers a pending echo.
+  - An older remote host sends no mark, so a ChatView connected to one no longer detects an interruption from the transcript.
+- [#4199](https://github.com/receptron/mulmoterminal/pull/4199) — `turnOpeningPrompt` took that interruption record for a prompt (#4198). As a result:
+  - the conversation view opened a turn for it, and could evict the exchange it stopped;
+  - the latest prompt, the session list and the prompt-list fallback showed the marker;
+  - the summariser and the user-turn count gained a turn;
+  - the open turn's tool names reset.
+
+  It now opens no turn and leaves the boundary state alone. Every reader of the rule inherits that. Related changes:
+  - The row is kept whole when the newest turn alone is clipped to the wire cap.
+  - An interruption marked `isMeta` is still shown, and the relay never takes one for a prompt.
+  - The summary sidecar version (4 to 5) and `LIBRARY_SCHEMA_VERSION` (9 to 10) are bumped, so persisted folds that counted the interruption are rebuilt.
+
 ## mulmoterminal@17.5.0 — 2026-12-21
 
 > **Setup guide:** [17.5.0 — Filter the directory chips as you type; cells come back after sleep with psmux](https://receptron.github.io/mulmoterminal/guide/en/v17.5.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.5.0.html))
