@@ -6,6 +6,7 @@ import { isRecord } from "../../../common/isRecord.js";
 import { readString } from "../../../common/readString.js";
 import type { SessionContextInfo } from "../../../common/sessionContext.js";
 import { continuesTurn, emptyTurnBoundary, opensTurn, startsCommandTurn, type TurnBoundaryState } from "./turn-boundary.js";
+import { interruptionText } from "./interruption-record.js";
 
 // Text the HARNESS put in the user channel, rather than something a person typed:
 // slash-command wrappers, bash input, and the notification a finished background task
@@ -59,6 +60,8 @@ const SLASH_COMMAND_RE = /^<command-/;
  *  and hand the answer to every rule that needs it. */
 export function turnOpeningPrompt(state: TurnBoundaryState, o: Record<string, unknown>): string | null {
   if (o.type !== "user") return null;
+  // Claude Code's note that the open turn was stopped: part of that turn, not a prompt anyone gave.
+  if (interruptionText(o) !== null) return null;
   const content = isRecord(o.message) ? o.message.content : undefined;
   const text = userPromptText(content);
   if (text === null) {

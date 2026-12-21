@@ -29,6 +29,20 @@ const assistant = (text: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe("foldConversationRecord: the records claude writes", () => {
+  it.each(["[Request interrupted by user]", "[Request interrupted by user for tool use]"])(
+    "indexes no turn for %s, which is not a prompt (#4198)",
+    (marker) => {
+      const stop = { type: "user", message: { role: "user", content: [{ type: "text", text: marker }] } };
+      const { state, turns } = fold([user("go"), assistant("working"), stop, user(marker)]);
+      expect(turns.map((turn) => [turn.role, turn.text])).toEqual([
+        ["user", "go"],
+        ["assistant", "working"],
+        ["user", marker],
+      ]);
+      expect(state.userTurns).toBe(2);
+    },
+  );
+
   it("collects the summary fields from a realistic conversation", () => {
     const { state } = fold([
       user("字幕を焼き込みたい", { cwd: "/w/clip", gitBranch: "main", timestamp: "2026-11-18T08:00:00.000Z", entrypoint: "cli" }),

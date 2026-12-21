@@ -208,7 +208,7 @@ const isSummaryState = (value: unknown): value is SummaryState =>
 
 const summaryFold = createTranscriptFold<SummaryState>({
   kind: "summary",
-  version: 4,
+  version: 5,
   isValue: isSummaryState,
   empty: emptySummaryState,
   fold: foldSummary,

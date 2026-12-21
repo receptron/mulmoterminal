@@ -201,16 +201,41 @@ describe("renderRecord", () => {
       expect(renderRecord(queuedRecord(marker))).toEqual([{ kind: "user", text: marker }]);
     });
 
-    it("carries the mark through the fold, while a typed one before it stays unmarked", () => {
-      // The interruption opens a turn of its own, as every non-meta user record does; the turn
-      // boundary is not part of this change.
+    it("carries the mark into the turn it interrupted, while a typed one before it stays unmarked (#4198)", () => {
       const view = okView(viewOf([userRecord("go"), queuedRecord(marker), written]));
       expect(view.turns.map((turn) => turn.rows)).toEqual([
         [
           { kind: "user", text: "go" },
           { kind: "user", text: marker },
+          { kind: "user", text: marker, interruption: true },
         ],
-        [{ kind: "user", text: marker, interruption: true }],
+      ]);
+    });
+
+    it.each([marker, "[Request interrupted by user for tool use]"])("shows %s even when the record is marked meta (#4198)", (text) => {
+      const meta = { type: "user", isMeta: true, promptId: "p9", message: { role: "user", content: [{ type: "text", text }] } };
+      const view = okView(viewOf([userRecord("go"), meta]));
+      expect(view.turns.map((turn) => turn.rows)).toEqual([
+        [
+          { kind: "user", text: "go" },
+          { kind: "user", text, interruption: true },
+        ],
+      ]);
+    });
+
+    it("is not a turn boundary, though the same words typed are one (#4198)", () => {
+      expect(isTurnBoundary(written)).toBe(false);
+      expect(isTurnBoundary(userRecord(marker))).toBe(true);
+      expect(isTurnBoundary({ ...written, promptSource: "sdk" })).toBe(true);
+    });
+
+    it("keeps a long interrupted exchange on the page rather than evicting it for the marker (#4198)", () => {
+      const long = Array.from({ length: TRANSCRIPT_LINE_BUDGET + 10 }, (_, i) => `line ${i}`).join("\n");
+      const view = okView(viewOf([userRecord("before"), userRecord(long), written]));
+      expect(view.turns).toHaveLength(1);
+      expect(view.turns[0]?.rows).toEqual([
+        { kind: "user", text: long },
+        { kind: "user", text: marker, interruption: true },
       ]);
     });
 
@@ -515,6 +540,19 @@ describe("transcriptViewOf", () => {
       expect(viewBytes(view)).toBeLessThan(TRANSCRIPT_MAX_BYTES);
       expect(view.turns[0]?.rows[1]?.clipped).toBe(true);
     });
+
+    it.each(["[Request interrupted by user]", "[Request interrupted by user for tool use]"])(
+      "keeps %s whole at the end of a turn too big to send, so both clients still see the stop (#4198)",
+      (marker) => {
+        const stop = { type: "user", message: { role: "user", content: [{ type: "text", text: marker }] } };
+        const view = okView(viewOf([userRecord("go"), assistantRecord([{ type: "text", text: "y".repeat(TRANSCRIPT_MAX_BYTES * 2) }]), stop]));
+        const rows = view.turns[0]?.rows ?? [];
+        expect(rows[0]?.text).toBe("go");
+        expect(rows[1]?.clipped).toBe(true);
+        expect(rows.at(-1)).toEqual({ kind: "user", text: marker, interruption: true });
+        expect(viewBytes(view)).toBeLessThan(TRANSCRIPT_MAX_BYTES);
+      },
+    );
 
     it("stays under the cap when many turns are ANSI-heavy, not just the newest", () => {
       const noisyTurn = (label: string) => [userRecord(label), toolResultRecord("\u001b[0m".repeat(20 * 1024))];
