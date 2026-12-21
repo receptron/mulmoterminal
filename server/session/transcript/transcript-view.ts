@@ -418,21 +418,33 @@ export function clipToEncodedBytes(text: string, maxBytes: number): string {
 // ROWS pay instead: spent from the start, because a turn opens with the prompt that asked for it and
 // nothing after that reads without it. The row the budget runs out inside is cut and marked rather
 // than removed, so the view shows where it stops.
+//
+// A trailing interruption row is kept whole and paid for first: it is the only thing that tells
+// either client the turn stopped, and a turn the user interrupted in the terminal has no other.
 function clipTurn(turn: TranscriptTurn): TranscriptTurn {
-  const rows: TranscriptRow[] = [];
-  let remaining = CONTENT_BYTE_CAP - TURN_OVERHEAD_BYTES - encodedBytes(turn.at ?? "");
-  turn.rows.forEach((row) => {
+  const last = turn.rows.at(-1);
+  const stop = last?.interruption === true ? last : null;
+  const body = stop ? turn.rows.slice(0, -1) : turn.rows;
+  const budget = CONTENT_BYTE_CAP - TURN_OVERHEAD_BYTES - encodedBytes(turn.at ?? "") - (stop ? rowBytes(stop) : 0);
+  const rows = clipRows(body, budget);
+  return { ...turn, rows: stop ? [...rows, stop] : rows };
+}
+
+function clipRows(rows: readonly TranscriptRow[], budget: number): TranscriptRow[] {
+  const kept: TranscriptRow[] = [];
+  let remaining = budget;
+  rows.forEach((row) => {
     if (remaining <= 0) return;
     const size = rowBytes(row);
     if (size <= remaining) {
-      rows.push(row);
+      kept.push(row);
       remaining -= size;
       return;
     }
-    rows.push({ ...row, text: clipToEncodedBytes(row.text, remaining - ROW_OVERHEAD_BYTES), clipped: true });
+    kept.push({ ...row, text: clipToEncodedBytes(row.text, remaining - ROW_OVERHEAD_BYTES), clipped: true });
     remaining = 0;
   });
-  return { ...turn, rows };
+  return kept;
 }
 
 // The newest turns that fit, stopped at the first that does not — the same rule the screen path's

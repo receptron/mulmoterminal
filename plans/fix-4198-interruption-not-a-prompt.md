@@ -27,6 +27,19 @@ It treated any non-injected user text as a prompt, and the interruption record i
 consumer inherits that; the view still renders the record, now as the last row of the turn it
 stopped, where ChatView's `interrupted` and its "Stopped" label already look.
 
+Three things follow from the record moving into the turn it stopped (review round 1):
+
+- **Byte cap.** When the newest turn alone exceeds the wire cap, `clipTurn` cuts its rows from the
+  end, which would drop the interruption row — the only thing that tells either client the turn
+  stopped. A trailing interruption row is now kept whole and paid for first.
+- **Summary sidecar.** It persists folded summary state beside large transcripts, so its version
+  goes 4 to 5. Otherwise an old sidecar keeps counting the interruption.
+- **Library index.** It stores conversation turns and counts, so `LIBRARY_SCHEMA_VERSION` goes 9
+  to 10, which drops and rebuilds it.
+
+The other persisted folds (timeline, title fields, cost, decisions, agent badges) do not ask this
+rule.
+
 Measured over the maintainer's transcripts, the interruption record carries the stopped prompt's
 `promptId` in most cases. It is still not used to advance the boundary, because the record is not a
 prompt whichever id it carries.
@@ -45,5 +58,11 @@ prompt whichever id it carries.
   - the record is not a boundary;
   - it folds into the turn it stopped;
   - a long stopped exchange stays on the page.
-- Mutation: removing the new line turns those specs red.
+- Library fold: an interruption indexes no turn and adds no user turn; the same words typed still do.
+- Byte cap: both marker forms survive at the end of a turn too big to send, and the view stays
+  under the cap.
+- Boundary state: an interruption carrying another id leaves the open id, and a mid-file window
+  stays unknown.
+- Mutations: removing the new line, advancing the boundary with `continuesTurn`, and dropping the
+  byte-cap reservation each turn a spec red.
 - The real reader over the maintainer's transcripts: no session's latest prompt is the marker.

@@ -530,6 +530,19 @@ describe("transcriptViewOf", () => {
       expect(view.turns[0]?.rows[1]?.clipped).toBe(true);
     });
 
+    it.each(["[Request interrupted by user]", "[Request interrupted by user for tool use]"])(
+      "keeps %s whole at the end of a turn too big to send, so both clients still see the stop (#4198)",
+      (marker) => {
+        const stop = { type: "user", message: { role: "user", content: [{ type: "text", text: marker }] } };
+        const view = okView(viewOf([userRecord("go"), assistantRecord([{ type: "text", text: "y".repeat(TRANSCRIPT_MAX_BYTES * 2) }]), stop]));
+        const rows = view.turns[0]?.rows ?? [];
+        expect(rows[0]?.text).toBe("go");
+        expect(rows[1]?.clipped).toBe(true);
+        expect(rows.at(-1)).toEqual({ kind: "user", text: marker, interruption: true });
+        expect(viewBytes(view)).toBeLessThan(TRANSCRIPT_MAX_BYTES);
+      },
+    );
+
     it("stays under the cap when many turns are ANSI-heavy, not just the newest", () => {
       const noisyTurn = (label: string) => [userRecord(label), toolResultRecord("\u001b[0m".repeat(20 * 1024))];
       const view = okView(viewOf(["a", "b", "c", "d", "e", "f", "g", "h"].flatMap(noisyTurn)));

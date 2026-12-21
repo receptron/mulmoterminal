@@ -5,9 +5,15 @@
 // tools the open turn ran, the summary scan — must neither take it for a prompt nor start a turn at
 // it. The same words TYPED are a prompt, and stay one (#4195).
 import { describe, it, expect } from "vitest";
-import { conversationTurnsFromParsed, createCurrentTurnToolScan, latestUserPromptFromParsed } from "../../../../server/session/transcript/transcript";
 import { transcriptPrompts } from "../../../../server/session/transcript/prompt-history";
 import { createSummaryScan } from "../../../../server/session/transcript/summary-scan";
+import {
+  conversationTurnsFromParsed,
+  createCurrentTurnToolScan,
+  latestUserPromptFromParsed,
+  turnOpeningPrompt,
+} from "../../../../server/session/transcript/transcript";
+import { emptyTurnBoundary, windowTurnBoundary } from "../../../../server/session/transcript/turn-boundary";
 
 const MARKER = "[Request interrupted by user]";
 const FOR_TOOL = "[Request interrupted by user for tool use]";
@@ -86,5 +92,27 @@ describe("the same words typed (#4195)", () => {
     expect(transcriptPrompts(records).map((entry) => entry.text)).toEqual(["go", MARKER]);
     expect(summaryOf(records).userTurns).toBe(2);
     expect(toolsOf(records)).toEqual([]);
+  });
+});
+
+describe("the turn boundary across an interruption", () => {
+  // An unsubmitted meta record continues a turn only under the open turn's id, so what the boundary
+  // remembers after the interruption is observable through the meta record that follows it.
+  const meta = (promptId: string) => ({ type: "user", isMeta: true, promptId, message: { role: "user", content: "skill body" } });
+  const otherId = { ...interruption(MARKER), promptId: "p9" };
+
+  it("keeps the open turn's id, even when the record carries another", () => {
+    const state = emptyTurnBoundary();
+    turnOpeningPrompt(state, typed("go", "p1", 0));
+    expect(turnOpeningPrompt(state, otherId)).toBeNull();
+    expect(state).toEqual({ openPromptId: "p1", known: true });
+    expect(turnOpeningPrompt(state, meta("p1"))).toBeNull();
+    expect(turnOpeningPrompt(state, meta("p9"))).toBe("skill body");
+  });
+
+  it("leaves a window that began mid-turn still unknown", () => {
+    const state = windowTurnBoundary();
+    expect(turnOpeningPrompt(state, otherId)).toBeNull();
+    expect(state).toEqual({ openPromptId: null, known: false });
   });
 });
