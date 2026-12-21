@@ -152,11 +152,12 @@ describe("ChatView pending echo, across a session switch", () => {
   it("forgets the previous session's rows once the new session's first page is shown", async () => {
     const said = page([turn({ kind: "user", text: "ok" })]);
     let secondSession: unknown = page([]);
+    const answer = (payload: unknown) => ({ ok: true, json: () => Promise.resolve(payload) });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        const payload = String(url).includes("/api/question/") ? { question: null } : String(url).includes("s2") ? secondSession : said;
-        return { ok: true, json: () => Promise.resolve(payload) };
+        if (String(url).includes("/api/question/")) return answer({ question: null });
+        return answer(String(url).includes("s2") ? secondSession : said);
       }),
     );
     const w = mountChat({ status: "working" });
