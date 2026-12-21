@@ -567,15 +567,13 @@ function toggleTools(key: string): void {
 //
 // The Stop button itself: pressed here, it is this view that ended the turn. The transcript cannot
 // be relied on for that — measured on a live session, a turn interrupted before the agent wrote
-// anything leaves NO record at all, and when one is written it arrives as an `unknown` row filed
-// under the turn that FOLLOWS. So the press is remembered until the next send or the next change
+// anything leaves NO record at all. So the press is remembered until the next send or the next change
 // of status.
 //
 // The transcript, for an interruption made somewhere else (Escape in the terminal): when the record
-// does exist and is the newest thing in the conversation.
-// The whole row, not a prefix: a message the user typed can start with the same words.
-const INTERRUPTED = /^\[Request interrupted by user[^\]\n]*\]$/;
-const isInterruption = (row: TranscriptRow | undefined): boolean => (row?.kind === "user" || row?.kind === "unknown") && INTERRUPTED.test(row.text.trim());
+// does exist and is the newest thing in the conversation. The host marks it, from what wrote the
+// record; a message a person typed in the same words stays a message.
+const isInterruption = (row: TranscriptRow | undefined): boolean => row?.interruption === true;
 /** The newest turn began after Stop was pressed: it is not the turn that was stopped. */
 const turnSinceStop = computed(() => {
   const pressed = stoppedAt.value;

@@ -31,6 +31,11 @@ export interface TranscriptRow {
    *  four agents' output at once. A pane that collapses tool traffic needs it to label the fold with
    *  what RAN — the part a reader is looking for when they open it again. */
   call?: boolean;
+  /** This user row is the agent's own record that the user interrupted the turn, not something the
+   *  user said (#4195). Said by the host, from what wrote the record, because the text alone cannot
+   *  tell it from a person typing the same words. Only Claude's reader sets it; no other agent writes
+   *  such a record. */
+  interruption?: boolean;
 }
 
 /** One exchange: a user prompt and everything that followed it.

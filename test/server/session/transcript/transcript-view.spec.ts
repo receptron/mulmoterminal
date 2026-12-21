@@ -188,6 +188,37 @@ describe("renderRecord", () => {
     });
   });
 
+  describe("interruptions (#4195)", () => {
+    const marker = "[Request interrupted by user]";
+    const written = { type: "user", timestamp: "2026-08-18T00:00:05.000Z", message: { role: "user", content: [{ type: "text", text: `${marker}\n` }] } };
+
+    it("marks Claude Code's own interruption record", () => {
+      expect(renderRecord(written)).toEqual([{ kind: "user", text: marker, interruption: true }]);
+    });
+
+    it("leaves the same words as a plain message when a person typed them, as a prompt or mid-turn", () => {
+      expect(renderRecord(userRecord(marker))).toEqual([{ kind: "user", text: marker }]);
+      expect(renderRecord(queuedRecord(marker))).toEqual([{ kind: "user", text: marker }]);
+    });
+
+    it("carries the mark through the fold, while a typed one before it stays unmarked", () => {
+      // The interruption opens a turn of its own, as every non-meta user record does; the turn
+      // boundary is not part of this change.
+      const view = okView(viewOf([userRecord("go"), queuedRecord(marker), written]));
+      expect(view.turns.map((turn) => turn.rows)).toEqual([
+        [
+          { kind: "user", text: "go" },
+          { kind: "user", text: marker },
+        ],
+        [{ kind: "user", text: marker, interruption: true }],
+      ]);
+    });
+
+    it("leaves an SDK-submitted prompt in the marker's own shape unmarked", () => {
+      expect(renderRecord({ ...written, promptSource: "sdk" })).toEqual([{ kind: "user", text: `${marker}\n` }]);
+    });
+  });
+
   describe("queued_command attachments", () => {
     it("renders a human prompt as the user's row", () => {
       expect(renderRecord(queuedRecord("one more thing"))).toEqual([{ kind: "user", text: "one more thing" }]);

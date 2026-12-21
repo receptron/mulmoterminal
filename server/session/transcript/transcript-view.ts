@@ -17,6 +17,7 @@ import { isRecord } from "../../../common/isRecord.js";
 import { describeValue, readString } from "../../../common/readString.js";
 import { turnOpeningPrompt, userPromptText } from "./transcript.js";
 import { emptyTurnBoundary, type TurnBoundaryState } from "./turn-boundary.js";
+import { interruptionText } from "./interruption-record.js";
 import type { TranscriptRow, TranscriptRowKind, TranscriptTurn, TranscriptView } from "../../../common/transcriptView.js";
 
 /** How many LOGICAL lines (newline-separated) the view carries before the oldest turns are dropped.
@@ -188,6 +189,8 @@ export function renderRecord(record: Record<string, unknown>): TranscriptRow[] {
   if (NOT_CONVERSATION_RECORDS.has(readString(record.type))) return [];
   const queued = queuedHumanPrompt(record);
   if (queued !== null) return proseRows(queued, "user");
+  const interruption = interruptionText(record);
+  if (interruption !== null) return [{ kind: "user", text: interruption, interruption: true }];
   const message = isRecord(record.message) ? record.message : null;
   const blocks = message ? contentBlocks(message.content) : null;
   if (!blocks) return [];
