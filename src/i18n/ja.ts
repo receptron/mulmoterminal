@@ -556,6 +556,9 @@ export const ja: Messages = {
     resumeFilterAria: "会話を絞り込む",
     resumeFilterPlaceholder: "題名で絞り込む",
     resumeNoMatch: "一致する会話がありません",
+    presetFilterAria: "最近のディレクトリを絞り込む",
+    presetFilterPlaceholder: "名前かパスで絞り込む",
+    presetNoMatch: "一致するディレクトリがありません",
     ...launchMcpGroupsJa,
     mcpGroupsNextStart: "このフォルダで次に起動するターミナルから効きます。いま開いているセルは起動したときのツールのままなので、開き直してください。",
     agentUnavailable: {

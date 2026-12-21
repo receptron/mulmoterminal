@@ -4,6 +4,7 @@ import CellLaunchForm from "../../../src/components/CellLaunchForm.vue";
 import LaunchChipList from "../../../src/components/LaunchChipList.vue";
 import ModelPicker from "../../../src/components/ModelPicker.vue";
 import { LAUNCH_ROW } from "../../../src/components/launchFormClasses";
+import { PRESET_FILTER_MIN_CHIPS } from "../../../src/components/presetFilter";
 import type { AgentPick } from "../../../common/customAgents";
 
 // The form is a capped column with ONE row let out of it. That asymmetry is the whole point and is
@@ -30,15 +31,22 @@ describe("the launch form takes the cell's width", () => {
     }) as unknown as typeof fetch;
   });
 
-  const mountForm = async () => {
+  // Enough chips (the workspace chip counted) for the filter row to render, so the width loop below
+  // walks it too.
+  const presets = [
+    { label: "repo", path: "/repo" },
+    ...Array.from({ length: PRESET_FILTER_MIN_CHIPS - 2 }, (_, i) => ({ label: `p${i}`, path: `/src/p${i}` })),
+  ];
+  const mountForm = async (cancellable = false) => {
     const w = mount(CellLaunchForm, {
       props: {
         dir: "/repo",
         agent: "claude" as AgentPick,
         choice: null,
         defaultCwd: "/home/me/ws",
-        presets: [{ label: "repo", path: "/repo" }],
+        presets,
         openSessionIds: [],
+        cancellable,
       },
     });
     await flushPromises();
@@ -71,6 +79,7 @@ describe("the launch form takes the cell's width", () => {
     // fails here rather than silently shrinking what the loop below walks.
     expect(w.find('[data-testid="cell-worktrees"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-resume"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-chip-filter-row"]').exists()).toBe(true);
 
     const rows = [...w.get('[data-testid="cell-launch"]').element.children].filter((el) => el.getAttribute("data-testid") !== "cell-launch-cancel");
     const picker = rows.find((el) => el.getAttribute("data-testid") === "agent-picker");
@@ -84,6 +93,14 @@ describe("the launch form takes the cell's width", () => {
     const capped = rows.filter((el) => el !== picker && el !== chipRow);
     expect(capped.length).toBeGreaterThanOrEqual(4);
     capped.forEach((el) => LAUNCH_ROW.split(" ").forEach((cls) => expect([...el.classList]).toContain(cls)));
+  });
+
+  // The panel's close button is absolute over the form's top-right corner, and the filter is the first
+  // full-width row under it. Clear of the button only where there is a button.
+  it("keeps the chip filter out from under the close button, only when there is one", async () => {
+    const filterRow = async (cancellable: boolean) => (await mountForm(cancellable)).get('[data-testid="cell-chip-filter-row"]').classes();
+    expect(await filterRow(true)).toContain("pr-8");
+    expect(await filterRow(false)).not.toContain("pr-8");
   });
 
   it("holds the chip lists it stacks to the same width", () => {

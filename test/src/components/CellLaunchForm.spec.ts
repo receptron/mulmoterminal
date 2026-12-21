@@ -7,6 +7,7 @@ import type { AgentPick, CustomAgent } from "../../../common/customAgents";
 import { TERMINAL_AGENTS } from "../../../common/sessionAgent";
 import { setRemoteServer } from "../../../src/composables/remoteServer";
 import { RESUME_FILTER_MIN_ROWS } from "../../../src/components/resumeFilter";
+import { PRESET_FILTER_MIN_CHIPS } from "../../../src/components/presetFilter";
 
 // The launcher's two "there is already a session here" surfaces, mounted directly: a worktree row
 // (one branch, one session) and a resume row. Both used to hand a running agent's terminal to a
@@ -312,6 +313,21 @@ describe("the resume filter", () => {
     expect(titles(w)).toHaveLength(RESUME_FILTER_MIN_ROWS + 2);
   });
 
+  it("tells a screen reader when nothing matches, from a region that was already there", async () => {
+    mockFetch([], rows(RESUME_FILTER_MIN_ROWS + 2));
+    const w = mountForm();
+    await flushPromises();
+    const status = () => w.find('[data-testid="cell-resume-status"]');
+    expect(status().attributes("role")).toBe("status");
+    expect(status().text()).toBe("");
+    const region = status().element;
+
+    await w.find('[data-testid="cell-resume-filter"]').setValue("zzz");
+    expect(status().element).toBe(region);
+    expect(status().text()).toBe(w.find('[data-testid="cell-resume-nomatch"]').text());
+    expect(w.find('[data-testid="cell-resume-nomatch"]').attributes("aria-hidden")).toBe("true");
+  });
+
   // Stopping a session re-reads the list, and the read empties it for a moment. The query belongs to
   // the directory and the agent, not to that gap.
   it("keeps the query across the reload that stopping a session causes", async () => {
@@ -531,6 +547,132 @@ describe("an MCP group row whose write failed", () => {
     expect(failed[0].text()).toBe("failed");
     expect(failed[0].attributes("data-tip")).toBe("HTTP 500");
     expect(toggle.element.checked).toBe(false);
+  });
+});
+
+describe("the recent-directory filter", () => {
+  // `count` chips in all: the workspace chip plus `count - 1` recorded ones. One of them sits under a
+  // parent folder no other path has, so the path match can be told from the label match.
+  const presets = (count: number) =>
+    Array.from({ length: count - 1 }, (_, i) =>
+      i === 3 ? { label: "api", path: "/home/me/clients/acme/api" } : { label: `proj-${i}`, path: `/home/me/src/proj-${i}` },
+    );
+  const chipPaths = (w: ReturnType<typeof mountForm>): string[] =>
+    w.findAll('[data-testid="cell-chip-main"]').map((c) => (c.attributes("data-tip") ?? "").split(" —")[0] ?? "");
+  const filterBox = (w: ReturnType<typeof mountForm>) => w.find('[data-testid="cell-chip-filter"]');
+  const typeInto = async (w: ReturnType<typeof mountForm>, text: string) => {
+    (filterBox(w).element as HTMLInputElement).value = text;
+    await filterBox(w).trigger("input");
+  };
+
+  it("shows no box below the minimum, the workspace chip counted", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS - 1) });
+    await flushPromises();
+    expect(w.findAll('[data-testid="cell-chip"]')).toHaveLength(PRESET_FILTER_MIN_CHIPS - 1);
+    expect(filterBox(w).exists()).toBe(false);
+  });
+
+  it("narrows on every key by label or path, and says so when nothing matches", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    expect(filterBox(w).exists()).toBe(true);
+    expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS);
+
+    await typeInto(w, "cl");
+    expect(chipPaths(w)).toEqual(["/home/me/clients/acme/api"]);
+    await typeInto(w, "proj-1");
+    expect(chipPaths(w)).toEqual(["/home/me/src/proj-1"]);
+    expect(w.find('[data-testid="cell-chip-nomatch"]').exists()).toBe(false);
+
+    await typeInto(w, "zzz");
+    expect(chipPaths(w)).toEqual([]);
+    expect(w.find('[data-testid="cell-chip-nomatch"]').exists()).toBe(true);
+
+    await typeInto(w, "");
+    expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS);
+  });
+
+  // v-model holds the value back between compositionstart and compositionend; the chips must not.
+  it("follows the box while an IME composition is still open", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    await filterBox(w).trigger("compositionstart");
+    await typeInto(w, "acme");
+    expect(chipPaths(w)).toEqual(["/home/me/clients/acme/api"]);
+  });
+
+  it("fills the directory from a chip in the narrowed list", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    await typeInto(w, "acme");
+    await w.find('[data-testid="cell-chip-main"]').trigger("click");
+    expect(w.emitted("update:dir")?.at(-1)).toEqual(["/home/me/clients/acme/api"]);
+  });
+
+  it("starts the narrowed chip from its play button and removes it from its close button", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    await typeInto(w, "acme");
+    await w.find('[data-testid="cell-chip-launch"]').trigger("click");
+    expect(w.emitted("start")?.at(-1)).toEqual(["/home/me/clients/acme/api"]);
+    await w.find('[data-testid="cell-chip-del"]').trigger("click");
+    expect(w.emitted("remove-preset")?.at(-1)).toEqual(["/home/me/clients/acme/api"]);
+  });
+
+  // Removing the one match drops the list under the minimum: the box goes, so the query must stop
+  // applying, or every remaining chip would stay hidden with nothing on screen to clear it with.
+  it("shows every chip again when a removal takes the box away", async () => {
+    const all = presets(PRESET_FILTER_MIN_CHIPS);
+    const w = mountForm([], { presets: all });
+    await flushPromises();
+    await typeInto(w, "acme");
+    expect(chipPaths(w)).toEqual(["/home/me/clients/acme/api"]);
+
+    await w.setProps({ presets: all.filter((p) => p.path !== "/home/me/clients/acme/api") });
+    expect(filterBox(w).exists()).toBe(false);
+    expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS - 1);
+  });
+
+  it("tells a screen reader when nothing matches, from a region that was already there", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    const status = () => w.find('[data-testid="cell-chip-status"]');
+    expect(status().attributes("role")).toBe("status");
+    expect(status().text()).toBe("");
+    const region = status().element;
+
+    await typeInto(w, "zzz");
+    expect(status().element).toBe(region);
+    expect(status().text()).toBe(w.find('[data-testid="cell-chip-nomatch"]').text());
+    expect(w.find('[data-testid="cell-chip-nomatch"]').attributes("aria-hidden")).toBe("true");
+  });
+
+  // The launch panel closes on a window-level Escape. A non-empty box must take the key for itself;
+  // an empty one, or one mid-composition, must let it through as before.
+  it("empties a non-empty box on Escape without letting the key reach the window", async () => {
+    const reachedWindow = vi.fn();
+    window.addEventListener("keydown", reachedWindow);
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    try {
+      await flushPromises();
+      document.body.appendChild(w.element);
+      await typeInto(w, "acme");
+
+      await filterBox(w).trigger("keydown", { key: "Escape", isComposing: true });
+      expect((filterBox(w).element as HTMLInputElement).value).toBe("acme");
+      expect(reachedWindow).toHaveBeenCalledTimes(1);
+
+      await filterBox(w).trigger("keydown", { key: "Escape" });
+      expect((filterBox(w).element as HTMLInputElement).value).toBe("");
+      expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS);
+      expect(reachedWindow).toHaveBeenCalledTimes(1);
+
+      await filterBox(w).trigger("keydown", { key: "Escape" });
+      expect(reachedWindow).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener("keydown", reachedWindow);
+      w.unmount();
+    }
   });
 });
 
