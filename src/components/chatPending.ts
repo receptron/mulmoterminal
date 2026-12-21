@@ -24,39 +24,42 @@ export interface PendingEcho {
   lastReadBefore: number;
 }
 
-const sameText = (a: string, b: string): boolean => a.trim() === b.trim();
-
-/** The user rows in `turns` saying `text`, each named by its turn's identity (`turnIdOf`), its place
- *  among that turn's user rows — fixed while the turn is on the page, since rows are only appended —
- *  and, among rows saying it with that same name, how many came before. That count is taken over
- *  matching rows only, so a turn that does not say `text` can never rename one that does. The text is
- *  part of the name because two turns can share an identity, and a row taken for one text must not
- *  count as taken for another. */
-export function rowIdsSaying(turns: readonly TranscriptTurn[], text: string): string[] {
+/** Every user row in `turns`, named and grouped by its trimmed text, in one pass. A row's name is its
+ *  text, its turn's identity (`turnIdOf`), its place among that turn's user rows — fixed while the
+ *  turn is on the page, since rows are only appended — and how many rows with that same text and
+ *  place came before it. The text is in the name and the count is over rows with that text only, so a
+ *  turn saying something else can neither collide with nor rename one that says it. */
+export function rowIdsByText(turns: readonly TranscriptTurn[]): Map<string, string[]> {
   const repeats = new Map<string, number>();
-  return turns.flatMap((turn) =>
+  const byText = new Map<string, string[]>();
+  turns.forEach((turn) =>
     turn.rows
       .filter((row) => row.kind === "user")
-      .flatMap((row, index) => {
-        if (!sameText(row.text, text)) return [];
-        const name = JSON.stringify([text.trim(), turnIdOf(turn), index]);
+      .forEach((row, index) => {
+        const text = row.text.trim();
+        const name = JSON.stringify([text, turnIdOf(turn), index]);
         const repeat = repeats.get(name) ?? 0;
         repeats.set(name, repeat + 1);
-        return [JSON.stringify([name, repeat])];
+        const ids = byText.get(text) ?? [];
+        ids.push(JSON.stringify([name, repeat]));
+        byText.set(text, ids);
       }),
   );
+  return byText;
 }
 
-/** Every user row any applied page has shown, by its trimmed text. A page can be OLDER than the one
- *  before it — overlapping reads can reach the host in the other order — so what is on screen at a
- *  send is not all the client has seen. */
+/** The user rows in `turns` saying `text`, named as `rowIdsByText` names them. */
+export const rowIdsSaying = (turns: readonly TranscriptTurn[], text: string): string[] => rowIdsByText(turns).get(text.trim()) ?? [];
+
+/** Every user row a newest-page refresh has shown, by its trimmed text. A refresh can be OLDER than the
+ *  one before it — overlapping reads can reach the host in the other order — so what is on screen at a
+ *  send is not all the client has seen. Pages loaded by scrolling back are not recorded. */
 export type ShownRows = ReadonlyMap<string, readonly string[]>;
 
 /** `shown` once `turns` has been on screen too. */
 export function withShown(shown: ShownRows, turns: readonly TranscriptTurn[]): ShownRows {
-  const texts = new Set(turns.flatMap((turn) => turn.rows.filter((row) => row.kind === "user").map((row) => row.text.trim())));
   const next = new Map(shown);
-  texts.forEach((text) => next.set(text, [...new Set([...(shown.get(text) ?? []), ...rowIdsSaying(turns, text)])]));
+  rowIdsByText(turns).forEach((ids, text) => next.set(text, [...new Set([...(shown.get(text) ?? []), ...ids])]));
   return next;
 }
 

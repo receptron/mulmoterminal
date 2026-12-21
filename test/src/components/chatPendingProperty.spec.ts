@@ -4,29 +4,29 @@ import type { TranscriptRow, TranscriptTurn } from "../../../common/transcriptVi
 import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
 
 // Generated conversations driven the way ChatView drives chatPending: a read is numbered when it starts,
-// snapshotted around then (two overlapping reads possibly in the other order), and lands later — after
-// sends, or behind a newer read (which drops it); an unchanged page is not applied; the host evicts
-// whole turns from the front (#4194).
+// snapshotted by the host at some later moment before it lands (so two overlapping reads can be
+// snapshotted in the other order), and lands after sends or behind a newer read (which drops it); an
+// unchanged page is not applied; the host evicts whole turns from the front (#4194).
 //
 // The oracle never reads a PendingEcho field. It knows when each message was sent and when each row
 // was written, and judges by counting per text:
 //   safe — the messages retired so far can each be given a distinct shown row the client could not
 //          know was older: shown on no page before it was sent, nor on a page asked for before it. (A row
 //          written just before the send that no page had shown yet looks no different from its own.)
-//   live — at least as many as can each be given a distinct shown row written AFTER they were sent (a
-//          row written before the send that no page had shown may go either way).
+//   live — at least as many as can each be given a distinct shown row written AFTER they were sent and
+//          not on a page asked for before (a row written before the send that no page had shown may
+//          go either way; one a pre-send page carried keeps the echo, which is the conservative side).
 
-const CASES = 1000;
+const CASES = 5000;
 const STEPS = 30;
 const WORDS = ["ok", "go", " ok "];
 const SEED = 4196;
 const USER_ROW_CHANCE = 0.7;
 const NEW_TURN_CHANCE = 0.4;
 const MOST_TURNS_EVICTED = 3;
-const SNAPSHOT_SWAP_CHANCE = 0.5;
 
-type Act = "write" | "start" | "land" | "send";
-const ACTS: readonly Act[] = ["write", "write", "start", "land", "land", "send"];
+type Act = "write" | "start" | "snap" | "land" | "send";
+const ACTS: readonly Act[] = ["write", "write", "start", "snap", "land", "land", "send"];
 
 /** An echo carrying which message it is, so the oracle can follow it through `stillPending` (which
  *  hands back the same echo or a copy of it). */
@@ -45,7 +45,8 @@ interface Message {
 
 interface Read {
   seq: number;
-  turns: TranscriptTurn[];
+  /** What the host read, once it has; null while the request is on its way there. */
+  turns: TranscriptTurn[] | null;
 }
 
 interface Sim {
@@ -75,13 +76,15 @@ function write(sim: Sim): void {
   sim.transcript = turns.slice(Math.min(sim.random.below(MOST_TURNS_EVICTED), turns.length - 1));
 }
 
-/** A read is numbered when it starts; the host takes its snapshot later, so two overlapping reads can
- *  be snapshotted in the other order — the newer-numbered one holding the older transcript. */
 function start(sim: Sim): void {
   sim.started += 1;
-  const swapped = sim.inFlight.length > 0 && sim.random.fraction() < SNAPSHOT_SWAP_CHANCE;
-  const turns = swapped ? sim.random.pick(sim.inFlight).turns : sim.transcript;
-  sim.inFlight.push({ seq: sim.started, turns });
+  sim.inFlight.push({ seq: sim.started, turns: null });
+}
+
+/** The host reads the transcript for one outstanding request, in whatever order they reach it. */
+function snap(sim: Sim): void {
+  const waiting = sim.inFlight.filter((read) => read.turns === null);
+  if (waiting.length > 0) sim.random.pick(waiting).turns = sim.transcript;
 }
 
 /** What ChatView does when a read lands: drop it behind a newer one, skip an unchanged page. */
@@ -89,14 +92,15 @@ function land(sim: Sim): void {
   if (sim.inFlight.length === 0) return;
   const [read] = sim.inFlight.splice(sim.random.below(sim.inFlight.length), 1);
   if (read === undefined || read.seq < sim.applied) return;
+  const turns = read.turns ?? sim.transcript;
   sim.applied = read.seq;
-  if (JSON.stringify(read.turns) === JSON.stringify(sim.shown)) return;
-  sim.shown = read.turns;
-  sim.shownRows = withShown(sim.shownRows, read.turns);
-  const rows = read.turns.flatMap((turn) => turn.rows);
+  if (JSON.stringify(turns) === JSON.stringify(sim.shown)) return;
+  sim.shown = turns;
+  sim.shownRows = withShown(sim.shownRows, turns);
+  const rows = turns.flatMap((turn) => turn.rows);
   rows.forEach((row) => sim.seen.add(row));
   sim.messages.filter((message) => read.seq <= message.readBefore).forEach((message) => rows.forEach((row) => message.known.add(row)));
-  sim.echoes = stillPending(sim.echoes, read.turns, read.seq);
+  sim.echoes = stillPending(sim.echoes, turns, read.seq);
   const left = new Set(sim.echoes.map(tagOf));
   sim.messages.forEach((message, tag) => {
     message.pending = message.pending && left.has(tag);
@@ -131,18 +135,24 @@ const writtenAfter =
   (message: Message, row: TranscriptRow): boolean =>
     (sim.born.get(row) ?? -1) > message.sentAt;
 const notKnownOlder = (message: Message, row: TranscriptRow): boolean => !message.known.has(row);
+/** A row the message must retire on: written after it, and not on a page asked for before it — such
+ *  a page is taken to hold only what was already there, so the echo keeps to the turn's end. */
+const owed =
+  (sim: Sim) =>
+  (message: Message, row: TranscriptRow): boolean =>
+    writtenAfter(sim)(message, row) && notKnownOlder(message, row);
 
 function verdict(sim: Sim): string | null {
   const texts = [...new Set(sim.messages.map((message) => message.text.trim()))];
   const wrong = texts.find((text) => {
     const mine = sim.messages.filter((message) => message.text.trim() === text);
     const retired = mine.filter((message) => !message.pending);
-    return matchable(sim, retired, text, notKnownOlder) < retired.length || matchable(sim, mine, text, writtenAfter(sim)) > retired.length;
+    return matchable(sim, retired, text, notKnownOlder) < retired.length || matchable(sim, mine, text, owed(sim)) > retired.length;
   });
   return wrong === undefined ? null : JSON.stringify({ text: wrong, messages: sim.messages, shown: sim.shown });
 }
 
-const ACT_RUNNERS: Record<Act, (sim: Sim) => void> = { write, start, land, send };
+const ACT_RUNNERS: Record<Act, (sim: Sim) => void> = { write, start, snap, land, send };
 
 function runCase(random: SeededRandom): string | null {
   const sim: Sim = {

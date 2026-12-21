@@ -21,7 +21,8 @@ it. That last count is taken over matching rows only, so a turn that does not sa
 rename one that does (review round 2). The text itself is part of the name too, since two turns
 can share an identity and a row taken for one text must not count as taken for another (round 3). Each echo keeps the rows saying its text that are NOT its own (`claimed`):
 
-- the ones any applied page had shown before it was sent (`withShown`), not only the page on screen —
+- the ones any newest-page refresh had shown before it was sent (`withShown`; pages loaded by
+  scrolling back are not recorded, and nothing from a previous session), not only the page on screen —
   overlapping reads can reach the host in the other order, so a newer-numbered page can be OLDER than
   the one before it (review round 4);
 - the ones on a page asked for before it was sent (such a page retires nothing);
@@ -43,14 +44,16 @@ can be taken once.
   `seenBefore` field rewritten as which echoes stay and which retire; eviction cases; one case per
   sequence from review round 1.
 - `test/src/components/chatPendingProperty.spec.ts`: conversations generated the way ChatView drives
-  chatPending — reads are numbered when they start, snapshotted around then (two overlapping reads
-  sometimes in the other order) and land later, after sends or behind a
+  chatPending — reads are numbered when they start, snapshotted by the host at a later moment before
+  they land (so two overlapping reads can be snapshotted in the other order), after sends or behind a
   newer read (dropped); an unchanged page is not applied; turns are evicted from the front. The oracle
   reads no PendingEcho field: per text, the retired messages must each match a distinct shown row the
-  client could not know was older, and no more messages may match a row written after them than have
-  retired. Fixed seed in the title.
-- The property fails against main's count rule and against the first version; mutations (a stale page
-  claims nothing, a taken row is not claimed onward, nothing claimed at send) each turn a spec red.
+  client could not know was older, and at least as many as can match a row written after them that no
+  page asked for before them carried must have retired. Fixed seed in the title.
+- The property fails against main's count rule; mutations (a stale page claims nothing, a taken row is
+  not claimed onward, nothing claimed at send, the shown-row history ignored) each turn a spec red, and
+  `ChatViewEcho.spec.ts` goes red when the view stops passing the history or passes the previous
+  session's before the new one's first page.
 
 ## Known limits
 

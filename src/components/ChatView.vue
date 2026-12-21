@@ -459,7 +459,7 @@ async function submit(): Promise<void> {
   }
   stoppedAt.value = null;
   if (idleNudge.value) sentInNudge.value = true;
-  pending.value = withSent(pending.value, text, turns.value, readSeq, shownRows);
+  pending.value = withSent(pending.value, text, turns.value, readSeq, lastBody === "" ? undefined : shownRows);
   // Only what was sent: the box stays editable while the send is out, and what was typed since is
   // the next message.
   if (typedOnly(draft.value).trim() === text) draft.value = "";

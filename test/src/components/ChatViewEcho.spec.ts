@@ -117,6 +117,39 @@ describe("ChatView pending echo, against a read already on its way", () => {
   });
 });
 
+describe("ChatView pending echo, across a session switch", () => {
+  it("is not held back by the previous session's rows when sent before the new session's first page", async () => {
+    const said = page([turn({ kind: "user", text: "ok" })]);
+    let release: (body: unknown) => void = () => {};
+    const held = new Promise<unknown>((resolve) => {
+      release = resolve;
+    });
+    let secondSessionReads = 0;
+    const answer = (payload: unknown) => ({ ok: true, json: () => Promise.resolve(payload) });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).includes("/api/question/")) return answer({ question: null });
+        if (!String(url).includes("s2")) return answer(said);
+        secondSessionReads += 1;
+        return secondSessionReads === 1 ? held.then(answer) : answer(said);
+      }),
+    );
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    await w.setProps({ sessionId: "s2" });
+    await flushPromises();
+    await sendText(w, "ok");
+    release(page([]));
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await flushPromises();
+    expect(w.findAll('[data-testid="chat-user"]').map((el) => el.text())).toEqual(["ok"]);
+    expect(echoes(w)).toEqual([]);
+    w.unmount();
+  });
+});
+
 describe("ChatView focus on mount", () => {
   it("leaves the keyboard where it is for a mount nobody asked for", async () => {
     stubFetch(() => page([]));
