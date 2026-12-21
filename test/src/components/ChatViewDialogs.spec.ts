@@ -32,6 +32,15 @@ describe("ChatView, waiting on a dialog", () => {
     w.unmount();
   });
 
+  it("draws two messages said in a row as two lines, not one run-together string", async () => {
+    stubFetch(() => page([turn({ kind: "user", text: "fix it" }, { kind: "user", text: "also check Windows" }, { kind: "assistant", text: "done" })]));
+    const w = mountChat();
+    await flushPromises();
+    // Each its own paragraph in the one bubble: inline text nodes would read "fix italso check Windows".
+    expect(w.findAll('[data-testid="chat-user"] > p').map((row) => row.text())).toEqual(["fix it", "also check Windows"]);
+    w.unmount();
+  });
+
   it("keeps the draft and blocks, without calling it a failure, when the host refuses for a dialog", async () => {
     // The status still reads working: the host is the one that knows a permission prompt is up.
     stubFetch(() => page([]), null);

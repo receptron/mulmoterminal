@@ -182,8 +182,8 @@ function queuedHumanPrompt(record: Record<string, unknown>): string | null {
 }
 
 /** One record's rows, in the order its content blocks appear — never merged, never reordered, since
- *  the order is what makes "it said this, then ran that" readable. A record with no message or no
- *  usable content contributes nothing. */
+ *  the order is what makes "it said this, then ran that" readable. A record with no usable content
+ *  contributes nothing; the one without a message that does is a human queued prompt. */
 export function renderRecord(record: Record<string, unknown>): TranscriptRow[] {
   if (NOT_CONVERSATION_RECORDS.has(readString(record.type))) return [];
   const queued = queuedHumanPrompt(record);

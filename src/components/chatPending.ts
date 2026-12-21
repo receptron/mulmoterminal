@@ -1,11 +1,12 @@
 // The chat's echo of what was just sent, until the transcript has it.
 //
 // A prompt sent while a turn runs is NOT written to Claude's transcript as a `user` record: it
-// arrives as `queue-operation` / `attachment` records the view does not render (#1748,
-// server/session/transcript/prompt-history.ts), and is absorbed into the running turn. So "the
-// transcript changed" is no sign the message is in it, and an echo dropped then vanished a moment
-// after it was sent. An echo is retired by the row it stands for appearing, or by the turn ending,
-// after which nothing else will bring that row in.
+// arrives as `queue-operation` / `attachment` records (#1748, server/session/transcript/prompt-history.ts)
+// and is absorbed into the running turn. The view renders the human `queued_command` attachment as a
+// user row once Claude takes the message in, which can be well after the send, and agents other than
+// claude write no such row at all. So "the transcript changed" is no sign the message is in it, and an
+// echo dropped then vanished a moment after it was sent. An echo is retired by the row it stands for
+// appearing, or by the turn ending.
 import type { TranscriptTurn } from "../../common/transcriptView";
 import type { AttentionStatus } from "./attentionStatus";
 
@@ -48,6 +49,6 @@ export const stillPending = (echoes: readonly PendingEcho[], turns: readonly Tra
 const SETTLED: ReadonlySet<AttentionStatus> = new Set(["done", "idle"]);
 
 /** A turn ended: the session moved from running or waiting to settled. A message absorbed into that
- *  turn will never get a row of its own, and one held for the next turn opens it with a row of its
- *  own, so no echo outlives this. A status that only moves between settled states is not an end. */
+ *  turn has its row by then if it is ever getting one, and one held for the next turn opens it with a
+ *  row of its own, so no echo outlives this. A status that only moves between settled states is not an end. */
 export const turnEnded = (before: AttentionStatus, now: AttentionStatus): boolean => SETTLED.has(now) && !SETTLED.has(before);

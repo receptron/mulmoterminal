@@ -201,6 +201,8 @@ describe("renderRecord", () => {
     it("renders nothing for a malformed one", () => {
       expect(renderRecord(queuedRecord("x", { origin: "human" }))).toEqual([]);
       expect(renderRecord(queuedRecord("!ls", { commandMode: "bash" }))).toEqual([]);
+      expect(renderRecord({ ...queuedRecord("x"), type: "progress" })).toEqual([]);
+      expect(renderRecord(queuedRecord("x", { type: "edited_text_file" }))).toEqual([]);
       expect(renderRecord(queuedRecord(""))).toEqual([]);
       expect(renderRecord({ type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", origin: { kind: "human" }, prompt: 7 } })).toEqual(
         [],
