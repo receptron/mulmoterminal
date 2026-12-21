@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.5.0 is out.** The launch screen filters its directory chips as you type, and on Windows a cell whose psmux session stopped answering after sleep starts again. [Setup guide](v17.5.0.html) · 17.4.0: MulmoOffice opens on examples to start from, and a file dropped on its chat becomes the starting point ([guide](v17.4.0.html))
+> **17.5.1 is out.** A fix-only release: the conversation view no longer shows "Unreadable block" rows from newer Claude Code, and stopping a turn reads right in the chat view. [Setup guide](v17.5.1.html) · 17.5.0: the launch screen filters its directory chips as you type ([guide](v17.5.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
