@@ -46,17 +46,16 @@ describe("an interruption row (#4195)", () => {
   });
 
   it("is not named, and does not move the names of the rows after it", () => {
-    const plain = turnAt("t1", ["user", "go"], ["user", "ok"]);
-    const marked = {
-      at: "t1",
-      rows: [
-        { kind: "user" as const, text: "go" },
-        { kind: "user" as const, text: marker, interruption: true },
-        { kind: "user" as const, text: "ok" },
-      ],
-    };
-    expect(rowIdsByText([marked]).has(marker)).toBe(false);
-    expect(rowIdsByText([marked]).get("go")).toEqual(rowIdsByText([plain]).get("go"));
+    const rows = (interruption: boolean) => [
+      { kind: "user" as const, text: "go" },
+      { kind: "user" as const, text: marker, interruption },
+      { kind: "user" as const, text: "ok" },
+    ];
+    const marked = rowIdsByText([{ at: "t1", rows: rows(true) }]);
+    const plain = rowIdsByText([{ at: "t1", rows: rows(false) }]);
+    expect(marked.has(marker)).toBe(false);
+    expect(plain.has(marker)).toBe(true);
+    expect(marked.get("ok")).toEqual(plain.get("ok"));
   });
 });
 

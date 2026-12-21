@@ -65,6 +65,7 @@ describe("interruptionText", () => {
       ),
     ).toBeNull();
     expect(interruptionText(content([{ type: "tool_result", tool_use_id: "t", content: MARKER }]))).toBeNull();
+    expect(interruptionText(content([{ type: "other", text: MARKER }]))).toBeNull();
     expect(interruptionText(content([]))).toBeNull();
     expect(interruptionText(content([null]))).toBeNull();
     expect(interruptionText(content([{ type: "text", text: 7 }]))).toBeNull();

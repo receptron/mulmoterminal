@@ -567,8 +567,7 @@ function toggleTools(key: string): void {
 //
 // The Stop button itself: pressed here, it is this view that ended the turn. The transcript cannot
 // be relied on for that — measured on a live session, a turn interrupted before the agent wrote
-// anything leaves NO record at all, and when one is written it can arrive filed under the turn
-// that FOLLOWS. So the press is remembered until the next send or the next change
+// anything leaves NO record at all. So the press is remembered until the next send or the next change
 // of status.
 //
 // The transcript, for an interruption made somewhere else (Escape in the terminal): when the record
