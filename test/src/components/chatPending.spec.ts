@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pageMarkOf, stillPending, turnEnded, userRowsSayingAfter, withSent, type PendingEcho } from "../../../src/components/chatPending";
+import { rowIdsSaying, stillPending, turnEnded, withSent, type PendingEcho } from "../../../src/components/chatPending";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
 import type { TranscriptRowKind, TranscriptTurn } from "../../../common/transcriptView";
 
@@ -14,30 +14,24 @@ const send = (echoes: PendingEcho[], text: string, turns: TranscriptTurn[] = [])
 const after = (echoes: PendingEcho[], turns: TranscriptTurn[]): PendingEcho[] => stillPending(echoes, turns, READ_AFTER_SEND);
 const texts = (echoes: PendingEcho[]): string[] => echoes.map((echo) => echo.text);
 
-describe("userRowsSayingAfter", () => {
-  it("counts user rows with the text across turns, ignoring surrounding whitespace", () => {
+describe("rowIdsSaying", () => {
+  it("names the user rows with the text across turns, ignoring surrounding whitespace", () => {
     const turns = [turn(["user", "go"], ["assistant", "go"]), turn(["user", " go\n"]), turn(["unknown", "go"], ["tool", "go"])];
-    expect(userRowsSayingAfter(turns, null, "go")).toBe(2);
+    expect(rowIdsSaying(turns, "go")).toHaveLength(2);
   });
 
-  it("is zero for no turns, a turn with no rows, or text nobody said", () => {
-    expect(userRowsSayingAfter([], null, "go")).toBe(0);
-    expect(userRowsSayingAfter([turn()], null, "go")).toBe(0);
-    expect(userRowsSayingAfter([turn(["user", "gone"])], null, "go")).toBe(0);
+  it("is empty for no turns, a turn with no rows, or text nobody said", () => {
+    expect(rowIdsSaying([], "go")).toEqual([]);
+    expect(rowIdsSaying([turn()], "go")).toEqual([]);
+    expect(rowIdsSaying([turn(["user", "gone"])], "go")).toEqual([]);
   });
 
-  it("counts only what came after the mark: later turns, and later user rows of the marked turn", () => {
-    const older = turnAt("t1", ["user", "go"]);
-    const marked = turnAt("t2", ["user", "go"], ["assistant", "ok"]);
-    const mark = pageMarkOf([older, marked]);
-    expect(userRowsSayingAfter([older, marked], mark, "go")).toBe(0);
-    const grown = turnAt("t2", ["user", "go"], ["assistant", "ok"], ["user", "go"]);
-    expect(userRowsSayingAfter([older, grown, turnAt("t3", ["user", "go"])], mark, "go")).toBe(2);
-  });
-
-  it("counts every turn on the page once the marked turn has been evicted from the front", () => {
-    const mark = pageMarkOf([turnAt("t1", ["user", "go"])]);
-    expect(userRowsSayingAfter([turnAt("t2", ["user", "go"])], mark, "go")).toBe(1);
+  it("names a row the same on every page that holds it, whatever left the front", () => {
+    const first = turnAt("t1", ["user", "go"]);
+    const second = turnAt("t2", ["user", "x"], ["assistant", "y"], ["user", "go"]);
+    const [, kept] = rowIdsSaying([first, second], "go");
+    expect(rowIdsSaying([second], "go")).toEqual([kept]);
+    expect(rowIdsSaying([turnAt("t2", ["user", "x"], ["assistant", "y"], ["user", "go"], ["user", "go"])], "go")[0]).toBe(kept);
   });
 });
 
@@ -95,7 +89,7 @@ describe("stillPending, for a page asked for before the send", () => {
     expect(after(kept, [...OLD_OK, turn(["user", "ok"])])).toEqual([]);
   });
 
-  it("raises the baseline of identical echoes in step, one per echo ahead", () => {
+  it("holds what such a page showed against every identical echo", () => {
     const twice = stillPending(send(send([], "ok"), "ok"), OLD_OK, READ_BEFORE_SEND);
     expect(texts(after(twice, [...OLD_OK, turn(["user", "ok"])]))).toEqual(["ok"]);
     expect(after(twice, [...OLD_OK, turn(["user", "ok"]), turn(["user", "ok"])])).toEqual([]);
@@ -132,6 +126,43 @@ describe("stillPending, when the new row's arrival evicts an older turn (#4194)"
   it("is still not retired by eviction alone", () => {
     const sent = send([], "ok", [oldOk, running]);
     expect(after(sent, [turnAt("t2", ["user", "go"], ["assistant", "on it"], ["tool", "Bash"])])).toEqual(sent);
+  });
+});
+
+describe("stillPending, over the sequences Codex review found (PR #4196 round 1)", () => {
+  it("is not retired by a row a page asked for before the send brought in, once the marked turn left", () => {
+    const start = turnAt("t1", ["user", "start"]);
+    const earlier = turnAt("t2", ["user", "ok"]);
+    const sent = send([], "ok", [start]);
+    const held = stillPending(sent, [earlier], READ_BEFORE_SEND);
+    expect(after(held, [turnAt("t2", ["user", "ok"], ["assistant", "progress"])])).toHaveLength(1);
+  });
+
+  it("retires on a new turn whose prompt shares a long head with the one it evicts", () => {
+    const head = "x".repeat(120);
+    const sent = send([], `${head}B`, [turn(["user", `${head}A`], ["assistant", "long answer"])]);
+    expect(after(sent, [turn(["user", `${head}B`])])).toEqual([]);
+  });
+
+  it("retires the second of two identical messages when its turn evicts the first one's", () => {
+    const twice = send(send([], "ok"), "ok");
+    const one = after(twice, [turnAt("t1", ["user", "ok"], ["assistant", "long answer"])]);
+    expect(texts(one)).toEqual(["ok"]);
+    expect(after(one, [turnAt("t2", ["user", "ok"])])).toEqual([]);
+  });
+
+  it("retires the second of two identical messages after a read made between them retired the first", () => {
+    const first = send([], "ok");
+    const both = withSent(first, "ok", [], READ_AFTER_SEND);
+    const firstRow = [turnAt("t1", ["user", "ok"])];
+    const one = stillPending(both, firstRow, READ_AFTER_SEND);
+    expect(texts(one)).toEqual(["ok"]);
+    expect(stillPending(one, [...firstRow, turnAt("t2", ["user", "ok"])], READ_AFTER_SEND + 1)).toEqual([]);
+  });
+
+  it("stays pending, rather than retiring early, when an untimed twin's eviction renames the turns", () => {
+    const sent = send([], "ok", [turn(["user", "ok"]), turn(["user", "ok"])]);
+    expect(after(sent, [turn(["user", "ok"], ["assistant", "more"])])).toHaveLength(1);
   });
 });
 
