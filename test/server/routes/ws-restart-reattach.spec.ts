@@ -17,6 +17,9 @@ import type { WebSocket } from "ws";
 const mocks = vi.hoisted(() => ({
   // Whether tmux still holds the requested session — the restart-survivor case.
   tmuxHas: false,
+  // Whether tmux is a psmux the reclaim runs on (#4187), and what each reclaim finds, in order.
+  psmux: false,
+  reclaims: [] as string[],
   // Worktree launch claims taken, and released.
   claims: 0,
   releases: 0,
@@ -37,6 +40,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const ptys = new Map<string, unknown>();
+const reclaimed = vi.fn();
 const codexRollouts = new Map<string, unknown>();
 // Replaced by a test that holds the GUI tool restriction log back, as a restart can.
 const restrictionLog = { hydrated: Promise.resolve() };
@@ -103,6 +107,19 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => true,
   tmuxHasSession: () => mocks.tmuxHas,
+  tmuxReclaimApplies: () => mocks.psmux,
+  tmuxHasSessionAsync: () => Promise.resolve(mocks.tmuxHas),
+  // In the real one's order: a server is ended only if the cell is authorized and still connected.
+  tmuxReclaimUnansweringSession: async (_id: string, cell: { authorized(): Promise<boolean>; connected(): boolean }) => {
+    reclaimed();
+    const outcome = mocks.reclaims.shift() ?? "absent";
+    if (outcome !== "ended") return outcome;
+    if (!cell.connected()) return "abandoned";
+    if (!(await cell.authorized())) return "refused";
+    if (!cell.connected()) return "abandoned";
+    mocks.tmuxHas = false;
+    return outcome;
+  },
 }));
 
 // The rollout probe walks codex's real sessions root on disk; the resolver must not.
@@ -153,6 +170,7 @@ const settleCredential = vi.fn();
 vi.mock("../../../server/session/credentials/credential-announce.js", () => ({ settleCredential }));
 
 const { handleClaudeConnection, handleCodexConnection } = await import("../../../server/routes/ws-routes.js");
+const { onePerPsmuxSession } = await import("../../../server/routes/ws-psmux-reclaim.js");
 
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee02";
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
@@ -191,6 +209,8 @@ beforeEach(() => {
   codexRollouts.clear();
   vi.clearAllMocks();
   mocks.tmuxHas = false;
+  mocks.psmux = false;
+  mocks.reclaims = [];
   mocks.claims = 0;
   mocks.releases = 0;
   mocks.rememberedCwd = null;
@@ -458,5 +478,86 @@ describe("worktree launch claim of a socket that closed mid-connect", () => {
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request());
     expect([mocks.claims, mocks.releases]).toEqual([1, 0]);
     expect(spawnClaudePty).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A psmux server that answers nothing is ended before the connection reads tmux liveness (#4187), so
+// everything after it makes the decisions of a cold start rather than of an attach.
+describe("a reconnect that ends an unanswering psmux server", () => {
+  // The control is a psmux server that ANSWERS: the reclaim runs, finds it alive and ends nothing.
+  const survivor = (silent: boolean) => {
+    mocks.tmuxHas = true;
+    mocks.psmux = true;
+    mocks.reclaims = [silent ? "ended" : "answering"];
+  };
+
+  it("resumes codex's known rollout, where an attach would pass none", async () => {
+    codexRollouts.set(SID, { sessionId: SID, conversationId: "rollout-1", cwd: dir, startedAt: 1 });
+    survivor(true);
+    await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), "rollout-1", expect.anything(), false, expect.anything());
+  });
+
+  it("passes no rollout when the server answers, which is the attach it was", async () => {
+    codexRollouts.set(SID, { sessionId: SID, conversationId: "rollout-1", cwd: dir, startedAt: 1 });
+    survivor(false);
+    await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), null, expect.anything(), false, expect.anything());
+  });
+
+  it("refuses a workspace that is gone, rather than starting the agent in the default one", async () => {
+    survivor(true);
+    const gone = path.join(dir, "removed");
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, { url: `/ws?cwd=${encodeURIComponent(gone)}&session=${SID}` });
+    expect(spawnClaudePty).not.toHaveBeenCalled();
+  });
+
+  it("still lets an answering survivor in a gone workspace attach, as before", async () => {
+    survivor(false);
+    const gone = path.join(dir, "removed");
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, { url: `/ws?cwd=${encodeURIComponent(gone)}&session=${SID}` });
+    expect(spawnClaudePty).toHaveBeenCalledTimes(1);
+  });
+
+  // The first reconnect reads the server as alive and decides for an attach. As mounted, the second
+  // waits until the first is placed, so its reclaim can never end the server under the first's
+  // decisions; it then decides for itself, for the server it ended.
+  it("lets a second reconnect end the server only after the first is placed", async () => {
+    codexRollouts.set(SID, { sessionId: SID, conversationId: "rollout-1", cwd: dir, startedAt: 1 });
+    survivor(true);
+    mocks.reclaims = ["inconclusive", "ended"];
+    const first = fakeWs();
+    const second = fakeWs();
+    const connect = (ws: ReturnType<typeof fakeWs>) => {
+      const req = request(`&gui=0&session=${SID}`);
+      return onePerPsmuxSession(ws as unknown as WebSocket, req, () => handleCodexConnection(makeDeps(), ws as unknown as WebSocket, req));
+    };
+    await Promise.all([connect(first), connect(second)]);
+    expect(spawnCodexPty.mock.calls.map((call: unknown[]) => [call[1], call[2]])).toEqual([
+      [first, null],
+      [second, "rollout-1"],
+    ]);
+    expect(reclaimed.mock.invocationCallOrder[1]).toBeGreaterThan(spawnCodexPty.mock.invocationCallOrder[0] ?? Infinity);
+  });
+
+  it("ends nothing for a cell opened from the wrong agent, and admission refuses it", async () => {
+    codexRollouts.set(SID, { sessionId: SID, conversationId: "rollout-1", cwd: dir, startedAt: 1 });
+    survivor(true);
+    const ws = fakeWs();
+    await handleClaudeConnection(makeDeps(), ws as unknown as WebSocket, request(`&session=${SID}`));
+    expect(mocks.tmuxHas).toBe(true);
+    expect(spawnClaudePty).not.toHaveBeenCalled();
+    expect(ws.sent.join("")).toMatch(/codex/);
+  });
+
+  it("reserves the worktree env the fresh agent needs, which an attach skips", async () => {
+    let reserved = 0;
+    mocks.onEnsureWorktreeEnv = () => (reserved += 1);
+    survivor(true);
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    survivor(false);
+    ptys.clear();
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    expect(reserved).toBe(1);
   });
 });
