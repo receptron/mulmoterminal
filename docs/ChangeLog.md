@@ -8,6 +8,20 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.5.0 — 2026-12-21
+
+> **Setup guide:** [17.5.0 — Filter the directory chips as you type; cells come back after sleep with psmux](https://receptron.github.io/mulmoterminal/guide/en/v17.5.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.5.0.html))
+
+A filter for the launch screen's directory chips, and a Windows fix for psmux sessions that stop answering after a long sleep. Nothing to configure.
+
+### Features
+
+- [#4190](https://github.com/receptron/mulmoterminal/pull/4190) — from `PRESET_FILTER_MIN_CHIPS` (8) recent-directory chips, the workspace chip counted, the launch form shows a filter box above them that narrows the chips on every key (#4189). Every space-separated word must appear in the chip's label or in its path, in any order, ignoring case, as plain text; `\` and `/` are read alike. The rule is a pure function, `filterPresetChips`. The box is read on `input`, so it follows an IME composition; Escape in a non-empty box empties it without closing the launch panel. "No directory matches" is announced through a `role="status"` region, and the resume filter's no-match line gets the same treatment. Three strings in each of the five locales.
+
+### Fixes
+
+- [#4188](https://github.com/receptron/mulmoterminal/pull/4188) — on Windows with psmux, a session's server that survived a long sleep accepting connections but never answering left its cell at `psmux: can't find session` / `[session ended — exit 1]` until the process was ended by hand (#4187). When a cell connects to such a session, its server is now ended before the session is resolved, so the cell starts again as a cold start: codex resumes its rollout, a gone workspace is refused, a launcher runs its own command, and the worktree env is reserved. Only on psmux 3.3.8 and later (the first to read `=` in an exact target), only for a well-formed id no pty in this process holds, and only after two completed silent reads (`display-message`, an empty answer at exit 0, or psmux's `no reply from server`). Before `taskkill /T /F`, the wrong-agent guard must let the cell through, the `.pid` file must be unchanged, the process's creation time must equal the one psmux recorded, and the socket must still be open. On psmux, connections to one session run one at a time from this step until the cell is placed, so one connection never acts on a server another ended since it looked. `tmuxHasSession` is unchanged, and close, terminate, reap, the pty exit handler and scheduled sweeps never end a session. Real tmux is untouched.
+
 ## mulmoterminal@17.4.0 — 2026-12-21
 
 > **Setup guide:** [17.4.0 — MulmoOffice shows where to start, and takes a file you drop](https://receptron.github.io/mulmoterminal/guide/en/v17.4.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.4.0.html))
