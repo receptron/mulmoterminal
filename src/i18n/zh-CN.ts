@@ -537,6 +537,9 @@ export const zhCN: Messages = {
     resumeFilterAria: "筛选对话",
     resumeFilterPlaceholder: "按标题筛选",
     resumeNoMatch: "没有匹配的对话",
+    presetFilterAria: "筛选最近的目录",
+    presetFilterPlaceholder: "按名称或路径筛选",
+    presetNoMatch: "没有匹配的目录",
     ...launchMcpGroupsZhCN,
     mcpGroupsNextStart: "从此目录下次启动的终端开始生效。已打开的单元仍使用启动时的工具，请重新启动它。",
     agentUnavailable: {

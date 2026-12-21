@@ -7,6 +7,7 @@ import type { AgentPick, CustomAgent } from "../../../common/customAgents";
 import { TERMINAL_AGENTS } from "../../../common/sessionAgent";
 import { setRemoteServer } from "../../../src/composables/remoteServer";
 import { RESUME_FILTER_MIN_ROWS } from "../../../src/components/resumeFilter";
+import { PRESET_FILTER_MIN_CHIPS } from "../../../src/components/presetFilter";
 
 // The launcher's two "there is already a session here" surfaces, mounted directly: a worktree row
 // (one branch, one session) and a resume row. Both used to hand a running agent's terminal to a
@@ -537,6 +538,94 @@ describe("an MCP group row whose write failed", () => {
 // The workspace is where every GUI tool is reachable, so the launcher offers it whether or not it
 // has ever been recorded as a recent directory — the recorded list is auto-populated by launching,
 // which made the one directory that matters most the one you might not be able to click.
+describe("the recent-directory filter", () => {
+  // `count` chips in all: the workspace chip plus `count - 1` recorded ones. One of them sits under a
+  // parent folder no other path has, so the path match can be told from the label match.
+  const presets = (count: number) =>
+    Array.from({ length: count - 1 }, (_, i) =>
+      i === 3 ? { label: "api", path: "/home/me/clients/acme/api" } : { label: `proj-${i}`, path: `/home/me/src/proj-${i}` },
+    );
+  const chipPaths = (w: ReturnType<typeof mountForm>): string[] =>
+    w.findAll('[data-testid="cell-chip-main"]').map((c) => (c.attributes("data-tip") ?? "").split(" —")[0] ?? "");
+  const filterBox = (w: ReturnType<typeof mountForm>) => w.find('[data-testid="cell-chip-filter"]');
+  const typeInto = async (w: ReturnType<typeof mountForm>, text: string) => {
+    (filterBox(w).element as HTMLInputElement).value = text;
+    await filterBox(w).trigger("input");
+  };
+
+  it("shows no box below the minimum, the workspace chip counted", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS - 1) });
+    await flushPromises();
+    expect(w.findAll('[data-testid="cell-chip"]')).toHaveLength(PRESET_FILTER_MIN_CHIPS - 1);
+    expect(filterBox(w).exists()).toBe(false);
+  });
+
+  it("narrows on every key by label or path, and says so when nothing matches", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    expect(filterBox(w).exists()).toBe(true);
+    expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS);
+
+    await typeInto(w, "cl");
+    expect(chipPaths(w)).toEqual(["/home/me/clients/acme/api"]);
+    await typeInto(w, "proj-1");
+    expect(chipPaths(w)).toEqual(["/home/me/src/proj-1"]);
+    expect(w.find('[data-testid="cell-chip-nomatch"]').exists()).toBe(false);
+
+    await typeInto(w, "zzz");
+    expect(chipPaths(w)).toEqual([]);
+    expect(w.find('[data-testid="cell-chip-nomatch"]').exists()).toBe(true);
+
+    await typeInto(w, "");
+    expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS);
+  });
+
+  // v-model holds the value back between compositionstart and compositionend; the chips must not.
+  it("follows the box while an IME composition is still open", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    await filterBox(w).trigger("compositionstart");
+    await typeInto(w, "acme");
+    expect(chipPaths(w)).toEqual(["/home/me/clients/acme/api"]);
+  });
+
+  it("launches the chip that was picked from the narrowed list", async () => {
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    await flushPromises();
+    await typeInto(w, "acme");
+    await w.find('[data-testid="cell-chip-main"]').trigger("click");
+    expect(w.emitted("update:dir")?.at(-1)).toEqual(["/home/me/clients/acme/api"]);
+  });
+
+  // The launch panel closes on a window-level Escape. A non-empty box must take the key for itself;
+  // an empty one, or one mid-composition, must let it through as before.
+  it("empties a non-empty box on Escape without letting the key reach the window", async () => {
+    const reachedWindow = vi.fn();
+    window.addEventListener("keydown", reachedWindow);
+    const w = mountForm([], { presets: presets(PRESET_FILTER_MIN_CHIPS) });
+    try {
+      await flushPromises();
+      document.body.appendChild(w.element);
+      await typeInto(w, "acme");
+
+      await filterBox(w).trigger("keydown", { key: "Escape", isComposing: true });
+      expect((filterBox(w).element as HTMLInputElement).value).toBe("acme");
+      expect(reachedWindow).toHaveBeenCalledTimes(1);
+
+      await filterBox(w).trigger("keydown", { key: "Escape" });
+      expect((filterBox(w).element as HTMLInputElement).value).toBe("");
+      expect(chipPaths(w)).toHaveLength(PRESET_FILTER_MIN_CHIPS);
+      expect(reachedWindow).toHaveBeenCalledTimes(1);
+
+      await filterBox(w).trigger("keydown", { key: "Escape" });
+      expect(reachedWindow).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener("keydown", reachedWindow);
+      w.unmount();
+    }
+  });
+});
+
 describe("the workspace chip", () => {
   // A Material Symbols icon IS its ligature text, so the glyph's name is part of the button's
   // text() — the chip reads "workspacesws" unless the icon is subtracted. Subtracted by element
