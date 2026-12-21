@@ -171,11 +171,23 @@ function renderBlock(part: unknown, speaker: TranscriptRowKind): TranscriptRow[]
 // system prompt on screen under the unknown speaker. Named, so any OTHER new type still shows.
 const NOT_CONVERSATION_RECORDS: ReadonlySet<string> = new Set(["api-request-blob"]);
 
+// A message the user typed while Claude was working is written as an attachment, not a user record,
+// and its only other copy is inside the api-request-blob skipped above. Task notifications and peer
+// messages arrive under the same attachment type and are not something the user said.
+function queuedHumanPrompt(record: Record<string, unknown>): string | null {
+  if (record.type !== "attachment" || !isRecord(record.attachment)) return null;
+  const queued = record.attachment;
+  if (queued.type !== "queued_command" || queued.commandMode !== "prompt") return null;
+  return isRecord(queued.origin) && queued.origin.kind === "human" ? readString(queued.prompt) : null;
+}
+
 /** One record's rows, in the order its content blocks appear — never merged, never reordered, since
  *  the order is what makes "it said this, then ran that" readable. A record with no message or no
  *  usable content contributes nothing. */
 export function renderRecord(record: Record<string, unknown>): TranscriptRow[] {
   if (NOT_CONVERSATION_RECORDS.has(readString(record.type))) return [];
+  const queued = queuedHumanPrompt(record);
+  if (queued !== null) return proseRows(queued, "user");
   const message = isRecord(record.message) ? record.message : null;
   const blocks = message ? contentBlocks(message.content) : null;
   if (!blocks) return [];

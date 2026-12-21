@@ -24,6 +24,10 @@ Turn boundaries were not affected: `turnOpeningPrompt` already requires `type ==
 - `renderRecord` skips `api-request-blob` **by name**. Not an allow-list of user/assistant: the
   file's rule is that an unrecognised format change stays visible, so any other new record type
   still renders as `unknown`.
+- A message the user types while Claude is working is written as an `attachment` record
+  (`attachment.type: "queued_command"`, `commandMode: "prompt"`, `origin.kind: "human"`), and its only
+  other copy is inside the request blob. Skipping the blob alone hid it, so these attachments now render
+  as the user's row. Task notifications and peer messages share the attachment type and stay hidden.
 - `mcp_tool_use` shares the `tool_use` branch (name only, unknown row when the name is missing);
   `mcp_tool_result` shares the `tool_result` branch (same head-of-output cap).
 
@@ -31,7 +35,10 @@ Turn boundaries were not affected: `turnOpeningPrompt` already requires `type ==
 
 - Specs in `test/server/session/transcript/transcript-view.spec.ts`; the new ones fail against the
   previous `transcript-view.ts` and pass with the fix.
-- Rendering every record of recent real transcripts through `renderRecord` yields no `unknown` rows.
+- Rendering every record of recent real transcripts through `renderRecord` yields no `unknown` rows
+  other than pre-existing ones (an `image` block).
+- Over real transcripts with queued messages, each human queued prompt inside the kept turns is shown
+  exactly as many times as it was sent.
 
 ## Left out
 
