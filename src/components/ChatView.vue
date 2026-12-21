@@ -545,7 +545,8 @@ async function say(text: string): Promise<void> {
   }
 }
 
-const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows);
+// An interruption stands alone, so "Stopped" never takes the place of what was said beside it.
+const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows, isInterruption);
 /** By identity, not position: an opened tool block stays open on ITS turn when the page drops an older one. */
 const keyed = computed(() => keyedTurns([...earlierTurns.value, ...turns.value]));
 /** When the conversation's first turn began, for whoever fills the `start` slot; null when nothing
@@ -570,9 +571,9 @@ function toggleTools(key: string): void {
 //
 // The transcript, for an interruption made somewhere else (Escape in the terminal): when the record
 // does exist and is the newest thing in the conversation.
-const INTERRUPTED = "[Request interrupted by user";
-const isInterruption = (row: TranscriptRow | undefined): boolean =>
-  (row?.kind === "user" || row?.kind === "unknown") && row.text.trimStart().startsWith(INTERRUPTED);
+// The whole row, not a prefix: a message the user typed can start with the same words.
+const INTERRUPTED = /^\[Request interrupted by user[^\]\n]*\]$/;
+const isInterruption = (row: TranscriptRow | undefined): boolean => (row?.kind === "user" || row?.kind === "unknown") && INTERRUPTED.test(row.text.trim());
 /** The newest turn began after Stop was pressed: it is not the turn that was stopped. */
 const turnSinceStop = computed(() => {
   const pressed = stoppedAt.value;

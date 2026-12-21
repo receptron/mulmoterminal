@@ -259,6 +259,27 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("shows a message that merely starts with the interruption words, and keeps the turn running", async () => {
+    const quoted = "[Request interrupted by user] why does this appear?";
+    stubFetch(() => page([turn({ kind: "user", text: "fix it" }, { kind: "user", text: quoted })]));
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    expect(w.findAll('[data-testid="chat-user"] > p').map((row) => row.text())).toEqual(["fix it", quoted]);
+    expect(w.find('[data-testid="chat-stopped"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("draws an interruption on its own line, without hiding the prompt it followed", async () => {
+    stubFetch(() => page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user for tool use]" })]));
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    expect(w.findAll('[data-testid="chat-user"]').map((bubble) => bubble.text())).toEqual(["go"]);
+    expect(w.get('[data-testid="chat-stopped"]').text()).toBe("Stopped");
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
+    w.unmount();
+  });
+
   it("reads the interruption record as it really arrives: an unknown row, with the prompt repeated", async () => {
     stubFetch(() =>
       page([turn({ kind: "user", text: "next" }, { kind: "unknown", text: "[Request interrupted by user]\n" }, { kind: "unknown", text: "next" })]),
