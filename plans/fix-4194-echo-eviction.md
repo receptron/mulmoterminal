@@ -14,9 +14,11 @@ turn holding the same words, the count stays the same and the echo stays beside 
 
 ## Fix
 
-Name ROWS instead of counting them. A row is named by its turn (`chatTurnKeys.ts`) and its place
-among that turn's user rows, which does not change while the turn is on the page because rows are
-only appended. Each echo keeps the rows saying its text that are NOT its own (`claimed`):
+Name ROWS instead of counting them. A row saying the echo's text is named by its turn's identity
+(`turnIdOf` in `chatTurnKeys.ts`), its place among that turn's user rows (fixed while the turn is on
+the page, since rows are only appended), and how many matching rows with that same name came before
+it. That last count is taken over matching rows only, so a turn that does not say the text cannot
+rename one that does (review round 2). Each echo keeps the rows saying its text that are NOT its own (`claimed`):
 
 - the ones on screen when it was sent;
 - the ones on a page asked for before it was sent (such a page retires nothing);
@@ -50,6 +52,11 @@ can be taken once.
 
 - A row written just before the send that no page had shown yet looks exactly like the message's own
   row, and retires it. Nothing the client observes tells them apart; the count rule did the same.
-- Turns with no `at` that share a prompt are told apart by order, and evicting the older renames the
-  newer onto a name already claimed — so the echo stays until the turn ends rather than retiring early.
-  Only agents that report no start time (grok, cursor) reach this.
+- When the host widens its read window (no turn boundary in the first tail), older turns can come
+  back into view, and an older row with the same words can retire the echo. The count rule did the same.
+- The other way round: a read asked for before the send can still be answered after it and carry the
+  message's own row, and `withSent` runs only once the send is acknowledged. That row is then taken as
+  already there and the echo stays until the turn ends — conservative, and unchanged from before.
+- Untimed turns (grok, cursor) that open with the same prompt AND both say the echo's text are told
+  apart by order, so evicting the older renames the newer onto a claimed name and the echo stays until
+  the turn ends rather than retiring early. Today ChatView is offered for Claude cells only.

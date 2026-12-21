@@ -160,6 +160,23 @@ describe("stillPending, over the sequences Codex review found (PR #4196 round 1)
     expect(stillPending(one, [...firstRow, turnAt("t2", ["user", "ok"])], READ_AFTER_SEND + 1)).toEqual([]);
   });
 
+  it("is not retired when an untimed turn that does not say it is evicted from in front of one that does (round 2)", () => {
+    const head = "x".repeat(120);
+    const sent = send([], `${head}B`, [turn(["user", `${head}A`]), turn(["user", `${head}B`])]);
+    expect(after(sent, [turn(["user", `${head}B`], ["assistant", "long answer"])])).toHaveLength(1);
+  });
+
+  it("is not retired when an untimed turn sharing a prompt, but not this row, is evicted (round 2)", () => {
+    const sent = send([], "ok", [turn(["user", "start"]), turn(["user", "start"], ["user", "ok"])]);
+    expect(after(sent, [turn(["user", "start"], ["user", "ok"], ["assistant", "more"])])).toHaveLength(1);
+  });
+
+  it("gives a row to the oldest of identical messages, leaving the newest pending", () => {
+    const both = withSent(send([], "ok"), "ok", [], READ_AFTER_SEND);
+    const left = stillPending(both, [turnAt("t1", ["user", "ok"])], READ_AFTER_SEND + 1);
+    expect(left.map((echo) => echo.lastReadBefore)).toEqual([READ_AFTER_SEND]);
+  });
+
   it("stays pending, rather than retiring early, when an untimed twin's eviction renames the turns", () => {
     const sent = send([], "ok", [turn(["user", "ok"]), turn(["user", "ok"])]);
     expect(after(sent, [turn(["user", "ok"], ["assistant", "more"])])).toHaveLength(1);

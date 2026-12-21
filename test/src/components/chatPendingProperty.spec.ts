@@ -4,13 +4,13 @@ import type { TranscriptRow, TranscriptTurn } from "../../../common/transcriptVi
 import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
 
 // Generated conversations driven the way ChatView drives chatPending: a read captures the transcript
-// when it STARTS and lands later, possibly after sends and after a newer read (which drops it); an
+// when it STARTS (the model's snapshot instant; the host really reads a little later) and lands later, possibly after sends and after a newer read (which drops it); an
 // unchanged page is not applied; the host evicts whole turns from the front (#4194).
 //
 // The oracle never reads a PendingEcho field. It knows when each message was sent and when each row
 // was written, and judges by counting per text:
 //   safe — the messages retired so far can each be given a distinct shown row the client could not
-//          know was older: not on screen when it was sent, nor on a page asked for before it. (A row
+//          know was older: shown on no page before it was sent, nor on a page asked for before it. (A row
 //          written just before the send that no page had shown yet looks no different from its own.)
 //   live — no more than that: if one more message could be given such a row, it should have retired.
 
@@ -100,7 +100,7 @@ function send(sim: Sim): void {
   if (echo === undefined) return;
   const tagged: Tagged = { ...echo, tag: sim.messages.length };
   sim.echoes = [...sim.echoes, tagged];
-  const known = new Set(sim.shown.flatMap((turn) => turn.rows));
+  const known = new Set(sim.seen);
   sim.messages.push({ text, sentAt: sim.clock++, pending: true, readBefore: sim.started, known });
 }
 

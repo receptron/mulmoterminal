@@ -9,7 +9,7 @@
 // appearing, or by the turn ending.
 import type { TranscriptTurn } from "../../common/transcriptView";
 import type { AttentionStatus } from "./attentionStatus";
-import { keyedTurns } from "./chatTurnKeys";
+import { turnIdOf } from "./chatTurnKeys";
 
 /** One sent message, shown until the transcript has it. */
 export interface PendingEcho {
@@ -26,11 +26,22 @@ export interface PendingEcho {
 
 const sameText = (a: string, b: string): boolean => a.trim() === b.trim();
 
-/** The user rows in `turns` saying `text`, each named by its turn and its place among that turn's
- *  user rows — which does not change while the turn is on the page, since rows are only appended. */
+/** The user rows in `turns` saying `text`, each named by its turn's identity (`turnIdOf`), its place
+ *  among that turn's user rows — fixed while the turn is on the page, since rows are only appended —
+ *  and, among rows saying it with that same name, how many came before. That count is taken over
+ *  matching rows only, so a turn that does not say `text` can never rename one that does. */
 export function rowIdsSaying(turns: readonly TranscriptTurn[], text: string): string[] {
-  return keyedTurns(turns).flatMap(({ key, turn }) =>
-    turn.rows.filter((row) => row.kind === "user").flatMap((row, index) => (sameText(row.text, text) ? [JSON.stringify([key, index])] : [])),
+  const repeats = new Map<string, number>();
+  return turns.flatMap((turn) =>
+    turn.rows
+      .filter((row) => row.kind === "user")
+      .flatMap((row, index) => {
+        if (!sameText(row.text, text)) return [];
+        const name = JSON.stringify([turnIdOf(turn), index]);
+        const repeat = repeats.get(name) ?? 0;
+        repeats.set(name, repeat + 1);
+        return [JSON.stringify([name, repeat])];
+      }),
   );
 }
 
