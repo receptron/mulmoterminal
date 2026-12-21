@@ -499,6 +499,9 @@ export function tmuxHasSession(id: string): boolean {
 }
 
 // Longer than psmux's own bounded read and its one retry, so psmux decides what silence is.
+/** `tmuxHasSession` without blocking the event loop while tmux answers. */
+export const tmuxHasSessionAsync = async (id: string): Promise<boolean> => (await tmuxAsync(["has-session", "-t", tmuxSessionTarget(id)])).status === 0;
+
 const PSMUX_PROBE_TIMEOUT_MS = 10_000;
 
 // By absolute path, so nothing on PATH can stand in for a tool that ends processes.
@@ -524,7 +527,7 @@ async function windowsProcessCreationTime(pid: number): Promise<string | null> {
 }
 
 const psmuxReclaimDeps: PsmuxReclaimDeps = {
-  hasSession: async (id) => (await tmuxAsync(["has-session", "-t", tmuxSessionTarget(id)])).status === 0,
+  hasSession: tmuxHasSessionAsync,
   readSessionName: (id) =>
     spawnCaptureAsync("tmux", ["-L", SERVER_SOCKET, "display-message", "-p", "-t", tmuxPaneTarget(id), "#{session_name}"], {
       timeoutMs: PSMUX_PROBE_TIMEOUT_MS,

@@ -12,6 +12,10 @@ import { CLAUDE_CWD, SESSION_ID_RE } from "../config/env.js";
 import { workspaceRequest } from "../config/workspace.js";
 import { parseTerminalSize, type TerminalSize } from "../../common/terminalSize.js";
 import { bufferEarlyFrames, type EarlyFrames } from "../session/pty/early-frames.js";
+import { tmuxHasSession } from "../infra/process/tmux.js";
+import { ptys } from "../session/registry.js";
+import { closeWithError } from "../session/ws-frames.js";
+import type { TerminalWsKind } from "./terminal-ws-path.js";
 
 // The slice of Node's IncomingMessage the upgrade handlers read. Structural rather than the
 // real type so a test can hand over a literal; `| undefined` because IncomingMessage.url is
@@ -72,4 +76,24 @@ export function clientStillConnected(ws: Pick<WebSocket, "readyState" | "OPEN">,
   console.log(`[ws/${tag}] client left before spawn — abandoning ${sessionId}`);
   early.discard();
   return false;
+}
+
+// A directory was named and cannot be entered. For a FRESH start that is the end of it: this is
+// the refusal `ptySpawn` would have made (#1078), moved to the only place it can still happen —
+// `resolveWorkspace` used to swap the path for the default workspace first, so the terminal came
+// up silently in another project and #1146 had no symptom but "it opened somewhere else" (#1151).
+//
+// A reattach is let through with a warning, exactly as `refuseUnusableCwd` lets one through:
+// shutting someone out of an agent that is still running because they moved its directory would
+// be a worse bug than the one being reported. It runs no new program, and the cwd it reports
+// comes from the live PTY rather than from this request (effectiveSessionCwd).
+export function refuseUnusableWorkspace(ws: WebSocket, kind: TerminalWsKind, unusable: string | null, requested: string | null): boolean {
+  if (!unusable) return false;
+  if (requested && (ptys.has(requested) || tmuxHasSession(requested))) {
+    console.warn(`[ws/${kind}] attaching ${requested} despite an unusable ?cwd= — ${unusable}`);
+    return false;
+  }
+  console.warn(`[ws/${kind}] refusing to start — ${unusable}`);
+  closeWithError(ws, unusable);
+  return true;
 }

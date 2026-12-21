@@ -44,7 +44,7 @@ import {
 } from "../session/registry.js";
 import { ptyWouldReattach } from "../session/pty/pty-spawn.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
-import { acceptTerminalConnection, clientStillConnected, releaseOnClose, type WsUpgradeRequest } from "./ws-accept.js";
+import { acceptTerminalConnection, clientStillConnected, refuseUnusableWorkspace, releaseOnClose, type WsUpgradeRequest } from "./ws-accept.js";
 // Re-exported so the endpoint guard keeps its long-standing import path (its spec, and any reader
 // looking for it where it has always been).
 export { settledEntry, startFailureMessageFor, wrongEndpointReason } from "./ws-endpoint-guard.js";
@@ -84,7 +84,7 @@ import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
 import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
 import { sessionConnects } from "./session-connects.js";
-import { reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
+import { reclaimBeforeResolving, serverEndedSinceResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
 import { codexSessionGrantsHydrated } from "../session/spawn/agents/codex-session-grants.js";
@@ -177,26 +177,6 @@ function applyClientSize(term: IPty, size: TerminalSize | null, tag: string, ses
   }
 }
 
-// A directory was named and cannot be entered. For a FRESH start that is the end of it: this is
-// the refusal `ptySpawn` would have made (#1078), moved to the only place it can still happen —
-// `resolveWorkspace` used to swap the path for the default workspace first, so the terminal came
-// up silently in another project and #1146 had no symptom but "it opened somewhere else" (#1151).
-//
-// A reattach is let through with a warning, exactly as `refuseUnusableCwd` lets one through:
-// shutting someone out of an agent that is still running because they moved its directory would
-// be a worse bug than the one being reported. It runs no new program, and the cwd it reports
-// comes from the live PTY rather than from this request (effectiveSessionCwd).
-export function refuseUnusableWorkspace(ws: WebSocket, kind: TerminalWsKind, unusable: string | null, requested: string | null): boolean {
-  if (!unusable) return false;
-  if (requested && (ptys.has(requested) || tmuxHasSession(requested))) {
-    console.warn(`[ws/${kind}] attaching ${requested} despite an unusable ?cwd= — ${unusable}`);
-    return false;
-  }
-  console.warn(`[ws/${kind}] refusing to start — ${unusable}`);
-  closeWithError(ws, unusable);
-  return true;
-}
-
 /**
  * Refuse a FRESH agent session in a worktree that already has one (#1207).
  *
@@ -264,6 +244,7 @@ export async function admitAgentSession(
   },
 ): Promise<boolean> {
   const { requested, sessionId, live, cwd, devTerminal, worktreeLimited = true, early } = session;
+  if (serverEndedSinceResolving(ws, kind, sessionId, early)) return false;
   // A live entry is already agent-checked by settledEntry (wrongEndpointReason); a tmux-only
   // survivor — a reconnect after a server restart — has no entry to check, and `tmux
   // new-session -A` would attach whatever runs in the pane under THIS endpoint's identity.
@@ -496,7 +477,8 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
   // new sessions we generate the id ourselves (--session-id) so the server always
   // knows the current session's id, even before any file exists.
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (!(await reclaimBeforeResolving(ws, "claude", requested, early))) return;
+  const reclaim = reclaimBeforeResolving(ws, "claude", requested, early);
+  if (reclaim && !(await reclaim)) return;
   if (refuseUnusableWorkspace(ws, "claude", unusable, requested)) return early.discard();
   // A bad id is never silently reused — closing the socket without a replacement
   // makes the client auto-reconnect with the same bad id forever, so we warn and
@@ -643,7 +625,8 @@ function announceSession(ws: WebSocket, sessionId: string, cwd: string): void {
 // and is marked a dev-terminal session so it stays out of the chat sidebar.
 async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (!(await reclaimBeforeResolving(ws, "launch", requested, early))) return;
+  const reclaim = reclaimBeforeResolving(ws, "launch", requested, early);
+  if (reclaim && !(await reclaim)) return;
   if (refuseUnusableWorkspace(ws, "launch", unusable, requested)) return early.discard();
   const index = parseIndexParam(url.searchParams.get("launcher"));
   const shell = url.searchParams.get("shell") === "1";
@@ -703,7 +686,8 @@ async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsU
 // MCP so codex drives the GUI panel like claude.
 export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (!(await reclaimBeforeResolving(ws, "codex", requested, early))) return;
+  const reclaim = reclaimBeforeResolving(ws, "codex", requested, early);
+  if (reclaim && !(await reclaim)) return;
   if (refuseUnusableWorkspace(ws, "codex", unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
 
@@ -801,7 +785,8 @@ async function admitInSessionDir(ws: WebSocket, kind: TerminalWsKind, session: S
 // rollout hydration and the separate resume id; both are absent here on purpose.
 export async function handleCopilotConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (!(await reclaimBeforeResolving(ws, "copilot", requested, early))) return;
+  const reclaim = reclaimBeforeResolving(ws, "copilot", requested, early);
+  if (reclaim && !(await reclaim)) return;
   if (refuseUnusableWorkspace(ws, "copilot", unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
   // The remembered-cwd map the resolver reads is hydrated from disk; a reconnect arriving mid-read
@@ -846,7 +831,8 @@ export async function resolveCursorSession(requested: string | null, cwd: string
 
 export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (!(await reclaimBeforeResolving(ws, "cursor", requested, early))) return;
+  const reclaim = reclaimBeforeResolving(ws, "cursor", requested, early);
+  if (reclaim && !(await reclaim)) return;
   if (refuseUnusableWorkspace(ws, "cursor", unusable, requested)) return early.discard();
   // `?gui=` carries TWO things for the other agents — whether to attach the GUI MCP, and whether
   // this socket is the actively-viewed pane — and cursor reads it only for the second, because it
@@ -1013,7 +999,8 @@ export const MUSE_WS_AGENT: DirectoryMcpWsAgent = {
 // is only in what the spawner then does with that list.
 export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAgent, deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (!(await reclaimBeforeResolving(ws, agent.kind, requested, early))) return;
+  const reclaim = reclaimBeforeResolving(ws, agent.kind, requested, early);
+  if (reclaim && !(await reclaim)) return;
   if (refuseUnusableWorkspace(ws, agent.kind, unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
   if (agent.hydrated) await agent.hydrated;

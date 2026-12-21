@@ -33,10 +33,18 @@ same way.
   turn:
   - does nothing if this process holds a pty for the session;
   - does nothing if the wrong-agent survivor guard finds another agent's session, leaving that to
-    admission to refuse;
+    admission to refuse. The guard is the existing one, handed an asynchronous `has-session`
+    for both of its asks, so this step does not block the event loop on tmux;
   - otherwise runs `tmuxReclaimUnansweringSession`.
 
-  If a reclaim ran and the client left meanwhile, the connection stops there.
+  If a reclaim ran and the client left meanwhile, the connection stops there. When the step has
+  nothing to do it returns no promise at all, so a real tmux connection reaches its workspace check
+  without an await, as on main.
+- The step and the spawn take the connect turn separately, so a second connection can end the
+  server after the first has read it as alive and before the first is placed. Admission, inside
+  the spawn turn, asks `serverEndedSinceResolving` first. A connection whose session's server was
+  ended after it read it is closed, and its client reconnects and decides again for a server that
+  is gone.
 - `tmuxHasSession` is unchanged and still only asks. Close, terminate, reap, the pty exit handler,
   scheduled sweeps and blueprint recovery never end a session. An earlier version of this change
   ended servers from inside `tmuxHasSession`, which let an old pty's exit end its replacement and
@@ -120,7 +128,13 @@ file holds.
   - the step runs after the guard, inside the connect turn, one connect at a time;
   - it runs never for a refused or already-held session;
   - a cell that leaves during the reclaim is told to the reclaim and stops;
-  - every agent handler runs it right after accepting, before its workspace check.
+  - every agent handler runs it right after accepting, before its workspace check, with no await
+    when there is nothing to do;
+  - a connection that read the server before another ended it is closed at admission, and every
+    connect turn goes through admission.
+- `test/server/session/reaping/survivor-guard-probe.spec.ts`: a guard handed an asynchronous
+  probe asks only it, before and after the evidence; one without asks the synchronous probe.
 - `test/server/routes/ws-restart-reattach.spec.ts`: through the real handlers, a reconnect that
   ends the server resumes codex's rollout, refuses a gone workspace and reserves the worktree env.
-  An answering survivor still attaches as before.
+  A survivor the reclaim finds answering still attaches as before. Of two concurrent reconnects,
+  the one overtaken by the other's reclaim is closed, and only the other spawns, resuming.
