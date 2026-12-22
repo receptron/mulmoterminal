@@ -27,6 +27,7 @@ at no time, and two of those are not told apart: this tab's is written, as befor
   this tab's cell has gone. This tab's own grid is not changed: showing the cell would take the session from the other tab.
 - `changeStoredCell` (what the server says of one cell) changes the stored cell of the same session and the same opening,
   whatever its id. Its own id is preferred, and is enough when the stored opening is older.
+  A stored cell this tab has had as another cell of the session (`cellsHad`) is never taken for it.
   A session the server names off screen is stored even when the cell's last one is gone from storage or another tab's. When
   another tab has a stored cell for that session, the one opened later is kept.
 - A session closed in another tab and opened again here is not one closed elsewhere: its later opening is stored.
@@ -51,7 +52,7 @@ What follows from it: closing the older cell leaves the one the other tab opened
 - One tab can still be given two cells for one session (a resume form lists one whose cell is on a page not shown since
   the load). A save writes both unless another tab opened the session later.
   A change of one is told from the other by when it was opened, then by id. Two that neither tells apart (both without an
-  `openedAt`, under ids storage gave) can be mistaken for each other.
+  `openedAt`, one under an id this tab has not had) can be mistaken for each other.
 - A session resumed inside a cell counts as opened when the server answers, not when it was chosen. Two tabs opening one
   session within that wait keep the one answered last.
 - Two tabs saving in the same moment: the later write wins, as before.

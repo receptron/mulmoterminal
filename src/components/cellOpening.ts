@@ -14,6 +14,13 @@ export const openingOf = (cell: { openedAt?: unknown }): number => (isOpenedAt(c
 
 const withOpening = (openings: Openings, key: string, at: number): Openings => new Map([...openings, [key, Math.max(at, openings.get(key) ?? 0)]]);
 
+/** One cell of one session, to tell two cells for a session apart where no opening does. */
+export const cellOfSession = (key: string | null, id: unknown): string => JSON.stringify([key, id]);
+
+/** `known` with each of `cells` that has a session. */
+export const withCells = (known: ReadonlySet<string>, cells: readonly Cell[]): ReadonlySet<string> =>
+  new Set([...known, ...cells.filter(({ session }) => session !== null).map((cell) => cellOfSession(activityKeyOf(cell), cell.id))]);
+
 /** `cell` given its session now. One with no session yet gets its time with it (`setSession`). */
 export const openedNow = <T extends Pick<Cell, "session" | "openedAt">>(cell: T, now = Date.now()): T =>
   cell.session === null ? cell : { ...cell, openedAt: now };

@@ -1783,6 +1783,29 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
+  it("counts a session reopened from the list as opened now when it has a cell already", async () => {
+    localStorage.setItem(
+      "grid_v2",
+      JSON.stringify({ cells: [{ uid: 0, session: SPAWNED, cwd: "/w", openedAt: 1 }], expanded: null, page: 0, sortMode: "manual" }),
+    );
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+    await flushPromises();
+    const openings = () =>
+      (w.findComponent(CellsStub).props("cells") as Array<{ session: string | null; openedAt?: number }>)
+        .filter((c) => c.session === SPAWNED)
+        .map((c) => c.openedAt);
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false });
+    await flushPromises();
+    expect(openings()).toEqual([1]);
+    const before = Date.now();
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, resumed: true });
+    await flushPromises();
+    expect(openings()).toHaveLength(1);
+    expect(openings()[0]).toBeGreaterThanOrEqual(before);
+    w.unmount();
+  });
+
   // The placed chat is this machine's (#4157): a remote cell carrying its id is not the one whose
   // Canvas opens.
   it("opens the Canvas of the placed cell, not a remote cell with the same session", async () => {

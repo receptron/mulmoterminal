@@ -9,7 +9,7 @@
 // session is named with its host (`activityKeyOf`): a remote terminal whose id equals a local one's
 // is another conversation.
 import { newCellId } from "./cellIds";
-import { latestOpenings, openedSince, type Openings } from "./cellOpening";
+import { latestOpenings, openedSince, type Openings, withCells } from "./cellOpening";
 import { pageCount, parseGridState, type Cell, type GridState } from "./gridTabs";
 import { activityKeyOf } from "./remoteCell";
 
@@ -24,6 +24,8 @@ export interface SaveMemory {
   closedElsewhere: ReadonlySet<string>;
   /** When the cells of `mineBefore` were opened, and those this tab closed since storage last took a write. A later opening in storage is another tab's. */
   openings: Openings;
+  /** Every cell this tab has had for a session (`cellOfSession`): a stored one of these is that cell and no other. */
+  cellsHad: ReadonlySet<string>;
 }
 
 /** What to write, and what to remember once the write has landed or been refused. */
@@ -44,7 +46,13 @@ const sessionsIn = (state: GridState | null): Set<string> =>
 /** The memory of a tab whose grid and storage both hold `state`, as on load. */
 export function memoryOf(state: GridState): SaveMemory {
   const sessions = sessionsIn(state);
-  return { lastStored: sessions, mineBefore: sessions, closedElsewhere: new Set(), openings: latestOpenings(new Map(), state.cells) };
+  return {
+    lastStored: sessions,
+    mineBefore: sessions,
+    closedElsewhere: new Set(),
+    openings: latestOpenings(new Map(), state.cells),
+    cellsHad: withCells(new Set(), state.cells),
+  };
 }
 
 /** Sessions this tab shows that another tab closed: missing from storage now, and either shown here
@@ -118,13 +126,14 @@ export function planWrite(mine: GridState, stored: GridState | null, memory: Sav
     return key === null || !closedElsewhere.has(key);
   });
   const openings = latestOpenings(memory.openings, mine.cells);
+  const cellsHad = withCells(memory.cellsHad, mine.cells);
   const { kept, others } = withTheirs(stillHere, openedSince(stored?.cells ?? [], openings), mine.nextUid, makeId);
   const layout = stored === null ? mine : merged(mine, kept, others, stored);
   const readBack = sessionsIn(parseGridState(JSON.stringify(layout)));
   return {
     layout,
-    memoryIfStored: { lastStored: readBack, mineBefore: here, closedElsewhere, openings: latestOpenings(new Map(), mine.cells) },
-    memoryIfRefused: { lastStored: stored === null ? memory.lastStored : storedNow, mineBefore: here, closedElsewhere, openings },
+    memoryIfStored: { lastStored: readBack, mineBefore: here, closedElsewhere, openings: latestOpenings(new Map(), mine.cells), cellsHad },
+    memoryIfRefused: { lastStored: stored === null ? memory.lastStored : storedNow, mineBefore: here, closedElsewhere, openings, cellsHad },
   };
 }
 

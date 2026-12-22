@@ -661,7 +661,11 @@ const placeChat = ({ id, agent, canvas, resumed }: SpawnedChatRequest): boolean 
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
   closeNotice.forget(id);
-  if (localCellOf(state.value.cells, id)) return true;
+  const already = localCellOf(state.value.cells, id);
+  if (already) {
+    if (resumed) state.value = { ...state.value, cells: state.value.cells.map((other) => (other === already ? openedNow(other) : other)) };
+    return true;
+  }
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
   // `cwd`); the cell adopts whatever the PTY reports anyway. sessionCell carries the agent, which
   // matters because a spawn follows the Agent Picker's choice.

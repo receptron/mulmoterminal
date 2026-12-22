@@ -174,6 +174,75 @@ describe("changeStoredCell", () => {
     });
   });
 
+  // Two cells for a session that no opening tells apart: only their ids do, as long as this tab knows both.
+  describe("two cells for a session with no opening", () => {
+    const [first, second] = [cellOf(3, uuid(130), S, { cwd: "/first" }), cellOf(4, uuid(131), S, { cwd: "/second" })];
+    const both = gridOf(first, second, REST);
+    const after = (stored: GridState, now: Cell | null, others: Cell[], held = memoryOf(both)) =>
+      JSON.parse(changeStoredCell(JSON.stringify(stored), held, { cell: second, now, zoomed: null, others })?.text ?? "null").cells;
+    const late = { ...second, cwd: "/late" };
+
+    it("changes the second, not the one before it", () => {
+      expect(after(both, null, [REST])).toEqual([first, REST]);
+      expect(after(both, late, [REST])).toEqual([first, late, REST]);
+    });
+
+    it("prefers its own id to one this tab has not had", () => {
+      const theirs = { ...first, id: uuid(160) };
+      expect(after(gridOf(theirs, second, REST), null, [REST])).toEqual([theirs, REST]);
+    });
+
+    // The first closed here and the second in another tab, which leaves only the first stored.
+    it.each([{ others: [first, REST] }, { others: [REST] }])("leaves the first when the second is gone from storage: $others", ({ others }) => {
+      const closed = planWrite(gridOf(...others.concat(second)), both, memoryOf(both)).memoryIfStored;
+      [null, late].forEach((now) => expect(after(gridOf(first, REST), now, others, closed)).toEqual([first, REST]));
+    });
+
+    it("does not enlarge the first for the second", () => {
+      const raw = JSON.stringify({ ...gridOf(first, REST), expanded: REST.uid });
+      const answer = changeStoredCell(raw, memoryOf(both), { cell: REST, now: null, zoomed: second, others: [second] });
+      expect(JSON.parse(answer?.text ?? "null").expanded).toBeNull();
+    });
+  });
+
+  // The stored cell of a session is replaced by the one answered here, or the other way round.
+  it.each([
+    { enlarged: "the stored one, opened before", uid: 4, openedAt: 5 },
+    { enlarged: "this one, opened before", uid: MINE.uid, openedAt: 7 },
+  ])("keeps the session enlarged when $enlarged was", ({ uid, openedAt }) => {
+    const now = { ...MINE, session: NEW, openedAt: 6 };
+    const { reloaded } = change({ ...gridOf(MINE, REST, cellOf(4, uuid(103), NEW, { openedAt })), expanded: uid }, MINE, now);
+    expect(reloaded?.cells.find((cell) => cell.uid === reloaded.expanded)?.session).toBe(NEW);
+  });
+
+  it("enlarges the cell added for the enlarged one, and no cell added later", () => {
+    const waiting = { ...MINE, session: null };
+    const stored = { ...gridOf(REST, cellOf(4, uuid(103), NEW, { openedAt: 5 })), expanded: 4 };
+    const first = changeStoredCell(JSON.stringify(stored), memory, {
+      cell: waiting,
+      now: { ...waiting, session: NEW, openedAt: 6 },
+      zoomed: null,
+      others: [REST],
+    });
+    const next = cellOf(6, uuid(140), null);
+    const last = changeStoredCell(first?.text ?? "", first?.memory ?? memory, {
+      cell: next,
+      now: { ...next, session: uuid(20), openedAt: 7 },
+      zoomed: null,
+      others: [REST],
+    });
+    [first, last].forEach((answer) => {
+      const reloaded = parseGridState(answer?.text ?? "");
+      expect(reloaded?.cells.find(({ uid }) => uid === reloaded.expanded)?.session).toBe(NEW);
+    });
+  });
+
+  it("adds a cell gone from storage with all it had", () => {
+    const now: Cell = { ...MINE, session: NEW, cwd: "/shell", parked: true, openedAt: 6 };
+    const { reloaded } = change(gridOf(REST), { ...MINE, cwd: "/shell", parked: true }, now);
+    expect(reloaded?.cells.find(({ session }) => session === NEW)).toMatchObject({ id: MINE.id, cwd: "/shell", parked: true, openedAt: 6 });
+  });
+
   it("changes the very cell when two stored ones hold its session", () => {
     const older = cellOf(4, uuid(103), S);
     const [first, second] = [

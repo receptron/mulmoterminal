@@ -7,7 +7,7 @@ import { isRecord } from "../../common/isRecord";
 import { isRemoteHostId } from "../../common/remoteHosts";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { isUuid, newCellId } from "./cellIds";
-import { latestOpenings, openingOf } from "./cellOpening";
+import { cellOfSession, latestOpenings, openingOf, withCells } from "./cellOpening";
 import type { SaveMemory } from "./gridLayoutToWrite";
 import { parseGridState, type Cell } from "./gridTabs";
 import { activityKeyOf } from "./remoteCell";
@@ -37,27 +37,26 @@ function layoutIn(raw: string | null): StoredLayout | null {
 const keyOf = (stored: Stored): string | null =>
   activityKeyOf({ session: isUuid(stored.session) ? stored.session : null, remoteHost: isRemoteHostId(stored.remoteHost) ? stored.remoteHost : undefined });
 
-/** Whether a stored cell is another of the cells `here`, and so never `cell`, even once the row of `cell` is gone. */
-const isAnother = (other: Stored, cell: Cell, here: readonly Cell[]): boolean =>
-  other.id !== cell.id && here.some((sibling) => sibling.id === other.id && activityKeyOf(sibling) === keyOf(other));
+/** Whether a stored cell is one of `known` (`cellOfSession`) other than `cell`, and so never `cell`, even once its row is gone. */
+const isAnother = (other: Stored, cell: Cell, known: ReadonlySet<string>): boolean => other.id !== cell.id && known.has(cellOfSession(keyOf(other), other.id));
 
 /** The stored cell that is `cell`: of the same session AND the same opening of it (cellOpening.ts), whatever its id. Its own
  *  id is preferred, and is enough when the stored opening is older: a tab of an older version writes none. */
-function placeOf(cells: readonly unknown[], cell: Cell, here: readonly Cell[]): number {
+function placeOf(cells: readonly unknown[], cell: Cell, known: ReadonlySet<string>): number {
   const [was, opening] = [activityKeyOf(cell), openingOf(cell)];
   const isIt = (other: Stored): boolean => (other.id === cell.id ? was === null || openingOf(other) <= opening : was !== null && openingOf(other) === opening);
   const places = cells.flatMap((other, i) =>
-    isRecord(other) && keyOf(other) === was && isIt(other) && !isAnother(other, cell, here) ? [{ i, id: other.id }] : [],
+    isRecord(other) && keyOf(other) === was && isIt(other) && !isAnother(other, cell, known) ? [{ i, id: other.id }] : [],
   );
   return (places.find(({ id }) => id === cell.id) ?? places[0])?.i ?? -1;
 }
 
 const uidOf = (cell: unknown): unknown => (isRecord(cell) ? cell.uid : undefined);
 
-function without(layout: StoredLayout, at: number, { zoomed, others }: CellChange): StoredLayout {
+function without(layout: StoredLayout, at: number, zoomed: Cell | null, known: ReadonlySet<string>): StoredLayout {
   const cells = layout.cells.filter((_, i) => i !== at);
   if (typeof layout.expanded !== "number" || uidOf(layout.cells[at]) !== layout.expanded) return { ...layout, cells };
-  const next = zoomed === null ? undefined : cells[placeOf(cells, zoomed, others)];
+  const next = zoomed === null ? undefined : cells[placeOf(cells, zoomed, known)];
   return { ...layout, cells, expanded: uidOf(next) ?? null };
 }
 
@@ -74,24 +73,36 @@ function patched(layout: StoredLayout, at: number, { cell, now }: { cell: Cell; 
   return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, ...news } : other)) };
 }
 
+type IsLeft = (other: unknown, i: number) => boolean;
+
+/** The enlarged cell's uid once only the cells `isLeft` answers for remain: `winner` when the enlarged one is not left. */
+const enlargedAfter = (layout: StoredLayout, isLeft: IsLeft, winner: unknown): unknown =>
+  layout.cells.some((other, i) => uidOf(other) === layout.expanded && !isLeft(other, i)) ? (winner ?? null) : layout.expanded;
+
 /** `cell` given the session of `now`, which another tab may have a stored cell for: the one opened later is kept. */
 function withNewSession(layout: StoredLayout, at: number, { cell, now, others }: CellChange & { now: Cell }): StoredLayout {
   const key = activityKeyOf(now);
-  const isTheirs = (other: unknown, i: number): boolean =>
-    i !== at && key !== null && isRecord(other) && keyOf(other) === key && !isAnother(other, now, others);
-  const isLater = layout.cells.some((other, i) => isTheirs(other, i) && isRecord(other) && openingOf(other) > openingOf(now));
-  if (isLater) return { ...layout, cells: layout.cells.filter((_, i) => i !== at) };
-  const placed = at < 0 ? layout : patched(layout, at, { cell, now });
-  const kept = { ...placed, cells: placed.cells.filter((_, i) => !isTheirs(layout.cells[i], i)) };
-  return at < 0 ? withAdded(kept, now) : kept;
+  const here = withCells(new Set(), others);
+  const isTheirs = (other: unknown, i: number): boolean => i !== at && key !== null && isRecord(other) && keyOf(other) === key && !isAnother(other, now, here);
+  const later = layout.cells.find((other, i) => isTheirs(other, i) && isRecord(other) && openingOf(other) > openingOf(now));
+  const isLeft: IsLeft = (other, i) => (later ? i !== at : !isTheirs(other, i));
+  const left = { ...layout, cells: layout.cells.filter(isLeft) };
+  if (later) return { ...left, expanded: enlargedAfter(layout, isLeft, uidOf(later)) };
+  if (at < 0) {
+    const added = withAdded(left, now);
+    return { ...added, expanded: enlargedAfter(layout, isLeft, uidOf(added.cells[added.cells.length - 1])) };
+  }
+  const cells = patched(layout, at, { cell, now }).cells.filter((_, i) => isLeft(layout.cells[i], i));
+  return { ...layout, cells, expanded: enlargedAfter(layout, isLeft, uidOf(layout.cells[at])) };
 }
 
-function changed(layout: StoredLayout, change: CellChange): StoredLayout {
-  const { cell, now, others } = change;
-  const at = placeOf(layout.cells, cell, others);
+function changed(layout: StoredLayout, change: CellChange, cellsHad: ReadonlySet<string>): StoredLayout {
+  const { cell, now, others, zoomed } = change;
+  const known = withCells(cellsHad, others);
+  const at = placeOf(layout.cells, cell, known);
   if (now !== null && activityKeyOf(now) !== activityKeyOf(cell)) return withNewSession(layout, at, { ...change, now });
   if (at < 0) return layout;
-  return now === null ? without(layout, at, change) : patched(layout, at, { cell, now });
+  return now === null ? without(layout, at, zoomed, known) : patched(layout, at, { cell, now });
 }
 
 const withKey = (sessions: ReadonlySet<string>, key: string | null, isIn: boolean): Set<string> => {
@@ -116,6 +127,7 @@ function remembered(memory: SaveMemory, before: StoredLayout, text: string, { ce
     mineBefore: keys.reduce((sessions, key) => withKey(sessions, key, isHere(key)), new Set(memory.mineBefore)),
     closedElsewhere: isHere(was) ? memory.closedElsewhere : withKey(memory.closedElsewhere, was, false),
     openings: latestOpenings(new Map([...memory.openings].filter(([key]) => key !== was)), here),
+    cellsHad: withCells(memory.cellsHad, here),
   };
 }
 
@@ -124,7 +136,7 @@ export function changeStoredCell(raw: string | null, memory: SaveMemory, change:
   const before = layoutIn(raw);
   if (!before) return null;
   const { cell, now } = change;
-  const text = JSON.stringify(changed(before, change));
+  const text = JSON.stringify(changed(before, change, memory.cellsHad));
   // The session it had: what is known of who opened and closed it still holds.
   if (now !== null && activityKeyOf(now) === activityKeyOf(cell)) return { text, memory };
   return { text, memory: remembered(memory, before, text, change) };
