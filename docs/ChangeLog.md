@@ -24,6 +24,8 @@ Entries here are folded into the next release's heading when it ships.
 - A tab that heard late that its session had ended closed the cell and asked the server to end the session, which stopped the agent when another tab had opened the conversation again in between (#4221). A cell that closes because its session ended no longer asks for that: the server has ended it already. The close button still ends the session.
 - With one layout open in two tabs, a conversation closed and opened again in one of them went back to its old cell, directory and set-aside mark when the other tab saved its layout, and was gone from the layout once that tab's old cell left it (#4220). A cell now records when its session was opened (`openedAt` in the stored layout), and a save keeps the cell of the later opening. Closing the older cell therefore leaves the one the other tab opened.
 - The server's copy of the layout could still hold a cell that had just left it, when the browser's own copy became unreadable before the copy was sent (#4220).
+- A shell started again on a page not on screen lost its new session from the stored layout when another tab had replaced or closed the old one (#4220).
+- **Restore** opened a cell as it was when the offer was made, not as another tab had left it since (#4220).
 
 ## mulmoterminal@17.5.2 — 2026-12-22
 

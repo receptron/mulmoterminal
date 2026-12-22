@@ -26,8 +26,8 @@ export const latestOpenings = (known: Openings, cells: readonly Cell[]): Opening
   }, known);
 
 /** The cells of the sessions opened later than `known` says, or that it does not hold: one a session, the latest. */
-export function openedSince(cells: readonly Cell[], known: Openings): Map<string, Cell> {
-  const since = new Map<string, Cell>();
+export function openedSince<T extends Pick<Cell, "session" | "remoteHost" | "openedAt">>(cells: readonly T[], known: Openings): Map<string, T> {
+  const since = new Map<string, T>();
   cells.forEach((cell) => {
     const key = activityKeyOf(cell);
     if (key === null || openingOf(cell) <= (known.get(key) ?? -1)) return;

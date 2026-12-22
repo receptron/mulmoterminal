@@ -2297,7 +2297,7 @@ describe("GridView — the server's cell-close push", () => {
     expect(shownSessions(w)).toEqual([OTHER]);
     expect(savedSessions()).toContain(S);
     expect(slots.released).toEqual([cellSlotKey(CELL_B)]);
-    // Another tab can have opened it by then: running, it is answered with its session, and stays.
+    // Another tab can have placed it by then, which is no opening: running, it is answered with its session, and stays.
     const elsewhere = savedCells().map((cell) => (isRecord(cell) && cell.session === S ? { ...cell, id: CELL_A } : cell));
     localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 1, sortMode: "manual" }));
     await showPage(w, 0);
@@ -2364,6 +2364,8 @@ describe("GridView — the server's cell-close push", () => {
     await flushPromises();
     expect(savedSessions().filter((session) => session === S)).toHaveLength(1);
     expect(savedSessions()).not.toContain(OTHER);
+    const opened = expect.objectContaining({ session: S, openedAt: expect.any(Number) });
+    expect(savedCells()).toContainEqual(opened);
     await close({ sessionId: S });
     expect(savedSessions()).toHaveLength(9);
     expect(savedSessions()).not.toContain(S);

@@ -267,6 +267,11 @@ describe("planWrite: a session another tab opened again", () => {
     expect(sessions(closed.layout)).toEqual([session(7)]);
   });
 
+  it("writes it once when this tab has two cells for the session", () => {
+    const twice = grid([cell(0, 1), cell(1, 50, { session: session(1), openedAt: 2 }), cell(2, 2)]);
+    expect(sessions(write(twice, stored, memoryOf(twice)))).toEqual([session(1), session(2)]);
+  });
+
   it("gives it another id when a cell here has the stored one", () => {
     const written = write(loaded, inStorage([{ ...theirs, id: id(2) }]), memoryOf(grid([cell(0, 1)])));
     expect(written.cells.map((c) => c.id)).toEqual([id(999), id(2)]);

@@ -42,11 +42,32 @@ describe("changeStoredCell", () => {
     expect(planWrite(gridOf(REST), gridOf(REST, placedElsewhere), answer.memory).layout.cells.map(({ session }) => session)).toEqual([T, S]);
   });
 
-  it.each([null, { ...MINE, session: NEW }])("leaves another tab's cell for the session, and stops counting it as this tab's: %j", (now) => {
+  it("leaves another tab's cell for the session, and stops counting it as this tab's", () => {
     const stored = gridOf(THEIRS, REST);
-    const { layout, memory: after } = change(stored, MINE, now);
+    const { layout, memory: after } = change(stored, MINE, null);
     expect(layout).toEqual(stored);
     expect([...after.mineBefore, ...after.lastStored]).toEqual([T, T]);
+  });
+
+  // A shell relaunched in both tabs: each has a new session, and the old one is gone or another tab's.
+  it.each([
+    { how: "opened it again", there: [THEIRS] },
+    { how: "started its cell on another", there: [cellOf(4, MINE.id, uuid(11), { openedAt: 5 })] },
+    { how: "closed it", there: [] },
+  ])("stores this tab's new session beside what is there when another tab $how", ({ there }) => {
+    const now = { ...MINE, session: NEW, openedAt: 6 };
+    const { reloaded, memory: after } = change(gridOf(...there, REST), MINE, now);
+    expect(reloaded?.cells.map(({ session }) => session)).toEqual([...there.map(({ session }) => session), T, NEW]);
+    expect([after.mineBefore.has(NEW), after.lastStored.has(NEW), after.openings.get(NEW)]).toEqual([true, true, 6]);
+  });
+
+  it("changes the very cell when two stored ones hold its session", () => {
+    const older = cellOf(4, uuid(103), S);
+    const [first, second] = [
+      { ...older, openedAt: 1 },
+      { ...MINE, openedAt: 5 },
+    ];
+    expect(change(gridOf(first, second, REST), second, null).layout).toEqual(gridOf(first, REST));
   });
 
   it("leaves the cell when another tab has started it on another session, or it is another host's", () => {

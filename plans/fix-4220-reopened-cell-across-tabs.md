@@ -26,6 +26,8 @@ at no time, and two of those are not told apart: this tab's is written, as befor
   cell with a later one replaces this tab's in what is written, whole, in this tab's place for it. It is carried when
   this tab's cell has gone. This tab's own grid is not changed: showing the cell would take the session from the other tab.
 - `changeStoredCell` (what the server says of one cell) asks the same rule instead of comparing ids.
+  A session the server names off screen is stored even when the cell's last one is gone from storage or another tab's.
+- Restore opens the cell as the server's copy has it then, not as it was offered.
 - `saveCellChange` sets `latest` to what it stored.
 
 What follows from it: closing the older cell leaves the one the other tab opened.
@@ -35,11 +37,15 @@ What follows from it: closing the older cell leaves the one the other tab opened
 - `gridLayoutTwoTabs.spec.ts` runs generated orders of open, close, a close the server told of, change and reload in two
   tabs, for layouts stored with and without ids, and checks the stored layout after every step.
 - `gridLayoutToWrite.spec.ts` has the issue's order, a refused save in between, and ids a save gave.
-- Existing specs in which another tab reopened a session now give that cell an `openedAt`; they told it by its id.
+- Existing specs in which another tab reopened a session now give that cell an `openedAt`; they told it by its id. The
+  ones that only differ by id are two cells no opening tells apart.
 
 ## Left out
 
-- A cell opened again by a tab still running the previous build has no `openedAt` until it is opened again.
+- While a tab still runs the previous build: a cell it opens again has no `openedAt`, so another tab's save or late close
+  can take it, and its save of the whole grid drops the `openedAt` of every cell.
+- One tab can still be given two cells for one session (a resume form lists one whose cell is on a page not shown since
+  the load). A save writes both unless another tab opened the session later.
 - Two tabs saving in the same moment: the later write wins, as before.
 - A change to the older cell in the tab that has it (its place aside) is not stored.
 - `openedAt` is the machine's clock. If it is set back between two openings, the earlier one is kept.

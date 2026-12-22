@@ -245,6 +245,30 @@ describe("a grid that loads with none", () => {
     expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
   });
 
+  // Opened again in another tab since the offer, moved and set aside there, and no longer shown by any.
+  it("opens on Restore the cell as the copy has it then", async () => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a", openedAt: 1 }]));
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/moved", parked: true, openedAt: 2 }]));
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A, cwd: "/moved", parked: true })]);
+  });
+
+  it("opens once on Restore, and as opened last, a session the copy has two cells for", async () => {
+    const twice = [
+      { session: A, cwd: "/last", openedAt: 5 },
+      { session: A, cwd: "/first", openedAt: 1 },
+    ];
+    serverCopy = JSON.parse(stored(twice));
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A, cwd: "/last" })]);
+  });
+
   // A session this grid only carried into its write, which no tab is showing, is still offered.
   it("opens on Restore a session this tab only carried into its write", async () => {
     serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));

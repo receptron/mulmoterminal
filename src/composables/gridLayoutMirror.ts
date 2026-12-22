@@ -14,6 +14,7 @@ import { isUnknownArray } from "../../common/isUnknownArray";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeMode } from "./officeMode";
 import { adoptOfficeGrid, viewOf, withView, type PlaceView } from "../components/officePlace";
+import { openedSince } from "../components/cellOpening";
 import { activityKeyOf } from "../components/remoteCell";
 
 // The grid and the office show one set of cells, and each has its own view of them (officePlace.ts).
@@ -264,14 +265,14 @@ function withOfficeGrid(state: GridState): GridState {
 
 // Asked again at the moment of restoring: the offer can sit on screen while another tab opens one of
 // its sessions (taking it here would push that tab off it) or closes one (restoring it would bring
-// back what was closed). The sessions still offered now; null when the copy cannot be asked.
-async function offeredNow(): Promise<Set<string> | null> {
+// back what was closed). The cells still offered now, by session; null when the copy cannot be asked.
+async function offeredNow(): Promise<Map<string, OfferedCell> | null> {
   try {
     const answer = await readCopy();
     // A copy the server could not read comes back as no layout; it is not a copy now empty.
     if (!answer || parseGridState(JSON.stringify(answer.layout ?? null)) === null) return null;
     const offered = cellsToOffer(answer.layout, openKeys(), stringsIn(answer.attached));
-    return new Set(offered.flatMap((cell) => activityKeyOf(cell) ?? []));
+    return openedSince(offered, new Map());
   } catch {
     return null;
   }
@@ -287,7 +288,8 @@ export async function restoreOfferedCells(): Promise<void> {
     offeredCells.value = offered;
     return;
   }
-  offered.filter((cell) => still.has(activityKeyOf(cell) ?? "")).forEach(restoreCell);
+  const sessions = new Set(offered.map((cell) => activityKeyOf(cell) ?? ""));
+  [...sessions].flatMap((session) => still.get(session) ?? []).forEach(restoreCell);
   release();
 }
 

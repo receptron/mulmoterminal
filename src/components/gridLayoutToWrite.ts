@@ -68,7 +68,8 @@ function withTheirs(cells: Cell[], theirs: ReadonlyMap<string, Cell>, nextUid: n
     ids.add(id);
     return { ...cell, uid, id };
   };
-  const kept = cells.map((cell) => {
+  const once = cells.filter((cell, i) => !theirsFor(cell) || cells.findIndex((other) => activityKeyOf(other) === activityKeyOf(cell)) === i);
+  const kept = once.map((cell) => {
     const stored = theirsFor(cell);
     return stored ? taken(stored, cell.uid) : cell;
   });
