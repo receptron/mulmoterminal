@@ -127,7 +127,6 @@ function remembered(memory: SaveMemory, before: StoredLayout, text: string, { ce
     mineBefore: keys.reduce((sessions, key) => withKey(sessions, key, isHere(key)), new Set(memory.mineBefore)),
     closedElsewhere: isHere(was) ? memory.closedElsewhere : withKey(memory.closedElsewhere, was, false),
     openings: latestOpenings(new Map([...memory.openings].filter(([key]) => key !== was)), here),
-    cellsHad: withCells(memory.cellsHad, here),
   };
 }
 

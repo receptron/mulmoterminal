@@ -2347,7 +2347,7 @@ describe("GridView — the server's cell-close push", () => {
     w.unmount();
   });
 
-  // Each comes on its own, and none is something done in this tab: a save of its whole grid would take the other tab's cell.
+  // Each comes on its own, and none is something done in this tab: a save of its whole grid could put old values over what another tab changed.
   it("changes only the answered cells in the layout, over a session another tab has opened again", async () => {
     const RELAUNCHED = "7b7b7b7b-0000-4000-8000-000000000007";
     const THEIRS = "00000000-0000-4000-8000-0000000000ff";

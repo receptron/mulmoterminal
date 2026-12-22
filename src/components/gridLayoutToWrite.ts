@@ -72,11 +72,7 @@ function closedElsewhereNow(mine: GridState, storedNow: Set<string>, memory: Sav
 function withTheirs(cells: Cell[], theirs: ReadonlyMap<string, Cell>, nextUid: number, makeId: () => string): { kept: Cell[]; others: Cell[] } {
   const theirsFor = (cell: Cell): Cell | undefined => theirs.get(activityKeyOf(cell) ?? "");
   const ids = new Set(cells.filter((cell) => !theirsFor(cell)).map((cell) => cell.id));
-  const taken = (cell: Cell, uid: number): Cell => {
-    const id = ids.has(cell.id) ? makeId() : cell.id;
-    ids.add(id);
-    return { ...cell, uid, id };
-  };
+  const taken = (cell: Cell, uid: number): Cell => ({ ...cell, uid, id: ids.has(cell.id) ? makeId() : cell.id });
   const once = cells.filter((cell, i) => !theirsFor(cell) || cells.findIndex((other) => activityKeyOf(other) === activityKeyOf(cell)) === i);
   const kept = once.map((cell) => {
     const stored = theirsFor(cell);

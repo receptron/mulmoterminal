@@ -150,6 +150,17 @@ describe("a save over what another tab stored", () => {
       expect(localStorage.getItem("grid_v2")).toContain('"parked":true');
     });
 
+    it("sends the cell another tab opened when the browser's copy is gone by then", async () => {
+      const { mirror, state, cell } = await loaded();
+      const reopened = { id: theirs, session: A, cwd: "/a", parked: true, openedAt: 5 };
+      localStorage.setItem("grid_v2", stored([reopened, { id: other, session: B, cwd: "/b" }]));
+      mirror.saveGridState(state);
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(true);
+      localStorage.removeItem("grid_v2");
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [reopened, { session: B }] } });
+    });
+
     it("leaves the saving to the whole grid when nothing is stored or the browser refuses", async () => {
       const { mirror, state, cell } = await loaded();
       localStorage.removeItem("grid_v2");

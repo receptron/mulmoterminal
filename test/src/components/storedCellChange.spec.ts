@@ -249,6 +249,20 @@ describe("changeStoredCell", () => {
     expect(change(stored, { ...MINE, openedAt: 1 }, now).layout).toEqual(stored);
   });
 
+  it("still knows the other was closed there once a save has seen it", () => {
+    const twin = cellOf(4, uuid(103), S);
+    const seen = planWrite(gridOf(MINE, twin, REST), gridOf(REST), memoryOf(gridOf(MINE, twin, REST))).memoryIfStored;
+    const answer = changeStoredCell(JSON.stringify(gridOf(REST)), seen, { cell: MINE, now: null, zoomed: null, others: [twin, REST] });
+    if (!answer) throw new Error("nothing stored");
+    expect(planWrite(gridOf(twin, REST), gridOf(REST), answer.memory).layout.cells.map(({ session }) => session)).toEqual([T]);
+  });
+
+  it("leaves the cells waiting for a session when this one loses its own", () => {
+    const waiting = cellOf(3, uuid(150), null);
+    const { layout } = change(gridOf(MINE, waiting, REST), MINE, { ...MINE, session: null });
+    expect(layout).toEqual(gridOf({ ...MINE, session: null }, waiting, REST));
+  });
+
   it("changes the very cell when two stored ones hold its session", () => {
     const older = cellOf(4, uuid(103), S);
     const [first, second] = [
@@ -273,10 +287,10 @@ describe("changeStoredCell", () => {
     expect(after.mineBefore.size).toBe(3);
   });
 
-  it("stores where the session runs only when the answer changed that", () => {
-    const moved = { ...MINE, cwd: "/other tab" };
+  it("stores where the session runs only when the answer changed that, and nothing else it did not", () => {
+    const moved: Cell = { ...MINE, cwd: "/other tab", parked: true };
     expect(change(gridOf(moved, REST), MINE, { ...MINE, session: NEW }).layout).toEqual(gridOf({ ...moved, session: NEW }, REST));
-    expect(change(gridOf(moved, REST), MINE, { ...MINE, cwd: "/there" }).layout).toEqual(gridOf({ ...MINE, cwd: "/there" }, REST));
+    expect(change(gridOf(moved, REST), MINE, { ...MINE, cwd: "/there" }).layout).toEqual(gridOf({ ...moved, cwd: "/there" }, REST));
   });
 
   it("puts back a waiting cell another tab's save left out, under a number no stored cell has", () => {

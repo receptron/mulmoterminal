@@ -288,6 +288,25 @@ describe("planWrite: a session another tab opened again", () => {
     },
   );
 
+  it("keeps this tab's two cells for it when either was opened later", () => {
+    const [older, newer] = [cell(1, 1, { openedAt: 1 }), cell(0, 50, { session: session(1), openedAt: 6 })];
+    [
+      [older, newer],
+      [newer, older],
+    ].forEach((cells) => {
+      const twice = grid([...cells, cell(2, 2)]);
+      expect(write(twice, stored, memoryOf(twice))).toEqual(twice);
+    });
+  });
+
+  it("puts it in this tab's place, under this tab's number for it", () => {
+    const mine = grid([cell(7, 2), cell(5, 1)], { nextUid: 9 });
+    expect(write(mine, stored, memoryOf(mine)).cells.map(({ uid, id: written }) => [uid, written])).toEqual([
+      [7, id(2)],
+      [5, id(40)],
+    ]);
+  });
+
   it("writes it once when this tab has two cells for the session", () => {
     const twice = grid([cell(0, 1), cell(1, 50, { session: session(1), openedAt: 2 }), cell(2, 2)]);
     expect(sessions(write(twice, stored, memoryOf(twice)))).toEqual([session(1), session(2)]);
