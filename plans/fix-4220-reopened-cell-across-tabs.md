@@ -55,6 +55,9 @@ What follows from it: closing the older cell leaves the one the other tab opened
   `openedAt`, one under an id this tab has not had) can be mistaken for each other.
 - A session resumed inside a cell counts as opened when the server answers, not when it was chosen. Two tabs opening one
   session within that wait keep the one answered last.
+- An issue's session placed on a page not shown, then closed from elsewhere before its cell first connects, is started
+  again when that page is shown. That holds for every cell the user opens (`Cell.opened`), and an issue's needs the mark: the
+  session found for it can be one closed before.
 - Two tabs saving in the same moment: the later write wins, as before.
 - A change to the older cell in the tab that has it (its place aside) is not stored.
 - `openedAt` is the machine's clock. If it is set back between two openings, the earlier one is kept.

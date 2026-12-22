@@ -113,6 +113,15 @@ describe("changeStoredCell", () => {
       expect(JSON.parse(answer?.text ?? "null")).toMatchObject({ cells: [{ id: older.id }], expanded: null });
     });
 
+    it("changes only what the answer did under an id storage gave it, with this tab's id on another cell", () => {
+      const renamed = { ...twin, id: uuid(150) };
+      const holdsItsId = cellOf(7, twin.id, NEW);
+      const raw = JSON.stringify(gridOf(older, renamed, holdsItsId, REST));
+      const others = [older, REST];
+      const answer = changeStoredCell(raw, memoryOf(gridOf(older, twin, REST)), { cell: twin, now: { ...twin, cwd: "/late" }, zoomed: null, others });
+      expect(JSON.parse(answer?.text ?? "null").cells).toEqual(gridOf(older, { ...renamed, cwd: "/late" }, holdsItsId, REST).cells);
+    });
+
     it("still finds it under an id storage gave it", () => {
       const renamed = JSON.stringify(gridOf(older, { ...twin, id: uuid(150) }, REST));
       const answer = changeStoredCell(renamed, memoryOf(gridOf(older, twin, REST)), { cell: twin, now: null, zoomed: null, others: [older, REST] });
@@ -261,6 +270,12 @@ describe("changeStoredCell", () => {
     const waiting = cellOf(3, uuid(150), null);
     const { layout } = change(gridOf(MINE, waiting, REST), MINE, { ...MINE, session: null });
     expect(layout).toEqual(gridOf({ ...MINE, session: null }, waiting, REST));
+  });
+
+  it("leaves a cell another host has for a session of the same id", () => {
+    const far = cellOf(3, uuid(103), NEW, { remoteHost: "far" });
+    const { layout } = change(gridOf(MINE, far, REST), MINE, { ...MINE, session: NEW });
+    expect(layout).toEqual(gridOf({ ...MINE, session: NEW }, far, REST));
   });
 
   it("changes the very cell when two stored ones hold its session", () => {

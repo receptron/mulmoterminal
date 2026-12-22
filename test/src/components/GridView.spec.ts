@@ -1768,7 +1768,8 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
-  // Reopening an issue's session is the user opening it; a chat the server just started is not (#4220).
+  // Reopening an issue's session is the user opening it, `opened` too: the server finds it by its transcript, so it can be
+  // one that was closed, which a cell that only goes on with its session is not given back (#4220).
   it.each([{ resumed: true }, {}])("counts a placed chat as opened only when it was reopened: %j", async (more) => {
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
     const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });

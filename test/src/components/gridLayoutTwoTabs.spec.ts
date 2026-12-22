@@ -41,6 +41,9 @@ const read = (text: string): GridState => {
 const holding = (state: GridState, session: string): Cell | undefined => state.cells.find((cell) => cell.session === session);
 const fieldsOf = (cell: Cell | undefined) => cell && { cwd: cell.cwd, parked: cell.parked ?? false };
 
+/** As written: reading the layout gives a repeated id another one. */
+const rawIdsIn = (text: string): string[] => [...text.matchAll(/"id":"([^"]+)"/g)].map((match) => match[1] ?? "");
+
 class TwoTabs {
   text: string;
   clock = 1;
@@ -149,6 +152,8 @@ class TwoTabs {
 
   check(): void {
     this.noteContestedIds();
+    const ids = rawIdsIn(this.text);
+    expect(new Set(ids).size, this.log.join(" ")).toBe(ids.length);
     const stored = read(this.text);
     const sessions = stored.cells.flatMap(({ session }) => (session === null ? [] : [session]));
     const where = this.log.join(" ");

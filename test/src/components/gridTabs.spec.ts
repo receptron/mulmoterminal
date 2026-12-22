@@ -519,9 +519,10 @@ describe("setSession / setCwd / toggleExpand", () => {
     expect(setSession(marked, 0, U(5), 200).cells[0].openedAt).toBe(100);
     expect(setSession(opened, 0, U(6), 200).cells[0].openedAt).toBe(200);
     expect(setSession(opened, 0, null, 200).cells[0]).not.toHaveProperty("openedAt");
+    expect(setSession(make([{ ...cell(0), autoStart: true }]), 0, U(5), 100).cells[0].openedAt).toBe(100);
   });
 
-  it.each(["1", -1, 0, 1.5, null])("reads no opening from %j", (openedAt) => {
+  it.each(["1", -1, 0, 1.5, 2 ** 53, null])("reads no opening from %j", (openedAt) => {
     const [read] = parseGridState(JSON.stringify({ cells: [{ uid: 0, session: U(5), cwd: null, openedAt }] }))?.cells ?? [];
     expect(read).not.toHaveProperty("openedAt");
   });
