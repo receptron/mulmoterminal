@@ -1,39 +1,15 @@
 // @vitest-environment node
 // The bottleneck report's figures (#4204): the program computes them and the agent only explains them,
 // so a wrong rule here is a confident wrong diagnosis.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { turnsOf, type Check, type EventKind, type PrEvent, type PullRequest, type Segment } from "../../../server/skills/mulmoterminal-repo-report/turns.mjs";
+import { describe, expect, it } from "vitest";
+import { turnsOf, type Check, type EventKind, type PullRequest, type Segment } from "../../../server/skills/mulmoterminal-repo-report/turns.mjs";
 import { codeFiles, figuresOf, fixesAroundFeatures, isFix, toleratedChecks, wilsonLow } from "../../../server/skills/mulmoterminal-repo-report/figures.mjs";
 import { pullRequestOf, readPullRequests } from "../../../server/skills/mulmoterminal-repo-report/github.mjs";
-import { conversationFigures, foldEntry, newConversation, readConversations } from "../../../server/skills/mulmoterminal-repo-report/conversations.mjs";
 import { report, type Readers } from "../../../server/skills/mulmoterminal-repo-report/report.mjs";
 import { askedFor } from "../../../server/skills/mulmoterminal-repo-report/arguments.mjs";
+import { DAY, event, h, HOUR, MINUTE, pr, T0 } from "../../helpers/repoReport";
 import { seededRandom } from "../../helpers/seededRandom";
 
-const HOUR = 3_600_000;
-const MINUTE = 60_000;
-const DAY = 24 * HOUR;
-const T0 = Date.parse("2026-06-01T00:00:00Z");
-const h = (hours: number): number => T0 + hours * HOUR;
-
-const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
-  ...{ number: 1, title: "feat: x", isDraft: false, association: "OWNER", size: 10, cut: false, author: "ann", authorIsBot: false, mergedBy: "ann" },
-  ...{ createdAt: h(0), updatedAt: h(10), mergedAt: h(10), endAt: h(10), bugLabel: false, files: [], events: [], commits: [] },
-  ...over,
-});
-const event = (kind: EventKind, at: number, login: string, over: Partial<PrEvent> = {}): PrEvent => ({
-  kind,
-  at,
-  login,
-  bot: false,
-  target: null,
-  team: false,
-  review: null,
-  ...over,
-});
 const check = (start: number, end: number, over: Partial<Check> = {}): Check => ({
   name: "test",
   start,
@@ -132,6 +108,15 @@ describe("whose turn it was", () => {
     expect(turns({ events: [...asked, event("comment", h(5), "cat")] })).toEqual(["merge:ann 0-2", "review:cat 2-5", "author:ann 5-10"]);
   });
 
+  it("lets one approval do for reviewers asked together, not for one asked after it", () => {
+    const together = [event("requested", h(1), "ann", { target: "bob" }), event("requested", h(1), "ann", { target: "cat" }), event("approved", h(2), "bob")];
+    expect(turns({ events: together })).toEqual(["merge:ann 0-1", "review:cat 1-2", "merge:ann 2-10"]);
+    const besides = [event("approved", h(1), "bob"), event("requested", h(2), "ann", { target: "cat" }), event("approved", h(3), "dan")];
+    expect(turns({ events: besides })).toEqual(["merge:ann 0-2", "review:cat 2-10"]);
+    const again = [...besides.slice(0, 2), event("approved", h(3), "bob")];
+    expect(turns({ events: again })).toEqual(["merge:ann 0-2", "review:cat 2-10"]);
+  });
+
   it("takes anyone's verdict, but no comment, as a team's answer", () => {
     const asked = event("requested", h(1), "ann", { target: "core", team: true });
     expect(turns({ events: [asked, event("comment", h(2), "bob"), event("comment", h(3), "ann")] })).toEqual([
@@ -202,6 +187,11 @@ describe("the figures", () => {
     expect(figuresOf([pr({ endAt: h(20), mergedAt: h(20), mergedBy: "zoe" })], { since: h(-5), until: h(7) }).openNow).toMatchObject([{ login: "ann" }]);
   });
 
+  it("does not know at the end of a period of a draft switch made at that instant", () => {
+    const at = (kind: EventKind): unknown => figuresOf([pr({ events: [event(kind, h(7), "ann")] })], { since: h(-5), until: h(7) }).openNow[0]?.turn;
+    expect([at("ready"), at("drafted")]).toEqual(["draft", "merge"]);
+  });
+
   it("puts a merge at the very end of a period in the next one only", () => {
     const merged = (since: number, until: number): number => figuresOf([pr()], { since: h(since), until: h(until) }).prs.merged;
     expect([merged(0, 10), merged(10, 20)]).toEqual([0, 1]);
@@ -239,6 +229,17 @@ describe("the figures", () => {
     expect(names).toMatchObject([{ name: "test", runs: 1, finishedLast: 1 }]);
   });
 
+  it("does not say a check kept a PR waiting before it was open, while closed or a draft, or with another still running", () => {
+    const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(2))] }];
+    const last = (over: Partial<PullRequest>): number | undefined => figuresOf([pr({ commits, ...over })], window).checks[0]?.finishedLast;
+    expect(last({})).toBe(1);
+    expect(last({ createdAt: h(3) })).toBe(0);
+    expect(last({ events: [event("closed", h(1), "ann"), event("reopened", h(4), "ann")] })).toBe(0);
+    expect(last({ isDraft: true })).toBe(0);
+    const running: Check = { ...check(h(0), h(0), { name: "slow", passed: false, running: true }), end: null };
+    expect(last({ mergedAt: null, endAt: null, commits: [{ id: "c", at: h(0), checks: [check(h(0), h(2)), running] }] })).toBe(0);
+  });
+
   it("does not say a check kept a PR waiting when a newer commit had replaced its own", () => {
     const commits = [
       { id: "c", at: h(0), checks: [check(h(0), h(3))] },
@@ -254,6 +255,7 @@ describe("the figures", () => {
     const failing = (number: number, name: string): PullRequest =>
       pr({ number, commits: [{ id: `c${String(number)}`, at: h(0), checks: [check(h(0), h(1), { name, failed: true })] }] });
     expect([...toleratedChecks([failing(1, "coverage"), failing(2, "coverage"), failing(3, "lint")])]).toEqual(["coverage"]);
+    expect([...toleratedChecks([failing(1, "lint"), { ...failing(1, "lint"), number: 2 }])]).toEqual([]);
   });
 });
 
@@ -286,6 +288,30 @@ describe("where the bugs are", () => {
     expect(around([12])).toEqual({ features: 1, withFixInWeekAfter: 1, withFixInWeekBefore: 0 });
     expect(around([8])).toEqual({ features: 1, withFixInWeekAfter: 0, withFixInWeekBefore: 1 });
     expect(around([2, 18])).toEqual({ features: 1, withFixInWeekAfter: 0, withFixInWeekBefore: 0 });
+    const early = { ...at(12, "fix: x", 9), createdAt: T0 + 5 * DAY };
+    expect(fixesAroundFeatures([at(10, "feat: x", 2), early], { since: T0, until: T0 + 30 * DAY })).toMatchObject({ withFixInWeekAfter: 1 });
+  });
+
+  it("leaves out a feature whose seventh day after is the end of the window, which was not observed", () => {
+    const at = (day: number, title: string): PullRequest =>
+      pr({ title, files: ["src/a.ts"], createdAt: T0 + day * DAY - HOUR, mergedAt: T0 + day * DAY, endAt: T0 + day * DAY });
+    const features = (days: number): number => fixesAroundFeatures([at(7, "feat: x")], { since: T0, until: T0 + days * DAY }).features;
+    expect([features(14), features(15)]).toEqual([0, 1]);
+  });
+
+  it("shows how the repository titles its PRs, so a word for fixes it does not know is seen", () => {
+    const { bugs } = figuresOf(
+      ["repair(ui)!: a", "Repair: b", "feat: c", "No prefix"].map((title, number) => pr({ title, number })),
+      { since: h(0), until: h(100) },
+    );
+    expect(bugs).toMatchObject({
+      fixPrs: 0,
+      titlePrefixes: [
+        { prefix: "repair", prs: 2 },
+        { prefix: "feat", prs: 1 },
+        { prefix: null, prs: 1 },
+      ],
+    });
   });
 });
 
@@ -400,6 +426,14 @@ describe("reading a repository", () => {
     expect(prs.map(({ number }) => number)).toEqual([30, 31, 32, 33, 34, 35, 36, 37, 38, 39]);
   });
 
+  it("reads open PRs nobody has touched since before the period, and says how many it left", async () => {
+    const gh = github(50);
+    const open = async (args: string[]): Promise<string> => (await gh(args)).replace(/"closedAt":"[^"]*"/g, '"closedAt":null');
+    expect(await read({ states: ["OPEN"], since: h(-10), gh: open })).toMatchObject({ prs: { length: 50 }, notRead: 0 });
+    expect(await read({ states: ["OPEN"], since: h(-10), gh: open, max: 30 })).toMatchObject({ prs: { length: 30 }, notRead: 20 });
+    expect((await read({ since: h(-10) })).prs).toHaveLength(10);
+  });
+
   it("stops looking for a period too far back, and reports it as not reached", async () => {
     const { prs, coveredSince } = await read({ until: h(-45), max: 5 });
     expect(prs).toEqual([]);
@@ -460,6 +494,16 @@ describe("one run", () => {
     await expect(report(asked, readers({ readPullRequests: never }))).rejects.toThrow("--max");
   });
 
+  it("tells the conversations where the period ends", async () => {
+    const ends: unknown[] = [];
+    const readConversations: Readers["readConversations"] = async (_repo, _since, options) => {
+      ends.push(options?.until);
+      return [];
+    };
+    await report(asked, readers({ readConversations }));
+    expect(ends).toEqual([asked.until]);
+  });
+
   it("stops the other reader when one fails", async () => {
     const signals: (AbortSignal | undefined)[] = [];
     const failing: Readers["readPullRequests"] = async ({ signal }) => {
@@ -468,104 +512,6 @@ describe("one run", () => {
     };
     await expect(report(asked, readers({ readPullRequests: failing }))).rejects.toThrow("logged out");
     expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
-  });
-});
-
-describe("the conversations layer", () => {
-  const REPO = "octo/hello";
-  const at = (hours: number): string => new Date(h(hours)).toISOString();
-  const link = (hours: number, number = 1): unknown => ({ type: "pr-link", timestamp: at(hours), prNumber: number, prRepository: "Octo/Hello" });
-  const says = (hours: number): unknown => ({ type: "assistant", timestamp: at(hours), message: { content: [{ type: "text", text: "done" }] } });
-  const runs = (hours: number, id: string, command: string, background = false): unknown => ({
-    ...{ type: "assistant", timestamp: at(hours) },
-    message: { content: [{ type: "tool_use", id, name: "Bash", input: { command, run_in_background: background } }] },
-  });
-  const result = (hours: number, id: string): unknown => ({
-    type: "user",
-    timestamp: at(hours),
-    message: { content: [{ type: "tool_result", tool_use_id: id }] },
-  });
-  const human = (hours: number, text: string, promptSource = "typed"): unknown => ({
-    ...{ type: "user", timestamp: at(hours), origin: { kind: "human" }, promptSource },
-    message: { content: text },
-  });
-  const window = { since: h(0), until: h(100) };
-  const figures = (entries: unknown[]) =>
-    conversationFigures([pr()], [entries.reduce<object>((conversation, entry) => foldEntry(conversation, entry, REPO), newConversation())], window);
-
-  it("splits the open time into the person, CI and the rest", () => {
-    const entries = [link(0), says(1), human(4, "merge it"), runs(4, "a", "gh pr checks 1 --watch"), result(6, "a")];
-    expect(figures(entries)).toMatchObject({ prsMatched: 1, openHours: 10, waitingForPersonHours: 3, waitingForCiHours: 2, agentAndUnclassifiedHours: 5 });
-  });
-
-  it("does not blame the person for a message sent while a background task ran", () => {
-    const answer = figures([link(0), runs(1, "a", "yarn test", true), result(1, "a"), human(1.5, "how is it going?")]);
-    expect(answer).toMatchObject({ waitingForPersonHours: 0, replies: { count: 1, medianWaitMinutes: null } });
-  });
-
-  it("counts replies typed again and again, numbers aside, and accepted suggestions", () => {
-    const entries = [
-      link(0),
-      ...[1, 2, 3].flatMap((n) => [says(n), human(n + 0.5, `merge #${String(n)}`, "suggestion_accepted")]),
-      says(5),
-      human(6, "a secret"),
-    ];
-    expect(figures(entries)?.replies).toMatchObject({ count: 4, acceptedSuggestions: 3, repeated: [{ text: "merge #N", count: 3 }] });
-  });
-
-  it("counts the person only after a background task that never reported has had its hour", () => {
-    const answer = figures([link(0), runs(1, "a", "yarn test", true), result(1, "a"), human(9, "well?")]);
-    expect(answer).toMatchObject({ waitingForPersonHours: 7, replies: { medianWaitMinutes: 420 } });
-  });
-
-  it("reports nothing typed outside the PR's life, and no line taken from a longer message", () => {
-    const later = [11, 12, 13].flatMap((n) => [says(n), human(n + 0.5, "private")]);
-    const headings = [1, 2, 3].flatMap((n) => [says(n), human(n + 0.5, `private heading\nbody ${String(n)}`)]);
-    expect(figures([link(0), ...headings, ...later])?.replies).toMatchObject({ count: 3, repeated: [] });
-  });
-
-  it("does not count the person while the PR was closed", () => {
-    const events = [event("closed", h(2), "ann"), event("reopened", h(8), "ann")];
-    const conversation = [link(0), says(1), human(9, "go")].reduce<object>((folded, entry) => foldEntry(folded, entry, REPO), newConversation());
-    expect(conversationFigures([pr({ events })], [conversation], window)).toMatchObject({ openHours: 4, waitingForPersonHours: 2 });
-  });
-
-  it("is absent when no conversation opened a measured PR", () => {
-    expect(figures([says(1), human(2, "x")])).toBeNull();
-    expect(figures([link(9), says(1)])).toBeNull();
-  });
-
-  describe("on disk", () => {
-    let root: string;
-    beforeEach(() => {
-      root = mkdtempSync(path.join(tmpdir(), "mt-report-"));
-    });
-    afterEach(() => rmSync(root, { recursive: true, force: true }));
-    const write = (folder: string, text: string): void => {
-      mkdirSync(path.join(root, folder), { recursive: true });
-      writeFileSync(path.join(root, folder, "a.jsonl"), text);
-    };
-
-    it("reads the repository's conversations past a damaged line, and no other's", async () => {
-      write("-work", `${JSON.stringify(link(0))}\n{"broken\n${JSON.stringify(says(1))}\n${JSON.stringify(human(2, "go"))}\n`);
-      write("-other", `${JSON.stringify({ ...(link(0) as object), prRepository: "octo/other" })}\n`);
-      write("-private-tmp-probe", `${JSON.stringify(link(0))}\n`);
-      const found = await readConversations(REPO, 0, { root });
-      expect(found).toHaveLength(1);
-      expect(conversationFigures([pr()], found, window)).toMatchObject({ waitingForPersonHours: 1 });
-    });
-
-    it("follows no link out of the folder", async () => {
-      write("-work", "");
-      const outside = path.join(root, "outside.jsonl");
-      writeFileSync(outside, `${JSON.stringify(link(0))}\n`);
-      symlinkSync(outside, path.join(root, "-work", "b.jsonl"));
-      expect(await readConversations(REPO, 0, { root })).toEqual([]);
-    });
-
-    it("finds none where Claude Code never ran", async () => {
-      expect(await readConversations(REPO, 0, { root: path.join(root, "missing") })).toEqual([]);
-    });
   });
 });
 

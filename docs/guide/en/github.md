@@ -223,7 +223,7 @@ reads new activity at any time.
 Open a repository's Insights and press **Bottleneck report**. A new cell opens in the workspace and
 the bundled `mulmoterminal-repo-report` skill goes to work; a busy repository takes a minute or two
 to read. You can also ask any agent, for example "what is the bottleneck of owner/repo?". It works on
-any GitHub repository your `gh` login can read, with nothing to set up in it.
+any github.com repository your `gh` login can read, with nothing to set up in it.
 
 What it answers:
 
@@ -245,8 +245,9 @@ pull requests were open. Those conversations are
 read by a program on this machine and only the totals and those short replies reach the agent. They are
 never put in an issue.
 
-A pull request counts as a fix by its title (`fix:`) or a `bug` label, on it or on an issue it closes. In
-a repository that uses neither, the report says its bug figures are unreliable.
+A pull request counts as a fix when its title starts with `fix`, `bug`, `bugfix` or `hotfix`, or when it or an
+issue it closes has a `bug` label. The agent checks whether the repository marks its fixes that way, and says so
+in the report when it does not.
 
 ## Using GitLab {#gitlab}
 

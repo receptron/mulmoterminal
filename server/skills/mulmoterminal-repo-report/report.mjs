@@ -21,7 +21,7 @@ async function readAll(asked, { readPullRequests, readConversations, onPage }) {
     const [ended, open, found] = await Promise.all([
       readPullRequests({ ...common, states: ["MERGED", "CLOSED"], max, onPage }),
       readPullRequests({ ...common, states: ["OPEN"], max: MAX_OPEN }),
-      asked.conversations ? readConversations(repo, since, { signal: stop.signal, onSkipped: (file) => skipped.push(file) }) : [],
+      asked.conversations ? readConversations(repo, since, { until, signal: stop.signal, onSkipped: (file) => skipped.push(file) }) : [],
     ]);
     return { ended, open, found, skipped: skipped.length };
   } catch (err) {

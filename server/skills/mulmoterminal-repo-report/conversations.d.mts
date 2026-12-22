@@ -12,10 +12,10 @@ export interface ConversationFigures {
   replies: { count: number; acceptedSuggestions: number; medianWaitMinutes: number | null; repeated: { text: string; count: number }[] };
 }
 export function newConversation(): Conversation;
-export function foldEntry(conversation: Conversation, entry: unknown, repo: string): Conversation;
+export function foldEntry(conversation: Conversation, entry: unknown, repo: string, until?: number): Conversation;
 export function readConversations(
   repo: string,
   since: number,
-  options?: { root?: string; signal?: AbortSignal; onSkipped?: (file: string) => void },
+  options?: { root?: string; until?: number; signal?: AbortSignal; onSkipped?: (file: string) => void },
 ): Promise<Conversation[]>;
 export function conversationFigures(prs: readonly PullRequest[], conversations: readonly Conversation[], window: Window): ConversationFigures | null;

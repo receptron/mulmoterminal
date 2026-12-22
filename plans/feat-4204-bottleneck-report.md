@@ -30,7 +30,8 @@ Insights ─ button ─► repoReportChat.ts ─► agent on mulmoterminal-repo-
 - **One turn at a time**, so the hours add up to the time open. Order: draft, CI running on the newest
   commit, a failed check, then the last human move. Bots never move it.
 - **A past period knows nothing later.** Merges, checks and events after its end are masked before anything
-  is computed, so running it again for a past period gives what that day would have shown.
+  is computed. Titles, labels, linked issues, sizes and files are the exception: GitHub gives them as they
+  are today.
 - **A failed check that is merged over does not hold a PR**: one that failed on that PR's own merged
   head, or on a good share of merged heads.
 - **Every comparison carries its control**: a file's fix share is read at the low end of its interval

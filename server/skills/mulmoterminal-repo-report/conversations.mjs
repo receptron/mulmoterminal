@@ -11,7 +11,8 @@ import { median, round1, totalMs, unionWithin, without } from "./intervals.mjs";
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 const LONG_GAP_MS = 4 * HOUR_MS;
-// A background task that never reported back stops counting as running after this.
+// How long a background task excuses the person. A CI watch that reported back has its real length instead;
+// anything else may be a server left running all day.
 const BACKGROUND_LIMIT_MS = HOUR_MS;
 // `gh pr create` and the conversation's own record of the link are moments apart.
 const LINK_SLACK_MS = 3 * MINUTE_MS;
@@ -38,22 +39,21 @@ const textOf = (entry) =>
         .map((block) => block.text)
         .join(" ");
 
-export const newConversation = () => ({ links: [], human: [], ci: [], replies: [], tools: new Map(), background: new Map(), last: null });
+export const newConversation = () => ({ links: [], asked: [], ci: [], tasks: [], replies: [], tools: new Map(), last: null });
 
 function endTool(conversation, id, at) {
   const tool = conversation.tools.get(id);
   if (!tool) return;
-  if (ASKING_TOOLS.has(tool.name)) conversation.human.push([tool.at, at]);
+  if (ASKING_TOOLS.has(tool.name)) conversation.asked.push([tool.at, at]);
   else if (CI_WAIT.test(tool.command)) conversation.ci.push([tool.at, at]);
-  if (tool.background) conversation.background.set(id, tool);
+  if (tool.background) conversation.tasks.push({ id, at: tool.at, end: null, isCi: CI_WAIT.test(tool.command) });
   conversation.tools.delete(id);
 }
 
 function endBackground(conversation, entry, at) {
   const id = /<tool-use-id>([^<]+)</.exec(textOf(entry))?.[1];
-  const tool = id === undefined ? undefined : conversation.background.get(id);
-  if (tool && CI_WAIT.test(tool.command)) conversation.ci.push([tool.at, at]);
-  conversation.background.delete(id);
+  const task = conversation.tasks.find((started) => started.id === id && started.end === null);
+  if (task) task.end = at;
 }
 
 /** A reply that could be a stock answer: one short line. Anything else is not kept at all. */
@@ -65,18 +65,24 @@ function stockReply(text) {
 function humanReply(conversation, entry, at) {
   const from = conversation.last;
   if (from === null || at <= from) return;
-  // With a background task still running, the agent was waiting for that and not for the person.
-  const busy = [...conversation.background.values()].map((tool) => [tool.at, tool.at + BACKGROUND_LIMIT_MS]);
-  const waits = without([from, at], busy);
-  conversation.human.push(...waits);
-  const accepted = entry.promptSource === "suggestion_accepted";
-  conversation.replies.push({ at, waited: waits.length === 0 ? null : totalMs(waits), accepted, text: stockReply(textOf(entry)) });
+  conversation.replies.push({ from, at, accepted: entry.promptSource === "suggestion_accepted", text: stockReply(textOf(entry)) });
 }
 
-/** Fold one transcript entry, in file order. */
-export function foldEntry(conversation, entry, repo) {
+const busyWith = ({ at, end, isCi }) => [at, isCi && end !== null ? end : Math.min(end ?? Infinity, at + BACKGROUND_LIMIT_MS)];
+
+/** What a whole conversation waited for. Only its end tells how long a background task ran, and while one
+ *  did, the agent was waiting for that and not for the person. */
+function waitsOf(conversation) {
+  const busy = conversation.tasks.map(busyWith);
+  const watched = conversation.tasks.filter(({ isCi, end }) => isCi && end !== null).map(({ at, end }) => [at, end]);
+  const replies = conversation.replies.map((reply) => ({ ...reply, waits: without([reply.from, reply.at], busy) }));
+  return { human: [...conversation.asked, ...replies.flatMap(({ waits }) => waits)], ci: [...conversation.ci, ...watched], replies };
+}
+
+/** Fold one transcript entry, in file order. What came at or after `until` is not known yet. */
+export function foldEntry(conversation, entry, repo, until = Infinity) {
   const at = Date.parse(entry.timestamp ?? "");
-  if (Number.isNaN(at) || entry.isSidechain) return conversation;
+  if (Number.isNaN(at) || at >= until || entry.isSidechain) return conversation;
   if (entry.type === "pr-link") {
     if (String(entry.prRepository).toLowerCase() === repo.toLowerCase()) conversation.links.push({ at, number: entry.prNumber });
     return conversation;
@@ -105,22 +111,28 @@ export function foldEntry(conversation, entry, repo) {
   return conversation;
 }
 
-async function* chunksOf(file, encoding) {
+async function* chunksOf(file, encoding, signal) {
   const handle = await open(file, OPEN_FLAGS);
   try {
     if (!(await handle.stat()).isFile()) return;
-    yield* handle.createReadStream({ encoding, highWaterMark: CHUNK_BYTES, autoClose: false });
+    // A transcript can grow while it is read, so the limit is on the reading too.
+    const stream = handle.createReadStream({ encoding, highWaterMark: CHUNK_BYTES, end: MAX_FILE_BYTES, autoClose: false });
+    for await (const chunk of stream) {
+      if (signal?.aborted) return;
+      yield chunk;
+    }
   } finally {
     await handle.close();
   }
 }
 
 /** The lines of a file, without any longer than MAX_LINE_LENGTH. */
-async function* linesOf(file) {
+async function* linesOf(file, signal) {
   let rest = "";
   let isTooLong = false;
-  for await (const chunk of chunksOf(file, "utf8")) {
+  for await (const chunk of chunksOf(file, "utf8", signal)) {
     const [first, ...others] = chunk.split("\n");
+    isTooLong ||= rest.length + first.length > MAX_LINE_LENGTH;
     rest = isTooLong ? "" : rest + first;
     if (others.length > 0) {
       if (!isTooLong) yield rest;
@@ -128,15 +140,14 @@ async function* linesOf(file) {
       rest = others.at(-1);
       isTooLong = false;
     }
-    isTooLong ||= rest.length > MAX_LINE_LENGTH;
   }
   if (!isTooLong && rest !== "") yield rest;
 }
 
-async function mentions(file, needle) {
+async function mentions(file, needle, signal) {
   const overlap = needle.length - 1;
   let tail = "";
-  for await (const chunk of chunksOf(file, "latin1")) {
+  for await (const chunk of chunksOf(file, "latin1", signal)) {
     const text = (tail + chunk).toLowerCase();
     if (text.includes(needle)) return true;
     tail = text.slice(-overlap);
@@ -144,12 +155,12 @@ async function mentions(file, needle) {
   return false;
 }
 
-async function readConversation(file, repo) {
-  if (!(await mentions(file, `"prrepository":"${repo.toLowerCase()}"`))) return null;
+async function readConversation(file, { repo, until, signal }) {
+  if (!(await mentions(file, `"prrepository":"${repo.toLowerCase()}"`, signal))) return null;
   const conversation = newConversation();
-  for await (const line of linesOf(file)) {
+  for await (const line of linesOf(file, signal)) {
     try {
-      foldEntry(conversation, JSON.parse(line), repo);
+      foldEntry(conversation, JSON.parse(line), repo, until);
     } catch {
       // A line still being written, or damaged, loses only itself.
     }
@@ -185,11 +196,11 @@ async function transcriptFiles(root, signal) {
 const defaultRoot = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), ".claude"), "projects");
 
 /** Every conversation touched since `since` that opened or named a PR of `repo`. Links are not followed. */
-export async function readConversations(repo, since, { root = defaultRoot(), signal, onSkipped = () => {} } = {}) {
+export async function readConversations(repo, since, { root = defaultRoot(), until = Infinity, signal, onSkipped = () => {} } = {}) {
   return pooled(await transcriptFiles(root, signal), signal, async (file) => {
     const { mtimeMs, size } = await lstat(file);
     if (mtimeMs < since) return null;
-    if (size <= MAX_FILE_BYTES) return readConversation(file, repo);
+    if (size <= MAX_FILE_BYTES) return readConversation(file, { repo, until, signal });
     onSkipped(file);
     return null;
   });
@@ -218,19 +229,25 @@ function repeatedReplies(replies) {
     .map(([text, count]) => ({ text, count }));
 }
 
-/** What was typed while a PR of that conversation was open. The rest of it is about something else. */
-function repliesDuring(spans) {
+/** What was typed while a PR of that conversation was open, and how much of the wait for it fell in that
+ *  time. The rest of the conversation is about something else. */
+function repliesDuring(spans, window) {
   const opened = new Map();
-  spans.forEach(({ conversation, open }) => opened.set(conversation, [...(opened.get(conversation) ?? []), ...open]));
-  return [...opened].flatMap(([conversation, open]) => conversation.replies.filter(({ at }) => open.some(([from, to]) => at >= from && at < to)));
+  spans.forEach(({ waits, open }) => opened.set(waits, [...(opened.get(waits) ?? []), ...open]));
+  return [...opened].flatMap(([{ replies }, spansOpen]) => {
+    const open = unionWithin(spansOpen, window.since, window.until);
+    return replies
+      .filter(({ at }) => open.some(([from, to]) => at >= from && at < to))
+      .map((reply) => ({ ...reply, waited: totalMs(open.flatMap(([from, to]) => unionWithin(reply.waits, from, to))) }));
+  });
 }
 
-function spanOf(pr, conversation, window) {
+function spanOf(pr, waits, window) {
   const open = unionWithin(openSpansOf(pr, window.until), window.since, window.until);
-  const during = (waits) => open.flatMap(([from, to]) => unionWithin(waits, from, to));
-  const human = during(conversation.human);
-  const ci = totalMs(during([...conversation.human, ...conversation.ci])) - totalMs(human);
-  return { number: pr.number, title: pr.title, conversation, open, human, ci };
+  const during = (all) => open.flatMap(([from, to]) => unionWithin(all, from, to));
+  const human = during(waits.human);
+  const ci = totalMs(during([...waits.human, ...waits.ci])) - totalMs(human);
+  return { number: pr.number, title: pr.title, waits, open, human, ci };
 }
 
 const hours = (value) => round1(value / HOUR_MS);
@@ -239,13 +256,14 @@ const hours = (value) => round1(value / HOUR_MS);
 export function conversationFigures(prs, conversations, window) {
   const openers = openersOf(prs, conversations);
   if (openers.size === 0) return null;
-  const spans = prs.filter((pr) => openers.has(pr.number)).map((pr) => spanOf(pr, openers.get(pr.number), window));
+  const waitsBy = new Map([...new Set(openers.values())].map((conversation) => [conversation, waitsOf(conversation)]));
+  const spans = prs.filter((pr) => openers.has(pr.number)).map((pr) => spanOf(pr, waitsBy.get(openers.get(pr.number)), window));
   const human = spans.flatMap((span) => span.human);
   const long = human.filter(([from, to]) => to - from > LONG_GAP_MS);
   const open = spans.reduce((sum, span) => sum + totalMs(span.open), 0);
   const ci = spans.reduce((sum, span) => sum + span.ci, 0);
-  const replies = repliesDuring(spans);
-  const waits = replies.flatMap(({ waited }) => (waited === null ? [] : [waited]));
+  const replies = repliesDuring(spans, window);
+  const waits = replies.map(({ waited }) => waited).filter((waited) => waited > 0);
   return {
     prsMatched: spans.length,
     openHours: hours(open),

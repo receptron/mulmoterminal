@@ -36,12 +36,16 @@ function ciOf(commit, ignored, until) {
   };
 }
 
-/** Each reviewer's standing verdict: a later comment does not withdraw an approval or a request. */
+/** Each reviewer's standing verdict: a later comment does not withdraw an approval or a request. `since` is
+ *  when they first gave it, if they have repeated it. */
 function standingVerdicts(events) {
   const standing = new Map();
   events.forEach((event) => {
-    if (event.kind === "approved" || event.kind === "changes") standing.set(event.login, event);
-    if (event.kind === "dismissed" && standing.get(event.login)?.review === event.review) standing.delete(event.login);
+    const given = standing.get(event.login);
+    if (event.kind === "approved" || event.kind === "changes") {
+      standing.set(event.login, { ...event, since: given?.kind === event.kind ? given.since : event.at });
+    }
+    if (event.kind === "dismissed" && given?.review === event.review) standing.delete(event.login);
   });
   return [...standing.values()];
 }
@@ -72,7 +76,9 @@ function humanTurn(pr, events, at) {
   const isQuestion = (event) => event.kind === "comment" && event.at > approvedAt && !approvals.some(({ login }) => login === event.login);
   if ([...blocked, ...others.filter(isQuestion)].some((event) => event.at > moved)) return { turn: "author", login: pr.author };
   if (blocked.length > 0) return { turn: "review", login: blocked[0].login };
-  const request = openRequests(before, pr.author).findLast((event) => event.at > approvedAt);
+  // Of several reviewers asked together, one approval is enough. One asked after it was wanted besides.
+  const firstApprovedAt = Math.min(Infinity, ...approvals.map((event) => event.since));
+  const request = openRequests(before, pr.author).findLast((event) => approvals.length === 0 || event.at > firstApprovedAt);
   if (request) return { turn: "review", login: request.target };
   if (approvals.length > 0) return { turn: "merge", login: pr.mergedBy };
   const commenter = others.findLast((event) => event.kind === "comment");

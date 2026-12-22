@@ -10,7 +10,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Features
 
-- **Bottleneck report** in a repository's Insights (#4204): starts an agent on the new bundled skill `mulmoterminal-repo-report`, for any GitHub repository `gh` can read.
+- **Bottleneck report** in a repository's Insights (#4204): starts an agent on the new bundled skill `mulmoterminal-repo-report`, for any github.com repository `gh` can read.
   - `collect.mjs`, shipped in the skill, gives every instant a PR was open to one turn (draft, CI, author, review, merge), and reports the hours summed and on the clock, per login, and for what is stuck now; per-check duration, failures and how often it finished last; and files by share of fix PRs against the repository's own, with fixes in the week before a feature beside those in the week after.
   - Where Claude Code conversations on this machine opened the PRs, waiting for the person is separated from CI and the rest. Read locally, never put in an issue.
   - The agent explains the figures, presents a report and files only the findings the user picks.

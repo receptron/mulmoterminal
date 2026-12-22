@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-repo-report
-description: Find what slows a GitHub repository down and what to do about it. Computes where the time of its pull requests goes (CI, the author's turn, a reviewer's turn, waiting to be merged), who each one was waiting on, what is stuck right now, which checks are slow and which files keep needing fixes; then diagnoses it with evidence, presents a report, and files the findings the user approves as issues with a measure to check later. Works on any GitHub repository the user's `gh` can read. Use when the user asks what the bottleneck is, why PRs take so long, who or what everything is waiting for, where the bugs are, how CI could be faster, whether an earlier fix helped, or presses Bottleneck report in Insights (`/mulmoterminal-repo-report owner/repo`). Works in whatever language the user writes in.
+description: Find what slows a GitHub repository down and what to do about it. Computes where the time of its pull requests goes (CI, the author's turn, a reviewer's turn, waiting to be merged), who each one was waiting on, what is stuck right now, which checks are slow and which files keep needing fixes; then diagnoses it with evidence, presents a report, and files the findings the user approves as issues with a measure to check later. Works on any github.com repository the user's `gh` can read. Use when the user asks what the bottleneck is, why PRs take so long, who or what everything is waiting for, where the bugs are, how CI could be faster, whether an earlier fix helped, or presses Bottleneck report in Insights (`/mulmoterminal-repo-report owner/repo`). Works in whatever language the user writes in.
 ---
 
 # Find the bottleneck, prove it, turn it into work
@@ -22,7 +22,7 @@ node "<this skill's folder>/collect.mjs" owner/repo --days 90    # a quiet repos
   `stoppedAtMax` is true the period really starts at `since`, so say that date and not the one asked for.
 - When `openPrsNotRead` is above 0, the open PRs updated longest ago were not read. The longest waits may
   be among them, so do not call anything the longest.
-- Fewer than about 20 merged PRs: widen `--days` once. If there are still few, say the figures are thin
+- Fewer than about 20 merged PRs: widen `--days` once, except in a comparison (section 6). If there are still few, say the figures are thin
   and describe individual PRs rather than tendencies.
 - It fails with a message when `gh` is missing, logged out, or cannot see the repository. Pass that on.
 
@@ -44,9 +44,9 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `concentration` | a high share means a handful of PRs, so look at those; a low one means the process |
 | `heldBy` | who a turn was with. `login: null` is nobody in particular, which usually means no one was assigned |
 | `openNow` | what is stuck today, and with whom |
-| `checks` | `finishedLast` counts the commits it was the last to finish on while a PR was waiting for them, so it is where to look first. Speeding it up helps only down to the next slowest check |
+| `checks` | `finishedLast` counts the times a PR stopped waiting for CI when this check finished, so it is where to look first. Speeding it up helps only down to the next slowest check |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: only a file whose `atLeast` is above it is clearly worse than the repository |
-| `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, these are files that always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
+| `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
 Traps:
@@ -58,8 +58,11 @@ Traps:
   the commit, `byCommitsAfterOpen` counts commits, and a force push hides what it replaced.
 - `prs.cutShort` PRs had more events, commits, checks, files or labels than were read (`incomplete` in
   `detailFile`). Do not rest a finding on those alone.
-- What counts as a fix comes from the title (`fix:`) or a `bug` label. With a low
-  `titlesWithPrefixShare`, call the bug figures unreliable.
+- A fix is a PR whose title starts with `fix`, `bug`, `bugfix` or `hotfix`, or that has a `bug` label or closes
+  an issue with one. Before reading anything into few fixes, look at `bugs.titlePrefixes` (`null` is a title
+  without one) and at a few PRs that repaired something: if this repository marks fixes another way, the bug
+  figures say nothing, and the report says that.
+- Titles, labels, linked issues, sizes and files are as they are today, also for a past period.
 - A bucket (`bySize`, `byCommitsAfterOpen`) shows what goes together, not what causes what.
 - `conversations.replies.repeated` are answers typed again and again. One that is always the same
   answer to the same question is a rule the agent could follow without asking. A question such as "how is it going?" is not an
@@ -68,7 +71,7 @@ Traps:
 ## 3. Diagnose
 
 Before writing, open the PRs behind each candidate: the `slowest`, the `examples` of a file, the
-entries of `openNow`. `detailFile` holds every PR's turns with times; `gh pr view <n> -R <repo>` has the
+entries of `openNow`. `detailFile` holds every PR's turns with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
 rest. A cause you did not look for in at least two PRs is a guess, and is labelled as one.
 
 Keep at most five findings, ordered by the hours or fixes at stake. Each has:
@@ -97,10 +100,10 @@ End your reply with the findings as a numbered list, and ask which to file as is
 
 ## 5. File what the user approves
 
-Only the ones the user picked. Search for a duplicate first (`gh issue list -R <repo> --state all
+Only the ones the user picked. Search for a duplicate first (`gh issue list -R github.com/<owner>/<repo> --state all
 --search …`), show the title, body and repository, then
-`gh issue create -R <repo> --title … --body-file <file>`. Always give `-R`: this folder may belong to another
-repository. The body has the finding, its evidence,
+`gh issue create -R github.com/<owner>/<repo> --title … --body-file <file>`. Always give `-R` with the host:
+this folder may belong to another repository, and `gh` may be set to another server. The body has the finding, its evidence,
 the change, and a **How to check** line: the field, its value and period now, and the command to run
 again.
 
@@ -110,7 +113,9 @@ and those are one person's working day. Describe the process instead.
 ## 6. Did it help?
 
 When asked after a change, take N whole UTC days on each side, leaving out the day of the change: N is the
-days since then up to yesterday, at most 30. Run it with `--days N --until <the day before the change>`, and
-with `--days N --until <N days after the change>`. If either is `stoppedAtMax`, raise `--max` until both
-cover all N days. Compare the field the issue named. Say how many
+days since then up to yesterday, at most 30. When that is 0, say it is too early and stop. Run it with `--days N --until <the day before the change>`, and
+with `--days N --until <N days after the change>`. If either is `stoppedAtMax`, or stops because the period was not
+reached, raise `--max` until both cover all N days. Never change `--days` on one side: the periods would overlap
+or take in the day of the change. A bug label added later counts in both periods, so an older period has had
+longer to collect them; say so when comparing fixes. Compare the field the issue named. Say how many
 PRs each side has and what else changed in between; a difference on a few PRs is not a result.

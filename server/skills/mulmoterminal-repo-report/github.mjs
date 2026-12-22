@@ -171,7 +171,9 @@ export async function readPullRequests({ repo, states, since, until, max, signal
     const next = { prs: [...prs, ...read.filter(isWanted)], seen: seen + read.length, pageSize: size < asked ? size : pageSize };
     onPage(next.prs.length);
     const oldest = read.at(-1)?.updatedAt ?? since;
-    if (!page.pageInfo.hasNextPage || oldest < since) return { prs: next.prs, coveredSince: since, notRead: 0 };
+    // An open PR nobody has touched for a year is still waiting; a finished one cannot have ended after its last update.
+    const isPastPeriod = oldest < since && !states.includes("OPEN");
+    if (!page.pageInfo.hasNextPage || isPastPeriod) return { prs: next.prs, coveredSince: since, notRead: 0 };
     const isFull = next.prs.length >= max || next.seen >= max * SEEN_PER_KEPT;
     // Another PR may share the last one's timestamp, so that instant itself is not covered.
     return isFull ? { prs: next.prs, coveredSince: Math.max(since, oldest + 1), notRead: page.totalCount - next.seen } : walk(page.pageInfo.endCursor, next);

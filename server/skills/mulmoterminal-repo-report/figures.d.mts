@@ -14,6 +14,11 @@ export interface Waiting {
   openHours: number;
   byTurn: Record<Turn, TurnFigures>;
 }
+export interface AroundFeatures {
+  features: number;
+  withFixInWeekAfter: number;
+  withFixInWeekBefore: number;
+}
 export interface Figures {
   prs: { measured: number; merged: number; byBotsLeftOut: number; cutShort: number; toleratedChecks: string[] };
   waiting: Waiting;
@@ -22,14 +27,17 @@ export interface Figures {
   heldBy: { login: string | null; turn: Turn; prs: number; hours: number }[];
   checks: { name: string; runs: number; failureShare: number | null; finishedLast: number; medianMinutes: number | null }[];
   openToMerge: { prs: number; medianHours: number; p90Hours: number };
-  bugs: { fixPrs: number; fixShare: number | null; files: { file: string; prs: number; fixPrs: number; atLeast: number; examples: number[] }[] };
+  bugs: {
+    fixPrs: number;
+    fixShare: number | null;
+    titlePrefixes: { prefix: string | null; prs: number }[];
+    aroundFeatures: AroundFeatures;
+    files: { file: string; prs: number; fixPrs: number; atLeast: number; examples: number[] }[];
+  };
 }
 export function isFix(pr: PullRequest): boolean;
 export function codeFiles(pr: PullRequest): string[];
 export function toleratedChecks(prs: readonly PullRequest[]): Set<string>;
 export function wilsonLow(part: number, whole: number): number;
-export function fixesAroundFeatures(
-  merged: readonly PullRequest[],
-  window: Window,
-): { features: number; withFixInWeekAfter: number; withFixInWeekBefore: number };
+export function fixesAroundFeatures(merged: readonly PullRequest[], window: Window): AroundFeatures;
 export function figuresOf(prs: readonly PullRequest[], window: Window): Figures;

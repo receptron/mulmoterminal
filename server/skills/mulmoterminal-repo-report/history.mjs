@@ -35,7 +35,7 @@ export function asOf(pr, until) {
   const closedAt = openSpansOf(pr, until).at(-1)?.[1] ?? pr.endAt ?? until;
   return {
     ...pr,
-    ...{ isDraft: isDraftAt(pr, until), mergedAt: merged ? pr.mergedAt : null, mergedBy: merged ? pr.mergedBy : null },
+    ...{ isDraft: isDraftAt(pr, until - 1), mergedAt: merged ? pr.mergedAt : null, mergedBy: merged ? pr.mergedBy : null },
     endAt: closedAt < until ? closedAt : null,
     events: pr.events.filter((event) => event.at < until),
     commits: pr.commits
@@ -61,10 +61,10 @@ export const failuresOf = (commit) =>
       return { name: failure.name, from: failure.end, to: Math.min(Infinity, ...passes.map((check) => check.end)) };
     });
 
-/** What a merged PR was merged over: { ran, failing } check names on its head when it was merged. */
+/** What a merged PR was merged over: { head, ran, failing } check names on its head when it was merged. */
 export function mergedOver(pr) {
   const head = pr.mergedAt === null ? null : headOf(pr);
   const checks = (head?.checks ?? []).filter((check) => check.end !== null && check.end <= pr.mergedAt);
   const failing = failuresOf({ checks }).filter((failure) => failure.to === Infinity);
-  return { ran: new Set(checks.map((check) => check.name)), failing: new Set(failing.map((failure) => failure.name)) };
+  return { head: head?.id ?? null, ran: new Set(checks.map((check) => check.name)), failing: new Set(failing.map((failure) => failure.name)) };
 }

@@ -1,5 +1,5 @@
 // The report's figures from pull requests and their turns. Pure: the window and the clock are passed in.
-import { asOf, mergedOver } from "./history.mjs";
+import { asOf, headOf, mergedOver } from "./history.mjs";
 import { median, percentile, round1, totalMs, unionWithin } from "./intervals.mjs";
 import { TURNS, turnsOf } from "./turns.mjs";
 
@@ -40,20 +40,31 @@ function isCode(file) {
 
 export const codeFiles = (pr) => pr.files.filter(isCode);
 
-/** A conventional title: one word, perhaps a (scope) and a !, then a colon. */
-const hasPrefix = (title) =>
-  /^[a-z]+$/i.test(
-    title
-      .split(":")[0]
-      .trim()
-      .replace(/!$/, "")
-      .replace(/\([^()]*\)$/, ""),
-  ) && title.includes(":");
+/** The word of a conventional title, without its (scope) and !. Null for any other title. */
+function prefixOf(title) {
+  const word = title
+    .split(":")[0]
+    .trim()
+    .replace(/!$/, "")
+    .replace(/\([^()]*\)$/, "");
+  return title.includes(":") && /^[a-z]+$/i.test(word) ? word.toLowerCase() : null;
+}
+
+/** How this repository titles its PRs, so that "no fixes" can be told from "fixes are called something else". */
+function titlePrefixes(merged) {
+  const counts = new Map();
+  merged.map((pr) => prefixOf(pr.title)).forEach((prefix) => counts.set(prefix, (counts.get(prefix) ?? 0) + 1));
+  return [...counts]
+    .map(([prefix, prs]) => ({ prefix, prs }))
+    .sort((a, b) => b.prs - a.prs)
+    .slice(0, LIST_LIMIT);
+}
 
 /** Checks this repository merges over: they were failing on a good share of the heads they ran on at merge. */
 export function toleratedChecks(prs) {
   const seen = new Map();
-  prs.map(mergedOver).forEach(({ ran, failing }) =>
+  const heads = new Map(prs.map(mergedOver).map((merge) => [merge.head, merge]));
+  heads.forEach(({ ran, failing }) =>
     ran.forEach((name) => {
       const count = seen.get(name) ?? { ran: 0, failed: 0 };
       seen.set(name, { ran: count.ran + 1, failed: count.failed + (failing.has(name) ? 1 : 0) });
@@ -175,28 +186,28 @@ const COMMIT_BOUNDS = [[0, 0], [1, 2], [3, 5], [6, Infinity]]; // prettier-ignor
 
 const isDone = (check) => check.end !== null && (check.failed || check.passed);
 
-/** Each commit once, though stacked PRs share them, with the check that kept a PR waiting longest: the
- *  last to finish while the commit was still the newest of an open PR. */
-function checkedCommits(prs) {
-  const commits = new Map();
-  prs.forEach((pr) => {
-    const ordered = [...pr.commits].sort((a, b) => a.at - b.at);
-    ordered.forEach((commit, index) => {
-      const replacedAt = Math.min(ordered[index + 1]?.at ?? Infinity, pr.endAt ?? Infinity);
-      const done = commit.checks.filter(isDone);
-      const last = done.reduce((slow, check) => (slow === null || check.end > slow.end ? check : slow), null);
-      const entry = commits.get(commit.id) ?? { done, last: null };
-      commits.set(commit.id, { done, last: entry.last ?? (last !== null && last.end <= replacedAt ? last : null) });
-    });
-  });
-  return [...commits.values()];
+/** The checks a PR stopped waiting for CI on: a CI turn of it ended the moment they finished. One entry per
+ *  finish, though stacked PRs share commits. */
+function lastToFinish(turns) {
+  const finishes = turns.flatMap(({ pr, segments }) =>
+    segments
+      .filter((segment) => segment.turn === "ci")
+      .flatMap(({ to }) => {
+        const commit = headOf({ commits: pr.commits.filter(({ at }) => at < to) });
+        const ended = (commit?.checks ?? []).filter((check) => isDone(check) && check.start !== null && check.end === to);
+        return ended.map((check) => [JSON.stringify([commit.id, check.name, check.end]), check]);
+      }),
+  );
+  return [...new Map(finishes).values()];
 }
 
-function checksOf(prs, window) {
+function checksOf(turns, window) {
   const inWindow = (check) => check.end >= window.since && check.end < window.until;
-  const commits = checkedCommits(prs);
-  const done = commits.flatMap((commit) => commit.done).filter(inWindow);
-  const last = commits.flatMap((commit) => (commit.last !== null && inWindow(commit.last) ? [commit.last.name] : []));
+  const commits = new Map(turns.flatMap(({ pr }) => pr.commits).map((commit) => [commit.id, commit]));
+  const done = [...commits.values()].flatMap((commit) => commit.checks.filter((check) => isDone(check) && inWindow(check)));
+  const last = lastToFinish(turns)
+    .filter(inWindow)
+    .map((check) => check.name);
   return [...new Set(done.map((check) => check.name))]
     .map((name) => {
       const runs = done.filter((check) => check.name === name);
@@ -250,7 +261,7 @@ export function fixesAroundFeatures(merged, window) {
   const withFiles = merged.map((pr) => ({ pr, files: new Set(codeFiles(pr)) }));
   const fixes = withFiles.filter(({ pr }) => isFix(pr));
   const features = withFiles.filter(
-    ({ pr, files }) => isFeature(pr) && files.size > 0 && pr.mergedAt - FOLLOW_UP_MS >= window.since && pr.mergedAt + FOLLOW_UP_MS <= window.until,
+    ({ pr, files }) => isFeature(pr) && files.size > 0 && pr.mergedAt - FOLLOW_UP_MS >= window.since && pr.mergedAt + FOLLOW_UP_MS < window.until,
   );
   const shares = (one, other) => [...one].some((file) => other.has(file));
   const within = (gap) => gap > 0 && gap <= FOLLOW_UP_MS;
@@ -283,11 +294,11 @@ export function figuresFrom({ people, turns: all, tolerated, bots }, window) {
     openNow: openNow(turns, window),
     bySize: bucketed(finished, (pr) => pr.size, SIZE_BOUNDS),
     byCommitsAfterOpen: bucketed(finished, commitsAfterOpen, COMMIT_BOUNDS),
-    checks: checksOf(people, window),
+    checks: checksOf(turns, window),
     bugs: {
       fixPrs: merged.filter(isFix).length,
       fixShare: share(merged.filter(isFix).length, merged.length),
-      titlesWithPrefixShare: share(merged.filter((pr) => hasPrefix(pr.title)).length, merged.length),
+      titlePrefixes: titlePrefixes(merged),
       files: bugFiles(merged),
       aroundFeatures: fixesAroundFeatures(merged, window),
     },
