@@ -231,6 +231,7 @@ What it answers:
   waiting to be merged. Given both added up over pull requests and as time on the clock, since ten
   pull requests waiting through one night are still one night.
 - **Whose turn it is**, and what is stuck right now. A review nobody was asked for shows as nobody's.
+  Before calling a stuck pull request ready to merge, the agent checks whether it still needs a review or has conflicts.
 - **Which checks** are slow, fail often, or keep pull requests waiting on their own. A check that finishes last may
   hold nothing up, because the next one finished moments earlier. So the report counts the time in which only that
   check was still running. That is the most that making it faster can save, unless other jobs wait for it or for its runner.
@@ -242,7 +243,8 @@ What it answers:
   that waits for others (`needs`), a re-run or a wait for approval. The figures cannot tell these apart, so the
   agent looks at the workflow file and the runs.
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
-  repository, and whether fixes there are more common in the week after a new feature than in the week before.
+  repository, and whether fixes there are more common in the week after a new feature than in the week before. Documentation, tests and
+  translations are left out, so this says little about a repository made of texts.
 
 The figures are computed by a program; the agent explains them, says what speaks against each finding,
 and asks which to file as issues. Nothing is filed before you pick. Each issue names the figure to read

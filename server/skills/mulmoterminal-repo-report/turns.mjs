@@ -4,7 +4,7 @@
 //   ci      checks of the newest commit are running
 //   author  a check failed, or someone answered and the author has not moved since
 //   review  a reviewer was asked (or an outside contributor is waiting for one)
-//   merge   nothing left but to merge it
+//   merge   approved, or an insider's that nobody was asked to review. The repository's own rules are not known here
 //
 // Bots' reviews and comments never move the turn: they are not someone being waited for.
 import { failuresOf, headOf, isDraftAt, mergedOver, openSpansOf, ranFor } from "./history.mjs";
