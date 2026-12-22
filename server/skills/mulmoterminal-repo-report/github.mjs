@@ -35,9 +35,12 @@ const FIELDS = [
 const QUERY = `query($owner:String!,$name:String!,$after:String,$size:Int!,$states:[PullRequestState!]){repository(owner:$owner,name:$name){pullRequests(first:$size,after:$after,states:$states,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{${FIELDS}}}}}`;
 
 const ms = (iso) => (iso ? Date.parse(iso) : null);
-// Many bots are ordinary accounts, known only by their name.
+// Many bots are ordinary accounts, known by their name at best. The rest are named by whoever runs the report.
 const BOT_LOGIN = /\[bot\]$|(?:^|[-_])bot$/i;
-const isBot = (actor) => actor?.__typename === "Bot" || BOT_LOGIN.test(actor?.login ?? "");
+const botTest = (named) => {
+  const logins = new Set(named.map((login) => login.toLowerCase()));
+  return (actor) => actor?.__typename === "Bot" || BOT_LOGIN.test(actor?.login ?? "") || logins.has(actor?.login?.toLowerCase());
+};
 const loginOf = (actor) => actor?.login ?? null;
 const BUG_LABELS = new Set(["bug", "type:bug", "type/bug", "kind/bug", "kind:bug"]);
 const hasBugLabel = (node) => (node.labels?.nodes ?? []).some((label) => BUG_LABELS.has(label.name.toLowerCase().replaceAll(" ", "")));
@@ -52,36 +55,39 @@ const event = (kind, at, actor, more = {}) => ({
   kind,
   at: ms(at),
   login: loginOf(actor),
-  bot: isBot(actor),
+  bot: false,
   target: null,
   team: false,
   review: null,
   ...more,
 });
-const targetOf = (reviewer) => {
+const targetOf = (reviewer, isBot) => {
   const name = reviewer?.login ?? reviewer?.slug ?? null;
   return { target: name === null || isBot(reviewer) ? null : name, team: reviewer?.__typename === "Team" };
 };
 
 /** A dismissed review reads as what it was until the day it was dismissed. */
-function reviewEvents(reviews, dismissals) {
+function reviewEvents(reviews, dismissals, isBot) {
   return reviews.flatMap((review) => {
     const dismissal = dismissals.find((item) => item.review?.id === review.id);
-    const given = event(REVIEW_KINDS[dismissal?.previousReviewState ?? review.state], review.submittedAt, review.author, { review: review.id });
+    const given = event(REVIEW_KINDS[dismissal?.previousReviewState ?? review.state], review.submittedAt, review.author, {
+      ...{ review: review.id, bot: isBot(review.author) },
+    });
     return dismissal ? [given, { ...given, kind: "dismissed", at: ms(dismissal.createdAt) }] : [given];
   });
 }
 
-function eventsOf(node) {
+function eventsOf(node, isBot) {
   const items = node.timelineItems.nodes;
   return [
     ...reviewEvents(
       node.reviews.nodes,
       items.filter((item) => item.__typename === "ReviewDismissedEvent"),
+      isBot,
     ),
-    ...node.comments.nodes.map((comment) => event("comment", comment.createdAt, comment.author)),
+    ...node.comments.nodes.map((comment) => event("comment", comment.createdAt, comment.author, { bot: isBot(comment.author) })),
     // Never a bot's: opening a PR as ready or asking for a review moves the turn whoever's tool did it.
-    ...items.map((item) => event(TIMELINE_KINDS[item.__typename], item.createdAt, item.actor, { ...targetOf(item.requestedReviewer), bot: false })),
+    ...items.map((item) => event(TIMELINE_KINDS[item.__typename], item.createdAt, item.actor, targetOf(item.requestedReviewer, isBot))),
   ].filter((entry) => entry.at !== null && entry.kind !== undefined);
 }
 
@@ -134,14 +140,16 @@ function commitsOf(node) {
   }, []);
 }
 
-export function pullRequestOf(node) {
+/** `bots` are logins to take as bots though GitHub calls them users. */
+export function pullRequestOf(node, bots = []) {
+  const isBot = botTest(bots);
   return {
     ...{ number: node.number, title: node.title, isDraft: node.isDraft, association: node.authorAssociation, size: node.additions + node.deletions },
-    ...{ author: loginOf(node.author), authorIsBot: isBot(node.author), mergedBy: loginOf(node.mergedBy), cut: isCut(node) },
+    ...{ author: loginOf(node.author), authorIsBot: isBot(node.author), mergedBy: isBot(node.mergedBy) ? null : loginOf(node.mergedBy), cut: isCut(node) },
     ...{ createdAt: ms(node.createdAt), updatedAt: ms(node.updatedAt), mergedAt: ms(node.mergedAt), endAt: ms(node.mergedAt ?? node.closedAt) },
     bugLabel: hasBugLabel(node) || node.closingIssuesReferences.nodes.some(hasBugLabel),
     files: (node.files?.nodes ?? []).map((file) => file.path),
-    events: eventsOf(node),
+    events: eventsOf(node, isBot),
     commits: commitsOf(node),
   };
 }
@@ -184,11 +192,11 @@ async function fetchPage({ repo, states, signal, gh }, after, size) {
 /** The PRs that were open at some moment of [since, until), at most `max`, walking from the last updated.
  *  Every one that ended at or after `coveredSince` was read; that is later than `since` when a limit
  *  stopped the walk, and `notRead` then says how many PRs were never looked at. */
-export async function readPullRequests({ repo, states, since, until, isLive = true, max, signal, onPage = () => {}, gh = callGh }) {
+export async function readPullRequests({ repo, states, since, until, isLive = true, bots = [], max, signal, onPage = () => {}, gh = callGh }) {
   const walk = async (after, { prs, seen, pageSize }) => {
     const asked = Math.min(pageSize, max - prs.length);
     const { page, size } = await fetchPage({ repo, states, signal, gh }, after, asked);
-    const read = page.nodes.map((node) => withStarts(pullRequestOf(node), { until, isLive }));
+    const read = page.nodes.map((node) => withStarts(pullRequestOf(node, bots), { until, isLive }));
     const next = { prs: [...prs, ...read.filter((pr) => wasOpenIn(pr, { since, until }))], seen: seen + read.length, pageSize: size < asked ? size : pageSize };
     onPage(next.prs.length);
     const oldest = read.at(-1)?.updatedAt ?? since;

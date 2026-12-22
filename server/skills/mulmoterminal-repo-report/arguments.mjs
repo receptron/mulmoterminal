@@ -3,11 +3,13 @@ import { parseArgs } from "node:util";
 
 const DAY_MS = 86_400_000;
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+const LOGIN = /^[A-Za-z0-9_-]+(?:\[bot\])?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const OPTIONS = {
   days: { type: "string", default: "30" },
   max: { type: "string", default: "300" },
   until: { type: "string" },
+  bot: { type: "string", multiple: true, default: [] },
   "no-conversations": { type: "boolean" },
 };
 
@@ -30,6 +32,8 @@ export function askedFor(argv, now) {
   const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
   const [repo] = positionals;
   if (positionals.length !== 1 || !REPO.test(repo)) throw new Error("name one GitHub repository as owner/repo");
+  const notLogin = values.bot.find((login) => !LOGIN.test(login));
+  if (notLogin !== undefined) throw new Error(`--bot must be a GitHub login, not ${notLogin}`);
   const until = untilOf(values.until, now);
   const isLive = until === now;
   return {
@@ -38,6 +42,7 @@ export function askedFor(argv, now) {
     isLive,
     since: until - positive("days", values.days) * DAY_MS,
     max: positive("max", values.max),
+    bots: values.bot,
     conversations: !values["no-conversations"],
   };
 }
