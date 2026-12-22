@@ -231,10 +231,12 @@ What it answers:
   waiting to be merged. Given both added up over pull requests and as time on the clock, since ten
   pull requests waiting through one night are still one night.
 - **Whose turn it is**, and what is stuck right now. A review nobody was asked for shows as nobody's.
+  Before calling a stuck pull request ready to merge, the agent checks whether it still needs a review or has conflicts.
 - **Which checks** are slow, fail often, or finish last. Some outside CI services tell GitHub only the result and not
   when they started; the report then says that their time cannot be seen.
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
-  repository, and whether fixes there are more common in the week after a new feature than in the week before.
+  repository, and whether fixes there are more common in the week after a new feature than in the week before. Documentation, tests and
+  translations are left out, so this says little about a repository made of texts.
 - **Which files change together**: pairs of source files that are in the same pull requests more often than
   chance easily explains by our estimate, those in different folders first, with the fixes that touched only one of the two. A pair is a question to check in
   the code, not a defect: the agent looks whether one really has to follow the other. Pull requests of very many
