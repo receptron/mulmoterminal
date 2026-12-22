@@ -12,7 +12,8 @@
 // the prompt and the other is a redundant read of a file the pane was going to read anyway.
 import { describe, it, expect, vi } from "vitest";
 import { applyBoundary } from "../../../server/session/activity/codex-activity-track.js";
-import { lastHookEvent } from "../../../server/session/registry.js";
+import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
+import { activity, lastHookEvent } from "../../../server/session/registry.js";
 
 const SESSION = "11111111-2222-4333-8444-555555555555";
 
@@ -67,5 +68,24 @@ describe("a codex turn tells the prompts pane to reload", () => {
     applyBoundary(SESSION, "started", deps());
     expect(lastHookEvent.get(SESSION)).toBe("UserPromptSubmit");
     lastHookEvent.delete(SESSION);
+  });
+});
+
+// Reattaching re-reads the start of the turn a restart left open (#4225).
+describe("a start re-read on reattach", () => {
+  const restart = (waiting: boolean): string | undefined => {
+    lastHookEvent.delete(SESSION);
+    activity.set(SESSION, { working: true, waiting, event: DIALOG_EVENT });
+    applyBoundary(SESSION, "started", deps(), true);
+    activity.delete(SESSION);
+    return lastHookEvent.get(SESSION);
+  };
+
+  it("does not pass for progress past the approval the session is recorded as stopped on", () => {
+    expect(restart(true)).toBeUndefined();
+  });
+
+  it("is the newest event otherwise", () => {
+    expect(restart(false)).toBe("UserPromptSubmit");
   });
 });

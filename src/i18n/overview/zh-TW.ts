@@ -16,7 +16,7 @@ export const overviewZhTW = {
     terminalOnly: "它停在只能在終端機中回答的確認上（多數是權限確認）。",
     answerInTerminal: "這個問題需要在終端機中回答。",
     openTerminal: "開啟終端機",
-    notInGrid: "它的終端機沒有在網格中開啟。",
+    notInGrid: "它的終端機還不在網格中。開啟網格後，有空位就會加入。",
     sending: "正在送出回答…",
     sent: "已回答，工作繼續進行。",
   },

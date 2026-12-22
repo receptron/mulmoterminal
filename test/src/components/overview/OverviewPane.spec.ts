@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { Overview, OverviewWaiting } from "../../../../common/overview";
 import { gridSessionJump } from "../../../../src/composables/gridSessionJump";
+import { router } from "../../../../src/router";
 import { refreshOverview } from "../../../../src/composables/overviewStore";
 
 const OverviewPane = (await import("../../../../src/components/overview/OverviewPane.vue")).default;
@@ -67,15 +68,17 @@ describe("OverviewPane", () => {
     expect(wrapper.findAll("[data-testid=overview-sent]")).toHaveLength(1);
   });
 
-  it("keeps the card and says why when the answer could not be delivered", async () => {
+  it("says a half-delivered answer has to be finished in the terminal, once the server offers it no more", async () => {
     served = { waiting: [asking("a")], projects: [] };
     answerStatus = 409;
     answerReason = "partial";
     const wrapper = await shown();
+    served = { waiting: [{ ...asking("a"), answerable: false }], projects: [] };
     await wrapper.get("[data-testid=question-option]").trigger("click");
     await flushPromises();
     expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
-    expect(wrapper.get("[data-testid=question-failure]").text()).toContain("Finish it in the terminal");
+    expect(wrapper.find("[data-testid=question-option]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=overview-refused]").text()).toContain("Finish it in the terminal");
   });
 
   it("leaves a question still open long after the answer to its terminal, as the server then says", async () => {
@@ -140,7 +143,12 @@ describe("OverviewPane", () => {
     expect(goTo).toHaveBeenCalledWith("a");
     expect(permission?.get("[data-testid=overview-open-terminal]").attributes("aria-label")).toContain("me/app");
     expect(survivor?.text()).toContain("Which side?");
-    expect(survivor?.find("[data-testid=overview-open-terminal]").exists()).toBe(false);
+    // No cell holds this one: showing the grid is what gives it one.
+    await router.push("/overview");
+    await survivor?.get("[data-testid=overview-open-terminal]").trigger("click");
+    await flushPromises();
+    expect(goTo).toHaveBeenCalledTimes(1);
+    expect(router.currentRoute.value.name).toBe("terminals");
   });
 
   it("shows each project's state", async () => {

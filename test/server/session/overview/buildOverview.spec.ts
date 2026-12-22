@@ -65,6 +65,12 @@ describe("buildOverview", () => {
     ]);
   });
 
+  it("names a project once, however its clones spell the remote", () => {
+    const built = buildOverview([seen({ repo: "Me/App" }), seen({ session: "s2", repo: "me/app", blocked: true })]);
+    expect(built.projects.map((row) => row.name)).toEqual(["Me/App"]);
+    expect(built.waiting[0]?.project).toBe("Me/App");
+  });
+
   it("tells two remote-less directories of one name apart, on the card and on the row alike", () => {
     const built = buildOverview([seen({ cwd: "/a/app", repo: null, blocked: true }), seen({ session: "s2", cwd: "/b/app", repo: null })]);
     expect(built.projects.map((row) => row.name)).toEqual(["/a/app", "/b/app"]);

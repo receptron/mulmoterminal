@@ -1,7 +1,7 @@
 import { answerPermission, answerQuestion, currentPermission, witnessPermission } from "./answerQuestion.js";
 import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
 import { paneTakesKeys } from "./permissionPane.js";
-import { permissionAsks, ptys } from "./registry.js";
+import { openQuestions, permissionAsks, ptys } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
 import { dialogGeneration, otherWriteCount, watchedDialog, writeAnswerKey } from "./write-to-session.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
@@ -42,10 +42,17 @@ const readPicks = (picks: unknown): number[][] | null => {
   return rows.some((row) => row === null) ? null : rows.filter((row) => row !== null);
 };
 
+/** Whether this process saw the question open, has not heard it close, and has counted what was typed since.
+ *  A turn that ends or a new prompt closes it without completing its recorded call, and a restart forgets
+ *  it, so the record alone cannot say. */
+export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean =>
+  openQuestions.get(sessionId)?.has(toolUseId) === true && watchedDialog(sessionId) === toolUseId;
+
 /**
  * Answer a session's live AskUserQuestion dialog with the host's own PTY and tool-call history.
  * Every client goes through here — the pane beside the terminal, and the phone — so the check and
- * the keystrokes have one implementation between them.
+ * the keystrokes have one implementation between them. `liveOnly` is for a client whose copy of the
+ * question may be old: it is then answered only while isLiveQuestion holds.
  */
 export async function answerQuestionOnHost(
   sessionId: string,
@@ -53,20 +60,21 @@ export async function answerQuestionOnHost(
   picks: unknown,
   callsOf: CallsOf,
   text?: unknown,
-  watchedOnly = false,
+  liveOnly = false,
 ): Promise<AnswerResult> {
-  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, pause, gapMs: QUESTION_KEY_GAP_MS };
+  const stillOpen = liveOnly ? isLiveQuestion : undefined;
+  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.
   // Without it a caller could put an ESC or a bracketed-paste terminator into somebody's terminal.
   if (typeof text === "string") {
     const clean = sanitizeTerminalInput(text);
     if (!clean) return { ok: false, reason: "bad-picks" };
-    return answerQuestion(deps, { sessionId, toolUseId, text: clean, watchedOnly });
+    return answerQuestion(deps, { sessionId, toolUseId, text: clean });
   }
   const chosen = readPicks(picks);
   if (!chosen) return { ok: false, reason: "bad-picks" };
-  return answerQuestion(deps, { sessionId, toolUseId, picks: chosen, watchedOnly });
+  return answerQuestion(deps, { sessionId, toolUseId, picks: chosen });
 }
 
 /** The session's recorded tool calls — injected so this module holds no store of its own. */
@@ -89,6 +97,11 @@ export const answerPermissionOnHost = (
   const takesKeys = (id: string): boolean => ptys.get(id) === pty && paneTakesKeys(id) === true;
   return answerPermission({ ...permissionState, callsOf, screenOf, takesKeys, write: writeAnswerKey }, { sessionId, toolUseId, allow });
 };
+
+/** Whether the session's permission request still holds a dialog, as far as the hooks and the keyboard say.
+ *  Not whether it is on screen: a denial or an Esc sends no hook, but it is typed, and that is counted. */
+export const hasOpenPermission = (sessionId: string, calls: Awaited<ReturnType<CallsOf>>): boolean =>
+  currentPermission(permissionState, sessionId, witnessPermission(permissionState, sessionId), calls) !== null;
 
 /** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a
  *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered

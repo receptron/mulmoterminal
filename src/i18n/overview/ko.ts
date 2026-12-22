@@ -16,7 +16,7 @@ export const overviewKo = {
     terminalOnly: "터미널에서만 답할 수 있는 확인에서 멈춰 있습니다(대개 권한 확인입니다).",
     answerInTerminal: "이 질문은 터미널에서 답해 주세요.",
     openTerminal: "터미널 열기",
-    notInGrid: "이 터미널은 그리드에 열려 있지 않습니다.",
+    notInGrid: "이 터미널은 아직 그리드에 없습니다. 그리드를 열면 자리가 있을 때 추가됩니다.",
     sending: "답변을 보내는 중…",
     sent: "답변했습니다. 작업이 계속됩니다.",
   },

@@ -19,6 +19,8 @@ export interface CodexActivityDeps {
   /** The rollout's bytes in [from, to). */
   readSlice: (from: number, to: number) => Promise<string>;
   onBoundary: (boundary: CodexTurnBoundary) => void;
+  /** The start restoreOpenTurn re-reads. Absent, it is reported as any other boundary. */
+  onRestoredStart?: () => void;
   /** False once the session's pty is gone — the loop stops on the next tick. */
   isAlive: () => boolean;
   /** Resume only: skip what the rollout already holds. A fresh session starts at 0 so its
@@ -35,6 +37,11 @@ export interface CodexActivityDeps {
    *  process died mid-turn, and the resumed one is idle. */
   restoreOpenTurn?: boolean;
   sleep: (ms: number) => Promise<void>;
+}
+
+function reportRestoredStart(deps: CodexActivityDeps): void {
+  if (deps.onRestoredStart) deps.onRestoredStart();
+  else deps.onBoundary("started");
 }
 
 export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void> {
@@ -59,7 +66,7 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
         .split("\n")
         .filter((l) => l.trim()),
     );
-    if (whole.at(-1) === "started") deps.onBoundary("started");
+    if (whole.at(-1) === "started") reportRestoredStart(deps);
   }
   while (deps.isAlive()) {
     await deps.sleep(CODEX_ACTIVITY_POLL_MS);

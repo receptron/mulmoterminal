@@ -59,6 +59,9 @@ export interface AnswerQuestionDeps {
   dialogGeneration: (sessionId: string) => number;
   /** Which dialog the count is for: an answer to any other one must not trust it. */
   watchedDialog: (sessionId: string) => string | undefined;
+  /** Asked before every key too: false refuses the answer, or stops it where it is. Absent, the record
+   *  and the watch above decide alone. */
+  stillOpen?: ((sessionId: string, toolUseId: string) => boolean) | undefined;
   /** Between keystrokes: the dialog rebuilds itself between questions (#1679). */
   pause: (ms: number) => Promise<void>;
   gapMs: number;
@@ -73,8 +76,6 @@ export interface AnswerQuestionRequest {
   /** Answer in the user's own words, through the dialog's `Type something` row (#1693). Sanitized
    *  before it reaches the terminal: this is the one thing a client sends that is not an index. */
   text?: string | undefined;
-  /** Refuse a dialog with no typing watch, as after a host restart, rather than assume it is untouched. */
-  watchedOnly?: boolean | undefined;
 }
 
 // Abandoned the moment anything else types into this session. The lock above keeps two ANSWERS
@@ -90,7 +91,14 @@ interface Sent {
 const interrupted = (deps: Pick<AnswerQuestionDeps, "otherWriteCount" | "dialogGeneration">, sessionId: string, generation: number): boolean =>
   deps.otherWriteCount(sessionId) !== 0 || deps.dialogGeneration(sessionId) !== generation;
 
-const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: readonly string[], generation: number): Promise<Sent> =>
+const closedSince = (deps: AnswerQuestionDeps, sessionId: string, toolUseId: string): boolean => deps.stillOpen?.(sessionId, toolUseId) === false;
+
+const sendPaced = async (
+  deps: AnswerQuestionDeps,
+  { sessionId, toolUseId }: AnswerQuestionRequest,
+  keys: readonly string[],
+  generation: number,
+): Promise<Sent> =>
   keys.reduce<Promise<Sent>>(
     async (previous, key) => {
       const sofar = await previous;
@@ -100,7 +108,7 @@ const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: read
       // is BEFORE the dialog is read. A keystroke during that read is one this answer must yield to
       // just as much as one between its keys — a baseline taken afterwards would fold it in and let
       // the sequence carry on into a dialog the user had already closed.
-      if (interrupted(deps, sessionId, generation)) return { ...sofar, failure: "closed" };
+      if (interrupted(deps, sessionId, generation) || closedSince(deps, sessionId, toolUseId)) return { ...sofar, failure: "closed" };
       if (!deps.write(sessionId, key)) return { ...sofar, failure: "unwritable" };
       return { keys: sofar.keys + 1, failure: null };
     },
@@ -110,13 +118,12 @@ const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: read
 // The count belongs to ANOTHER dialog, so its zero says nothing about this one. No watch at all is a
 // different case: a host restart forgets every watch while the question stays open in tmux, and
 // that reads as nothing typed since, as it did before watches had owners.
-const watchFails = (deps: AnswerQuestionDeps, { sessionId, toolUseId, watchedOnly }: AnswerQuestionRequest): boolean => {
+const watchedByAnother = (deps: AnswerQuestionDeps, sessionId: string, toolUseId: string): boolean => {
   const owner = deps.watchedDialog(sessionId);
-  return owner === undefined ? watchedOnly === true : owner !== toolUseId;
+  return owner !== undefined && owner !== toolUseId;
 };
 
-const answerHeld = async (deps: AnswerQuestionDeps, request: AnswerQuestionRequest): Promise<AnswerResult> => {
-  const { sessionId, toolUseId, picks, text } = request;
+const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, picks, text }: AnswerQuestionRequest): Promise<AnswerResult> => {
   const generation = deps.dialogGeneration(sessionId);
   const open = openQuestionOf(await deps.callsOf(sessionId), sessionId);
   // Never cleared here: a refusal says nothing about whether the claimed call has ended, and the
@@ -126,12 +133,13 @@ const answerHeld = async (deps: AnswerQuestionDeps, request: AnswerQuestionReque
   // the dialog is no longer the one these keystrokes were computed for. It may have been answered,
   // cancelled, or merely moved; from here they are indistinguishable, and all three make a sequence
   // built from the recorded question wrong.
-  if (interrupted(deps, sessionId, generation) || watchFails(deps, request)) return { ok: false, reason: "closed" };
+  if (interrupted(deps, sessionId, generation) || watchedByAnother(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
+  if (closedSince(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
   const keys = text === undefined ? keysForAnswers(open.questions, picks ?? []) : keysToAnswerInWords(open.questions, text);
   if (!keys) return { ok: false, reason: "bad-picks" };
   // The questions come from the HOST's own record of the dialog, not from the request: a caller
   // cannot widen its picks by describing a different question than the one on screen.
-  const sent = await sendPaced(deps, sessionId, keys, generation);
+  const sent = await sendPaced(deps, { sessionId, toolUseId }, keys, generation);
   // Claimed whenever ANY key went out, not only on success. A sequence that stopped part way has
   // already moved the dialog's cursor and may have ticked boxes; a retry would compute a fresh
   // sequence from the state it assumes rather than the one the dialog is in, and commit an answer

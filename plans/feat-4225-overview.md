@@ -16,7 +16,7 @@
 - **Answers go through `/api/question/:sessionId/answer`**, as every client's do. The screen names itself,
   as the chat does: the terminal is covered, so `questionPaneEnabled`, which is about the pane beside a
   terminal, does not apply. A card can outlast a server restart in a hidden tab, so for this screen the host
-  also refuses a dialog it is not watching.
+  also refuses a dialog it did not see open or has heard close.
 - **Hidden workers are left out**: nobody can open their terminal to answer.
 - The toolbar carries the door and the number waiting, on every screen but the office.
 

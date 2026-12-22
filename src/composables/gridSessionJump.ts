@@ -19,6 +19,13 @@ export const gridSessionJump = shallowRef<GridSessionJump | null>(null);
 
 const uidOf = (state: GridState, session: string): number | null => localCellOf(state.cells, session)?.uid ?? null;
 
+/** Show the grid, wherever the user is. */
+export function showGrid(): void {
+  if (router.currentRoute.value.name === "terminals") return;
+  gridShownAtChoice();
+  void router.push("/terminals");
+}
+
 /** Registered by the grid. `jumpToTerminal` is the grid's own move to a cell by uid. */
 export function useGridSessionJump(state: Ref<GridState>, jumpToTerminal: (uid: number) => void): void {
   const jump: GridSessionJump = {
@@ -26,10 +33,7 @@ export function useGridSessionJump(state: Ref<GridState>, jumpToTerminal: (uid: 
     goTo: (session) => {
       const uid = uidOf(state.value, session);
       if (uid === null) return;
-      if (router.currentRoute.value.name !== "terminals") {
-        gridShownAtChoice();
-        void router.push("/terminals");
-      }
+      showGrid();
       jumpToTerminal(uid);
     },
     goToSlot: (key) => {

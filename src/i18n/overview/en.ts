@@ -16,7 +16,7 @@ export const overviewEn = {
     terminalOnly: "It has stopped for a decision only its terminal can take, usually a permission.",
     answerInTerminal: "This one has to be answered in its terminal.",
     openTerminal: "Open the terminal",
-    notInGrid: "Its terminal is not open in the grid.",
+    notInGrid: "Its terminal is not in the grid yet. Opening the grid adds it when there is room.",
     sending: "Sending your answer…",
     sent: "Answered. The work goes on.",
   },

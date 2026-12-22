@@ -16,7 +16,7 @@ export const overviewJa = {
     terminalOnly: "ターミナルでしか答えられない確認で止まっています（多くは許可の確認です）。",
     answerInTerminal: "この質問は、ターミナルで答えてください。",
     openTerminal: "ターミナルを開く",
-    notInGrid: "このターミナルは、グリッドに開いていません。",
+    notInGrid: "このターミナルは、まだグリッドにありません。グリッドを開くと、空きがあれば追加されます。",
     sending: "答えを送っています…",
     sent: "答えました。作業が続きます。",
   },

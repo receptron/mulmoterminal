@@ -2,6 +2,7 @@
 // Which sessions the overview looks at, and whether it may answer them (#4225).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DIALOG_EVENT } from "../../../../common/dialogEvent.js";
+import { PERMISSION_DIALOG } from "../../../../server/session/permissionPrompt.js";
 import type { TimedCall } from "../../../../server/session/overview/openDialog.js";
 
 const m = vi.hoisted(() => ({
@@ -113,10 +114,38 @@ describe("whether it may be answered from here", () => {
     expect((await observe([asked]))[0]).toMatchObject({ blocked: true, answerable: false });
   });
 
+  it("may not once a hook has closed it, though its call is still recorded as running", async () => {
+    attach(ID);
+    ask();
+    registry.openQuestions.set(ID, new Set());
+    registry.lastHookEvent.set(ID, "Notification");
+    expect((await observe([asked]))[0]).toMatchObject({ blocked: true, answerable: false });
+  });
+
   it("may not after a restart, though the session is attached again", async () => {
     attach(ID);
     registry.activity.set(ID, { working: true, waiting: true, event: DIALOG_EVENT, at: 9 });
     expect((await observe([asked]))[0]).toMatchObject({ blocked: true, answerable: false, question: { toolUseId: "q1" } });
+  });
+});
+
+describe("a permission request under a subagent's hooks", () => {
+  const bash: TimedCall = { toolUseId: "b1", toolName: "Bash", toolInput: { command: "ls" }, status: "running", at: 70 };
+  beforeEach(() => {
+    attach(ID);
+    registry.permissionAsks.set(ID, { toolName: "Bash", toolInput: { command: "ls" } });
+    registry.lastHookEvent.set(ID, "PreToolUse");
+    watchOtherWrites(ID, PERMISSION_DIALOG);
+  });
+  afterEach(() => registry.permissionAsks.delete(ID));
+
+  it("is still waited on", async () => {
+    expect((await observe([bash]))[0]).toMatchObject({ blocked: true, question: null, waitingSinceMs: 70 });
+  });
+
+  it("is not once something was typed into it: a denial sends no hook", async () => {
+    noteOtherWrite(ID);
+    expect((await observe([bash]))[0]).toMatchObject({ blocked: false });
   });
 });
 

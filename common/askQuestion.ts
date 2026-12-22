@@ -156,7 +156,7 @@ export type AnswerResult = { ok: true } | { ok: false; reason: AnswerFailure };
 export const QUESTION_SURFACE_PARAM = "surface";
 export const CHAT_SURFACE = "chat";
 /** The Overview screen (#4225), served like the chat. Its cards can outlast a server restart in a tab
- *  nobody is looking at, so the host answers for it only the dialog it is watching. */
+ *  nobody is looking at, so the host answers for it only a dialog it saw open and has not heard close. */
 export const OVERVIEW_SURFACE = "overview";
 
 export interface AnswerRequestBody {

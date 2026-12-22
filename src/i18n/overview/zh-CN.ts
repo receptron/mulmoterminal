@@ -16,7 +16,7 @@ export const overviewZhCN = {
     terminalOnly: "它停在只能在终端中回答的确认上（多数是权限确认）。",
     answerInTerminal: "这个问题需要在终端中回答。",
     openTerminal: "打开终端",
-    notInGrid: "它的终端没有在网格中打开。",
+    notInGrid: "它的终端还不在网格中。打开网格后，有空位就会加入。",
     sending: "正在发送回答…",
     sent: "已回答，工作继续进行。",
   },

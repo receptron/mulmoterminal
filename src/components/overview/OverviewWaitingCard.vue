@@ -5,7 +5,7 @@ import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { OVERVIEW_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../../common/askQuestion";
 import type { OverviewWaiting } from "../../../common/overview";
-import { gridSessionJump } from "../../composables/gridSessionJump";
+import { gridSessionJump, showGrid } from "../../composables/gridSessionJump";
 import { postAnswer, postWords } from "../../composables/openQuestion";
 import { refreshOverview } from "../../composables/overviewStore";
 import QuestionPane from "../QuestionPane.vue";
@@ -26,7 +26,8 @@ onUnmounted(() => clearTimeout(showAgain));
 const answerHere = computed(() => props.item.question !== null && props.item.answerable);
 const inGrid = computed(() => gridSessionJump.value?.has(props.item.session) ?? false);
 const destination = computed(() => [props.item.project, props.item.title].filter(Boolean).join(t("overview.separator")));
-const openTerminal = (): void => gridSessionJump.value?.goTo(props.item.session);
+// A session no cell has taken yet is given one by the grid when it is shown.
+const openTerminal = (): void => (inGrid.value ? gridSessionJump.value?.goTo(props.item.session) : showGrid());
 
 async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | null>): Promise<void> {
   const event = props.item.question;
@@ -53,11 +54,11 @@ const say = (words: string): Promise<void> => send((event) => postWords(props.it
     </p>
     <QuestionPane v-else-if="answerHere" plain embedded :event="item.question" :failure="failure" @answer="answer" @say="say" />
     <template v-else>
+      <p v-if="failure" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-refused">{{ t(`questionPane.failure.${failure}`) }}</p>
       <p v-for="(question, index) in item.question?.questions ?? []" :key="index" class="m-0 text-[14px] text-fg">{{ question.question }}</p>
       <p class="m-0 text-[14px] text-fg">{{ item.question ? t("overview.answerInTerminal") : t("overview.terminalOnly") }}</p>
     </template>
     <button
-      v-if="inGrid"
       type="button"
       data-testid="overview-open-terminal"
       :aria-label="`${t('overview.openTerminal')}${t('overview.separator')}${destination}`"
@@ -66,6 +67,6 @@ const say = (words: string): Promise<void> => send((event) => postWords(props.it
     >
       {{ t("overview.openTerminal") }}
     </button>
-    <p v-else-if="phase === 'asking' && !answerHere" class="m-0 text-[12px] text-dim">{{ t("overview.notInGrid") }}</p>
+    <p v-if="!inGrid" class="m-0 text-[12px] text-dim">{{ t("overview.notInGrid") }}</p>
   </article>
 </template>

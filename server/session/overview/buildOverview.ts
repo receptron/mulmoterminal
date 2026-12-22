@@ -34,16 +34,21 @@ const stateOf = (seen: ObservedSession): "waiting" | "working" | "idle" => {
 
 type Project = ReturnType<typeof projectOf>;
 
-/** Every session's project. Two directories sharing a name are told apart by their whole path. */
+/** Every session's project, one name per project. Two directories sharing a name are told apart by their
+ *  whole path. */
 function projectsOf(sessions: readonly ObservedSession[]): (seen: ObservedSession) => Project {
+  const nameByKey = new Map<string, string>();
   const keysByName = new Map<string, Set<string>>();
   sessions.forEach((seen) => {
     const { key, name } = projectOf(seen.cwd, seen.repo);
+    if (nameByKey.has(key)) return;
+    nameByKey.set(key, name);
     keysByName.set(name, (keysByName.get(name) ?? new Set()).add(key));
   });
   return (seen) => {
-    const { key, name } = projectOf(seen.cwd, seen.repo);
-    return { key, name: seen.repo === null && (keysByName.get(name)?.size ?? 0) > 1 ? key : name };
+    const own = projectOf(seen.cwd, seen.repo);
+    const name = nameByKey.get(own.key) ?? own.name;
+    return { key: own.key, name: seen.repo === null && (keysByName.get(name)?.size ?? 0) > 1 ? own.key : name };
   };
 }
 

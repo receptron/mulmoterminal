@@ -24,6 +24,8 @@ vi.mock("../../../server/session/permissionPane.js", () => ({ paneTakesKeys: () 
 
 const { answerQuestionOnHost } = await import("../../../server/session/answerQuestionOnHost");
 
+const { openQuestions } = await import("../../../server/session/registry");
+
 const DOWN = "\x1b[B";
 const ENTER = "\r";
 
@@ -49,15 +51,31 @@ const answer = async (picks: unknown, multiSelect = false) => {
   return { result, keys: write.mock.calls.map((call) => call[1]) };
 };
 
-it("refuses a dialog nothing has watched, by picks or by words, for a caller that asks for a watched one", async () => {
-  write.mockClear();
-  typing.dialog = undefined;
-  const callsOf = async () => CALLS();
+describe("answerQuestionOnHost for a client whose copy may be old", () => {
+  const live = (picks: unknown, text?: unknown) => answerQuestionOnHost("live", "t1", picks, async () => CALLS(), text, true);
   const refused = { ok: false, reason: "closed" };
-  expect(await answerQuestionOnHost("unwatched", "t1", [[1]], callsOf, undefined, true)).toEqual(refused);
-  expect(await answerQuestionOnHost("unwatched", "t1", undefined, callsOf, "neither", true)).toEqual(refused);
-  typing.dialog = "t1";
-  expect(write).not.toHaveBeenCalled();
+  beforeEach(() => write.mockClear());
+  afterEach(() => {
+    typing.dialog = "t1";
+    openQuestions.delete("live");
+  });
+
+  it("refuses a question this process did not see open, by picks or by words", async () => {
+    expect(await live([[1]])).toEqual(refused);
+    expect(await live(undefined, "neither")).toEqual(refused);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("refuses one nothing has counted the typing of", async () => {
+    openQuestions.set("live", new Set(["t1"]));
+    typing.dialog = undefined;
+    expect(await live([[1]])).toEqual(refused);
+  });
+
+  it("answers one that is open and watched", async () => {
+    openQuestions.set("live", new Set(["t1"]));
+    expect(await live([[1]])).toEqual({ ok: true });
+  });
 });
 
 describe("answerQuestionOnHost picks", () => {

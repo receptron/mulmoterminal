@@ -5,6 +5,7 @@ import { repoForDir, type DirRepo } from "../../git/forge-support.js";
 import { tmuxAvailable, tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
 import { blockedOnDialog } from "../activity/activity-transition.js";
 import { isAnswered } from "../answerQuestion.js";
+import { hasOpenPermission, isLiveQuestion } from "../answerQuestionOnHost.js";
 import {
   activity,
   activityStateHydrated,
@@ -17,13 +18,14 @@ import {
   lastPrompts,
   openQuestions,
   permissionAsks,
+  promptCounts,
   ptys,
   sessionMemos,
   sessionMemosHydrated,
   translationWorkerIds,
 } from "../registry.js";
 import { cwdForSession } from "../session-cwd.js";
-import { otherWriteCount, watchedDialog } from "../write-to-session.js";
+import { otherWriteCount } from "../write-to-session.js";
 import type { ObservedSession } from "./buildOverview.js";
 import { openDialogOf, type DialogSignals, type OpenDialog, type TimedCall } from "./openDialog.js";
 
@@ -44,7 +46,6 @@ function forgetExpiredRepos(nowMs: number): void {
 
 function repoOfDir(dir: string): Promise<string | null> {
   const nowMs = Date.now();
-  forgetExpiredRepos(nowMs);
   const known = repos.get(dir);
   if (known) return known.repo;
   const repo = repoForDir(dir).then(repoName, () => null);
@@ -60,8 +61,8 @@ async function heldInTmux(): Promise<string[]> {
   return held ?? [];
 }
 
-/** The agents running here, and those a restart left in tmux. A shell asks nothing. A survivor's agent is
- *  not recorded, so one counts only when its activity says it ever ran a turn. */
+/** The agents running here, and those a restart left in tmux. A shell asks nothing. A survivor counts
+ *  only when its activity says it ever ran a turn: one that did not is stopped on nothing. */
 async function runningAgentSessions(): Promise<string[]> {
   const held = await heldInTmux();
   const here = [...ptys].filter(([, entry]) => entry.agent !== "shell").map(([id]) => id);
@@ -69,20 +70,21 @@ async function runningAgentSessions(): Promise<string[]> {
   return [...here, ...survivors].filter((id) => !isBackgroundSession(id) && !translationWorkerIds.has(id));
 }
 
-const signalsOf = (session: string): DialogSignals => ({
+const signalsOf = (session: string, calls: readonly TimedCall[]): DialogSignals => ({
   openQuestions: openQuestions.get(session)?.size ?? 0,
   newestHookEvent: lastHookEvent.get(session),
-  permissionAsk: permissionAsks.get(session),
+  permissionOpen: hasOpenPermission(session, calls),
+  permissionAgentId: permissionAsks.get(session)?.agentId,
   working: activity.get(session)?.working === true,
+  prompted: (promptCounts.get(session) ?? 0) > 0,
   recordedAsBlocked: blockedOnDialog(activity.get(session)),
 });
 
-/** Whether an answer from here would be typed. The keys are computed for a dialog nobody has touched, so
- *  it must be the one being watched: after a restart nothing says what was typed into it. */
+/** Whether an answer from here would be typed. The keys are computed for a dialog nobody has touched. */
 function canAnswer(session: string, dialog: OpenDialog | null): boolean {
   const toolUseId = dialog?.question?.toolUseId;
   if (toolUseId === undefined || !ptys.has(session) || isAnswered(session, toolUseId)) return false;
-  return watchedDialog(session) === toolUseId && otherWriteCount(session) === 0;
+  return isLiveQuestion(session, toolUseId) && otherWriteCount(session) === 0;
 }
 
 // Everything awaited comes first, so the rest is one moment's reading.
@@ -90,7 +92,7 @@ async function observe(session: string, callsOf: CallsOf): Promise<ObservedSessi
   const cwd = cwdForSession(session);
   const [repo, calls] = await Promise.all([repoOfDir(cwd), callsOf(session)]);
   const state = activity.get(session);
-  const dialog = openDialogOf(session, signalsOf(session), calls);
+  const dialog = openDialogOf(session, signalsOf(session, calls), calls);
   return {
     session,
     cwd,
@@ -107,5 +109,6 @@ async function observe(session: string, callsOf: CallsOf): Promise<ObservedSessi
 export async function observeSessions(callsOf: CallsOf): Promise<ObservedSession[]> {
   await Promise.all([activityStateHydrated, backgroundSessionsHydrated, devTerminalCwdsHydrated, sessionMemosHydrated]);
   const sessions = await runningAgentSessions();
+  forgetExpiredRepos(Date.now());
   return Promise.all(sessions.map((session) => observe(session, callsOf)));
 }

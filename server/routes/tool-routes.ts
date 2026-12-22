@@ -133,8 +133,8 @@ function mountAnswerRoute(app: Express, deps: ToolRouteDeps): void {
     if (!questionsServed(req, deps)) return res.status(409).json({ ok: false, reason: "closed" });
     const asked = readAnswerRequest(req.body);
     if (!asked) return res.status(400).json({ error: "toolUseId is required" });
-    const watchedOnly = isFrom(req, OVERVIEW_SURFACE);
-    const result = await answerQuestionOnHost(sessionId, asked.toolUseId, asked.picks, (id) => deps.stores.toolCallsStore.get(id), asked.text, watchedOnly);
+    const liveOnly = isFrom(req, OVERVIEW_SURFACE);
+    const result = await answerQuestionOnHost(sessionId, asked.toolUseId, asked.picks, (id) => deps.stores.toolCallsStore.get(id), asked.text, liveOnly);
     res.status(result.ok ? 200 : 409).json(result);
   });
 }

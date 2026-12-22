@@ -7,7 +7,8 @@ import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
-import { lastHookEvent } from "../registry.js";
+import { activity, lastHookEvent } from "../registry.js";
+import { blockedOnDialog } from "./activity-transition.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
 import { messageOf } from "../../errors.js";
@@ -51,10 +52,11 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
 /** What one turn boundary does. Exported for its spec: the tail loop around it needs a real file
  *  and a poll interval, and what has actually broken twice is this — which side effects fire on
  *  which boundary — not the tailing. */
-export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps): void {
+export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps, restored = false): void {
   const event = HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
-  lastHookEvent.set(sessionId, event);
+  // Not a start re-read on reattach while a dialog is recorded: that turn began before the dialog opened.
+  if (!restored || !blockedOnDialog(activity.get(sessionId))) lastHookEvent.set(sessionId, event);
   // BOTH boundaries, and not derived from the effects below: a `setWorking` that does not move the
   // flag publishes nothing, so reading the pane's signal off the activity row loses the prompt that
   // starts a turn while one is already open (#1749).
@@ -95,6 +97,7 @@ export function trackCodexActivity(
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
     onBoundary: (boundary) => applyBoundary(sessionId, boundary, deps),
+    onRestoredStart: () => applyBoundary(sessionId, "started", deps, true),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,

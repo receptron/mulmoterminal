@@ -185,7 +185,13 @@ describe("/api/question for the chat view", () => {
     // gate's own refusal never is.
     const chat = await call(`/api/question/${ID}/answer?surface=chat`, { ...post, body: JSON.stringify({}) });
     expect(chat.status).toBe(400);
-    const overview = await call(`/api/question/${ID}/answer?surface=overview`, { ...post, body: JSON.stringify({}) });
-    expect(overview.status).toBe(400);
+  });
+
+  // No terminal here, so an answer the host accepts gets as far as "unwritable".
+  it("holds the Overview, whose card may be old, to a question this process saw open", async () => {
+    await stores.recordToolCallStart(ID, { toolUseId: "t9", toolName: "AskUserQuestion", toolInput: { questions: QUESTIONS } });
+    const post = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ toolUseId: "t9", picks: [[0]] }) };
+    expect((await call(`/api/question/${ID}/answer?surface=chat`, post)).body).toEqual({ ok: false, reason: "unwritable" });
+    expect((await call(`/api/question/${ID}/answer?surface=overview`, post)).body).toEqual({ ok: false, reason: "closed" });
   });
 });
