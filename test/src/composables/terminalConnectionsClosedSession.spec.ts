@@ -136,7 +136,7 @@ describe("a slot whose session may have been closed", () => {
 
   // A Relaunch of a shell gets another id, and its cell can be paged away when the server names it.
   it("names its session to the grid only while no view is there to hear it", () => {
-    const named: string[][] = [];
+    const named: unknown[][] = [];
     const offSession = onSlotSession((...news) => named.push(news));
     const host = document.createElement("div");
     const onSession = vi.fn();
@@ -147,9 +147,13 @@ describe("a slot whose session may have been closed", () => {
     conn.detach(KEY, host);
     onSession.mockClear();
     const ws = lastSocket();
+    ws.onmessage?.(frame({ type: "session", id: OTHER, cwd: "/there" }));
     ws.onmessage?.(frame({ type: "session", id: OTHER }));
     offSession();
-    expect(named).toEqual([[KEY, OTHER]]);
+    expect(named).toEqual([
+      [KEY, OTHER, "/there"],
+      [KEY, OTHER, null],
+    ]);
     expect(onSession).not.toHaveBeenCalled();
     expect(attach({ sessionId: OTHER })).toBe(ws);
   });

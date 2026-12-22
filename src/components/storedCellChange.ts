@@ -16,11 +16,11 @@ interface StoredLayout extends Stored {
   cells: unknown[];
 }
 
-/** One change: `cell` as this tab had it, `now` as it is (null when it has gone), and the id of the cell enlarged since. */
+/** One change: `cell` as this tab had it, `now` as it is (null when it has gone), and the cell enlarged since. */
 export interface CellChange {
   cell: Cell;
   now: Cell | null;
-  zoomed: string | null;
+  zoomed: Cell | null;
 }
 
 function layoutIn(raw: string | null): StoredLayout | null {
@@ -44,10 +44,10 @@ function placeOf(cells: readonly unknown[], cell: Cell): number {
 
 const uidOf = (cell: unknown): unknown => (isRecord(cell) ? cell.uid : undefined);
 
-function without(layout: StoredLayout, at: number, zoomed: string | null): StoredLayout {
+function without(layout: StoredLayout, at: number, zoomed: Cell | null): StoredLayout {
   const cells = layout.cells.filter((_, i) => i !== at);
   if (typeof layout.expanded !== "number" || uidOf(layout.cells[at]) !== layout.expanded) return { ...layout, cells };
-  const next = cells.find((other) => isRecord(other) && zoomed !== null && other.id === zoomed);
+  const next = zoomed === null ? undefined : cells[placeOf(cells, zoomed)];
   return { ...layout, cells, expanded: uidOf(next) ?? null };
 }
 
@@ -61,7 +61,8 @@ function changed(layout: StoredLayout, { cell, now, zoomed }: CellChange): Store
   const at = placeOf(layout.cells, cell);
   if (at < 0) return now !== null && cell.session === null ? withAdded(layout, now) : layout;
   if (now === null) return without(layout, at, zoomed);
-  return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, session: now.session } : other)) };
+  const news = now.cwd === cell.cwd ? { session: now.session } : { session: now.session, cwd: now.cwd };
+  return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, ...news } : other)) };
 }
 
 const moved = (sessions: ReadonlySet<string>, from: string | null, to: string | null): Set<string> => {

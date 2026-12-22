@@ -593,7 +593,7 @@ function applySessionFrame(c: Conn, msg: Record<string, unknown>): void {
   if (typeof msg.id === "string") {
     Object.assign(c, { knownSessionId: msg.id, opening: null });
     if (c.handlers.onSession) c.handlers.onSession(msg.id);
-    else announceSlotSession(c.key, msg.id);
+    else announceSlotSession(c.key, msg.id, typeof msg.cwd === "string" ? msg.cwd : null);
   }
   if (typeof msg.cwd === "string") {
     c.knownCwd = msg.cwd;

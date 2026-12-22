@@ -47,7 +47,7 @@ describe("useGridSaves", () => {
     close(first);
     close(second);
     await nextTick();
-    announceSlotSession(cellSlotKey("cell-2"), "s-new");
+    announceSlotSession(cellSlotKey("cell-2"), "s-new", null);
     await nextTick();
     expect(mirror.one).toEqual([
       ["cell-0", null],
@@ -93,17 +93,30 @@ describe("useGridSaves", () => {
   it("changes nothing when the server names the session the cell already has", () => {
     const { state, w } = mountGrid();
     const before = state.value;
-    announceSlotSession(cellSlotKey("cell-2"), "s-2");
-    announceSlotSession("single", "s-new");
+    announceSlotSession(cellSlotKey("cell-2"), "s-2", null);
+    announceSlotSession("single", "s-new", null);
     expect(mirror.one).toEqual([]);
     expect(state.value).toBe(before);
+    w.unmount();
+  });
+
+  it("stores where the session runs too, for an answer that only says that", () => {
+    const { state, w } = mountGrid();
+    announceSlotSession(cellSlotKey("cell-2"), "s-new", "/there");
+    announceSlotSession(cellSlotKey("cell-1"), "s-1", "/here");
+    expect(state.value.cells.map(({ session, cwd }) => [session, cwd])).toEqual([
+      ["s-0", null],
+      ["s-1", "/here"],
+      ["s-new", "/there"],
+    ]);
+    expect(mirror.one).toHaveLength(2);
     w.unmount();
   });
 
   it("hears nothing once the grid is gone", () => {
     const { w } = mountGrid();
     w.unmount();
-    announceSlotSession(cellSlotKey("cell-2"), "s-new");
+    announceSlotSession(cellSlotKey("cell-2"), "s-new", null);
     expect(mirror.one).toEqual([]);
   });
 });

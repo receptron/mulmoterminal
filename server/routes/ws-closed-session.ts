@@ -2,15 +2,22 @@ import type { WebSocket } from "ws";
 import { CONTINUES_PARAM, OPENING_PARAM, SESSION_CLOSED_FRAME } from "../../common/closedSession.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { tmuxHasSessionAsync } from "../infra/process/tmux.js";
-import { closedSessionsHydrated, closedSinceOpening, closesSoFar, isSessionClosed, lastCloseOf } from "../session/closed-sessions.js";
+import { closedSessionsHydrated, closedSinceOpening, closesSoFar, forgetSessionClosed, isSessionClosed, lastCloseOf } from "../session/closed-sessions.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
 import { ptys } from "../session/registry.js";
 import { sendFrame } from "../session/ws-frames.js";
 import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js";
+import { onePerPsmuxSession } from "./ws-psmux-reclaim.js";
 
 const isRunning = async (id: string): Promise<boolean> => ptys.has(id) || (await tmuxHasSessionAsync(id));
 
-const arrivals = new WeakMap<object, { requested: string | null; closesBefore: number }>();
+interface Arrival {
+  requested: string | null;
+  closesBefore: number;
+  isOpening: boolean;
+}
+const arrivals = new WeakMap<object, Arrival>();
+const idsOf = (arrival: Arrival, sessionId: string): string[] => [...new Set([arrival.requested ?? sessionId, sessionId])];
 
 function tellClosed(ws: WebSocket, id: string, early: EarlyFrames): void {
   console.log(`[ws] ${id} was closed - not starting it again for its old cell`);
@@ -37,12 +44,26 @@ export async function unlessClosed(ws: WebSocket, req: WsUpgradeRequest, connect
   const { url, requested, early } = acceptTerminalConnection(ws, req);
   // An older page says neither. It would connect again after a `closed`, so it is never told of one.
   if (requested !== null && openingOf(url.searchParams) === null && !goesOn(url.searchParams)) return connect();
-  arrivals.set(ws, { requested, closesBefore: closesSoFar() });
+  arrivals.set(ws, { requested, closesBefore: closesSoFar(), isOpening: openingOf(url.searchParams) !== null });
   if (requested === null || !yieldsToClose(url.searchParams, requested)) return connect();
   await closedSessionsHydrated;
   // A session that runs is never closed, whatever is remembered of it; and it can be opened again during the probe.
   if (!isSessionClosed(requested) || (await isRunning(requested)) || !isSessionClosed(requested)) return connect();
   tellClosed(ws, requested, early);
+}
+
+/** What every endpoint that can resume a session connects through. */
+export const connectSession = (ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> =>
+  unlessClosed(ws, req, () => onePerPsmuxSession(ws, req, connect));
+
+/** The user's opening takes back an earlier close as the browser is told of the session, not at the start: from then on its
+ *  page goes on with the session, and a connection lost before the start must not be answered `closed`. */
+export function takeBackClose(ws: WebSocket, sessionId: string): void {
+  const arrival = arrivals.get(ws);
+  if (!arrival?.isOpening) return;
+  idsOf(arrival, sessionId)
+    .filter((id) => lastCloseOf(id) <= arrival.closesBefore)
+    .forEach(forgetSessionClosed);
 }
 
 /** The same for a close that came while the connection was being prepared, of the session asked for or of the one it is
@@ -51,7 +72,7 @@ export async function unlessClosed(ws: WebSocket, req: WsUpgradeRequest, connect
 export function closedWhilePreparing(ws: WebSocket, sessionId: string, early: EarlyFrames): boolean {
   const arrival = arrivals.get(ws);
   if (!arrival) return false;
-  const closed = [arrival.requested, sessionId].some((id) => id !== null && lastCloseOf(id) > arrival.closesBefore);
+  const closed = idsOf(arrival, sessionId).some((id) => lastCloseOf(id) > arrival.closesBefore);
   if (closed) tellClosed(ws, sessionId, early);
   return closed;
 }

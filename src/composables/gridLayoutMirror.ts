@@ -174,11 +174,13 @@ export function saveGridState(state: GridState): boolean {
 export function saveCellChange(cell: Cell, now: Cell | null, after: GridState): boolean {
   if (refusedGrid) return false;
   // The office's enlarged cell is not the stored layout's (`stored`).
-  const zoomed = officeMode.value ? null : (after.cells.find((other) => other.uid === after.expanded)?.id ?? null);
+  const zoomed = officeMode.value ? null : (after.cells.find((other) => other.uid === after.expanded) ?? null);
   try {
     const change = changeStoredCell(localStorage.getItem(STATE_KEY), memory, { cell, now, zoomed });
     if (!change) return false;
-    if (officeMode.value) keepOfficeShown(after, after.expanded);
+    // Another tab's office may have shown a conversation since, which this cell's going says nothing of.
+    const wasShown = activityKeyOf(cell) !== null && localStorage.getItem(OFFICE_SHOWN_KEY) === activityKeyOf(cell);
+    if (officeMode.value && wasShown) keepOfficeShown(after, after.expanded);
     localStorage.setItem(STATE_KEY, change.text);
     memory = change.memory;
   } catch {

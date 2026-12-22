@@ -498,6 +498,18 @@ describe("nextAttention (jump to a terminal that needs you)", () => {
 });
 
 describe("setSession / setCwd / toggleExpand", () => {
+  it("changes nothing for what the cell already has", () => {
+    const state = setCwd(setSession(make([cell(0), cell(1)]), 0, "s0"), 0, "/x");
+    expect(setSession(state, 0, "s0")).toBe(state);
+    expect(setCwd(state, 0, "/x")).toBe(state);
+    expect(setCwd(state, 1, "/x")).not.toBe(state);
+    expect(setSession(state, 1, "s0")).not.toBe(state);
+    [{ opened: true as const }, { autoStart: true as const }].forEach((mark) => {
+      const marked = { ...state, cells: state.cells.map((c) => (c.uid === 0 ? { ...c, ...mark } : c)) };
+      expect(setSession(marked, 0, "s0").cells[0]).toEqual(state.cells[0]);
+    });
+  });
+
   it("promotes a launch cell to running", () => {
     const s = setSession(make([cell(0)]), 0, U(5));
     expect(s.cells[0].session).toBe(U(5));

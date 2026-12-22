@@ -12,7 +12,7 @@ const gridOf = (...cells: Cell[]): GridState => ({ cells, expanded: 1, page: 0, 
 const [MINE, REST] = [cellOf(0, uuid(101), S), cellOf(1, uuid(102), T, { parked: true })];
 const THEIRS = cellOf(4, uuid(103), S, { cwd: "/theirs" });
 const memory = memoryOf(gridOf(MINE, REST));
-const change = (stored: unknown, cell: Cell, now: Cell | null, zoomed: string | null = null) => {
+const change = (stored: unknown, cell: Cell, now: Cell | null, zoomed: Cell | null = null) => {
   const answer = changeStoredCell(JSON.stringify(stored), memory, { cell, now, zoomed });
   if (!answer) throw new Error("nothing stored");
   const layout: unknown = JSON.parse(answer.text);
@@ -55,6 +55,12 @@ describe("changeStoredCell", () => {
     expect(after.mineBefore.size).toBe(3);
   });
 
+  it("stores where the session runs only when the answer changed that", () => {
+    const moved = { ...MINE, cwd: "/other tab" };
+    expect(change(gridOf(moved, REST), MINE, { ...MINE, session: NEW }).layout).toEqual(gridOf({ ...moved, session: NEW }, REST));
+    expect(change(gridOf(moved, REST), MINE, { ...MINE, cwd: "/there" }).layout).toEqual(gridOf({ ...MINE, cwd: "/there" }, REST));
+  });
+
   it("puts back a waiting cell another tab's save left out, under a number no stored cell has", () => {
     const waiting = cellOf(1, uuid(104), null, { launcher: { shell: true, label: "Shell" } });
     const { layout, reloaded, memory: after } = change(gridOf(MINE, REST), waiting, { ...waiting, session: NEW });
@@ -66,6 +72,8 @@ describe("changeStoredCell", () => {
   it("knows a cell by its session in a layout from before cells had ids", () => {
     const old = { ...gridOf(), cells: [{ uid: 0, session: S, cwd: "/w" }, REST] };
     expect(change(old, MINE, null).layout).toEqual(gridOf(REST));
+    const both = { ...old, expanded: 0, cells: [old.cells[0], { uid: 1, session: T, cwd: "/w" }] };
+    expect(change(both, MINE, null, REST).layout).toMatchObject({ expanded: 1 });
     const waiting = cellOf(3, uuid(104), null);
     const idle = { uid: 0, session: null, cwd: "/other" };
     expect(change({ ...old, cells: [idle] }, waiting, { ...waiting, session: NEW }).layout).toMatchObject({ cells: [idle, { id: waiting.id, session: NEW }] });
@@ -73,10 +81,10 @@ describe("changeStoredCell", () => {
 
   it("enlarges the neighbour in the layout only when the cell dropped was the enlarged one there", () => {
     const three = { ...gridOf(MINE, REST, THEIRS), expanded: 0 };
-    expect(change(three, MINE, null, REST.id).layout).toMatchObject({ expanded: 1 });
-    expect(change(three, MINE, null, uuid(999)).layout).toMatchObject({ expanded: null });
+    expect(change(three, MINE, null, REST).layout).toMatchObject({ expanded: 1 });
+    expect(change(three, MINE, null, cellOf(5, uuid(999), NEW)).layout).toMatchObject({ expanded: null });
     expect(change(three, MINE, null).layout).toMatchObject({ expanded: null });
-    expect(change({ ...three, expanded: 4 }, MINE, null, REST.id).layout).toMatchObject({ expanded: 4 });
+    expect(change({ ...three, expanded: 4 }, MINE, null, REST).layout).toMatchObject({ expanded: 4 });
   });
 
   it.each([null, "", "{", "[]", '{"cells":1}'])("answers nothing over what is no layout: %j", (raw) => {
@@ -129,7 +137,7 @@ describe("changeStoredCell beside a save of the whole grid", () => {
       const order = grid.cells.map(({ uid }) => uid);
       const now = cell.session === null || random.below(2) === 0 ? { ...cell, session: NEW } : null;
       const after = now ? setSession(grid, cell.uid, NEW) : closeCell(grid, cell.uid, order);
-      const zoomed = after.cells.find(({ uid }) => uid === after.expanded)?.id ?? null;
+      const zoomed = after.cells.find(({ uid }) => uid === after.expanded) ?? null;
       const raw = JSON.stringify(grid);
       const one = changeStoredCell(raw, memoryOf(grid), { cell, now, zoomed });
       const whole = planWrite(after, parseGridState(raw), memoryOf(grid));

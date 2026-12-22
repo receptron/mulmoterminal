@@ -141,6 +141,8 @@ const ensureEntry = (s: GridState): GridState =>
 export const openedByUser = (cell: NewCell): NewCell => (cell.session === null ? cell : { ...cell, opened: true });
 
 export function setSession(state: GridState, uid: number, id: string | null): GridState {
+  // A terminal says its session again whenever it is shown. That is no change, and must not save the grid.
+  if (id !== null && state.cells.some((c) => c.uid === uid && c.session === id && !c.autoStart && !c.opened)) return state;
   // Drop the one-shot auto-start flag: the cell has answered. Left set, a cell whose session is
   // later closed would keep counting as occupied while sitting on the launcher form.
   const started = ({ autoStart: _consumed, opened: _answered, ...rest }: Cell): Cell => ({ ...rest, session: id });
@@ -150,6 +152,7 @@ export function setSession(state: GridState, uid: number, id: string | null): Gr
 }
 
 export function setCwd(state: GridState, uid: number, cwd: string): GridState {
+  if (state.cells.some((c) => c.uid === uid && c.cwd === cwd)) return state;
   return { ...state, cells: state.cells.map((c) => (c.uid === uid ? { ...c, cwd } : c)) };
 }
 

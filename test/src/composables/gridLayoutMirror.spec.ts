@@ -496,10 +496,23 @@ describe("the office's view of the grid", () => {
     const state = mirror.loadGridState();
     const [closed, next] = state.cells;
     if (!closed || !next) throw new Error("no cells");
-    mirror.saveGridState({ ...state });
+    mirror.saveGridState({ ...state, expanded: closed.uid });
     expect(mirror.saveCellChange(closed, null, { ...state, cells: [next], expanded: next.uid })).toBe(true);
     expect(localStorage.getItem("office_shown_v1")).toBe(B);
     expect(JSON.parse(localStorage.getItem("grid_v2") ?? "{}").expanded).toBeNull();
+  });
+
+  it.each([null, B])("leaves what another tab's office has shown since, when a cell out of sight goes: %s", async (shown) => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    const [closed, other] = state.cells;
+    if (!closed || !other) throw new Error("no cells");
+    if (shown) localStorage.setItem("office_shown_v1", shown);
+    const waiting = { ...closed, session: null };
+    expect(mirror.saveCellChange(closed, null, { ...state, cells: [other], expanded: null })).toBe(true);
+    expect(mirror.saveCellChange(waiting, closed, { ...state, expanded: other.uid })).toBe(true);
+    expect(localStorage.getItem("office_shown_v1")).toBe(shown);
   });
 
   it("gives the grid its view back when the office is left", async () => {

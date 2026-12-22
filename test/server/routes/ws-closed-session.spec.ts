@@ -10,6 +10,7 @@ const OPENING = "09e91196-0000-4000-8000-000000000003";
 const state = { closed: false, closedSinceOpening: false, closes: {} as Record<string, number>, tmuxHas: false, hydrated: Promise.resolve() };
 const ptys = new Map<string, unknown>();
 const probe = vi.fn();
+const forgotten: string[] = [];
 vi.mock("../../../server/session/registry.js", () => ({ ptys }));
 vi.mock("../../../server/infra/process/tmux.js", () => ({
   tmuxHasSessionAsync: () => {
@@ -17,17 +18,19 @@ vi.mock("../../../server/infra/process/tmux.js", () => ({
     return Promise.resolve(state.tmuxHas);
   },
 }));
+vi.mock("../../../server/routes/ws-psmux-reclaim.js", () => ({ onePerPsmuxSession: vi.fn() }));
 vi.mock("../../../server/session/closed-sessions.js", () => ({
   get closedSessionsHydrated() {
     return state.hydrated;
   },
   isSessionClosed: (id: string) => id === S && state.closed,
+  forgetSessionClosed: (id: string) => forgotten.push(id),
   closesSoFar: () => Math.max(0, ...Object.values(state.closes)),
   lastCloseOf: (id: string) => state.closes[id] ?? 0,
   closedSinceOpening: (id: string, opening: string) => id === S && opening === OPENING && state.closedSinceOpening,
 }));
 
-const { closedWhilePreparing, unlessClosed } = await import("../../../server/routes/ws-closed-session.js");
+const { closedWhilePreparing, takeBackClose, unlessClosed } = await import("../../../server/routes/ws-closed-session.js");
 const { acceptTerminalConnection } = await import("../../../server/routes/ws-accept.js");
 
 const socket = () => {
@@ -44,6 +47,7 @@ const GOES_ON = `session=${S}&continues=1`;
 
 beforeEach(() => {
   ptys.clear();
+  forgotten.length = 0;
   probe.mockReset();
   Object.assign(state, { closed: true, closedSinceOpening: false, closes: { [OTHER]: 1 }, tmuxHas: false, hydrated: Promise.resolve() });
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -168,5 +172,37 @@ describe("closedWhilePreparing", () => {
 
   it("says nothing on a socket that was never asked about", () => {
     expect(closedWhilePreparing(socket() as unknown as WebSocket, S, { discard: vi.fn() } as unknown as EarlyFrames)).toBe(false);
+  });
+});
+
+describe("takeBackClose", () => {
+  const OPENS = `session=${S}&opening=${OPENING}`;
+  const admitted = async (query: string, sessionId: string, meanwhile: () => void = () => undefined) => {
+    const ws = socket() as unknown as WebSocket;
+    state.closed = false;
+    await unlessClosed(ws, { url: `/ws?${query}` }, async () => {
+      meanwhile();
+      takeBackClose(ws, sessionId);
+    });
+    return forgotten;
+  };
+
+  it("takes back the close of what the user opens, and of what it resolved to", async () => {
+    expect(await admitted(OPENS, S)).toEqual([S]);
+    forgotten.length = 0;
+    expect(await admitted(OPENS, OTHER)).toEqual([S, OTHER]);
+  });
+
+  it("leaves a close that came after the opening", async () => {
+    expect(await admitted(OPENS, S, () => (state.closes = { [S]: 2 }))).toEqual([]);
+  });
+
+  it.each([GOES_ON, `session=${S}`])("takes nothing back for %s", async (query) => {
+    expect(await admitted(query, S)).toEqual([]);
+  });
+
+  it("takes nothing back on a socket that was never asked about", () => {
+    takeBackClose(socket() as unknown as WebSocket, S);
+    expect(forgotten).toEqual([]);
   });
 });

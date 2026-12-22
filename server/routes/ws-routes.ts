@@ -48,7 +48,6 @@ import { acceptTerminalConnection, clientStillConnected, refuseUnusableWorkspace
 // Re-exported so the endpoint guard keeps its long-standing import path (its spec, and any reader
 // looking for it where it has always been).
 export { settledEntry, startFailureMessageFor, wrongEndpointReason } from "./ws-endpoint-guard.js";
-import { applyClientSize, startAndWire } from "./ws-start.js";
 import { claudeStartFailureMessage, settledEntry, startFailureMessageFor } from "./ws-endpoint-guard.js";
 import { groupsForDirectoryConfig, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../common/toolGroups.js";
@@ -85,8 +84,8 @@ import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
 import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
-import { unlessClosed } from "./ws-closed-session.js";
-import { onePerPsmuxSession, reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
+import { connectSession, takeBackClose } from "./ws-closed-session.js";
+import { reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
 import { codexSessionGrantsHydrated } from "../session/spawn/agents/codex-session-grants.js";
@@ -164,6 +163,21 @@ function resolveClaudeSession(requested: string | null, cwd: string): SessionRes
  */
 export function effectiveSessionCwd(liveCwd: string | undefined, requestCwd: string): string {
   return liveCwd ?? requestCwd;
+}
+
+// Put the browser's geometry on the pty the moment it exists. A pty is created at the server's
+// default and learns the real size from the first `resize` frame — a SEPARATE message, which has to
+// survive the spawn to be heard at all (#1178). Applying the URL's size here means the program
+// inside never draws a frame at a size nobody asked for, and a lost first frame costs nothing.
+// A reattach gets it too: the browser's current size is what that session should be at.
+function applyClientSize(term: IPty, size: TerminalSize | null, tag: string, sessionId: string): void {
+  if (!size) return;
+  try {
+    term.resize(size.cols, size.rows);
+  } catch (err) {
+    // e.g. the pty exited between the spawn and here — the resize frame will retry it.
+    console.warn(`[ws/${tag}] ${sessionId}: initial resize dropped: ${messageOf(err)}`);
+  }
 }
 
 /**
@@ -254,6 +268,10 @@ export async function admitAgentSession(
   }
   if (devTerminal) markDevTerminalSession(sessionId, effectiveSessionCwd(live?.cwd, cwd));
   markAttachedSessionPlaced(sessionId, requested);
+  takeBackClose(ws, sessionId);
+  // The EFFECTIVE cwd, not this request's: on a reattach the live PTY's own directory is where the
+  // agent really runs, and the request's `?cwd=` is ignored by everything downstream.
+  announceSession(ws, sessionId, live?.cwd ?? cwd);
   return true;
 }
 
@@ -531,24 +549,19 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
 
     const settled = settledEntry(ws, "claude", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(
-      deps,
-      ws,
-      { id: sessionId, tag: "claude", early, cwd: settled.entry?.cwd ?? cwd, startFailureMessage: claudeStartFailureMessage, size },
-      () => {
-        settleCredential(requested, sessionId, !!settled.entry, ws);
-        const entry = settled.entry
-          ? deps.reattachPty(settled.entry, ws, sessionId)
-          : deps.spawnClaudePty(sessionId, resume, ws, { cwd, attachGuiMcp, launch, customAgentId, directoryMcpGroups, alwaysOnOnly });
-        // Single view (gui) = the attached session IS the actively-viewed pane, so mark it
-        // read. A grid dev-terminal cell (gui=0) is only "viewed" once focused/zoomed (the
-        // client then sends a `view` frame), so it stays inactive here and can surface
-        // blocked/done while the user is on another cell or page.
-        entry.active = attachGuiMcp;
-        if (entry.active) deps.setWaiting(sessionId, false);
-        return entry;
-      },
-    );
+    startAndWire(deps, ws, { id: sessionId, tag: "claude", early, startFailureMessage: claudeStartFailureMessage, size }, () => {
+      settleCredential(requested, sessionId, !!settled.entry, ws);
+      const entry = settled.entry
+        ? deps.reattachPty(settled.entry, ws, sessionId)
+        : deps.spawnClaudePty(sessionId, resume, ws, { cwd, attachGuiMcp, launch, customAgentId, directoryMcpGroups, alwaysOnOnly });
+      // Single view (gui) = the attached session IS the actively-viewed pane, so mark it
+      // read. A grid dev-terminal cell (gui=0) is only "viewed" once focused/zoomed (the
+      // client then sends a `view` frame), so it stays inactive here and can surface
+      // blocked/done while the user is on another cell or page.
+      entry.active = attachGuiMcp;
+      if (entry.active) deps.setWaiting(sessionId, false);
+      return entry;
+    });
   });
 }
 
@@ -558,6 +571,52 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
 // shell-escaped ${vars}. When the socket closes, the process is killed.
 function handleRunConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   void startRunTerminal(deps, ws, req);
+}
+
+// Start the pty for a resolved session, then hand the socket to it — or fail the socket cleanly.
+//
+// One function for both agents because the ORDER is the fragile part, not the lines: the buffered
+// early frames may only be replayed once the real message listener is installed, or a frame that
+// lands mid-replay overtakes the ones before it (see early-frames.ts). Inlined, that rule was
+// written as a comment on the codex path and nowhere on the launch path.
+//
+// `start` throwing is the spawn refusing — a missing CLI, a directory that vanished. The buffer is
+// dropped rather than replayed: there is no pty to replay it into, and the socket is closing.
+// `startFailureMessage` takes the error rather than being a fixed string, because what the user
+// needs to read differs by cause: a pre-spawn diagnosis is already a sentence (#1063), anything
+// else needs naming.
+export function startAndWire(
+  deps: Pick<WsRouteDeps, "handleClientFrame" | "handleClientClose">,
+  ws: WebSocket,
+  session: {
+    id: string;
+    tag: string;
+    early: EarlyFrames;
+    startFailureMessage: (err: unknown) => string;
+    /** The browser's own geometry, off the connect URL. */
+    size?: TerminalSize | null;
+  },
+  start: () => PtyEntry,
+): void {
+  let entry: PtyEntry;
+  try {
+    entry = start();
+  } catch (err) {
+    console.error(`[ws/${session.tag}] failed to start ${session.id}: ${messageOf(err)}`);
+    session.early.discard();
+    return closeWithError(ws, session.startFailureMessage(err));
+  }
+  applyClientSize(entry.term, session.size ?? null, session.tag, session.id);
+  const deliver = (raw: { toString(): string }) => deps.handleClientFrame(entry, ws, raw, session.id);
+  ws.on("message", deliver);
+  ws.on("close", () => deps.handleClientClose(entry, ws, session.id));
+  session.early.release(deliver);
+}
+
+// Tell the browser which session this is. What it sends meanwhile is already being collected —
+// since the socket was accepted, not since here (acceptTerminalSocket).
+function announceSession(ws: WebSocket, sessionId: string, cwd: string): void {
+  ws.send(JSON.stringify({ type: "session", id: sessionId, cwd }));
 }
 
 // False when the client left during those reads — the caller must return WITHOUT spawning. A spawn
@@ -619,7 +678,7 @@ async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsU
     const startFailureMessage = startFailureMessageFor("the launch command");
     const settled = settledEntry(ws, "launch", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "launch", early, cwd: settled.entry?.cwd ?? cwd, startFailureMessage, size }, () =>
+    startAndWire(deps, ws, { id: sessionId, tag: "launch", early, startFailureMessage, size }, () =>
       startLaunchEntry(deps, sessionId, ws, settled.entry, target, cwd),
     );
   });
@@ -673,7 +732,7 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
     const startFailureMessage = startFailureMessageFor("codex");
     const settled = settledEntry(ws, "codex", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "codex", early, cwd: settled.entry?.cwd ?? sessionDir, startFailureMessage, size }, () =>
+    startAndWire(deps, ws, { id: sessionId, tag: "codex", early, startFailureMessage, size }, () =>
       startCodexEntry(deps, ws, { sessionId, live: settled.entry, resumeRolloutId, cwd: sessionDir, attachGuiMcp, handed }),
     );
   });
@@ -751,7 +810,7 @@ export async function handleCopilotConnection(deps: WsRouteDeps, ws: WebSocket, 
     const startFailureMessage = startFailureMessageFor("copilot");
     const settled = settledEntry(ws, "copilot", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "copilot", early, cwd: settled.entry?.cwd ?? sessionDir, startFailureMessage, size }, () => {
+    startAndWire(deps, ws, { id: sessionId, tag: "copilot", early, startFailureMessage, size }, () => {
       const entry = settled.entry
         ? deps.reattachPty(settled.entry, ws, sessionId)
         : deps.spawnCopilotPty(sessionId, ws, null, sessionDir, attachGuiMcp, { mcpGroups });
@@ -804,18 +863,13 @@ export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, r
     if (!clientStillConnected(ws, "cursor", sessionId, early)) return;
     const settled = settledEntry(ws, "cursor", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(
-      deps,
-      ws,
-      { id: sessionId, tag: "cursor", early, cwd: settled.entry?.cwd ?? sessionDir, startFailureMessage: startFailureMessageFor("cursor"), size },
-      () => {
-        const entry = settled.entry ? deps.reattachPty(settled.entry, ws, sessionId) : deps.spawnCursorPty(sessionId, ws, null, sessionDir, { mcpGroups });
-        // Single view = the attached session IS the actively-viewed pane. A grid cell (`gui=0`) is
-        // only "viewed" once focused, and says so with a `view` frame.
-        entry.active = singleView;
-        return entry;
-      },
-    );
+    startAndWire(deps, ws, { id: sessionId, tag: "cursor", early, startFailureMessage: startFailureMessageFor("cursor"), size }, () => {
+      const entry = settled.entry ? deps.reattachPty(settled.entry, ws, sessionId) : deps.spawnCursorPty(sessionId, ws, null, sessionDir, { mcpGroups });
+      // Single view = the attached session IS the actively-viewed pane. A grid cell (`gui=0`) is
+      // only "viewed" once focused, and says so with a `view` frame.
+      entry.active = singleView;
+      return entry;
+    });
   });
 }
 
@@ -982,7 +1036,7 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // The reattach goes THROUGH startAndWire like the spawn, not around it: reattachPty only swaps
     // the socket and replays the buffer, so returning early here left a reloaded terminal printing
     // output while ignoring every keystroke, and never detaching or reaping on close.
-    startAndWire(deps, ws, { id: sessionId, tag: agent.kind, early, cwd: settled.entry?.cwd ?? sessionDir, startFailureMessage, size }, () => {
+    startAndWire(deps, ws, { id: sessionId, tag: agent.kind, early, startFailureMessage, size }, () => {
       const entry = settled.entry
         ? deps.reattachPty(settled.entry, ws, sessionId)
         : agent.spawn(deps)(sessionId, ws, resumeConversationId, sessionDir, { mcpGroups });
@@ -993,9 +1047,6 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     });
   });
 }
-
-const connectSession = (ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> =>
-  unlessClosed(ws, req, () => onePerPsmuxSession(ws, req, connect));
 
 export function mountTerminalWebSockets(deps: WsRouteDeps) {
   // Terminal WebSocket. Uses noServer + manual upgrade routing so it shares the

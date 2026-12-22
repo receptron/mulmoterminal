@@ -1,11 +1,10 @@
 // @vitest-environment node
 // A session closed in the last wait before its terminal starts, at every endpoint that can resume (#4216): nothing is
-// started, and the browser is told of the close and of no session.
+// started, and the browser is told of the close.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { isRecord } from "../../../common/isRecord.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
 const scratchHome = takeScratchHome("mt-close-while-preparing-");
@@ -28,7 +27,7 @@ vi.mock("../../../server/session/credentials/worktree-session-limit.js", () => (
   claimLaunch: () => ({ release: () => {}, contended: false }),
   worktreeOccupancy: () => Promise.resolve({ isWorktree: false, session: null }),
 }));
-// The launcher waits for nothing after this one.
+// The launcher waits for nothing of its own after this one.
 const reserving = vi.hoisted(() => ({ run: (): void => {} }));
 vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
   ensureWorktreeEnv: async () => {
@@ -39,13 +38,15 @@ vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
 }));
 
 const { mountTerminalWebSockets } = await import("../../../server/routes/ws-routes.js");
-const { closedSessionsHydrated, forgetSessionClosed, rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
+const { closedSessionsHydrated, forgetSessionClosed, isSessionClosed, rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
 await closedSessionsHydrated;
 
 const S = "5e55105e-0000-4000-8000-000000000001";
 const started: string[] = [];
+let onStart = (): void => {};
 const spawn = (name: string) => () => {
   started.push(name);
+  onStart();
   return { term: { pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() }, active: false };
 };
 const server = createServer();
@@ -70,7 +71,7 @@ afterAll(() => {
   scratchHome.release();
 });
 
-/** The frames of one connection, until the server closes it or has told it of a session. */
+/** The frames of one connection, until the server closes it or has started the terminal. */
 const framesOf = (path: string, says: Record<string, string>): Promise<unknown[]> =>
   new Promise((resolve, reject) => {
     const address = server.address();
@@ -80,10 +81,10 @@ const framesOf = (path: string, says: Record<string, string>): Promise<unknown[]
     );
     const frames: unknown[] = [];
     ws.on("message", (raw) => {
-      const frame: unknown = JSON.parse(String(raw));
-      frames.push(frame);
-      if (isRecord(frame) && frame.type === "session") ws.close();
+      frames.push(JSON.parse(String(raw)));
     });
+    const connected = new Promise((done) => ws.on("open", done));
+    onStart = () => void connected.then(() => setImmediate(() => ws.close()));
     ws.on("close", () => resolve(frames));
     ws.on("error", reject);
   });
@@ -108,14 +109,27 @@ describe.each(ENDPOINTS)("$path", ({ kind, path }) => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
   });
 
-  it.each(["continues", "opening"])("starts nothing for a session closed in its last wait, and names no session, to one that says %s", async (param) => {
+  it.each(["continues", "opening"])("starts nothing for a session closed in its last wait, and says so, to one that says %s", async (param) => {
     const says = { [param]: param === "opening" ? randomUUID() : "1" };
     const at = kind === "launch" ? reserving : lastWait;
     const close = vi.fn(() => rememberSessionEnded(S));
     at.run = close;
-    expect(await framesOf(path, says)).toEqual([{ type: "closed" }]);
+    expect((await framesOf(path, says)).at(-1)).toEqual({ type: "closed" });
+    expect(isSessionClosed(S)).toBe(true);
     expect(close).toHaveBeenCalled();
     expect(started).toEqual([]);
+  });
+
+  // The page takes its opening for done once it has the session: its next connection goes on with it.
+  it("has taken an earlier close back before the start, for one the user opens", async () => {
+    rememberSessionEnded(S);
+    const closedInTheWait: boolean[] = [];
+    lastWait.run = () => closedInTheWait.push(isSessionClosed(S));
+    await framesOf(path, { opening: randomUUID() });
+    // The launcher has no such wait. No terminal is registered here, so the start itself takes nothing back.
+    if (kind !== "launch") expect(closedInTheWait.at(-1)).toBe(false);
+    expect(isSessionClosed(S)).toBe(false);
+    expect(started).toEqual([kind]);
   });
 
   // It does not know `closed`, and would connect again after one.

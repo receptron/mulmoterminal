@@ -15,4 +15,4 @@ function announcer<T extends unknown[]>() {
 export const { on: onSlotClosed, announce: announceClosedSlot } = announcer<[slotKey: string]>();
 
 /** The server named the slot's session while no view was there to hear it. */
-export const { on: onSlotSession, announce: announceSlotSession } = announcer<[slotKey: string, sessionId: string]>();
+export const { on: onSlotSession, announce: announceSlotSession } = announcer<[slotKey: string, sessionId: string, cwd: string | null]>();

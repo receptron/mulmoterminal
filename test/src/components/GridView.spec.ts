@@ -2317,12 +2317,18 @@ describe("GridView — the server's cell-close push", () => {
     const w = await mountWith(cells);
     const elsewhere = cells.map((cell) => (cell.session === S ? { ...cell, id: THEIRS } : cell));
     localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
-    announceSlotSession(cellSlotKey(CELL_B), RELAUNCHED);
+    announceSlotSession(cellSlotKey(CELL_B), RELAUNCHED, null);
     await flushPromises();
     expect(savedSessions()).toEqual([...cells.slice(0, 8).map(({ session }) => session), RELAUNCHED, S]);
     announceClosedSlot(cellSlotKey(CELL_A));
     await flushPromises();
     expect(savedCells()).toContainEqual(expect.objectContaining({ id: THEIRS, session: S }));
+    // Every terminal that comes on screen says what its cell already has.
+    const before = localStorage.getItem("grid_v2");
+    w.findComponent({ name: "TerminalGrid" }).vm.$emit("session", 0, cells[0]?.session);
+    w.findComponent({ name: "TerminalGrid" }).vm.$emit("cwd", 0, "/w");
+    await flushPromises();
+    expect(localStorage.getItem("grid_v2")).toBe(before);
     await w.findComponent({ name: "TerminalGrid" }).vm.$emit("cwd", 0, "/moved");
     await flushPromises();
     expect(savedCells()).toContainEqual(expect.objectContaining({ session: cells[0]?.session, cwd: "/moved" }));
@@ -2344,7 +2350,7 @@ describe("GridView — the server's cell-close push", () => {
     const w = await mountWith(tenEndingWith(S));
     const theirs = JSON.stringify({ cells: [], expanded: null, page: 0, sortMode: "manual" });
     localStorage.setItem("grid_v2", theirs);
-    announceSlotSession(cellSlotKey(CELL_A), S);
+    announceSlotSession(cellSlotKey(CELL_A), S, null);
     await flushPromises();
     expect(localStorage.getItem("grid_v2")).toBe(theirs);
     w.unmount();
@@ -2353,8 +2359,8 @@ describe("GridView — the server's cell-close push", () => {
   // A shell relaunched and paged away before the server named its new session (#4216).
   it("stores the session the server names for a slot no view hears, and closes the cell by that one", async () => {
     const w = await mountWith(tenEndingWith(OTHER));
-    announceSlotSession(cellSlotKey(CELL_A), S);
-    announceSlotSession("ephemeral-1", S);
+    announceSlotSession(cellSlotKey(CELL_A), S, null);
+    announceSlotSession("ephemeral-1", S, null);
     await flushPromises();
     expect(savedSessions().filter((session) => session === S)).toHaveLength(1);
     expect(savedSessions()).not.toContain(OTHER);

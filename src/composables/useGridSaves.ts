@@ -2,7 +2,7 @@
 // cell changes that cell alone: this tab's copy of the others can be older than what another tab has stored.
 import { onBeforeUnmount, watch, type Ref } from "vue";
 import { cellSlotKey } from "../components/cellSlotKey";
-import { setSession, type Cell, type GridState } from "../components/gridTabs";
+import { setCwd, setSession, type Cell, type GridState } from "../components/gridTabs";
 import { saveCellChange, saveGridState } from "./gridLayoutMirror";
 import { onSlotSession } from "./slotAnnouncements";
 
@@ -24,18 +24,23 @@ export function useGridSaves(state: Ref<GridState>) {
     const isSaved = saveCellChange(cell, now, state.value) && !isUnsaved;
     savedAlready = isSaved ? state.value : null;
   };
-  const answer = (cell: Cell, session: string | null): void =>
-    changeOneCell(cell, { ...cell, session }, () => (state.value = setSession(state.value, cell.uid, session)));
+  const answer = (cell: Cell, session: string | null, cwd: string | null): void =>
+    changeOneCell(cell, { ...cell, session, cwd }, () => {
+      const answered = setSession(state.value, cell.uid, session);
+      state.value = cwd === null ? answered : setCwd(answered, cell.uid, cwd);
+    });
   // A slot whose cell is not on screen is answered all the same, and with another id when a shell was relaunched.
-  const offSlotSession = onSlotSession((slotKey, id) => {
+  const offSlotSession = onSlotSession((slotKey, id, runsIn) => {
     const cell = state.value.cells.find((candidate) => cellSlotKey(candidate.id) === slotKey);
-    if (cell && (cell.session !== id || cell.opened || cell.autoStart)) answer(cell, id);
+    if (!cell) return;
+    const cwd = runsIn ?? cell.cwd;
+    if (cell.session !== id || cell.cwd !== cwd || cell.opened || cell.autoStart) answer(cell, id, cwd);
   });
   onBeforeUnmount(offSlotSession);
   return {
     /** `drop` takes the cell out of the grid, for a close the server told of. */
     dropForClose: (cell: Cell, drop: (cell: Cell) => void): void => changeOneCell(cell, null, () => drop(cell)),
     /** The server has answered for a cell that keeps its session and is not opening it any more. */
-    answered: (cell: Cell): void => answer(cell, cell.session),
+    answered: (cell: Cell): void => answer(cell, cell.session, cell.cwd),
   };
 }

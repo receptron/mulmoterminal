@@ -33,8 +33,10 @@ conversation can be opened again, whichever way.
   first heard of an opening, so a close after that wins over the retry, and one before it does not.
 - **Asked twice.** Once before anything is prepared, and once more just before a terminal is started, for a close that
   came while the connection was being prepared. That one holds for an opened cell too: the close is newer.
-- **The browser is told of the session just before the start**, after the last check. Told sooner, a page could close a
-  session whose terminal is not there yet, or take its opening for done when the connection drops before the start.
+- **An opening takes an earlier close back as the browser is told of the session**, which is still before its tools are
+  read, and not at the start. The page takes its opening for done once it has the session, so a connection lost between
+  the two comes back going on with it. Telling the browser later was tried instead: a page turned or a tile placed in the
+  longer wait then lost the cell.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.
 - **The close notice is left as it was.** It comes by another connection than the terminal's own frames, and the page does
