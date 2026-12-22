@@ -10,6 +10,8 @@ export interface Check {
   passed: boolean;
   cancelled: boolean;
   running: boolean;
+  /** Waiting for its turn at the end of a period ending now. Its start is then made up. */
+  queued?: boolean;
 }
 export interface PrEvent {
   kind: EventKind;

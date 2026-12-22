@@ -10,11 +10,11 @@ const P90 = 0.9;
 
 const isBalanced = (text) => text.split("(").length === text.split(")").length;
 
-/** The name of a matrix job without its trailing "(…)", which may hold brackets of its own. */
+/** What a matrix job's name says before its trailing "(…)", which may hold brackets of its own. Null for a job of its own. */
 export function groupOf(name) {
-  if (!name.endsWith(")")) return name;
+  if (!name.endsWith(")")) return null;
   const opening = [...name.matchAll(/\(/g)].map((match) => match.index).findLast((index) => isBalanced(name.slice(index)));
-  return name.slice(0, opening).trimEnd() || name;
+  return opening === undefined ? null : name.slice(0, opening).trimEnd() || null;
 }
 
 const isRunningAt = (check, at, until) => {
@@ -25,7 +25,7 @@ const isRunningAt = (check, at, until) => {
 const checksAt = (pr, at) => headOf({ commits: pr.commits.filter((commit) => commit.at <= at) })?.checks ?? [];
 
 function namesRunning(pr, at, until) {
-  const running = checksAt(pr, at).filter((check) => isRunningAt(check, at, until));
+  const running = checksAt(pr, at).filter((check) => !check.queued && isRunningAt(check, at, until));
   return [...new Set(running.map((check) => check.name))];
 }
 
@@ -55,10 +55,12 @@ export function aloneBy(pieces, keyOf) {
 export const aloneFigures = (entry) => ({ aloneHours: round1((entry?.ms ?? 0) / HOUR_MS), alonePrs: entry?.prs.size ?? 0 });
 
 function matrixGroups(pieces) {
-  const alone = aloneBy(pieces, groupOf);
+  // A job named like the matrix is not one of its members.
+  const alone = aloneBy(pieces, (name) => groupOf(name) ?? JSON.stringify([name]));
   const aloneMs = ({ name }) => alone.get(name)?.ms ?? 0;
   const names = [...new Set(pieces.flatMap((piece) => piece.names))];
   return [...new Set(names.map(groupOf))]
+    .filter((name) => name !== null)
     .map((name) => ({ name, checks: names.filter((member) => groupOf(member) === name).length }))
     .filter(({ checks }) => checks >= MIN_MEMBERS)
     .sort((a, b) => aloneMs(b) - aloneMs(a))
@@ -95,21 +97,20 @@ const spansAt = (pr, at) =>
     .map((check) => ranFor(check, Infinity))
     .filter((span) => span !== null);
 
-/** The last check to finish in a stretch of CI, unless one was still running when it stopped. */
-function lastFinished(spans, [from, to]) {
+/** The check whose end ended a stretch of CI. Null when a merge or the end of the period did, also between two jobs. */
+function lastToFinish(spans, to) {
   if (spans.some(([start, end]) => start < to && end > to)) return null;
-  const finished = spans.filter(([, end]) => end > from && end <= to);
-  return finished.sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? null;
+  return spans.filter(([, end]) => end === to).sort((a, b) => a[0] - b[0])[0] ?? null;
 }
 
 /** One stretch of CI on one commit, in ms. `idle` is the part of `beforeStart` in which nothing ran. */
 function stretchOf(pr, [from, to], isLast) {
   const spans = spansAt(pr, from);
-  const last = isLast ? lastFinished(spans, [from, to]) : null;
+  const last = isLast ? lastToFinish(spans, to) : null;
   if (last === null) return { beforeStart: 0, idle: 0, whileRunning: 0, other: to - from };
   const start = Math.max(from, last[0]);
   const idle = start - from - totalMs(unionWithin(spans, from, start));
-  return { beforeStart: start - from, idle, whileRunning: last[1] - start, other: to - last[1] };
+  return { beforeStart: start - from, idle, whileRunning: to - start, other: 0 };
 }
 
 /** Every `ci` turn, cut where a newer commit replaced the one being checked. */
@@ -129,42 +130,35 @@ function turnHours(turns) {
   const stretches = stretchesOfCi(turns);
   const hoursOf = (part) => round1(stretches.reduce((sum, stretch) => sum + stretch[part], 0) / HOUR_MS);
   return {
-    ...{ beforeLastCheckStarted: hoursOf("beforeStart"), ofThatNothingRunning: hoursOf("idle") },
-    ...{ whileLastCheckRan: hoursOf("whileRunning"), replacedOrUnfinished: hoursOf("other") },
+    ...{ beforeLastToFinishStarted: hoursOf("beforeStart"), ofThatNothingRunning: hoursOf("idle") },
+    ...{ whileLastToFinishRan: hoursOf("whileRunning"), replacedOrUnfinished: hoursOf("other") },
   };
 }
 
-/** Merged PRs whose last commit had a check running at the merge, or one set off before it that failed after. */
-function mergedEarly(turns, window) {
-  const merged = turns.map(({ pr }) => pr).filter((pr) => pr.mergedAt !== null && pr.mergedAt >= window.since);
-  const count = (matches) => merged.filter((pr) => (headOf(pr)?.checks ?? []).some((check) => matches(check, pr.mergedAt))).length;
-  return {
-    whileACheckRan: count((check, at) => isRunningAt(check, at, window.until)),
-    beforeACheckFailed: count((check, at) => check.failed && check.end > at && (check.triggered ?? check.start ?? at) < at),
-  };
-}
+const ranAtMerge = (pr, until) => (headOf(pr)?.checks ?? []).some((check) => isRunningAt(check, pr.mergedAt, until));
 
-const RESULTS = ["running", "failed", "passed", "cancelled"];
+const RESULTS = ["queued", "running", "failed", "passed", "cancelled"];
 
 /** The newest commit and its checks, for the facts per PR. `result` is null for a skipped or neutral check. */
 export function lastCommitOf(pr) {
   const head = headOf(pr);
   const checks = (head?.checks ?? []).map((check) => ({
-    ...{ name: check.name, triggered: check.triggered, start: check.start, end: check.end },
+    ...{ name: check.name, triggered: check.triggered, start: check.queued ? null : check.start, end: check.end },
     result: RESULTS.find((result) => check[result] && (result !== "running" || check.end === null)) ?? null,
   }));
   return head && { id: head.id, at: head.at, checks };
 }
 
-/** { alone, ci }: the time each check alone kept PRs waiting, by name, and the figures of CI as a whole. */
-export function ciFigures(turns, window) {
+/** { alone, ci }: the time each check alone kept PRs waiting, by name, and the figures of CI as a whole. `merged` are the
+ *  PRs merged in the window. */
+export function ciFigures(turns, merged, window) {
   const pieces = piecesOfCi(turns, window.until);
   return {
     alone: aloneBy(pieces, (name) => name),
     ci: {
       ...toStart(endedRuns(turns, window)),
       ...{ hours: turnHours(turns), groups: matrixGroups(pieces) },
-      ...{ cancelled: cancelledRuns(turns, window), merged: mergedEarly(turns, window) },
+      ...{ cancelled: cancelledRuns(turns, window), mergedWhileACheckRan: merged.filter((pr) => ranAtMerge(pr, window.until)).length },
     },
   };
 }

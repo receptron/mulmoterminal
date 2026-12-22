@@ -224,10 +224,11 @@ function checksOf(turns, window, alone) {
       const verdicts = runs.filter(hasVerdict);
       // Without a start nobody can tell whether a PR waited for it: that is not "never".
       const isUntimed = runs.length > 0 && !runs.some(hasStart);
+      const finishes = last.filter((other) => other === name).length;
       return {
         ...{ name, runs: runs.length, failureShare: share(verdicts.filter((check) => check.failed).length, verdicts.length) },
-        ...(isUntimed ? { aloneHours: null, alonePrs: null } : aloneFigures(alone.get(name))),
-        finishedLast: isUntimed ? null : last.filter((other) => other === name).length,
+        ...(isUntimed && !alone.has(name) ? { aloneHours: null, alonePrs: null } : aloneFigures(alone.get(name))),
+        finishedLast: isUntimed && finishes === 0 ? null : finishes,
         ...lengthsOf(runs),
         ...toStart(runs),
       };
@@ -292,7 +293,7 @@ export function figuresFrom({ people, turns: all, tolerated, bots }, window) {
   const runs = endedRuns(turns, window).filter(isRun);
   const finished = all.filter(({ pr }) => pr.mergedAt !== null && pr.mergedAt >= window.since);
   const merged = finished.map(({ pr }) => pr);
-  const { alone, ci } = ciFigures(turns, window);
+  const { alone, ci } = ciFigures(turns, merged, window);
   return {
     prs: {
       ...{ measured: turns.length, merged: merged.length, byBotsLeftOut: bots },

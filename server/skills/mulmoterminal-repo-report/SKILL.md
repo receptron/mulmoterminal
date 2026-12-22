@@ -52,11 +52,11 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it |
 | `checks` | `aloneHours`, over `alonePrs` PRs, is the CI time in which only this check was still running: look there first. `finishedLast` counts how often it was the last, however short the wait. `runs` leaves out cancelled and skipped ones; `failureShare` is of those that passed or failed |
 | `checkRuns` | `withoutStart` runs came as a commit status, as Prow, Jenkins and other outside CI report: GitHub knows when they ended and not when they started. **Their time is not in `ci` but in the turns of people**, and a check with only such runs has `null` in `aloneHours`, `finishedLast` and the minutes |
-| `medianMinutesToStart`, `p90MinutesToStart` | in each check and for `ci` as a whole: from its workflow being set off to its start. **Read these before calling a check slow**: a high p90 beside a low median is a queue at busy times, and fewer or shorter jobs help more there than a faster check |
-| `ci.hours` | the `ci` turn split at the start of the check that finished last: `beforeLastCheckStarted`, of which `ofThatNothingRunning`; `whileLastCheckRan`; and `replacedOrUnfinished`, which a newer push, a merge or the end of the period cut off |
-| `ci.merged` | merged PRs whose last commit still had a check running, or one that failed after the merge. Counts only |
-| `ci.groups` | `aloneHours` and `alonePrs` of matrix jobs together, by the name before the last `(…)`: while only its members ran. Judge splitting or speeding up a whole matrix by this, not by one member |
-| `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them; a job past its time limit is cancelled too |
+| `medianMinutesToStart`, `p90MinutesToStart` | in each check and for `ci` as a whole: from its workflow being set off to its start. **Read these before calling a check slow.** A high p90 beside a low median says that some starts are late, not why: see the traps |
+| `ci.hours` | the `ci` turn split at the start of the check that finished last, which need not be the one that started last: `beforeLastToFinishStarted`, of which `ofThatNothingRunning`; `whileLastToFinishRan`; and `replacedOrUnfinished`, which a newer push, a merge or the end of the period cut off |
+| `ci.mergedWhileACheckRan` | merged PRs with a check of their last commit still running at the merge. A count only |
+| `ci.groups` | `aloneHours` and `alonePrs` of matrix jobs together, by the name before the last `(…)`: while only its members ran. A job with just that name is not one of them. Judge splitting or speeding up a whole matrix by this, not by one member |
+| `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them. A job stopped at its time limit may be here or among the failures, so read what GitHub concluded on the run |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other. With 0 `features` there was nothing to compare, as always in a period of 14 days or less: leave it out |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
@@ -67,7 +67,7 @@ Traps:
   Gaps of up to five minutes with nothing running count as `ci`; a longer one goes to the turn that would follow.
 - A check can finish last because it started late: compare its time to start before blaming a slow check. That time is not
   only a queue. A job that `needs` others also waits for them, a re-run counts from the first attempt, and a workflow held
-  for approval counts that too. When the check that finishes last is a short closing job, `beforeLastCheckStarted` is
+  for approval counts that too. When the check that finishes last is a short closing job, `beforeLastToFinishStarted` is
   mostly the others running. Look at the workflow's `needs` and at the jobs' `created_at` and `started_at`, compare jobs without
   `needs`, and recommend fewer jobs or more runners only when the queue is seen there.
   A gap of over five minutes with nothing running is in the turn that follows, often `merge`, and not in `ci`.
@@ -92,10 +92,11 @@ Traps:
   `merge` alone: show its totals beside the turns and do not subtract one from the other.
 - GitHub gives the date of a commit, not of its push. Work committed locally and pushed later counts from
   the commit, `byCommitsAfterOpen` counts commits, and a force push hides what it replaced.
-- `aloneHours` is **the most** that making that check faster can save; say it that way. The one exception is a check other
-  jobs wait for (`needs` in the workflow file): they would start earlier too, so look there before giving it as a limit.
-  Hours are summed over PRs, so stacked PRs on one commit count it each. Many hours over one or two PRs are a run that hung,
-  not a slow check: compare `medianMinutes`.
+- `aloneHours` is **the most** that making that check faster can save as long as the other jobs start when they did. Jobs that wait for
+  it (`needs` in the workflow file), or for the runner it holds, would start earlier too, and then it saves more, also with 0 hours
+  alone. Look at both before giving it as a limit.
+  Hours are summed over PRs, so stacked PRs on one commit count it each. Many hours over one or two PRs may be a run that hung
+  and not a slow check: compare `medianMinutes` and open the run.
 - `prs.cutShort` PRs had more events, commits, checks, files or labels than were read (`incomplete` in
   `detailFile`). Do not rest a finding on those alone.
 - A fix is a PR whose title starts with `fix`, `bug`, `bugfix` or `hotfix`, or that has a `bug` label or closes

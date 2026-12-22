@@ -16,8 +16,7 @@ moments earlier.
   turn, and what is given to checks can never exceed it.
 - `checks[].aloneHours` / `alonePrs` by name; `ci.groups` by the name without its last `(…)`, alone while only its
   members run; `ci.cancelled` for cancelled runs.
-- `medianMinutesToStart` / `p90MinutesToStart` by name and for all; `ci.hours` for how the turn was spent; `ci.merged` for
-  merges that did not wait; `lastCommit` in the detail file.
+- `medianMinutesToStart` / `p90MinutesToStart` by name and for all; `ci.hours` for how the turn was spent; `ci.mergedWhileACheckRan`; `lastCommit` in the detail file.
 
 ## Decisions
 
@@ -25,11 +24,10 @@ moments earlier.
 - **By name, not by run.** Two runs of one name at once are that name alone, since a faster check is faster in both.
 - **Over PRs, as every other hour here.** Two stacked PRs waiting on one commit are two waits. Cancelled runs are
   counted once per commit, as `runs` is.
-- **An upper limit, with one exception.** A job others wait for through `needs` can save more: they start earlier too,
-  and then overlap with something else. GitHub does not give that relation with the checks, so `SKILL.md` sends the
-  agent to the workflow file.
-- **A check none of whose runs passed or failed is listed when a PR waited for it alone**: one that hangs, or is
-  cancelled at its time limit, is what this is for.
+- **An upper limit while the other jobs start when they did.** A job others wait for, through `needs` or for its runner, can save
+  more: they start earlier too. GitHub does not give either relation with the checks, so `SKILL.md` sends the agent to the
+  workflow file and the runs.
+- **A check none of whose runs passed or failed is listed when a PR waited for it alone**: one that hangs is what this is for.
 - **A check GitHub gives no start for has no hours alone**, not 0: nobody can tell whether a PR waited for it.
 - **The time to start is counted from the creation of the check's suite**, asked for in the same query. Against the date REST
   gives for each job, it is right to within seconds for a job that `needs` nothing. The alternatives are worse: the commit can be
@@ -42,6 +40,9 @@ moments earlier.
   is given too, since a closing job that `needs` the others makes the rest of it their running time.
 - **A long queue with nothing running is not in the `ci` turn**, because a turn joins only short gaps. The time to start
   still has it. Changing that is changing how a turn is decided.
+- **A failure after the merge is not counted.** A re-run keeps the date of its first attempt, so a check that was pending at the
+  merge and one run again after it look the same.
+- **A queued check has no start.** Its turn needs one, made up at the end of the period; it is in no figure of a check.
 - **The facts per PR hold the last commit's checks**, so the agent need not ask GitHub for them again.
 
 ## Not here

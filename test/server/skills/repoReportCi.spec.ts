@@ -87,6 +87,13 @@ describe("the time a check alone kept pull requests waiting", () => {
     expect(aloneOf([withChecks([named("test", 0, 2), named("status", 0, 1.5, { start: null }), named("skipped", 1.5, 1.4)])])).toMatchObject({ test: [2, 1] });
   });
 
+  it("keeps what was measured of a check that shares its name with a status", () => {
+    const status = named("test", 0, 1, { start: null });
+    const cancelled = named("test", 0, 1, { cancelled: true, passed: false });
+    expect(figuresOf([withChecks([status, cancelled])], window).checks).toMatchObject([{ aloneHours: 1, alonePrs: 1, finishedLast: 1 }]);
+    expect(figuresOf([withChecks([status])], window).checks).toMatchObject([{ aloneHours: null, alonePrs: null, finishedLast: null }]);
+  });
+
   it("shows a check still running at the end of the window, though it has no finished run", () => {
     const open = withChecks([named("quick", 0, 1), running("stuck", 0)], { mergedAt: null, endAt: null });
     const { checks } = figuresOf([open], { since: h(0), until: h(7) });
@@ -116,14 +123,23 @@ describe("the time a check alone kept pull requests waiting", () => {
 describe("matrix jobs", () => {
   it("are one group by the name before the last brackets", () => {
     const names = ["test (ubuntu, 1)", "ci (a) / test (b)", "test (3.12 (dev))", "test", "(odd)", "broken)", "a (b) c"];
-    expect(names.map(groupOf)).toEqual(["test", "ci (a) / test", "test", "test", "(odd)", "broken)", "a (b) c"]);
+    expect(names.map(groupOf)).toEqual(["test", "ci (a) / test", "test", null, null, null, null]);
   });
 
   it("are alone together while only they run, and only a real group is listed", () => {
-    const checks = [named("test (1)", 0, 3), named("test (2)", 0, 3), named("lint", 0, 1), named("docs (en)", 0, 1)];
+    const checks = [named("test (1)", 0, 3), named("test (2)", 0, 3), named("lint", 0, 1), named("build", 0, 1), named("docs (en)", 0, 1)];
     const figures = figuresOf([withChecks(checks)], window);
     expect(alone(figures)).toMatchObject({ "test (1)": [0, 0], "test (2)": [0, 0] });
     expect(figures.ci.groups).toEqual([{ name: "test", checks: 2, aloneHours: 2, alonePrs: 1 }]);
+  });
+});
+
+describe("a job named like a matrix", () => {
+  it("is not one of its members, and does not make a group of one", () => {
+    const members = [named("test (1)", 1, 2), named("test (2)", 1, 2)];
+    expect(figuresOf([withChecks([named("test", 0, 1), ...members])], window).ci.groups).toEqual([{ name: "test", checks: 2, aloneHours: 1, alonePrs: 1 }]);
+    expect(figuresOf([withChecks([named("test", 0, 2), ...members])], window).ci.groups).toMatchObject([{ aloneHours: 0 }]);
+    expect(figuresOf([withChecks([named("test", 0, 1), named("test (1)", 1, 2)])], window).ci.groups).toEqual([]);
   });
 });
 
@@ -171,6 +187,8 @@ describe("the time before a check started", () => {
     expect(waited([setOff({})])).toBe(120);
     expect(waited([setOff({ triggered: h(1.5) })])).toBe(30);
     expect(figuresOf([withChecks([setOff({})])], window).checks).toMatchObject([{ medianMinutesToStart: 120, p90MinutesToStart: 120 }]);
+    const starts = [2, 2.1, 2.2, 2.5].map((start) => setOff({ start: h(start), triggered: h(2) }));
+    expect(figuresOf([withChecks(starts)], window).ci).toMatchObject({ medianMinutesToStart: 6, p90MinutesToStart: 30 });
   });
 
   it("does not take a skipped job, a status, or a run cancelled before it had a runner for one that started at once", () => {
@@ -193,7 +211,7 @@ describe("the time before a check started", () => {
 describe("what the CI turn was spent on", () => {
   const hoursOf = (prs: PullRequest[], over: Partial<typeof window> = {}): CiFigures["hours"] => figuresOf(prs, { ...window, ...over }).ci.hours;
   const spent = (before: number, idle: number, ran: number, other: number): CiFigures["hours"] => ({
-    ...{ beforeLastCheckStarted: before, ofThatNothingRunning: idle, whileLastCheckRan: ran, replacedOrUnfinished: other },
+    ...{ beforeLastToFinishStarted: before, ofThatNothingRunning: idle, whileLastToFinishRan: ran, replacedOrUnfinished: other },
   });
 
   it("splits at the start of the check that finished last, and says when nothing at all ran before it", () => {
@@ -214,26 +232,22 @@ describe("what the CI turn was spent on", () => {
     expect(hoursOf([pr({ commits })])).toEqual(spent(0, 0, 2, 1));
     const betweenJobs = { id: "c", at: h(0), checks: [named("first", 0, 0.98), named("second", 1.02, 5)] };
     expect(hoursOf([pr({ commits: [betweenJobs, ...commits.slice(1)] })])).toEqual(spent(0, 0, 2, 1));
+    const joined = [named("first", 0, 9.98), named("second", 10.02, 11)];
+    expect(hoursOf([withChecks(joined)])).toEqual(spent(0, 0, 0, 10));
     expect(hoursOf([withChecks([named("quick", 0, 1), named("slow", 0, 20)])])).toEqual(spent(0, 0, 0, 10));
     expect(hoursOf([withChecks([named("quick", 0, 1), named("slow", 0, 5)])], { until: h(4) })).toEqual(spent(0, 0, 0, 4));
   });
 });
 
-describe("a merge that did not wait for the checks", () => {
-  const merged = (checks: Check[], until = 100): CiFigures["merged"] => figuresOf([withChecks(checks)], { since: h(0), until: h(until) }).ci.merged;
-  const failed = { failed: true, passed: false };
+describe("a merge while a check ran", () => {
+  const merged = (checks: Check[], since = 0): number => figuresOf([withChecks(checks)], { since: h(since), until: h(100) }).ci.mergedWhileACheckRan;
 
-  it("is counted while a check ran, and before one that failed afterwards", () => {
-    expect(merged([named("test", 0, 10)])).toEqual({ whileACheckRan: 0, beforeACheckFailed: 0 });
-    expect(merged([named("test", 0, 1, failed)])).toEqual({ whileACheckRan: 0, beforeACheckFailed: 0 });
-    expect(merged([named("test", 9, 11)])).toEqual({ whileACheckRan: 1, beforeACheckFailed: 0 });
-    expect(merged([named("test", 9, 11, failed)])).toEqual({ whileACheckRan: 1, beforeACheckFailed: 1 });
-    expect(merged([named("test", 11, 12, { ...failed, triggered: h(9) })])).toEqual({ whileACheckRan: 0, beforeACheckFailed: 1 });
+  it("is counted, and one before or after every run is not", () => {
+    expect([named("test", 0, 10), named("test", 9, 11), named("test", 11, 12)].map((one) => merged([one]))).toEqual([0, 1, 0]);
   });
 
-  it("does not count a failure of something set off after it, nor one the period did not see", () => {
-    expect(merged([named("deploy", 11, 12, failed)])).toEqual({ whileACheckRan: 0, beforeACheckFailed: 0 });
-    expect(merged([named("test", 9, 12, failed)], 11)).toEqual({ whileACheckRan: 1, beforeACheckFailed: 0 });
+  it("belongs to the period of the merge, from its first instant", () => {
+    expect([10, 10.5].map((since) => merged([named("test", 9, 11)], since))).toEqual([1, 0]);
   });
 });
 
@@ -300,12 +314,14 @@ function withAnotherFuture(one: PullRequest, until: number): PullRequest {
 }
 
 describe("over generated pull requests", () => {
+  const NAMES = ["lint", "test (1)", "test (2)", "test (3)", "test", "build"];
+  const familyOf = (name: string): string => groupOf(name) ?? `only ${name}`;
   const random = seededRandom(4206);
   const chance = (odds: number): boolean => random.fraction() < odds;
   const at = (): number => random.below(130) / 10 - 1;
   const anyCheck = (): Check => {
     const [start, length] = [at() + random.below(4) / 60, random.below(40) / 10 - 0.2];
-    const name = random.pick(["lint", "test (1)", "test (2)", "test (3)", "build"]);
+    const name = random.pick(NAMES);
     const outcome = random.pick([{}, { failed: true, passed: false }, { cancelled: true, passed: false }, { passed: false }]);
     if (chance(0.15)) return running(name, start);
     const triggered = h(start) - random.below(60) * MINUTE;
@@ -341,8 +357,8 @@ describe("over generated pull requests", () => {
       const ci = turns.flatMap(({ segments }) => segments).filter(({ turn }) => turn === "ci");
       expect(total(pieces)).toBe(ci.reduce((sum, { from, to }) => sum + to - from, 0));
       const byCheck = totalAlone(pieces, (name) => name);
-      expect(byCheck).toBeLessThanOrEqual(totalAlone(pieces, groupOf));
-      expect(totalAlone(pieces, groupOf)).toBeLessThanOrEqual(total(pieces));
+      expect(byCheck).toBeLessThanOrEqual(totalAlone(pieces, familyOf));
+      expect(totalAlone(pieces, familyOf)).toBeLessThanOrEqual(total(pieces));
       if (byCheck > 0 && byCheck < total(pieces)) seen += 1;
     });
     expect(seen).toBeGreaterThan(100);
@@ -370,7 +386,7 @@ describe("over generated pull requests", () => {
       const sampled = turns.flatMap(namesByMinute);
       const found = aloneBy(piecesOfCi(turns, until), (name) => name);
       // The CI turn outlasts its last check by a millisecond, which a sample can fall on.
-      const minutesOff = ["lint", "build", "test (1)"].map((name) => (found.get(name)?.ms ?? 0) / MINUTE - countOf(sampled, name));
+      const minutesOff = NAMES.map((name) => (found.get(name)?.ms ?? 0) / MINUTE - countOf(sampled, name));
       expect(Math.max(...minutesOff.map(Math.abs))).toBeLessThan(1);
     });
   });

@@ -155,11 +155,13 @@ export function pullRequestOf(node, bots = []) {
 }
 
 /** GitHub may give a queued check no start, and a re-run can be queued days after the commit. It is only known
- *  to be waiting now: that counts from the last moment of a period ending now, and not at all in a past one. */
+ *  to be waiting now: that counts from the last moment of a period ending now. A past one knows nothing of a check
+ *  without any date. */
 function withStarts(pr, { until, isLive }) {
-  const isUndated = (check) => check.running && check.start === null;
+  const isQueued = (check) => check.running && check.start === null;
+  const isDated = (check) => check.start !== null || check.end !== null;
   const checksOf = (commit) =>
-    commit.checks.filter((check) => isLive || !isUndated(check)).map((check) => (isUndated(check) ? { ...check, start: until - 1 } : check));
+    commit.checks.filter((check) => isLive || isDated(check)).map((check) => (isQueued(check) ? { ...check, start: until - 1, queued: true } : check));
   return { ...pr, commits: pr.commits.map((commit) => ({ ...commit, checks: checksOf(commit) })) };
 }
 

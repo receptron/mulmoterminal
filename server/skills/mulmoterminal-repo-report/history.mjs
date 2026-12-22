@@ -25,7 +25,8 @@ export function openSpansOf(pr, until) {
   return all.map(([start, end]) => [start, Math.min(end, until)]).filter(([start, end]) => end > start);
 }
 
-function checkAsOf(check, until) {
+function checkAsOf(known, until) {
+  const check = known.triggered !== null && known.triggered >= until ? { ...known, triggered: null } : known;
   const finished = check.end !== null && check.end < until;
   return finished || check.end === null ? check : { ...check, end: null, running: true, failed: false, passed: false, cancelled: false };
 }

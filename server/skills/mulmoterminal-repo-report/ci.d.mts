@@ -22,11 +22,18 @@ export interface CiStretch {
 export interface LastCommit {
   id: string;
   at: number;
-  checks: { name: string; triggered: number | null; start: number | null; end: number | null; result: "running" | "failed" | "passed" | "cancelled" | null }[];
+  checks: {
+    name: string;
+    triggered: number | null;
+    start: number | null;
+    end: number | null;
+    result: "queued" | "running" | "failed" | "passed" | "cancelled" | null;
+  }[];
 }
 export interface CiFigures extends ToStart {
-  hours: { beforeLastCheckStarted: number; ofThatNothingRunning: number; whileLastCheckRan: number; replacedOrUnfinished: number };
-  merged: { whileACheckRan: number; beforeACheckFailed: number };
+  hours: { beforeLastToFinishStarted: number; ofThatNothingRunning: number; whileLastToFinishRan: number; replacedOrUnfinished: number };
+  /** Merged PRs with a check of their last commit running at the merge. */
+  mergedWhileACheckRan: number;
   groups: ({ name: string; checks: number } & AloneFigures)[];
   cancelled: { runs: number; minutes: number };
 }
@@ -35,6 +42,6 @@ export function endedRuns(turns: readonly { pr: PullRequest }[], window: { since
 export function toStart(runs: readonly Check[]): ToStart;
 export function stretchesOfCi(turns: readonly { pr: PullRequest; segments: readonly Segment[] }[]): CiStretch[];
 export function lastCommitOf(pr: PullRequest): LastCommit | null;
-export function groupOf(name: string): string;
+export function groupOf(name: string): string | null;
 export function piecesOfCi(turns: readonly { pr: PullRequest; segments: readonly Segment[] }[], until: number): CiPiece[];
 export function aloneBy(pieces: readonly CiPiece[], keyOf: (name: string) => string): Map<string, { ms: number; prs: Set<number> }>;
