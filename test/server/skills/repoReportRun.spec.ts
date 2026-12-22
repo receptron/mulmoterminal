@@ -44,7 +44,11 @@ describe("the checks in the facts per PR, read from GitHub", () => {
   const reported = async (nodes: unknown[], isLive: boolean) =>
     report(
       { repo: "a/b", since: h(0), until: h(10), isLive, bots: [], max: 9, conversations: false },
-      { readPullRequests: async (wanted) => readPullRequests({ ...wanted, gh: answer(nodes) }), readConversations: async () => [] },
+      {
+        readPullRequests: async (wanted) => readPullRequests({ ...wanted, gh: answer(nodes) }),
+        readConversations: async () => [],
+        readReplacedLines: async () => ({ read: new Map(), problem: null }),
+      },
     );
   const run10 = async (isLive: boolean) => reported([node], isLive);
 
@@ -90,6 +94,7 @@ describe("one run", () => {
       notRead: states.includes("OPEN") ? 7 : 0,
     }),
     readConversations: async () => [],
+    readReplacedLines: async () => ({ read: new Map(), problem: null }),
     ...over,
   });
 
@@ -98,6 +103,26 @@ describe("one run", () => {
     expect(figures).toMatchObject({ prs: { measured: 3, merged: 1, byBotsLeftOut: 1 }, openPrsNotRead: 7, stoppedAtMax: false, conversations: null });
     expect(figures.coupling).toMatchObject({ prs: 1, pairs: [] });
     expect(detail.map(({ number }) => number).sort()).toEqual([1, 2, 4]);
+  });
+
+  it("looks up the lines of the fixes merged in the period, and reports them", async () => {
+    const fix = pr({ number: 5, title: "fix: y", mergedAt: h(9), files });
+    const readPullRequests: Readers["readPullRequests"] = async ({ states }) => ({
+      prs: states.includes("OPEN")
+        ? [pr({ number: 6, title: "fix: open", mergedAt: null, endAt: null })]
+        : [pr({ files }), fix, { ...late, title: "fix: late" }],
+      coveredSince: asked.since,
+      notRead: 0,
+    });
+    const wanted: unknown[] = [];
+    const readReplacedLines: Readers["readReplacedLines"] = async ({ repo, prs }) => {
+      wanted.push([repo, prs.map(({ number }) => number)]);
+      const writer = { number: 1, title: "feat: x", bugLabel: false, mergedAt: h(8) };
+      return { read: new Map([[5, [{ path: "src/a.ts", text: "return one;", writer }]]]), problem: null };
+    };
+    const { figures } = await report(asked, readers({ readPullRequests, readReplacedLines }));
+    expect(wanted).toEqual([["octo/hello", [5]]]);
+    expect(figures.repairs).toMatchObject({ repairs: 1, afterRecentPr: 1, groups: [{ number: 1, repairs: 1, followedBy: [{ number: 5, after: 1 }] }] });
   });
 
   it("asks GitHub for the named states, last updated first, and hands the named bots to both walks", async () => {

@@ -1,0 +1,47 @@
+# feat: the bottleneck report shows pull requests that had to be repaired afterwards (#4214)
+
+## Goal
+
+Say which pull requests needed repairs after they were merged, and which repairs did not hold, as something to look into. For any
+repository `gh` can read, without a clone.
+
+## Shape
+
+```
+merged fixes and reverts ─► diff against the merge base ─► replaced lines ─► line history there ─► commit ─► its PR ─► groups
+        repairs.mjs                 blame.mjs                repairs.mjs         blame.mjs         blame.mjs    repairs.mjs
+```
+
+`repairs.mjs` is pure. `blame.mjs` asks GitHub, and `report.mjs` runs it after the PRs were read, since only then is it known which are fixes.
+
+## Decisions
+
+- **Line history, not matching text.** A first trial compared the text of removed lines with what earlier PRs in the period had added. It
+  takes the same sentence elsewhere in a file for the same line and knows nothing from before the period. Line history at the commit the PR
+  was based on gives the exact line, since the old side of the diff has the line numbers of that commit.
+- **Not the reference in the text.** Descriptions name earlier PRs for many reasons (a backport, a dependency, a comparison), and many repairs name none.
+- **One PR before each repair**, the one that wrote most of the lines. So the groups are trees: every repair is in one group, and
+  nothing joins two stories by a line they share. The price is that a second origin is not shown.
+- **Recent** is `RECENT_DAYS`. Older code is replaced by fixes all the time, and that says little about the PR that wrote it.
+- **A share of the lines** (`MIN_SHARE`), counted over all replaced lines, those of older and unknown writers too. Without it, one line
+  met on the way ties two unrelated pieces of work.
+- **Lines that say nothing are left out**: moved or indented anew, brackets, comments, imports.
+- **Dependency updates are no repairs**, though many are titled `fix(deps)`: a new version always replaces the last one. This holds only here;
+  `isFix` is as before.
+- **A fix is read whole or not at all.** When GitHub leaves out the diff of a file, or a call fails, the fix counts as `unread`; the others go on.
+- **No rate of PRs that needed repairs**: the newest have had less time to need one. The shares are of the fixes, whose past is complete.
+
+## Cost
+
+About two requests per fix and a few to look up the commits, a handful at once, for at most `MAX_TRACED` fixes, the newest first.
+
+## Known limits
+
+- It is the order of things, not the cause. The skill has the agent open the PRs.
+- A fix that only adds lines has no line to follow. It is counted.
+- Code moved to another file belongs to the PR that moved it, and lines put back by a revert to the revert.
+- Fixes merged into a branch that was not released yet look the same as others.
+
+## Not here
+
+Who wrote what: the report names changes and not people. How long a bug lived, and tying a fix to an issue reported by a user.

@@ -39,6 +39,9 @@ export interface PullRequest {
   mergedAt: number | null;
   endAt: number | null;
   bugLabel: boolean;
+  /** The tips of the branch it was merged into, before that, and of its own. */
+  baseId: string;
+  headId: string;
   files: string[];
   events: PrEvent[];
   commits: { id: string; at: number; checks: Check[] }[];
