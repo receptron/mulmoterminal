@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 ### Fixes
 
 - A cell whose session the server closed while the cell was off screen resumed the conversation after a page reload, or when an automatic sort showed it before the close notice arrived (#4216). The server now remembers the sessions it closed (`closed-sessions.log`), and a cell that goes on with a session it had says so (`continues` on the terminal's WebSocket): for a closed one the server answers `closed` instead of resuming, and the grid drops the cell. A conversation the user opens again (`opening`) resumes as before.
+- A tab that heard late that its session had ended closed the cell and asked the server to end the session, which stopped the agent when another tab had opened the conversation again in between (#4221). A cell that closes because its session ended no longer asks for that: the server has ended it already. The close button still ends the session.
 
 ## mulmoterminal@17.5.2 — 2026-12-22
 

@@ -967,10 +967,20 @@ onUnmounted(() => {
   exchangeStop = true; // never leave an exchange typing into terminals after this cell is gone
 });
 
-// Reap the session and reset the cell back to the empty launcher. The cell isn't
-// remounted (stable key), so the dir/diff state is reset explicitly — otherwise the
-// launch form would still show the closed session's directory.
 function teardown() {
+  const id = sessionId.value; // clearCell nulls it
+  termRef.value?.terminate();
+  // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
+  // the socket is open, so a disconnected cell's close button would otherwise leave its tmux alive.
+  // Not awaited, unlike the restart's: this cell is going back to its launch form either way.
+  if (id) void reapSessionOnServer(id, props.remoteHost ?? null);
+  clearCell();
+}
+
+// Reset the cell back to the empty launcher. The cell isn't remounted (stable key), so the
+// dir/diff state is reset explicitly — otherwise the launch form would still show the closed
+// session's directory.
+function clearCell() {
   // FIRST, and here rather than only in onUnmounted: closing a cell does not unmount this
   // component — it goes back to the launch form — so an automation started from it would keep
   // polling and could submit another turn into the OTHER cells after the user closed this one
@@ -981,12 +991,6 @@ function teardown() {
   // written to this one is not a message for that one.
   chatDraft.value = "";
   chatStoppedAt.value = null;
-  const id = sessionId.value; // capture before the reset below nulls it
-  termRef.value?.terminate();
-  // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
-  // the socket is open, so a disconnected cell's close button would otherwise leave its tmux alive.
-  // Not awaited, unlike the restart's: this cell is going back to its launch form either way.
-  if (id) void reapSessionOnServer(id, props.remoteHost ?? null);
   launched.value = false;
   recordNextCwd = false; // drop any pending fresh-launch record from a torn-down session
   sessionId.value = null;
@@ -1219,15 +1223,18 @@ async function close() {
 // the close was asked for.
 defineExpose({ close });
 
-// An agent that ended on its own (`/exit`, Ctrl+C) takes its cell with it (#3049), through the same
-// teardown as the close button so the cell lands in the reopen list. A crash stays (#3272).
+// An agent that ended on its own (`/exit`, Ctrl+C) takes its cell with it (#3049), into the reopen
+// list like a closed one. A crash stays (#3272). The server has ended the session already, and by the
+// time this is heard another tab may be running it again, so nothing is asked to end.
 function onTerminalExit(exitCode: number | null, session: SessionExit) {
   // A kept cell has no agent either, so an exchange or table it started must stop typing into the others.
   if (session.sessionEnded) {
     exchangeStop = true;
     tableStop = true;
   }
-  if (shouldCloseEndedCell({ ...session, exitCode, worktreeCell: isWorktreeCell.value })) teardown();
+  if (!shouldCloseEndedCell({ ...session, exitCode, worktreeCell: isWorktreeCell.value })) return;
+  termRef.value?.release();
+  clearCell();
 }
 
 // Nothing dismisses the confirmation once the removal has started. The pty is terminated before the
