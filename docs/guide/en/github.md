@@ -188,6 +188,8 @@ reads new activity at any time.
   by reason; bugs and regressions; deploys; the CI failure rate of the same two lines; and, over all time, bug issues by severity label. **Period**
   narrows the monthly charts to the last 12 or 24 months, ending this month. **Show as table**, on
   each chart, shows its numbers as a table.
+- **Bottleneck report**, at the top, starts an agent on this repository's last 30 days
+  ([below](#bottleneck-report)).
 - **How things are counted**: the reason for a change is its PR title prefix (`feat:`, `fix:`,
   `refactor:`, `docs:`, `chore:`, the rest as Other). A bug is an issue labelled `bug` or titled
   `fix:` / `bug:`; a fix PR is one titled `fix:`; severity is the `major` / `normal` / `minor` label.
@@ -215,6 +217,35 @@ reads new activity at any time.
   to date by itself (switch it off under Settings → Sessions → *Refresh repository insights*); a
   repository you never opened is not read.
 - GitHub repositories only.
+
+### Bottleneck report {#bottleneck-report}
+
+Open a repository's Insights and press **Bottleneck report**. A new cell opens in the workspace and
+the bundled `mulmoterminal-repo-report` skill goes to work; a busy repository takes a minute or two
+to read. You can also ask any agent, for example "what is the bottleneck of owner/repo?". It works on
+any GitHub repository your `gh` login can read, with nothing to set up in it.
+
+What it answers:
+
+- **Where the time goes** while a pull request is open: CI, the author's turn, a reviewer's turn, or
+  waiting to be merged. Given both added up over pull requests and as time on the clock, since ten
+  pull requests waiting through one night are still one night.
+- **Whose turn it is**, and what is stuck right now. A review nobody was asked for shows as nobody's.
+- **Which checks** are slow, fail often, or finish last.
+- **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
+  repository, and whether new features really bring fixes with them.
+
+The figures are computed by a program; the agent explains them, says what speaks against each finding,
+and asks which to file as issues. Nothing is filed before you pick. Each issue names the figure to read
+again, so later you can ask "did #123 help?".
+
+If Claude Code on this machine opened the pull requests, the report also separates the time spent
+waiting for **your** answers, and lists the replies you type again and again. Those conversations are
+read by a program on this machine and only the totals and those short replies reach the agent. They are
+never put in an issue.
+
+A pull request counts as a fix by its title (`fix:`) or a `bug` label, on it or on an issue it closes. In
+a repository that uses neither, the report says its bug figures are unreliable.
 
 ## Using GitLab {#gitlab}
 

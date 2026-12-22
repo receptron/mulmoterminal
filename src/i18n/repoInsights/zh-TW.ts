@@ -10,6 +10,11 @@ export const repoInsightsZhTW = {
     syncedAt: "讀取於 {when}",
     back: "返回儲存庫列表",
     toList: "PR 與 issue 列表",
+    report: {
+      start: "分析瓶頸",
+      hint: "由代理找出這個儲存庫在等什麼、停在誰那裡、哪裡 bug 多，提出報告並提議 issue",
+      failed: "無法開始分析。",
+    },
     close: "關閉洞察",
     refresh: "讀取新動態",
     syncing: "正在從 GitHub 讀取… 大型儲存庫首次讀取需要幾分鐘（大部分是 CI 執行紀錄）。",

@@ -1,0 +1,34 @@
+import type { PullRequest, Turn } from "./turns.mjs";
+
+export interface Window {
+  since: number;
+  until: number;
+}
+export interface TurnFigures {
+  hours: number;
+  share: number | null;
+  wallClockHours: number;
+  hoursInGapsOver4h: number;
+}
+export interface Waiting {
+  openHours: number;
+  byTurn: Record<Turn, TurnFigures>;
+}
+export interface Figures {
+  prs: { measured: number; merged: number; byBotsLeftOut: number; cutShort: number; toleratedChecks: string[] };
+  waiting: Waiting;
+  waitingOfMerged: Waiting;
+  openNow: { number: number; turn: Turn; login: string | null; waitingHours: number; openHours: number }[];
+  heldBy: { login: string | null; turn: Turn; prs: number; hours: number }[];
+  checks: { name: string; runs: number; failureShare: number | null; finishedLast: number; medianMinutes: number | null }[];
+  bugs: { fixPrs: number; fixShare: number | null; files: { file: string; prs: number; fixPrs: number; atLeast: number; examples: number[] }[] };
+}
+export function isFix(pr: PullRequest): boolean;
+export function codeFiles(pr: PullRequest): string[];
+export function toleratedChecks(prs: readonly PullRequest[]): Set<string>;
+export function wilsonLow(part: number, whole: number): number;
+export function fixesAroundFeatures(
+  merged: readonly PullRequest[],
+  window: Window,
+): { features: number; withFixInWeekAfter: number; withFixInWeekBefore: number };
+export function figuresOf(prs: readonly PullRequest[], window: Window): Figures;

@@ -10,6 +10,11 @@ export const repoInsightsZhCN = {
     syncedAt: "读取于 {when}",
     back: "返回仓库列表",
     toList: "PR 与 issue 列表",
+    report: {
+      start: "分析瓶颈",
+      hint: "由代理找出这个仓库在等什么、停在谁那里、哪里 bug 多，给出报告并提议 issue",
+      failed: "无法开始分析。",
+    },
     close: "关闭洞察",
     refresh: "读取新动态",
     syncing: "正在从 GitHub 读取… 大型仓库首次读取需要几分钟（大部分是 CI 运行记录）。",

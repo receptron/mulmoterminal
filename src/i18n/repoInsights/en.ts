@@ -10,6 +10,11 @@ export const repoInsightsEn = {
     syncedAt: "Read {when}",
     back: "Back to the repositories",
     toList: "Pull requests & issues",
+    report: {
+      start: "Bottleneck report",
+      hint: "Start an agent that works out what this repository waits for, whose turn it is and where its bugs gather, and proposes issues",
+      failed: "Could not start the report.",
+    },
     close: "Close insights",
     refresh: "Read new activity",
     syncing: "Reading from GitHub… the first read of a large repository takes a few minutes, mostly its CI runs.",

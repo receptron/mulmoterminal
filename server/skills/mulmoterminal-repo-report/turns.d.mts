@@ -1,0 +1,43 @@
+export type Turn = "draft" | "ci" | "author" | "review" | "merge";
+export type EventKind = "approved" | "changes" | "comment" | "dismissed" | "ready" | "drafted" | "requested";
+export interface Check {
+  name: string;
+  start: number | null;
+  end: number | null;
+  failed: boolean;
+  passed: boolean;
+}
+export interface PrEvent {
+  kind: EventKind;
+  at: number;
+  login: string | null;
+  bot: boolean;
+  target: string | null;
+}
+export interface PullRequest {
+  number: number;
+  title: string;
+  isDraft: boolean;
+  association: string;
+  size: number;
+  cut: boolean;
+  author: string | null;
+  authorIsBot: boolean;
+  mergedBy: string | null;
+  createdAt: number;
+  updatedAt: number;
+  mergedAt: number | null;
+  endAt: number | null;
+  bugLabel: boolean;
+  files: string[];
+  events: PrEvent[];
+  commits: { at: number; checks: Check[] }[];
+}
+export interface Segment {
+  from: number;
+  to: number;
+  turn: Turn;
+  login: string | null;
+}
+export const TURNS: readonly Turn[];
+export function turnsOf(pr: PullRequest, until: number, ignored?: ReadonlySet<string>): Segment[];
