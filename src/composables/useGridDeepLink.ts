@@ -13,7 +13,7 @@ import {
   type FollowedCell,
   type GridDeepLink,
 } from "../components/gridDeepLink";
-import { jumpTo, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
+import type { Cell, GridState } from "../components/gridTabs";
 import { cellClosing } from "./useCellCloseNotice";
 
 const NOTICE_MS = 6000;
@@ -38,6 +38,10 @@ function useMissedNotice(): (shown: boolean) => void {
 // Heard on window in capture: the grid's shortcuts stop a key there, which hides it from the document.
 // A file dragged in from the desktop brings no press: its entry is the input, before the tile under it can move.
 const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "click", "dragenter", "drop", "paste", "input"] as const;
+
+// A preview's input stays in its own window and none of it reaches the listeners below, so a frame on screen
+// could be in use.
+const frameOnScreen = (): boolean => document.querySelector("iframe") !== null;
 
 // The page following turned, for the patch that turned it: the reorder that caused it is a sort's, and the
 // grid's sort-focus guard must see it as one, or the tiles it brings on screen take the user's keyboard.
@@ -81,20 +85,20 @@ export function useGridDeepLink(
     jumpToTerminal(uid);
     follow = startFollowing(uid, state.value);
   };
-  const inView = (uid: number): boolean =>
-    zoomedUid(state.value) === uid || (zoomedUid(state.value) === null && jumpTo(state.value, uid, order()).page === state.value.page);
   // At once when the cell is here. Then again after the adoption that coming to the grid sets off anyway, which
-  // can give the linked session its cell, or bring another new one to the front.
+  // can give the linked session its cell, or give another new one the view or the keyboard.
   const follows = async (link: GridDeepLink): Promise<void> => {
     const at = moves;
     const here = deepLinkTarget(link, ordered());
+    const cellsBefore = state.value.cells.length;
     if (here !== null) goTo(here);
     const wanted = (): boolean => at === moves;
     await adoptUnplaced(wanted);
     if (!wanted()) return;
     const uid = deepLinkTarget(link, ordered());
     showMissed(uid === null);
-    if (uid !== null && (uid !== here || !inView(uid))) goTo(uid);
+    const placedAnother = state.value.cells.length !== cellsBefore && !frameOnScreen();
+    if (uid !== null && (uid !== here || placedAnother)) goTo(uid);
   };
   const onRoute = (route: RouteLocationNormalizedLoaded): void => {
     if (route.name !== "terminals") {
@@ -113,9 +117,8 @@ export function useGridDeepLink(
   watch(() => router.currentRoute.value, onRoute, { immediate: true, flush: "post" });
   watch([() => order().join(), () => state.value.page, () => state.value.expanded, () => followLayoutOf(state.value)], () => {
     if (follow === null) return;
-    // A preview's input stays in its own window and none of it reaches the listeners above, so a frame on
-    // screen could be in use: following ends rather than turn the page out from under it.
-    if (document.querySelector("iframe") !== null) return stopFollowing();
+    // Following ends rather than turn the page out from under it.
+    if (frameOnScreen()) return stopFollowing();
     const step = followLinkedCell(follow, state.value, order());
     follow = step.follow;
     if (step.state === state.value) return;

@@ -58,7 +58,7 @@ vi.mock("../../../../server/session/registry.js", () => ({
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
 const { activity, openQuestions, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
-const { dialogGeneration, otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
+const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
 
 const GENERATED_STARTS = 200;
 /** Only a Claude session is created with the mark: only its first hook can be waited for. */
@@ -207,22 +207,9 @@ describe("a dialog open under this id", () => {
     expect(watchedDialog("left")).toBe("q1");
   });
 
-  it("goes with everything an answer to it would be checked against when a new one is started, for every client", async () => {
+  it("goes with everything an answer to it would be checked against when a new one is started", () => {
     start(false);
     expect(activity.get("left")).toEqual({ working: true });
-    const { answerQuestion } = await import("../../../../server/session/answerQuestion.js");
-    const write = vi.fn(() => true);
-    const calls = [
-      {
-        toolName: "AskUserQuestion",
-        toolUseId: "q1",
-        toolInput: { questions: [{ question: "Q?", options: [{ label: "A" }, { label: "B" }] }] },
-        status: "running" as const,
-      },
-    ];
-    const deps = { callsOf: async () => calls, write, otherWriteCount, dialogGeneration, watchedDialog, pause: async () => {}, gapMs: 0 };
-    expect(await answerQuestion(deps, { sessionId: "left", toolUseId: "q1", picks: [[1]] })).toEqual({ ok: false, reason: "closed" });
-    expect(write).not.toHaveBeenCalled();
-    expect([openQuestions.has("left"), permissionAsks.has("left"), otherWriteCount("left")]).toEqual([false, false, 0]);
+    expect([openQuestions.has("left"), permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, false, undefined, 0]);
   });
 });

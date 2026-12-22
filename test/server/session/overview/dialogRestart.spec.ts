@@ -12,6 +12,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxHeldSessionIdsAsync: async () => [ID],
   tmuxAvailable: () => true,
+  tmuxClearStartupMark: async () => undefined,
 }));
 
 // Before the registry is loaded: it fixes ~/.mulmoterminal at import.

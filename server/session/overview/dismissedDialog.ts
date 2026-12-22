@@ -10,19 +10,29 @@ export interface DialogClock {
 }
 
 // By position, since numbers and the cursor mark are ordinary text too: an idle agent's last cursor mark is
-// its input box, with any list it wrote above it, while a menu has numbered rows at its cursor or below. The
-// button under a question's choices has no number. Looser than permissionPrompt.ts on purpose: that one
-// decides where a key may be typed.
+// its input box, with any list it wrote above it and maybe a draft in it. A menu has choices below the cursor
+// or, with the cursor on a choice, the one before it above; the button under a question's choices has no
+// number. Looser than permissionPrompt.ts on purpose: that one decides where a key may be typed.
 const FRAME = /^[\s│]+/u;
 const CURSOR = /^[❯›>]/u;
-const NUMBERED = /^\d+\. /u;
-const MENU_BUTTON = /^(?:Submit|Next)\b/u;
+const NUMBERED = /^(\d+)\. /u;
+const MENU_BUTTON = /^(?:Submit|Next)[\s│]*$/u;
+
+const numberOf = (label: string): number | null => {
+  const digits = NUMBERED.exec(label)?.[1];
+  return digits === undefined ? null : Number(digits);
+};
 
 function showsMenu(screen: string): boolean {
   const rows = screen.split("\n").map((line) => line.replace(FRAME, ""));
   const cursorAt = rows.findLastIndex((row) => CURSOR.test(row));
   const labels = rows.map((row) => row.replace(CURSOR, "").trimStart());
-  return labels.slice(Math.max(cursorAt, 0)).some((label) => NUMBERED.test(label)) || (cursorAt >= 0 && MENU_BUTTON.test(labels[cursorAt] ?? ""));
+  const numbers = labels.map(numberOf);
+  if (numbers.slice(cursorAt + 1).some((number) => number !== null)) return true;
+  const above = numbers.slice(0, Math.max(cursorAt, 0)).filter((number) => number !== null);
+  const atCursor = numbers[cursorAt] ?? null;
+  if (atCursor !== null) return above.at(-1) === atCursor - 1;
+  return above.length > 0 && MENU_BUTTON.test(labels[cursorAt] ?? "");
 }
 
 /** Whether the screen has a say. One nobody touched since this server heard it open is open. A dialog only a

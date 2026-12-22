@@ -2,11 +2,8 @@
 // session's activity, which is what a restart restores.
 import { activity, claimActivityOwnership, hiddenSessions, openQuestions, permissionAsks, persistActivityState } from "../registry.js";
 import type { Activity } from "../types.js";
-import { watchOtherWrites } from "../write-to-session.js";
+import { stopWatchingOtherWrites } from "../write-to-session.js";
 import { nextOpenDialogs, type DialogHook, type OpenDialog } from "./open-dialogs.js";
-
-// No dialog has this name, so while the watch is under it an answer to any is refused.
-const NEW_PROCESS = "new-process";
 
 const NONE: readonly OpenDialog[] = [];
 
@@ -35,11 +32,11 @@ export function dropDialogs(sessionId: string): void {
   if (openDialogsOf(sessionId).length > 0) setDialogs(sessionId, NONE);
 }
 
-/** A new process was started under this id: every dialog of the old one went with it. Its question can still
- *  be recorded as running, so an answer from any client is refused until the new one opens a dialog. */
+/** A new process was started under this id: every dialog of the old one went with it. Its question's
+ *  call can still read as running, so an answer is held to this record (answerQuestionOnHost.ts). */
 export function endDialogsOfOldProcess(sessionId: string): void {
   openQuestions.delete(sessionId);
   permissionAsks.delete(sessionId);
-  watchOtherWrites(sessionId, NEW_PROCESS);
+  stopWatchingOtherWrites(sessionId);
   if (openDialogsOf(sessionId).length > 0) setAndPersist(sessionId, NONE);
 }

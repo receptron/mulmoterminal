@@ -56,6 +56,7 @@ describe("a form an MCP server asks for", () => {
     expect(after(form("elicitation_dialog"), form(over))).toEqual([]);
     expect(after(form("elicitation_dialog"), form(over, "sub"))).toHaveLength(1);
     expect(after(permission(), form(over))).toHaveLength(1);
+    expect(after(form("permission_prompt"), form(over))).toHaveLength(1);
     expect(after(question, form(over))).toHaveLength(1);
   });
 
@@ -112,7 +113,8 @@ it("never holds two for one agent, and is the same list when nothing changed", (
 });
 
 it("reads back what it wrote, and drops what is not a dialog", () => {
-  const open = after(permission("sub"), question);
+  const open = after(permission("sub"), question, { event: "Notification", notificationType: "elicitation_dialog", agentId: "other" });
+  expect(open.map(({ kind }) => kind)).toEqual(["permission", "question", "form"]);
   expect(readOpenDialogs(JSON.parse(JSON.stringify(open)))).toEqual(open);
   expect(readOpenDialogs([{ kind: "other", at: 1 }, { kind: "question" }, null, { kind: "question", at: 1, agentId: 3 }])).toEqual([]);
   expect(readOpenDialogs("x")).toEqual([]);

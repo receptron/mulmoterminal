@@ -49,6 +49,7 @@ let sessions = 0;
 const answer = async (picks: unknown, multiSelect = false) => {
   write.mockClear();
   sessions += 1;
+  activity.set(`sess${sessions}`, OPEN);
   const result = await answerQuestionOnHost(`sess${sessions}`, "t1", picks, async () => CALLS(multiSelect));
   return { result, keys: write.mock.calls.map((call) => call[1]) };
 };
@@ -85,6 +86,30 @@ describe("answerQuestionOnHost for a client whose copy may be old", () => {
   it("answers one that is open and watched", async () => {
     activity.set("live", OPEN);
     expect(await live([[1]])).toEqual({ ok: true });
+  });
+});
+
+describe("answerQuestionOnHost for every other client", () => {
+  const ask = () => answerQuestionOnHost("shared", "t1", [[1]], async () => CALLS());
+  beforeEach(() => {
+    write.mockClear();
+    typing.dialog = undefined;
+  });
+  afterEach(() => {
+    typing.dialog = "t1";
+    activity.delete("shared");
+    forgetAnsweredQuestion("shared");
+  });
+
+  it("answers a question a restart left open, though nothing is watched", async () => {
+    activity.set("shared", OPEN);
+    expect(await ask()).toEqual({ ok: true });
+  });
+
+  it("refuses one whose call still reads as running but that is not on the record", async () => {
+    activity.set("shared", { working: true });
+    expect(await ask()).toEqual({ ok: false, reason: "closed" });
+    expect(write).not.toHaveBeenCalled();
   });
 });
 

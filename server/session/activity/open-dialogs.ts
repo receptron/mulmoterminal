@@ -10,7 +10,8 @@ import { nextHookEvent } from "./activity-hook.js";
 import { speaksForConversation } from "./conversation-hook.js";
 
 export interface OpenDialog {
-  kind: "question" | "permission";
+  /** A form is one an MCP server asks for. */
+  kind: "question" | "permission" | "form";
   at: number;
   /** The subagent that is stopped; absent for the main agent. */
   agentId?: string;
@@ -56,9 +57,10 @@ function openedBy(open: readonly OpenDialog[], hook: DialogHook): OpenDialog | n
     return { kind: "permission", at, ...ownedBy(agentId), call: digestOf(hook) };
   // Claude's names none. It may be about a dialog already here, and unless it says whose it is, or is a form an
   // MCP server asks for, that can be any agent's.
-  const saysWhose = Boolean(agentId) || hook.notificationType === ELICITATION;
+  const isForm = hook.notificationType === ELICITATION;
+  const saysWhose = Boolean(agentId) || isForm;
   const known = saysWhose ? open.some((dialog) => dialog.agentId === (agentId || undefined)) : open.length > 0;
-  return notified && !toolName && !known ? { kind: "permission", at, ...ownedBy(agentId) } : null;
+  return notified && !toolName && !known ? { kind: isForm ? "form" : "permission", at, ...ownedBy(agentId) } : null;
 }
 
 // A prompt taken or a conversation changed: the input box is back, so nothing is on screen for any agent.
@@ -68,7 +70,7 @@ function endedBy(dialog: OpenDialog, hook: DialogHook): boolean {
   if (hook.at < dialog.at) return false;
   if (endsEveryDialog(hook)) return true;
   if (dialog.agentId !== (hook.agentId || undefined) || hook.event === PERMISSION_REQUEST_EVENT) return false;
-  if (hook.event === "Notification") return dialog.kind === "permission" && dialog.call === undefined && ENDS_ELICITATION.has(hook.notificationType);
+  if (hook.event === "Notification") return dialog.kind === "form" && ENDS_ELICITATION.has(hook.notificationType);
   if (dialog.kind === "question") return ENDS_TURN.has(hook.event) || (ENDS_CALL.has(hook.event) && hook.toolUseId === dialog.toolUseId);
   // Calls run side by side: another one finishing says nothing about the one that waits.
   return !ENDS_CALL.has(hook.event) || dialog.call === undefined || dialog.call === digestOf(hook);
@@ -89,7 +91,7 @@ const optionalText = (value: unknown): boolean => value === undefined || typeof 
 
 const isOpenDialog = (value: unknown): value is OpenDialog =>
   isRecord(value) &&
-  (value.kind === "question" || value.kind === "permission") &&
+  (value.kind === "question" || value.kind === "permission" || value.kind === "form") &&
   typeof value.at === "number" &&
   [value.agentId, value.toolUseId, value.call].every(optionalText);
 

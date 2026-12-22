@@ -32,6 +32,7 @@ describe("dismissedOn", () => {
       "  $ touch zz.txt\n\n  1. Yes, proceed (y)\n› 2. Yes, and don't ask again (p)\n  3. No (esc)\n\n  Press enter to confirm",
     ],
     ["a question whose cursor is on its button", "  1. [ ] A\n  2. [x] B\n❯ Submit"],
+    ["a menu whose cursor is on its last choice", "  1. Yes\n  2. Yes, always:\n     rm x\n❯ 3. No"],
     ["a menu whose cursor is not drawn, under the prompt that led to it", "❯ do it\n\nWhich way?\n  1. Left\n  2. Right"],
   ])("is false on %s", (_name, screen) => {
     expect(dismissedOn(screen)).toBe(false);
@@ -40,6 +41,9 @@ describe("dismissedOn", () => {
   it.each([
     ["claude's input box under a list it wrote", "  1. first\n  2. second\n\n❯ \n  ? for shortcuts"],
     ["one with a draft in it", "❯ do it\n  1. first\n\n❯ and then"],
+    ["a draft that starts like a choice", "❯ 1. first draft"],
+    ["a draft that starts like a button", "  1. first\n\n❯ Next steps"],
+    ["a draft that is a button's word, with no choices", "❯ Submit"],
     ["codex's input", "✔ You approved codex to run touch zz.txt this time\n\n• Done.\n\n› Ask Codex to do anything"],
   ])("is true on %s", (_name, screen) => {
     expect(dismissedOn(screen)).toBe(true);

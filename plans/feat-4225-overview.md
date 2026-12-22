@@ -28,6 +28,8 @@
   as the chat does: the terminal is covered, so `questionPaneEnabled`, which is about the pane beside a
   terminal, does not apply. A card can outlast a server restart in a hidden tab, so for this screen the host
   also refuses a question that is not the one open dialog on its record.
+- **No client types an answer to a question that is not on the record.** The call of a question can read as
+  running after its turn ended or its process was replaced; the record cannot.
 - **Hidden workers are left out**: nobody can open their terminal to answer.
 - The toolbar carries the door and the number waiting, on every screen but the office.
 

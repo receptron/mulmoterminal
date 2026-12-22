@@ -43,6 +43,10 @@ const readPicks = (picks: unknown): number[][] | null => {
   return rows.some((row) => row === null) ? null : rows.filter((row) => row !== null);
 };
 
+// An answer is typed only to a question on the session's record. Its call alone cannot say it is open: a turn
+// that ends, or a process that was replaced, leaves the call reading as running, across restarts too.
+const onRecord = (sessionId: string, toolUseId: string): boolean => openDialogsOf(sessionId).some((dialog) => dialog.toolUseId === toolUseId);
+
 /** Whether the question is the one dialog the session is stopped on, and this process has counted what was
  *  typed since it opened. With another agent's dialog open as well, the screen may be showing that one. */
 export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean => {
@@ -64,7 +68,7 @@ export async function answerQuestionOnHost(
   text?: unknown,
   liveOnly = false,
 ): Promise<AnswerResult> {
-  const stillOpen = liveOnly ? isLiveQuestion : undefined;
+  const stillOpen = liveOnly ? isLiveQuestion : onRecord;
   const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.

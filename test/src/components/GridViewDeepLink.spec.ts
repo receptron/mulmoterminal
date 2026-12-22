@@ -5,6 +5,8 @@ import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { router } from "../../../src/router";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import * as conn from "../../../src/composables/useTerminalConnections";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
@@ -132,6 +134,24 @@ describe("a link to a session the server started, which no cell holds", () => {
     await answerAll(answer);
     expect(enlarged()).toBe(sessionOf(3));
     expect(wrapper?.findComponent(GridStub).props("cells")).toHaveLength(COUNT + 1);
+  });
+
+  it("gives the keyboard back to the linked terminal when a new one arrives on the same page", async () => {
+    await open("/terminals");
+    await router.push("/overview");
+    const answer = serveLater([started(1, true)]);
+    const focused = vi.spyOn(conn, "focus");
+    await router.push(`/terminals?session=${sessionOf(COUNT - 1)}`);
+    await flushPromises();
+    focused.mockClear();
+    await answerAll(answer);
+    expect(
+      wrapper
+        ?.findComponent(GridStub)
+        .props("cells")
+        .map((cell: { uid: number }) => cell.uid),
+    ).toContain(COUNT);
+    expect(focused).toHaveBeenLastCalledWith(cellSlotKey(uuid(COUNT - 1, "c")));
   });
 
   it("does not take the screen from a user who has done something since", async () => {
