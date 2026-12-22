@@ -59,6 +59,8 @@ describe("the conversations layer", () => {
     const later = [11, 12, 13].flatMap((n) => [says(n), human(n + 0.5, "private")]);
     const headings = [1, 2, 3].flatMap((n) => [says(n), human(n + 0.5, `private heading\nbody ${String(n)}`)]);
     expect(figures([link(0), ...headings, ...later])?.replies).toMatchObject({ count: 3, repeated: [] });
+    const twice = [1, 2].flatMap((n) => [says(n), human(n + 0.5, "private")]);
+    expect(figures([link(0), ...twice])?.replies).toMatchObject({ count: 2, repeated: [] });
     const typed = (length: number): unknown => figures([link(0), ...[1, 2, 3].flatMap((n) => [says(n), human(n + 0.5, "x".repeat(length))])])?.replies.repeated;
     expect([typed(41), typed(40)]).toEqual([[], [{ text: "x".repeat(40), count: 3 }]]);
   });

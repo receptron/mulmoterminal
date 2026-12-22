@@ -223,6 +223,38 @@ describe("the figures", () => {
     ]);
   });
 
+  it("credits the last check that ran, not a job skipped at the moment it finished", () => {
+    const skipped = check(h(2), h(2), { name: "skipped", passed: false });
+    const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(2)), skipped] }];
+    expect(figuresOf([pr({ commits })], window).checks).toMatchObject([{ name: "test", finishedLast: 1 }]);
+    expect(turns({ commits: [{ id: "c", at: h(0), checks: [skipped] }] })).toEqual(["merge:ann 0-10"]);
+  });
+
+  it("adds up who and what waited, longest first", () => {
+    const merged = Array.from({ length: 19 }, (_, n) => {
+      const events = [event("requested", h(0), "ann", { target: "bob" })];
+      return pr({ number: n + 1, mergedAt: h(n + 1), endAt: h(n + 1), size: n < 10 ? 50 : 500, events: n < 4 ? events : [] });
+    });
+    const slow = pr({
+      number: 20,
+      mergedAt: h(100),
+      endAt: h(100),
+      size: 2000,
+      commits: [1, 2, 3].map((n) => ({ id: `s${String(n)}`, at: h(n), checks: [] })),
+    });
+    const open = [30, 60].map((hours) => pr({ number: hours, createdAt: h(200 - hours), mergedAt: null, endAt: null }));
+    const figures = figuresOf([...merged, slow, ...open], { since: h(0), until: h(200) });
+    expect(figures.openNow.map(({ number, waitingHours }) => [number, waitingHours])).toEqual([[60, 60], [30, 30]]); // prettier-ignore
+    expect(figures.concentration).toMatchObject({ slowestTenthPrs: 3, shareOfOpenTime: 0.5 });
+    expect(figures.concentration.slowest.slice(0, 3).map(({ number }) => number)).toEqual([20, 60, 30]);
+    expect(figures.heldBy).toEqual([
+      { login: "ann", turn: "merge", prs: 18, hours: 370, medianWaitHours: 13, p90WaitHours: 60 },
+      { login: "bob", turn: "review", prs: 4, hours: 10, medianWaitHours: 2, p90WaitHours: 4 },
+    ]);
+    expect(figures.bySize.map(({ prs }) => prs)).toEqual([10, 0, 9, 1]);
+    expect(figures.byCommitsAfterOpen.map(({ prs }) => prs)).toEqual([19, 0, 1, 0]);
+  });
+
   it("counts a commit two PRs share once, and a check by when it finished", () => {
     const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(2)), check(h(0), h(1), { name: "early" })] }];
     const names = figuresOf([pr({ commits }), pr({ number: 2, commits })], { since: h(1.5), until: h(100) }).checks;
@@ -306,9 +338,14 @@ describe("where the bugs are", () => {
       touching(4, "feat: x", ["src/bad.ts", "src/new.ts"]),
       ...[5, 6, 7].map((n) => touching(n, "feat: x", ["src/calm.ts"])),
       touching(8, "fix: x", ["src/calm.ts"]),
+      ...[9, 10].map((n) => touching(n, "fix: x", ["src/half.ts"])),
+      ...[11, 12].map((n) => touching(n, "feat: x", ["src/half.ts"])),
     ];
     const { files } = figuresOf(prs, { since: h(0), until: h(100) }).bugs;
-    expect(files).toEqual([{ file: "src/bad.ts", prs: 4, fixPrs: 3, share: 0.75, atLeast: 0.3, examples: [3, 2, 1] }]);
+    expect(files).toEqual([
+      { file: "src/bad.ts", prs: 4, fixPrs: 3, share: 0.75, atLeast: 0.3, examples: [3, 2, 1] },
+      { file: "src/half.ts", prs: 4, fixPrs: 2, share: 0.5, atLeast: 0.15, examples: [10, 9] },
+    ]);
   });
 
   it("sets the fixes after a feature beside the ones before it, for features with both weeks in view", () => {
@@ -548,7 +585,7 @@ describe("one run", () => {
       throw new Error("read");
     };
     await expect(report(asked, readers({ readConversations }))).rejects.toThrow("read");
-    await expect(report({ ...asked, conversations: false }, readers({ readConversations }))).resolves.toBeDefined();
+    await expect(report(askedFor(["octo/hello", "--no-conversations"], h(20)), readers({ readConversations }))).resolves.toBeDefined();
   });
 
   it("refuses to report on a period it never reached", async () => {
