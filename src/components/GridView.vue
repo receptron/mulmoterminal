@@ -6,6 +6,7 @@ import LaunchPanel from "./LaunchPanel.vue";
 import { placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
+import { openedNow } from "./cellOpening";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
@@ -432,7 +433,7 @@ let offNewTerminal: (() => void) | null = null;
 function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
   const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
-  const placed = insertCellAfter(state.value, afterUid, restored ? cell : openedByUser(cell));
+  const placed = insertCellAfter(state.value, afterUid, restored ? openedNow(cell) : openedByUser(cell));
   const order = orderOf(placed).map((c) => c.uid);
   state.value = revealCell(placed, uid, order);
   return true;
@@ -659,19 +660,21 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-// Place an already-spawned chat as a cell. Every programmatically started chat arrives here —
+// Place a chat the server spawned, or a session it found for the user to reopen (`resumed`), as a cell.
+// Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
 // via useChatLauncher's one choke point.
-const placeChat = ({ id, agent, canvas }: SpawnedChatRequest): boolean => {
+const placeChat = ({ id, agent, canvas, resumed }: SpawnedChatRequest): boolean => {
   // Already adopted — by the unplaced sweep below, or by an earlier request for the same session.
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
   closeNotice.forget(id);
   if (localCellOf(state.value.cells, id)) return true;
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
-  // `cwd`); the cell adopts whatever the PTY reports anyway. sessionCell carries the agent, which
+  // `cwd`); the cell adopts whatever the PTY reports anyway, when the session has one. sessionCell carries the agent, which
   // matters because a spawn follows the Agent Picker's choice.
-  const placed = insertCellAfter(state.value, NO_ORIGIN_UID, sessionCell(id, defaultCwd.value, agent));
+  const cell = sessionCell(id, defaultCwd.value, agent);
+  const placed = insertCellAfter(state.value, NO_ORIGIN_UID, resumed ? openedNow(cell) : cell);
   // A full grid (MAX_TERMINALS) drops the cell and insertCellAfter hands the state straight back.
   // Judged by identity AFTER the spawn, not by counting before it: the count can cross the cap
   // while the spawn is in flight, and then the answer taken earlier is wrong.

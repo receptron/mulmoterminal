@@ -47,6 +47,13 @@ describe("placeUnplacedRow", () => {
     expect(takeAttachFocusHold(keyOfUid(state, 1))).toBe(true);
   });
 
+  // The app places it, in every tab that asks: neither tab's cell may outrank one the user opened (#4220).
+  it("does not count the session as opened by anyone", () => {
+    const [placed] = placeUnplacedRow(grid(0), -1, { id: S(906), reveal: true }, "/w").cells;
+    expect(placed?.session).toBe(S(906));
+    expect(placed).not.toHaveProperty("openedAt");
+  });
+
   it("takes the row's cwd, or the fallback when it has none", () => {
     expect(placeUnplacedRow(grid(), -1, { id: S(906), cwd: "/proj" }, "/fallback").cells[1].cwd).toBe("/proj");
     expect(placeUnplacedRow(grid(), -1, { id: S(907) }, "/fallback").cells[1].cwd).toBe("/fallback");

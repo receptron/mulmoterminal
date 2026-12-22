@@ -247,7 +247,15 @@ describe("openOfficeChat", () => {
   it("resumes a free one in a cell of its own, in the workspace", () => {
     const next = openOfficeChat(shown([claude(1, WORKSPACE)], 1), chat({ account: "work" }), WORKSPACE);
     expect(next.expanded).toBe(10);
-    expect(next.cells[1]).toEqual({ uid: 10, id: expect.any(String), session: "a", opened: true, cwd: WORKSPACE, account: "work" });
+    expect(next.cells[1]).toEqual({
+      uid: 10,
+      id: expect.any(String),
+      session: "a",
+      opened: true,
+      openedAt: expect.any(Number),
+      cwd: WORKSPACE,
+      account: "work",
+    });
   });
 
   it("leaves one held by another window where it is", () => {

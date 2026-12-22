@@ -125,12 +125,21 @@ describe("a save over what another tab stored", () => {
       expect(sessionsSent(posts().at(-1)?.body)).toEqual([B]);
     });
 
+    it("sends what the change left when the browser's copy is gone by then", async () => {
+      const { mirror, state, cell } = await loaded();
+      mirror.saveGridState(state);
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(true);
+      localStorage.removeItem("grid_v2");
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(sessionsSent(posts().at(-1)?.body)).toEqual([B]);
+    });
+
     it("leaves the cell another tab opened, then and at the next save", async () => {
       const { mirror, state, cell } = await loaded();
       localStorage.setItem(
         "grid_v2",
         stored([
-          { id: theirs, session: A, cwd: "/a", parked: true },
+          { id: theirs, session: A, cwd: "/a", parked: true, openedAt: 5 },
           { ...mine[1], session: B, cwd: "/b" },
         ]),
       );
@@ -139,6 +148,17 @@ describe("a save over what another tab stored", () => {
       expect(storedSessions()).toEqual([B, A]);
       expect(localStorage.getItem("grid_v2")).toContain(theirs);
       expect(localStorage.getItem("grid_v2")).toContain('"parked":true');
+    });
+
+    it("sends the cell another tab opened when the browser's copy is gone by then", async () => {
+      const { mirror, state, cell } = await loaded();
+      const reopened = { id: theirs, session: A, cwd: "/a", parked: true, openedAt: 5 };
+      localStorage.setItem("grid_v2", stored([reopened, { id: other, session: B, cwd: "/b" }]));
+      mirror.saveGridState(state);
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(true);
+      localStorage.removeItem("grid_v2");
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [reopened, { session: B }] } });
     });
 
     it("leaves the saving to the whole grid when nothing is stored or the browser refuses", async () => {
