@@ -1,7 +1,7 @@
 // Which pull requests had to be repaired afterwards: a fix is listed under the one that shortly before wrote the
 // lines it replaced. Pure: who wrote each line is passed in.
 import { isFix } from "./figures.mjs";
-import { areTelling, codeOf } from "./telling.mjs";
+import { tellingCode } from "./telling.mjs";
 
 const DAY_MS = 86_400_000;
 const RECENT_DAYS = 21;
@@ -51,11 +51,13 @@ function hunksOf(patch) {
 }
 
 function changedIn(lines, path) {
-  const telling = areTelling(
+  const codes = tellingCode(
     lines.map(({ text }) => text),
     path,
   );
-  return lines.filter(({ isChanged }, index) => isChanged && telling[index]).map(({ at, text }) => ({ at, text, code: codeOf(text, path) }));
+  return lines
+    .map(({ at, text, isChanged }, index) => ({ at, text, isChanged, code: codes[index] }))
+    .filter(({ isChanged, code }) => isChanged && code !== null);
 }
 
 /** Takes each line whose code is also in `added` out of `lines`, and its match out of `added`. */

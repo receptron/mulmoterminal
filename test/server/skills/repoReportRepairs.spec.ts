@@ -123,7 +123,33 @@ describe("the lines a diff replaced", () => {
     expect(changed("a.ts", 'say("one // two");', 'say("one // three");')).toEqual(['say("one // two");']);
     expect(changed("a.ts", "run(/* id */ first);", "run( /* id */ second);")).toEqual(["run(/* id */ first);"]);
     expect(changed("a.ts", "run( /* id */ first);", "run( /* id */ second);")).toEqual(["run( /* id */ first);"]);
+    expect(changed("a.ts", "resume: string | null; // the session's `id`", 'resume: string | null; // it\'s "gone"')).toEqual([]);
+    expect(changed("a.ts", "}); // end handler", "});")).toEqual([]);
+    expect(changed("a.sql", "select value -- old", "select value -- new")).toEqual([]);
+    expect(changed("a.sh", 'say "$#" # old', 'say "$#" # new')).toEqual([]);
+    expect(changed("a.css", "color: red; /* old */", "color: red; /* new */")).toEqual([]);
+    expect(changed("a.ts", 'get("http://one");', 'get("http://two");')).toEqual(['get("http://one");']);
+    expect(changed("a.css", "src: url(http://one);", "src: url(http://two);")).toEqual(["src: url(http://one);"]);
+    expect(changed("a.yml", "url: http://one", "url: http://two")).toEqual(["url: http://one"]);
+    expect(changed("a.ts", "const at = /\\/\\//; // old", "const at = /\\/\\/x/; // old")).toEqual(["const at = /\\/\\//; // old"]);
     expect(changed("a.py", "half = total // 2", "half = total // 3")).toEqual(["half = total // 2"]);
+  });
+
+  it("see a changed comment as no change and a changed string as one, for generated lines", () => {
+    const random = seededRandom(42141);
+    const languages = [["a.ts", "//"], ["a.py", "#"], ["a.sql", "--"]] as const; // prettier-ignore
+    const strings = ['"a // b # c -- d"', "'/* x'", '"it\'s"', '"\\" // x"'];
+    const words = ["alpha", "beta(1)", "+", "gamma[2]"];
+    const wordsOf = (): string => Array.from({ length: 4 }, () => random.pick(words)).join(" ");
+    Array.from({ length: 500 }, () => {
+      const [path, mark] = random.pick(languages);
+      const line = (string: string, comment: string): string => `delta ${string} ${tail} ${mark} ${comment}`;
+      const tail = wordsOf();
+      const string = random.pick(strings);
+      const edited = (before: string, after: string) => replacedLines([file(`@@ -1 +1 @@\n-${before}\n+${after}`, { filename: path })]);
+      expect(edited(line(string, `it's "old`), line(string, `\`new ${wordsOf()}`))).toEqual([]);
+      expect(edited(line(string, "same"), line(`${string}.x`, "same"))).toHaveLength(1);
+    });
   });
 
   it("keep code that only looks like a comment or an import", () => {
@@ -466,6 +492,31 @@ describe("reading who wrote the lines", () => {
     );
     expect(outcomes.map((one) => one.slice(0, 3))).toEqual(parts.map(() => [null, false, true]));
     expect(outcomes.slice(1).map((one) => one[3])).toEqual([false, false, false]);
+  });
+
+  it("takes no line history that an error is about, though a part of it came", async () => {
+    const { gh } = world({ files: (head) => [file(`src/${head}.ts`)] });
+    const partly = async (args: string[], signal?: AbortSignal): Promise<string> => {
+      const text = await gh(args, signal);
+      if (!args.includes("v0=src/h1.ts") || !args.join(" ").includes("blame(")) return text;
+      const stdout = text.replace(/\}$/, ',"errors":[{"message":"failed","path":["repository","object","a0","ranges",1]}]}');
+      throw Object.assign(new Error("exit 1"), { stdout });
+    };
+    const { read: found, problem } = await readReplacedLines({ repo: "octo/hello", prs: [asked(1), asked(2)], gh: partly });
+    expect([found.get(1), found.get(2)?.length, problem]).toEqual([null, 2, expect.stringContaining("no line history")]);
+  });
+
+  it("asks only for the commits that failed when it asks again", async () => {
+    const seen = new Set<string>();
+    const commit = (id: string): unknown => {
+      const isFirst = !seen.has(id);
+      seen.add(id);
+      return id === "src/h1.ts:3" && isFirst ? null : associated(node(6, "2026-06-02T00:00:00Z"));
+    };
+    const { read: found, problem, calls } = await read([1, 2], { files: (head) => [file(`src/${head}.ts`)], commit });
+    expect([found.get(1)?.length, found.get(2)?.length, problem]).toEqual([2, 2, null]);
+    const wanted = calls.filter((args) => args.join(" ").includes("associatedPullRequests")).map((args) => args.filter((arg) => /^v\d+=/.test(arg)));
+    expect([wanted[0]?.length, wanted.slice(1)]).toEqual([4, [["v0=src/h1.ts:3"]]]);
   });
 
   it("relies on nothing of an answer with an error that names no item", async () => {

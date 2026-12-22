@@ -1,74 +1,89 @@
-// Which lines of a file say something about its behaviour: not a comment, an import or only brackets. Read from the part a
-// diff shows, so a comment or import that begins and ends outside of it is not recognised.
+// What the lines of a file do, without comments, imports and lone brackets. Read as text from the part a diff shows, with no
+// parser for each language, so a comment or import that begins and ends outside of that part is not recognised.
 const MIN_WORD_CHARACTERS = 3;
 const HASH_COMMENTS = new Set(["py", "rb", "sh", "bash", "zsh", "fish", "pl", "r", "ex", "exs", "jl", "yml", "yaml", "toml", "tf", "nix", "mk"]);
 const DASH_COMMENTS = new Set(["sql", "lua", "hs", "elm"]);
-const COMMENT_STARTS = ["//", "/*", "*/", "* ", "<!--", "-->"];
+// Strings and escaped characters come first, so that nothing in them is taken for a comment. A quote without its pair is no string.
+const QUOTED = /\\.|(["'`])(?:\\.|(?!\1)[^\\])*\1/;
+const SLASH_MARKS = /(?<=^|[\s;,(){}])\/[/*]|<!--/;
+const DASH_MARKS = /(?<=^|\s)(?:--|\/\*)/;
+const HASH_MARKS = /(?<=^|\s)#/;
+const CLOSERS = { "/*": "*/", "<!--": "-->" };
+const IN_BLOCK_COMMENT = /^\*(?:[\s/]|$)/;
 const IMPORTS = [/^import\s/, /^use\s[^()]*;$/, /^using (?:static |namespace )?[\w.:]+;$/, /^from .* import\b/, /^export .* from ["']/, /^#\s*include\b/];
 const OPENS_BRACES = [/^import\s[^{}()="']*\{[^}]*$/, /^export(?: type)? ?\{[^}]*$/, /^use\s[\w:]*\{[^}]*$/];
 const OPENS_PARENS = /^import \($|^from .* import \([^)]*$/;
-// The spaces tell it from a glob or a regular expression.
-const OPENS_COMMENT_AFTER_CODE = /\s\/\*(?:\s|\*|$)/;
 const ENDS_IMPORT = /^\}\s*from ["']/;
 const IMPORTED_NAME = /^[\w$ ]+,?$/;
 
-const extensionOf = (path) => path.toLowerCase().split(".").at(-1);
-const isTelling = (text) => (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= MIN_WORD_CHARACTERS;
-
-function isCommentOrImport(text, extension) {
-  if (text === "*" || COMMENT_STARTS.some((start) => text.startsWith(start))) return true;
-  if (text.startsWith("#") && HASH_COMMENTS.has(extension)) return true;
-  if (text.startsWith("--") && DASH_COMMENTS.has(extension)) return true;
-  return ENDS_IMPORT.test(text) || IMPORTS.some((form) => form.test(text));
+function marksOf(path) {
+  const extension = path.toLowerCase().split(".").at(-1);
+  if (HASH_COMMENTS.has(extension)) return HASH_MARKS;
+  return DASH_COMMENTS.has(extension) ? DASH_MARKS : SLASH_MARKS;
 }
 
-// Without a quote after it, so that it is not part of a string.
-const SLASH_COMMENT = /\s\/\/[^"'`]*$/;
-const HASH_COMMENT = /\s#[^"'`]*$/;
-const BLOCK_COMMENT = /\s\/\*[^"'`]*$/;
-
-/** A line without the comment behind its code. */
-export function codeOf(text, path) {
-  const line = HASH_COMMENTS.has(extensionOf(path)) ? HASH_COMMENT : SLASH_COMMENT;
-  const found = [line, BLOCK_COMMENT].map((form) => text.search(form)).filter((start) => start > 0);
-  const code = text.slice(0, Math.min(text.length, ...found)).trimEnd();
-  const behind = text.slice(code.length);
-  // Code can follow a comment in the middle of a line.
-  return behind.includes("*/") && !behind.endsWith("*/") ? text : code;
+/** A line without its comments, and what ends the one that goes on after it. `closer` is that of the line before. */
+function uncommented(text, closer, marks) {
+  if (closer) {
+    const end = text.indexOf(closer);
+    return end === -1 ? { code: "", closer } : uncommented(text.slice(end + closer.length), null, marks);
+  }
+  const found = [...text.matchAll(new RegExp(`${QUOTED.source}|(?<mark>${marks.source})`, "g"))].find(({ groups }) => groups.mark);
+  if (!found) return { code: text, closer: null };
+  const { mark } = found.groups;
+  const before = text.slice(0, found.index);
+  if (!CLOSERS[mark]) return { code: before, closer: null };
+  const rest = uncommented(text.slice(found.index + mark.length), CLOSERS[mark], marks);
+  return { code: before + rest.code, closer: rest.closer };
 }
 
-/** What ends the comment or import that begins on this line and goes on after it, or null. */
-function closerOf(text) {
-  if (text.startsWith("/*") && !text.includes("*/")) return "*/";
-  if (text.startsWith("<!--") && !text.includes("-->")) return "-->";
-  if (OPENS_PARENS.test(text)) return ")";
-  return OPENS_BRACES.some((form) => form.test(text)) ? "}" : null;
+function withoutComments(texts, path) {
+  const marks = marksOf(path);
+  let closer = null;
+  return texts.map((text) => {
+    // A block comment that began above the part shown.
+    if (closer === null && IN_BLOCK_COMMENT.test(text)) return "";
+    const read = uncommented(text, closer, marks);
+    closer = read.closer;
+    return read.code.trim();
+  });
+}
+
+/** What ends the import that begins on this line and goes on after it, or null. */
+function importCloserOf(code) {
+  if (OPENS_PARENS.test(code)) return ")";
+  return OPENS_BRACES.some((form) => form.test(code)) ? "}" : null;
 }
 
 /** How many lines before `index` are names of the import that ends there and began above the part shown. */
-function namesBefore(texts, index) {
-  if (!ENDS_IMPORT.test(texts[index])) return 0;
-  const others = texts.slice(0, index).toReversed();
+function namesBefore(codes, index) {
+  if (!ENDS_IMPORT.test(codes[index])) return 0;
+  const others = codes.slice(0, index).toReversed();
   const names = others.findIndex((other) => !IMPORTED_NAME.test(other));
   return names === -1 ? others.length : names;
 }
 
-/** For the lines of one hunk of the old file, whether each is telling. */
-export function areTelling(texts, path) {
-  const extension = extensionOf(path);
-  const others = new Set();
+function importLines(codes) {
+  const lines = new Set();
   let closer = null;
-  texts.forEach((text, index) => {
+  codes.forEach((code, index) => {
     if (closer !== null) {
-      others.add(index);
-      if (text.includes(closer)) closer = null;
+      lines.add(index);
+      if (code.includes(closer)) closer = null;
       return;
     }
-    closer = closerOf(text);
-    if (closer !== null || isCommentOrImport(text, extension)) others.add(index);
-    Array.from({ length: namesBefore(texts, index) }, (_, back) => others.add(index - 1 - back));
-    const opened = text.search(OPENS_COMMENT_AFTER_CODE);
-    if (closer === null && opened > 0 && !text.slice(opened).includes("*/")) closer = "*/";
+    closer = importCloserOf(code);
+    if (closer !== null || ENDS_IMPORT.test(code) || IMPORTS.some((form) => form.test(code))) lines.add(index);
+    Array.from({ length: namesBefore(codes, index) }, (_, back) => lines.add(index - 1 - back));
   });
-  return texts.map((text, index) => !others.has(index) && isTelling(text));
+  return lines;
+}
+
+const isTelling = (code) => (code.match(/[\p{L}\p{N}]/gu) ?? []).length >= MIN_WORD_CHARACTERS;
+
+/** For each line of a hunk its code, or null when that says nothing about what the file does. */
+export function tellingCode(texts, path) {
+  const codes = withoutComments(texts, path);
+  const imports = importLines(codes);
+  return codes.map((code, index) => (isTelling(code) && !imports.has(index) ? code : null));
 }
