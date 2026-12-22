@@ -243,6 +243,12 @@ describe("changeStoredCell", () => {
     expect(reloaded?.cells.find(({ session }) => session === NEW)).toMatchObject({ id: MINE.id, cwd: "/shell", parked: true, openedAt: 6 });
   });
 
+  // Reopened in place by another tab: the same cell, by id, opened later.
+  it.each([{ now: null }, { now: { ...MINE, openedAt: 1, cwd: "/late" } }])("leaves its own row once opened later elsewhere: $now", ({ now }) => {
+    const stored = gridOf({ ...MINE, openedAt: 5 }, REST);
+    expect(change(stored, { ...MINE, openedAt: 1 }, now).layout).toEqual(stored);
+  });
+
   it("changes the very cell when two stored ones hold its session", () => {
     const older = cellOf(4, uuid(103), S);
     const [first, second] = [

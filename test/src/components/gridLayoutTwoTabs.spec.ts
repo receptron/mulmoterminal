@@ -95,12 +95,11 @@ class TwoTabs {
   /** Its shell was started again while its page was not on screen: the server's answer changes that cell alone. */
   relaunch(tab: Tab, cell: Cell): void {
     this.clock += 1;
-    const stored = parseGridState(this.text);
-    const isStored = stored !== null && holding(stored, cell.session ?? "")?.openedAt === cell.openedAt;
     const session = `22222222-2222-4222-8222-${String(this.clock).padStart(12, "0")}`;
     const openedBy = this.expected.get(cell.session ?? "")?.openedBy;
-    if (openedBy === null || openedBy === tab) this.expected.delete(cell.session ?? "");
-    this.expected.set(session, { openedBy: tab, isPatched: isStored });
+    const isPatched = openedBy === null || openedBy === tab;
+    if (isPatched) this.expected.delete(cell.session ?? "");
+    this.expected.set(session, { openedBy: tab, isPatched });
     this.sessions.push(session);
     tab.state = setSession(tab.state, cell.uid, session, this.clock);
     this.storeOne(tab, cell, holding(tab.state, session) ?? null);
