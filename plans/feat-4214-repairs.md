@@ -27,8 +27,11 @@ merged fixes and reverts ─► diff against the merge base ─► replaced line
   met on the way ties two unrelated pieces of work.
 - **Lines that say nothing are left out** (`telling.mjs`): moved or indented anew, brackets, comments, imports. Lines are compared without the
   comment behind their code. This reads the hunk as text, with no
-  parser for each language, so a comment or import that begins and ends outside the hunk stays in. An approximation is enough: the share of the
+  parser for each language, so a comment or import that begins and ends outside the hunk stays in, and so does a comment with no
+  space before it (`true// old`). An approximation is enough: the share of the
   lines decides, and the agent opens the PRs.
+- **A line that comes back in another file has moved**, and so has every other copy of it that the fix took out: nothing says which of them
+  went there, and choosing one would let the order of the files name the writer.
 - **PRs with a dependency scope in the title are no repairs** (`fix(deps)`): a new version always replaces the last one. Told by the scope alone. This holds only here;
   `isFix` is as before.
 - **Today's titles and labels, also for a past period**, as for every other figure of the report. Asking for each title as it was would give this one
@@ -45,6 +48,7 @@ About two requests per fix and a few to look up the commits, a handful at once, 
 - It is the order of things, not the cause. The skill has the agent open the PRs.
 - A fix that only adds lines has no line to follow. It is counted.
 - Code moved to another file belongs to the PR that moved it, and lines put back by a revert to the revert.
+- A commit that is in more PRs than one page holds is not looked up. GitHub counts open branches too, so `unread` of a past period can rise later.
 - Fixes merged into a branch that was not released yet look the same as others.
 
 ## Not here

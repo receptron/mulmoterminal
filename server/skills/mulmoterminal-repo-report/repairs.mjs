@@ -74,7 +74,8 @@ function withoutMoved(lines, added) {
 }
 
 /** The lines a change took out of files that were there before, by their old path and number. A line that is only
- *  moved, indented anew or given another comment is not one: it is looked for in its own file first, then in the others.
+ *  moved, indented anew or given another comment is not one. In its own file each line needs its own match. A match left over
+ *  in another file stands for every copy taken out, since nothing says which of them moved there.
  *  Null when GitHub left out a diff, since part of the lines would mislead. */
 export function replacedLines(files) {
   if (files.some((file) => !file.patch && file.changes > 0)) return null;
@@ -88,8 +89,9 @@ export function replacedLines(files) {
       return { path, ...withoutMoved(removed, added) };
     });
   const removed = changed.flatMap(({ path, lines }) => lines.map((line) => ({ path, ...line })));
-  const elsewhere = changed.flatMap(({ added }) => added);
-  const byPath = Map.groupBy(withoutMoved(removed, elsewhere).lines, ({ path }) => path);
+  const elsewhere = new Set(changed.flatMap(({ added }) => added));
+  const gone = removed.filter(({ code }) => !elsewhere.has(code));
+  const byPath = Map.groupBy(gone, ({ path }) => path);
   return [...byPath].map(([path, lines]) => ({ path, lines: lines.map(({ at, text }) => ({ at, text })) }));
 }
 

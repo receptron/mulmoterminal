@@ -90,6 +90,14 @@ describe("the lines a diff replaced", () => {
     expect([replacedLines(files), replacedLines(files.toReversed())]).toEqual([deleted, deleted]);
   });
 
+  it("count every copy as moved when fewer of them come back in another file, in any order", () => {
+    const removed = (name: string) => file("@@ -1,2 +1,1 @@\n-return null;\n-throw error;\n+throw other;", { filename: `src/${name}.ts` });
+    const files = [removed("a"), removed("b"), file("@@ -0,0 +1 @@\n+return null;", { filename: "src/c.ts" })];
+    const left = (order: number[]) => replacedLines(order.flatMap((index) => files[index] ?? []))?.toSorted((x, y) => x.path.localeCompare(y.path));
+    const changed = ["src/a.ts", "src/b.ts"].map((path) => ({ path, lines: [{ at: 2, text: "throw error;" }] }));
+    [[0, 1, 2], [1, 0, 2], [2, 1, 0], [1, 2, 0]].forEach((order) => expect(left(order)).toEqual(changed)); // prettier-ignore
+  });
+
   it("know a comment or import over several lines, as far as the diff shows it", () => {
     const old = (...lines: string[]): string => ["@@ -1,9 +1,1 @@", ...lines.map((text) => (text.startsWith(" ") ? text : `-${text}`))].join("\n");
     const only = (path: string, ...lines: string[]) =>
@@ -268,6 +276,16 @@ describe("the groups", () => {
     const inFiles = [["a", 1], ["b", 4], ["c", 2], ["d", 3]] as const; // prettier-ignore
     const spread = inFiles.flatMap(([name, count]) => lines(count, writer(1, 1), name));
     expect(figuresOf([fix(2, 3)], [[2, spread]]).groups[0]?.followedBy[0]?.files).toEqual(["b", "d", "c"]);
+  });
+
+  it("name both pull requests of a link with their dates, and say what was left out of the search", () => {
+    const large = [fix(20, 1), fix(21, 1)].map((one) => ({ ...one, files: Array.from({ length: 51 }, (_, index) => `src/${String(index)}.ts`) }));
+    const old = Array.from({ length: 103 }, (_, index) => fix(100 + index, 5 + index / 100));
+    const { groups, ...figures } = figuresOf([...large, ...old], [[202, lines(1, writer(1, 1))]]);
+    expect(figures).toMatchObject({ repairs: 105, largeLeftOut: 2, olderLeftOut: 3, withinDays: 21 });
+    const at = (days: number): string => new Date(day(days)).toISOString();
+    const link = { number: 202, title: "fix: 202", mergedAt: at(6.02), after: 1, daysLater: 5, lines: 1, ofLines: 1, files: ["src/a.ts"] };
+    expect(groups).toEqual([{ number: 1, title: "feat: 1", mergedAt: at(1), isRepair: false, repairs: 1, overDays: 5, followedBy: [link] }]);
   });
 
   it("tell what replaced nothing from what could not be read, and leave both out of the shares", () => {
@@ -554,6 +572,19 @@ describe("reading who wrote the lines", () => {
     expect(marks).toContain(`a0:pullRequest(number:$v0){${labels} closingIssuesReferences(first:10){totalCount nodes{${labels}}}}`);
     expect(commits).toMatch(/a0:object\(expression:\$v0\).* a1:object\(expression:\$v1\)/);
     expect(marks).toMatch(/a0:pullRequest\(number:\$v0\).* a1:pullRequest\(number:\$v1\)/);
+  });
+
+  it("passes text as text and numbers as numbers, with the repository the query names", async () => {
+    const { calls } = await read([1]);
+    const variables = calls.slice(1).map((args) => args.flatMap((arg, index) => (/^(?!query=)\w+=/.test(arg) ? [`${String(args[index - 1])} ${arg}`] : [])));
+    const named = ["-f owner=octo", "-f name=hello"];
+    expect(variables).toEqual([
+      [...named, "-f at=m-h1", "-f v0=src/a.ts"],
+      [...named, "-f v0=src/a.ts:1", "-f v1=src/a.ts:3"],
+      [...named, "-F v0=6"],
+    ]);
+    calls.slice(1).forEach((args) => expect(args.join(" ")).toContain("{repository(owner:$owner,name:$name){"));
+    expect(calls.slice(1).map((args) => /query\([^)]*\$v0:(\w+!)/.exec(args.join(" "))?.[1])).toEqual(["String!", "String!", "Int!"]);
   });
 
   it("pairs every answer with its own file, commit and fix, whatever order they come in", async () => {

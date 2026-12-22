@@ -137,7 +137,7 @@ Traps:
   be a careful author finishing the work in small steps.
 - The days are between two merges and say nothing about the age of the bug, which can have been there long before.
 - A revert that is followed by the work done again is one story, not two failures: lines a revert put back count as written by the revert.
-- `after` is the PR with the most of the lines among the recent ones, from a fifth of them up; older code can hold more. A second recent PR is not named, and which lines are comments or imports is judged from the part the diff shows.
+- `after` is the PR with the most of the lines among the recent ones, from a fifth of them up; older code can hold more. A second recent PR is not named, and which lines are comments or imports is judged from the part the diff shows, and a comment with no space before it counts as code.
   `repairs` misses a fix that only adds a check, lines whose last writer was merged more than `withinDays` before, and lines
   pushed without a PR. So no group does not mean that every fix held. `largeLeftOut` and `olderLeftOut` were not traced; when `unread` is more
   than a few, give `unreadBecause` and rest nothing on the shares.
@@ -203,5 +203,6 @@ reached, raise `--max` until both cover all N days. Never change `--days` on one
 or take in the day of the change. A bug label added later counts in both periods, so an older period has had
 longer to collect them; say so when comparing fixes. Compare the field the issue named, and only
 figures of merged PRs (`waitingOfMerged`, `openToMerge`, `bugs`, `repairs`, the buckets) when `openPrsNotRead` is above 0 on
-either side: each run then read a different part of the open PRs. Say how many
+either side: each run then read a different part of the open PRs. For `repairs`, compare `unread` too: it can be higher for an older period only because
+branches opened since. Say how many
 PRs each side has and what else changed in between; a difference on a few PRs is not a result.
