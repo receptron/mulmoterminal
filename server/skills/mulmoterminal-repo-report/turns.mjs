@@ -19,15 +19,17 @@ const INSIDERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const latest = (items, at) => items.reduce((found, item) => (item.at <= at && (found === null || item.at >= found.at) ? item : found), null);
 
 function ciOf(commit, ignored, until) {
-  const jobs = commit.checks.map((check) => [check.start, check.running ? until : check.end]).filter(([start, end]) => start !== null && end !== null);
-  const spans = jobs.length === 0 ? [] : [[commit.at, commit.at], ...jobs];
+  // A skipped job starts and ends at one instant: nothing waited for it.
+  const jobs = commit.checks
+    .map((check) => [check.start, check.running ? until : check.end])
+    .filter(([start, end]) => start !== null && end !== null && end > start);
+  // The push itself has no length: 1 ms, for the union to keep it.
+  const spans = jobs.length === 0 ? [] : [[commit.at, commit.at + 1], ...jobs];
   const from = Math.min(...spans.map(([start]) => start));
   const to = Math.max(...spans.map(([, end]) => end));
-  // The push itself has no length, so it is widened to 1 ms for the union to keep it.
-  const widened = spans.map(([start, end]) => [start, Math.max(end, start + 1)]);
   return {
     at: commit.at,
-    running: spans.length === 0 ? [] : unionWithin(widened, from, to + 1, CI_BRIDGE_MS),
+    running: spans.length === 0 ? [] : unionWithin(spans, from, to, CI_BRIDGE_MS),
     failing: failuresOf(commit)
       .filter((failure) => !ignored.has(failure.name))
       .map((failure) => [failure.from, failure.to]),
