@@ -231,10 +231,12 @@ What it answers:
   waiting to be merged. Given both added up over pull requests and as time on the clock, since ten
   pull requests waiting through one night are still one night.
 - **Whose turn it is**, and what is stuck right now. A review nobody was asked for shows as nobody's.
+  Before calling a stuck pull request ready to merge, the agent checks whether it still needs a review or has conflicts.
 - **Which checks** are slow, fail often, or finish last. Some outside CI services tell GitHub only the result and not
   when they started; the report then says that their time cannot be seen.
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
-  repository, and whether fixes there are more common in the week after a new feature than in the week before.
+  repository, and whether fixes there are more common in the week after a new feature than in the week before. Documentation, tests and
+  translations are left out, so this says little about a repository made of texts.
 
 The figures are computed by a program; the agent explains them, says what speaks against each finding,
 and asks which to file as issues. Nothing is filed before you pick. Each issue names the figure to read

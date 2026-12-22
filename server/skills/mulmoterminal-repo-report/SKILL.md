@@ -40,7 +40,9 @@ into a command line (a login of only letters, digits, `-` and `_` may go there),
 
 Every instant a PR was open belongs to one turn: `draft`, `ci`, `author` (a check failed, or someone
 answered and the author had not moved), `review` (a reviewer was asked, or an outside contributor
-was waiting for a first look), `merge` (nothing left but to merge).
+was waiting for a first look), `merge` (approved, or by an insider and nobody was asked).
+It is worked out from what happened on the PR. The rules of the repository are not in it, so `merge` does not say that the
+PR can be merged.
 
 | Field | Read it as |
 |---|---|
@@ -49,7 +51,7 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `hoursInGapsOver4h` | mostly nights, weekends and other work, not something to be fast at |
 | `concentration` | a high share means a handful of PRs, so look at those; a low one means the process |
 | `heldBy` | who a turn was with. `team:<slug>` is a team that was asked. `login: null` is nobody in particular, which usually means no one was assigned |
-| `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it |
+| `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it. **Check a `merge` row before you show it**, see the traps |
 | `checks` | `finishedLast` counts the times a PR stopped waiting for CI when this check finished, not the time it cost: speeding it up helps only down to the next slowest check. **It may be last because it started late**, see the traps |
 | `checkRuns` | `withoutStart` runs came as a commit status, as Prow, Jenkins and other outside CI report: GitHub knows when they ended and not when they started. **Their time is not in `ci` but in the turns of people**, and a check with only such runs has `null` in `finishedLast` and the minutes |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
@@ -80,6 +82,12 @@ Traps:
   a PR. Ask which checks matter here, and look at the PR before resting a finding on it.
 - `review` sees requests, verdicts and outside contributors. Reviews done elsewhere, or posted as the author's own
   comments, land in `ci` or `merge`: 0 hours does not mean nobody reviews.
+- `merge` can hide a review the repository still requires, or conflicts. For a period that ends now, ask for every `openNow` row with
+  `merge`, and for any other open PR you call ready:
+  `gh pr view <n> -R github.com/<owner>/<repo> --json state,isDraft,reviewDecision,mergeable`. With `REVIEW_REQUIRED` it needs a review, with
+  `CHANGES_REQUESTED` the changes or a new review, with `CONFLICTING` an update of the branch: show that as the next step, not "merge it". With `UNKNOWN` ask once more,
+  then say it is not known. This is how it stands now: do not say it held the PR for all its `waitingHours`. When most of them need a review,
+  the hours of `merge` in `waiting` and `heldBy` are not a wait for somebody to press merge either; say so.
 - `merge` on a one-person repository also holds the time an agent or the author was still checking
   locally, which GitHub cannot see. Say so. `conversations` covers all the turns of the PRs it matched, not
   `merge` alone: show its totals beside the turns and do not subtract one from the other.
@@ -91,6 +99,9 @@ Traps:
   an issue with one. Before reading anything into few fixes, look at `bugs.titlePrefixes` (`null` is a title
   without one) and at a few PRs that repaired something: if this repository marks fixes another way, the bug
   figures say nothing, and the report says that.
+- `bugs.files` and `aroundFeatures` leave out documentation, tests, translations, images, lock files and `package.json`. In a repository
+  of texts or data they can be empty though there are fixes: look at `files` in `detailFile`, and when few PRs have
+  another file, say that the figures do not cover this repository, not that no file stands out.
 - Titles, labels, linked issues, sizes and files are as they are today, also for a past period.
 - A bucket (`bySize`, `byCommitsAfterOpen`) shows what goes together, not what causes what.
 - `conversations` counts a wait once it ended. A question or CI watch still unanswered at the end of the period
