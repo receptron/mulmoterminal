@@ -2,11 +2,12 @@
 // Of the diffs, only the replaced lines are kept, and those are never printed.
 import { codeFiles } from "./figures.mjs";
 import { BUG_MARKS, callGh, explained, isMarkedBug } from "./github.mjs";
-import { replacedLines } from "./repairs.mjs";
+import { canPrecede, replacedLines } from "./repairs.mjs";
 
 const AT_ONCE = 6;
 const FILES_PER_CALL = 10;
 const ITEMS_PER_CALL = 25;
+const ITEMS_PER_RETRY = 10;
 
 const HOST = ["api", "--hostname", "github.com"];
 // Every open branch that holds the commit counts too, so there can be many.
@@ -24,8 +25,18 @@ async function mapAtOnce(items, work) {
   return results;
 }
 
-async function answerOf({ signal, gh }, args) {
-  const text = await gh([...HOST, ...args], signal);
+/** When GitHub cannot answer for one item of a query, `gh` fails and still prints what it has for the others. */
+async function printedBy({ signal, gh }, args) {
+  try {
+    return await gh([...HOST, ...args], signal);
+  } catch (err) {
+    if (signal?.aborted || !/"data":\s*\{\s*"repository":\s*\{/.test(err.stdout ?? "")) throw err;
+    return err.stdout;
+  }
+}
+
+async function answerOf(asked, args) {
+  const text = await printedBy(asked, args);
   try {
     return JSON.parse(text);
   } catch {
@@ -70,7 +81,9 @@ async function blamed(asked, at, files) {
         field: (path) => `blame(path:${path}){ranges{startingLine endingLine commit{oid}}}`,
       },
     );
-    answers.push(...part.map((_, index) => object[`a${String(index)}`].ranges));
+    const histories = part.map((_, index) => object?.[`a${String(index)}`]);
+    if (!histories.every(Boolean)) throw new Error("GitHub gave no line history for a file");
+    answers.push(...histories.map(({ ranges }) => ranges));
   }
   return files.flatMap(({ path, lines }, index) =>
     lines.map(({ at: line, text }) => ({
@@ -101,7 +114,7 @@ function writerOf(commit, repo) {
 /** A commit GitHub does not answer for, or that is in more PRs than were read, is left out. */
 async function writersOf(asked, commits) {
   const answer = await askEach(asked, commits, { wrap: (fields) => fields, field: (id) => `object(expression:${id}){... on Commit{${ASSOCIATED}}}` });
-  const isWhole = ([, found]) => found !== null && found.associatedPullRequests.totalCount <= found.associatedPullRequests.nodes.length;
+  const isWhole = ([, found]) => Boolean(found) && found.associatedPullRequests.totalCount <= found.associatedPullRequests.nodes.length;
   return commits
     .map((commit, index) => [commit, answer[`a${String(index)}`]])
     .filter(isWhole)
@@ -110,51 +123,57 @@ async function writersOf(asked, commits) {
 
 async function bugMarksOf(asked, numbers) {
   const answer = await askEach(asked, numbers, { wrap: (fields) => fields, field: (number) => `pullRequest(number:${number}){${BUG_MARKS}}` });
-  return numbers.map((number, index) => [number, isMarkedBug(answer[`a${String(index)}`])]);
+  return numbers
+    .map((number, index) => [number, answer[`a${String(index)}`]])
+    .filter(([, found]) => Boolean(found))
+    .map(([number, found]) => [number, isMarkedBug(found)]);
 }
 
-/** What `work` finds for each item, asked in parts. Many fixes share a part, so when one fails each half gets one more try. */
-async function lookUp(items, work) {
-  const inHalves = async (part) => (await Promise.all(chunks(part, Math.ceil(part.length / 2)).map(work))).flatMap((half) => half ?? []);
-  const answers = await mapAtOnce(chunks([...new Set(items)], ITEMS_PER_CALL), async (part) => (await work(part)) ?? inHalves(part));
-  return new Map(answers.flat());
+/** What `work` finds for each item. Many fixes share a call, so what is missing after a first pass is asked for once more in smaller parts. */
+async function lookUp(items, work, orNull) {
+  const pass = async (wanted, size, onError) => (await mapAtOnce(chunks(wanted, size), orNull(work, onError))).flatMap((part) => part ?? []);
+  const wanted = [...new Set(items)];
+  const first = new Map(await pass(wanted, ITEMS_PER_CALL, () => {}));
+  const missing = wanted.filter((item) => !first.has(item));
+  return new Map([...first, ...(await pass(missing, ITEMS_PER_RETRY))]);
 }
 
-/** Every replaced line with the PR that last wrote it, by PR number. A PR that cannot be read is null and does not
+/** Every replaced line with the PR that last wrote it, if that can precede the repair, by PR number. A PR that cannot be read is null and does not
  *  stop the others: a base commit can be gone, and a very large file has no history GitHub will give. */
 export async function readReplacedLines({ repo, prs, signal, gh = callGh }) {
   const asked = { repo, signal, gh };
   const problems = [];
-  const orNull = (work) => async (item) => {
-    try {
-      return await work(item);
-    } catch (err) {
-      if (signal?.aborted) throw err;
-      problems.push(explained(err, repo).message);
-      return null;
-    }
-  };
+  const keep = (err) => problems.push(explained(err, repo).message);
+  const orNull =
+    (work, onError = keep) =>
+    async (item) => {
+      try {
+        return await work(item);
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        onError(err);
+        return null;
+      }
+    };
   const found = await mapAtOnce(
     prs,
     orNull((pr) => linesReplacedBy(asked, pr)),
   );
   const commits = found.flatMap((lines) => (lines ?? []).map(({ commit }) => commit));
-  const writers = await lookUp(
-    commits,
-    orNull((part) => writersOf(asked, part)),
-  );
-  const numbers = [...writers.values()].flatMap((writer) => (writer ? [writer.number] : []));
-  const marks = await lookUp(
-    numbers,
-    orNull((part) => bugMarksOf(asked, part)),
-  );
-  const isKnown = ({ commit }) => writers.get(commit) === null || marks.has(writers.get(commit)?.number);
-  const withWriter = ({ path, text, commit }) => {
+  const writers = await lookUp(commits, (part) => writersOf(asked, part), orNull);
+  const before = (pr, commit) => {
     const writer = writers.get(commit);
+    return writer && canPrecede(writer, pr) ? writer : null;
+  };
+  const numbers = prs.flatMap((pr, index) => (found[index] ?? []).flatMap(({ commit }) => before(pr, commit)?.number ?? []));
+  const marks = await lookUp(numbers, (part) => bugMarksOf(asked, part), orNull);
+  const withWriter = (pr, { path, text, commit }) => {
+    const writer = before(pr, commit);
     return { path, text, writer: writer && { ...writer, bugLabel: marks.get(writer.number) } };
   };
-  const withWriters = (lines) => (lines?.every(isKnown) ? lines.map(withWriter) : null);
-  const read = new Map(prs.map((pr, index) => [pr.number, withWriters(found[index])]));
+  const isKnown = (pr, { commit }) => writers.has(commit) && (before(pr, commit) === null || marks.has(before(pr, commit).number));
+  const withWriters = (pr, lines) => (lines?.every((line) => isKnown(pr, line)) ? lines.map((line) => withWriter(pr, line)) : null);
+  const read = new Map(prs.map((pr, index) => [pr.number, withWriters(pr, found[index])]));
   const isAllRead = [...read.values()].every((lines) => lines !== null);
   return { read, problem: isAllRead ? null : (problems[0] ?? "GitHub did not say who wrote some of the lines") };
 }

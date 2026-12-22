@@ -28,7 +28,7 @@ merged fixes and reverts ─► diff against the merge base ─► replaced line
 - **Lines that say nothing are left out** (`telling.mjs`): moved or indented anew, brackets, comments, imports. This reads the hunk as text, with no
   parser for each language, so a comment or import that begins and ends outside the hunk stays in. An approximation is enough: the share of the
   lines decides, and the agent opens the PRs.
-- **Dependency updates are no repairs**, though many are titled `fix(deps)`: a new version always replaces the last one. This holds only here;
+- **PRs with a dependency scope in the title are no repairs** (`fix(deps)`): a new version always replaces the last one. Told by the scope alone. This holds only here;
   `isFix` is as before.
 - **Today's titles and labels, also for a past period**, as for every other figure of the report. Asking for each title as it was would give this one
   section another idea of a fix than the rest.

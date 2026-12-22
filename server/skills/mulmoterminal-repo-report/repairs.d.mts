@@ -10,7 +10,7 @@ export interface Writer {
 export interface ReplacedLine {
   path: string;
   text: string;
-  /** Null when no merged pull request holds the commit, as for a direct push. */
+  /** Null when the PR that wrote it cannot precede the repair, or there is none, as for a direct push. */
   writer: Writer | null;
 }
 export interface ToTrace {
@@ -68,4 +68,5 @@ export interface RepairFigures {
 export function isRepair(pr: Pick<PullRequest, "title" | "bugLabel">): boolean;
 export function repairsToTrace(people: readonly PullRequest[], window: Window): ToTrace;
 export function replacedLines(files: readonly ChangedFile[]): { path: string; lines: { at: number; text: string }[] }[] | null;
+export function canPrecede(writer: Pick<Writer, "number" | "mergedAt">, repair: Pick<PullRequest, "number" | "mergedAt">): boolean;
 export function repairFigures(asked: ToTrace, history: LineHistory): RepairFigures;

@@ -7,6 +7,8 @@ const COMMENT_STARTS = ["//", "/*", "*/", "* ", "<!--", "-->"];
 const IMPORTS = [/^import\s/, /^use\s[^()]*;$/, /^using (?:static |namespace )?[\w.:]+;$/, /^from .* import\b/, /^export .* from ["']/, /^#\s*include\b/];
 const OPENS_BRACES = [/^import\s[^{}()="']*\{[^}]*$/, /^export(?: type)? ?\{[^}]*$/, /^use\s[\w:]*\{[^}]*$/];
 const OPENS_PARENS = /^import \($|^from .* import \([^)]*$/;
+// The spaces tell it from a glob or a regular expression.
+const OPENS_COMMENT_AFTER_CODE = /\s\/\*(?:\s|\*|$)/;
 const ENDS_IMPORT = /^\}\s*from ["']/;
 const IMPORTED_NAME = /^[\w$ ]+,?$/;
 
@@ -27,11 +29,9 @@ function closerOf(text) {
   return OPENS_BRACES.some((form) => form.test(text)) ? "}" : null;
 }
 
-/** How many lines before `index` belong to the comment or import that ends there and began above the part shown. */
-function linesBefore(texts, index) {
-  const text = texts[index];
-  if (text.endsWith("*/") && !text.includes("/*")) return index;
-  if (!ENDS_IMPORT.test(text)) return 0;
+/** How many lines before `index` are names of the import that ends there and began above the part shown. */
+function namesBefore(texts, index) {
+  if (!ENDS_IMPORT.test(texts[index])) return 0;
   const others = texts.slice(0, index).toReversed();
   const names = others.findIndex((other) => !IMPORTED_NAME.test(other));
   return names === -1 ? others.length : names;
@@ -50,7 +50,9 @@ export function areTelling(texts, path) {
     }
     closer = closerOf(text);
     if (closer !== null || isCommentOrImport(text, extension)) others.add(index);
-    Array.from({ length: linesBefore(texts, index) }, (_, back) => others.add(index - 1 - back));
+    Array.from({ length: namesBefore(texts, index) }, (_, back) => others.add(index - 1 - back));
+    const opened = text.search(OPENS_COMMENT_AFTER_CODE);
+    if (closer === null && opened > 0 && !text.slice(opened).includes("*/")) closer = "*/";
   });
   return texts.map((text, index) => !others.has(index) && isTelling(text));
 }

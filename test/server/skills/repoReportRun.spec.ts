@@ -158,6 +158,7 @@ describe("one run", () => {
     calls.forEach((args) => {
       expect(args[args.indexOf("--hostname") + 1]).toBe("github.com");
       expect(args.join(" ")).toContain("checkSuite{createdAt}");
+      expect(args.join(" ")).toContain("headRefOid baseRefOid");
       expect(args.join(" ")).toContain("states:$states,orderBy:{field:UPDATED_AT,direction:DESC}");
     });
     expect([bots, figures]).toMatchObject([[["ci-helper"], ["ci-helper"]], { namedAsBots: ["ci-helper"] }]);

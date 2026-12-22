@@ -32,28 +32,30 @@ export function repairsToTrace(people, window) {
   return { traced: small.slice(0, MAX_TRACED), all: repairs.length, large: repairs.length - small.length, older: Math.max(0, small.length - MAX_TRACED) };
 }
 
-/** The old lines of each hunk with their numbers, and the text of the added ones. */
-function linesOf(patch) {
+/** The lines of each hunk as they were and as they are, with their numbers in the old file. */
+function hunksOf(patch) {
   const hunks = [];
-  const added = [];
   let at = 0;
   patch.split("\n").forEach((line) => {
     const hunk = /^@@ -(\d+)/.exec(line);
     if (hunk) {
       at = Number(hunk[1]);
-      hunks.push([]);
-    } else if (line.startsWith("+")) added.push(line.slice(1).trim());
-    else if (line.startsWith("-") || line.startsWith(" ")) hunks.at(-1).push({ at: at++, text: line.slice(1).trim(), isRemoved: line.startsWith("-") });
+      hunks.push({ before: [], after: [] });
+      return;
+    }
+    const [mark, text] = [line.slice(0, 1), line.slice(1).trim()];
+    if (mark === "+" || mark === " ") hunks.at(-1).after.push({ text, isChanged: mark === "+" });
+    if (mark === "-" || mark === " ") hunks.at(-1).before.push({ at: at++, text, isChanged: mark === "-" });
   });
-  return { hunks, added };
+  return hunks;
 }
 
-function removedIn(hunk, path) {
+function changedIn(lines, path) {
   const telling = areTelling(
-    hunk.map(({ text }) => text),
+    lines.map(({ text }) => text),
     path,
   );
-  return hunk.filter(({ isRemoved }, index) => isRemoved && telling[index]).map(({ at, text }) => ({ at, text }));
+  return lines.filter(({ isChanged }, index) => isChanged && telling[index]);
 }
 
 /** Takes each line that is also in `added` out of `lines`, and its match out of `added`. */
@@ -78,8 +80,9 @@ export function replacedLines(files) {
     .filter((file) => file.patch)
     .map((file) => {
       const path = file.previous_filename ?? file.filename;
-      const { hunks, added } = linesOf(file.patch);
-      const removed = hunks.flatMap((hunk) => removedIn(hunk, path));
+      const hunks = hunksOf(file.patch);
+      const removed = hunks.flatMap(({ before }) => changedIn(before, path)).map(({ at, text }) => ({ at, text }));
+      const added = hunks.flatMap(({ after }) => changedIn(after, file.filename)).map(({ text }) => text);
       return { path, ...withoutMoved(removed, added) };
     });
   const removed = changed.flatMap(({ path, lines }) => lines.map((line) => ({ path, ...line })));
@@ -88,11 +91,16 @@ export function replacedLines(files) {
   return [...byPath].map(([path, lines]) => ({ path, lines: lines.map(({ at, text }) => ({ at, text })) }));
 }
 
+/** Whether a repair can be listed under the PR that wrote what it replaced: another one, merged shortly before. */
+export function canPrecede(writer, repair) {
+  const isRecent = writer.mergedAt < repair.mergedAt && repair.mergedAt - writer.mergedAt <= RECENT_DAYS * DAY_MS;
+  return isRecent && writer.number !== repair.number;
+}
+
 /** Of the recent PRs, the one that wrote most of what a repair replaced, when that is enough. Older code may hold more. */
 function precededBy(repair, lines) {
-  const isRecent = (writer) => writer !== null && writer.mergedAt < repair.mergedAt && repair.mergedAt - writer.mergedAt <= RECENT_DAYS * DAY_MS;
   const byWriter = Map.groupBy(
-    lines.filter(({ writer }) => isRecent(writer) && writer.number !== repair.number),
+    lines.filter(({ writer }) => writer !== null && canPrecede(writer, repair)),
     ({ writer }) => writer.number,
   );
   const [most] = [...byWriter.values()].toSorted((a, b) => b.length - a.length || b[0].writer.mergedAt - a[0].writer.mergedAt);
