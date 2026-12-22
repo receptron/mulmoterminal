@@ -32,20 +32,22 @@ export function repairsToTrace(people, window) {
   return { traced: small.slice(0, MAX_TRACED), all: repairs.length, large: repairs.length - small.length, older: Math.max(0, small.length - MAX_TRACED) };
 }
 
-/** The lines of each hunk as they were and as they are, with their numbers in the old file. */
+/** The lines of each hunk as they were and as they are, with their numbers in the old file and the edit they are part of:
+ *  changed lines with no unchanged one between them. */
 function hunksOf(patch) {
   const hunks = [];
   let at = 0;
+  let edit = 0;
   patch.split("\n").forEach((line) => {
     const hunk = /^@@ -(\d+)/.exec(line);
     if (hunk) {
       at = Number(hunk[1]);
       hunks.push({ before: [], after: [] });
-      return;
     }
     const [mark, text] = [line.slice(0, 1), line.slice(1).trim()];
-    if (mark === "+" || mark === " ") hunks.at(-1).after.push({ text, isChanged: mark === "+" });
-    if (mark === "-" || mark === " ") hunks.at(-1).before.push({ at: at++, text, isChanged: mark === "-" });
+    if (hunk || mark === " ") edit += 1;
+    if (mark === "+" || mark === " ") hunks.at(-1).after.push({ text, edit, isChanged: mark === "+" });
+    if (mark === "-" || mark === " ") hunks.at(-1).before.push({ at: at++, text, edit, isChanged: mark === "-" });
   });
   return hunks;
 }
@@ -55,44 +57,48 @@ function changedIn(lines, path) {
     lines.map(({ text }) => text),
     path,
   );
-  return lines
-    .map(({ at, text, isChanged }, index) => ({ at, text, isChanged, code: codes[index] }))
-    .filter(({ isChanged, code }) => isChanged && code !== null);
+  return lines.map((line, index) => ({ ...line, code: codes[index] })).filter(({ isChanged, code }) => isChanged && code !== null);
 }
 
-/** Takes each line whose code is also in `added` out of `lines`, and its match out of `added`. */
-function withoutMoved(lines, added) {
-  const left = new Map();
-  added.forEach((code) => left.set(code, (left.get(code) ?? 0) + 1));
-  const isMoved = ({ code }) => {
-    const count = left.get(code) ?? 0;
-    if (count > 0) left.set(code, count - 1);
-    return count > 0;
+/** Every copy of a line that comes back counts as moved: nothing says which of them did, and choosing one would let the order
+ *  of the lines name the writer. What was added without a line to match it is left for a wider look. */
+function settled(removed, added) {
+  const back = new Set(added.map(({ code }) => code));
+  const unmatched = Map.groupBy(removed, ({ code }) => code);
+  return {
+    removed: removed.filter(({ code }) => !back.has(code)),
+    added: added.filter(({ code }) => unmatched.get(code)?.pop() === undefined),
   };
-  const rest = lines.filter((line) => !isMoved(line));
-  return { lines: rest, added: [...left].flatMap(([code, count]) => Array.from({ length: count }, () => code)) };
 }
+
+function settledWithin(scopeOf, { removed, added }) {
+  const [removedIn, addedIn] = [Map.groupBy(removed, scopeOf), Map.groupBy(added, scopeOf)];
+  const parts = [...new Set([...removedIn.keys(), ...addedIn.keys()])].map((scope) => settled(removedIn.get(scope) ?? [], addedIn.get(scope) ?? []));
+  return { removed: parts.flatMap((part) => part.removed), added: parts.flatMap((part) => part.added) };
+}
+
+function changedLinesOf(file) {
+  const path = file.previous_filename ?? file.filename;
+  const hunks = hunksOf(file.patch);
+  const placed = (line) => ({ ...line, path });
+  return {
+    removed: hunks.flatMap(({ before }) => changedIn(before, path)).map(placed),
+    added: hunks.flatMap(({ after }) => changedIn(after, file.filename)).map(placed),
+  };
+}
+
+// The nearest place first, so that a line given another comment is not taken for one deleted elsewhere.
+const SCOPES = [({ path, edit }) => `${String(edit)} ${path}`, ({ path }) => path, () => "the whole change"];
 
 /** The lines a change took out of files that were there before, by their old path and number. A line that is only
- *  moved, indented anew or given another comment is not one. In its own file each line needs its own match. A match left over
- *  in another file stands for every copy taken out, since nothing says which of them moved there.
+ *  moved, indented anew or given another comment is not one.
  *  Null when GitHub left out a diff, since part of the lines would mislead. */
 export function replacedLines(files) {
   if (files.some((file) => !file.patch && file.changes > 0)) return null;
-  const changed = files
-    .filter((file) => file.patch)
-    .map((file) => {
-      const path = file.previous_filename ?? file.filename;
-      const hunks = hunksOf(file.patch);
-      const removed = hunks.flatMap(({ before }) => changedIn(before, path));
-      const added = hunks.flatMap(({ after }) => changedIn(after, file.filename)).map(({ code }) => code);
-      return { path, ...withoutMoved(removed, added) };
-    });
-  const removed = changed.flatMap(({ path, lines }) => lines.map((line) => ({ path, ...line })));
-  const elsewhere = new Set(changed.flatMap(({ added }) => added));
-  const gone = removed.filter(({ code }) => !elsewhere.has(code));
-  const byPath = Map.groupBy(gone, ({ path }) => path);
-  return [...byPath].map(([path, lines]) => ({ path, lines: lines.map(({ at, text }) => ({ at, text })) }));
+  const changed = files.filter((file) => file.patch).map(changedLinesOf);
+  const all = { removed: changed.flatMap(({ removed }) => removed), added: changed.flatMap(({ added }) => added) };
+  const { removed } = SCOPES.reduce((left, scopeOf) => settledWithin(scopeOf, left), all);
+  return [...Map.groupBy(removed, ({ path }) => path)].map(([path, lines]) => ({ path, lines: lines.map(({ at, text }) => ({ at, text })) }));
 }
 
 /** Whether a repair can be listed under the PR that wrote what it replaced: another one, merged shortly before. */
@@ -107,7 +113,9 @@ function precededBy(repair, lines) {
     lines.filter(({ writer }) => writer !== null && canPrecede(writer, repair)),
     ({ writer }) => writer.number,
   );
-  const [most] = [...byWriter.values()].toSorted((a, b) => b.length - a.length || b[0].writer.mergedAt - a[0].writer.mergedAt);
+  const [most] = [...byWriter.values()].toSorted(
+    (a, b) => b.length - a.length || b[0].writer.mergedAt - a[0].writer.mergedAt || b[0].writer.number - a[0].writer.number,
+  );
   if (!most || most.length / lines.length < MIN_SHARE) return null;
   return { repair, writer: most[0].writer, lines: most.length, ofLines: lines.length, files: mostIn(most) };
 }

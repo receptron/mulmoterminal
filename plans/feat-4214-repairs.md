@@ -30,8 +30,10 @@ merged fixes and reverts ─► diff against the merge base ─► replaced line
   parser for each language, so a comment or import that begins and ends outside the hunk stays in, and so does a comment with no
   space before it (`true// old`). An approximation is enough: the share of the
   lines decides, and the agent opens the PRs.
-- **A line that comes back in another file has moved**, and so has every other copy of it that the fix took out: nothing says which of them
-  went there, and choosing one would let the order of the files name the writer.
+- **A line that comes back has moved, and so has every other copy of it that was taken out there.** Nothing says which copy came back, and
+  choosing one would let the order of the lines or files name the writer. Looked for in the same edit first, then in the file, then in the
+  whole change, so a line that only got another comment is not taken for a copy deleted elsewhere. The price is that a real deletion next to
+  a copy that moved is missed.
 - **PRs with a dependency scope in the title are no repairs** (`fix(deps)`): a new version always replaces the last one. Told by the scope alone. This holds only here;
   `isFix` is as before.
 - **Today's titles and labels, also for a past period**, as for every other figure of the report. Asking for each title as it was would give this one
