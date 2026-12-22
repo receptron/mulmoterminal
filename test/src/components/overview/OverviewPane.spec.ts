@@ -1,0 +1,121 @@
+// The Overview screen (#4225): what waits, answered in place, and a line per project.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import type { Overview, OverviewWaiting } from "../../../../common/overview";
+import { gridSessionJump } from "../../../../src/composables/gridSessionJump";
+import { refreshOverview } from "../../../../src/composables/overviewStore";
+
+const OverviewPane = (await import("../../../../src/components/overview/OverviewPane.vue")).default;
+
+const asking = (session: string): OverviewWaiting => ({
+  session,
+  project: "me/app",
+  title: "Add a button",
+  question: {
+    sessionId: session,
+    toolUseId: `tool-${session}`,
+    questions: [{ question: "Which side?", header: "", options: [{ label: "Left" }, { label: "Right" }], multiSelect: false }],
+  },
+  answerable: true,
+});
+
+let served: Overview | null;
+let answerStatus: number;
+let answerReason: string;
+let posts: { url: string; body: unknown }[];
+
+beforeEach(() => {
+  served = { waiting: [], projects: [] };
+  answerStatus = 200;
+  answerReason = "closed";
+  posts = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/overview") return served ? new Response(JSON.stringify(served)) : new Response("{}", { status: 500 });
+      posts.push({ url, body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify({ ok: answerStatus === 200, reason: answerReason }), { status: answerStatus });
+    }),
+  );
+});
+afterEach(() => {
+  gridSessionJump.value = null;
+  vi.unstubAllGlobals();
+});
+
+const shown = async () => {
+  const wrapper = mount(OverviewPane);
+  await flushPromises();
+  return wrapper;
+};
+
+describe("OverviewPane", () => {
+  it("says so when nothing is waiting", async () => {
+    const wrapper = await shown();
+    expect(wrapper.text()).toContain("Nothing needs you right now");
+    expect(wrapper.find("[data-testid=overview-waiting]").exists()).toBe(false);
+  });
+
+  it("answers a question by its option, for the session that asked", async () => {
+    served = { waiting: [asking("a"), asking("b")], projects: [] };
+    const wrapper = await shown();
+    const second = wrapper.findAll("[data-testid=overview-waiting]")[1];
+    await second?.findAll("[data-testid=question-option]")[1]?.trigger("click");
+    await flushPromises();
+    expect(posts).toEqual([{ url: "/api/question/b/answer?surface=chat", body: { toolUseId: "tool-b", picks: [[1]] } }]);
+    expect(wrapper.findAll("[data-testid=overview-sent]")).toHaveLength(1);
+  });
+
+  it("keeps the card and says why when the answer could not be delivered", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    answerStatus = 409;
+    answerReason = "partial";
+    const wrapper = await shown();
+    await wrapper.get("[data-testid=question-option]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=question-failure]").text()).toContain("Finish it in the terminal");
+  });
+
+  it("offers only the terminal for a permission prompt, and for a session it cannot type into", async () => {
+    const goTo = vi.fn();
+    gridSessionJump.value = { has: (session) => session === "a", goTo, goToSlot: vi.fn() };
+    served = {
+      waiting: [
+        { ...asking("a"), question: null },
+        { ...asking("b"), answerable: false },
+      ],
+      projects: [],
+    };
+    const wrapper = await shown();
+    expect(wrapper.find("[data-testid=question-option]").exists()).toBe(false);
+    const [permission, survivor] = wrapper.findAll("[data-testid=overview-waiting]");
+    await permission?.get("[data-testid=overview-open-terminal]").trigger("click");
+    expect(goTo).toHaveBeenCalledWith("a");
+    expect(survivor?.text()).toContain("Which side?");
+    expect(survivor?.find("[data-testid=overview-open-terminal]").exists()).toBe(false);
+  });
+
+  it("shows each project's state", async () => {
+    served = {
+      waiting: [],
+      projects: [
+        { key: "a", name: "me/app", working: 2, waiting: 1, idle: 0 },
+        { key: "z", name: "me/zoo", working: 0, waiting: 0, idle: 3 },
+      ],
+    };
+    const rows = (await shown()).findAll("[data-testid=overview-project]").map((row) => row.text());
+    expect(rows[0]).toContain("1 waiting for you, 2 working");
+    expect(rows[1]).toContain("Nothing in progress");
+  });
+
+  it("keeps what it had when a later read fails, and says it failed", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    const wrapper = await shown();
+    served = null;
+    await refreshOverview();
+    await flushPromises();
+    expect(wrapper.find("[data-testid=overview-failed]").exists()).toBe(true);
+    expect(wrapper.findAll("[data-testid=overview-waiting]")).toHaveLength(1);
+  });
+});

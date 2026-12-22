@@ -1,0 +1,56 @@
+<script setup lang="ts">
+// What needs the user first, then one line per project (#4225).
+import { computed } from "vue";
+import { useI18n } from "vue-i18n";
+import OverviewWaitingCard from "./OverviewWaitingCard.vue";
+import { whileOverlayVisible } from "../../composables/overlayVisibility";
+import { overview, overviewFailed, refreshOverview } from "../../composables/overviewStore";
+import type { OverviewProject } from "../../../common/overview";
+
+const { t } = useI18n();
+
+const waiting = computed(() => overview.value?.waiting ?? []);
+const projects = computed(() => overview.value?.projects ?? []);
+
+function projectText(project: OverviewProject): string {
+  const parts = [
+    ...(project.waiting > 0 ? [t("overview.projectWaiting", { count: project.waiting })] : []),
+    ...(project.working > 0 ? [t("overview.projectWorking", { count: project.working })] : []),
+  ];
+  return parts.length > 0 ? parts.join(t("overview.separator")) : t("overview.projectIdle");
+}
+
+whileOverlayVisible(() => void refreshOverview());
+</script>
+
+<template>
+  <div class="min-h-0 flex-1 overflow-y-auto font-sans" data-testid="overview-pane">
+    <div class="mx-auto flex max-w-[760px] flex-col gap-8 px-5 py-6">
+      <p v-if="overviewFailed" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-failed">{{ t("overview.loadFailed") }}</p>
+      <p v-if="!overview && !overviewFailed" class="m-0 text-[13px] text-dim">{{ t("overview.loading") }}</p>
+      <template v-if="overview">
+        <section class="flex flex-col gap-3">
+          <h2 class="m-0 text-[16px] font-[650] text-fg">
+            {{ waiting.length > 0 ? t("overview.waitingTitle", { count: waiting.length }) : t("overview.nothingWaiting") }}
+          </h2>
+          <OverviewWaitingCard v-for="item in waiting" :key="`${item.session}-${item.question?.toolUseId ?? ''}`" :item="item" />
+        </section>
+        <section class="flex flex-col gap-1">
+          <h2 class="m-0 mb-1 text-[16px] font-[650] text-fg">{{ t("overview.projectsTitle") }}</h2>
+          <p v-if="projects.length === 0" class="m-0 text-[13px] text-dim">{{ t("overview.noProjects") }}</p>
+          <ul v-else class="m-0 list-none p-0">
+            <li
+              v-for="project in projects"
+              :key="project.key"
+              data-testid="overview-project"
+              class="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-border py-2 text-[14px]"
+            >
+              <span class="min-w-0 flex-1 truncate font-medium text-fg">{{ project.name }}</span>
+              <span :class="project.waiting > 0 ? 'text-amber' : 'text-secondary'">{{ projectText(project) }}</span>
+            </li>
+          </ul>
+        </section>
+      </template>
+    </div>
+  </div>
+</template>

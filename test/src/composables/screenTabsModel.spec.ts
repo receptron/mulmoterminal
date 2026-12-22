@@ -48,7 +48,7 @@ describe("screenOfRoute", () => {
         githubInsightsRepo: "prs",
       },
       ...{ rooms: "rooms", roomView: "rooms", blueprints: "blueprints", blueprintRun: "blueprints", blueprintMarket: "blueprints" },
-      ...{ skills: "skills", library: "library", processes: "processes", usage: "usage", automations: "automations" },
+      ...{ skills: "skills", library: "library", processes: "processes", usage: "usage", automations: "automations", overview: "overview" },
     };
     expect(Object.fromEntries([...OVERLAY_ROUTES].map((name) => [name, screenOfRoute(name)]))).toEqual(expected);
   });

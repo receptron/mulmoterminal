@@ -2,6 +2,7 @@ import { launchMcpGroupsZhCN } from "./launchMcpGroups/zh-CN";
 import type { Messages } from "./messages";
 import { usageViewZhCN } from "./usageView/zh-CN";
 import { automationsViewZhCN } from "./automationsView/zh-CN";
+import { overviewZhCN } from "./overview/zh-CN";
 import { blueprintsZhCN } from "./blueprints/zh-CN";
 import { tipsZhCN } from "./tips/zh-CN";
 import { commandPaletteZhCN } from "./commandPalette/zh-CN";
@@ -585,6 +586,7 @@ export const zhCN: Messages = {
   },
   usageView: usageViewZhCN,
   ...automationsViewZhCN,
+  ...overviewZhCN,
   rowMenu: rowMenuZhCN,
   fileOutline: {
     button: "大纲",

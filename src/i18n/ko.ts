@@ -2,6 +2,7 @@ import { launchMcpGroupsKo } from "./launchMcpGroups/ko";
 import type { Messages } from "./messages";
 import { usageViewKo } from "./usageView/ko";
 import { automationsViewKo } from "./automationsView/ko";
+import { overviewKo } from "./overview/ko";
 import { blueprintsKo } from "./blueprints/ko";
 import { tipsKo } from "./tips/ko";
 import { commandPaletteKo } from "./commandPalette/ko";
@@ -600,6 +601,7 @@ export const ko: Messages = {
   },
   usageView: usageViewKo,
   ...automationsViewKo,
+  ...overviewKo,
   rowMenu: rowMenuKo,
   fileOutline: {
     button: "개요",

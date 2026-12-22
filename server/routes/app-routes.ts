@@ -183,6 +183,9 @@ import type { createTranslationWorker } from "../session/scheduled/translation-w
 import type { createTitleManager } from "../session/list/session-title.js";
 import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
 import { mountProcessRoutes } from "./process-routes.js";
+import { mountOverviewRoute } from "./overview-routes.js";
+import { buildOverview } from "../session/overview/buildOverview.js";
+import { observeSessions } from "../session/overview/observeSessions.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
 import { mountSpaFallback } from "../infra/http/spa-fallback.js";
@@ -583,6 +586,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   mountSessionFacingRoutes(app, deps);
   mountSwitchToken(app, deps);
   mountProcessesPageRoutes(app, deps);
+  mountOverview(app, deps);
   mountGridLayoutRoutes(app, { file: GRID_LAYOUT_FILE, isAllowedOrigin: deps.isAllowedOrigin, attachedSessionIds });
 }
 
@@ -879,5 +883,12 @@ function mountProcessesPageRoutes(app: Express, deps: AppRouteDeps): void {
     listPanePids: tmuxPanePidsBySessionAsync,
     cwdOf: sessionCwd,
     sendSignal: (pid, signal) => process.kill(pid, signal),
+  });
+}
+
+// The Overview screen (#4225): every session stopped on the user, over every project.
+function mountOverview(app: Express, deps: AppRouteDeps): void {
+  mountOverviewRoute(app, {
+    read: async () => buildOverview(await observeSessions((session) => deps.toolStores.toolCallsStore.get(session))),
   });
 }

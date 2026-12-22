@@ -1,0 +1,38 @@
+// The Overview screen (#4225), and the question pane it shares with the grid.
+export const overviewKo = {
+  overview: {
+    title: "모아보기",
+    close: "모아보기 닫기",
+    loading: "읽는 중…",
+    loadFailed: "대기 중인 항목을 읽지 못했습니다. 잠시 후 다시 읽습니다.",
+    waitingTitle: "답변을 기다리는 항목 {count}건",
+    nothingWaiting: "지금은 답할 것이 없습니다",
+    projectsTitle: "프로젝트",
+    noProjects: "실행 중인 에이전트가 없습니다.",
+    projectWaiting: "{count}건이 답변 대기 중",
+    projectWorking: "{count}건 진행 중",
+    projectIdle: "진행 중인 작업 없음",
+    separator: ", ",
+    permission: "계속 진행할 권한을 요청하고 있습니다. 터미널에서만 답할 수 있습니다.",
+    answerInTerminal: "이 질문은 터미널에서 답해 주세요.",
+    openTerminal: "터미널 열기",
+    notInGrid: "이 터미널은 그리드에 열려 있지 않습니다.",
+    sending: "답변을 보내는 중…",
+    sent: "답변했습니다. 작업이 계속됩니다.",
+  },
+  questionPane: {
+    title: "질문",
+    empty: "지금은 묻는 것이 없습니다. 이 세션이 질문하면 자동으로 열립니다.",
+    send: "보내기",
+    ownWords: "직접 답하기",
+    sendWords: "이 내용으로 답하기",
+    ownWordsNote: "질문의 “Type something” 칸에 입력되어 답변으로 전달됩니다.",
+    keysNote: "여기서 답하면 터미널의 키가 눌립니다. 터미널에서 직접 답할 수도 있습니다.",
+    failure: {
+      closed: "이 질문은 더 이상 화면에 없습니다. 다른 곳에서 답했거나 취소되었습니다.",
+      "bad-picks": "선택한 내용이 질문과 맞지 않습니다. 질문이 바뀌었을 수 있으니 다시 시도하세요.",
+      unwritable: "여기서는 이 터미널에 입력할 수 없습니다. 서버 재시작 전부터 실행 중이므로 터미널에서 답해 주세요.",
+      partial: "답변의 일부만 전달된 뒤 중단되었습니다. 현재 상태를 여기서는 알 수 없으니 터미널에서 마무리해 주세요.",
+    },
+  },
+};

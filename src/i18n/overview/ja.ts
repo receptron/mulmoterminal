@@ -1,0 +1,38 @@
+// The Overview screen (#4225), and the question pane it shares with the grid.
+export const overviewJa = {
+  overview: {
+    title: "まとめ",
+    close: "まとめを閉じる",
+    loading: "読み込み中…",
+    loadFailed: "待っているものを読めませんでした。少し後にもう一度読みます。",
+    waitingTitle: "あなたに聞きたいこと {count} 件",
+    nothingWaiting: "いま、あなたに聞きたいことはありません",
+    projectsTitle: "プロジェクト",
+    noProjects: "動いているエージェントはありません。",
+    projectWaiting: "{count} 件があなたの返事待ち",
+    projectWorking: "{count} 件が進行中",
+    projectIdle: "進行中の仕事はありません",
+    separator: "、",
+    permission: "先へ進む許可を求めています。これはターミナルでしか答えられません。",
+    answerInTerminal: "この質問は、ターミナルで答えてください。",
+    openTerminal: "ターミナルを開く",
+    notInGrid: "このターミナルは、グリッドに開いていません。",
+    sending: "答えを送っています…",
+    sent: "答えました。作業が続きます。",
+  },
+  questionPane: {
+    title: "質問",
+    empty: "いま聞かれていることはありません。このセッションが質問すると、自動で開きます。",
+    send: "送る",
+    ownWords: "自分の言葉で答える",
+    sendWords: "この内容で答える",
+    ownWordsNote: "質問の「Type something」の欄に入力され、あなたの答えとして届きます。",
+    keysNote: "ここで答えると、ターミナルのキーが押されます。ターミナルで直接答えることもできます。",
+    failure: {
+      closed: "この質問はもう画面にありません。別の場所で答えたか、取り消されています。",
+      "bad-picks": "選んだ内容が質問に合いませんでした。質問が変わったかもしれません。もう一度試してください。",
+      unwritable: "ここからはこのターミナルに入力できません。サーバーの再起動より前から動いているので、ターミナルで答えてください。",
+      partial: "答えの一部だけが届いたところで中断しました。いまの状態がここからは分からないので、続きはターミナルで答えてください。",
+    },
+  },
+};

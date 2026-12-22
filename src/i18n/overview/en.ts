@@ -1,0 +1,38 @@
+// The Overview screen (#4225), and the question pane it shares with the grid.
+export const overviewEn = {
+  overview: {
+    title: "Overview",
+    close: "Close Overview",
+    loading: "Reading…",
+    loadFailed: "Could not read what is waiting. Trying again shortly.",
+    waitingTitle: "Waiting for you: {count}",
+    nothingWaiting: "Nothing needs you right now",
+    projectsTitle: "Projects",
+    noProjects: "No agents are running.",
+    projectWaiting: "{count} waiting for you",
+    projectWorking: "{count} working",
+    projectIdle: "Nothing in progress",
+    separator: ", ",
+    permission: "It is asking for permission to go on. Only the terminal can answer that.",
+    answerInTerminal: "This one has to be answered in its terminal.",
+    openTerminal: "Open the terminal",
+    notInGrid: "Its terminal is not open in the grid.",
+    sending: "Sending your answer…",
+    sent: "Answered. The work goes on.",
+  },
+  questionPane: {
+    title: "Question",
+    empty: "Nothing is being asked right now. The pane opens by itself when this session asks something.",
+    send: "Send",
+    ownWords: "Answer in your own words",
+    sendWords: "Answer with this",
+    ownWordsNote: "Typed into the question's own “Type something” field, so it comes back as your answer.",
+    keysNote: "Answering here presses the keys in the terminal. You can still answer the dialog directly.",
+    failure: {
+      closed: "That question is no longer the one on screen — it was answered or cancelled elsewhere.",
+      "bad-picks": "Those choices did not fit the question. It may have changed — try again.",
+      unwritable: "This terminal cannot be typed into from here. It outlived a server restart, so answer in the terminal itself.",
+      partial: "Part of the answer reached the dialog before it was interrupted, so where it stands is no longer known from here. Finish it in the terminal.",
+    },
+  },
+};

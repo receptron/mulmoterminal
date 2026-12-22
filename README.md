@@ -2070,6 +2070,10 @@ narrow and tall for one record you are discussing — and each position keeps it
   terminal standing in it. One with none of those gets a **Remove** button (the worktree and its
   merged branch); nothing is removed automatically. Gitignored files (a local `.env`, `node_modules/`)
   do not hold a worktree back, but they go with it, so the row and the confirmation name them.
+- **Overview** — the inbox icon on the toolbar (`/overview`, with the number waiting on it) lists every session,
+  over every project, that has stopped for you. Claude's questions are answered there, with a button or in
+  your own words; a permission prompt has a button to its terminal. Below, one line per repository says how many
+  sessions are waiting and working.
 - **Automations** — **More features** → **Automations** lists everything the scheduler runs: the
   built-in tasks (collection and feed refresh, one per folder, folded into one row; Google
   Calendar sync; the dev worklog) and your own tasks from `config/scheduler/tasks.json`. Each shows
@@ -2437,6 +2441,7 @@ name in `MULMOTERMINAL_HOST` / `MULMOTERMINAL_ALLOWED_ORIGINS`, against DNS rebi
 | `POST /api/npm-package` | The published npm package the dir belongs to (the nearest `package.json` up to the git root, not `private` and not published elsewhere via `publishConfig`, whose latest version on the npm registry names this checkout's repository). Asking sends the package's name to `registry.npmjs.org`, and only when the checkout has a git remote or a `repository` field to compare against; a name kept private only by an `.npmrc` cannot be seen, and a name never published at all is still asked about, since publication is what the question finds out, linked beside the cell's path with the npm logo. |
 | `GET /api/worktrees?cwd=` · `GET /api/worktrees/diff?cwd=` | List managed worktrees / diff one vs its base. |
 | `POST /api/worktrees/create` · `/remove` · `/push` · `/pr` | Create on `agent/<slug>` — or, with `issue: <N>`, on `issue/<N>-<slug>` forked from a freshly fetched `origin/<base>`; remove (managed root only), push, open a PR (`gh`, else compare URL). |
+| `GET /api/overview` | The Overview screen: sessions stopped on a question or a permission prompt (longest wait first, with the question), and per repository how many are waiting, working and idle. |
 | `GET /api/prs` · `GET /api/issues` | Open PRs / issues across the configured `prRepos` — `gh` for github.com entries, `glab` for gitlab.com and any host declared in `gitlabHosts`. |
 | `GET /api/github/board` · `GET /api/github/board/detail` | The experimental board: per configured GitHub repo, cards joining issues, the PRs that close them and the live cells on their branch, each in a progress column; and one card's issue body, checks and reviews (`?repo=owner/repo&issue=N&pr=M`, at least one number; a repo not in `prRepos` is a 404). GitHub only. |
 | `GET /api/github/insights/repos` · `GET /api/github/insights` · `POST /api/github/insights/sync` | Development insights: the repos it may read (configured GitHub repos, repos a cell is in, repos already stored), one repo's report with its sync status (`?repo=owner/repo`; any other repo is a 404), and starting an incremental sync (`{ "repo": "owner/repo" }`, answers 202 at once). |

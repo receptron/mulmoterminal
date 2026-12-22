@@ -214,7 +214,7 @@ describe("AppToolbar per-view buttons", () => {
   // peer of. It used to be single-view only (#886), which left the content surfaces with no way in
   // at all once that view goes.
   it("offers Collections from the grid", async () => {
-    expect(labelsOf(await mountAt("/terminals"))).toEqual(expect.arrayContaining(["Terminals", "Collections"]));
+    expect(labelsOf(await mountAt("/terminals"))).toEqual(expect.arrayContaining(["Terminals", "Overview", "Collections"]));
   });
 
   // Its siblings are NOT always present: one door, not five. A terminal user's row does not grow
@@ -369,6 +369,30 @@ describe("AppToolbar per-view buttons", () => {
 // #941: the view switch is the only group in the nav that changes WHICH VIEW you are in. It is
 // fenced off with a rule; the group makes that structure reach a screen reader too, which a
 // border alone never does.
+describe("AppToolbar overview door (#4225)", () => {
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  const waitingRow = (session: string) => ({ session, project: "me/app", title: "", question: null, answerable: true });
+  const serve = (waiting: unknown[]): void => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url) === "/api/overview" ? new Response(JSON.stringify({ waiting, projects: [] })) : new Response("{}", { status: 404 }),
+    );
+  };
+
+  it("wears how many are waiting, in its name too, and nothing when none is", async () => {
+    serve([waitingRow("a"), waitingRow("b")]);
+    const busy = await mountAt("/terminals");
+    expect(busy.get("[data-testid=overview-badge]").text()).toBe("2");
+    expect(labelsOf(busy)).toContain("Waiting for you: 2");
+    busy.unmount();
+    serve([]);
+    const quiet = await mountAt("/terminals");
+    expect(quiet.find("[data-testid=overview-badge]").exists()).toBe(false);
+    quiet.unmount();
+  });
+});
+
 describe("AppToolbar view-switch grouping", () => {
   const switchGroup = (wrapper: ReturnType<typeof mount>) => wrapper.find("nav[aria-label='Views'] [role='group'][aria-label='Switch view']");
 
@@ -379,7 +403,7 @@ describe("AppToolbar view-switch grouping", () => {
   it("groups the three places", async () => {
     const group = switchGroup(await mountAt("/terminals"));
     expect(group.exists()).toBe(true);
-    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Collections"]);
+    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Overview", "Collections"]);
   });
 
   // The rule is the separator. Losing it turns the nav back into one undifferentiated row,
@@ -403,7 +427,7 @@ describe("AppToolbar view-switch grouping", () => {
   // section, so they belong beyond the rule even though the door to that section is inside it.
   it("leaves the revealed siblings out of the group", async () => {
     const group = switchGroup(await mountAt("/collections"));
-    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Collections"]);
+    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Overview", "Collections"]);
   });
 });
 
@@ -492,7 +516,7 @@ describe("AppToolbar pinned collections", () => {
     const wrapper = await mountAt("/terminals");
     expect(pinGroup(wrapper).classes()).toContain("border-r");
     const switchGroup = wrapper.find("nav[aria-label='Views'] [role='group'][aria-label='Switch view']");
-    expect(switchGroup.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Collections"]);
+    expect(switchGroup.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Overview", "Collections"]);
   });
 
   it("opens the collection in one press", async () => {
@@ -573,7 +597,7 @@ describe("AppToolbar in the office", () => {
 
   it("lists the terminals and the collections as its places outside the office, with no Office among them", async () => {
     const wrapper = await mountAt("/terminals");
-    expect(switchOf(wrapper)).toEqual(["Terminals", "Collections"]);
+    expect(switchOf(wrapper)).toEqual(["Terminals", "Overview", "Collections"]);
     expect(wrapper.find('[data-testid="office-places"]').exists()).toBe(false);
     wrapper.unmount();
   });

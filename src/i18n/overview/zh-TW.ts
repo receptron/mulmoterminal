@@ -1,0 +1,38 @@
+// The Overview screen (#4225), and the question pane it shares with the grid.
+export const overviewZhTW = {
+  overview: {
+    title: "總覽",
+    close: "關閉總覽",
+    loading: "讀取中…",
+    loadFailed: "無法讀取等待中的內容，稍後會再試。",
+    waitingTitle: "等你回答：{count} 項",
+    nothingWaiting: "現在沒有需要你處理的事",
+    projectsTitle: "專案",
+    noProjects: "沒有正在執行的代理。",
+    projectWaiting: "{count} 項等你回答",
+    projectWorking: "{count} 項進行中",
+    projectIdle: "沒有進行中的工作",
+    separator: "，",
+    permission: "它在請求繼續的許可，只能在終端機中回答。",
+    answerInTerminal: "這個問題需要在終端機中回答。",
+    openTerminal: "開啟終端機",
+    notInGrid: "它的終端機沒有在網格中開啟。",
+    sending: "正在送出回答…",
+    sent: "已回答，工作繼續進行。",
+  },
+  questionPane: {
+    title: "問題",
+    empty: "現在沒有提問。此工作階段提問時會自動開啟。",
+    send: "送出",
+    ownWords: "用自己的話回答",
+    sendWords: "用這段話回答",
+    ownWordsNote: "會輸入到問題的「Type something」欄，作為你的回答送回。",
+    keysNote: "在這裡回答會在終端機中按下相應的鍵。你也可以直接在終端機中回答。",
+    failure: {
+      closed: "這個問題已不在畫面上，可能已在別處回答或取消。",
+      "bad-picks": "所選內容與問題不符。問題可能已改變，請重試。",
+      unwritable: "無法從這裡向此終端機輸入。它在伺服器重新啟動前就已執行，請在終端機中回答。",
+      partial: "回答只送達了一部分就被中斷，從這裡無法得知目前狀態。請在終端機中完成。",
+    },
+  },
+};

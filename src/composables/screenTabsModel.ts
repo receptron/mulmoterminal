@@ -51,6 +51,7 @@ const SCREEN_OF_ROUTE: Readonly<Record<string, PaletteScreen>> = {
   processes: "processes",
   usage: "usage",
   automations: "automations",
+  overview: "overview",
 };
 
 const nonEmpty = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
