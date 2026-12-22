@@ -31,12 +31,22 @@ describe("the checks in the facts per PR, read from GitHub", () => {
     ...{ labels: list([]), closingIssuesReferences: list([]), files: list([]), reviews: list([]), comments: list([]), timelineItems: list([]) },
     commits: list([{ commit: { oid: "c", committedDate: iso(0), statusCheckRollup: { contexts: list(contexts) } } }]),
   };
-  const gh = async (args: string[]): Promise<string> => {
-    const nodes = args.includes("states[]=OPEN") ? [node] : [];
-    return JSON.stringify({ data: { repository: { pullRequests: { totalCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
-  };
-  const readers: Readers = { readPullRequests: async (wanted) => readPullRequests({ ...wanted, gh }), readConversations: async () => [] };
-  const run10 = async (isLive: boolean) => report({ repo: "a/b", since: h(0), until: h(10), isLive, bots: [], max: 9, conversations: false }, readers);
+  const slow = (ended: object): unknown => ({
+    ...node,
+    commits: list([{ commit: { oid: "c", committedDate: iso(0), statusCheckRollup: { contexts: list([run("slow", { startedAt: iso(0), ...ended })]) } } }]),
+  });
+  const answer =
+    (nodes: unknown[]) =>
+    async (args: string[]): Promise<string> =>
+      page(args.includes("states[]=OPEN") ? nodes : []);
+  const page = (nodes: unknown[]): string =>
+    JSON.stringify({ data: { repository: { pullRequests: { totalCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
+  const reported = async (nodes: unknown[], isLive: boolean) =>
+    report(
+      { repo: "a/b", since: h(0), until: h(10), isLive, bots: [], max: 9, conversations: false },
+      { readPullRequests: async (wanted) => readPullRequests({ ...wanted, gh: answer(nodes) }), readConversations: async () => [] },
+    );
+  const run10 = async (isLive: boolean) => reported([node], isLive);
 
   it("say a queued check has no start, and count it for no check", async () => {
     const { figures, detail } = await run10(true);
@@ -54,6 +64,15 @@ describe("the checks in the facts per PR, read from GitHub", () => {
     expect(detail[0]?.lastCommit?.checks.filter(({ name }) => name !== "dated")).toEqual([
       { name: "ran", triggered: null, start: iso(1), end: iso(2), result: "passed" },
     ]);
+  });
+
+  it("are the same for a past period whether a check is still running today or has ended since", async () => {
+    const endings = [{ status: "IN_PROGRESS" }, { status: "COMPLETED", conclusion: "SUCCESS", completedAt: iso(12) }];
+    const [today, since] = await Promise.all(endings.map(async (ending) => reported([slow(ending)], false)));
+    expect(today).toEqual(since);
+    expect(today?.detail[0]?.lastCommit?.checks).toMatchObject([{ name: "slow", result: "unfinished" }]);
+    const live = await reported([slow({ status: "IN_PROGRESS" })], true);
+    expect(live.figures.checks).toMatchObject([{ name: "slow", aloneHours: 10 }]);
   });
 });
 

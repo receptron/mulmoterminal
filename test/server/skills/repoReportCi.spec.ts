@@ -209,9 +209,9 @@ describe("the time before a check started", () => {
     expect(waited([setOff({})])).toBe(120);
     expect(waited([setOff({ triggered: h(1.5) })])).toBe(30);
     expect(figuresOf([withChecks([setOff({})])], window).checks).toMatchObject([{ medianMinutesToStart: 120, p90MinutesToStart: 120 }]);
-    const starts = [2, 2.1, 2.2, 2.5].map((start) => setOff({ start: h(start), triggered: h(2) }));
-    expect(figuresOf([withChecks(starts)], window).ci).toMatchObject({ medianMinutesToStart: 6, p90MinutesToStart: 30 });
-    expect(figuresOf([withChecks(starts)], window).checks).toMatchObject([{ medianMinutesToStart: 6, p90MinutesToStart: 30 }]);
+    const starts = [1, 2, 3, 4, 5, 6, 7, 8, 30, 50].map((late) => setOff({ start: h(2) + late * MINUTE, triggered: h(2) }));
+    expect(figuresOf([withChecks(starts)], window).ci).toMatchObject({ medianMinutesToStart: 5, p90MinutesToStart: 30 });
+    expect(figuresOf([withChecks(starts)], window).checks).toMatchObject([{ medianMinutesToStart: 5, p90MinutesToStart: 30 }]);
   });
 
   it("does not take a skipped job, a status, or a run cancelled before it had a runner for one that started at once", () => {
@@ -273,7 +273,8 @@ describe("a merge while a check ran", () => {
   });
 
   it("is not seen for a check that only started later, though it waited since before", () => {
-    expect(merged([named("test", 10.2, 11, { triggered: h(9) })])).toBe(0);
+    const notBegun = [named("test", 10.2, 11, { triggered: h(9) }), named("test", 10, 11), { ...running("test", 9), queued: true }];
+    expect(notBegun.map((one) => merged([one]))).toEqual([0, 0, 0]);
   });
 
   it("belongs to the period of the merge, from its first instant", () => {
@@ -331,7 +332,7 @@ const namesByMinute = (one: PullRequest, segments: readonly Segment[], until: nu
   minutesOfCi(segments).map((moment) => onlyNameAt(one, moment, until));
 const countOf = (names: readonly (string | undefined)[], wanted: string): number => names.filter((name) => name === wanted).length;
 
-/** The same PR up to `until`, and every check that was running then failing an hour later. */
+/** The same PR up to `until`, and every check that ended later failing an hour after it instead. */
 function withAnotherFuture(one: PullRequest, until: number): PullRequest {
   const endedLater = (known: Check): Check =>
     known.end !== null && known.end >= until ? { ...known, end: until + HOUR, failed: true, passed: false, cancelled: false } : known;

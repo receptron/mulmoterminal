@@ -140,7 +140,9 @@ function turnHours(turns) {
   };
 }
 
-const wasUnfinishedAtMerge = (pr, until) => (headOf(pr)?.checks ?? []).some((check) => isRunningAt(check, pr.mergedAt, until));
+/** By its start, so not one that waited without having begun. */
+const wasUnfinishedAtMerge = (pr, until) =>
+  (headOf(pr)?.checks ?? []).some((check) => !check.queued && check.start < pr.mergedAt && isRunningAt(check, pr.mergedAt, until));
 
 const RESULTS = ["queued", "unfinished", "running", "failed", "passed", "cancelled"];
 

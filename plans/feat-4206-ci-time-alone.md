@@ -39,7 +39,7 @@ moments earlier.
   One that passed or failed within a second is in.
 - **The `ci` turn is split at the start of the last check to finish**, on the last commit of the turn. What a newer push, a
   merge or the end of the period cut off is neither, and is given apart. Of the time before, the part in which nothing ran at all
-  is given too, since a closing job that `needs` the others makes the rest of it their running time.
+  is given too, since a short closing job that `needs` the others is no reason to blame them for time in which none of them ran.
 - **A long queue with nothing running is not in the `ci` turn**, because a turn joins only short gaps. The time to start
   still has it. Changing that is changing how a turn is decided.
 - **A failure after the merge is not counted.** A re-run keeps the date of its first attempt, so a check that was pending at the
@@ -47,7 +47,7 @@ moments earlier.
 - **A queued check is in no figure of a check**, also when GitHub gives it a start. Its turn needs a start, made up at the end of the
   period when there is none.
 - **Time beside a cancelled run belongs to no check.** One that never got a runner looks as if it ran, and speeding it up saves nothing.
-  Nor does time beside a run that ended after a past period: it may have been cancelled then, and the report must not look.
+  Nor does time beside a run that went on after a past period: it may have been cancelled since, and the report must not look.
 - **A merge is counted over a check with a start only.** Nothing says when a check without one began to wait.
 - **The facts per PR hold the last commit's checks**, so the agent need not ask GitHub for them again.
 

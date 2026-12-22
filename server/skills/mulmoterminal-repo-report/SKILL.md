@@ -69,8 +69,9 @@ Traps:
   Gaps of up to five minutes with nothing running count as `ci`; a longer one goes to the turn that would follow.
 - A check can finish last because it started late: compare its time to start before blaming a slow check. That time is not
   only a queue. A job that `needs` others also waits for them, a re-run counts from the first attempt, and a workflow held
-  for approval counts that too. When the check that finishes last is a short closing job, `beforeLastToFinishStarted` is
-  mostly the others running. Look at the workflow's `needs` and at the jobs' `created_at` and `started_at`, compare jobs without
+  for approval counts that too. When the check that finishes last is a short closing job, look at `ofThatNothingRunning` before
+  blaming the jobs before it: only the rest of `beforeLastToFinishStarted` had another check going, which may have been a cancelled one
+  that never had a runner. Look at the workflow's `needs` and at the jobs' `created_at` and `started_at`, compare jobs without
   `needs`, and recommend fewer jobs or more runners only when the queue is seen there.
   A gap of over five minutes with nothing running is in the turn that follows, often `merge`, and not in `ci`.
 - GitHub gives only the newest attempt of a check that was run again. A failure followed by a passing re-run is not in
@@ -104,7 +105,7 @@ Traps:
   for every one of them. A check that is not required, such as a bot's, hides what a required one beside it could save: see which checks
   hold the merge back before you rule one out. Jobs that wait for
   it (`needs` in the workflow file), or for the runner it holds, would start earlier too, and then it saves more, also with 0 hours
-  alone. Look at both before giving it as a limit. Time beside a cancelled run, or beside one that ended after a past period, is given to no check, since that
+  alone. Look at both before giving it as a limit. Time beside a cancelled run, or beside one that went on after a past period, is given to no check, since that
   one may never have had a runner.
   Hours are summed over PRs, so stacked PRs on one commit count it each. Many hours over one or two PRs may be a run that hung
   and not a slow check: compare `medianMinutes` and open the run.
