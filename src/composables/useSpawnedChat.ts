@@ -21,7 +21,7 @@ import { createHandlerQueue } from "./handlerQueue";
 import type { TerminalAgent } from "../../common/sessionAgent";
 
 export interface SpawnedChatRequest {
-  /** The session the server already spawned. The cell attaches to it. */
+  /** The session the server spawned, or found (`resumed`). The cell attaches to it. */
   id: string;
   /** Travels WITH the id: without it the cell reconnects on Claude's endpoint, so a codex
    *  session would attach as claude. */
@@ -29,6 +29,8 @@ export interface SpawnedChatRequest {
   /** The prompt was typed into the input box without an Enter (spawnBackgroundChat draft:true)
    *  and is waiting for the user to review it — not a turn already running. */
   draft: boolean;
+  /** Nothing was spawned: the user reopened a session that was there, so its cell counts as opened now. */
+  resumed?: boolean;
   /** A collection card is ALREADY waiting in this session's Canvas, so the cell should arrive
    *  enlarged with the pane open — otherwise the card sits behind two gestures nobody knows to
    *  make.

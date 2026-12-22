@@ -1768,6 +1768,21 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
+  // Reopening an issue's session is the user opening it; a chat the server just started is not (#4220).
+  it.each([{ resumed: true }, {}])("counts a placed chat as opened only when it was reopened: %j", async (more) => {
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+    await flushPromises();
+    const before = Date.now();
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, ...more });
+    await flushPromises();
+    const cells = w.findComponent(CellsStub).props("cells") as Array<{ session: string | null; opened?: boolean; openedAt?: number }>;
+    const placed = cells.find((c) => c.session === SPAWNED);
+    expect(placed).toBeDefined();
+    expect([placed?.opened ?? false, (placed?.openedAt ?? 0) >= before]).toEqual(more.resumed ? [true, true] : [false, false]);
+    w.unmount();
+  });
+
   // The placed chat is this machine's (#4157): a remote cell carrying its id is not the one whose
   // Canvas opens.
   it("opens the Canvas of the placed cell, not a remote cell with the same session", async () => {
@@ -2359,12 +2374,15 @@ describe("GridView — the server's cell-close push", () => {
   // A shell relaunched and paged away before the server named its new session (#4216).
   it("stores the session the server names for a slot no view hears, and closes the cell by that one", async () => {
     const w = await mountWith(tenEndingWith(OTHER));
+    const now = Date.now() + 5000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
     announceSlotSession(cellSlotKey(CELL_A), S, null);
+    clock.mockRestore();
     announceSlotSession("ephemeral-1", S, null);
     await flushPromises();
     expect(savedSessions().filter((session) => session === S)).toHaveLength(1);
     expect(savedSessions()).not.toContain(OTHER);
-    const opened = expect.objectContaining({ session: S, openedAt: expect.any(Number) });
+    const opened = expect.objectContaining({ session: S, openedAt: now });
     expect(savedCells()).toContainEqual(opened);
     await close({ sessionId: S });
     expect(savedSessions()).toHaveLength(9);

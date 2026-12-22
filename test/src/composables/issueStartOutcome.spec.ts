@@ -50,7 +50,7 @@ describe("what the row does with the server's outcome", () => {
   it("does NOT expect a draft when the issue's own session was reopened", async () => {
     globalThis.fetch = answer({ ok: true, sessionId: "s-old", outcome: "resumed" });
     await startIssueWork("acme/web", 7, "/w/web");
-    expect(placed[0]).toMatchObject({ id: "s-old", draft: false });
+    expect(placed[0]).toMatchObject({ id: "s-old", draft: false, resumed: true });
   });
 
   // #2227. The resumed session is whatever agent the worktree held; placed as Claude it attaches on
@@ -58,7 +58,7 @@ describe("what the row does with the server's outcome", () => {
   it("places the cell as the agent the server names", async () => {
     globalThis.fetch = answer({ ok: true, sessionId: "s-old", outcome: "resumed", agent: "codex" });
     await startIssueWork("acme/web", 7, "/w/web");
-    expect(placed[0]).toEqual({ id: "s-old", agent: "codex", draft: false });
+    expect(placed[0]).toEqual({ id: "s-old", agent: "codex", draft: false, resumed: true });
   });
 
   // #2228. A seed that runs is not waiting for an Enter; placed as a draft, the cell would wait for one.

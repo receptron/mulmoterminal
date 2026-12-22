@@ -37,14 +37,18 @@ function layoutIn(raw: string | null): StoredLayout | null {
 const keyOf = (stored: Stored): string | null =>
   activityKeyOf({ session: isUuid(stored.session) ? stored.session : null, remoteHost: isRemoteHostId(stored.remoteHost) ? stored.remoteHost : undefined });
 
-/** The stored cell of the same session, unless another tab opened it there since (cellOpening.ts). One still waiting for
- *  its session is known by its id, and so is the one meant when two hold the session:
- *  a row that is another of the cells `here` is never this one, even once this one's own row is gone. */
+/** Whether a stored cell is another of the cells `here`, and so never `cell`, even once the row of `cell` is gone. */
+const isAnother = (other: Stored, cell: Cell, here: readonly Cell[]): boolean =>
+  other.id !== cell.id && here.some((sibling) => sibling.id === other.id && activityKeyOf(sibling) === keyOf(other));
+
+/** The stored cell that is `cell`: of the same session AND the same opening of it (cellOpening.ts), whatever its id. Its own
+ *  id is preferred, and is enough when the stored opening is older: a tab of an older version writes none. */
 function placeOf(cells: readonly unknown[], cell: Cell, here: readonly Cell[]): number {
-  const was = activityKeyOf(cell);
-  const isIt = (other: Stored): boolean => (was === null ? other.id === cell.id : openingOf(other) <= openingOf(cell));
-  const isAnother = ({ id }: Stored): boolean => id !== cell.id && here.some((sibling) => sibling.id === id && activityKeyOf(sibling) === was);
-  const places = cells.flatMap((other, i) => (isRecord(other) && keyOf(other) === was && isIt(other) && !isAnother(other) ? [{ i, id: other.id }] : []));
+  const [was, opening] = [activityKeyOf(cell), openingOf(cell)];
+  const isIt = (other: Stored): boolean => (other.id === cell.id ? was === null || openingOf(other) <= opening : was !== null && openingOf(other) === opening);
+  const places = cells.flatMap((other, i) =>
+    isRecord(other) && keyOf(other) === was && isIt(other) && !isAnother(other, cell, here) ? [{ i, id: other.id }] : [],
+  );
   return (places.find(({ id }) => id === cell.id) ?? places[0])?.i ?? -1;
 }
 
@@ -57,7 +61,7 @@ function without(layout: StoredLayout, at: number, { zoomed, others }: CellChang
   return { ...layout, cells, expanded: uidOf(next) ?? null };
 }
 
-/** A cell given a session that has no stored cell to change: left out while it waited for one, or its last is gone or another tab's. */
+/** `now` as a new stored cell: its own was left out while it waited for a session, or is gone or another tab's. */
 function withAdded(layout: StoredLayout, now: Cell): StoredLayout {
   const uids = layout.cells.map(uidOf).filter((uid): uid is number => Number.isSafeInteger(uid));
   const isIdTaken = layout.cells.some((other) => isRecord(other) && other.id === now.id);
@@ -65,13 +69,29 @@ function withAdded(layout: StoredLayout, now: Cell): StoredLayout {
   return { ...layout, cells: [...layout.cells, { ...now, id, uid: uids.reduce((a, b) => Math.max(a, b), -1) + 1 }] };
 }
 
+function patched(layout: StoredLayout, at: number, { cell, now }: { cell: Cell; now: Cell }): StoredLayout {
+  const news = { session: now.session, openedAt: now.openedAt, ...(now.cwd === cell.cwd ? {} : { cwd: now.cwd }) };
+  return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, ...news } : other)) };
+}
+
+/** `cell` given the session of `now`, which another tab may have a stored cell for: the one opened later is kept. */
+function withNewSession(layout: StoredLayout, at: number, { cell, now, others }: CellChange & { now: Cell }): StoredLayout {
+  const key = activityKeyOf(now);
+  const isTheirs = (other: unknown, i: number): boolean =>
+    i !== at && key !== null && isRecord(other) && keyOf(other) === key && !isAnother(other, now, others);
+  const isLater = layout.cells.some((other, i) => isTheirs(other, i) && isRecord(other) && openingOf(other) > openingOf(now));
+  if (isLater) return { ...layout, cells: layout.cells.filter((_, i) => i !== at) };
+  const placed = at < 0 ? layout : patched(layout, at, { cell, now });
+  const kept = { ...placed, cells: placed.cells.filter((_, i) => !isTheirs(layout.cells[i], i)) };
+  return at < 0 ? withAdded(kept, now) : kept;
+}
+
 function changed(layout: StoredLayout, change: CellChange): StoredLayout {
   const { cell, now, others } = change;
   const at = placeOf(layout.cells, cell, others);
-  if (at < 0) return now !== null && activityKeyOf(now) !== activityKeyOf(cell) ? withAdded(layout, now) : layout;
-  if (now === null) return without(layout, at, change);
-  const news = { session: now.session, openedAt: now.openedAt, ...(now.cwd === cell.cwd ? {} : { cwd: now.cwd }) };
-  return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, ...news } : other)) };
+  if (now !== null && activityKeyOf(now) !== activityKeyOf(cell)) return withNewSession(layout, at, { ...change, now });
+  if (at < 0) return layout;
+  return now === null ? without(layout, at, change) : patched(layout, at, { cell, now });
 }
 
 const withKey = (sessions: ReadonlySet<string>, key: string | null, isIn: boolean): Set<string> => {
@@ -80,18 +100,21 @@ const withKey = (sessions: ReadonlySet<string>, key: string | null, isIn: boolea
 };
 
 /** The memory once `text` is stored: of the session the cell had, and of the one it has now, only what the cells here show. */
-function remembered(memory: SaveMemory, text: string, { cell, now, others }: CellChange): SaveMemory {
-  const keys = [activityKeyOf(cell), now === null ? null : activityKeyOf(now)];
+function remembered(memory: SaveMemory, before: StoredLayout, text: string, { cell, now, others }: CellChange): SaveMemory {
+  const was = activityKeyOf(cell);
+  const keys = [was, now === null ? null : activityKeyOf(now)];
   const here = [...others, ...(now === null ? [] : [now])].filter((other) => keys.includes(activityKeyOf(other)));
   const isHere = (key: string | null) => here.some((other) => activityKeyOf(other) === key);
   // One past the reader's cap is not read back, and must not be taken later for one another tab closed.
   const readBack = new Set((parseGridState(text)?.cells ?? []).map(activityKeyOf));
-  const [was] = keys;
+  // Gone before this change: another tab closed it, which the next save must still see of a cell left here.
+  const wasGone = was !== null && isHere(was) && !before.cells.some((other) => isRecord(other) && keyOf(other) === was);
+  const isStored = (key: string | null): boolean => (wasGone && key === was ? memory.lastStored.has(key ?? "") : isHere(key) && readBack.has(key));
   return {
     ...memory,
-    lastStored: keys.reduce((sessions, key) => withKey(sessions, key, isHere(key) && readBack.has(key)), new Set(memory.lastStored)),
+    lastStored: keys.reduce((sessions, key) => withKey(sessions, key, isStored(key)), new Set(memory.lastStored)),
     mineBefore: keys.reduce((sessions, key) => withKey(sessions, key, isHere(key)), new Set(memory.mineBefore)),
-    closedElsewhere: isHere(was ?? null) ? memory.closedElsewhere : withKey(memory.closedElsewhere, was ?? null, false),
+    closedElsewhere: isHere(was) ? memory.closedElsewhere : withKey(memory.closedElsewhere, was, false),
     openings: latestOpenings(new Map([...memory.openings].filter(([key]) => key !== was)), here),
   };
 }
@@ -104,5 +127,5 @@ export function changeStoredCell(raw: string | null, memory: SaveMemory, change:
   const text = JSON.stringify(changed(before, change));
   // The session it had: what is known of who opened and closed it still holds.
   if (now !== null && activityKeyOf(now) === activityKeyOf(cell)) return { text, memory };
-  return { text, memory: remembered(memory, text, change) };
+  return { text, memory: remembered(memory, before, text, change) };
 }

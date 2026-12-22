@@ -120,6 +120,60 @@ describe("changeStoredCell", () => {
     });
   });
 
+  // Another tab holds the session opened between two of its openings here; its row is neither of them.
+  it.each([{ now: null }, { now: { ...MINE, openedAt: 2, cwd: "/late" } }])("leaves a row of an earlier opening under another id: $now", ({ now }) => {
+    const stored = gridOf(cellOf(3, uuid(103), S, { openedAt: 1 }), REST, cellOf(4, uuid(104), S, { openedAt: 3 }));
+    expect(change(stored, { ...MINE, openedAt: 2 }, now).layout).toEqual(stored);
+  });
+
+  it("knows its own row by id when a tab of an older version took its opening off", () => {
+    expect(change(gridOf(MINE, REST), { ...MINE, openedAt: 2 }, null).layout).toEqual(gridOf(REST));
+  });
+
+  // Answered off screen with a session another tab has a cell for.
+  describe.each([
+    { from: "a cell waiting for its session", cell: { ...MINE, session: null } },
+    { from: "a cell that had another session", cell: MINE },
+    { from: "a cell gone from storage", cell: { ...MINE, id: uuid(120), session: uuid(20) } },
+  ])("a session with a stored cell, answered to $from", ({ from, cell }) => {
+    const now = { ...cell, session: NEW, openedAt: 6 };
+    const rows = from === "a cell gone from storage" ? [REST] : [cell, REST];
+
+    it.each([
+      { opened: "before", openedAt: 5, kept: now.id },
+      { opened: "after", openedAt: 7, kept: uuid(103) },
+    ])("keeps one cell for it, the later, when that one was opened $opened", ({ openedAt, kept }) => {
+      const { reloaded } = change(gridOf(...rows, cellOf(4, uuid(103), NEW, { openedAt })), cell, now);
+      expect(reloaded?.cells.filter(({ session }) => session === NEW).map(({ id }) => id)).toEqual([kept]);
+      expect(reloaded?.cells).toHaveLength(2);
+    });
+  });
+
+  it("keeps the stored cell of another cell here that has the session answered", () => {
+    const twin = cellOf(4, uuid(103), NEW, { openedAt: 5 });
+    const raw = JSON.stringify(gridOf(MINE, twin));
+    const now = { ...MINE, session: NEW, openedAt: 6 };
+    const answer = changeStoredCell(raw, memoryOf(gridOf(MINE, twin)), { cell: MINE, now, zoomed: null, others: [twin] });
+    expect(parseGridState(answer?.text ?? "")?.cells.map(({ id }) => id)).toEqual([MINE.id, twin.id]);
+  });
+
+  // Another tab closed both cells here for a session; one of them is then dropped by the server's word.
+  it("still knows the other was closed there", () => {
+    const [twin, late] = [cellOf(4, uuid(103), S), { ...MINE, session: NEW, openedAt: 6 }];
+    [null, late].forEach((now) => {
+      const answer = changeStoredCell(JSON.stringify(gridOf(REST)), memoryOf(gridOf(MINE, twin, REST)), {
+        cell: MINE,
+        now,
+        zoomed: null,
+        others: [twin, REST],
+      });
+      if (!answer) throw new Error("nothing stored");
+      const mine = gridOf(...(now === null ? [] : [now]), twin, REST);
+      const written = planWrite(mine, parseGridState(answer.text), answer.memory).layout;
+      expect(written.cells.map(({ session }) => session)).not.toContain(S);
+    });
+  });
+
   it("changes the very cell when two stored ones hold its session", () => {
     const older = cellOf(4, uuid(103), S);
     const [first, second] = [

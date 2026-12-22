@@ -274,6 +274,20 @@ describe("planWrite: a session another tab opened again", () => {
     expect(written.cells).toHaveLength(2);
   });
 
+  // Closed in another tab, then opened again here beside the cell this tab still had.
+  it.each([{ savedBetween: true }, { savedBetween: false }])(
+    "keeps one opened here after another tab closed it (saved between: $savedBetween)",
+    ({ savedBetween }) => {
+      const closed = inStorage([cell(1, 2)]);
+      const memory = savedBetween ? planWrite(loaded, closed, memoryOf(loaded)).memoryIfStored : memoryOf(loaded);
+      const mine = grid([...loaded.cells, cell(2, 60, { session: session(1), openedAt: 6 })]);
+      const first = planWrite(mine, closed, memory);
+      expect(sessions(first.layout)).toContain(session(1));
+      expect(sessions(write(mine, inStorage(first.layout.cells), first.memoryIfStored))).toContain(session(1));
+      expect(sessions(planWrite(loaded, closed, memory).layout)).toEqual([session(2)]);
+    },
+  );
+
   it("writes it once when this tab has two cells for the session", () => {
     const twice = grid([cell(0, 1), cell(1, 50, { session: session(1), openedAt: 2 }), cell(2, 2)]);
     expect(sessions(write(twice, stored, memoryOf(twice)))).toEqual([session(1), session(2)]);

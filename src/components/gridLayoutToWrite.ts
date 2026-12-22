@@ -49,11 +49,14 @@ export function memoryOf(state: GridState): SaveMemory {
 
 /** Sessions this tab shows that another tab closed: missing from storage now, and either shown here
  *  and held there at the last save, or already known to be closed elsewhere. A session this tab has
- *  only carried is not its own: opening it here afterwards is a new cell, not one closed elsewhere. */
-function closedElsewhereNow(here: Set<string>, storedNow: Set<string>, memory: SaveMemory): Set<string> {
+ *  only carried is not its own: opening it here afterwards is a new cell, not one closed elsewhere. Nor is one it opened
+ *  again itself since its last save. */
+function closedElsewhereNow(mine: GridState, storedNow: Set<string>, memory: SaveMemory): Set<string> {
+  const here = sessionsIn(mine);
+  const openedHere = openedSince(mine.cells, memory.openings);
   const missing = [...here].filter((s) => !storedNow.has(s));
   const wasShownAndStored = (s: string): boolean => memory.mineBefore.has(s) && memory.lastStored.has(s);
-  return new Set(missing.filter((s) => wasShownAndStored(s) || memory.closedElsewhere.has(s)));
+  return new Set(missing.filter((s) => !openedHere.has(s) && (wasShownAndStored(s) || memory.closedElsewhere.has(s))));
 }
 
 /** `cells` with those another tab opened again since as they are stored, then the cells it opened that are not here. The
@@ -109,7 +112,7 @@ function merged(mine: GridState, kept: Cell[], others: Cell[], stored: GridState
 export function planWrite(mine: GridState, stored: GridState | null, memory: SaveMemory, makeId: () => string = newCellId): PlannedWrite {
   const here = sessionsIn(mine);
   const storedNow = sessionsIn(stored);
-  const closedElsewhere = stored === null ? new Set<string>() : closedElsewhereNow(here, storedNow, memory);
+  const closedElsewhere = stored === null ? new Set<string>() : closedElsewhereNow(mine, storedNow, memory);
   const stillHere = mine.cells.filter((cell) => {
     const key = activityKeyOf(cell);
     return key === null || !closedElsewhere.has(key);
