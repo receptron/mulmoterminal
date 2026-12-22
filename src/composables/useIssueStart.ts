@@ -135,7 +135,7 @@ async function requestStart(repo: string, issue: number, dir: string, options: I
       id: data.sessionId,
       agent: asTerminalAgent(data.agent),
       draft: data.outcome !== "resumed" && data.seedRuns !== true,
-      ...(data.outcome === "resumed" ? { resumed: true } : {}),
+      ...(data.outcome === "resumed" && typeof data.worktree === "string" ? { resumedIn: data.worktree } : {}),
     },
     { reveal: options.reveal !== false },
   );

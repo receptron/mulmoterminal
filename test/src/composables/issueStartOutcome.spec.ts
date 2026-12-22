@@ -42,23 +42,23 @@ describe("what the row does with the server's outcome", () => {
 
   // Same as created: the worktree was already there but empty, so the issue IS in the box.
   it("expects a draft when an empty existing worktree was reused", async () => {
-    globalThis.fetch = answer({ ok: true, sessionId: "s-2", outcome: "reused" });
+    globalThis.fetch = answer({ ok: true, sessionId: "s-2", outcome: "reused", worktree: "/w/web-7" });
     await startIssueWork("acme/web", 7, "/w/web");
-    expect(placed[0]).toMatchObject({ id: "s-2", draft: true });
+    expect(placed).toEqual([{ id: "s-2", agent: "claude", draft: true }]);
   });
 
   it("does NOT expect a draft when the issue's own session was reopened", async () => {
-    globalThis.fetch = answer({ ok: true, sessionId: "s-old", outcome: "resumed" });
+    globalThis.fetch = answer({ ok: true, sessionId: "s-old", outcome: "resumed", worktree: "/w/web-7" });
     await startIssueWork("acme/web", 7, "/w/web");
-    expect(placed[0]).toMatchObject({ id: "s-old", draft: false, resumed: true });
+    expect(placed).toEqual([{ id: "s-old", agent: "claude", draft: false, resumedIn: "/w/web-7" }]);
   });
 
   // #2227. The resumed session is whatever agent the worktree held; placed as Claude it attaches on
   // Claude's endpoint, which starts Claude instead of reopening it.
   it("places the cell as the agent the server names", async () => {
-    globalThis.fetch = answer({ ok: true, sessionId: "s-old", outcome: "resumed", agent: "codex" });
+    globalThis.fetch = answer({ ok: true, sessionId: "s-old", outcome: "resumed", agent: "codex", worktree: "/w/web-7" });
     await startIssueWork("acme/web", 7, "/w/web");
-    expect(placed[0]).toEqual({ id: "s-old", agent: "codex", draft: false, resumed: true });
+    expect(placed[0]).toEqual({ id: "s-old", agent: "codex", draft: false, resumedIn: "/w/web-7" });
   });
 
   // #2228. A seed that runs is not waiting for an Enter; placed as a draft, the cell would wait for one.

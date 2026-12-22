@@ -29,6 +29,7 @@ import {
   runScriptInNewCell,
   insertCellAfter,
   openedByUser,
+  reopenCell,
   revealCell,
   shellCell,
   isOccupied,
@@ -653,21 +654,33 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-// Place a chat the server spawned, or a session it found for the user to reopen (`resumed`), as a cell.
+// A cell whose terminal is there keeps it. One left without (another tab took it over, or its page was not shown) opens anew.
+function reopenHere(here: GridState["cells"][number], cwd: string): void {
+  const slot = cellSlotKey(here.id);
+  if (conn.slotGoesOn(slot)) return;
+  conn.release(slot);
+  state.value = reopenCell(state.value, here.uid, cwd);
+}
+
+// Place a chat the server spawned, or a session it found for the user to reopen (`resumedIn`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
 // via useChatLauncher's one choke point.
-const placeChat = ({ id, agent, canvas, resumed }: SpawnedChatRequest): boolean => {
+const placeChat = ({ id, agent, canvas, resumedIn }: SpawnedChatRequest): boolean => {
   // Already adopted — by the unplaced sweep below, or by an earlier request for the same session.
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
   closeNotice.forget(id);
-  if (localCellOf(state.value.cells, id)) return true;
+  const here = localCellOf(state.value.cells, id);
+  if (here) {
+    if (resumedIn !== undefined) reopenHere(here, resumedIn);
+    return true;
+  }
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
   // `cwd`); the cell adopts whatever the PTY reports anyway, when the session has one. sessionCell carries the agent, which
   // matters because a spawn follows the Agent Picker's choice.
-  const cell = sessionCell(id, defaultCwd.value, agent);
-  const placed = insertCellAfter(state.value, NO_ORIGIN_UID, resumed ? openedNow(cell) : cell);
+  const cell = sessionCell(id, resumedIn ?? defaultCwd.value, agent);
+  const placed = insertCellAfter(state.value, NO_ORIGIN_UID, resumedIn === undefined ? cell : openedByUser(cell));
   // A full grid (MAX_TERMINALS) drops the cell and insertCellAfter hands the state straight back.
   // Judged by identity AFTER the spawn, not by counting before it: the count can cross the cap
   // while the spawn is in flight, and then the answer taken earlier is wrong.

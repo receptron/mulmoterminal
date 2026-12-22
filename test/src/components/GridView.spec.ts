@@ -407,7 +407,7 @@ vi.mock("../../../src/composables/useGridDeepLink", async (orig) => {
   };
 });
 
-const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
+const slots = vi.hoisted(() => ({ live: new Set<string>(), connecting: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
 const focusSuppressed = vi.hoisted(() => [] as number[]);
 vi.mock("../../../src/composables/sortEntrantFocus", async (orig) => {
   const actual = await orig<typeof import("../../../src/composables/sortEntrantFocus")>();
@@ -424,6 +424,7 @@ vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   focus: (key: string) => focused.push(key),
   slotLive: (key: string) => slots.live.has(key),
+  slotGoesOn: (key: string) => slots.connecting.has(key),
   sendAttention: (key: string, waiting: boolean) => attentionSent.push({ key, waiting }),
   release: (key: string) => slots.released.push(key),
   terminate: (key: string) => {
@@ -1768,32 +1769,68 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
-  // Reopening an issue's session gives it to this tab now; a chat the server just started is not opened by anyone (#4220).
-  it.each([{ resumed: true }, {}])("records when a placed chat was opened only when it was reopened: %j", async (more) => {
-    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+  type PlacedCell = { uid: number; id: string; session: string | null; cwd: string | null; opened?: boolean; openedAt?: number; customAgent?: string };
+  const WORKTREE = "/w/.worktrees/issue-7";
+  const mountCells = async () => {
     const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
     await flushPromises();
+    return { w, cells: () => w.findComponent(CellsStub).props("cells") as PlacedCell[] };
+  };
+  const stored = { uid: 0, id: "00000000-0000-4000-8000-0000000000fe", session: SPAWNED, cwd: "/w", launcher: null, openedAt: 1 };
+  const storeCell = (cell: object) => localStorage.setItem("grid_v2", JSON.stringify({ cells: [cell], expanded: null, page: 0, sortMode: "manual" }));
+
+  // A session that ended is found only from its own directory, and goes on only when the user opens it (#4231).
+  it("opens an issue's session in the worktree it was found in", async () => {
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { w, cells } = await mountCells();
     const before = Date.now();
-    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, ...more });
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, resumedIn: WORKTREE });
     await flushPromises();
-    const cells = w.findComponent(CellsStub).props("cells") as Array<{ session: string | null; opened?: boolean; openedAt?: number }>;
-    const placed = cells.find((c) => c.session === SPAWNED);
-    expect(placed).toBeDefined();
-    expect(placed).not.toHaveProperty("opened");
-    expect((placed?.openedAt ?? 0) >= before).toBe(more.resumed === true);
+    const placed = cells().find((c) => c.session === SPAWNED);
+    expect(placed).toMatchObject({ cwd: WORKTREE, opened: true });
+    expect(placed?.openedAt).toBeGreaterThanOrEqual(before);
     w.unmount();
   });
 
-  // Nothing opens the session in it, so it must not outrank what another tab did with that session since.
-  it.each([{ resumed: true }, {}])("leaves the cell a placed chat already has as it is: %j", async (more) => {
-    const stored = { uid: 0, id: "00000000-0000-4000-8000-0000000000fe", session: SPAWNED, cwd: "/w", launcher: null, openedAt: 1 };
-    localStorage.setItem("grid_v2", JSON.stringify({ cells: [stored], expanded: null, page: 0, sortMode: "manual" }));
+  it("does not count a chat the server just started as opened by the user", async () => {
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
-    const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+    const { w, cells } = await mountCells();
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false });
     await flushPromises();
+    const placed = cells().find((c) => c.session === SPAWNED);
+    expect(placed).toBeDefined();
+    expect(placed).not.toHaveProperty("opened");
+    expect(placed).not.toHaveProperty("openedAt");
+    w.unmount();
+  });
+
+  it.each([
+    { name: "a chat just started", more: {}, connects: false },
+    { name: "a reopened session whose terminal is connected", more: { resumedIn: WORKTREE }, connects: true },
+  ])("leaves the cell already here as it is for $name", async ({ more, connects }) => {
+    storeCell(stored);
+    if (connects) slots.connecting.add(cellSlotKey(stored.id));
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { w, cells } = await mountCells();
     placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, ...more });
     await flushPromises();
-    expect(w.findComponent(CellsStub).props("cells")).toEqual([stored]);
+    expect(cells()).toEqual([stored]);
+    slots.connecting.clear();
+    w.unmount();
+  });
+
+  it("opens the session again in place when the cell already here has no terminal that comes back", async () => {
+    storeCell(stored);
+    slots.released.length = 0;
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { w, cells } = await mountCells();
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, resumedIn: WORKTREE });
+    await flushPromises();
+    expect(cells()).toHaveLength(1);
+    expect(cells()[0]).toMatchObject({ session: SPAWNED, cwd: WORKTREE, opened: true });
+    expect(cells()[0]?.id).not.toBe(stored.id);
+    expect(cells()[0]?.uid).not.toBe(stored.uid);
+    expect(slots.released).toEqual([cellSlotKey(stored.id)]);
     w.unmount();
   });
 

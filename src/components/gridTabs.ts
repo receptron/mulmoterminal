@@ -145,6 +145,18 @@ const ensureEntry = (s: GridState): GridState =>
 /** The cell for something the user asked for, as against one the app places by itself. */
 export const openedByUser = (cell: NewCell): NewCell => (cell.session === null ? cell : { ...openedNow(cell), opened: true });
 
+/** The cell `uid` opened again by the user, for its session as found in `cwd`. A new uid and id, so that it starts over
+ *  with a terminal of its own; its place and its other settings stay. */
+export function reopenCell(state: GridState, uid: number, cwd: string): GridState {
+  const reopened = state.nextUid;
+  return {
+    ...state,
+    cells: state.cells.map((cell) => (cell.uid === uid ? { ...cell, ...openedByUser({ ...cell, cwd }), uid: reopened, id: newCellId() } : cell)),
+    nextUid: reopened + 1,
+    expanded: state.expanded === uid ? reopened : state.expanded,
+  };
+}
+
 /** `cell` holding the session `id`: opened now unless it held that one already. */
 function holding({ openedAt, ...cell }: Cell, id: string | null, now: number): Cell {
   const at = id === cell.session ? openedAt : now;
