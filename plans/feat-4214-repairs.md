@@ -25,7 +25,8 @@ merged fixes and reverts ─► diff against the merge base ─► replaced line
 - **Recent** is `RECENT_DAYS`. Older code is replaced by fixes all the time, and that says little about the PR that wrote it.
 - **A share of the lines** (`MIN_SHARE`), counted over all replaced lines, those of older and unknown writers too. Without it, one line
   met on the way ties two unrelated pieces of work.
-- **Lines that say nothing are left out** (`telling.mjs`): moved or indented anew, brackets, comments, imports. This reads the hunk as text, with no
+- **Lines that say nothing are left out** (`telling.mjs`): moved or indented anew, brackets, comments, imports. Lines are compared without the
+  comment behind their code. This reads the hunk as text, with no
   parser for each language, so a comment or import that begins and ends outside the hunk stays in. An approximation is enough: the share of the
   lines decides, and the agent opens the PRs.
 - **PRs with a dependency scope in the title are no repairs** (`fix(deps)`): a new version always replaces the last one. Told by the scope alone. This holds only here;

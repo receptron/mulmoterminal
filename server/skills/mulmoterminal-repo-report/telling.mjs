@@ -12,6 +12,7 @@ const OPENS_COMMENT_AFTER_CODE = /\s\/\*(?:\s|\*|$)/;
 const ENDS_IMPORT = /^\}\s*from ["']/;
 const IMPORTED_NAME = /^[\w$ ]+,?$/;
 
+const extensionOf = (path) => path.toLowerCase().split(".").at(-1);
 const isTelling = (text) => (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= MIN_WORD_CHARACTERS;
 
 function isCommentOrImport(text, extension) {
@@ -19,6 +20,21 @@ function isCommentOrImport(text, extension) {
   if (text.startsWith("#") && HASH_COMMENTS.has(extension)) return true;
   if (text.startsWith("--") && DASH_COMMENTS.has(extension)) return true;
   return ENDS_IMPORT.test(text) || IMPORTS.some((form) => form.test(text));
+}
+
+// Without a quote after it, so that it is not part of a string.
+const SLASH_COMMENT = /\s\/\/[^"'`]*$/;
+const HASH_COMMENT = /\s#[^"'`]*$/;
+const BLOCK_COMMENT = /\s\/\*[^"'`]*$/;
+
+/** A line without the comment behind its code. */
+export function codeOf(text, path) {
+  const line = HASH_COMMENTS.has(extensionOf(path)) ? HASH_COMMENT : SLASH_COMMENT;
+  const found = [line, BLOCK_COMMENT].map((form) => text.search(form)).filter((start) => start > 0);
+  const code = text.slice(0, Math.min(text.length, ...found)).trimEnd();
+  const behind = text.slice(code.length);
+  // Code can follow a comment in the middle of a line.
+  return behind.includes("*/") && !behind.endsWith("*/") ? text : code;
 }
 
 /** What ends the comment or import that begins on this line and goes on after it, or null. */
@@ -39,7 +55,7 @@ function namesBefore(texts, index) {
 
 /** For the lines of one hunk of the old file, whether each is telling. */
 export function areTelling(texts, path) {
-  const extension = path.toLowerCase().split(".").at(-1);
+  const extension = extensionOf(path);
   const others = new Set();
   let closer = null;
   texts.forEach((text, index) => {

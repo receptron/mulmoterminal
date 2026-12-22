@@ -1,7 +1,7 @@
 // Which pull requests had to be repaired afterwards: a fix is listed under the one that shortly before wrote the
 // lines it replaced. Pure: who wrote each line is passed in.
 import { isFix } from "./figures.mjs";
-import { areTelling } from "./telling.mjs";
+import { areTelling, codeOf } from "./telling.mjs";
 
 const DAY_MS = 86_400_000;
 const RECENT_DAYS = 21;
@@ -55,24 +55,24 @@ function changedIn(lines, path) {
     lines.map(({ text }) => text),
     path,
   );
-  return lines.filter(({ isChanged }, index) => isChanged && telling[index]);
+  return lines.filter(({ isChanged }, index) => isChanged && telling[index]).map(({ at, text }) => ({ at, text, code: codeOf(text, path) }));
 }
 
-/** Takes each line that is also in `added` out of `lines`, and its match out of `added`. */
+/** Takes each line whose code is also in `added` out of `lines`, and its match out of `added`. */
 function withoutMoved(lines, added) {
   const left = new Map();
-  added.forEach((text) => left.set(text, (left.get(text) ?? 0) + 1));
-  const isMoved = ({ text }) => {
-    const count = left.get(text) ?? 0;
-    if (count > 0) left.set(text, count - 1);
+  added.forEach((code) => left.set(code, (left.get(code) ?? 0) + 1));
+  const isMoved = ({ code }) => {
+    const count = left.get(code) ?? 0;
+    if (count > 0) left.set(code, count - 1);
     return count > 0;
   };
   const rest = lines.filter((line) => !isMoved(line));
-  return { lines: rest, added: [...left].flatMap(([text, count]) => Array.from({ length: count }, () => text)) };
+  return { lines: rest, added: [...left].flatMap(([code, count]) => Array.from({ length: count }, () => code)) };
 }
 
 /** The lines a change took out of files that were there before, by their old path and number. A line that is only
- *  moved or indented anew is not one: it is looked for in its own file first, then in the others.
+ *  moved, indented anew or given another comment is not one: it is looked for in its own file first, then in the others.
  *  Null when GitHub left out a diff, since part of the lines would mislead. */
 export function replacedLines(files) {
   if (files.some((file) => !file.patch && file.changes > 0)) return null;
@@ -81,8 +81,8 @@ export function replacedLines(files) {
     .map((file) => {
       const path = file.previous_filename ?? file.filename;
       const hunks = hunksOf(file.patch);
-      const removed = hunks.flatMap(({ before }) => changedIn(before, path)).map(({ at, text }) => ({ at, text }));
-      const added = hunks.flatMap(({ after }) => changedIn(after, file.filename)).map(({ text }) => text);
+      const removed = hunks.flatMap(({ before }) => changedIn(before, path));
+      const added = hunks.flatMap(({ after }) => changedIn(after, file.filename)).map(({ code }) => code);
       return { path, ...withoutMoved(removed, added) };
     });
   const removed = changed.flatMap(({ path, lines }) => lines.map((line) => ({ path, ...line })));

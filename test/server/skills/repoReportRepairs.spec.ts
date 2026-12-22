@@ -111,6 +111,21 @@ describe("the lines a diff replaced", () => {
     expect(texts("@@ -1 +0,0 @@\n-charge(order);", "@@ -1 +1,3 @@\n+/* off\n+charge(order);\n+*/")).toEqual([["charge(order);"]]);
   });
 
+  it("compare the code of a line without the comment behind it", () => {
+    const changed = (path: string, before: string, after: string) =>
+      replacedLines([file(`@@ -1 +1 @@\n-${before}\n+${after}`, { filename: path })])?.flatMap((entry) => entry.lines.map(({ text }) => text));
+    const count = "const count = items.length;";
+    expect(changed("a.ts", `${count} // all`, `${count} // visible only`)).toEqual([]);
+    expect(changed("a.ts", `${count} /* all */`, count)).toEqual([]);
+    expect(changed("a.ts", count, `${count} /* all of`)).toEqual([]);
+    expect(changed("a.py", "count = len(items)  # all", "count = len(items)")).toEqual([]);
+    expect(changed("a.ts", `${count} // all`, "const count = items.size; // all")).toEqual([`${count} // all`]);
+    expect(changed("a.ts", 'say("one // two");', 'say("one // three");')).toEqual(['say("one // two");']);
+    expect(changed("a.ts", "run(/* id */ first);", "run( /* id */ second);")).toEqual(["run(/* id */ first);"]);
+    expect(changed("a.ts", "run( /* id */ first);", "run( /* id */ second);")).toEqual(["run( /* id */ first);"]);
+    expect(changed("a.py", "half = total // 2", "half = total // 3")).toEqual(["half = total // 2"]);
+  });
+
   it("keep code that only looks like a comment or an import", () => {
     const code = [
       "#field = 1;",
@@ -420,6 +435,49 @@ describe("reading who wrote the lines", () => {
     expect((await readReplacedLines({ repo: "octo/hello", prs: [asked(1)], gh: refused })).problem).toContain("rate limit");
   });
 
+  it("asks again for an item whose answer has a part missing, and leaves the others alone", async () => {
+    const none = { labels: list([]), closingIssuesReferences: list([]) };
+    const whole = (id: string): unknown => associated(node(20 + Number(/h(\d)/.exec(id)?.[1]), "2026-06-02T00:00:00Z"));
+    const parts: { commit?: unknown; marks?: unknown }[] = [
+      { commit: { associatedPullRequests: null } },
+      { marks: { ...none, closingIssuesReferences: null } },
+      { marks: { ...none, labels: null } },
+      { marks: { ...none, closingIssuesReferences: list([{ labels: null }]) } },
+    ];
+    const outcomes = await Promise.all(
+      parts.map(async (part) => {
+        const { gh, calls } = world({
+          files: (head) => [file(`src/${head}.ts`)],
+          commit: (id) => (part.commit !== undefined && id.includes("h1") ? part.commit : whole(id)),
+          marks: (number) => (part.marks !== undefined && number === "21" ? part.marks : none),
+        });
+        const partly = async (args: string[], signal?: AbortSignal): Promise<string> => {
+          const answer: { data: { repository: Record<string, unknown> } } = JSON.parse(await gh(args, signal));
+          const passed = args.filter((arg) => /^v\d+=/.test(arg));
+          const isAsked = args.join(" ").includes(part.commit === undefined ? "pullRequest(number" : "associatedPullRequests");
+          const bad = isAsked ? passed.flatMap((arg, index) => (/=21$|h1\.ts/.test(arg) ? [{ message: "failed", path: ["repository", `a${String(index)}`, "x"] }] : [])) : []; // prettier-ignore
+          if (bad.length === 0) return JSON.stringify(answer);
+          throw Object.assign(new Error("exit 1"), { stdout: JSON.stringify({ ...answer, errors: bad }) });
+        };
+        const { read: found, problem } = await readReplacedLines({ repo: "octo/hello", prs: [asked(1), asked(2)], gh: partly });
+        const last = calls.at(-1)?.filter((arg) => /^v\d+=/.test(arg));
+        return [found.get(1), found.get(2)?.[0]?.writer?.bugLabel, problem !== null, last?.some((arg) => /=22$/.test(arg))];
+      }),
+    );
+    expect(outcomes.map((one) => one.slice(0, 3))).toEqual(parts.map(() => [null, false, true]));
+    expect(outcomes.slice(1).map((one) => one[3])).toEqual([false, false, false]);
+  });
+
+  it("relies on nothing of an answer with an error that names no item", async () => {
+    const { gh } = world();
+    const failing = async (args: string[]): Promise<string> => {
+      const text = await gh(args);
+      return args.join(" ").includes("associatedPullRequests") ? text.replace(/\}$/, ',"errors":[{"message":"too complex"}]}') : text;
+    };
+    const { read: found, problem } = await readReplacedLines({ repo: "octo/hello", prs: [asked(1)], gh: failing });
+    expect([found.get(1), problem]).toEqual([null, expect.stringContaining("too complex")]);
+  });
+
   it("asks nothing about a writer that cannot precede the fix, such as one merged later", async () => {
     const at: Record<string, string> = { "src/a.ts:1": "2026-07-20T00:00:00Z", "src/a.ts:3": "2026-05-01T00:00:00Z" };
     const { read: found, calls } = await read([1], { commit: (id) => associated(node(6, at[id] ?? null)) });
@@ -432,7 +490,11 @@ describe("reading who wrote the lines", () => {
     const { calls } = await read([1], { files: () => files, commit: (id) => associated(node(id.includes("a.ts") ? 2 : 3, "2026-06-02T00:00:00Z")) });
     const [, history, commits, marks] = calls.map((args) => args.join(" "));
     expect(history).toMatch(/object\(oid:\$at\).* a1:blame\(path:\$v1\)/);
-    expect(history).toContain("a0:blame(path:$v0)");
+    expect(history).toContain("$at:GitObjectID!");
+    expect(history).toContain("a0:blame(path:$v0){ranges{startingLine endingLine commit{oid}}}");
+    expect(commits).toContain("associatedPullRequests(first:100){totalCount nodes{number title mergedAt repository{nameWithOwner}}}");
+    const labels = "labels(first:20){totalCount nodes{name}}";
+    expect(marks).toContain(`a0:pullRequest(number:$v0){${labels} closingIssuesReferences(first:10){totalCount nodes{${labels}}}}`);
     expect(commits).toMatch(/a0:object\(expression:\$v0\).* a1:object\(expression:\$v1\)/);
     expect(marks).toMatch(/a0:pullRequest\(number:\$v0\).* a1:pullRequest\(number:\$v1\)/);
   });

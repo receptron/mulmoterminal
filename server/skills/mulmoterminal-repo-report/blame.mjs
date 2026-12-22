@@ -50,46 +50,48 @@ const typeOf = (key, value) => {
   return typeof value === "number" ? "Int!" : "String!";
 };
 
-/** One GraphQL call with an alias per item, the items passed as variables: a path may hold any character. */
-async function askEach(asked, items, { fixed = {}, wrap, field }) {
+/** The aliases an error is about. Any part of their answer can be missing. One that names none leaves nothing to rely on. */
+function failedAliases(errors) {
+  return new Set(
+    errors.map(({ path, message }) => {
+      const alias = (path ?? []).find((step) => /^a\d+$/.test(step));
+      if (alias === undefined) throw new Error(String(message));
+      return alias;
+    }),
+  );
+}
+
+/** One GraphQL call with an alias per item, the items passed as variables: a path may hold any character. The answers are in
+ *  the order of the items, null for one GitHub could not answer in full. `at` asks for fields of that commit. */
+async function askEach(asked, items, field, at) {
   const [owner, name] = asked.repo.split("/");
-  const variables = { owner, name, ...fixed, ...Object.fromEntries(items.map((item, index) => [`v${String(index)}`, item])) };
+  const variables = { owner, name, ...(at && { at }), ...Object.fromEntries(items.map((item, index) => [`v${String(index)}`, item])) };
   const declared = Object.entries(variables).map(([key, value]) => `$${key}:${typeOf(key, value)}`);
   const aliased = items.map((_, index) => {
     const variable = `$v${String(index)}`;
     return `a${String(index)}:${field(variable)}`;
   });
-  const query = `query(${declared.join(",")}){repository(owner:$owner,name:$name){${wrap(aliased.join(" "))}}}`;
-  const args = [
-    "graphql",
-    "-f",
-    `query=${query}`,
-    ...Object.entries(variables).flatMap(([key, value]) => [typeof value === "number" ? "-F" : "-f", `${key}=${value}`]),
-  ];
-  return (await answerOf(asked, args)).data.repository;
+  const fields = at ? `object(oid:$at){... on Commit{${aliased.join(" ")}}}` : aliased.join(" ");
+  const query = `query(${declared.join(",")}){repository(owner:$owner,name:$name){${fields}}}`;
+  const passed = Object.entries(variables).flatMap(([key, value]) => [typeof value === "number" ? "-F" : "-f", `${key}=${value}`]);
+  const { data, errors = [] } = await answerOf(asked, ["graphql", "-f", `query=${query}`, ...passed]);
+  const failed = failedAliases(errors);
+  const answers = at ? data.repository.object : data.repository;
+  return items.map((_, index) => (failed.has(`a${String(index)}`) ? null : (answers?.[`a${String(index)}`] ?? null)));
 }
 
 async function blamed(asked, at, files) {
-  const answers = [];
+  const histories = [];
   for (const part of chunks(files, FILES_PER_CALL)) {
-    const { object } = await askEach(
-      asked,
-      part.map(({ path }) => path),
-      {
-        fixed: { at },
-        wrap: (fields) => `object(oid:$at){... on Commit{${fields}}}`,
-        field: (path) => `blame(path:${path}){ranges{startingLine endingLine commit{oid}}}`,
-      },
-    );
-    const histories = part.map((_, index) => object?.[`a${String(index)}`]);
-    if (!histories.every(Boolean)) throw new Error("GitHub gave no line history for a file");
-    answers.push(...histories.map(({ ranges }) => ranges));
+    const paths = part.map(({ path }) => path);
+    histories.push(...(await askEach(asked, paths, (path) => `blame(path:${path}){ranges{startingLine endingLine commit{oid}}}`, at)));
   }
+  if (histories.includes(null)) throw new Error("GitHub gave no line history for a file");
   return files.flatMap(({ path, lines }, index) =>
     lines.map(({ at: line, text }) => ({
       path,
       text,
-      commit: answers[index].find((range) => range.startingLine <= line && line <= range.endingLine).commit.oid,
+      commit: histories[index].ranges.find((range) => range.startingLine <= line && line <= range.endingLine).commit.oid,
     })),
   );
 }
@@ -113,19 +115,19 @@ function writerOf(commit, repo) {
 
 /** A commit GitHub does not answer for, or that is in more PRs than were read, is left out. */
 async function writersOf(asked, commits) {
-  const answer = await askEach(asked, commits, { wrap: (fields) => fields, field: (id) => `object(expression:${id}){... on Commit{${ASSOCIATED}}}` });
-  const isWhole = ([, found]) => Boolean(found) && found.associatedPullRequests.totalCount <= found.associatedPullRequests.nodes.length;
+  const answers = await askEach(asked, commits, (id) => `object(expression:${id}){... on Commit{${ASSOCIATED}}}`);
+  const isWhole = ([, found]) => found !== null && found.associatedPullRequests.totalCount <= found.associatedPullRequests.nodes.length;
   return commits
-    .map((commit, index) => [commit, answer[`a${String(index)}`]])
+    .map((commit, index) => [commit, answers[index]])
     .filter(isWhole)
     .map(([commit, found]) => [commit, writerOf(found, asked.repo)]);
 }
 
 async function bugMarksOf(asked, numbers) {
-  const answer = await askEach(asked, numbers, { wrap: (fields) => fields, field: (number) => `pullRequest(number:${number}){${BUG_MARKS}}` });
+  const answers = await askEach(asked, numbers, (number) => `pullRequest(number:${number}){${BUG_MARKS}}`);
   return numbers
-    .map((number, index) => [number, answer[`a${String(index)}`]])
-    .filter(([, found]) => Boolean(found))
+    .map((number, index) => [number, answers[index]])
+    .filter(([, found]) => found !== null)
     .map(([number, found]) => [number, isMarkedBug(found)]);
 }
 
