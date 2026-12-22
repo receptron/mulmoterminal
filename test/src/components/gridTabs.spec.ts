@@ -17,6 +17,7 @@ import {
   switchPage,
   runCommand,
   runScriptInNewCell,
+  openedByUser,
   insertCellAfter,
   insertCellUnrevealed,
   insertFor,
@@ -497,6 +498,18 @@ describe("nextAttention (jump to a terminal that needs you)", () => {
 });
 
 describe("setSession / setCwd / toggleExpand", () => {
+  it("changes nothing for what the cell already has", () => {
+    const state = setCwd(setSession(make([cell(0), cell(1)]), 0, "s0"), 0, "/x");
+    expect(setSession(state, 0, "s0")).toBe(state);
+    expect(setCwd(state, 0, "/x")).toBe(state);
+    expect(setCwd(state, 1, "/x")).not.toBe(state);
+    expect(setSession(state, 1, "s0")).not.toBe(state);
+    [{ opened: true as const }, { autoStart: true as const }].forEach((mark) => {
+      const marked = { ...state, cells: state.cells.map((c) => (c.uid === 0 ? { ...c, ...mark } : c)) };
+      expect(setSession(marked, 0, "s0").cells[0]).toEqual(state.cells[0]);
+    });
+  });
+
   it("promotes a launch cell to running", () => {
     const s = setSession(make([cell(0)]), 0, U(5));
     expect(s.cells[0].session).toBe(U(5));
@@ -859,6 +872,27 @@ describe("insertCellAfter", () => {
   });
   it("is a no-op at the terminal cap", () => {
     expect(insertCellAfter(make(running(81)), 0, { session: null, cwd: null }).cells).toHaveLength(81);
+  });
+});
+
+// The server starts a session it closed again only for a cell that says this (#4216).
+describe("a session the user opens in a cell", () => {
+  it("is marked until the server answers", () => {
+    const placed = insertCellAfter(make([]), -1, openedByUser({ session: U(5), cwd: null }));
+    expect(placed.cells[0].opened).toBe(true);
+    expect(setSession(placed, 0, U(5)).cells[0]).not.toHaveProperty("opened");
+  });
+
+  it("is not marked for one the app places by itself, nor for a cell without a session", () => {
+    expect(insertCellAfter(make([]), -1, { session: U(5), cwd: null }).cells[0]).not.toHaveProperty("opened");
+    expect(openedByUser({ session: null, cwd: "/w" })).toEqual({ session: null, cwd: "/w" });
+  });
+
+  it("is one the cell goes on with after a reload", () => {
+    const placed = insertCellAfter(make([]), -1, openedByUser({ session: U(5), cwd: null }));
+    const read = parseGridState(JSON.stringify(placed));
+    expect(read?.cells.map((c) => c.session)).toEqual([U(5)]);
+    expect(read?.cells[0]).not.toHaveProperty("opened");
   });
 });
 

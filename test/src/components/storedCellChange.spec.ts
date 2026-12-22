@@ -1,0 +1,173 @@
+// What the server says of one cell changes that cell of the stored layout alone (#4216).
+import { describe, expect, it } from "vitest";
+import { changeStoredCell } from "../../../src/components/storedCellChange";
+import { memoryOf, planWrite, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
+import { closeCell, MAX_TERMINALS, parseGridState, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
+import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
+
+const uuid = (n: number): string => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+const [S, T, NEW] = [uuid(5), uuid(7), uuid(9)];
+const cellOf = (uid: number, id: string, session: string | null, more: Partial<Cell> = {}): Cell => ({ uid, id, session, cwd: "/w", ...more });
+const gridOf = (...cells: Cell[]): GridState => ({ cells, expanded: 1, page: 0, nextUid: 9, sortMode: "manual" });
+const [MINE, REST] = [cellOf(0, uuid(101), S), cellOf(1, uuid(102), T, { parked: true })];
+const THEIRS = cellOf(4, uuid(103), S, { cwd: "/theirs" });
+const memory = memoryOf(gridOf(MINE, REST));
+const change = (stored: unknown, cell: Cell, now: Cell | null, zoomed: Cell | null = null) => {
+  const answer = changeStoredCell(JSON.stringify(stored), memory, { cell, now, zoomed });
+  if (!answer) throw new Error("nothing stored");
+  const layout: unknown = JSON.parse(answer.text);
+  return { layout, reloaded: parseGridState(answer.text), memory: answer.memory };
+};
+
+describe("changeStoredCell", () => {
+  it("takes the cell out and leaves the rest as stored", () => {
+    const { layout, memory: after } = change(gridOf(MINE, REST), MINE, null);
+    expect(layout).toEqual(gridOf(REST));
+    expect([...after.mineBefore, ...after.lastStored]).toEqual([T, T]);
+  });
+
+  it("gives the cell its new session, and remembers that as this tab's", () => {
+    const { layout, memory: after } = change(gridOf(MINE, REST), MINE, { ...MINE, session: NEW });
+    expect(layout).toEqual(gridOf({ ...MINE, session: NEW }, REST));
+    expect([...after.mineBefore]).toEqual([T, NEW]);
+    expect([...after.lastStored]).toEqual([T, NEW]);
+  });
+
+  it.each([null, { ...MINE, session: NEW }])("leaves another tab's cell for the session, and stops counting it as this tab's: %j", (now) => {
+    const stored = gridOf(THEIRS, REST);
+    const { layout, memory: after } = change(stored, MINE, now);
+    expect(layout).toEqual(stored);
+    expect([...after.mineBefore, ...after.lastStored]).toEqual([T, T]);
+  });
+
+  it("leaves the cell when another tab has started it on another session, or it is another host's", () => {
+    [cellOf(0, MINE.id, NEW), cellOf(0, MINE.id, S, { remoteHost: "far" })].forEach((other) => {
+      expect(change(gridOf(other, REST), MINE, null).layout).toEqual(gridOf(other, REST));
+    });
+  });
+
+  // A page turned while the agent was being set up: the first answer finds the cell off screen, and stored without a session.
+  it("keeps the first session of a cell stored while it waited for one", () => {
+    const waiting = cellOf(2, uuid(104), null, { agent: "codex", remoteHost: "far" });
+    const { reloaded, memory: after } = change(gridOf(MINE, REST, waiting), waiting, { ...waiting, session: NEW });
+    expect(reloaded?.cells[2]).toMatchObject({ id: waiting.id, session: NEW, agent: "codex", remoteHost: "far" });
+    expect([...after.lastStored]).toEqual([...after.mineBefore]);
+    expect(after.mineBefore.size).toBe(3);
+  });
+
+  it("stores where the session runs only when the answer changed that", () => {
+    const moved = { ...MINE, cwd: "/other tab" };
+    expect(change(gridOf(moved, REST), MINE, { ...MINE, session: NEW }).layout).toEqual(gridOf({ ...moved, session: NEW }, REST));
+    expect(change(gridOf(moved, REST), MINE, { ...MINE, cwd: "/there" }).layout).toEqual(gridOf({ ...MINE, cwd: "/there" }, REST));
+  });
+
+  it("puts back a waiting cell another tab's save left out, under a number no stored cell has", () => {
+    const waiting = cellOf(1, uuid(104), null, { launcher: { shell: true, label: "Shell" } });
+    const { layout, reloaded, memory: after } = change(gridOf(MINE, REST), waiting, { ...waiting, session: NEW });
+    expect([after.mineBefore.has(NEW), after.lastStored.has(NEW)]).toEqual([true, true]);
+    expect(layout).toEqual(gridOf(MINE, REST, { ...waiting, uid: 2, session: NEW }));
+    expect(reloaded?.cells[2]?.launcher).toEqual(waiting.launcher);
+  });
+
+  it("knows a cell by its session in a layout from before cells had ids", () => {
+    const old = { ...gridOf(), cells: [{ uid: 0, session: S, cwd: "/w" }, REST] };
+    expect(change(old, MINE, null).layout).toEqual(gridOf(REST));
+    const both = { ...old, expanded: 0, cells: [old.cells[0], { uid: 1, session: T, cwd: "/w" }] };
+    expect(change(both, MINE, null, REST).layout).toMatchObject({ expanded: 1 });
+    const waiting = cellOf(3, uuid(104), null);
+    const idle = { uid: 0, session: null, cwd: "/other" };
+    expect(change({ ...old, cells: [idle] }, waiting, { ...waiting, session: NEW }).layout).toMatchObject({ cells: [idle, { id: waiting.id, session: NEW }] });
+  });
+
+  it("enlarges the neighbour in the layout only when the cell dropped was the enlarged one there", () => {
+    const three = { ...gridOf(MINE, REST, THEIRS), expanded: 0 };
+    expect(change(three, MINE, null, REST).layout).toMatchObject({ expanded: 1 });
+    expect(change(three, MINE, null, cellOf(5, uuid(999), NEW)).layout).toMatchObject({ expanded: null });
+    expect(change(three, MINE, null).layout).toMatchObject({ expanded: null });
+    expect(change({ ...three, expanded: 4 }, MINE, null, REST).layout).toMatchObject({ expanded: 4 });
+  });
+
+  it.each([null, "", "{", "[]", '{"cells":1}'])("answers nothing over what is no layout: %j", (raw) => {
+    expect(changeStoredCell(raw, memory, { cell: MINE, now: null, zoomed: null })).toBeNull();
+  });
+
+  it("keeps what it cannot read as it was", () => {
+    const stored = { ...gridOf(MINE, REST), later: { x: 1 }, cells: [7, null, { ...MINE, later: 2 }, { session: "?" }] };
+    expect(change(stored, MINE, { ...MINE, session: NEW }).layout).toEqual({
+      ...stored,
+      cells: [7, null, { ...MINE, later: 2, session: NEW }, { session: "?" }],
+    });
+  });
+
+  // Two tabs that each added a cell can store one more than the reader takes.
+  it("keeps the cells past the reader's cap, and does not count one there as stored", () => {
+    const full = Array.from({ length: MAX_TERMINALS + 1 }, (_, i) => cellOf(i, uuid(1000 + i), uuid(2000 + i)));
+    const [last, dropped] = [full[MAX_TERMINALS], full[70]];
+    if (!last || !dropped) throw new Error("no cells");
+    expect(change(gridOf(...full), dropped, null).reloaded?.cells.map(({ session }) => session)).toEqual(
+      full.filter((cell) => cell !== dropped).map(({ session }) => session),
+    );
+    const { memory: after } = change(gridOf(...full), last, { ...last, session: NEW });
+    expect([after.mineBefore.has(NEW), after.lastStored.has(NEW)]).toEqual([true, false]);
+  });
+});
+
+// With no other tab, the one-cell change must leave what a save of the whole grid would.
+describe("changeStoredCell beside a save of the whole grid", () => {
+  const gridFrom = (random: SeededRandom): GridState => {
+    const cells = Array.from({ length: 1 + random.below(12) }, (_, i) => {
+      const host = random.below(4) === 0 ? { remoteHost: "far" } : {};
+      return cellOf(i * 2, uuid(100 + i), random.below(4) === 0 ? null : uuid(200 + i), { ...host, ...(random.below(3) === 0 ? { parked: true } : {}) });
+    });
+    const expanded = random.below(2) === 0 ? random.pick(cells).uid : null;
+    return { cells, expanded, page: 0, nextUid: 99, sortMode: "manual" };
+  };
+  // The launch cell a grid with nothing running gets is made new at every read.
+  const reloaded = (text: string | null) => {
+    const state = parseGridState(text);
+    return state && { ...state, cells: state.cells.map((cell) => (cell.session === null ? { ...cell, id: "" } : cell)) };
+  };
+  const SEED = 4216;
+
+  it(`reloads to the same grid, for generated grids (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    Array.from({ length: 2000 }).forEach(() => {
+      const grid = gridFrom(random);
+      const cell = random.pick(grid.cells);
+      const order = grid.cells.map(({ uid }) => uid);
+      const now = cell.session === null || random.below(2) === 0 ? { ...cell, session: NEW } : null;
+      const after = now ? setSession(grid, cell.uid, NEW) : closeCell(grid, cell.uid, order);
+      const zoomed = after.cells.find(({ uid }) => uid === after.expanded) ?? null;
+      const raw = JSON.stringify(grid);
+      const one = changeStoredCell(raw, memoryOf(grid), { cell, now, zoomed });
+      const whole = planWrite(after, parseGridState(raw), memoryOf(grid));
+      expect(reloaded(one?.text ?? null), raw).toEqual(reloaded(JSON.stringify(whole.layout)));
+      expect(new Set(one?.memory.mineBefore), raw).toEqual(new Set(whole.memoryIfStored.mineBefore));
+      expect(new Set(one?.memory.lastStored), raw).toEqual(new Set(whole.memoryIfStored.lastStored));
+    });
+  });
+
+  // Another tab has closed some of the same cells. What this tab's next save of the whole grid leaves must not depend on
+  // which way the change before it was stored, whether or not a save had already seen those closes.
+  it(`is followed by the same save, after closes in another tab (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    Array.from({ length: 2000 }).forEach(() => {
+      const grid = gridFrom(random);
+      const left = JSON.stringify({ ...grid, cells: grid.cells.filter(() => random.below(3) > 0) });
+      const seen = random.below(2) === 0 ? planWrite(grid, parseGridState(left), memoryOf(grid)) : null;
+      const [raw, before] = seen ? [JSON.stringify(seen.layout), seen.memoryIfStored] : [left, memoryOf(grid)];
+      const cell = random.pick(grid.cells.filter(({ session }) => session !== null).concat(cellOf(40, uuid(140), uuid(240))));
+      const now = random.pick([null, { ...cell, session: NEW }, { ...cell, cwd: "/there" }]);
+      const inItsPlace = now ? [now] : [];
+      const changed = grid.cells.flatMap((other) => (other.uid === cell.uid ? inItsPlace : [other]));
+      const after = { ...grid, cells: changed };
+      const one = changeStoredCell(raw, before, { cell, now, zoomed: null });
+      const whole = planWrite(after, parseGridState(raw), before);
+      const reopened = now === null && random.below(2) === 0 ? { ...after, cells: [...changed, cellOf(60, uuid(160), cell.session)] } : after;
+      const last = (text: string, memoryThen: SaveMemory) =>
+        planWrite(reopened, parseGridState(text), memoryThen).layout.cells.map(({ session, cwd }) => [session, cwd]);
+      if (!one) throw new Error("nothing stored");
+      expect(last(one.text, one.memory), JSON.stringify({ raw, cell, now })).toEqual(last(JSON.stringify(whole.layout), whole.memoryIfStored));
+    });
+  });
+});

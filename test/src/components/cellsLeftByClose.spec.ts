@@ -24,6 +24,11 @@ describe("cellsLeftByClose", () => {
     expect(cellsLeftByClose([cell(1, S, { remoteHost: "lab" }), cell(2, S, { remoteHost: "" })], S, unconnected).map((c) => c.uid)).toEqual([2]);
   });
 
+  // The notice can still be on its way when the user opens the conversation again (#4216).
+  it("leaves the cell the session has just been opened in", () => {
+    expect(uidsOf(cellsLeftByClose([cell(1, S, { opened: true }), cell(2, S)], S, unconnected))).toEqual([2]);
+  });
+
   it.each([
     { name: "an empty grid", cells: [] },
     { name: "a grid without the session", cells: [cell(1, OTHER), cell(2, null)] },

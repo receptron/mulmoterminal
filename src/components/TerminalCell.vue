@@ -118,6 +118,7 @@ import { useOfficeChatDrop } from "../composables/useOfficeChatDrop";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
+import { enlargedMayTakeFocus } from "../composables/sortEntrantFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
 import { isGridScreen, officeMode } from "../composables/officeMode";
@@ -170,6 +171,8 @@ const props = defineProps<
     // to an off-page tab detaches the view without reaping the PTY, and no other cell can take it.
     cellId: string;
     initialSessionId: string | null;
+    // The user has just opened that session in this cell (gridTabs Cell.opened).
+    opened?: boolean;
     initialCwd: string | null;
     // The persisted agent for this cell; absent (or "claude") resumes as a normal Claude session.
     initialAgent?: TerminalAgent | null | undefined;
@@ -1354,6 +1357,12 @@ watch(
 // was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
 let leaveChatAfterClear = false;
 const chatToggledOn = ref(false);
+// Not when a closed cell only handed it the place.
+const enlargedByUser = ref(props.expanded === true);
+watch(
+  () => props.expanded,
+  (expanded) => (enlargedByUser.value = expanded === true && enlargedMayTakeFocus(props.uid)),
+);
 function setChatMode(on: boolean): void {
   if (!on && clearBoxTimer !== null) {
     leaveChatAfterClear = true;
@@ -2259,6 +2268,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
             :class="CELL_TERM"
             :persist-key="slotKey"
             :session-id="sessionId"
+            :opened="opened || sessionId !== initialSessionId"
             :connect-key="connectKey"
             :cwd="cwd"
             :agent="agent"
@@ -2392,7 +2402,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           v-model:draft="chatDraft"
           v-model:stopped-at="chatStoppedAt"
           :attended="chatAttended"
-          :focus-on-mount="focusChatOnMount({ expanded: props.expanded === true, toggledByUser: chatToggledOn })"
+          :focus-on-mount="focusChatOnMount({ expanded: enlargedByUser, toggledByUser: chatToggledOn })"
           class="absolute inset-x-0 bottom-0 z-[14]"
           :class="officeView ? 'top-0' : 'top-[34px]'"
           :session-id="sessionId"

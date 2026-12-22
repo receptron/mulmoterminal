@@ -1,4 +1,4 @@
-import { closeCell, insertCellAfter, isOccupied, MAX_TERMINALS, runningCount, type Cell, type GridState, type NewCell } from "./gridTabs";
+import { closeCell, insertCellAfter, isOccupied, MAX_TERMINALS, openedByUser, runningCount, type Cell, type GridState, type NewCell } from "./gridTabs";
 import { cellForAgent, cellForPanelResume } from "./launchCell";
 import { activityKeyOf } from "./remoteCell";
 
@@ -38,7 +38,7 @@ function placeEnlarged(state: GridState, cell: NewCell): GridState | null {
   if (runningCount(state.cells) >= MAX_TERMINALS) return null;
   const uid = state.nextUid;
   const empty = state.cells.find((existing) => !isOccupied(existing));
-  const placed = insertCellAfter(state, AT_THE_END, cell);
+  const placed = insertCellAfter(state, AT_THE_END, openedByUser(cell));
   if (!placed.cells.some((existing) => existing.uid === uid)) return null;
   return { ...(empty ? closeCell(placed, empty.uid) : placed), expanded: uid };
 }

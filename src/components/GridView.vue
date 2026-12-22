@@ -4,7 +4,8 @@ import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
 import { placeUnplacedRow } from "./placeUnplacedRow";
-import { loadGridState, saveGridState } from "../composables/gridLayoutMirror";
+import { useGridSaves } from "../composables/useGridSaves";
+import { loadGridState } from "../composables/gridLayoutMirror";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
@@ -26,6 +27,7 @@ import {
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
+  openedByUser,
   revealCell,
   shellCell,
   isOccupied,
@@ -111,7 +113,7 @@ import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell"
 const onTerminalsRoute = () => isGridScreen(router.currentRoute.value.name);
 
 const state = ref<GridState>(loadGridState());
-watch(state, () => saveGridState(state.value), { deep: true });
+const gridSaves = useGridSaves(state);
 
 // Feed the tab-close guard: warn on close/reload while any cell runs a session or
 // command (counts every page, not just the mounted one).
@@ -420,17 +422,17 @@ let offNewTerminal: (() => void) | null = null;
 // the cap, so a caller that assumes success closes a form over a launch that never happened — the
 // cap can be reached by another terminal between opening the panel and pressing Start, which is
 // why checking it once at open time is not enough.
-function placeCell(afterUid: number, cell: NewCell): boolean {
+function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
   const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
-  const placed = insertCellAfter(state.value, afterUid, cell);
+  const placed = insertCellAfter(state.value, afterUid, restored ? cell : openedByUser(cell));
   const order = orderOf(placed).map((c) => c.uid);
   state.value = revealCell(placed, uid, order);
   return true;
 }
-const openNewTerminal = ({ cwd, afterSlotKey, agent, cell }: NewTerminalRequest) => {
+const openNewTerminal = ({ cwd, afterSlotKey, agent, cell, restored }: NewTerminalRequest) => {
   const after = afterSlotKey === null ? null : uidOfSlotKey(state.value.cells, afterSlotKey);
-  placeCell(after ?? NO_ORIGIN_UID, cell ?? cellForAgent(cwd, agent));
+  placeCell(after ?? NO_ORIGIN_UID, cell ?? cellForAgent(cwd, agent), restored);
 };
 const detachNewTerminal = () => {
   offNewTerminal?.();
@@ -780,7 +782,11 @@ const offReconnect = onReconnect(() => {
 });
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
-const closeNotice = useCellCloseNotice({ state, ordered: orderedCells, shown: displayCells, reorderable }, dropCell, (session) => sweepCloses?.add(session));
+const closeNotice = useCellCloseNotice(
+  { state, ordered: orderedCells, shown: displayCells, reorderable, answered: gridSaves.answered },
+  (cell) => gridSaves.dropForClose(cell, dropCell),
+  (session) => sweepCloses?.add(session),
+);
 onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
 
 // An agent drew something while NOTHING is enlarged: enlarge that cell and open its Canvas beside

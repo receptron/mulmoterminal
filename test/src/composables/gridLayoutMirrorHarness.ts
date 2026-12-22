@@ -7,7 +7,7 @@ export const B = "22222222-2222-4222-8222-222222222222";
 export const DEBOUNCE_MS = 1000;
 
 /** A stored `grid_v2` value holding `cells`, as a tab writes it. */
-export const stored = (cells: Array<{ session: string | null; cwd: string | null }>): string =>
+export const stored = (cells: Array<{ id?: string; session: string | null; cwd: string | null; parked?: boolean }>): string =>
   JSON.stringify({ cells: cells.map((cell, uid) => ({ uid, ...cell })), expanded: null, page: 0, nextUid: cells.length, sortMode: "manual" });
 
 // Each fresh copy of the module adds its own window listeners; the previous copy's are taken off, or

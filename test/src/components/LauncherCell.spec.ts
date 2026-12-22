@@ -14,7 +14,7 @@ vi.mock("../../../src/composables/useHeaderAction", async (importOriginal) => ({
 vi.mock("../../../src/components/Terminal.vue", () => ({
   default: {
     name: "TerminalView",
-    props: ["persistKey", "sessionId", "connectKey", "cwd", "launcher", "hideHeader", "pathMenuPicker", "outputsMenu"],
+    props: ["persistKey", "sessionId", "opened", "connectKey", "cwd", "launcher", "hideHeader", "pathMenuPicker", "outputsMenu"],
     emits: ["session", "exit"],
     template: '<div class="stub-term" />',
   },
@@ -40,6 +40,11 @@ describe("LauncherCell header zoom", () => {
     const term = w.findComponent({ name: "TerminalView" });
     expect(term.props("launcher")).toEqual({ index: 1 });
     expect(term.props("cwd")).toBe("/work/proj");
+  });
+
+  it("tells its terminal whether the user has just opened the session (#4216)", () => {
+    const openedOf = (extra: Record<string, unknown>) => mountCell(extra).findComponent({ name: "TerminalView" }).props("opened");
+    expect([openedOf({ session: "s1", opened: true }), openedOf({ session: "s1" })]).toEqual([true, false]);
   });
 
   // The path menu is on every cell (#2364). A launcher's terminal is durable, so Insert a file path

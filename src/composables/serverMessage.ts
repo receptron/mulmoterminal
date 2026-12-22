@@ -7,6 +7,7 @@
 // cell offers to re-run a session that is alive in another tab — and if it were treated as
 // retryable, the two tabs would evict each other forever. This is exactly why it wants a test.
 
+import { SESSION_CLOSED_FRAME } from "../../common/closedSession";
 import { isRecord } from "../../common/isRecord";
 
 // The one place a server frame becomes data — the mirror of the server's own parseClientFrame.
@@ -65,6 +66,9 @@ export function messageEffect(
       return { terminal: true, callsOnExit: true, banner: exitBanner(isCommand, exitCode, exitUnrecorded) };
     case "superseded":
       return { terminal: true, callsOnExit: false, banner: line(GREEN, "[detached — this session is open in another window]") };
+    // Not an exit of this terminal: nothing ran here, and the grid takes the cell away.
+    case SESSION_CLOSED_FRAME:
+      return { terminal: true, callsOnExit: false, banner: exitBanner(isCommand, null, false) };
     case "error": {
       const detail = typeof errorMessage === "string" ? errorMessage : "failed to start";
       return { terminal: true, callsOnExit: true, banner: line(RED, `[${detail}]`) };

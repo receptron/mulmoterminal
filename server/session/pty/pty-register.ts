@@ -1,5 +1,6 @@
 // Every pty is registered through here, so "a terminal now exists for this session" is announced in
 // one place rather than at each spawner.
+import { forgetSessionClosed } from "../closed-sessions.js";
 import { ptys } from "../registry.js";
 import type { PtyEntry } from "../types.js";
 import { messageOf } from "../../errors.js";
@@ -17,6 +18,7 @@ export function onPtyRegistered(next: PtyRegisteredListener | null): void {
  *  carries on with its pty registered. */
 export function registerPty(sessionId: string, entry: PtyEntry): void {
   ptys.set(sessionId, entry);
+  forgetSessionClosed(sessionId);
   try {
     listener?.(sessionId, entry);
   } catch (err) {

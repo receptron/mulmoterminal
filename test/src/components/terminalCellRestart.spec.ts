@@ -21,7 +21,7 @@ const hints: string[] = [];
 vi.mock("../../../src/components/Terminal.vue", () => ({
   default: {
     name: "TerminalView",
-    props: ["sessionId", "connectKey", "cwd", "hideHeader", "launch", "customAgent", "agent"],
+    props: ["sessionId", "opened", "connectKey", "cwd", "hideHeader", "launch", "customAgent", "agent"],
     emits: ["session", "cwd"],
     template: '<div class="stub-term"><slot name="header-actions" /></div>',
     methods: {
@@ -383,6 +383,17 @@ describe("the row-2 and path-menu actions a cell answers itself", () => {
     await flushPromises();
     const calls = vi.mocked(globalThis.fetch).mock.calls.map(([url]) => String(url));
     expect(calls).toContain("/api/open-dir");
+    w.unmount();
+  });
+});
+
+describe("whether the user has just opened the session (#4216)", () => {
+  it("is handed to the terminal that connects", async () => {
+    const w = mountCell("sess-1");
+    const opened = () => w.findComponent({ name: "TerminalView" }).props("opened");
+    expect(opened()).toBe(false);
+    await w.setProps({ opened: true });
+    expect(opened()).toBe(true);
     w.unmount();
   });
 });

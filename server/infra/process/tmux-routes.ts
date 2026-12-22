@@ -18,6 +18,8 @@ export interface TmuxRouteDeps {
   requestCellClose: (id: string) => void;
   // A deliberately ended session is never adopted later by a grid that did not have it open (#3055).
   markPlaced: (id: string) => void;
+  // Remember the close, for a cell that connects without having heard of it (#4216).
+  rememberClosed: (id: string) => void;
   // Tell every grid the cell goes, for a cell with no socket to hear the exit frame (#4073).
   announceCellClose: (id: string) => void;
   // Asked without blocking the event loop; null when tmux could not answer.
@@ -34,7 +36,10 @@ export interface TmuxRouteDeps {
   armedReapIntervalHours: () => number;
 }
 
-type EndSessionDeps = Pick<TmuxRouteDeps, "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "announceCellClose" | "heldSessionIds">;
+type EndSessionDeps = Pick<
+  TmuxRouteDeps,
+  "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "rememberClosed" | "announceCellClose" | "heldSessionIds"
+>;
 
 /** End a session, and close its cell too when `closeCell`; true once no tmux session is left.
  *  `announced` settles once the close has been published, or it was decided not to publish it. */
@@ -44,6 +49,8 @@ export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: bool
   if (deps.hasTmux(id)) deps.killTmux(id); // orphan (e.g. post-restart) → kill directly
   deps.markPlaced(id);
   const ended = !deps.hasTmux(id);
+  // In this same turn: the reap has published the sessions, and a cell can connect before the announcement is out.
+  if (closeCell && ended) deps.rememberClosed(id);
   // tmux still holding the id after the kill outranks any later answer, a failed list included.
   return { ended, announced: closeCell && ended ? announceOnceTmuxLacks(id, deps.heldSessionIds, deps.announceCellClose) : Promise.resolve() };
 }

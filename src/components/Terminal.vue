@@ -3,6 +3,7 @@ import type { CellCredential } from "../composables/cellCredential";
 import type { SessionExit } from "../composables/serverMessage";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
 import { type ITheme } from "@xterm/xterm";
+import { enlargedMayTakeFocus, tileUidOf } from "../composables/sortEntrantFocus";
 import { FLIP_MS, shouldRefocusOnZoomChange } from "./cellFlip";
 import { isRemoteServer } from "../composables/remoteServer";
 import { terminalManagesAttention, terminalViewActive } from "./terminalViewActive";
@@ -72,6 +73,8 @@ const { t } = useI18n();
 // id or the single view). Absent => an ephemeral slot torn down on unmount.
 const props = defineProps<{
   sessionId: string | null;
+  // The user opens that session now; absent for a cell that goes on with one it had.
+  opened?: boolean;
   connectKey: number;
   cwd?: string | null;
   devTerminal?: boolean;
@@ -161,6 +164,7 @@ const slotKey = props.persistKey ?? `ephemeral-${crypto.randomUUID()}`;
 function currentTarget(): conn.ConnTarget {
   return {
     sessionId: props.sessionId,
+    opened: !!props.opened,
     cwd: props.cwd ?? null,
     devTerminal: !!props.devTerminal,
     command: props.command ?? null,
@@ -510,6 +514,7 @@ watch(
     // here means a surviving timer only ever reflects the cell's current, unchanged state.
     clearTimeout(refocusTimer);
     if (!shouldRefocusOnZoomChange(!!expanded, props.zoomed)) return;
+    if (attachedHost && !enlargedMayTakeFocus(tileUidOf(attachedHost))) return;
     void nextTick(() => conn.focus(slotKey));
     refocusTimer = setTimeout(() => conn.focus(slotKey), FLIP_MS + 30);
   },

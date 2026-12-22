@@ -432,6 +432,7 @@ vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   },
 }));
 
+import { announceClosedSlot, announceSlotSession } from "../../../src/composables/slotAnnouncements";
 import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/composables/commandPalette";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
@@ -701,7 +702,8 @@ describe("GridView keyboard shortcuts (#829)", () => {
       .filter((c: { remoteHost?: string }) => c.remoteHost === "lx");
     expect(remote).toMatchObject([
       { remoteHost: "lx", cwd: "/srv/new", agent: "codex", session: null },
-      { remoteHost: "lx", cwd: "/srv/old", agent: "codex", session: uuid(7) },
+      // Asked for by the user, so started again even when it was closed (#4216).
+      { remoteHost: "lx", cwd: "/srv/old", agent: "codex", session: uuid(7), opened: true },
     ]);
     w.unmount();
   });
@@ -2080,11 +2082,11 @@ describe("GridView — the server's cell-close push", () => {
     return w;
   };
   // What the grid saved: every cell, not only the page on screen.
-  const savedSessions = (): unknown[] => {
+  const savedCells = (): unknown[] => {
     const saved: unknown = JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
-    const cells: unknown[] = isRecord(saved) && Array.isArray(saved.cells) ? saved.cells : [];
-    return cells.map((cell) => (isRecord(cell) ? cell.session : null));
+    return isRecord(saved) && Array.isArray(saved.cells) ? saved.cells : [];
   };
+  const savedSessions = (): unknown[] => savedCells().map((cell) => (isRecord(cell) ? cell.session : null));
   const close = async (event: unknown) => {
     pubsub.push("cell-close", event);
     await flushPromises();
@@ -2119,6 +2121,21 @@ describe("GridView — the server's cell-close push", () => {
       session: i === 9 ? last : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`,
       cwd: "/w",
     }));
+
+  // Another tab opened it again in a cell of its own, which this tab's save must not take away (#4216).
+  it.each([
+    { told: "by the notice", tell: () => close({ sessionId: S }) },
+    { told: "by the answer to its slot", tell: async () => (announceClosedSlot(cellSlotKey(CELL_A)), await flushPromises()) },
+  ])("leaves the cell another tab opened the closed session in, told $told", async ({ tell }) => {
+    const w = await mountWith(tenEndingWith(S));
+    const elsewhere = tenEndingWith(S).map((cell) => (cell.session === S ? { ...cell, id: CELL_B } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
+    await tell();
+    expect(localStorage.getItem("grid_v2")).toContain(CELL_B);
+    expect(localStorage.getItem("grid_v2")).not.toContain(CELL_A);
+    expect(savedSessions().filter((session) => session === S)).toHaveLength(1);
+    w.unmount();
+  });
 
   it("drops a cell on a page after the one on screen, and only that one, without a terminate", async () => {
     const w = await mountWith(tenEndingWith(S));
@@ -2241,6 +2258,136 @@ describe("GridView — the server's cell-close push", () => {
     await showPage(w, 1);
     expect(savedSessions()).toContain(S);
     w.unmount();
+  });
+
+  // #4216. The page that heard nothing: reloaded after the close, or sorted on screen ahead of the notice.
+  // The cell connects, and the server says its session is closed.
+  it.each(["manual", "auto"])("drops a cell on screen whose slot the server answers for, in the %s order, without a terminate", async (sortMode) => {
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: cellsOf(S, OTHER), expanded: null, page: 0, sortMode }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    expect(shownSessions(w)).toContain(S);
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedSessions()).toEqual([OTHER]);
+    expect(slots.released).toEqual([cellSlotKey(CELL_A)]);
+    expect(slots.terminated).toEqual([]);
+    expect(terminateCalls()).toBe(0);
+    w.unmount();
+  });
+
+  it("keeps the keyboard where it is when that drop brings another cell on screen", async () => {
+    const cells = tenEndingWith(OTHER).map((cell, i) => (i === 0 ? { ...cell, id: CELL_B, session: S } : cell));
+    const w = await mountWith(cells);
+    announceClosedSlot(cellSlotKey(CELL_B));
+    await flushPromises();
+    expect(savedSessions()).not.toContain(S);
+    expect(focusSuppressed).toEqual([9]);
+    w.unmount();
+  });
+
+  // The slot of a cell on an earlier page answers too: taking the cell at once would move every shown tile.
+  it("keeps the shown tiles in place when the cell is on an earlier page, and leaves it to be told again when that is shown", async () => {
+    const cells = tenEndingWith(OTHER).map((cell, i) => (i === 0 ? { ...cell, id: CELL_B, session: S } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 1, sortMode: "manual" }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    announceClosedSlot(cellSlotKey(CELL_B));
+    await flushPromises();
+    expect(shownSessions(w)).toEqual([OTHER]);
+    expect(savedSessions()).toContain(S);
+    expect(slots.released).toEqual([cellSlotKey(CELL_B)]);
+    // Another tab can have opened it by then: running, it is answered with its session, and stays.
+    const elsewhere = savedCells().map((cell) => (isRecord(cell) && cell.session === S ? { ...cell, id: CELL_A } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 1, sortMode: "manual" }));
+    await showPage(w, 0);
+    expect(savedSessions()).toContain(S);
+    announceClosedSlot(cellSlotKey(CELL_B));
+    await flushPromises();
+    expect(savedSessions()).not.toContain(S);
+    expect(terminateCalls()).toBe(0);
+    w.unmount();
+  });
+
+  // Each comes on its own, and none is something done in this tab: a save of its whole grid would take the other tab's cell.
+  it("changes only the answered cells in the layout, over a session another tab has opened again", async () => {
+    const RELAUNCHED = "7b7b7b7b-0000-4000-8000-000000000007";
+    const THEIRS = "00000000-0000-4000-8000-0000000000ff";
+    const cells = tenEndingWith(S).map((cell, i) => (i === 8 ? { ...cell, id: CELL_B } : cell));
+    const w = await mountWith(cells);
+    const elsewhere = cells.map((cell) => (cell.session === S ? { ...cell, id: THEIRS } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
+    announceSlotSession(cellSlotKey(CELL_B), RELAUNCHED, null);
+    await flushPromises();
+    expect(savedSessions()).toEqual([...cells.slice(0, 8).map(({ session }) => session), RELAUNCHED, S]);
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedCells()).toContainEqual(expect.objectContaining({ id: THEIRS, session: S }));
+    // Every terminal that comes on screen says what its cell already has.
+    const before = localStorage.getItem("grid_v2");
+    w.findComponent({ name: "TerminalGrid" }).vm.$emit("session", 0, cells[0]?.session);
+    w.findComponent({ name: "TerminalGrid" }).vm.$emit("cwd", 0, "/w");
+    await flushPromises();
+    expect(localStorage.getItem("grid_v2")).toBe(before);
+    await w.findComponent({ name: "TerminalGrid" }).vm.$emit("cwd", 0, "/moved");
+    await flushPromises();
+    expect(savedCells()).toContainEqual(expect.objectContaining({ session: cells[0]?.session, cwd: "/moved" }));
+    expect(savedCells()).toContainEqual(expect.objectContaining({ id: THEIRS, session: S }));
+    w.unmount();
+  });
+
+  it("still saves what was done in this tab in the same turn", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    w.findComponent({ name: "TerminalGrid" }).vm.$emit("cwd", 0, "/moved");
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedSessions()).not.toContain(S);
+    expect(savedCells()[0]).toMatchObject({ cwd: "/moved" });
+    w.unmount();
+  });
+
+  it("saves nothing when the server names the session a cell already has", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    const theirs = JSON.stringify({ cells: [], expanded: null, page: 0, sortMode: "manual" });
+    localStorage.setItem("grid_v2", theirs);
+    announceSlotSession(cellSlotKey(CELL_A), S, null);
+    await flushPromises();
+    expect(localStorage.getItem("grid_v2")).toBe(theirs);
+    w.unmount();
+  });
+
+  // A shell relaunched and paged away before the server named its new session (#4216).
+  it("stores the session the server names for a slot no view hears, and closes the cell by that one", async () => {
+    const w = await mountWith(tenEndingWith(OTHER));
+    announceSlotSession(cellSlotKey(CELL_A), S, null);
+    announceSlotSession("ephemeral-1", S, null);
+    await flushPromises();
+    expect(savedSessions().filter((session) => session === S)).toHaveLength(1);
+    expect(savedSessions()).not.toContain(OTHER);
+    await close({ sessionId: S });
+    expect(savedSessions()).toHaveLength(9);
+    expect(savedSessions()).not.toContain(S);
+    w.unmount();
+  });
+
+  it("drops it at once from a page after the one on screen", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedSessions()).not.toContain(S);
+    w.unmount();
+  });
+
+  it("drops nothing for a slot no cell has, and hears nothing once it is gone", async () => {
+    const w = await mountWith(cellsOf(S, OTHER));
+    announceClosedSlot("ephemeral-1");
+    await flushPromises();
+    expect(savedSessions()).toEqual([S, OTHER]);
+    expect(slots.released).toEqual([]);
+    w.unmount();
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(slots.released).toEqual([]);
   });
 
   it("clears the focus hold of a cell that never mounted", async () => {

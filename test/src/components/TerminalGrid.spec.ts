@@ -46,6 +46,7 @@ vi.mock("../../../src/components/TerminalCell.vue", () => ({
       "uid",
       "expanded",
       "initialSessionId",
+      "opened",
       "initialCwd",
       "defaultCwd",
       "presets",
@@ -89,7 +90,7 @@ vi.mock("../../../src/components/CommandCell.vue", () => ({
 vi.mock("../../../src/components/LauncherCell.vue", () => ({
   default: {
     name: "LauncherCell",
-    props: ["uid", "expanded", "launcher", "session", "cwd", "home", "reorderable"],
+    props: ["uid", "expanded", "launcher", "session", "opened", "cwd", "home", "reorderable"],
     emits: ["toggle-expand", "close", "move", "status", "session"],
     template: '<div class="stub-launcher-cell" />',
   },
@@ -145,6 +146,14 @@ describe("TerminalGrid (page renderer)", () => {
     expect(cs[0].props("initialSessionId")).toBe("s0");
     expect(cs[0].props("expanded")).toBe(false);
     expect(cs[1].props("expanded")).toBe(true);
+  });
+
+  it("tells each cell whether the user has just opened its session (#4216)", () => {
+    const launcher = { index: 0, label: "zsh" };
+    const cells = [{ ...cell(0, "s0"), opened: true }, cell(1, "s1"), { ...cell(2, "s2"), launcher, opened: true }, { ...cell(3, "s3"), launcher }];
+    const w = mountGrid(cells);
+    expect(cellsOf(w).map((c) => c.props("opened"))).toEqual([true, false]);
+    expect(w.findAllComponents({ name: "LauncherCell" }).map((c) => c.props("opened"))).toEqual([true, false]);
   });
 
   it("re-emits each cell event tagged with the cell uid", () => {

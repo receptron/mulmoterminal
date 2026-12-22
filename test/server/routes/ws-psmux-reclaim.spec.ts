@@ -186,12 +186,14 @@ describe("every agent connection", () => {
     });
   });
 
-  it("is mounted one psmux connection per session at a time, except the run terminal", () => {
+  it("is mounted behind the check for a closed session, one psmux connection at a time, except the run terminal", () => {
     const mount = source.slice(source.indexOf("export function mountTerminalWebSockets("));
     const mounts = mount.split(/\.on\(\s*"connection",\s*\(ws, req\) =>/).slice(1);
     expect(mounts).toHaveLength(9);
-    const wrapped = mounts.filter((mounted) => /^\s*void onePerPsmuxSession\(ws, req, \(\) =>\s*handle\w+Connection\(/.test(mounted));
+    const wrapped = mounts.filter((mounted) => /^\s*void connectSession\(ws, req, \(\) =>\s*handle\w+Connection\(/.test(mounted));
     expect(wrapped).toHaveLength(8);
+    const guard = readFileSync(new URL("../../../server/routes/ws-closed-session.ts", import.meta.url), "utf8");
+    expect(guard).toMatch(/const connectSession = [^;]*=>\s*unlessClosed\(ws, req, \(\) => onePerPsmuxSession\(ws, req, connect\)\);/);
     expect(mounts.filter((mounted) => mounted.trimStart().startsWith("handleRunConnection("))).toHaveLength(1);
   });
 
