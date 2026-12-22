@@ -16,7 +16,7 @@ const { t } = useI18n();
 type Phase = "asking" | "sending" | "sent";
 const phase = ref<Phase>("asking");
 const failure = ref<AnswerFailure | null>(null);
-// The pane that held them is gone while they are sent, and does not take them back.
+// Kept here, since the pane goes while they are sent and when the question becomes one for the terminal.
 const words = ref("");
 
 // An answered question leaves the list, and this card with it. One still here after this long is shown
@@ -39,16 +39,14 @@ async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | n
   phase.value = failure.value === null ? "sent" : "asking";
   if (phase.value === "sent") {
     answered.value = event.toolUseId;
+    words.value = "";
     showAgain = setTimeout(() => (phase.value = "asking"), SHOW_AGAIN_MS);
   }
   await refreshOverview();
 }
 
 const answer = (picks: number[][]): Promise<void> => send((event) => postAnswer(props.item.session, event.toolUseId, picks, OVERVIEW_SURFACE));
-const say = (text: string): Promise<void> => {
-  words.value = text;
-  return send((event) => postWords(props.item.session, event.toolUseId, text, OVERVIEW_SURFACE));
-};
+const say = (text: string): Promise<void> => send((event) => postWords(props.item.session, event.toolUseId, text, OVERVIEW_SURFACE));
 </script>
 
 <template>
@@ -60,13 +58,13 @@ const say = (text: string): Promise<void> => {
     <p v-if="phase !== 'asking'" class="m-0 text-[14px] text-secondary" role="status" data-testid="overview-sent">
       {{ phase === "sending" ? t("overview.sending") : t("overview.sent") }}
     </p>
-    <QuestionPane v-else-if="answerHere" plain embedded :event="item.question" :failure="failure" @answer="answer" @say="say" />
+    <QuestionPane v-else-if="answerHere" v-model:words="words" plain embedded :event="item.question" :failure="failure" @answer="answer" @say="say" />
     <template v-else>
       <p v-if="failure" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-refused">{{ t(`questionPane.failure.${failure}`) }}</p>
       <p v-for="(question, index) in item.question?.questions ?? []" :key="index" class="m-0 text-[14px] text-fg">{{ question.question }}</p>
       <p class="m-0 text-[14px] text-fg">{{ item.question ? t("overview.answerInTerminal") : t("overview.terminalOnly") }}</p>
     </template>
-    <div v-if="failure && words" class="flex flex-col gap-1 text-[13px]" data-testid="overview-unsent">
+    <div v-if="phase === 'asking' && words && (failure || !answerHere)" class="flex flex-col gap-1 text-[13px]" data-testid="overview-unsent">
       <span class="text-dim">{{ t("overview.yourWords") }}</span>
       <p class="m-0 select-text break-words whitespace-pre-wrap text-fg">{{ words }}</p>
     </div>

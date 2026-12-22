@@ -141,6 +141,21 @@ describe("OverviewPane", () => {
     expect(wrapper.get("[data-testid=overview-unsent]").text()).toContain("In the middle");
   });
 
+  it("keeps what the user was still writing when the question becomes one for the terminal, and after", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    const wrapper = await shown();
+    await wrapper.get("[data-testid=question-other]").setValue("In the mid");
+    served = { waiting: [{ ...asking("a"), answerable: false }], projects: [] };
+    await refreshOverview();
+    await flushPromises();
+    expect(wrapper.get("[data-testid=overview-unsent]").text()).toContain("In the mid");
+    served = { waiting: [asking("a")], projects: [] };
+    await refreshOverview();
+    await flushPromises();
+    expect(wrapper.find("[data-testid=overview-unsent]").exists()).toBe(false);
+    expect((wrapper.get("[data-testid=question-other]").element as HTMLTextAreaElement).value).toBe("In the mid");
+  });
+
   it("shows the next question of a session afresh, whatever became of the last", async () => {
     served = { waiting: [asking("a")], projects: [] };
     const wrapper = await shown();

@@ -55,7 +55,8 @@ const picks = ref<number[][]>([]);
 // None of the options fits. The dialog's own `Type something` row IS a text field, so these words
 // go there and come back as the answer (#1693) — the same act as pressing a button, in the user's
 // own words.
-const other = ref("");
+// Kept by the parent when it binds it: what is typed then outlives this pane.
+const other = defineModel<string>("words", { default: "" });
 // Several of these are on one screen in the Overview, so the field cannot have a fixed id.
 const otherId = useId();
 
@@ -68,9 +69,12 @@ watch(
   () => props.event?.toolUseId,
   () => {
     picks.value = questions.value.map(() => []);
-    other.value = "";
   },
   { immediate: true },
+);
+watch(
+  () => props.event?.toolUseId,
+  () => (other.value = ""),
 );
 
 // A lone single-select question is the common shape, and there the option button IS the answer —

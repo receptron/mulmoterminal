@@ -58,6 +58,9 @@ async function boot() {
   };
 }
 
+// Loads and transforms everything here, where no test is billed for it.
+await boot();
+
 const ASKS = { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "rm x" } };
 const RUNS = { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "rm x" } };
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Everything waiting on the user, over every project (#4225). Opened from the toolbar.
-import { nextTick, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import FullScreenOverlay from "../FullScreenOverlay.vue";
 import OverviewPane from "./OverviewPane.vue";
@@ -24,6 +24,16 @@ watch(
   },
   { immediate: true },
 );
+
+// The grid goes on under it, and a terminal there can take the keyboard late: as an enlarging one settles, or as a
+// new one attaches.
+function keepKeyboard({ target, relatedTarget }: FocusEvent): void {
+  if (!isOpen.value || !(target instanceof HTMLElement) || !target.closest(".xterm")) return;
+  const holder = relatedTarget instanceof HTMLElement && !relatedTarget.closest(".xterm") ? relatedTarget : title.value;
+  holder?.focus();
+}
+onMounted(() => document.addEventListener("focusin", keepKeyboard));
+onBeforeUnmount(() => document.removeEventListener("focusin", keepKeyboard));
 
 function dismiss(): void {
   close();

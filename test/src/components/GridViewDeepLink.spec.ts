@@ -5,8 +5,6 @@ import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { router } from "../../../src/router";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
-import { cellSlotKey } from "../../../src/components/cellSlotKey";
-import * as conn from "../../../src/composables/useTerminalConnections";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
@@ -124,33 +122,50 @@ describe("a link to a session the server started, which no cell holds", () => {
     await flushPromises();
   };
 
-  it("keeps a session that has its cell in front of one placed as the user arrives", async () => {
+  const shownCells = (): { session: string }[] => wrapper?.findComponent(GridStub).props("cells");
+  const askedForUnplaced = (): number => vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).includes("/api/sessions/unplaced")).length;
+
+  // The whole guarantee about the view, the page and the keyboard: with no cell added, no sort moves and nothing attaches.
+  it("places no other session for a link to one that has its cell", async () => {
     await open("/terminals", 0);
     await router.push("/overview");
-    const answer = serveLater([started(1, true)]);
+    serve([started(1, true)]);
     await router.push(`/terminals?session=${sessionOf(3)}`);
     await flushPromises();
     expect(enlarged()).toBe(sessionOf(3));
-    await answerAll(answer);
-    expect(enlarged()).toBe(sessionOf(3));
-    expect(wrapper?.findComponent(GridStub).props("cells")).toHaveLength(COUNT + 1);
+    expect(shownCells()).toHaveLength(COUNT);
+    expect(askedForUnplaced()).toBe(0);
   });
 
-  it("asks once, and leaves the view and the keyboard with the linked terminal", async () => {
-    await open("/terminals");
+  it("places the linked session and no other", async () => {
+    await open("/terminals", 0);
+    await router.push("/overview");
+    serve([started(1, true), started(2, false), started(3, true)]);
+    await router.push(`/terminals?session=${uuid(2, "b")}`);
+    await flushPromises();
+    expect(enlarged()).toBe(uuid(2, "b"));
+    expect(shownCells()).toHaveLength(COUNT + 1);
+  });
+
+  it("drops what an ordinary visit had asked for before the link, and what waited behind it", async () => {
+    await open("/terminals", 0);
     await router.push("/overview");
     const answer = serveLater([started(1, true)]);
-    const held = vi.spyOn(conn, "holdFocusOnNextAttach");
-    await router.push(`/terminals?session=${sessionOf(COUNT - 1)}`);
+    await router.push("/terminals");
+    await router.push("/overview");
+    await router.push("/terminals");
     await flushPromises();
-    const shown = wrapper?.findComponent(GridStub).props("page");
-    answer();
+    await router.push("/overview");
+    await router.push(`/terminals?session=${sessionOf(3)}`);
+    await answerAll(answer);
+    expect(enlarged()).toBe(sessionOf(3));
+    expect(shownCells()).toHaveLength(COUNT);
+    expect(askedForUnplaced()).toBe(1);
+    serve([started(1, true)]);
+    await router.push("/overview");
+    await router.push("/terminals");
     await flushPromises();
-    const cells: { uid: number; id: string }[] = wrapper?.findComponent(GridStub).props("cells");
-    const placed = cells.find(({ uid }) => uid === COUNT);
-    expect(held.mock.calls).toEqual([[cellSlotKey(placed?.id ?? "")]]);
-    expect(wrapper?.findComponent(GridStub).props("page")).toBe(shown);
-    expect(vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).includes("/api/sessions/unplaced"))).toHaveLength(1);
+    expect(enlarged()).toBe(uuid(1, "b"));
   });
 
   it("still brings a new session to the front when the user comes to the grid by no link", async () => {
@@ -170,7 +185,7 @@ describe("a link to a session the server started, which no cell holds", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     await answerAll(answer);
     expect(enlarged()).toBe(sessionOf(0));
-    expect(wrapper?.findComponent(GridStub).props("cells")).toHaveLength(COUNT + 2);
+    expect(shownCells()).toHaveLength(COUNT + 1);
     expect(gridDeepLinkMissed.value).toBe(false);
   });
 

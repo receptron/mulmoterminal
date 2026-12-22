@@ -50,15 +50,20 @@ function usePageTurns() {
   return { record, turnedByLink: (): boolean => turned };
 }
 
+export interface LinkedCells {
+  /** A link is being followed: it goes before whatever else would bring a cell to the front. */
+  followed: () => void;
+  /** Gives a session the server started its cell, if it has none. In front only while still `wanted`. */
+  place: (session: string, wanted: () => boolean) => Promise<void>;
+}
+
 /** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell.
- *  `adoptUnplaced` gives a cell to every session the server started that has none, for a link to one of those, and brings none
- *  to the front: only the linked one goes there.
  *  Returns whether a page change was following's own, for the grid's sort-focus guard. */
 export function useGridDeepLink(
   state: Ref<GridState>,
   order: () => readonly number[],
   jumpToTerminal: (uid: number) => void,
-  adoptUnplaced: () => Promise<void> = async () => {},
+  links: LinkedCells = { followed: () => undefined, place: async () => undefined },
 ) {
   // A cell the server has closed stays in the grid until it would be shown, then goes before it renders: not a match.
   const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid && !cellClosing(uid)));
@@ -81,16 +86,19 @@ export function useGridDeepLink(
     jumpToTerminal(uid);
     follow = startFollowing(uid, state.value);
   };
-  // At once when the cell is here, else once the adoption has given the linked session its cell.
-  const follows = async (link: GridDeepLink): Promise<void> => {
-    const at = moves;
-    const here = deepLinkTarget(link, ordered());
-    if (here !== null) goTo(here);
-    await adoptUnplaced();
-    if (at !== moves) return;
+  const goToLinked = (link: GridDeepLink): boolean => {
     const uid = deepLinkTarget(link, ordered());
-    showMissed(uid === null);
-    if (uid !== null && uid !== here) goTo(uid);
+    if (uid !== null) goTo(uid);
+    return uid !== null;
+  };
+  // At once when the cell is here, else once the linked session has been given one.
+  const follows = async (link: GridDeepLink): Promise<void> => {
+    links.followed();
+    if (goToLinked(link)) return showMissed(false);
+    const at = moves;
+    const wanted = (): boolean => at === moves;
+    if (link.valid && link.host === null && link.session !== null) await links.place(link.session, wanted);
+    if (wanted()) showMissed(!goToLinked(link));
   };
   const onRoute = (route: RouteLocationNormalizedLoaded): void => {
     if (route.name !== "terminals") {
