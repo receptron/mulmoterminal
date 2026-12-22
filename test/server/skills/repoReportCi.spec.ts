@@ -154,8 +154,13 @@ describe("a job named like a matrix", () => {
     expect(figuresOf([withChecks([named("test", 0, 1), ...members])], window).ci.groups).toEqual([{ name: "test", checks: 2, aloneHours: 1, alonePrs: 1 }]);
     expect(figuresOf([withChecks([named("test", 0, 2), ...members])], window).ci.groups).toMatchObject([{ aloneHours: 0 }]);
     expect(figuresOf([withChecks([named("test", 0, 1), named("test (1)", 1, 2)])], window).ci.groups).toEqual([]);
-    const lookalikes = ["job test (1)", "job test (2)", "test"].map((name) => named(name, 0, 1));
-    expect(figuresOf([withChecks(lookalikes)], window).ci.groups).toMatchObject([{ name: "job test", aloneHours: 0 }]);
+    const lookalikes = [
+      ["test", "job test"],
+      ["group test", "test"],
+    ];
+    const groupsOf = (alone: string, matrix: string): unknown =>
+      figuresOf([withChecks([alone, `${matrix} (1)`, `${matrix} (2)`].map((name) => named(name, 0, 1)))], window).ci.groups;
+    expect(lookalikes.map(([alone = "", matrix = ""]) => groupsOf(alone, matrix))).toMatchObject([[{ aloneHours: 0 }], [{ aloneHours: 0 }]]);
   });
 });
 
