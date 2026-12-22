@@ -24,6 +24,20 @@ describe("the checks of a report", () => {
     expect(second).toMatchObject({ name: "test", runs: 1, failureShare: 0, finishedLast: 0 });
   });
 
+  it("does not take a check GitHub gives no start for as one nobody waited for", () => {
+    const status = check(h(0), h(3), { name: "outside", start: null });
+    const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(1)), status, check(h(0), h(2), { ...status, end: h(4), failed: true, passed: false })] }];
+    const { checks, checkRuns } = figuresOf([pr({ commits })], window);
+    expect(checkRuns).toEqual({ ended: 3, withoutStart: 2 });
+    expect(checks).toMatchObject([
+      { name: "test", runs: 1, finishedLast: 1 },
+      { name: "outside", runs: 2, failureShare: 0.5, finishedLast: null, medianMinutes: null, p90Minutes: null },
+    ]);
+    const mixed = [{ id: "c", at: h(0), checks: [check(h(0), h(1)), check(h(0), h(0.5), { start: null })] }];
+    expect(figuresOf([pr({ commits: mixed })], window).checks).toMatchObject([{ name: "test", runs: 2, finishedLast: 1, medianMinutes: 60 }]);
+    expect(figuresOf([pr({ commits })], { since: h(3.5), until: h(100) }).checkRuns).toEqual({ ended: 1, withoutStart: 1 });
+  });
+
   it("says a cancelled check finished last, and does not take it for a run of that length", () => {
     const cancelled = check(h(0), h(3), { passed: false, cancelled: true });
     const { checks } = figuresOf([pr({ commits: [{ id: "c", at: h(0), checks: [check(h(0), h(1)), cancelled] }] })], window);
@@ -40,7 +54,7 @@ describe("the checks of a report", () => {
       });
       const open = pr({ commits: [{ id: "c", at: h(0), checks }] });
       const waited = turnsOf(open, h(100)).filter(({ turn }) => turn === "ci").length;
-      expect(figuresOf([open], window).checks.reduce((sum, { finishedLast }) => sum + finishedLast, 0)).toBe(waited);
+      expect(figuresOf([open], window).checks.reduce((sum, { finishedLast }) => sum + (finishedLast ?? 0), 0)).toBe(waited);
     });
   });
 });

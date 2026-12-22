@@ -203,21 +203,30 @@ function lastToFinish(turns) {
 /** A cancelled run is left out: how long it got says nothing about how long the check takes. */
 const isRun = (check) => !check.cancelled && (hasVerdict(check) || ranFor(check) !== null);
 
-function checksOf(turns, window) {
-  const inWindow = (check) => check.end >= window.since && check.end < window.until;
+const endedIn = (window) => (check) => check.end >= window.since && check.end < window.until;
+
+function runsOf(turns, window) {
   const commits = new Map(turns.flatMap(({ pr }) => pr.commits).map((commit) => [commit.id, commit]));
-  const ended = [...commits.values()].flatMap((commit) => commit.checks.filter((check) => isRun(check) && inWindow(check)));
+  return [...commits.values()].flatMap((commit) => commit.checks.filter(isRun)).filter(endedIn(window));
+}
+
+/** A commit status, unlike a check run, says when it ended and never when it started. */
+const hasStart = (check) => check.start !== null;
+
+function checksOf(turns, window) {
+  const ended = runsOf(turns, window);
   const last = lastToFinish(turns)
-    .filter(inWindow)
+    .filter(endedIn(window))
     .map((check) => check.name);
   return [...new Set([...ended.map((check) => check.name), ...last])]
     .map((name) => {
       const runs = ended.filter((check) => check.name === name);
       const verdicts = runs.filter(hasVerdict);
-      const minutes = runs.filter((check) => check.start !== null).map((check) => (check.end - check.start) / MINUTE_MS);
+      const minutes = runs.filter(hasStart).map((check) => (check.end - check.start) / MINUTE_MS);
       return {
         ...{ name, runs: runs.length, failureShare: share(verdicts.filter((check) => check.failed).length, verdicts.length) },
-        ...{ finishedLast: last.filter((other) => other === name).length },
+        // Without a start nobody can tell whether a PR waited for it: that is not "never".
+        finishedLast: runs.length > 0 && !runs.some(hasStart) ? null : last.filter((other) => other === name).length,
         ...{ medianMinutes: round1(median(minutes)), p90Minutes: round1(percentile(minutes, P90)) },
       };
     })
@@ -278,6 +287,7 @@ export function fixesAroundFeatures(merged, window) {
 
 export function figuresFrom({ people, turns: all, tolerated, bots }, window) {
   const turns = all.filter(({ segments }) => segments.length > 0);
+  const runs = runsOf(turns, window);
   const finished = all.filter(({ pr }) => pr.mergedAt !== null && pr.mergedAt >= window.since);
   const merged = finished.map(({ pr }) => pr);
   return {
@@ -297,6 +307,7 @@ export function figuresFrom({ people, turns: all, tolerated, bots }, window) {
     openNow: openNow(turns, window),
     bySize: bucketed(finished, (pr) => pr.size, SIZE_BOUNDS),
     byCommitsAfterOpen: bucketed(finished, commitsAfterOpen, COMMIT_BOUNDS),
+    checkRuns: { ended: runs.length, withoutStart: runs.filter((check) => !hasStart(check)).length },
     checks: checksOf(turns, window),
     bugs: {
       fixPrs: merged.filter(isFix).length,
