@@ -122,6 +122,14 @@ describe("what chance explains", () => {
     expect(couplingFor(merged([...batches, ...routine]))).toMatchObject({ filesCompared: 2, pairs: [] });
   });
 
+  it("takes wide PRs of about one size together, since hardly two have the same", () => {
+    const wide = times(8, (index) => [
+      ...(index < 4 ? [ROUTE, FORM] : ["lib/a.ts", `lib/b${index}.ts`]),
+      ...times(6 + (index % 4), (place) => `lib/${index}/${place}.ts`),
+    ]);
+    expect(couplingFor(merged(wide)).pairs).toMatchObject([{ together: 4, share: 1, byChance: 0.5 }]);
+  });
+
   it("is not charged for files that were never changed with another", () => {
     const pair = [...together(4), ...unrelated(8)];
     const singles = times(32, (index) => [`lib/single${index % 8}.ts`]);
