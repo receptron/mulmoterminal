@@ -137,6 +137,15 @@ describe("matrix jobs", () => {
     expect(alone(figures)).toMatchObject({ "test (1)": [0, 0], "test (2)": [0, 0] });
     expect(figures.ci.groups).toEqual([{ name: "test", checks: 2, aloneHours: 2, alonePrs: 1 }]);
   });
+
+  it("come with the longest alone first, and a group whose name is quoted is not a job", () => {
+    const quoted = [named("test", 0, 1), named('["test"] (1)', 0, 1), named('["test"] (2)', 0, 1)];
+    const { groups } = figuresOf([withChecks([...quoted, named("build (1)", 1, 3), named("build (2)", 1, 3)])], window).ci;
+    expect(groups.map(({ name, aloneHours }) => [name, aloneHours])).toEqual([
+      ["build", 2],
+      ['["test"]', 0],
+    ]);
+  });
 });
 
 describe("a matrix over several PRs", () => {

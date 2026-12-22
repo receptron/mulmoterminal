@@ -12,6 +12,8 @@ Entries here are folded into the next release's heading when it ships.
 
 - **Bottleneck report** in a repository's Insights (#4204): starts an agent on the new bundled skill `mulmoterminal-repo-report`, for any github.com repository `gh` can read.
   - `collect.mjs`, shipped in the skill, gives every instant a PR was open to one turn (draft, CI, author, review, merge), and reports the hours summed and on the clock, per login, and for what is stuck now; per-check duration, failures, how often it finished last, how long it took to start and how long it alone kept PRs waiting (#4206), the latter also for jobs named alike before `(…)` together; how much of the CI turn passed before the check that finished last started; cancelled runs and their minutes; merges with a check started and unfinished; and files by share of fix PRs against the repository's own, with fixes in the week before a feature beside those in the week after.
+  - `coupling` lists pairs of source files that keep changing in the same PR (#4207): the share of the less changed file's PRs, the low end of its interval, an estimate of what chance would give in PRs of those sizes, and the fixes that touched only one of the two. A pair is listed only when luck would hardly produce one in the whole report; pairs in different folders come first, and PRs of very many files are left out and counted.
+  - Files named `*_test` (Go, Python, Ruby), `test_*` (Python) and `*_spec` (Ruby) are taken as tests, so `bugs.files` leaves them out too.
   - Where Claude Code conversations on this machine opened the PRs, waiting for the person is separated from CI and the rest. Read locally, never put in an issue.
   - The agent explains the figures, presents a report and files only the findings the user picks.
 

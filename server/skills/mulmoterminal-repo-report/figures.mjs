@@ -24,7 +24,7 @@ const FEATURE_TITLE = /^\s*(?:feat|feature)\b/i;
 const NOT_CODE_FOLDERS = new Set(["test", "tests", "__tests__", "spec", "e2e", "doc", "docs", "plans", "locale", "locales", "i18n", "__snapshots__", "dist"]);
 const NOT_CODE_EXTENSIONS = new Set(["md", "mdx", "txt", "lock", "png", "jpg", "jpeg", "gif", "svg", "snap"]);
 const NOT_CODE_NAMES = new Set(["package.json", "package-lock.json", "pnpm-lock.yaml", "go.sum"]);
-const TEST_NAME = /\.(?:spec|test)\./;
+const TEST_NAME = /\.(?:spec|test)\.|_test\.(?:go|py|rb)$|^test_.*\.py$|_spec\.rb$/;
 
 const hours = (ms) => round1(ms / HOUR_MS);
 const share = (part, whole) => (whole === 0 ? null : Math.round((part / whole) * 100) / 100);

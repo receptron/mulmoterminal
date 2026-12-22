@@ -1,6 +1,7 @@
 // One run: read, compute, and hand back what `collect.mjs` prints. The readers are passed in.
 import { lastCommitOf } from "./ci.mjs";
 import { conversationFigures } from "./conversations.mjs";
+import { couplingOf } from "./coupling.mjs";
 import { figuresFrom, measure } from "./figures.mjs";
 
 const MAX_OPEN = 200;
@@ -50,6 +51,7 @@ export async function report(asked, readers) {
     ...{ repo: asked.repo, since: iso(window.since), until: iso(window.until), askedSince: iso(asked.since) },
     ...{ stoppedAtMax: window.since > asked.since, openPrsNotRead: open.notRead, namedAsBots: asked.bots },
     ...figuresFrom(measured, window),
+    coupling: couplingOf(measured.people, window),
     conversations: conversations && { ...conversations, filesTooLargeToRead: skipped },
   };
   return { figures, detail: measured.turns.map(detailOf) };

@@ -246,6 +246,10 @@ What it answers:
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
   repository, and whether fixes there are more common in the week after a new feature than in the week before. Documentation, tests and
   translations are left out, so this says little about a repository made of texts.
+- **Which files change together**: pairs of source files that are in the same pull requests more often than
+  chance easily explains by our estimate, those in different folders first, with the fixes that touched only one of the two. A pair is a question to check in
+  the code, not a defect: the agent looks whether one really has to follow the other. Pull requests of very many
+  files are left out, and the report says how many.
 
 The figures are computed by a program; the agent explains them, says what speaks against each finding,
 and asks which to file as issues. Nothing is filed before you pick. Each issue names the figure to read
