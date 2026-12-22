@@ -14,8 +14,8 @@ const detailOf = ({ pr, segments }) => ({
 
 async function readAll(asked, { readPullRequests, readConversations, onPage }) {
   const stop = new AbortController();
-  const { repo, since, until, isLive, max } = asked;
-  const common = { repo, since, until, isLive, signal: stop.signal };
+  const { repo, since, until, isLive, bots, max } = asked;
+  const common = { repo, since, until, isLive, bots, signal: stop.signal };
   const skipped = [];
   try {
     const [ended, open, found] = await Promise.all([
@@ -40,7 +40,7 @@ export async function report(asked, readers) {
   const conversations = conversationFigures(measured.people, found, window);
   const figures = {
     ...{ repo: asked.repo, since: iso(window.since), until: iso(window.until), askedSince: iso(asked.since) },
-    ...{ stoppedAtMax: window.since > asked.since, openPrsNotRead: open.notRead },
+    ...{ stoppedAtMax: window.since > asked.since, openPrsNotRead: open.notRead, namedAsBots: asked.bots },
     ...figuresFrom(measured, window),
     conversations: conversations && { ...conversations, filesTooLargeToRead: skipped },
   };

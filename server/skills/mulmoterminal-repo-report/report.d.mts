@@ -15,6 +15,7 @@ export interface Report {
     until: string;
     stoppedAtMax: boolean;
     openPrsNotRead: number;
+    namedAsBots: string[];
     conversations: (ConversationFigures & { filesTooLargeToRead: number }) | null;
   };
   detail: { number: number; incomplete: boolean; turns: { from: string; to: string; turn: Turn; login: string | null }[] }[];

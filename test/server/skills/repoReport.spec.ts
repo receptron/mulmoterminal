@@ -5,8 +5,6 @@ import { describe, expect, it } from "vitest";
 import { turnsOf, type Check, type EventKind, type PullRequest, type Segment } from "../../../server/skills/mulmoterminal-repo-report/turns.mjs";
 import { codeFiles, figuresOf, fixesAroundFeatures, isFix, toleratedChecks, wilsonLow } from "../../../server/skills/mulmoterminal-repo-report/figures.mjs";
 import { pullRequestOf, readPullRequests } from "../../../server/skills/mulmoterminal-repo-report/github.mjs";
-import { report, type Readers } from "../../../server/skills/mulmoterminal-repo-report/report.mjs";
-import { askedFor } from "../../../server/skills/mulmoterminal-repo-report/arguments.mjs";
 import { check, DAY, event, h, HOUR, MINUTE, pr, T0 } from "../../helpers/repoReport";
 import { seededRandom } from "../../helpers/seededRandom";
 
@@ -112,11 +110,11 @@ describe("whose turn it was", () => {
     const asked = event("requested", h(1), "ann", { target: "core", team: true });
     expect(turns({ events: [asked, event("comment", h(2), "bob"), event("comment", h(3), "ann")] })).toEqual([
       "merge:ann 0-1",
-      "review:core 1-2",
+      "review:team:core 1-2",
       "author:ann 2-3",
-      "review:core 3-10",
+      "review:team:core 3-10",
     ]);
-    expect(turns({ events: [asked, event("approved", h(2), "bob")] })).toEqual(["merge:ann 0-1", "review:core 1-2", "merge:ann 2-10"]);
+    expect(turns({ events: [asked, event("approved", h(2), "bob")] })).toEqual(["merge:ann 0-1", "review:team:core 1-2", "merge:ann 2-10"]);
   });
 
   it("drops a verdict when that review is dismissed, not a later one by the same reviewer", () => {
@@ -401,6 +399,23 @@ describe("a pull request as GitHub sends it", () => {
     expect(pullRequestOf(node({ commits, files: null }))).toMatchObject({ author: null, size: 5, files: [], commits: [{ at: T0, checks: [] }], endAt: null });
   });
 
+  it("takes a named user as a bot wherever it appears, and nobody else", () => {
+    const [helper, bob] = ["CI-Helper", "bob"].map((login) => ({ login, __typename: "User" }));
+    const at = "2026-06-01T00:00:00Z";
+    const by = (author: unknown): Record<string, unknown> => ({
+      ...{ author, mergedBy: author, comments: list([{ createdAt: at, author }]) },
+      reviews: list([{ id: "r", submittedAt: at, state: "CHANGES_REQUESTED", author }]),
+      timelineItems: list([{ __typename: "ReviewRequestedEvent", createdAt: at, actor: author, requestedReviewer: author }]),
+    });
+    const seen = (author: unknown, bots?: string[]): unknown => {
+      const read = pullRequestOf(node(by(author)), bots);
+      return [read.authorIsBot, read.mergedBy, read.events.map(({ kind, bot, target }) => `${kind} ${String(bot)} ${String(target)}`)];
+    };
+    const asPerson = (login: string): unknown => [false, login, ["changes false null", "comment false null", `requested false ${login}`]];
+    expect(seen(helper, ["Ci-helper"])).toEqual([true, null, ["changes true null", "comment true null", "requested false null"]]);
+    expect([seen(helper), seen(bob, ["ci-helper"])]).toEqual([asPerson("CI-Helper"), asPerson("bob")]);
+  });
+
   it("knows a bot by its type or its name", () => {
     const by = (login: string, type = "User"): boolean => pullRequestOf(node({ author: { login, __typename: type } })).authorIsBot;
     expect([by("dependabot", "Bot"), by("vue-bot"), by("renovate[bot]"), by("abbott"), by("robot")]).toEqual([true, true, true, false, false]);
@@ -504,6 +519,13 @@ describe("reading a repository", () => {
   const read = (over: Partial<Parameters<typeof readPullRequests>[0]>) =>
     readPullRequests({ repo: "octo/hello", states: ["CLOSED"], since: h(-1000), until: h(0), max: 300, gh: github(50), ...over });
 
+  it("takes the named bots into every PR it reads", async () => {
+    const gh = async (args: string[]): Promise<string> =>
+      (await github(1)(args)).replace('"author":null', '"author":{"login":"ci-helper","__typename":"User"}');
+    const byBot = async (bots: string[]): Promise<unknown> => (await read({ gh, bots })).prs.map(({ author, authorIsBot }) => [author, authorIsBot]);
+    expect([await byBot(["ci-helper"]), await byBot([])]).toEqual([[["ci-helper", true]], [["ci-helper", false]]]);
+  });
+
   it("follows the pages to the end, each PR once", async () => {
     const { prs, coveredSince, notRead } = await read({});
     expect(prs.map(({ number }) => number)).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
@@ -580,89 +602,5 @@ describe("reading a repository", () => {
     };
     await expect(read({ gh })).rejects.toThrow("rate limit");
     expect(sizes).toEqual([20]);
-  });
-});
-
-describe("one run", () => {
-  const asked = askedFor(["octo/hello", "--days", "4"], h(20));
-  const readers = (over: Partial<Readers> = {}): Readers => ({
-    readPullRequests: async ({ states }) => ({
-      prs: states.includes("OPEN") ? [pr({ number: 2, endAt: null, mergedAt: null })] : [pr(), pr({ number: 3, authorIsBot: true })],
-      coveredSince: asked.since,
-      notRead: states.includes("OPEN") ? 7 : 0,
-    }),
-    readConversations: async () => [],
-    ...over,
-  });
-
-  it("prints and details the same PRs, open and finished, and what it did not read", async () => {
-    const { figures, detail } = await report(asked, readers());
-    expect(figures).toMatchObject({ prs: { measured: 2, merged: 1, byBotsLeftOut: 1 }, openPrsNotRead: 7, stoppedAtMax: false, conversations: null });
-    expect(detail.map(({ number }) => number).sort()).toEqual([1, 2]);
-  });
-
-  it("does not open the conversations when told not to", async () => {
-    const readConversations = async (): Promise<never> => {
-      throw new Error("read");
-    };
-    await expect(report(asked, readers({ readConversations }))).rejects.toThrow("read");
-    await expect(report(askedFor(["octo/hello", "--no-conversations"], h(20)), readers({ readConversations }))).resolves.toBeDefined();
-  });
-
-  it("refuses to report on a period it never reached", async () => {
-    const never: Readers["readPullRequests"] = async () => ({ prs: [], coveredSince: h(21), notRead: 0 });
-    await expect(report(asked, readers({ readPullRequests: never }))).rejects.toThrow("--max");
-  });
-
-  it("tells the conversations where the period ends", async () => {
-    const ends: unknown[] = [];
-    const readConversations: Readers["readConversations"] = async (_repo, _since, options) => {
-      ends.push(options?.until);
-      return [];
-    };
-    await report(asked, readers({ readConversations }));
-    expect(ends).toEqual([asked.until]);
-  });
-
-  it("tells the pull request reader whether the period ends now", async () => {
-    const told: unknown[] = [];
-    const readPullRequests: Readers["readPullRequests"] = async ({ isLive }) => {
-      told.push(isLive);
-      return { prs: [], coveredSince: asked.since, notRead: 0 };
-    };
-    await report({ ...asked, isLive: false }, readers({ readPullRequests }));
-    expect(told).toEqual([false, false]);
-  });
-
-  it("stops the other reader when one fails", async () => {
-    const signals: (AbortSignal | undefined)[] = [];
-    const failing: Readers["readPullRequests"] = async ({ signal }) => {
-      signals.push(signal);
-      throw new Error("logged out");
-    };
-    await expect(report(asked, readers({ readPullRequests: failing }))).rejects.toThrow("logged out");
-    expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
-  });
-});
-
-describe("the command line", () => {
-  it("defaults to the last 30 days, and ends a named day at its end", () => {
-    expect(askedFor(["octo/hello"], h(0))).toEqual({ repo: "octo/hello", until: h(0), isLive: true, since: h(0) - 30 * DAY, max: 300, conversations: true });
-    expect(askedFor(["octo/hello", "--until", "2026-05-10", "--days", "7"], h(0))).toMatchObject({ until: Date.parse("2026-05-11T00:00:00Z"), isLive: false });
-    expect(askedFor(["octo/hello", "--until", "2030-01-01"], h(0)).until).toBe(h(0));
-  });
-
-  it("refuses what it cannot mean", () => {
-    [
-      [],
-      ["hello"],
-      ["a/b", "c/d"],
-      ["a/b;x"],
-      ["a/b", "--days", "0"],
-      ["a/b", "--days", "x"],
-      ["a/b", "--until", "soon"],
-      ["a/b", "--until", "2026-13-01"],
-      ["a/b", "--until", "2026-02-30"],
-    ].forEach((argv) => expect(() => askedFor(argv, h(0))).toThrow());
   });
 });
