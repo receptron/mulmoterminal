@@ -44,7 +44,6 @@ import {
   countByStatus,
   zoomedUid,
   runningCount,
-  type Cell,
   type GridState,
   type SortMode,
   MAX_TERMINALS,
@@ -654,9 +653,6 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-// One with no terminal yet must open the session as it first connects: it may be one that was closed.
-const openedAgain = (cell: Cell): Cell => (conn.slotLive(cellSlotKey(cell.id)) ? openedNow(cell) : openedByUser(cell));
-
 // Place a chat the server spawned, or a session it found for the user to reopen (`resumed`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
@@ -666,16 +662,12 @@ const placeChat = ({ id, agent, canvas, resumed }: SpawnedChatRequest): boolean 
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
   closeNotice.forget(id);
-  const already = localCellOf(state.value.cells, id);
-  if (already) {
-    if (resumed) state.value = { ...state.value, cells: state.value.cells.map((other) => (other === already ? openedAgain(other) : other)) };
-    return true;
-  }
+  if (localCellOf(state.value.cells, id)) return true;
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
-  // `cwd`); the cell adopts whatever the PTY reports anyway. sessionCell carries the agent, which
+  // `cwd`); the cell adopts whatever the PTY reports anyway, when the session has one. sessionCell carries the agent, which
   // matters because a spawn follows the Agent Picker's choice.
   const cell = sessionCell(id, defaultCwd.value, agent);
-  const placed = insertCellAfter(state.value, NO_ORIGIN_UID, resumed ? openedByUser(cell) : cell);
+  const placed = insertCellAfter(state.value, NO_ORIGIN_UID, resumed ? openedNow(cell) : cell);
   // A full grid (MAX_TERMINALS) drops the cell and insertCellAfter hands the state straight back.
   // Judged by identity AFTER the spawn, not by counting before it: the count can cross the cap
   // while the spawn is in flight, and then the answer taken earlier is wrong.

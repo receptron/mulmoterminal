@@ -398,13 +398,15 @@ describe("leaving the page", () => {
       "grid_v2",
       stored([
         { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
+        { session: B, cwd: "/b", openedAt: 5 },
       ]),
     ); // the other tab
     window.dispatchEvent(new Event("pagehide"));
     const beacon = beacons[0];
     if (!(beacon instanceof Blob)) throw new Error("no beacon was sent");
-    expect(sessionsSent(JSON.parse(await beacon.text()))).toEqual([A, B]);
+    const sent = JSON.parse(await beacon.text());
+    expect(sessionsSent(sent)).toEqual([A, B]);
+    expect(sent.layout.cells[1].openedAt).toBe(5);
   });
 
   it("sends nothing while the offer is open", async () => {

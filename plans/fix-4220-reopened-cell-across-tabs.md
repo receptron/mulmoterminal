@@ -31,7 +31,8 @@ at no time, and two of those are not told apart: this tab's is written, as befor
   A session the server names off screen is stored even when the cell's last one is gone from storage or another tab's. When
   another tab has a stored cell for that session, the one opened later is kept.
 - A session closed in another tab and opened again here is not one closed elsewhere: its later opening is stored.
-- Reopening an issue's session from the issue list is the user opening it, though it comes by the way a spawned chat does.
+- An issue's session reopened from the issue list gets a cell opened now, though it comes by the way a spawned chat does. A
+  cell this tab already has for it is left as it is: nothing opens the session in it.
 - Restore opens the cell as the server's copy has it then, not as it was offered.
 - `saveCellChange` sets `latest` to what it stored.
 
@@ -55,9 +56,13 @@ What follows from it: closing the older cell leaves the one the other tab opened
   `openedAt`, one under an id this tab has not had) can be mistaken for each other.
 - A session resumed inside a cell counts as opened when the server answers, not when it was chosen. Two tabs opening one
   session within that wait keep the one answered last.
-- An issue's session placed on a page not shown, then closed from elsewhere before its cell first connects, is started
-  again when that page is shown. That holds for every cell the user opens (`Cell.opened`), and an issue's needs the mark: the
-  session found for it can be one closed before.
+  When one of the two is an issue's cell that the server then refuses, the other's running session can be missing from the
+  stored layout until it is opened again.
+- Reopening an issue's session that is not running, as before this change. One that was closed is answered as closed and its
+  cell goes. Marking the cell `opened` is not enough: the worktree's path is lost on the way, so a new session would start
+  in the default directory. A cell this tab already has for it, with a terminal that has stopped, stays stopped.
+- A cell opened on a page not shown, whose session is closed from elsewhere before it first connects, starts the session
+  again when the page is shown.
 - Two tabs saving in the same moment: the later write wins, as before.
 - A change to the older cell in the tab that has it (its place aside) is not stored.
 - `openedAt` is the machine's clock. If it is set back between two openings, the earlier one is kept.

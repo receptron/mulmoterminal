@@ -9,7 +9,7 @@
 // this one carries a session id to ADOPT. The spawn already happened — it is the only way to seed
 // a first turn, since a plain claude cell has no channel to be handed a prompt — so a cell here
 // attaches to a live PTY, which is the same path a reload takes to reattach. The exception is `resumed`: nothing
-// was spawned, and the session may have been closed, so its cell opens it instead.
+// was spawned, and the session may not be running. One that was closed is not started again: its cell goes.
 //
 // When the grid isn't mounted (the chat was started from a collection overlay, which renders in
 // the single-view shell), the request is QUEUED and the app switches to /terminals; GridView

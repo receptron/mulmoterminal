@@ -703,7 +703,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
     expect(remote).toMatchObject([
       { remoteHost: "lx", cwd: "/srv/new", agent: "codex", session: null },
       // Asked for by the user, so started again even when it was closed (#4216).
-      { remoteHost: "lx", cwd: "/srv/old", agent: "codex", session: uuid(7), opened: true },
+      { remoteHost: "lx", cwd: "/srv/old", agent: "codex", session: uuid(7), opened: true, openedAt: expect.any(Number) },
     ]);
     w.unmount();
   });
@@ -1768,9 +1768,8 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
-  // Reopening an issue's session is the user opening it, `opened` too: the server finds it by its transcript, so it can be
-  // one that was closed, which a cell that only goes on with its session is not given back (#4220).
-  it.each([{ resumed: true }, {}])("counts a placed chat as opened only when it was reopened: %j", async (more) => {
+  // Reopening an issue's session gives it to this tab now; a chat the server just started is not opened by anyone (#4220).
+  it.each([{ resumed: true }, {}])("records when a placed chat was opened only when it was reopened: %j", async (more) => {
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
     const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
     await flushPromises();
@@ -1780,33 +1779,22 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     const cells = w.findComponent(CellsStub).props("cells") as Array<{ session: string | null; opened?: boolean; openedAt?: number }>;
     const placed = cells.find((c) => c.session === SPAWNED);
     expect(placed).toBeDefined();
-    expect([placed?.opened ?? false, (placed?.openedAt ?? 0) >= before]).toEqual(more.resumed ? [true, true] : [false, false]);
+    expect(placed).not.toHaveProperty("opened");
+    expect((placed?.openedAt ?? 0) >= before).toBe(more.resumed === true);
     w.unmount();
   });
 
-  // Not yet connected, it opens the session as it connects: the one found may have been closed, and is then not gone on with.
-  it.each([true, false])("counts a session reopened from the list as opened now in the cell it has (with a terminal: %s)", async (hasTerminal) => {
-    const id = "00000000-0000-4000-8000-0000000000fe";
-    if (hasTerminal) slots.live.add(cellSlotKey(id));
-    const stored = { uid: 0, id, session: SPAWNED, cwd: "/w", launcher: null, openedAt: 1 };
+  // Nothing opens the session in it, so it must not outrank what another tab did with that session since.
+  it.each([{ resumed: true }, {}])("leaves the cell a placed chat already has as it is: %j", async (more) => {
+    const stored = { uid: 0, id: "00000000-0000-4000-8000-0000000000fe", session: SPAWNED, cwd: "/w", launcher: null, openedAt: 1 };
     localStorage.setItem("grid_v2", JSON.stringify({ cells: [stored], expanded: null, page: 0, sortMode: "manual" }));
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
     const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
     await flushPromises();
-    const cellsShown = (): Array<{ opened?: boolean; openedAt?: number }> => w.findComponent(CellsStub).props("cells");
-    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false });
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, ...more });
     await flushPromises();
-    expect(cellsShown()).toEqual([stored]);
-    const before = Date.now();
-    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, resumed: true });
-    await flushPromises();
-    const [reopened, ...rest] = cellsShown();
-    expect(rest).toEqual([]);
-    expect(reopened).toMatchObject({ id, session: SPAWNED });
-    expect(reopened?.opened ?? false).toBe(!hasTerminal);
-    expect(reopened?.openedAt).toBeGreaterThanOrEqual(before);
+    expect(w.findComponent(CellsStub).props("cells")).toEqual([stored]);
     w.unmount();
-    slots.live.delete(cellSlotKey(id));
   });
 
   // The placed chat is this machine's (#4157): a remote cell carrying its id is not the one whose
