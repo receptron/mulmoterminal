@@ -1,6 +1,6 @@
 import { isUuid } from "../../../src/components/cellIds";
 import { seededRandom } from "../../helpers/seededRandom";
-import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import {
   unplacedCell,
@@ -17,7 +17,7 @@ import {
   switchPage,
   runCommand,
   runScriptInNewCell,
-  heldSinceOf,
+  openedByUser,
   insertCellAfter,
   insertCellUnrevealed,
   insertFor,
@@ -863,41 +863,24 @@ describe("insertCellAfter", () => {
   });
 });
 
-// The server compares this with when it closed the session (#4216).
-describe("since when a cell holds its session", () => {
-  beforeEach(() => vi.useFakeTimers({ now: 1000 }));
-  afterEach(() => vi.useRealTimers());
-  const heldOf = (state: ReturnType<typeof make>) => state.cells.map(heldSinceOf);
-  const reloaded = (state: ReturnType<typeof make>) => parseGridState(JSON.stringify(state));
-
-  it("is when it was given the session, and stays through the same answer and a reload", () => {
-    const given = setSession(make([cell(0)]), 0, U(5));
-    expect(heldOf(given)).toEqual([1000]);
-    vi.setSystemTime(2000);
-    const answeredAgain = setSession(given, 0, U(5));
-    expect(heldOf(answeredAgain)).toEqual([1000]);
-    expect(reloaded(answeredAgain)?.cells.map(heldSinceOf)).toEqual([1000]);
-    expect(heldOf(setSession(given, 0, U(6)))).toEqual([2000]);
+// The server starts a session it closed again only for a cell that says this (#4216).
+describe("a session the user opens in a cell", () => {
+  it("is marked until the server answers", () => {
+    const placed = insertCellAfter(make([]), -1, openedByUser({ session: U(5), cwd: null }));
+    expect(placed.cells[0].opened).toBe(true);
+    expect(setSession(placed, 0, U(5)).cells[0]).not.toHaveProperty("opened");
   });
 
-  it("is when the cell was added, for one added with its session", () => {
-    const added = insertCellAfter(make([]), -1, { session: U(5), cwd: null });
-    expect(heldOf(added)).toEqual([1000]);
+  it("is not marked for one the app places by itself, nor for a cell without a session", () => {
+    expect(insertCellAfter(make([]), -1, { session: U(5), cwd: null }).cells[0]).not.toHaveProperty("opened");
+    expect(openedByUser({ session: null, cwd: "/w" })).toEqual({ session: null, cwd: "/w" });
   });
 
-  it("is unknown without a session, and starts over with the next one", () => {
-    const added = insertCellAfter(make([]), -1, { session: null, cwd: null });
-    expect(heldOf(added)).toEqual([null]);
-    expect(added.cells[0]).not.toHaveProperty("heldSince");
-    const emptied = setSession(setSession(added, 0, U(5)), 0, null);
-    expect(heldOf(emptied)).toEqual([null]);
-    vi.setSystemTime(3000);
-    expect(heldOf(setSession(emptied, 0, U(5)))).toEqual([3000]);
-  });
-
-  it.each([undefined, -1, 1.5, "1000", null])("is long ago for a cell saved with %j", (heldSince) => {
-    const saved = JSON.stringify({ cells: [{ uid: 0, session: U(5), cwd: null, heldSince }] });
-    expect(parseGridState(saved)?.cells.map(heldSinceOf)).toEqual([0]);
+  it("is one the cell goes on with after a reload", () => {
+    const placed = insertCellAfter(make([]), -1, openedByUser({ session: U(5), cwd: null }));
+    const read = parseGridState(JSON.stringify(placed));
+    expect(read?.cells.map((c) => c.session)).toEqual([U(5)]);
+    expect(read?.cells[0]).not.toHaveProperty("opened");
   });
 });
 

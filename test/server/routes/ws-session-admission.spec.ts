@@ -14,6 +14,8 @@ import type { EarlyFrames } from "../../../server/session/pty/early-frames.js";
 import type { PtyEntry } from "../../../server/session/types.js";
 
 const { wrongEndpointReason, settledEntry } = await import("../../../server/routes/ws-routes.js");
+const { unlessClosed } = await import("../../../server/routes/ws-closed-session.js");
+const { rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
 const { ptys } = await import("../../../server/session/registry.js");
 
 const SID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
@@ -78,6 +80,33 @@ describe("settledEntry", () => {
   it("proceeds to a spawn when there never was an entry", () => {
     const settled = settledEntry(fakeWs(), "claude", SID, false, fakeEarly());
     expect(settled).toEqual({ entry: undefined });
+  });
+
+  // Every endpoint asks here last, so a close during its awaits is not undone by the spawn (#4216).
+  it.each([true, false])("starts nothing for a session closed while it was being admitted (live at resolve: %s)", async (hadLive) => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const ws = { ...fakeOpenWs(), on: vi.fn(), off: vi.fn() } as unknown as ReturnType<typeof fakeOpenWs>;
+    const early = fakeEarly();
+    const settled: unknown[] = [];
+    await unlessClosed(ws, { url: `/ws?session=${SID}` }, async () => {
+      rememberSessionEnded(SID);
+      settled.push(settledEntry(ws, "claude", SID, hadLive, early));
+    });
+    expect(settled).toEqual([null]);
+    expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ type: "closed" }));
+    expect(early.discard).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands back the entry of a session that was closed and started again meanwhile", async () => {
+    const current = entryOf("claude");
+    const ws = { ...fakeOpenWs(), on: vi.fn(), off: vi.fn() } as unknown as ReturnType<typeof fakeOpenWs>;
+    const settled: unknown[] = [];
+    await unlessClosed(ws, { url: `/ws?session=${SID}` }, async () => {
+      rememberSessionEnded(SID);
+      ptys.set(SID, current);
+      settled.push(settledEntry(ws, "claude", SID, true, fakeEarly()));
+    });
+    expect(settled).toEqual([{ entry: current }]);
   });
 
   // The branch the other four do not reach: an ERROR frame, not a plain close. A plain close has

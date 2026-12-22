@@ -8,6 +8,7 @@ import type { EarlyFrames } from "../session/pty/early-frames.js";
 import type { PtyEntry } from "../session/types.js";
 import type { TerminalWsKind } from "./terminal-ws-path.js";
 import { SpawnRefusedError } from "../session/pty/pty-spawn.js";
+import { closedWhilePreparing } from "./ws-closed-session.js";
 import { closeWithError } from "../session/ws-frames.js";
 import { ProviderRefusedError } from "../session/spawn/setup/provider-env.js";
 import { messageOf } from "../errors.js";
@@ -61,6 +62,7 @@ export function settledEntry(
     early.discard();
     return null;
   }
+  if (!current && closedWhilePreparing(ws, early)) return null;
   // A resolve-time snapshot that has since died: close plainly so the client reconnects.
   if (hadLiveAtResolve && !current) {
     console.log(`[ws/${endpoint}] ${sessionId} was reaped mid-admission`);

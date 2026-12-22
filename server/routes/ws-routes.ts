@@ -84,7 +84,7 @@ import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
 import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
-import { unlessClosedWhileHeld } from "./ws-closed-session.js";
+import { unlessClosed } from "./ws-closed-session.js";
 import { onePerPsmuxSession, reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
@@ -1048,7 +1048,7 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
 }
 
 const connectSession = (ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> =>
-  unlessClosedWhileHeld(ws, req, () => onePerPsmuxSession(ws, req, connect));
+  unlessClosed(ws, req, () => onePerPsmuxSession(ws, req, connect));
 
 export function mountTerminalWebSockets(deps: WsRouteDeps) {
   // Terminal WebSocket. Uses noServer + manual upgrade routing so it shares the

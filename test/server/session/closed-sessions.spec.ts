@@ -13,24 +13,17 @@ const NEVER_CLOSED = "dddddddd-0000-4000-8000-000000000004";
 const scratchHome = takeScratchHome("mt-closed-sessions-");
 const LOG = path.join(scratchHome.path, ".mulmoterminal", "closed-sessions.log");
 await fs.mkdir(path.dirname(LOG), { recursive: true });
-await fs.writeFile(LOG, `\n${CLOSED_BEFORE} 10\n${REOPENED_AT_START} 20`);
+await fs.writeFile(LOG, `\n${CLOSED_BEFORE} closed\n${REOPENED_AT_START} closed`);
 afterAll(() => scratchHome.release());
 
 /** A server that starts: the module read anew, over what is on disk. */
 const startServer = async () => {
   vi.resetModules();
-  const [closed, rules, drain] = await Promise.all([
-    import("../../../server/session/closed-sessions.js"),
-    import("../../../server/session/closed-session-rules.js"),
-    import("../../../server/session/reaping/persist-drain.js"),
-  ]);
-  return { ...closed, ...rules, ...drain };
+  const [closed, drain] = await Promise.all([import("../../../server/session/closed-sessions.js"), import("../../../server/session/reaping/persist-drain.js")]);
+  return { ...closed, ...drain };
 };
 type Server = Awaited<ReturnType<typeof startServer>>;
-const isClosed = (server: Server, id: string): boolean => {
-  const now = Date.now();
-  return server.closedWhileHeld(server.sessionClosedAt(id), now, now);
-};
+const isClosed = (server: Server, id: string): boolean => server.isSessionClosed(id);
 const stop = (server: Server): Promise<unknown> => server.drainPersistQueues();
 
 describe("the sessions a server closed", () => {
@@ -75,14 +68,79 @@ describe("the sessions a server closed", () => {
   it("takes what happens while the log is being read for newer than the log", async () => {
     const starting = await startServer();
     starting.forgetSessionClosed(REOPENED_AT_START);
-    starting.forgetSessionClosed(NEVER_CLOSED);
+    expect(isClosed(starting, REOPENED_AT_START)).toBe(false);
     await starting.closedSessionsHydrated;
     expect(isClosed(starting, REOPENED_AT_START)).toBe(false);
     expect(isClosed(starting, CLOSED_BEFORE)).toBe(true);
     await stop(starting);
     const log = await fs.readFile(LOG, "utf8");
-    expect(log).toContain(`\n${REOPENED_AT_START} 0`);
+    expect(log).toContain(`\n${REOPENED_AT_START} opened`);
+  });
+
+  // Opened again and ended by itself, all before the log was read: a restart must bring its cell back.
+  it("keeps the order of what happens before the log is read", async () => {
+    const first = await startServer();
+    first.rememberSessionClosed(S);
+    await stop(first);
+    const starting = await startServer();
+    starting.forgetSessionClosed(S);
+    starting.rememberSessionEnded(S);
+    await starting.closedSessionsHydrated;
+    expect(isClosed(starting, S)).toBe(true);
+    await stop(starting);
+    const reopened = await startServer();
+    await reopened.closedSessionsHydrated;
+    expect(isClosed(reopened, S)).toBe(false);
+    const again = await startServer();
+    again.forgetSessionClosed(S);
+    again.rememberSessionClosed(S);
+    await again.closedSessionsHydrated;
+    await stop(again);
+    const last = await startServer();
+    await last.closedSessionsHydrated;
+    expect(isClosed(last, S)).toBe(true);
+  });
+
+  it("writes nothing for an agent's own ending, nor when that session runs again", async () => {
+    const before = await fs.readFile(LOG, "utf8");
+    server.rememberSessionEnded(NEVER_CLOSED);
+    server.forgetSessionClosed(NEVER_CLOSED);
+    expect(isClosed(server, NEVER_CLOSED)).toBe(false);
+    await stop(server);
+    expect(await fs.readFile(LOG, "utf8")).toBe(before);
+  });
+
+  it("still knows a requested close when the agent's own ending is reported after it", async () => {
+    server.rememberSessionClosed(S);
+    server.rememberSessionEnded(S);
+    server.forgetSessionClosed(S);
+    await stop(server);
+    const next = await startServer();
+    await next.closedSessionsHydrated;
+    expect(isClosed(next, S)).toBe(false);
+  });
+
+  it("counts the closes of each session, whichever kind", async () => {
+    const before = server.closesOf(S);
+    server.rememberSessionClosed(S);
+    server.rememberSessionEnded(S);
+    server.forgetSessionClosed(S);
+    expect(server.closesOf(S)).toBe(before + 2);
+    expect(server.closesOf(NEVER_CLOSED)).toBe(0);
+    await stop(server);
+  });
+
+  it("goes on writing after a write that failed", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(fs, "appendFile").mockRejectedValueOnce(new Error("disk full"));
+    server.rememberSessionClosed(NEVER_CLOSED);
+    server.rememberSessionClosed(S);
+    await stop(server);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("disk full"));
+    const log = await fs.readFile(LOG, "utf8");
+    expect(log).toContain(`\n${S} closed`);
     expect(log).not.toContain(NEVER_CLOSED);
+    vi.restoreAllMocks();
   });
 
   it("starts without a log, and says so when it cannot be read", async () => {

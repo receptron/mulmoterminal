@@ -305,16 +305,16 @@ describe("connWsUrl — endpoint precedence", () => {
     }
   });
 
-  // How long the cell has held the session it asks for, so one closed meanwhile is not resumed (#4216).
-  it("says how long a resumed session has been held, on this machine and on a remote host", () => {
-    const heldOf = (url: string) => new URL(url).searchParams.get("heldMs");
+  // The cell goes on with a session it had, so one closed meanwhile is not started again (#4216).
+  it("says when a cell goes on with its session, on this machine and on a remote host", () => {
+    const continuesOf = (url: string) => new URL(url).searchParams.get("continues");
     const cells = [{}, { agent: "codex" }, { agent: "grok" }, { launcher: { shell: true } }, { remoteHost: "lx" }] as const;
-    cells.forEach((over) => expect(heldOf(connWsUrl(target(over), "sess-1", HOST, false, null, 1500))).toBe("1500"));
-    expect(heldOf(connWsUrl(target(), "sess-1", HOST, false, null, 0))).toBe("0");
-    expect(heldOf(connWsUrl(target(), "sess-1", HOST, false))).toBeNull();
-    expect(heldOf(connWsUrl(target(), null, HOST, false, null, 1500))).toBeNull();
+    cells.forEach((over) => expect(continuesOf(connWsUrl(target(over), "sess-1", HOST, false, null, true))).toBe("1"));
+    expect(continuesOf(connWsUrl(target(), "sess-1", HOST, false, null, false))).toBeNull();
+    expect(continuesOf(connWsUrl(target(), "sess-1", HOST, false))).toBeNull();
+    expect(continuesOf(connWsUrl(target(), null, HOST, false, null, true))).toBeNull();
     const command = { source: "button", buttonId: "diff", label: "Diff", cwd: "/w", session: "s1", agent: "codex", model: "opus" } as const;
-    expect(heldOf(connWsUrl(target({ command }), "sess-1", HOST, false, null, 1500))).toBeNull();
+    expect(continuesOf(connWsUrl(target({ command }), "sess-1", HOST, false, null, true))).toBeNull();
   });
 
   it("uses wss over https", () => {

@@ -29,7 +29,10 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
 
 // Whether each was already remembered when the reap published the sessions (#4216).
 const remembered = vi.hoisted(() => ({ ids: [] as string[] }));
-vi.mock("../../../../server/session/closed-sessions.js", () => ({ rememberSessionEnded: (id: string) => remembered.ids.push(id) }));
+vi.mock("../../../../server/session/closed-sessions.js", () => ({
+  rememberSessionEnded: (id: string) => remembered.ids.push(id),
+  isSessionClosed: (id: string) => remembered.ids.includes(id),
+}));
 
 const { closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } = await import("../../../../server/session/pty/pty-exit.js");
 const { ptys } = await import("../../../../server/session/registry.js");

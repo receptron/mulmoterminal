@@ -91,13 +91,13 @@ describe("Terminal.vue reports the user typing", () => {
   });
 });
 
-describe("Terminal.vue and since when the cell holds the session (#4216)", () => {
-  it("passes it to the connection, and null when nobody says", async () => {
+describe("Terminal.vue and a session the user has just opened (#4216)", () => {
+  it("says so to the connection, and not when nobody says", async () => {
     attachedTargets.length = 0;
-    mount(Terminal, { props: { sessionId: "s1", heldSince: 1000, connectKey: 1, persistKey: "held-spec", cwd: "/proj/held-spec" } });
+    mount(Terminal, { props: { sessionId: "s1", opened: true, connectKey: 1, persistKey: "opened-spec", cwd: "/proj/opened-spec" } });
     await flushPromises();
     await mountTerminal();
     await flushPromises();
-    expect(attachedTargets).toEqual([expect.objectContaining({ sessionId: "s1", heldSince: 1000 }), expect.objectContaining({ heldSince: null })]);
+    expect(attachedTargets).toEqual([expect.objectContaining({ sessionId: "s1", opened: true }), expect.objectContaining({ opened: false })]);
   });
 });

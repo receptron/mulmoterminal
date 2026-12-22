@@ -6,7 +6,9 @@ import { computed, defineComponent, h, nextTick, onMounted, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { useSortReorderFocus } from "../../../src/composables/useSortReorderFocus";
 import { useCellCloseNotice } from "../../../src/composables/useCellCloseNotice";
-import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { attachMayTakeFocus, isHeldUntilAttach, releaseHeldUntilAttach } from "../../../src/composables/sortEntrantFocus";
+import { announceClosedSlot } from "../../../src/composables/closedSlots";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 
 const pubsub = vi.hoisted(() => ({ handlers: new Map<string, (data: unknown) => void>() }));
@@ -24,6 +26,11 @@ vi.mock("../../../src/composables/useTerminalConnections", () => ({
   slotLive: () => false,
   takeAttachFocusHold: () => false,
 }));
+// The list of remote hosts has not answered yet: a remote cell renders no terminal until it does.
+vi.mock("../../../src/composables/configuredRemoteHosts", async () => {
+  const configured = (await import("vue")).ref({ state: "loading" });
+  return { configuredRemoteHosts: () => configured };
+});
 
 const PAGE_SIZE = 3;
 const CLOSED = "c1c1c1c1-0000-4000-8000-000000000001";
@@ -33,11 +40,11 @@ const cells = ref<Cell[]>([0, 1, 2, 3, 4].map(cellOf));
 const order = ref<number[]>([0, 1, 2, 3, 4]);
 
 const Tile = defineComponent({
-  props: { uid: { type: Number, required: true } },
+  props: { uid: { type: Number, required: true }, waiting: { type: Boolean, default: false } },
   setup(props) {
     const input = ref<HTMLTextAreaElement | null>(null);
     onMounted(() => {
-      if (input.value && attachMayTakeFocus(input.value)) input.value.focus();
+      if (!props.waiting && input.value && attachMayTakeFocus(input.value)) input.value.focus();
     });
     return () => h("div", { "data-uid": props.uid }, [h("textarea", { ref: input, "data-tile": props.uid })]);
   },
@@ -54,7 +61,7 @@ const Grid = defineComponent({
     return () =>
       h(
         "div",
-        shown.value.map((cell) => h(Tile, { key: cell.uid, uid: cell.uid })),
+        shown.value.map((cell) => h(Tile, { key: cell.uid, uid: cell.uid, waiting: cell.remoteHost !== undefined })),
       );
   },
 });
@@ -69,6 +76,7 @@ describe("a sort that brings a marked cell on screen with another", () => {
   afterEach(() => {
     cells.value = [0, 1, 2, 3, 4].map(cellOf);
     order.value = [0, 1, 2, 3, 4];
+    releaseHeldUntilAttach(() => false);
   });
 
   it("drops the marked one, and neither entrant takes the keyboard", async () => {
@@ -85,6 +93,21 @@ describe("a sort that brings a marked cell on screen with another", () => {
     expect(cells.value.map((c) => c.uid)).not.toContain(3);
     expect([...document.querySelectorAll("[data-tile]")].map((el) => el.getAttribute("data-tile"))).toEqual(["4", "0", "1"]);
     expect(focusedTile()).toBe("0");
+    w.unmount();
+  });
+
+  // Its terminal mounts after the patch, so the hold for the patch alone would let it take the keyboard (#4216).
+  it("holds a remote cell that moves up into the gap until its terminal attaches", async () => {
+    cells.value = cells.value.map((cell) => (cell.uid === 3 ? { ...cell, remoteHost: "far" } : cell));
+    const w = mount(Grid, { attachTo: document.body });
+    await settle();
+    announceClosedSlot(cellSlotKey("cell-0"));
+    await settle();
+    expect([...document.querySelectorAll("[data-tile]")].map((el) => el.getAttribute("data-tile"))).toEqual(["1", "2", "3"]);
+    expect(isHeldUntilAttach(3)).toBe(true);
+    announceClosedSlot(cellSlotKey("cell-1"));
+    await settle();
+    expect(isHeldUntilAttach(4)).toBe(false);
     w.unmount();
   });
 });

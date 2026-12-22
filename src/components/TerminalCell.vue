@@ -170,8 +170,8 @@ const props = defineProps<
     // to an off-page tab detaches the view without reaping the PTY, and no other cell can take it.
     cellId: string;
     initialSessionId: string | null;
-    // Since when the grid's cell holds that session; null for a cell without one (gridTabs heldSinceOf).
-    heldSince?: number | null;
+    // The user has just opened that session in this cell (gridTabs Cell.opened).
+    opened?: boolean;
     initialCwd: string | null;
     // The persisted agent for this cell; absent (or "claude") resumes as a normal Claude session.
     initialAgent?: TerminalAgent | null | undefined;
@@ -2261,7 +2261,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
             :class="CELL_TERM"
             :persist-key="slotKey"
             :session-id="sessionId"
-            :held-since="heldSince ?? null"
+            :opened="opened || sessionId !== initialSessionId"
             :connect-key="connectKey"
             :cwd="cwd"
             :agent="agent"

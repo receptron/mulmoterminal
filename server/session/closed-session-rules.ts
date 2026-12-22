@@ -1,31 +1,19 @@
-// When a cell asks for a session the server has closed. Pure: the state and the disk are in closed-sessions.ts.
+// The log of the sessions the server closed (#4216). Pure: the state and the disk are in closed-sessions.ts.
 import { SESSION_ID_RE } from "../config/env.js";
 
-/** Logged and kept in place of the time for a session that runs again. */
-export const REOPENED = 0;
+/** Each line brings its own line break, so a write cut short does not take the next one with it, and ends in a whole
+ *  word, so that the piece it left is not read as something else. */
+export const closedLine = (id: string): string => `\n${id} closed`;
+export const openedLine = (id: string): string => `\n${id} opened`;
 
-/** A cell that already held the session when it was closed was left behind by the close. One that began to hold it
- *  afterwards is somebody opening it again. */
-export const closedWhileHeld = (closedAt: number | undefined, heldMs: number, now: number): boolean =>
-  closedAt !== undefined && closedAt !== REOPENED && closedAt > now - heldMs;
-
-/** The query's elapsed time, or null when it names none that can be used: then nothing is known and the session resumes. */
-export function parseHeldMs(raw: string | null): number | null {
-  if (raw === null || !/^\d+$/.test(raw)) return null;
-  const heldMs = Number(raw);
-  return Number.isSafeInteger(heldMs) ? heldMs : null;
-}
-
-export const closedLine = (id: string, closedAt: number): string => `\n${id} ${String(closedAt)}`;
-
-/** When each session was closed, or REOPENED, from the log's lines. The last line about a session holds. */
-export function parseClosedLog(contents: string): Map<string, number> {
-  const closed = new Map<string, number>();
+/** The sessions whose last line says they were closed. */
+export function parseClosedLog(contents: string): Set<string> {
+  const closed = new Set<string>();
   contents.split("\n").forEach((line) => {
-    const [id, at, ...others] = line.trim().split(" ");
-    const closedAt = parseHeldMs(at ?? null);
-    if (!id || !SESSION_ID_RE.test(id) || closedAt === null || others.length > 0) return;
-    closed.set(id, closedAt);
+    const [id = "", what, ...others] = line.trim().split(" ");
+    if (!SESSION_ID_RE.test(id) || others.length > 0) return;
+    if (what === "closed") closed.add(id);
+    if (what === "opened") closed.delete(id);
   });
   return closed;
 }

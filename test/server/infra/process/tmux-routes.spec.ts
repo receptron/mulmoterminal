@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Express } from "express";
 import { mountTmuxRoutes, type TmuxRouteDeps } from "../../../../server/infra/process/tmux-routes.js";
+import { rememberSessionEnded } from "../../../../server/session/closed-sessions.js";
 
 interface FakeRes {
   statusCode: number;
@@ -61,7 +62,8 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     killTmux: vi.fn(),
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
-    rememberClosed: vi.fn(),
+    // The announcement asks whether the session is still closed.
+    rememberClosed: vi.fn(rememberSessionEnded),
     announceCellClose: vi.fn(),
     heldSessionIds: async () => [],
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),

@@ -7,7 +7,7 @@
 // cell offers to re-run a session that is alive in another tab — and if it were treated as
 // retryable, the two tabs would evict each other forever. This is exactly why it wants a test.
 
-import { SESSION_CLOSED_FRAME } from "../../common/heldSession";
+import { SESSION_CLOSED_FRAME } from "../../common/closedSession";
 import { isRecord } from "../../common/isRecord";
 
 // The one place a server frame becomes data — the mirror of the server's own parseClientFrame.

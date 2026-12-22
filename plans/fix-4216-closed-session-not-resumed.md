@@ -14,23 +14,32 @@ one more way to miss one. The server closed the session, and every resume passes
 
 ## Rule
 
-The server remembers when it closed a session. A cell says how long it has held the session it asks for. When the
-session is not running and was closed while the cell held it, the server answers `closed` and starts nothing. The page
-then drops the cell, as it does for a marked one.
+The server remembers which sessions it closed. A cell that goes on with a session it already had says so
+(`continues=1`). When that session was closed and is not running, the server answers `closed` and starts nothing. The
+page then drops the cell, as it does for a marked one.
 
-A session the user opens again is given to a cell after the close, so it resumes as before, whichever way it was opened.
+A cell in which the user has just opened the session does not say it, so a closed conversation can be opened again,
+whichever way.
 
-- **How long, not since when.** Browser and server clocks need not agree, and a phone or a remote host is another machine.
+- **Opening is what is marked.** The page marks a cell the user opens a session in (`opened`), until the server has
+  answered. Everything else goes on with a session: a reload, a reconnect, a sort, a cell the page places by itself. A
+  way of placing a cell that is added later is on the safe side without knowing about this.
+- **No times.** An earlier version compared how long the cell had held the session with when it was closed. Every delay
+  between the two, and every clock that is set, made that comparison wrong. Whether the user asked is known exactly.
 - **Remembered as the close is decided**, not when it is announced: a cell sorted on screen in between has to find it.
+- **Asked twice.** Once before anything is prepared, and once more just before a terminal is started, for a close that
+  came while the connection was being prepared. That one holds for an opened cell too: the close is newer.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.
-- **No `heldMs`, no check.** An older page resumes as it always did. A cell saved before this change has no time and
-  counts as held since long ago, so a close that is remembered applies to it.
+- **The notice is checked as well.** It is not sent for a session that was opened again while the server confirmed the
+  close, and a cell in which the session was just opened ignores it.
+- **An older page** does not say `continues`, and resumes as it always did.
 
 ## What is remembered, and for how long
 
 - **A close the server was asked for** is written to `closed-sessions.log` in the MulmoTerminal home, so it holds across a
-  server restart. The last line for an id wins; reopening writes one too.
+  server restart. The last whole line for an id wins; opening the session again writes one too. Each line ends in a whole
+  word, so a line cut short by a crash says nothing.
 - **A session that ended by itself** is kept in memory only. A machine that shuts down can end every agent cleanly at
   once, and those cells have to come back afterwards.
 
@@ -42,12 +51,14 @@ A session the user opens again is given to a cell after the close, so it resumes
 - Terminating a cell (its close button, a restart of the cell) is remembered nowhere: that page drops or restarts it itself.
 - Choosing a conversation whose left-over cell is still in the grid shows that cell, and it is dropped. Choosing it again
   opens it. A marked cell already behaves this way.
+- A page reloaded between opening a closed conversation and the server's first answer drops that cell.
 
 ## Where
 
-- `common/heldSession.ts`: the names both sides use. `server/session/closed-session-rules.ts`: the comparison and the log's
-  lines, without I/O. `server/session/closed-sessions.ts`: the memory and the log. `server/routes/ws-closed-session.ts`:
-  the check in front of every endpoint that can resume.
-- `heldSince` on a grid cell (`gridTabs.ts`), stamped when the cell is given a session and saved with it.
+- `common/closedSession.ts`: the names both sides use. `server/session/closed-session-rules.ts`: the log's lines, without
+  I/O. `server/session/closed-sessions.ts`: the memory and the log. `server/routes/ws-closed-session.ts`: the check in
+  front of every endpoint that can resume, and the one `settledEntry` makes just before the start.
+- `opened` on a grid cell (`gridTabs.ts`), set by the places that open a session for the user (`GridView.vue` `placeCell`,
+  `officeCell.ts` `placeEnlarged`), cleared by the server's answer and not read back after a reload.
 - `closedSlots.ts` tells the grid which slot was answered `closed`; `useCellCloseNotice.ts` drops the cell without a
-  terminate and keeps the keyboard where it is.
+  terminate, at once or as it is next shown, and keeps the keyboard where it is.

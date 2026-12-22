@@ -72,8 +72,8 @@ const { t } = useI18n();
 // id or the single view). Absent => an ephemeral slot torn down on unmount.
 const props = defineProps<{
   sessionId: string | null;
-  // Since when the cell holds that session, or absent for one it is only now given.
-  heldSince?: number | null;
+  // The user opens that session now; absent for a cell that goes on with one it had.
+  opened?: boolean;
   connectKey: number;
   cwd?: string | null;
   devTerminal?: boolean;
@@ -163,7 +163,7 @@ const slotKey = props.persistKey ?? `ephemeral-${crypto.randomUUID()}`;
 function currentTarget(): conn.ConnTarget {
   return {
     sessionId: props.sessionId,
-    heldSince: props.heldSince ?? null,
+    opened: !!props.opened,
     cwd: props.cwd ?? null,
     devTerminal: !!props.devTerminal,
     command: props.command ?? null,

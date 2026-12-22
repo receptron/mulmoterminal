@@ -702,7 +702,8 @@ describe("GridView keyboard shortcuts (#829)", () => {
       .filter((c: { remoteHost?: string }) => c.remoteHost === "lx");
     expect(remote).toMatchObject([
       { remoteHost: "lx", cwd: "/srv/new", agent: "codex", session: null },
-      { remoteHost: "lx", cwd: "/srv/old", agent: "codex", session: uuid(7) },
+      // Asked for by the user, so started again even when it was closed (#4216).
+      { remoteHost: "lx", cwd: "/srv/old", agent: "codex", session: uuid(7), opened: true },
     ]);
     w.unmount();
   });
@@ -2270,13 +2271,38 @@ describe("GridView — the server's cell-close push", () => {
     w.unmount();
   });
 
+  // The slot of a cell on an earlier page answers too: taking the cell at once would move every shown tile.
+  it("keeps the shown tiles in place when the cell is on an earlier page, and drops it as that page is shown", async () => {
+    const cells = tenEndingWith(OTHER).map((cell, i) => (i === 0 ? { ...cell, id: CELL_B, session: S } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 1, sortMode: "manual" }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    announceClosedSlot(cellSlotKey(CELL_B));
+    await flushPromises();
+    expect(shownSessions(w)).toEqual([OTHER]);
+    expect(savedSessions()).toContain(S);
+    expect(slots.released).toEqual([cellSlotKey(CELL_B)]);
+    await showPage(w, 0);
+    expect(savedSessions()).not.toContain(S);
+    expect(terminateCalls()).toBe(0);
+    w.unmount();
+  });
+
+  it("drops it at once from a page after the one on screen", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedSessions()).not.toContain(S);
+    w.unmount();
+  });
+
   it("drops nothing for a slot no cell has, and hears nothing once it is gone", async () => {
     const w = await mountWith(cellsOf(S, OTHER));
     announceClosedSlot("ephemeral-1");
     await flushPromises();
     expect(savedSessions()).toEqual([S, OTHER]);
+    expect(slots.released).toEqual([]);
     w.unmount();
-    slots.released.length = 0;
     announceClosedSlot(cellSlotKey(CELL_A));
     await flushPromises();
     expect(slots.released).toEqual([]);

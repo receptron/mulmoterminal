@@ -26,6 +26,7 @@ import {
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
+  openedByUser,
   revealCell,
   shellCell,
   isOccupied,
@@ -423,7 +424,7 @@ let offNewTerminal: (() => void) | null = null;
 function placeCell(afterUid: number, cell: NewCell): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
   const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
-  const placed = insertCellAfter(state.value, afterUid, cell);
+  const placed = insertCellAfter(state.value, afterUid, openedByUser(cell));
   const order = orderOf(placed).map((c) => c.uid);
   state.value = revealCell(placed, uid, order);
   return true;

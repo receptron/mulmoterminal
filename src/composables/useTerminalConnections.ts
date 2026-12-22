@@ -25,7 +25,7 @@
 // Each terminal "slot" is addressed by a stable key: the grid cell's own id
 // (`cell-<id>`, cellSlotKey.ts, command cells included), the single view's `single`, or an
 // ephemeral id for a terminal that names no slot, released on unmount.
-import { SESSION_CLOSED_FRAME } from "../../common/heldSession";
+import { SESSION_CLOSED_FRAME } from "../../common/closedSession";
 import { announceClosedSlot } from "./closedSlots";
 import type { ConnHandlers } from "./terminalConnHandlers";
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
@@ -84,8 +84,8 @@ export interface ConnTarget extends Pick<ConnTargetUrlInput, "agent" | "launch" 
   // (`{ shell: true }`, the header "new terminal" button). Unlike `command` this is a
   // PERSISTENT session — it reconnects on drop and reattaches by session id, like a Claude cell.
   launcher: { index: number } | { shell: true } | null;
-  // When the cell began to hold `sessionId`; absent for one it is only now given.
-  heldSince?: number | null;
+  // The user opens `sessionId` now; absent for a view that goes on with one it had.
+  opened?: boolean;
 }
 
 // The `terminalSubmit` mapping describes the user's CLAUDE binding, so it only applies to
@@ -128,7 +128,7 @@ interface Conn {
   host: HTMLDivElement; // term.open()'d into this ONCE; re-parented on attach/detach
   ws: WebSocket | null;
   knownSessionId: string | null;
-  heldSince: number; // when this slot, or the cell it was restored for, began to hold that session
+  opened: boolean; // the user asked for that session, and the server has not answered yet
   knownCwd: string | null; // server-resolved cwd, replayed on (re)attach
   knownCredential: CellCredential | null; // the rotation credential, replayed on (re)attach
   target: ConnTarget;
@@ -438,7 +438,7 @@ function ensure(key: string, target: ConnTarget, font: TerminalFont): Conn {
     host,
     ws: null,
     knownSessionId: target.sessionId,
-    heldSince: target.heldSince ?? Date.now(),
+    opened: !!target.opened,
     knownCwd: null,
     knownCredential: null,
     target,
@@ -555,7 +555,7 @@ function connect(c: Conn) {
   // live pty in step, but it arrives as a separate message, and a pty spawned before it lands draws
   // its first frame at the server's default (#1178). Callers fit before connecting, so by here
   // `term.cols/rows` is the real cell.
-  const url = connWsUrl(c.target, resumeId, location.host, secure, { cols: c.term.cols, rows: c.term.rows }, Math.max(0, Date.now() - c.heldSince));
+  const url = connWsUrl(c.target, resumeId, location.host, secure, { cols: c.term.cols, rows: c.term.rows }, !c.opened);
   const sock = new WebSocket(url);
   c.ws = sock;
   // A width waiting to settle was meant for the socket being replaced; onopen sends the size anew.
@@ -591,7 +591,7 @@ function connect(c: Conn) {
 // no id yet), plus the effective cwd.
 function applySessionFrame(c: Conn, msg: Record<string, unknown>): void {
   if (typeof msg.id === "string") {
-    if (msg.id !== c.knownSessionId) c.heldSince = Date.now();
+    c.opened = false;
     c.knownSessionId = msg.id;
     c.handlers.onSession?.(msg.id);
   }
@@ -648,8 +648,8 @@ export function holdFocusOnNextAttach(key: string): void {
 export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
 
 /** Point the slot at a session, forgetting what the server said of the one it held. */
-function holdAnew(c: Conn, sessionId: string | null, heldSince: number): void {
-  Object.assign(c, { knownSessionId: sessionId, heldSince, knownCwd: null, knownCredential: null, reconnectAttempts: 0, sawExit: false });
+function pointAt(c: Conn, sessionId: string | null, opened: boolean): void {
+  Object.assign(c, { knownSessionId: sessionId, opened, knownCwd: null, knownCredential: null, reconnectAttempts: 0, sawExit: false });
 }
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
@@ -665,7 +665,7 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   if (inherited) {
     const held = c.knownSessionId ?? "a fresh session still starting";
     console.warn(`[terminal] slot ${key} holds ${held} but the view asked for ${target.sessionId} — reconnecting instead of reusing`);
-    holdAnew(c, target.sessionId, target.heldSince ?? Date.now());
+    pointAt(c, target.sessionId, !!target.opened);
   }
   c.released = false;
   c.handlers = handlers;
@@ -726,8 +726,8 @@ export function retarget(key: string, target: ConnTarget) {
   if (!c) return;
   c.target = target;
   forgetCredential(c);
-  // From now on: the user asked for it, whatever became of the session before.
-  holdAnew(c, target.sessionId, Date.now());
+  // A resume, a restart or a Relaunch: asked for now, whatever became of the session before.
+  pointAt(c, target.sessionId, true);
   c.released = false;
   connect(c);
 }

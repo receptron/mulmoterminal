@@ -2,11 +2,12 @@ import { onBeforeUnmount, watch, type Ref } from "vue";
 import { usePubSub } from "./usePubSub";
 import { CELL_CLOSE_CHANNEL, isCellCloseEvent } from "../../common/cellCloseChannel";
 import { cellsAfterScreen, cellsLeftByClose, markedCellsShown, marksStillHeld, type ClosedSessionMark } from "../components/cellsLeftByClose";
-import { cellSlotKey, uidOfSlotKey } from "../components/cellSlotKey";
+import { cellSlotKey } from "../components/cellSlotKey";
 import type { Cell, GridState } from "../components/gridTabs";
 import { onSlotClosed } from "./closedSlots";
 import { release, slotLive, takeAttachFocusHold } from "./useTerminalConnections";
 import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { useWaitingHolds } from "./useSortReorderFocus";
 
 type CloseNoticeGrid = {
   state: Ref<GridState>;
@@ -22,6 +23,24 @@ type CloseNoticeGrid = {
 let marksShown: readonly ClosedSessionMark[] = [];
 /** Whether the server closed this cell and it is only waiting to be dropped before it is next shown. */
 export const cellClosing = (uid: number): boolean => marksShown.some((mark) => mark.uid === uid);
+
+function useDrops(grid: CloseNoticeGrid, drop: (cell: Cell) => void) {
+  const dropNow = (cell: Cell): void => {
+    // Its attach never ran, so the focus hold a hidden worker was added with is still waiting.
+    takeAttachFocusHold(cellSlotKey(cell.id));
+    drop(cell);
+  };
+  const holdWaiting = useWaitingHolds(grid.state);
+  const dropShown = (due: readonly Cell[]): void => {
+    const shownBefore = new Set(grid.shown.value.map((cell) => cell.uid));
+    due.forEach(dropNow);
+    // The cell that moves up into the gap was brought by this drop, not by the user: it must not take the keyboard.
+    const entrants = grid.shown.value.filter((cell) => !shownBefore.has(cell.uid));
+    suppressAttachFocusUntilSettled(entrants.map((cell) => cell.uid));
+    holdWaiting(entrants);
+  };
+  return { dropNow, dropShown };
+}
 
 /** Act on the server's cell-close notice (#4073) for the cells no exit frame reaches: one not shown
  *  since the load, a worker added unrevealed, or one paged away whose frame landed with no view to hear
@@ -39,22 +58,17 @@ export function useCellCloseNotice(
     marks = next;
     marksShown = next;
   };
-  const dropNow = (cell: Cell): void => {
-    // Its attach never ran, so the focus hold a hidden worker was added with is still waiting.
-    takeAttachFocusHold(cellSlotKey(cell.id));
-    drop(cell);
-  };
-  const dropShown = (due: readonly Cell[]): void => {
-    const shownBefore = new Set(grid.shown.value.map((cell) => cell.uid));
-    due.forEach(dropNow);
-    // The cell that moves up into the gap was brought by this drop, not by the user: it must not take the keyboard.
-    suppressAttachFocusUntilSettled(grid.shown.value.filter((cell) => !shownBefore.has(cell.uid)).map((cell) => cell.uid));
-  };
+  const { dropNow, dropShown } = useDrops(grid, drop);
+  const markForDrop = (left: readonly Cell[]): void => setMarks([...marks, ...left.map((cell) => ({ uid: cell.uid, session: cell.session }))]);
   // A cell that connected without having heard of the close: reloaded since, or sorted on screen ahead of the notice (#4216).
   const offSlotClosed = onSlotClosed((slotKey) => {
-    const uid = uidOfSlotKey(cells(), slotKey);
+    const cell = cells().find((candidate) => cellSlotKey(candidate.id) === slotKey);
+    if (!cell) return;
     release(slotKey);
-    dropShown(cells().filter((cell) => cell.uid === uid));
+    const isIn = (some: readonly Cell[]): boolean => some.some(({ uid }) => uid === cell.uid);
+    if (isIn(grid.shown.value)) dropShown([cell]);
+    else if (isIn(droppableNow())) dropNow(cell);
+    else markForDrop([cell]);
   });
   const { subscribe } = usePubSub();
   const unsubscribe = subscribe(CELL_CLOSE_CHANNEL, (data) => {
@@ -67,7 +81,7 @@ export function useCellCloseNotice(
     const marked = unheard.filter((cell) => !now.has(cell.uid));
     // A slot paged away saw its exit with no view; kept, it would show that ended terminal to a session placed again.
     marked.forEach((cell) => release(cellSlotKey(cell.id)));
-    setMarks([...marks, ...marked.map((cell) => ({ uid: cell.uid, session: data.sessionId }))]);
+    markForDrop(marked);
   });
   // Before the render that would mount them: mounted, a cell connects and the server resumes its session.
   watch(

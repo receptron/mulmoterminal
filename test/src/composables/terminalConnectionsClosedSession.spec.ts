@@ -1,5 +1,5 @@
-// What a slot says about how long it has held its session, and what it does when the server answers that the session was
-// closed under it (#4216).
+// When a slot says that it goes on with its session, and what it does when the server answers that the session was
+// closed (#4216).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { termState: mockTermState, keyState: mockKeyState } = await vi.hoisted(async () => (await import("../../helpers/xtermDouble")).createXtermState());
@@ -32,7 +32,7 @@ const lastSocket = (): FakeWebSocket => {
   if (!ws) throw new Error("no socket created");
   return ws;
 };
-const heldMs = (): string | null => new URL(lastSocket().url).searchParams.get("heldMs");
+const goesOn = (): boolean => new URL(lastSocket().url).searchParams.get("continues") === "1";
 const attach = (over: Partial<conn.ConnTarget> = {}, handlers: Parameters<typeof conn.attach>[2] = {}): FakeWebSocket => {
   conn.attach(KEY, target(over), handlers, document.createElement("div"));
   return lastSocket();
@@ -63,52 +63,49 @@ describe("a slot whose session may have been closed", () => {
     vi.useRealTimers();
   });
 
-  it("says how long its cell has held the session, and goes on counting when it reconnects", () => {
-    const ws = attach({ heldSince: START - 5000 });
-    expect(heldMs()).toBe("5000");
+  it("goes on with the session its cell had, and when it reconnects", () => {
+    const ws = attach();
+    expect(goesOn()).toBe(true);
     reconnect(ws);
-    expect(Number(heldMs())).toBeGreaterThan(5000);
+    expect(goesOn()).toBe(true);
   });
 
-  it("has held a session it is only now given for no time", () => {
-    attach();
-    expect(heldMs()).toBe("0");
+  // Until the server has answered: a connection that dropped before has not opened it yet.
+  it("opens the session the user asked for, and goes on with it once the server answered", () => {
+    const first = attach({ opened: true });
+    expect(goesOn()).toBe(false);
+    const second = reconnect(first);
+    expect(goesOn()).toBe(false);
+    second.onmessage?.(frame({ type: "session", id: S }));
+    reconnect(second);
+    expect(goesOn()).toBe(true);
   });
 
-  it("says nothing negative when the clock was set back", () => {
-    attach({ heldSince: START + 5000 });
-    expect(heldMs()).toBe("0");
-  });
-
-  it("counts from the server's first answer for a session that began here", () => {
+  it("goes on with a session that began here", () => {
     const ws = attach({ sessionId: null });
-    expect(heldMs()).toBeNull();
-    vi.advanceTimersByTime(500_000);
-    ws.onmessage?.(frame({ type: "session", id: S }));
-    vi.advanceTimersByTime(100_000);
+    expect(goesOn()).toBe(false);
     ws.onmessage?.(frame({ type: "session", id: S }));
     reconnect(ws);
-    expect(Number(heldMs())).toBeGreaterThanOrEqual(100_000);
-    expect(Number(heldMs())).toBeLessThan(200_000);
+    expect(goesOn()).toBe(true);
   });
 
   // The user asks for it again: a resume, a restart, a Relaunch.
-  it("starts over when it is pointed at a session, the same one included", () => {
-    attach({ heldSince: START - 5000 });
-    conn.retarget(KEY, target({ heldSince: START - 5000 }));
-    expect(heldMs()).toBe("0");
+  it("opens it anew when it is pointed at a session, the same one included", () => {
+    attach();
+    conn.retarget(KEY, target());
+    expect(goesOn()).toBe(false);
   });
 
-  it("takes the cell's time along when a view asks for another session", () => {
+  it.each([true, false])("takes what the cell says when a view asks for another session (opened: %s)", (opened) => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    attach({ heldSince: START - 5000 });
-    attach({ sessionId: OTHER, heldSince: START - 300 });
-    expect(heldMs()).toBe("300");
+    attach({ opened: !opened });
+    attach({ sessionId: OTHER, opened });
+    expect(goesOn()).toBe(!opened);
   });
 
   it("names its slot once when the server says the session was closed, and does not connect again", () => {
     const onExit = vi.fn();
-    const ws = attach({ heldSince: START - 5000 }, { onExit });
+    const ws = attach({}, { onExit });
     ws.onmessage?.(frame({ type: "closed" }));
     ws.onclose?.();
     vi.advanceTimersByTime(60_000);
