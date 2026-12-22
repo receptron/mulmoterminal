@@ -1,4 +1,5 @@
 // One run: read, compute, and hand back what `collect.mjs` prints. The readers are passed in.
+import { lastCommitOf } from "./ci.mjs";
 import { conversationFigures } from "./conversations.mjs";
 import { couplingOf } from "./coupling.mjs";
 import { figuresFrom, measure } from "./figures.mjs";
@@ -7,9 +8,16 @@ const MAX_OPEN = 200;
 
 const iso = (at) => (at === null ? null : new Date(at).toISOString());
 
+function lastCommit(pr) {
+  const commit = lastCommitOf(pr);
+  const dated = ({ name, triggered, start, end, result }) => ({ name, triggered: iso(triggered), start: iso(start), end: iso(end), result });
+  return commit && { id: commit.id, at: iso(commit.at), checks: commit.checks.map(dated) };
+}
+
 const detailOf = ({ pr, segments }) => ({
   ...{ number: pr.number, title: pr.title, author: pr.author, createdAt: iso(pr.createdAt), mergedAt: iso(pr.mergedAt), size: pr.size },
   ...{ files: pr.files, incomplete: pr.cut },
+  lastCommit: lastCommit(pr),
   turns: segments.map(({ from, to, turn, login }) => ({ from: iso(from), to: iso(to), turn, login })),
 });
 

@@ -29,7 +29,7 @@ const FIELDS = [
   ),
   "... on ReviewDismissedEvent{createdAt previousReviewState review{id}}}}",
   "commits(last:20){totalCount nodes{commit{oid committedDate statusCheckRollup{contexts(first:60){totalCount nodes{__typename",
-  "... on CheckRun{name status conclusion startedAt completedAt} ... on StatusContext{context state createdAt}}}}}}}",
+  "... on CheckRun{name status conclusion startedAt completedAt checkSuite{createdAt}} ... on StatusContext{context state createdAt}}}}}}}",
 ].join(" ");
 
 const QUERY = `query($owner:String!,$name:String!,$after:String,$size:Int!,$states:[PullRequestState!]){repository(owner:$owner,name:$name){pullRequests(first:$size,after:$after,states:$states,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{${FIELDS}}}}}`;
@@ -92,7 +92,8 @@ function eventsOf(node, isBot) {
 }
 
 // PENDING waits for a free runner or concurrency slot. WAITING is left out: it waits for a person's approval.
-const RUNNING = new Set(["IN_PROGRESS", "QUEUED", "PENDING"]);
+const QUEUED = new Set(["QUEUED", "PENDING"]);
+const RUNNING = new Set(["IN_PROGRESS", ...QUEUED]);
 
 function checkOf(context) {
   if (context.__typename === "StatusContext") {
@@ -100,9 +101,11 @@ function checkOf(context) {
     const end = context.state === "PENDING" || context.state === "EXPECTED" ? null : ms(context.createdAt);
     return {
       name: context.context,
+      triggered: null,
       start: null,
       end,
       running: false,
+      queued: false,
       failed: FAILED.has(context.state),
       passed: context.state === "SUCCESS",
       cancelled: false,
@@ -110,10 +113,13 @@ function checkOf(context) {
   }
   return {
     name: context.name,
+    triggered: ms(context.checkSuite?.createdAt),
     start: ms(context.startedAt),
     end: ms(context.completedAt),
     // GitHub leaves some checks IN_PROGRESS for good after giving them an end and a conclusion.
     running: RUNNING.has(context.status) && !context.completedAt,
+    // Also with a start: some apps give a check one while it still waits.
+    queued: RUNNING.has(context.status) && !context.completedAt && (QUEUED.has(context.status) || !context.startedAt),
     failed: FAILED.has(context.conclusion),
     passed: context.conclusion === "SUCCESS",
     cancelled: context.conclusion === "CANCELLED",
@@ -153,11 +159,13 @@ export function pullRequestOf(node, bots = []) {
 }
 
 /** GitHub may give a queued check no start, and a re-run can be queued days after the commit. It is only known
- *  to be waiting now: that counts from the last moment of a period ending now, and not at all in a past one. */
+ *  to be waiting now: that counts from the last moment of a period ending now. A past one knows nothing of a check
+ *  without any date, and one running today is to it what one that ended since is. */
 function withStarts(pr, { until, isLive }) {
-  const isUndated = (check) => check.running && check.start === null;
-  const checksOf = (commit) =>
-    commit.checks.filter((check) => isLive || !isUndated(check)).map((check) => (isUndated(check) ? { ...check, start: until - 1 } : check));
+  const isDated = (check) => check.start !== null || check.end !== null;
+  const liveCheck = (check) => (check.running && !isDated(check) ? { ...check, start: until - 1 } : check);
+  const pastCheck = (check) => (check.running ? { ...check, queued: false, unfinished: true } : check);
+  const checksOf = ({ checks }) => (isLive ? checks.map(liveCheck) : checks.filter(isDated).map(pastCheck));
   return { ...pr, commits: pr.commits.map((commit) => ({ ...commit, checks: checksOf(commit) })) };
 }
 

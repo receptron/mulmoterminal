@@ -207,8 +207,8 @@ describe("the figures", () => {
   it("names the check that finished last, not the one that ran longest elsewhere", () => {
     const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(1), { name: "slow" }), check(h(0.9), h(1.1), { name: "late" })] }];
     expect(figuresOf([pr({ commits })], window).checks.map(({ name, finishedLast }) => [name, finishedLast])).toEqual([
-      ["late", 1],
       ["slow", 0],
+      ["late", 1],
     ]);
   });
 
@@ -299,7 +299,18 @@ describe("the figures", () => {
     const run = (number: number, minutes: number, failed: boolean): PullRequest =>
       pr({ number, commits: [{ id: `c${String(number)}`, at: h(0), checks: [check(h(0), h(0) + minutes * MINUTE, { failed, passed: !failed })] }] });
     expect(figuresOf([run(1, 10, false), run(2, 20, true), run(3, 30, false), run(4, 60, false), run(5, 70, false)], window).checks).toEqual([
-      { name: "test", runs: 5, failureShare: 0.2, finishedLast: 5, medianMinutes: 30, p90Minutes: 70 },
+      {
+        name: "test",
+        runs: 5,
+        failureShare: 0.2,
+        aloneHours: 3.2,
+        alonePrs: 5,
+        finishedLast: 5,
+        medianMinutes: 30,
+        p90Minutes: 70,
+        medianMinutesToStart: 0,
+        p90MinutesToStart: 0,
+      },
     ]);
   });
 });

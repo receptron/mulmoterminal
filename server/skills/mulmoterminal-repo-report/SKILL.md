@@ -52,8 +52,13 @@ PR can be merged.
 | `concentration` | a high share means a handful of PRs, so look at those; a low one means the process |
 | `heldBy` | who a turn was with. `team:<slug>` is a team that was asked. `login: null` is nobody in particular, which usually means no one was assigned |
 | `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it. **Check a `merge` row before you show it**, see the traps |
-| `checks` | `finishedLast` counts the times a PR stopped waiting for CI when this check finished, not the time it cost: speeding it up helps only down to the next slowest check. **It may be last because it started late**, see the traps |
-| `checkRuns` | `withoutStart` runs came as a commit status, as Prow, Jenkins and other outside CI report: GitHub knows when they ended and not when they started. **Their time is not in `ci` but in the turns of people**, and a check with only such runs has `null` in `finishedLast` and the minutes |
+| `checks` | `aloneHours`, over `alonePrs` PRs, is the CI time in which only this check was still running: look there first. `finishedLast` counts how often it was the last, however short the wait. `runs` leaves out cancelled and skipped ones; `failureShare` is of those that passed or failed |
+| `checkRuns` | `withoutStart` runs came as a commit status, as Prow, Jenkins and other outside CI report: GitHub knows when they ended and not when they started. **Their time is not in `ci` but in the turns of people**, and a check with only such runs has `null` in `aloneHours`, `finishedLast` and the minutes |
+| `medianMinutesToStart`, `p90MinutesToStart` | in each check and for `ci` as a whole: from its workflow being set off to its start. **Read these before calling a check slow.** A high p90 beside a low median says that some starts are late, not why: see the traps |
+| `ci.hours` | the `ci` turn split at the start of the check that finished last, which need not be the one that started last: `beforeLastToFinishStarted`, of which `ofThatNothingRunning`; `whileLastToFinishRan`; and `replacedOrUnfinished`, which a newer push, a merge or the end of the period cut off, or in which a cancelled run came last |
+| `ci.mergedWithUnfinishedChecks` | merged PRs with a check of their last commit that has a start before the merge and no end by then. A check still waiting for a runner often has no start, so 0 does not show that nobody merged during a wait |
+| `ci.groups` | `aloneHours` and `alonePrs` of jobs whose names differ only in a last `(…)`, together: while only they ran. That is a guess at a matrix from names. A workflow can name its matrix jobs another way, so read its file before calling a group a matrix or saying there is none. Judge speeding up a whole matrix by this, not by one member |
+| `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them. A job stopped at its time limit may be here or among the failures, so read what GitHub concluded on the run |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other. With 0 `features` there was nothing to compare, as always in a period of 14 days or less: leave it out |
 | `coupling.pairs` | source files that keep changing in the same PR, pairs in different folders first. `share` is of the PRs of the first (less changed) file; `atLeast` is its low end and `byChance` an estimate of what they would reach if nothing tied them, given how often each is in PRs of about each size. It knows nothing of other reasons to meet, such as releases or mass edits, so look at the PRs. `fixPrsWithoutOther` counts the fixes that touched that file and not the other |
@@ -63,10 +68,13 @@ Traps:
 
 - `ci` is the time checks were unfinished, not the time somebody waited for them: people and agents go on working.
   Gaps of up to five minutes with nothing running count as `ci`; a longer one goes to the turn that would follow.
-- A check can finish last because it started late. Before blaming a slow check, compare its start with the commit's
-  time on a few PRs. A late start has several causes: a job it depends on, a commit pushed later than it was made, or a
-  queue for runners. Look at the workflow's `needs` and at the jobs' `created_at` and `started_at`, and recommend fewer jobs
-  or more runners only when the queue is seen there.
+- A check can finish last because it started late: compare its time to start before blaming a slow check. That time is not
+  only a queue. A job that `needs` others also waits for them, a re-run counts from the first attempt, and a workflow held
+  for approval counts that too. When the check that finishes last is a short closing job, look at `ofThatNothingRunning` before
+  blaming the jobs before it: only the rest of `beforeLastToFinishStarted` had another check going, which may have been a cancelled one
+  that never had a runner. Look at the workflow's `needs` and at the jobs' `created_at` and `started_at`, compare jobs without
+  `needs`, and recommend fewer jobs or more runners only when the queue is seen there.
+  A gap of over five minutes with nothing running is in the turn that follows, often `merge`, and not in `ci`.
 - GitHub gives only the newest attempt of a check that was run again. A failure followed by a passing re-run is not in
   `failureShare`, and the time in between is in another turn, so a flaky check looks better than it is. When a
   finding rests on failures, look for runs with `run_attempt` above 1 on the commits of the PRs it is about, and read their
@@ -94,6 +102,14 @@ Traps:
   `merge` alone: show its totals beside the turns and do not subtract one from the other.
 - GitHub gives the date of a commit, not of its push. Work committed locally and pushed later counts from
   the commit, `byCommitsAfterOpen` counts commits, and a force push hides what it replaced.
+- `aloneHours` is **the most** that making that check faster can save as long as the other jobs start when they did, and the merge waits
+  for every one of them. A check that is not required, such as a bot's, hides what a required one beside it could save: see which checks
+  hold the merge back before you rule one out. Jobs that wait for
+  it (`needs` in the workflow file), or for the runner it holds, may start earlier too, and then it can save more, also with 0 hours
+  alone. Before you promise that, see on a few PRs that it was the last thing such a job waited for, and that the merge then waited for that job. Time beside a cancelled run, or beside one that went on after a past period, is given to no check, since that
+  one may never have had a runner.
+  Hours are summed over PRs, so stacked PRs on one commit count it each. Many hours over one or two PRs may be a run that hung
+  and not a slow check: compare `medianMinutes` and open the run.
 - `prs.cutShort` PRs had more events, commits, checks, files or labels than were read (`incomplete` in
   `detailFile`). Do not rest a finding on those alone.
 - A fix is a PR whose title starts with `fix`, `bug`, `bugfix` or `hotfix`, or that has a `bug` label or closes
@@ -122,7 +138,7 @@ Traps:
 ## 3. Diagnose
 
 Before writing, open the PRs behind each candidate: the `slowest`, the `examples` of a file, the
-entries of `openNow`. `detailFile` holds every PR's turns with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
+entries of `openNow`. `detailFile` holds every PR's turns and the checks of its last commit, with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
 rest. A cause you did not look for in at least two PRs is a guess, and is labelled as one. Look also for a change
 of process inside the period (workflows, branch rules): the figures then mix two states.
 

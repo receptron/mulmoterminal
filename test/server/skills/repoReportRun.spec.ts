@@ -6,6 +6,77 @@ import { readPullRequests } from "../../../server/skills/mulmoterminal-repo-repo
 import { report, type Readers } from "../../../server/skills/mulmoterminal-repo-report/report.mjs";
 import { DAY, h, pr } from "../../helpers/repoReport";
 
+describe("the checks in the facts per PR, read from GitHub", () => {
+  const list = (nodes: unknown[]): unknown => ({ totalCount: nodes.length, nodes });
+  const iso = (hour: number): string => new Date(h(hour)).toISOString();
+  const run = (name: string, over: object): unknown => ({
+    __typename: "CheckRun",
+    name,
+    status: "QUEUED",
+    conclusion: null,
+    startedAt: null,
+    completedAt: null,
+    ...over,
+  });
+  const contexts = [
+    run("queued", { checkSuite: { createdAt: iso(1) } }),
+    run("dated", { startedAt: iso(3), checkSuite: { createdAt: iso(3) } }),
+    run("undated", { status: "IN_PROGRESS" }),
+    run("ran", { status: "COMPLETED", conclusion: "SUCCESS", startedAt: iso(1), completedAt: iso(2), checkSuite: { createdAt: iso(12) } }),
+    { __typename: "StatusContext", context: "future", state: "PENDING", createdAt: iso(24) },
+  ];
+  const node = {
+    ...{ number: 1, title: "x", isDraft: false, authorAssociation: "OWNER", additions: 1, deletions: 1, author: { __typename: "User", login: "ann" } },
+    ...{ mergedBy: null, createdAt: iso(0), updatedAt: iso(9), mergedAt: null, closedAt: null, headRefOid: "c" },
+    ...{ labels: list([]), closingIssuesReferences: list([]), files: list([]), reviews: list([]), comments: list([]), timelineItems: list([]) },
+    commits: list([{ commit: { oid: "c", committedDate: iso(0), statusCheckRollup: { contexts: list(contexts) } } }]),
+  };
+  const slow = (ended: object): unknown => ({
+    ...node,
+    commits: list([{ commit: { oid: "c", committedDate: iso(0), statusCheckRollup: { contexts: list([run("slow", { startedAt: iso(0), ...ended })]) } } }]),
+  });
+  const answer =
+    (nodes: unknown[]) =>
+    async (args: string[]): Promise<string> =>
+      page(args.includes("states[]=OPEN") ? nodes : []);
+  const page = (nodes: unknown[]): string =>
+    JSON.stringify({ data: { repository: { pullRequests: { totalCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
+  const reported = async (nodes: unknown[], isLive: boolean) =>
+    report(
+      { repo: "a/b", since: h(0), until: h(10), isLive, bots: [], max: 9, conversations: false },
+      { readPullRequests: async (wanted) => readPullRequests({ ...wanted, gh: answer(nodes) }), readConversations: async () => [] },
+    );
+  const run10 = async (isLive: boolean) => reported([node], isLive);
+
+  it("say a queued check has no start, and count it for no check", async () => {
+    const { figures, detail } = await run10(true);
+    expect(detail[0]?.lastCommit?.checks.slice(0, 3)).toEqual([
+      { name: "queued", triggered: iso(1), start: null, end: null, result: "queued" },
+      { name: "dated", triggered: iso(3), start: null, end: null, result: "queued" },
+      { name: "undated", triggered: null, start: null, end: null, result: "queued" },
+    ]);
+    expect(figures.checks.map(({ name }) => name)).toEqual(["ran"]);
+    expect(figures.openNow).toMatchObject([{ turn: "ci" }]);
+  });
+
+  it("know nothing of a check without a date, nor of a later start of the workflow, in a past period", async () => {
+    const { detail } = await run10(false);
+    expect(detail[0]?.lastCommit?.checks.filter(({ name }) => name !== "dated")).toEqual([
+      { name: "ran", triggered: null, start: iso(1), end: iso(2), result: "passed" },
+    ]);
+  });
+
+  it("are the same for a past period whether a check waits, runs or has ended by today", async () => {
+    const since = (conclusion: string): object => ({ status: "COMPLETED", conclusion, completedAt: iso(12) });
+    const fates = [{ status: "QUEUED" }, { status: "IN_PROGRESS" }, since("SUCCESS"), since("CANCELLED")];
+    const [first, ...others] = await Promise.all(fates.map(async (fate) => reported([slow(fate)], false)));
+    others.forEach((other) => expect(other).toEqual(first));
+    expect(first?.detail[0]?.lastCommit?.checks).toMatchObject([{ name: "slow", start: iso(0), result: "unfinished" }]);
+    const live = await reported([slow({ status: "IN_PROGRESS" })], true);
+    expect(live.figures.checks).toMatchObject([{ name: "slow", aloneHours: 10 }]);
+  });
+});
+
 describe("one run", () => {
   const asked = askedFor(["octo/hello", "--days", "4"], h(20));
   const files = ["src/a.ts"];
@@ -44,9 +115,21 @@ describe("one run", () => {
     expect(calls.map((args) => args.filter((arg) => arg.startsWith("states")))).toEqual([["states[]=MERGED", "states[]=CLOSED"], ["states[]=OPEN"]]);
     calls.forEach((args) => {
       expect(args[args.indexOf("--hostname") + 1]).toBe("github.com");
+      expect(args.join(" ")).toContain("checkSuite{createdAt}");
       expect(args.join(" ")).toContain("states:$states,orderBy:{field:UPDATED_AT,direction:DESC}");
     });
     expect([bots, figures]).toMatchObject([[["ci-helper"], ["ci-helper"]], { namedAsBots: ["ci-helper"] }]);
+  });
+
+  it("says what it could not see: a period cut short, and PRs with more than was read", async () => {
+    const readThrough: Readers["readPullRequests"] = async ({ states }) => ({
+      prs: states.includes("OPEN") ? [] : [pr({ cut: true }), pr({ number: 2 })],
+      coveredSince: h(-5),
+      notRead: 0,
+    });
+    const { figures, detail } = await report(asked, readers({ readPullRequests: readThrough }));
+    expect(figures).toMatchObject({ stoppedAtMax: true, since: "2026-05-31T19:00:00.000Z", askedSince: "2026-05-28T20:00:00.000Z", prs: { cutShort: 1 } });
+    expect(detail.map(({ number, incomplete }) => [number, incomplete])).toEqual([[1, true], [2, false]]); // prettier-ignore
   });
 
   it("does not open the conversations when told not to", async () => {

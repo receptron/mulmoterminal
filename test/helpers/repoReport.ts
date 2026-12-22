@@ -25,6 +25,7 @@ export const event = (kind: EventKind, at: number, login: string, over: Partial<
 /** A run of the check `test` that passed. */
 export const check = (start: number, end: number, over: Partial<Check> = {}): Check => ({
   name: "test",
+  triggered: start,
   start,
   end,
   failed: false,

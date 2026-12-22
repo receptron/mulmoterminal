@@ -8,7 +8,7 @@
 //
 // Bots' reviews and comments never move the turn: they are not someone being waited for.
 import { failuresOf, headOf, isDraftAt, mergedOver, openSpansOf, ranFor } from "./history.mjs";
-import { unionWithin } from "./intervals.mjs";
+import { cutAt, unionWithin } from "./intervals.mjs";
 
 export const TURNS = ["draft", "ci", "author", "review", "merge"];
 
@@ -103,10 +103,9 @@ export function turnsOf(pr, until, tolerated = new Set()) {
     if (ci && covers(ci.failing, at)) return { turn: "author", login: pr.author };
     return humanTurn(pr, events, at);
   };
-  const pieces = openSpansOf(pr, until).flatMap(([start, end]) => {
-    const inside = [...new Set([start, ...edges.filter((at) => at > start && at < end)])].sort((a, b) => a - b);
-    return inside.map((from, index) => ({ from, to: inside[index + 1] ?? end, ...turnAt(from) }));
-  });
+  const pieces = openSpansOf(pr, until)
+    .flatMap((span) => cutAt(span, edges))
+    .map(([from, to]) => ({ from, to, ...turnAt(from) }));
   return pieces.reduce((segments, piece) => {
     const last = segments.at(-1);
     if (last && last.to === piece.from && last.turn === piece.turn && last.login === piece.login) last.to = piece.to;

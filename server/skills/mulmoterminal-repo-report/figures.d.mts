@@ -1,3 +1,4 @@
+import type { AloneFigures, CiFigures, ToStart } from "./ci.mjs";
 import type { PullRequest, Segment, Turn } from "./turns.mjs";
 
 export interface Window {
@@ -41,15 +42,16 @@ export interface Figures {
   byCommitsAfterOpen: Bucket[];
   /** Of the runs that ended, those GitHub gives no start for. What they took is in no figure. */
   checkRuns: { ended: number; withoutStart: number };
-  checks: {
+  checks: ({
     name: string;
     runs: number;
     failureShare: number | null;
-    /** Null when no run of it has a start. */
+    /** Null when no run of it has a start, as are its hours alone. */
     finishedLast: number | null;
     medianMinutes: number | null;
     p90Minutes: number | null;
-  }[];
+  } & { [K in keyof AloneFigures]: number | null } & ToStart)[];
+  ci: CiFigures;
   openToMerge: { prs: number; medianHours: number; p90Hours: number };
   bugs: {
     fixPrs: number;

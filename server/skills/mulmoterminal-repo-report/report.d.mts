@@ -31,6 +31,11 @@ export interface Report {
     size: number;
     files: string[];
     incomplete: boolean;
+    lastCommit: {
+      id: string;
+      at: string;
+      checks: { name: string; triggered: string | null; start: string | null; end: string | null; result: string | null }[];
+    } | null;
     turns: { from: string; to: string; turn: Turn; login: string | null }[];
   }[];
 }

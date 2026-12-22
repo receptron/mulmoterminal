@@ -2,12 +2,18 @@ export type Turn = "draft" | "ci" | "author" | "review" | "merge";
 export type EventKind = "approved" | "changes" | "comment" | "dismissed" | "ready" | "drafted" | "requested" | "unrequested" | "closed" | "reopened";
 export interface Check {
   name: string;
+  /** When its workflow or app was set off. Null for a status, which does not say. */
+  triggered: number | null;
   start: number | null;
   end: number | null;
   failed: boolean;
   passed: boolean;
   cancelled: boolean;
   running: boolean;
+  /** Not known to have begun, though `running` holds for the turn and it can have a start. */
+  queued?: boolean;
+  /** Ended after a past period, if at all. How is left out, so it may be a run that was cancelled before it had a runner. */
+  unfinished?: boolean;
 }
 export interface PrEvent {
   kind: EventKind;

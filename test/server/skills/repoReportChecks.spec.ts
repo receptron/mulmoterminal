@@ -20,7 +20,7 @@ describe("the checks of a report", () => {
   it("counts a check that ended neutral in the runs, the lengths and what finished last, but not as passed or failed", () => {
     const neutral = check(h(0), h(3), { name: "review", passed: false });
     const [first, second] = figuresOf([pr({ commits: [{ id: "c", at: h(0), checks: [check(h(0), h(1)), neutral] }] })], window).checks;
-    expect(first).toEqual({ name: "review", runs: 1, failureShare: null, finishedLast: 1, medianMinutes: 180, p90Minutes: 180 });
+    expect(first).toMatchObject({ name: "review", runs: 1, failureShare: null, finishedLast: 1, medianMinutes: 180, p90Minutes: 180 });
     expect(second).toMatchObject({ name: "test", runs: 1, failureShare: 0, finishedLast: 0 });
   });
 
@@ -31,7 +31,7 @@ describe("the checks of a report", () => {
     expect(checkRuns).toEqual({ ended: 3, withoutStart: 2 });
     expect(checks).toMatchObject([
       { name: "test", runs: 1, finishedLast: 1 },
-      { name: "outside", runs: 2, failureShare: 0.5, finishedLast: null, medianMinutes: null, p90Minutes: null },
+      { name: "outside", runs: 2, failureShare: 0.5, finishedLast: null, aloneHours: null, alonePrs: null, medianMinutes: null, p90Minutes: null },
     ]);
     const mixed = [{ id: "c", at: h(0), checks: [check(h(0), h(1)), check(h(0), h(0.5), { start: null })] }];
     expect(figuresOf([pr({ commits: mixed })], window).checks).toMatchObject([{ name: "test", runs: 2, finishedLast: 1, medianMinutes: 60 }]);

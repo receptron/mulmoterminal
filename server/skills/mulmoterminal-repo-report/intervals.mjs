@@ -26,6 +26,12 @@ export const without = ([from, to], holes) =>
     )
     .filter(([start, end]) => end > start);
 
+/** One span in pieces, cut at every edge inside it. */
+export function cutAt([from, to], edges) {
+  const starts = [...new Set([from, ...edges.filter((at) => at > from && at < to)])].sort((a, b) => a - b);
+  return starts.map((start, index) => [start, starts[index + 1] ?? to]);
+}
+
 export const totalMs = (spans) => spans.reduce((sum, [from, to]) => sum + (to - from), 0);
 
 /** Nearest-rank percentile; null for an empty list. */
