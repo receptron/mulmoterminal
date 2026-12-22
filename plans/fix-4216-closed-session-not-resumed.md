@@ -41,7 +41,8 @@ conversation can be opened again, whichever way.
   close is taken back, so another page's cell on the old one does not start it again.
 - **A session told of in place of another goes with it until it starts.** The page asks for the new id from then on, and
   can do so before the first connection is ready, or after leaving it. So the two are tied as the page is told, and a
-  close of the old one closes the new one in the same turn and in the same way. Starting unties them. A close that came
+  close of the old one closes the new one in the same turn and in the same way. Starting or closing the new one unties
+  them, and so does a restart of the server: the tie is about a start that restart ended. A close that came
   before the page was told is answered there, and the page never hears of the new id.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.

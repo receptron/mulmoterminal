@@ -20,7 +20,8 @@ const closeOf = new Map<string, number>();
 /** By the name the page gave the opening: the last close there was when it was first heard of. */
 const openings = new Map<string, number>();
 
-/** By a session the page was told of in place of the one it asked for: that one. Until it starts it goes when that one does. */
+/** By a session the page was told of in place of the one it asked for: that one. Until it starts or is closed
+ *  it goes when that one does. Not kept over a restart. */
 const standInFor = new Map<string, string>();
 
 let isHydrated = false;
@@ -61,6 +62,7 @@ export const lastCloseOf = (id: string): number => closeOf.get(id) ?? 0;
 function countClose(id: string): void {
   lastClose += 1;
   closeOf.set(id, lastClose);
+  standInFor.delete(id);
 }
 
 /** The page has been told of `id` in place of `requested`, and asks for it next, started or not. */
@@ -69,7 +71,6 @@ export function rememberStandIn(id: string, requested: string): void {
 }
 function closeStandIns(closed: string, close: (id: string) => void): void {
   const waiting = [...standInFor].filter(([, requested]) => requested === closed).map(([id]) => id);
-  waiting.forEach((id) => standInFor.delete(id));
   waiting.forEach(close);
 }
 

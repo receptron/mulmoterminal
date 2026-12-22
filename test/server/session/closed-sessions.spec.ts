@@ -270,6 +270,20 @@ describe("the sessions a server closed", () => {
     expect([id, standIn, next].map((each) => isClosed(later, each))).toEqual([false, after, after]);
   });
 
+  // Closed itself, and opened again as another session: a later close of the first one is not about that.
+  it.each(["rememberSessionClosed" as const, "rememberSessionEnded" as const])("unties a stand-in by its own close (%s)", async (close) => {
+    const [id, standIn, next] = [randomUUID(), randomUUID(), randomUUID()];
+    const server = await startServer();
+    server.rememberStandIn(standIn, id);
+    server[close](standIn);
+    server.rememberStandIn(next, standIn);
+    server.rememberSessionClosed(id);
+    expect(isClosed(server, next)).toBe(false);
+    server[close](standIn);
+    expect(isClosed(server, next)).toBe(true);
+    await stop(server);
+  });
+
   it("leaves a stand-in that has started, and one that stands in for itself in a ring ends", async () => {
     const [id, standIn] = [randomUUID(), randomUUID()];
     const server = await startServer();
