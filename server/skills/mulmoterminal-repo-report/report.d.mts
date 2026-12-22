@@ -1,5 +1,6 @@
 import type { Asked } from "./arguments.mjs";
 import type { ConversationFigures, readConversations } from "./conversations.mjs";
+import type { Coupling } from "./coupling.mjs";
 import type { Figures } from "./figures.mjs";
 import type { readPullRequests } from "./github.mjs";
 import type { Turn } from "./turns.mjs";
@@ -17,6 +18,7 @@ export interface Report {
     askedSince: string;
     stoppedAtMax: boolean;
     openPrsNotRead: number;
+    coupling: Coupling;
     namedAsBots: string[];
     conversations: (ConversationFigures & { filesTooLargeToRead: number }) | null;
   };

@@ -56,6 +56,7 @@ PR can be merged.
 | `checkRuns` | `withoutStart` runs came as a commit status, as Prow, Jenkins and other outside CI report: GitHub knows when they ended and not when they started. **Their time is not in `ci` but in the turns of people**, and a check with only such runs has `null` in `finishedLast` and the minutes |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other. With 0 `features` there was nothing to compare, as always in a period of 14 days or less: leave it out |
+| `coupling.pairs` | source files that keep changing in the same PR, pairs in different folders first. `share` is of the PRs of the first (less changed) file; `atLeast` is its low end and `byChance` an estimate of what they would reach if nothing tied them, given how often each is in PRs of about each size. It knows nothing of other reasons to meet, such as releases or mass edits, so look at the PRs. `fixPrsWithoutOther` counts the fixes that touched that file and not the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
 Traps:
@@ -110,6 +111,13 @@ Traps:
 - `conversations.replies.repeated` are answers typed again and again. One that is always the same
   answer to the same question is a rule the agent could follow without asking. A question such as "how is it going?" is not an
   approval: it points at missing progress reports.
+- **A `coupling` pair is a question to check in the code, not a defect.** Open both files and the `examples`: is there something
+  one has to repeat or keep in step with the other (a list, a format, a route and its caller), or do they only take part
+  in the same features? An import, a file with its interface, and `sameFolder` pairs are usually expected. A small
+  `overDays` or neighbouring PR numbers can mean one piece of work, which may never pair them again: open the PRs to see. Pairs
+  that share a file are one finding only when they have one cause and one remedy. For a pair that has to stay in step, read `fixExamples`: a fix there may have been forgetting the other file.
+- `coupling` leaves out PRs of very many files (`largePrsLeftOut`), and compares only files changed in several PRs
+  (`filesCompared`). No pairs on a few files says nothing; `pairsFound` above the number listed means more exist.
 
 ## 3. Diagnose
 
