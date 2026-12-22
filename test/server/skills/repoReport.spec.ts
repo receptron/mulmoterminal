@@ -465,6 +465,17 @@ describe("a pull request as GitHub sends it", () => {
     ]);
   });
 
+  it("knows a failure by every name GitHub has for one", () => {
+    const run = (conclusion: string): unknown => ({ __typename: "CheckRun", name: conclusion, status: "COMPLETED", conclusion });
+    const status = (state: string): unknown => ({ __typename: "StatusContext", context: state, state, createdAt: "2026-06-01T00:00:00Z" });
+    const failures = [...["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"].map(run), ...["FAILURE", "ERROR"].map(status)];
+    const contexts = list([...failures, ...["SUCCESS", "NEUTRAL", "SKIPPED"].map(run), status("SUCCESS")]);
+    const commit = { oid: "c", committedDate: "2026-06-01T00:00:00Z", statusCheckRollup: { contexts } };
+    const checks = pullRequestOf(node({ commits: list([{ commit }]) })).commits[0]?.checks ?? [];
+    expect(checks.map(({ failed }) => failed)).toEqual([...failures.map(() => true), false, false, false, false]);
+    expect(checks.map(({ passed }) => passed)).toEqual([...failures.map(() => false), true, false, false, true]);
+  });
+
   it("takes the bug label from an issue it closes", () => {
     expect(pullRequestOf(node({ closingIssuesReferences: list([{ labels: list([{ name: "kind/bug" }]) }]) })).bugLabel).toBe(true);
   });

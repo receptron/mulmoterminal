@@ -3,12 +3,20 @@
 import { describe, expect, it } from "vitest";
 import { figuresOf } from "../../../server/skills/mulmoterminal-repo-report/figures.mjs";
 import { turnsOf } from "../../../server/skills/mulmoterminal-repo-report/turns.mjs";
-import { check, h, HOUR, pr } from "../../helpers/repoReport";
+import { check, h, HOUR, MINUTE, pr } from "../../helpers/repoReport";
 import { seededRandom } from "../../helpers/seededRandom";
 
 const window = { since: h(0), until: h(100) };
 
 describe("the checks of a report", () => {
+  it("leave a wait whole when the first of them starts long after the commit, and join it when soon", () => {
+    const starting = (at: number): string[] =>
+      turnsOf(pr({ commits: [{ id: "c", at: h(3), checks: [check(at, h(9))] }] }), h(100)).map(({ from, to, turn }) => `${turn} ${String((to - from) / HOUR)}`);
+    expect(starting(h(8))).toEqual(["merge 8", "ci 1", "merge 1"]);
+    expect(starting(h(3) + 5 * MINUTE)).toEqual(["merge 3", "ci 6", "merge 1"]);
+    expect(starting(h(3) + 5 * MINUTE + 1)[0]).toMatch(/^merge 3\.08/);
+  });
+
   it("counts a check that ended neutral in the runs, the lengths and what finished last, but not as passed or failed", () => {
     const neutral = check(h(0), h(3), { name: "review", passed: false });
     const [first, second] = figuresOf([pr({ commits: [{ id: "c", at: h(0), checks: [check(h(0), h(1)), neutral] }] })], window).checks;

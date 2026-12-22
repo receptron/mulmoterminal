@@ -20,8 +20,9 @@ const latest = (items, at) => items.reduce((found, item) => (item.at <= at && (f
 
 function ciOf(commit, ignored, until) {
   const jobs = commit.checks.map((check) => ranFor(check, until)).filter((span) => span !== null);
-  // The push itself has no length: 1 ms, for the union to keep it.
-  const spans = jobs.length === 0 ? [] : [[commit.at, commit.at + 1], ...jobs];
+  const first = Math.min(...jobs.map(([start]) => start));
+  const untilFirst = first > commit.at && first - commit.at <= CI_BRIDGE_MS ? [[commit.at, first]] : [];
+  const spans = [...untilFirst, ...jobs];
   const from = Math.min(...spans.map(([start]) => start));
   const to = Math.max(...spans.map(([, end]) => end));
   return {
