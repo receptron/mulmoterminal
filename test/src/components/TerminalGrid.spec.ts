@@ -46,6 +46,7 @@ vi.mock("../../../src/components/TerminalCell.vue", () => ({
       "uid",
       "expanded",
       "initialSessionId",
+      "heldSince",
       "initialCwd",
       "defaultCwd",
       "presets",
@@ -145,6 +146,11 @@ describe("TerminalGrid (page renderer)", () => {
     expect(cs[0].props("initialSessionId")).toBe("s0");
     expect(cs[0].props("expanded")).toBe(false);
     expect(cs[1].props("expanded")).toBe(true);
+  });
+
+  it("tells each cell since when it holds its session (#4216)", () => {
+    const cs = cellsOf(mountGrid([{ ...cell(0, "s0"), heldSince: 1000 }, cell(1, "s1"), cell(2)]));
+    expect(cs.map((c) => c.props("heldSince"))).toEqual([1000, 0, null]);
   });
 
   it("re-emits each cell event tagged with the cell uid", () => {

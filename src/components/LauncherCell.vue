@@ -29,6 +29,8 @@ const props = defineProps<
     cellId: string;
     launcher: CellLauncher;
     session: string | null;
+    // Since when the cell holds that session (gridTabs heldSinceOf).
+    heldSince?: number | null;
     cwd: string | null;
     // The remote host this launcher runs on (#3506), or null for this machine. See remoteCell.ts.
     remoteHost?: string | null;
@@ -95,6 +97,7 @@ function relaunch() {
         :class="CELL_TERM"
         :persist-key="cellSlotKey(cellId)"
         :session-id="session"
+        :held-since="heldSince ?? null"
         :connect-key="connectKey"
         :cwd="cwd"
         :launcher="target"

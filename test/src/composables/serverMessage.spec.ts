@@ -57,6 +57,13 @@ describe("messageEffect", () => {
     expect(e.banner).toContain("another window");
   });
 
+  // Nothing ran in this terminal: the grid takes its cell away instead (#4216).
+  it("stops on closed, saying the session ended, WITHOUT firing onExit", () => {
+    const e = messageEffect("closed", false);
+    expect([e.terminal, e.callsOnExit]).toEqual([true, false]);
+    expect(e.banner).toContain("session ended");
+  });
+
   it("treats error as terminal and fires onExit", () => {
     const e = messageEffect("error", false, "claude not found");
     expect([e.terminal, e.callsOnExit]).toEqual([true, true]);

@@ -53,6 +53,8 @@ export interface Cell {
   // Made once with the cell and stored with the grid, unlike `uid` (see cellIds.ts).
   id: string;
   session: string | null;
+  // When the cell began to hold `session`. The server closed the session after that: the cell was left behind (#4216).
+  heldSince?: number;
   cwd: string | null;
   // A running command cell (a script.json entry or a header shell button), with the
   // directory it runs in. Ephemeral — command cells are never persisted.
@@ -133,10 +135,22 @@ const clampPage = (s: GridState): GridState => ({ ...s, page: Math.min(Math.max(
 const ensureEntry = (s: GridState): GridState =>
   s.cells.length > 0 ? s : { ...s, cells: [{ uid: s.nextUid, id: newCellId(), session: null, cwd: null }], nextUid: s.nextUid + 1 };
 
+const heldFrom = (session: string | null, since: number | undefined): Pick<Cell, "heldSince"> =>
+  session === null || since === undefined ? {} : { heldSince: since };
+
+/** Since when a cell holds its session: null for a cell without one, and long ago for one saved before this was kept. */
+export const heldSinceOf = (cell: Pick<Cell, "session" | "heldSince">): number | null => (cell.session === null ? null : (cell.heldSince ?? 0));
+
+const isInstant = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
 export function setSession(state: GridState, uid: number, id: string | null): GridState {
   // Drop the one-shot auto-start flag: the cell has answered. Left set, a cell whose session is
   // later closed would keep counting as occupied while sitting on the launcher form.
-  const started = ({ autoStart: _consumed, ...rest }: Cell): Cell => ({ ...rest, session: id });
+  const started = ({ autoStart: _consumed, heldSince, ...rest }: Cell): Cell => ({
+    ...rest,
+    session: id,
+    ...heldFrom(id, id === rest.session ? heldSince : Date.now()),
+  });
   const cells = state.cells.map((c) => (c.uid === uid ? started(c) : c));
   const expanded = id === null && state.expanded === uid ? null : state.expanded;
   return { ...state, cells, expanded };
@@ -205,7 +219,7 @@ export function insertCellAfter(state: GridState, afterUid: number, cell: NewCel
   const idx = state.cells.findIndex((c) => c.uid === afterUid);
   const at = idx >= 0 ? idx + 1 : state.cells.length;
   const uid = state.nextUid;
-  const cells = [...state.cells.slice(0, at), { ...cell, uid, id: newCellId() }, ...state.cells.slice(at)];
+  const cells = [...state.cells.slice(0, at), { ...cell, uid, id: newCellId(), ...heldFrom(cell.session, Date.now()) }, ...state.cells.slice(at)];
   const expanded = zoomedUid(state) !== null ? uid : state.expanded;
   return { ...state, cells, nextUid: state.nextUid + 1, page: Math.floor(at / PAGE_SIZE), expanded };
 }
@@ -690,6 +704,7 @@ export function parseGridState(raw: string | null): GridState | null {
         uid: i,
         id: ids[i] ?? newCellId(),
         session: c.session,
+        ...(isInstant(c.heldSince) ? { heldSince: c.heldSince } : {}),
         cwd: c.cwd,
         launcher: asLauncher(c.launcher),
         ...(agent === undefined ? {} : { agent }),

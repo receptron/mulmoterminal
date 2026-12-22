@@ -27,6 +27,10 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
   markSessionPlaced: (id: string) => placed.ids.push(id),
 }));
 
+// Whether each was already remembered when the reap published the sessions (#4216).
+const remembered = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("../../../../server/session/closed-sessions.js", () => ({ rememberSessionEnded: (id: string) => remembered.ids.push(id) }));
+
 const { closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } = await import("../../../../server/session/pty/pty-exit.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 const { onCellCloseDecided } = await import("../../../../server/session/cell-close-announce.js");
@@ -46,6 +50,7 @@ const register = (id: string, tmux: boolean, ws: unknown = null): Entry => {
 beforeEach(() => {
   ptys.clear();
   placed.ids.length = 0;
+  remembered.ids.length = 0;
   announced.length = 0;
   // Cleared, not just re-stubbed: the "never asks tmux" assertion below reads the CALL COUNT, and
   // a shared mock carries the previous test's calls into it.
@@ -246,8 +251,10 @@ describe("reportPtyExit — the unplaced mark of a session that ended", () => {
 
   it("is dropped when the agent ended after it had started", async () => {
     register("s-1", true);
-    reportPtyExit("s-1", ptys.get("s-1") ?? entryOf(true), exitAfter(STARTUP_WINDOW_MS), vi.fn());
+    const rememberedAtReap: string[] = [];
+    reportPtyExit("s-1", ptys.get("s-1") ?? entryOf(true), exitAfter(STARTUP_WINDOW_MS), () => rememberedAtReap.push(...remembered.ids));
     expect(placed.ids).toEqual(["s-1"]);
+    expect(rememberedAtReap).toEqual(["s-1"]);
     await settle();
     expect(announced).toEqual(["s-1"]);
   });
@@ -326,6 +333,7 @@ describe("reportPtyExit — a session the close route ended", () => {
     // The close route announces it, once tmux is really gone; this exit runs even when the kill failed (#4073).
     await settle();
     expect(announced).toEqual([]);
+    expect(remembered.ids).toEqual([]);
   });
 
   it("reports exit code 0, not the SIGHUPed client's", () => {
@@ -414,6 +422,7 @@ describe("reportPtyExit — the program's own exit code", () => {
     reportPtyExit("s-1", exiting, { ...EXIT, signal }, vi.fn());
     await settle();
     expect(announced).toEqual(announces ? ["s-1"] : []);
+    expect(remembered.ids).toEqual(announced);
   });
 
   // A direct pty's own end does not free its id: a tmux survivor may share it, and it outlives the reap.

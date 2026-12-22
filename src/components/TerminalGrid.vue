@@ -13,7 +13,7 @@ import { cockpitLines } from "../composables/cockpitLines";
 import { cockpitCompact } from "../composables/cockpitCompact";
 import { dragSplitter } from "../composables/dragSplitter";
 import { flipKeyframes, flipPairs, onScreen, FLIP_MS, FLIP_EASING } from "./cellFlip";
-import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./gridTabs";
+import { canDropCellBefore, canMoveCell, heldSinceOf, reorderBefore, type Cell } from "./gridTabs";
 import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
@@ -2418,6 +2418,7 @@ function onRosterDragLeave(event: DragEvent) {
           v-bind="gridCellProps(cell)"
           :launcher="cell.launcher"
           :session="cell.session"
+          :held-since="heldSinceOf(cell)"
           :cwd="cell.cwd"
           :remote-host="cell.remoteHost ?? null"
           v-on="gridCellEvents(cell)"
@@ -2431,6 +2432,7 @@ function onRosterDragLeave(event: DragEvent) {
           v-bind="gridCellProps(cell)"
           :reply-files-mark="cell.uid === expandedUid ? expandedReplyMark : 0"
           :initial-session-id="cell.session"
+          :held-since="heldSinceOf(cell)"
           :initial-cwd="cell.cwd"
           :initial-agent="cell.agent"
           :initial-custom-agent="cell.customAgent"

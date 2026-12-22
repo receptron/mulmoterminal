@@ -17,6 +17,10 @@ Entries here are folded into the next release's heading when it ships.
   - Where Claude Code conversations on this machine opened the PRs, waiting for the person is separated from CI and the rest. Read locally, never put in an issue.
   - The agent explains the figures, presents a report and files only the findings the user picks.
 
+### Fixes
+
+- A cell whose session the server closed while the cell was off screen resumed the conversation after a page reload, or when an automatic sort showed it before the close notice arrived (#4216). The server now remembers the sessions it closed (`closed-sessions.log`) and compares that with how long the cell has held the session (`heldMs` on the terminal's WebSocket): closed while held, it answers `closed` instead of resuming, and the grid drops the cell. A conversation the user opens again resumes as before.
+
 ## mulmoterminal@17.5.2 — 2026-12-22
 
 > **Setup guide:** [17.5.2 — A remote host's launch form filters its directory chips](https://receptron.github.io/mulmoterminal/guide/en/v17.5.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.5.2.html))

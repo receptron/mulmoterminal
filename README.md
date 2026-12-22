@@ -2523,6 +2523,9 @@ connection (or reattach to an existing background PTY).
   PTY is created at it instead of the 120x30 default, so nothing is ever drawn at a size the
   browser didn't ask for. Out-of-range values are ignored (same bounds as a `resize` frame),
   and a connection that sends none keeps the default until its first `resize`.
+- `&heldMs=<n>` — on every endpoint that can resume, together with `session`: how long the cell has held that
+  session. When the session is not running and the server closed it within that time, the answer is a `closed` frame
+  and nothing is started. Left out, the session is resumed whatever happened to it.
 
 **Server → client** (JSON text frames):
 
@@ -2531,6 +2534,7 @@ connection (or reattach to an existing background PTY).
 | `{ "type": "session", "id": string }` | Sent immediately on connect — the session id this socket is bound to (lets the client learn a new session's generated id). |
 | `{ "type": "output", "data": string }` | PTY output to write to the terminal. On reattach, the first `output` frame is the replayed tail buffer (≤ 64 KB). |
 | `{ "type": "exit", "exitCode": number, "signal": number, "lifetimeMs": number, "reattached": boolean, "ended": boolean }` | The pty exited; the socket then closes. `ended` is true only when the SESSION ended (tmux closed with the program) — a tmux client killed from outside, or an exit after an explicit close or restart, sends `false`. Under tmux `exitCode` is the client's and reads `0` even when the program failed. `lifetimeMs` is this pty's, which on a reattach (`reattached: true`) is not the program's. An agent cell closes itself on `ended` unless the program died while starting. The three newer fields are additive; a client treats their absence as "not ended". |
+| `{ "type": "closed" }` | The only frame, and the socket then closes: the server closed this session while the cell held it (`heldMs`). Nothing was started. The grid drops the cell. |
 | `{ "type": "paneMode", "inCopyMode": boolean, "atTop": boolean }` | tmux-backed sessions only: whether the pane is in tmux copy-mode, where keys go to tmux instead of the program, and whether copy-mode has reached the top of the pane's history (always `false` outside copy-mode). Sent when either changes, and again to a reattached socket. `atTop` is additive; a client treats its absence as `false`. |
 
 **Client → server** (JSON text frames):

@@ -2,8 +2,9 @@ import { onBeforeUnmount, watch, type Ref } from "vue";
 import { usePubSub } from "./usePubSub";
 import { CELL_CLOSE_CHANNEL, isCellCloseEvent } from "../../common/cellCloseChannel";
 import { cellsAfterScreen, cellsLeftByClose, markedCellsShown, marksStillHeld, type ClosedSessionMark } from "../components/cellsLeftByClose";
-import { cellSlotKey } from "../components/cellSlotKey";
+import { cellSlotKey, uidOfSlotKey } from "../components/cellSlotKey";
 import type { Cell, GridState } from "../components/gridTabs";
+import { onSlotClosed } from "./closedSlots";
 import { release, slotLive, takeAttachFocusHold } from "./useTerminalConnections";
 import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 
@@ -43,6 +44,18 @@ export function useCellCloseNotice(
     takeAttachFocusHold(cellSlotKey(cell.id));
     drop(cell);
   };
+  const dropShown = (due: readonly Cell[]): void => {
+    const shownBefore = new Set(grid.shown.value.map((cell) => cell.uid));
+    due.forEach(dropNow);
+    // The cell that moves up into the gap was brought by this drop, not by the user: it must not take the keyboard.
+    suppressAttachFocusUntilSettled(grid.shown.value.filter((cell) => !shownBefore.has(cell.uid)).map((cell) => cell.uid));
+  };
+  // A cell that connected without having heard of the close: reloaded since, or sorted on screen ahead of the notice (#4216).
+  const offSlotClosed = onSlotClosed((slotKey) => {
+    const uid = uidOfSlotKey(cells(), slotKey);
+    release(slotKey);
+    dropShown(cells().filter((cell) => cell.uid === uid));
+  });
   const { subscribe } = usePubSub();
   const unsubscribe = subscribe(CELL_CLOSE_CHANNEL, (data) => {
     if (!isCellCloseEvent(data)) return;
@@ -63,16 +76,13 @@ export function useCellCloseNotice(
       const held = marksStillHeld(marks, cells());
       const due = markedCellsShown(held, shown);
       setMarks(held.filter((mark) => !due.some((cell) => cell.uid === mark.uid)));
-      if (due.length === 0) return;
-      due.forEach(dropNow);
-      // The cell that moves up into the gap was brought by this drop, not by the user: it must not take the keyboard.
-      const shownBefore = new Set(shown.map((cell) => cell.uid));
-      suppressAttachFocusUntilSettled(grid.shown.value.filter((cell) => !shownBefore.has(cell.uid)).map((cell) => cell.uid));
+      if (due.length > 0) dropShown(due);
     },
     { flush: "pre" },
   );
   onBeforeUnmount(() => {
     unsubscribe();
+    offSlotClosed();
     setMarks([]);
   });
   return { forget: (session) => setMarks(marks.filter((mark) => mark.session !== session)) };

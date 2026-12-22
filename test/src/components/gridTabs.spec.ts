@@ -1,6 +1,6 @@
 import { isUuid } from "../../../src/components/cellIds";
 import { seededRandom } from "../../helpers/seededRandom";
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import {
   unplacedCell,
@@ -17,6 +17,7 @@ import {
   switchPage,
   runCommand,
   runScriptInNewCell,
+  heldSinceOf,
   insertCellAfter,
   insertCellUnrevealed,
   insertFor,
@@ -859,6 +860,44 @@ describe("insertCellAfter", () => {
   });
   it("is a no-op at the terminal cap", () => {
     expect(insertCellAfter(make(running(81)), 0, { session: null, cwd: null }).cells).toHaveLength(81);
+  });
+});
+
+// The server compares this with when it closed the session (#4216).
+describe("since when a cell holds its session", () => {
+  beforeEach(() => vi.useFakeTimers({ now: 1000 }));
+  afterEach(() => vi.useRealTimers());
+  const heldOf = (state: ReturnType<typeof make>) => state.cells.map(heldSinceOf);
+  const reloaded = (state: ReturnType<typeof make>) => parseGridState(JSON.stringify(state));
+
+  it("is when it was given the session, and stays through the same answer and a reload", () => {
+    const given = setSession(make([cell(0)]), 0, U(5));
+    expect(heldOf(given)).toEqual([1000]);
+    vi.setSystemTime(2000);
+    const answeredAgain = setSession(given, 0, U(5));
+    expect(heldOf(answeredAgain)).toEqual([1000]);
+    expect(reloaded(answeredAgain)?.cells.map(heldSinceOf)).toEqual([1000]);
+    expect(heldOf(setSession(given, 0, U(6)))).toEqual([2000]);
+  });
+
+  it("is when the cell was added, for one added with its session", () => {
+    const added = insertCellAfter(make([]), -1, { session: U(5), cwd: null });
+    expect(heldOf(added)).toEqual([1000]);
+  });
+
+  it("is unknown without a session, and starts over with the next one", () => {
+    const added = insertCellAfter(make([]), -1, { session: null, cwd: null });
+    expect(heldOf(added)).toEqual([null]);
+    expect(added.cells[0]).not.toHaveProperty("heldSince");
+    const emptied = setSession(setSession(added, 0, U(5)), 0, null);
+    expect(heldOf(emptied)).toEqual([null]);
+    vi.setSystemTime(3000);
+    expect(heldOf(setSession(emptied, 0, U(5)))).toEqual([3000]);
+  });
+
+  it.each([undefined, -1, 1.5, "1000", null])("is long ago for a cell saved with %j", (heldSince) => {
+    const saved = JSON.stringify({ cells: [{ uid: 0, session: U(5), cwd: null, heldSince }] });
+    expect(parseGridState(saved)?.cells.map(heldSinceOf)).toEqual([0]);
   });
 });
 

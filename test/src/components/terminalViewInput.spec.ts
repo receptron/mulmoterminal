@@ -4,18 +4,22 @@
 // every one of the ~6.8k specs passing while a parked cell could never be woken again (#992).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import type { ConnHandlers } from "../../../src/composables/useTerminalConnections";
+import type { ConnHandlers } from "../../../src/composables/terminalConnHandlers";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
 }));
 
 const attachedHandlers: ConnHandlers[] = [];
+const attachedTargets: unknown[] = [];
 vi.mock("../../../src/composables/useTerminalConnections", async () => {
   const { reactive } = await import("vue");
   return {
     connView: reactive(new Map()),
-    attach: (_k: string, _t: unknown, handlers: ConnHandlers) => attachedHandlers.push(handlers),
+    attach: (_k: string, target: unknown, handlers: ConnHandlers) => {
+      attachedTargets.push(target);
+      attachedHandlers.push(handlers);
+    },
     setFont: () => {},
     setTheme: () => {},
     detach: () => {},
@@ -84,5 +88,16 @@ describe("Terminal.vue reports the user typing", () => {
   // filtering in terminalUserInput entirely, which is the whole reason the event exists.
   it("declares `input` as a component emit, which is what shadows the native one", async () => {
     expect(declaredEmits(Terminal)).toContain("input");
+  });
+});
+
+describe("Terminal.vue and since when the cell holds the session (#4216)", () => {
+  it("passes it to the connection, and null when nobody says", async () => {
+    attachedTargets.length = 0;
+    mount(Terminal, { props: { sessionId: "s1", heldSince: 1000, connectKey: 1, persistKey: "held-spec", cwd: "/proj/held-spec" } });
+    await flushPromises();
+    await mountTerminal();
+    await flushPromises();
+    expect(attachedTargets).toEqual([expect.objectContaining({ sessionId: "s1", heldSince: 1000 }), expect.objectContaining({ heldSince: null })]);
   });
 });

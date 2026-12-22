@@ -432,6 +432,7 @@ vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   },
 }));
 
+import { announceClosedSlot } from "../../../src/composables/closedSlots";
 import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/composables/commandPalette";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
@@ -2241,6 +2242,44 @@ describe("GridView — the server's cell-close push", () => {
     await showPage(w, 1);
     expect(savedSessions()).toContain(S);
     w.unmount();
+  });
+
+  // #4216. The page that heard nothing: reloaded after the close, or sorted on screen ahead of the notice.
+  // The cell connects, and the server says its session is closed.
+  it.each(["manual", "auto"])("drops a cell on screen whose slot the server answers for, in the %s order, without a terminate", async (sortMode) => {
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: cellsOf(S, OTHER), expanded: null, page: 0, sortMode }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    expect(shownSessions(w)).toContain(S);
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedSessions()).toEqual([OTHER]);
+    expect(slots.released).toEqual([cellSlotKey(CELL_A)]);
+    expect(slots.terminated).toEqual([]);
+    expect(terminateCalls()).toBe(0);
+    w.unmount();
+  });
+
+  it("keeps the keyboard where it is when that drop brings another cell on screen", async () => {
+    const cells = tenEndingWith(OTHER).map((cell, i) => (i === 0 ? { ...cell, id: CELL_B, session: S } : cell));
+    const w = await mountWith(cells);
+    announceClosedSlot(cellSlotKey(CELL_B));
+    await flushPromises();
+    expect(savedSessions()).not.toContain(S);
+    expect(focusSuppressed).toEqual([9]);
+    w.unmount();
+  });
+
+  it("drops nothing for a slot no cell has, and hears nothing once it is gone", async () => {
+    const w = await mountWith(cellsOf(S, OTHER));
+    announceClosedSlot("ephemeral-1");
+    await flushPromises();
+    expect(savedSessions()).toEqual([S, OTHER]);
+    w.unmount();
+    slots.released.length = 0;
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(slots.released).toEqual([]);
   });
 
   it("clears the focus hold of a cell that never mounted", async () => {

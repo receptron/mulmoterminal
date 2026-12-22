@@ -305,6 +305,18 @@ describe("connWsUrl — endpoint precedence", () => {
     }
   });
 
+  // How long the cell has held the session it asks for, so one closed meanwhile is not resumed (#4216).
+  it("says how long a resumed session has been held, on this machine and on a remote host", () => {
+    const heldOf = (url: string) => new URL(url).searchParams.get("heldMs");
+    const cells = [{}, { agent: "codex" }, { agent: "grok" }, { launcher: { shell: true } }, { remoteHost: "lx" }] as const;
+    cells.forEach((over) => expect(heldOf(connWsUrl(target(over), "sess-1", HOST, false, null, 1500))).toBe("1500"));
+    expect(heldOf(connWsUrl(target(), "sess-1", HOST, false, null, 0))).toBe("0");
+    expect(heldOf(connWsUrl(target(), "sess-1", HOST, false))).toBeNull();
+    expect(heldOf(connWsUrl(target(), null, HOST, false, null, 1500))).toBeNull();
+    const command = { source: "button", buttonId: "diff", label: "Diff", cwd: "/w", session: "s1", agent: "codex", model: "opus" } as const;
+    expect(heldOf(connWsUrl(target({ command }), "sess-1", HOST, false, null, 1500))).toBeNull();
+  });
+
   it("uses wss over https", () => {
     expect(connWsUrl(target(), null, HOST, true).startsWith("wss://")).toBe(true);
   });

@@ -9,6 +9,9 @@ import { fakePtyEntry } from "../../../helpers/fakePtyEntry.js";
 // Only the pty table: the real registry hydrates its logs from the user's home on import.
 vi.mock("../../../../server/session/registry.js", () => ({ ptys: new Map() }));
 
+const reopened = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("../../../../server/session/closed-sessions.js", () => ({ forgetSessionClosed: (id: string) => reopened.ids.push(id) }));
+
 const { registerPty, onPtyRegistered } = await import("../../../../server/session/pty/pty-register.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 
@@ -31,6 +34,12 @@ describe("registerPty", () => {
       { sessionId: "s1", cwd: "/w/a", inTable: true },
       { sessionId: "s2", cwd: "/w/b", inTable: true },
     ]);
+  });
+
+  it("takes back a remembered close of the session, whoever opened it again (#4216)", () => {
+    reopened.ids.length = 0;
+    registerPty("s1", entry("/w/a"));
+    expect(reopened.ids).toEqual(["s1"]);
   });
 
   it("still records the entry with no listener set", () => {

@@ -84,6 +84,7 @@ import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
 import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
+import { unlessClosedWhileHeld } from "./ws-closed-session.js";
 import { onePerPsmuxSession, reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
@@ -1046,6 +1047,9 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
   });
 }
 
+const connectSession = (ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> =>
+  unlessClosedWhileHeld(ws, req, () => onePerPsmuxSession(ws, req, connect));
+
 export function mountTerminalWebSockets(deps: WsRouteDeps) {
   // Terminal WebSocket. Uses noServer + manual upgrade routing so it shares the
   // HTTP server with socket.io (the pub/sub at /ws/pubsub) without the two
@@ -1101,16 +1105,13 @@ export function mountTerminalWebSockets(deps: WsRouteDeps) {
   };
   deps.servers.forEach((server) => server.on("upgrade", onUpgrade));
 
-  wss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleClaudeConnection(deps, ws, req)));
+  wss.on("connection", (ws, req) => void connectSession(ws, req, () => handleClaudeConnection(deps, ws, req)));
   runWss.on("connection", (ws, req) => handleRunConnection(deps, ws, req));
-  runLaunchWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleLaunchConnection(deps, ws, req)));
-  runCodexWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleCodexConnection(deps, ws, req)));
-  runAntigravityWss.on(
-    "connection",
-    (ws, req) => void onePerPsmuxSession(ws, req, () => handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, deps, ws, req)),
-  );
-  runGrokWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleDirectoryMcpAgentConnection(GROK_WS_AGENT, deps, ws, req)));
-  runMuseWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleDirectoryMcpAgentConnection(MUSE_WS_AGENT, deps, ws, req)));
-  runCopilotWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleCopilotConnection(deps, ws, req)));
-  runCursorWss.on("connection", (ws, req) => void onePerPsmuxSession(ws, req, () => handleCursorConnection(deps, ws, req)));
+  runLaunchWss.on("connection", (ws, req) => void connectSession(ws, req, () => handleLaunchConnection(deps, ws, req)));
+  runCodexWss.on("connection", (ws, req) => void connectSession(ws, req, () => handleCodexConnection(deps, ws, req)));
+  runAntigravityWss.on("connection", (ws, req) => void connectSession(ws, req, () => handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, deps, ws, req)));
+  runGrokWss.on("connection", (ws, req) => void connectSession(ws, req, () => handleDirectoryMcpAgentConnection(GROK_WS_AGENT, deps, ws, req)));
+  runMuseWss.on("connection", (ws, req) => void connectSession(ws, req, () => handleDirectoryMcpAgentConnection(MUSE_WS_AGENT, deps, ws, req)));
+  runCopilotWss.on("connection", (ws, req) => void connectSession(ws, req, () => handleCopilotConnection(deps, ws, req)));
+  runCursorWss.on("connection", (ws, req) => void connectSession(ws, req, () => handleCursorConnection(deps, ws, req)));
 }
