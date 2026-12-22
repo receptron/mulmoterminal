@@ -19,6 +19,7 @@ export const overviewZhCN = {
     notInGrid: "它的终端还不在网格中。打开网格后，有空位就会加入。",
     sending: "正在发送回答…",
     sent: "已回答，工作继续进行。",
+    yourWords: "你写的内容：",
   },
   questionPane: {
     title: "问题",

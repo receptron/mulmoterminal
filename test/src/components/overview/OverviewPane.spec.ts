@@ -126,6 +126,21 @@ describe("OverviewPane", () => {
     expect(posts).toEqual([{ url: "/api/question/b/answer?surface=overview", body: { toolUseId: "tool-b", text: "In the middle" } }]);
   });
 
+  it("keeps the user's own words in sight when they did not arrive", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    answerStatus = 409;
+    answerReason = "unwritable";
+    const wrapper = await shown();
+    await wrapper.get("[data-testid=question-other]").setValue("In the middle");
+    await wrapper.get("[data-testid=question-other-btn]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=overview-unsent]").text()).toContain("In the middle");
+    served = { waiting: [{ ...asking("a"), answerable: false }], projects: [] };
+    await refreshOverview();
+    await flushPromises();
+    expect(wrapper.get("[data-testid=overview-unsent]").text()).toContain("In the middle");
+  });
+
   it("shows the next question of a session afresh, whatever became of the last", async () => {
     served = { waiting: [asking("a")], projects: [] };
     const wrapper = await shown();

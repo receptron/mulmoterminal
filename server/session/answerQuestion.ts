@@ -62,6 +62,8 @@ export interface AnswerQuestionDeps {
   /** Asked before every key too: false refuses the answer, or stops it where it is. Absent, the record
    *  and the watch above decide alone. */
   stillOpen?: ((sessionId: string, toolUseId: string) => boolean) | undefined;
+  /** What a question `stillOpen` refuses before the first key is called. "closed" when left out. */
+  notOpenAs?: AnswerFailure | undefined;
   /** Between keystrokes: the dialog rebuilds itself between questions (#1679). */
   pause: (ms: number) => Promise<void>;
   gapMs: number;
@@ -134,7 +136,7 @@ const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, pick
   // cancelled, or merely moved; from here they are indistinguishable, and all three make a sequence
   // built from the recorded question wrong.
   if (interrupted(deps, sessionId, generation) || watchedByAnother(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
-  if (closedSince(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
+  if (closedSince(deps, sessionId, toolUseId)) return { ok: false, reason: deps.notOpenAs ?? "closed" };
   const keys = text === undefined ? keysForAnswers(open.questions, picks ?? []) : keysToAnswerInWords(open.questions, text);
   if (!keys) return { ok: false, reason: "bad-picks" };
   // The questions come from the HOST's own record of the dialog, not from the request: a caller

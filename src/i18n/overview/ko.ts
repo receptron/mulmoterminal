@@ -19,6 +19,7 @@ export const overviewKo = {
     notInGrid: "이 터미널은 아직 그리드에 없습니다. 그리드를 열면 자리가 있을 때 추가됩니다.",
     sending: "답변을 보내는 중…",
     sent: "답변했습니다. 작업이 계속됩니다.",
+    yourWords: "작성한 내용:",
   },
   questionPane: {
     title: "질문",

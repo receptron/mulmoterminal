@@ -19,6 +19,7 @@ export const overviewZhTW = {
     notInGrid: "它的終端機還不在網格中。開啟網格後，有空位就會加入。",
     sending: "正在送出回答…",
     sent: "已回答，工作繼續進行。",
+    yourWords: "你寫的內容：",
   },
   questionPane: {
     title: "問題",

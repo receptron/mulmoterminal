@@ -106,10 +106,20 @@ describe("answerQuestionOnHost for every other client", () => {
     expect(await ask()).toEqual({ ok: true });
   });
 
-  it("refuses one whose call still reads as running but that is not on the record", async () => {
+  it("refuses one that was never recorded as one for the terminal, since nothing says it was answered", async () => {
     activity.set("shared", { working: true });
-    expect(await ask()).toEqual({ ok: false, reason: "closed" });
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("calls one closed that left the record, or whose call ended, while it was being read", async () => {
+    activity.set("shared", OPEN);
+    const leaves = async () => {
+      activity.set("shared", { working: true });
+      return CALLS();
+    };
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], leaves)).toEqual({ ok: false, reason: "closed" });
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], async () => [])).toEqual({ ok: false, reason: "closed" });
   });
 });
 

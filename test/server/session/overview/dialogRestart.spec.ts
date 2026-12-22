@@ -1,5 +1,8 @@
 // @vitest-environment node
 // A dialog through the real hook route, the real activity file and a server started again on it (#4225).
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import express from "express";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { jsonPost, routeCall } from "../../../helpers/routeCall";
@@ -39,6 +42,15 @@ async function boot() {
       expect((await call("/api/hook", jsonPost({ session_id: ID, cwd: "/w", ...body }))).status).toBe(200);
       await whenSessionStatePersisted();
     },
+    adoptable: async (): Promise<unknown> => {
+      const { mountSessionRoutes } = await import("../../../../server/routes/session-routes.js");
+      mountSessionRoutes(app, { freshenRosterTitle: () => {}, publishActivity: () => {}, agentOfSession: () => null });
+      return (await call("/api/sessions/unplaced")).body;
+    },
+    directory: async (): Promise<string | undefined> => {
+      const seen = await observeSessions({ callsOf: async () => [], screenOf: async () => MENU });
+      return seen.find(({ session }) => session === ID)?.cwd;
+    },
     blocked: async (): Promise<boolean | undefined> => {
       const seen = await observeSessions({ callsOf: async () => [], screenOf: async () => MENU });
       return seen.find(({ session }) => session === ID)?.blocked;
@@ -71,5 +83,18 @@ describe("a permission asked in the terminal being viewed, which raises no unrea
     await server.hook({ ...RUNS, tool_input: { command: "ls" } });
     expect(await server.blocked()).toBe(true);
     expect(await (await boot()).blocked()).toBe(true);
+  });
+});
+
+describe("a session the server started, which no cell has shown yet", () => {
+  it("keeps its directory over a restart, for its project and for the cell that takes it", async () => {
+    const first = await boot();
+    const directory = fs.mkdtempSync(path.join(os.homedir(), "repo-"));
+    first.registry.ptys.set(ID, { agent: "claude", cwd: directory, active: true } as NonNullable<ReturnType<typeof first.registry.ptys.get>>);
+    first.registry.markUnplacedSession(ID, "claude", true, directory);
+    await first.hook(ASKS);
+    const second = await boot();
+    expect(await second.directory()).toBe(directory);
+    expect(await second.adoptable()).toEqual({ sessions: [{ id: ID, agent: "claude", cwd: directory, reveal: true }] });
   });
 });

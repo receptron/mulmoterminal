@@ -10,7 +10,8 @@
   attaches count. The `waiting` flag and the newest hook are not used: viewing clears the one, any agent's hook
   moves the other.
 - **The screen is asked only what no hook reports** (`dismissedDialog.ts`): a permission request typed into since,
-  since a denial sends no hook, and any dialog older than this server process. It can only take a dialog away, and
+  since a denial sends no hook, and a question or a permission for a known call that
+  is older than this server process. It can only take a dialog away, and
   only when it was read and shows no menu.
 - **Only reported dialogs**: Codex sends no approval hook when started with a prompt, on Windows, or while its
   hook is untrusted, and a hook sent while the server is down is lost. Child 3 (noticing a stall) covers these.
@@ -18,7 +19,7 @@
   another tmux client are not seen; an activity file written by the previous version carries no dialogs, so one
   open across that single upgrade restart is listed only from the next one on.
 - **The way to a terminal is the grid's own link** (`/terminals?session=`), which now first gives a cell to a
-  session that has none, and says so when this grid cannot show it. Any input meanwhile cancels the jump.
+  session that has none, brings no other new cell to the front, and says so when this grid cannot show it. Any input meanwhile cancels the jump.
 - **Sessions that outlived a restart are included** while tmux still holds them. What was typed into their
   dialog is not known, reattached or not, so their question is shown and answered in the terminal.
 - **A tmux that cannot be asked is a failed read**, never an empty list.
@@ -29,7 +30,8 @@
   terminal, does not apply. A card can outlast a server restart in a hidden tab, so for this screen the host
   also refuses a question that is not the one open dialog on its record.
 - **No client types an answer to a question that is not on the record.** The call of a question can read as
-  running after its turn ended or its process was replaced; the record cannot.
+  running after its turn ended or its process was replaced; the record cannot. A question that was never recorded
+  is refused as one to answer in the terminal, not as one already answered.
 - **Hidden workers are left out**: nobody can open their terminal to answer.
 - The toolbar carries the door and the number waiting, on every screen but the office.
 

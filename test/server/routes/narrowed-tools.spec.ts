@@ -194,7 +194,7 @@ describe("/api/question for the chat view", () => {
     await stores.recordToolCallStart(ID, { toolUseId: "t9", toolName: "AskUserQuestion", toolInput: { questions: QUESTIONS } });
     const post = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ toolUseId: "t9", picks: [[0]] }) };
     const answered = async (surface: string) => (await call(`/api/question/${ID}/answer?surface=${surface}`, post)).body;
-    expect(await answered("chat")).toEqual({ ok: false, reason: "closed" });
+    expect(await answered("overview")).toEqual({ ok: false, reason: "closed" });
     activity.set(ID, { dialogs: [{ kind: "question", at: 1, toolUseId: "t9" }] });
     expect(await answered("chat")).toEqual({ ok: false, reason: "unwritable" });
     expect(await answered("overview")).toEqual({ ok: false, reason: "closed" });

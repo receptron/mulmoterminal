@@ -172,6 +172,6 @@ describe("initRemoteHost — issue start wiring", () => {
     await expect(spawnIssueSeed("codex", "/wt/7-x", "GitHub issue #7", false)).resolves.toEqual({ sessionId: "s-issue", agent: "codex", seedRuns: true });
     // The phone offers no account, so its issue sessions run on the default login (#2226).
     expect(spawnIssueSession).toHaveBeenCalledWith("codex", "/wt/7-x", "GitHub issue #7", false, null);
-    expect(markUnplacedSession).toHaveBeenCalledWith("s-issue", "codex");
+    expect(markUnplacedSession).toHaveBeenCalledWith("s-issue", "codex", true, "/wt/7-x");
   });
 });

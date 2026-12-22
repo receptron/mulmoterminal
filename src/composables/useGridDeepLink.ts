@@ -39,10 +39,6 @@ function useMissedNotice(): (shown: boolean) => void {
 // A file dragged in from the desktop brings no press: its entry is the input, before the tile under it can move.
 const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "click", "dragenter", "drop", "paste", "input"] as const;
 
-// A preview's input stays in its own window and none of it reaches the listeners below, so a frame on screen
-// could be in use.
-const frameOnScreen = (): boolean => document.querySelector("iframe") !== null;
-
 // The page following turned, for the patch that turned it: the reorder that caused it is a sort's, and the
 // grid's sort-focus guard must see it as one, or the tiles it brings on screen take the user's keyboard.
 function usePageTurns() {
@@ -55,14 +51,14 @@ function usePageTurns() {
 }
 
 /** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell.
- *  `adoptUnplaced` gives a cell to every session the server started that has none, for a link to one of those.
- *  A new cell may come to the front only while `mayReveal` holds.
+ *  `adoptUnplaced` gives a cell to every session the server started that has none, for a link to one of those, and brings none
+ *  to the front: only the linked one goes there.
  *  Returns whether a page change was following's own, for the grid's sort-focus guard. */
 export function useGridDeepLink(
   state: Ref<GridState>,
   order: () => readonly number[],
   jumpToTerminal: (uid: number) => void,
-  adoptUnplaced: (mayReveal: () => boolean) => Promise<void> = async () => {},
+  adoptUnplaced: () => Promise<void> = async () => {},
 ) {
   // A cell the server has closed stays in the grid until it would be shown, then goes before it renders: not a match.
   const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid && !cellClosing(uid)));
@@ -85,20 +81,16 @@ export function useGridDeepLink(
     jumpToTerminal(uid);
     follow = startFollowing(uid, state.value);
   };
-  // At once when the cell is here. Then again after the adoption that coming to the grid sets off anyway, which
-  // can give the linked session its cell, or give another new one the view or the keyboard.
+  // At once when the cell is here, else once the adoption has given the linked session its cell.
   const follows = async (link: GridDeepLink): Promise<void> => {
     const at = moves;
     const here = deepLinkTarget(link, ordered());
-    const cellsBefore = state.value.cells.length;
     if (here !== null) goTo(here);
-    const wanted = (): boolean => at === moves;
-    await adoptUnplaced(wanted);
-    if (!wanted()) return;
+    await adoptUnplaced();
+    if (at !== moves) return;
     const uid = deepLinkTarget(link, ordered());
     showMissed(uid === null);
-    const placedAnother = state.value.cells.length !== cellsBefore && !frameOnScreen();
-    if (uid !== null && (uid !== here || placedAnother)) goTo(uid);
+    if (uid !== null && uid !== here) goTo(uid);
   };
   const onRoute = (route: RouteLocationNormalizedLoaded): void => {
     if (route.name !== "terminals") {
@@ -117,8 +109,9 @@ export function useGridDeepLink(
   watch(() => router.currentRoute.value, onRoute, { immediate: true, flush: "post" });
   watch([() => order().join(), () => state.value.page, () => state.value.expanded, () => followLayoutOf(state.value)], () => {
     if (follow === null) return;
-    // Following ends rather than turn the page out from under it.
-    if (frameOnScreen()) return stopFollowing();
+    // A preview's input stays in its own window and none of it reaches the listeners above, so a frame on
+    // screen could be in use: following ends rather than turn the page out from under it.
+    if (document.querySelector("iframe") !== null) return stopFollowing();
     const step = followLinkedCell(follow, state.value, order());
     follow = step.follow;
     if (step.state === state.value) return;

@@ -19,6 +19,7 @@ export const overviewJa = {
     notInGrid: "このターミナルは、まだグリッドにありません。グリッドを開くと、空きがあれば追加されます。",
     sending: "答えを送っています…",
     sent: "答えました。作業が続きます。",
+    yourWords: "書いた内容:",
   },
   questionPane: {
     title: "質問",

@@ -3,7 +3,7 @@ import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
 import { paneTakesKeys } from "./permissionPane.js";
 import { openDialogsOf } from "./activity/dialog-record.js";
 import { permissionAsks, ptys } from "./registry.js";
-import type { AnswerResult } from "../../common/askQuestion.js";
+import type { AnswerFailure, AnswerResult } from "../../common/askQuestion.js";
 import { dialogGeneration, otherWriteCount, watchedDialog, writeAnswerKey } from "./write-to-session.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import { isRecord } from "../../common/isRecord.js";
@@ -69,7 +69,9 @@ export async function answerQuestionOnHost(
   liveOnly = false,
 ): Promise<AnswerResult> {
   const stillOpen = liveOnly ? isLiveQuestion : onRecord;
-  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, pause, gapMs: QUESTION_KEY_GAP_MS };
+  // Not known to be answered, only never recorded: a client told "closed" would call it answered.
+  const notOpenAs: AnswerFailure = liveOnly || onRecord(sessionId, toolUseId) ? "closed" : "unwritable";
+  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, notOpenAs, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.
   // Without it a caller could put an ESC or a bracketed-paste terminator into somebody's terminal.

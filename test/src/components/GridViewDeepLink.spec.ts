@@ -136,22 +136,30 @@ describe("a link to a session the server started, which no cell holds", () => {
     expect(wrapper?.findComponent(GridStub).props("cells")).toHaveLength(COUNT + 1);
   });
 
-  it("gives the keyboard back to the linked terminal when a new one arrives on the same page", async () => {
+  it("asks once, and leaves the view and the keyboard with the linked terminal", async () => {
     await open("/terminals");
     await router.push("/overview");
     const answer = serveLater([started(1, true)]);
-    const focused = vi.spyOn(conn, "focus");
+    const held = vi.spyOn(conn, "holdFocusOnNextAttach");
     await router.push(`/terminals?session=${sessionOf(COUNT - 1)}`);
     await flushPromises();
-    focused.mockClear();
-    await answerAll(answer);
-    expect(
-      wrapper
-        ?.findComponent(GridStub)
-        .props("cells")
-        .map((cell: { uid: number }) => cell.uid),
-    ).toContain(COUNT);
-    expect(focused).toHaveBeenLastCalledWith(cellSlotKey(uuid(COUNT - 1, "c")));
+    const shown = wrapper?.findComponent(GridStub).props("page");
+    answer();
+    await flushPromises();
+    const cells: { uid: number; id: string }[] = wrapper?.findComponent(GridStub).props("cells");
+    const placed = cells.find(({ uid }) => uid === COUNT);
+    expect(held.mock.calls).toEqual([[cellSlotKey(placed?.id ?? "")]]);
+    expect(wrapper?.findComponent(GridStub).props("page")).toBe(shown);
+    expect(vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).includes("/api/sessions/unplaced"))).toHaveLength(1);
+  });
+
+  it("still brings a new session to the front when the user comes to the grid by no link", async () => {
+    await open("/terminals", 0);
+    await router.push("/overview");
+    serve([started(1, true)]);
+    await router.push("/terminals");
+    await flushPromises();
+    expect(enlarged()).toBe(uuid(1, "b"));
   });
 
   it("does not take the screen from a user who has done something since", async () => {

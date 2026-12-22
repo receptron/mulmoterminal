@@ -16,6 +16,8 @@ const { t } = useI18n();
 type Phase = "asking" | "sending" | "sent";
 const phase = ref<Phase>("asking");
 const failure = ref<AnswerFailure | null>(null);
+// The pane that held them is gone while they are sent, and does not take them back.
+const words = ref("");
 
 // An answered question leaves the list, and this card with it. One still here after this long is shown
 // again, as the server then reports it: answered from here once, it is left to its terminal.
@@ -43,7 +45,10 @@ async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | n
 }
 
 const answer = (picks: number[][]): Promise<void> => send((event) => postAnswer(props.item.session, event.toolUseId, picks, OVERVIEW_SURFACE));
-const say = (words: string): Promise<void> => send((event) => postWords(props.item.session, event.toolUseId, words, OVERVIEW_SURFACE));
+const say = (text: string): Promise<void> => {
+  words.value = text;
+  return send((event) => postWords(props.item.session, event.toolUseId, text, OVERVIEW_SURFACE));
+};
 </script>
 
 <template>
@@ -61,6 +66,10 @@ const say = (words: string): Promise<void> => send((event) => postWords(props.it
       <p v-for="(question, index) in item.question?.questions ?? []" :key="index" class="m-0 text-[14px] text-fg">{{ question.question }}</p>
       <p class="m-0 text-[14px] text-fg">{{ item.question ? t("overview.answerInTerminal") : t("overview.terminalOnly") }}</p>
     </template>
+    <div v-if="failure && words" class="flex flex-col gap-1 text-[13px]" data-testid="overview-unsent">
+      <span class="text-dim">{{ t("overview.yourWords") }}</span>
+      <p class="m-0 select-text break-words whitespace-pre-wrap text-fg">{{ words }}</p>
+    </div>
     <button
       type="button"
       data-testid="overview-open-terminal"

@@ -19,6 +19,7 @@ export const overviewEn = {
     notInGrid: "Its terminal is not in the grid yet. Opening the grid adds it when there is room.",
     sending: "Sending your answer…",
     sent: "Answered. The work goes on.",
+    yourWords: "You wrote:",
   },
   questionPane: {
     title: "Question",
