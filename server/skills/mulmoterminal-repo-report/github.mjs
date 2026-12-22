@@ -14,10 +14,13 @@ const TIMEOUT_MS = 90_000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]);
 
+const LABELS = "labels(first:20){totalCount nodes{name}}";
+/** What says that a PR repairs a bug, besides its title. */
+export const BUG_MARKS = `${LABELS} closingIssuesReferences(first:10){totalCount nodes{${LABELS}}}`;
 const ACTOR = "{login __typename}";
 const FIELDS = [
   `number title isDraft createdAt updatedAt mergedAt closedAt additions deletions authorAssociation author${ACTOR} mergedBy${ACTOR}`,
-  "headRefOid baseRefOid labels(first:20){totalCount nodes{name}} closingIssuesReferences(first:10){totalCount nodes{labels(first:20){totalCount nodes{name}}}}",
+  `headRefOid baseRefOid ${BUG_MARKS}`,
   "files(first:100){totalCount nodes{path}}",
   `reviews(last:50){totalCount nodes{id submittedAt state author${ACTOR}}}`,
   `comments(last:50){totalCount nodes{createdAt author${ACTOR}}}`,
@@ -43,7 +46,9 @@ const botTest = (named) => {
 };
 const loginOf = (actor) => actor?.login ?? null;
 const BUG_LABELS = new Set(["bug", "type:bug", "type/bug", "kind/bug", "kind:bug"]);
-export const hasBugLabel = (node) => (node.labels?.nodes ?? []).some((label) => BUG_LABELS.has(label.name.toLowerCase().replaceAll(" ", "")));
+const hasBugLabel = (node) => (node.labels?.nodes ?? []).some((label) => BUG_LABELS.has(label.name.toLowerCase().replaceAll(" ", "")));
+/** The node has to be asked for with `BUG_MARKS`. */
+export const isMarkedBug = (node) => hasBugLabel(node) || node.closingIssuesReferences.nodes.some(hasBugLabel);
 
 const REVIEW_KINDS = { APPROVED: "approved", CHANGES_REQUESTED: "changes", COMMENTED: "comment" };
 const TIMELINE_KINDS = {
@@ -151,7 +156,7 @@ export function pullRequestOf(node, bots = []) {
     ...{ number: node.number, title: node.title, isDraft: node.isDraft, association: node.authorAssociation, size: node.additions + node.deletions },
     ...{ author: loginOf(node.author), authorIsBot: isBot(node.author), mergedBy: isBot(node.mergedBy) ? null : loginOf(node.mergedBy), cut: isCut(node) },
     ...{ createdAt: ms(node.createdAt), updatedAt: ms(node.updatedAt), mergedAt: ms(node.mergedAt), endAt: ms(node.mergedAt ?? node.closedAt) },
-    bugLabel: hasBugLabel(node) || node.closingIssuesReferences.nodes.some(hasBugLabel),
+    bugLabel: isMarkedBug(node),
     files: (node.files?.nodes ?? []).map((file) => file.path),
     events: eventsOf(node, isBot),
     ...{ baseId: node.baseRefOid, headId: node.headRefOid },

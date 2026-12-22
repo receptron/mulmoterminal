@@ -20,14 +20,18 @@ merged fixes and reverts ─► diff against the merge base ─► replaced line
   takes the same sentence elsewhere in a file for the same line and knows nothing from before the period. Line history at the commit the PR
   was based on gives the exact line, since the old side of the diff has the line numbers of that commit.
 - **Not the reference in the text.** Descriptions name earlier PRs for many reasons (a backport, a dependency, a comparison), and many repairs name none.
-- **One PR before each repair**, the one that wrote most of the lines. So the groups are trees: every repair is in one group, and
+- **One PR before each repair**, of the recent ones the one that wrote the most of the lines, though older code may hold more. So the groups are trees: every repair is in one group, and
   nothing joins two stories by a line they share. The price is that a second origin is not shown.
 - **Recent** is `RECENT_DAYS`. Older code is replaced by fixes all the time, and that says little about the PR that wrote it.
 - **A share of the lines** (`MIN_SHARE`), counted over all replaced lines, those of older and unknown writers too. Without it, one line
   met on the way ties two unrelated pieces of work.
-- **Lines that say nothing are left out**: moved or indented anew, brackets, comments, imports.
+- **Lines that say nothing are left out** (`telling.mjs`): moved or indented anew, brackets, comments, imports. This reads the hunk as text, with no
+  parser for each language, so a comment or import that begins and ends outside the hunk stays in. An approximation is enough: the share of the
+  lines decides, and the agent opens the PRs.
 - **Dependency updates are no repairs**, though many are titled `fix(deps)`: a new version always replaces the last one. This holds only here;
   `isFix` is as before.
+- **Today's titles and labels, also for a past period**, as for every other figure of the report. Asking for each title as it was would give this one
+  section another idea of a fix than the rest.
 - **A fix is read whole or not at all.** When GitHub leaves out the diff of a file, or a call fails, the fix counts as `unread`; the others go on.
 - **No rate of PRs that needed repairs**: the newest have had less time to need one. The shares are of the fixes, whose past is complete.
 

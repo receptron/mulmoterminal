@@ -81,6 +81,43 @@ describe("the lines a diff replaced", () => {
     expect(texts("@@ -1 +1 @@\n+return added;")).toEqual([]);
   });
 
+  it("find a moved line in its own file before another one, in either order", () => {
+    const files = [
+      file("@@ -1 +1 @@\n-return null;", { filename: "src/a.ts" }),
+      file("@@ -1,2 +1,2 @@\n-return null;\n-throw error;\n+return null;\n+throw error;", { filename: "src/b.ts" }),
+    ];
+    const deleted = [{ path: "src/a.ts", lines: [{ at: 1, text: "return null;" }] }];
+    expect([replacedLines(files), replacedLines(files.toReversed())]).toEqual([deleted, deleted]);
+  });
+
+  it("know a comment or import over several lines, as far as the diff shows it", () => {
+    const old = (...lines: string[]): string => ["@@ -1,9 +1,1 @@", ...lines.map((text) => (text.startsWith(" ") ? text : `-${text}`))].join("\n");
+    const only = (path: string, ...lines: string[]) =>
+      replacedLines([file(old(...lines), { filename: path })])?.flatMap((entry) => entry.lines.map(({ text }) => text));
+    expect(only("a.ts", "import {", "parseConfig,", '} from "./x";', "/* why", "explanation here", "*/", "#enabled = false;")).toEqual(["#enabled = false;"]);
+    expect(only("a.ts", " import type {", "Config,", "useConfig();")).toEqual([]);
+    expect(only("a.ts", "useConfig();", "Config,", "type Other,", '} from "./x";', "after();")).toEqual(["useConfig();", "after();"]);
+    expect(only("a.ts", "end of a comment", "*/", "after(); /* x */")).toEqual(["after(); /* x */"]);
+    expect(only("a.py", "from x import (", "    name,", ")", "# why", "run_it()")).toEqual(["run_it()"]);
+    expect(only("a.go", "import (", '"fmt"', ")", "run()")).toEqual(["run()"]);
+    expect(only("a.rs", "use std::{", "io::Read,", "};", "run();")).toEqual(["run();"]);
+    expect(only("a.sql", "-- why", "select one")).toEqual(["select one"]);
+  });
+
+  it("keep code that only looks like a comment or an import", () => {
+    const code = [
+      "#field = 1;",
+      "--counter;",
+      "export const a = {",
+      "export class Foo {",
+      "export function run() {",
+      'import("./x");',
+      "use(thing);",
+      "using (var x = y) {",
+    ];
+    expect(texts(["@@ -1,8 +1,0 @@", ...code.map((text) => `-${text}`)].join("\n"))).toEqual([code]);
+  });
+
   it("are unknown when GitHub left out a diff, but not for a file that was only renamed", () => {
     const known = file("@@ -1 +1 @@\n-old one\n+new one");
     expect(replacedLines([known, { filename: "src/big.ts", changes: 9000 }])).toBeNull();
@@ -203,108 +240,174 @@ describe("the groups", () => {
 });
 
 describe("reading who wrote the lines", () => {
+  const list = (nodes: unknown[], totalCount = nodes.length) => ({ totalCount, nodes });
   const node = (number: number, mergedAt: string | null, over = {}) => ({
     ...{ number, title: `feat: ${String(number)}`, mergedAt, repository: { nameWithOwner: "Octo/Hello" } },
-    ...{ labels: { nodes: [] }, closingIssuesReferences: { nodes: [] }, ...over },
+    ...over,
   });
-  const COMMITS: Record<string, unknown[]> = {
-    c1: [node(5, null), node(7, "2026-06-03T00:00:00Z"), node(6, "2026-06-02T00:00:00Z")],
-    c2: [node(8, "2026-06-01T00:00:00Z", { repository: { nameWithOwner: "fork/hello" } })],
-  };
+  const associated = (...nodes: unknown[]) => ({ associatedPullRequests: list(nodes) });
   const patch = "@@ -1,3 +1,1 @@\n-first line\n keep\n-third line";
-  const answers = (over: { files?: unknown[]; failOn?: string } = {}) => {
+  const file = (filename: string) => ({ filename, changes: 2, patch });
+  const asked = (number: number) => ({ number, baseId: `b${String(number)}`, headId: `h${String(number)}` });
+
+  interface World {
+    files?: (head: string) => unknown[];
+    /** The PRs of a commit, which is named by its file and range, as in "src/a.ts:1". */
+    commit?: (id: string) => unknown;
+    marks?: (number: string) => unknown;
+    before?: (call: string, signal?: AbortSignal) => Promise<void> | void;
+  }
+  const world = ({
+    files = () => [file("src/a.ts")],
+    commit = () => associated(node(6, "2026-06-02T00:00:00Z")),
+    marks = () => ({ labels: list([]), closingIssuesReferences: list([]) }),
+    before = () => {},
+  }: World = {}) => {
     const calls: string[][] = [];
-    const gh = async (args: string[]): Promise<string> => {
+    const passed = (args: string[]): string[] => args.filter((arg) => /^v\d+=/.test(arg)).map((arg) => arg.slice(arg.indexOf("=") + 1));
+    const aliased = (items: string[], value: (item: string) => unknown) => Object.fromEntries(items.map((item, index) => [`a${String(index)}`, value(item)]));
+    const ranges = (path: string) => ({ ranges: [[3, 9], [1, 2]].map(([startingLine, endingLine]) => ({ startingLine, endingLine, commit: { oid: `${path}:${String(startingLine)}` } })) }); // prettier-ignore
+    const gh = async (args: string[], signal?: AbortSignal): Promise<string> => {
       calls.push(args);
       const all = args.join(" ");
-      if (over.failOn !== undefined && all.includes(over.failOn)) throw new Error("HTTP 404");
-      const compared = { merge_base_commit: { sha: "m" }, files: over.files ?? [{ filename: "src/a.ts", changes: 2, patch }] };
-      if (all.includes("/compare/")) return JSON.stringify(compared);
-      const passed = args.filter((arg) => /^v\d+=/.test(arg)).map((arg) => arg.slice(arg.indexOf("=") + 1));
-      const ranges = [
-        { startingLine: 3, endingLine: 9, commit: { oid: "c2" } },
-        { startingLine: 1, endingLine: 2, commit: { oid: "c1" } },
-      ];
-      const aliased = (value: (item: string) => unknown) => Object.fromEntries(passed.map((item, index) => [`a${String(index)}`, value(item)]));
-      const repository = all.includes("blame(")
-        ? { object: aliased(() => ({ ranges })) }
-        : aliased((commit) => ({ associatedPullRequests: { nodes: COMMITS[commit] } }));
+      await before(all, signal);
+      const head = /\.\.\.(\w+)/.exec(all)?.[1];
+      if (head !== undefined) return JSON.stringify({ merge_base_commit: { sha: `m-${head}` }, files: files(head) });
+      if (all.includes("pullRequest(number")) return JSON.stringify({ data: { repository: aliased(passed(args), marks) } });
+      const repository = all.includes("blame(") ? { object: aliased(passed(args), ranges) } : aliased(passed(args), commit);
       return JSON.stringify({ data: { repository } });
     };
     return { gh, calls };
   };
-  const asked = (number: number) => ({ number, baseId: `b${String(number)}`, headId: `h${String(number)}` });
+  const read = async (prs: number[], over: World = {}) => {
+    const { gh, calls } = world(over);
+    return { ...(await readReplacedLines({ repo: "octo/hello", prs: prs.map(asked), gh })), calls };
+  };
 
   it("takes the line history at the merge base and the pull request that brought the commit in first", async () => {
-    const { gh, calls } = answers();
-    const { read, problem } = await readReplacedLines({ repo: "octo/hello", prs: [asked(9)], gh });
-    expect(read.get(9)).toEqual([
+    const commits: Record<string, unknown> = {
+      "src/a.ts:1": associated(node(5, null), node(7, "2026-06-03T00:00:00Z"), node(6, "2026-06-02T00:00:00Z")),
+      "src/a.ts:3": associated(node(8, "2026-06-01T00:00:00Z", { repository: { nameWithOwner: "fork/hello" } })),
+    };
+    const { read: found, problem, calls } = await read([9], { commit: (id) => commits[id] });
+    expect(found.get(9)).toEqual([
       { path: "src/a.ts", text: "first line", writer: { number: 6, title: "feat: 6", bugLabel: false, mergedAt: Date.parse("2026-06-02T00:00:00Z") } },
       { path: "src/a.ts", text: "third line", writer: null },
     ]);
     expect(problem).toBeNull();
     expect(calls[0]).toContain("repos/octo/hello/compare/b9...h9?per_page=1");
-    expect(calls[1]).toEqual(expect.arrayContaining(["at=m", "v0=src/a.ts"]));
+    expect(calls[1]).toEqual(expect.arrayContaining(["at=m-h9", "v0=src/a.ts"]));
     calls.forEach((args) => expect(args.slice(0, 3)).toEqual(["api", "--hostname", "github.com"]));
   });
 
   it("knows a writer that is a fix by its label or that of the issue it closed", async () => {
-    const bug = { nodes: [{ name: "bug" }] };
-    const labelled = [{ labels: bug }, { closingIssuesReferences: { nodes: [{ labels: bug }] } }];
-    const seen = await Promise.all(
-      labelled.map(async (over) => {
-        const { gh } = answers();
-        const withLabel = async (args: string[]): Promise<string> =>
-          args.join(" ").includes("associatedPullRequests")
-            ? JSON.stringify({
-                data: {
-                  repository: {
-                    a0: { associatedPullRequests: { nodes: [node(6, "2026-06-02T00:00:00Z", over)] } },
-                    a1: { associatedPullRequests: { nodes: [] } },
-                  },
-                },
-              })
-            : gh(args);
-        return (await readReplacedLines({ repo: "octo/hello", prs: [asked(9)], gh: withLabel })).read.get(9)?.[0]?.writer?.bugLabel;
-      }),
-    );
-    expect(seen).toEqual([true, true]);
+    const bug = { labels: list([{ name: "bug" }]) };
+    const none = { labels: list([]), closingIssuesReferences: list([]) };
+    const marks: Record<string, unknown> = { 1: { ...none, ...bug }, 2: { ...none, closingIssuesReferences: list([{ labels: list([]) }, bug]) }, 3: none };
+    const { read: found, calls } = await read([1, 2, 3], {
+      files: (head) => [file(`src/${head}.ts`)],
+      commit: (id) => associated(node(Number(/h(\d)/.exec(id)?.[1]), "2026-06-02T00:00:00Z")),
+      marks: (number) => marks[number],
+    });
+    expect([...found.values()].map((lines) => lines?.map((one) => one.writer?.bugLabel))).toEqual([[true, true], [true, true], [false, false]]); // prettier-ignore
+    expect(calls.at(-1)).toEqual(expect.arrayContaining(["v0=1", "v1=2", "v2=3"]));
+    expect(calls.at(-1)?.join(" ")).toContain("$v0:Int!");
+    const before = (call: string): void => {
+      if (call.includes("pullRequest(number")) throw new Error("HTTP 502");
+    };
+    expect((await read([1], { before })).read.get(1)).toBeNull();
+  });
+
+  it("finds the writer among the many open branches that hold its commit", async () => {
+    const open = Array.from({ length: 60 }, (_, index) => node(100 + index, null));
+    const { read: found, calls } = await read([1], { commit: () => associated(...open, node(6, "2026-06-02T00:00:00Z")) });
+    expect(found.get(1)?.map((one) => one.writer?.number)).toEqual([6, 6]);
+    expect(calls[2]?.join(" ")).toContain("associatedPullRequests(first:100)");
   });
 
   it("asks for source files only, and for nothing more when none was replaced", async () => {
-    const { gh, calls } = answers({
-      files: [
-        { filename: "docs/a.md", changes: 2, patch },
-        { filename: "yarn.lock", changes: 9000 },
-      ],
-    });
-    expect((await readReplacedLines({ repo: "octo/hello", prs: [asked(9)], gh })).read.get(9)).toEqual([]);
-    expect(calls).toHaveLength(1);
+    const { read: found, calls } = await read([9], { files: () => [file("docs/a.md"), { filename: "yarn.lock", changes: 9000 }] });
+    expect([found.get(9), calls.length]).toEqual([[], 1]);
   });
 
   it("goes on when one cannot be read, and says why", async () => {
-    const { gh } = answers({ failOn: "b2...h2" });
-    const { read, problem } = await readReplacedLines({ repo: "octo/hello", prs: [asked(1), asked(2), asked(3)], gh });
-    expect([...read].map(([number, found]) => [number, found?.length ?? null])).toEqual([[1, 2], [2, null], [3, 2]]); // prettier-ignore
+    const before = (call: string): void => {
+      if (call.includes("b2...h2")) throw new Error("HTTP 404");
+    };
+    const { read: found, problem } = await read([1, 2, 3], { before });
+    expect([...found].map(([number, lines]) => [number, lines?.length ?? null])).toEqual([[1, 2], [2, null], [3, 2]]); // prettier-ignore
     expect(problem).toContain("HTTP 404");
-    const noWriters = await readReplacedLines({ repo: "octo/hello", prs: [asked(1)], gh: answers({ failOn: "associatedPullRequests" }).gh });
-    expect(noWriters.read.get(1)).toBeNull();
-    const large = await readReplacedLines({ repo: "octo/hello", prs: [asked(1)], gh: answers({ files: [{ filename: "src/a.ts", changes: 9000 }] }).gh });
-    expect(large).toMatchObject({ problem: expect.stringContaining("large file") });
+    expect((await read([1], { files: () => [{ filename: "src/a.ts", changes: 9000 }] })).problem).toContain("large file");
   });
 
-  it("asks in parts when there are many files, and pairs each with its own answer", async () => {
-    const files = Array.from({ length: 23 }, (_, index) => ({ filename: `src/${String(index)}.ts`, changes: 2, patch }));
-    const { gh, calls } = answers({ files });
-    const { read } = await readReplacedLines({ repo: "octo/hello", prs: [asked(9)], gh });
-    expect(calls.filter((args) => args.join(" ").includes("blame("))).toHaveLength(3);
-    expect(read.get(9)?.map(({ path }) => path)).toEqual(files.flatMap(({ filename }) => [filename, filename]));
+  it("does not quote an answer it cannot read, which may be code", async () => {
+    const { read: found, problem } = await readReplacedLines({ repo: "octo/hello", prs: [asked(1)], gh: async () => '{"patch":PRIVATE_LINE}' });
+    expect([found.get(1), problem?.includes("PRIVATE"), problem?.includes("not complete")]).toEqual([null, false, true]);
   });
 
-  it("stops when it is told to", async () => {
+  it("leaves unread only the fixes whose writer GitHub does not tell", async () => {
+    const files = (head: string): unknown[] => [file(`src/${head}.ts`)];
+    const unknown: Record<string, unknown> = {
+      "src/h1.ts:1": null,
+      "src/h2.ts:3": { associatedPullRequests: list([node(6, "2026-06-02T00:00:00Z")], 101) },
+    };
+    const { read: found, problem } = await read([1, 2, 3], { files, commit: (id) => (id in unknown ? unknown[id] : associated()) });
+    expect([...found].map(([number, lines]) => [number, lines?.length ?? null])).toEqual([[1, null], [2, null], [3, 2]]); // prettier-ignore
+    expect(problem).toContain("did not say who wrote");
+  });
+
+  it("tries each half again when a call for many commits fails", async () => {
+    const files = (head: string): unknown[] => [file(`src/${head}.ts`)];
+    const prs = Array.from({ length: 6 }, (_, index) => index + 1);
+    const before = (call: string): void => {
+      if (call.includes("associatedPullRequests") && call.includes("=src/h2.ts:1")) throw new Error("HTTP 502");
+    };
+    const { read: found, problem } = await read(prs, { files, before });
+    expect([...found].filter(([, lines]) => lines === null).map(([number]) => number)).toEqual([1, 2, 3]);
+    expect(problem).toContain("HTTP 502");
+    const passing = { calls: 0 };
+    const once = (call: string): void => {
+      if (call.includes("associatedPullRequests") && passing.calls++ === 0) throw new Error("HTTP 502");
+    };
+    const again = await read(prs, { files, before: once });
+    expect([[...again.read.values()].every((lines) => lines?.length === 2), again.problem]).toEqual([true, null]);
+  });
+
+  it("pairs every answer with its own file, commit and fix, whatever order they come in", async () => {
+    const files = (head: string): unknown[] => Array.from({ length: 12 }, (_, index) => file(`src/${head}-${String(index)}.ts`));
+    const numberOf = (id: string): number => Number(/h(\d+)-/.exec(id)?.[1]) * 1000 + Number(/-(\d+)/.exec(id)?.[1]) * 10 + Number(/:(\d)/.exec(id)?.[1]);
+    const flight = { now: 0, most: 0, calls: 0 };
+    const before = async (): Promise<void> => {
+      flight.now += 1;
+      flight.calls += 1;
+      flight.most = Math.max(flight.most, flight.now);
+      await new Promise((resolve) => setTimeout(resolve, (flight.calls * 7) % 5));
+      flight.now -= 1;
+    };
+    const prs = Array.from({ length: 9 }, (_, index) => index + 1);
+    const { read: found, calls } = await read(prs, { files, before, commit: (id) => associated(node(numberOf(id), "2026-06-02T00:00:00Z")) });
+    prs.forEach((number) => {
+      const lines = found.get(number) ?? [];
+      expect(lines).toHaveLength(24);
+      lines.forEach(({ path, text, writer: by }) => expect(by?.number).toBe(numberOf(`${path}:${text === "first line" ? "1" : "3"}`)));
+      expect(lines.every(({ path }) => path.startsWith(`src/h${String(number)}-`))).toBe(true);
+    });
+    expect(flight.most).toBe(6);
+    expect(calls.filter((args) => args.join(" ").includes("blame("))).toHaveLength(18);
+    expect(calls.filter((args) => args.join(" ").includes("associatedPullRequests"))).toHaveLength(9);
+  });
+
+  it("stops when it is told to, and passes that on to every call", async () => {
     const stop = new AbortController();
-    stop.abort();
-    const { gh } = answers({ failOn: "compare" });
-    await expect(readReplacedLines({ repo: "octo/hello", prs: [asked(1)], gh, signal: stop.signal })).rejects.toThrow("404");
+    const seen: (AbortSignal | undefined)[] = [];
+    const before = (call: string, signal?: AbortSignal): void => {
+      seen.push(signal);
+      if (!call.includes("associatedPullRequests")) return;
+      stop.abort();
+      throw new Error("aborted");
+    };
+    const { gh } = world({ before });
+    await expect(readReplacedLines({ repo: "octo/hello", prs: [asked(1)], gh, signal: stop.signal })).rejects.toThrow("aborted");
+    expect(seen).toEqual([stop.signal, stop.signal, stop.signal]);
   });
 });

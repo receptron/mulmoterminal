@@ -1,6 +1,7 @@
 // Which pull requests had to be repaired afterwards: a fix is listed under the one that shortly before wrote the
 // lines it replaced. Pure: who wrote each line is passed in.
 import { isFix } from "./figures.mjs";
+import { areTelling } from "./telling.mjs";
 
 const DAY_MS = 86_400_000;
 const RECENT_DAYS = 21;
@@ -8,17 +9,12 @@ const RECENT_DAYS = 21;
 const MIN_SHARE = 0.2;
 const MAX_FILES = 50;
 const MAX_TRACED = 100;
-const MIN_WORD_CHARACTERS = 3;
 const GROUP_LIMIT = 10;
 const FOLLOWED_LIMIT = 15;
 const FILE_LIMIT = 3;
 
 const REVERT_TITLE = /(?:^|: ?)revert\b/i;
 const DEPENDENCY_TITLE = /^\w+\((?:deps|deps-dev|dependencies)\)/i;
-// They change along with the code they serve and say nothing about what was wrong.
-const COMMENT_STARTS = ["//", "/*", "* ", "*/", "#", "<!--", "-- "];
-const IMPORT = /^(?:import|use|using)\b|^from .* import\b|^(?:export|\}).* from ["']/;
-const isCommentOrImport = (text) => text === "*" || COMMENT_STARTS.some((start) => text.startsWith(start)) || IMPORT.test(text);
 
 const round1 = (value) => Math.round(value * 10) / 10;
 const round2 = (value) => Math.round(value * 100) / 100;
@@ -36,40 +32,63 @@ export function repairsToTrace(people, window) {
   return { traced: small.slice(0, MAX_TRACED), all: repairs.length, large: repairs.length - small.length, older: Math.max(0, small.length - MAX_TRACED) };
 }
 
+/** The old lines of each hunk with their numbers, and the text of the added ones. */
 function linesOf(patch) {
-  const removed = [];
+  const hunks = [];
   const added = [];
   let at = 0;
   patch.split("\n").forEach((line) => {
     const hunk = /^@@ -(\d+)/.exec(line);
-    if (hunk) at = Number(hunk[1]);
-    else if (line.startsWith("+")) added.push(line.slice(1).trim());
-    else if (line.startsWith("-")) removed.push({ at: at++, text: line.slice(1).trim() });
-    else if (line.startsWith(" ")) at += 1;
+    if (hunk) {
+      at = Number(hunk[1]);
+      hunks.push([]);
+    } else if (line.startsWith("+")) added.push(line.slice(1).trim());
+    else if (line.startsWith("-") || line.startsWith(" ")) hunks.at(-1).push({ at: at++, text: line.slice(1).trim(), isRemoved: line.startsWith("-") });
   });
-  return { removed, added };
+  return { hunks, added };
 }
 
-const isTelling = ({ text }) => (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= MIN_WORD_CHARACTERS && !isCommentOrImport(text);
+function removedIn(hunk, path) {
+  const telling = areTelling(
+    hunk.map(({ text }) => text),
+    path,
+  );
+  return hunk.filter(({ isRemoved }, index) => isRemoved && telling[index]).map(({ at, text }) => ({ at, text }));
+}
+
+/** Takes each line that is also in `added` out of `lines`, and its match out of `added`. */
+function withoutMoved(lines, added) {
+  const left = new Map();
+  added.forEach((text) => left.set(text, (left.get(text) ?? 0) + 1));
+  const isMoved = ({ text }) => {
+    const count = left.get(text) ?? 0;
+    if (count > 0) left.set(text, count - 1);
+    return count > 0;
+  };
+  const rest = lines.filter((line) => !isMoved(line));
+  return { lines: rest, added: [...left].flatMap(([text, count]) => Array.from({ length: count }, () => text)) };
+}
 
 /** The lines a change took out of files that were there before, by their old path and number. A line that is only
- *  moved or indented anew is not one. Null when GitHub left out a diff, since part of the lines would mislead. */
+ *  moved or indented anew is not one: it is looked for in its own file first, then in the others.
+ *  Null when GitHub left out a diff, since part of the lines would mislead. */
 export function replacedLines(files) {
   if (files.some((file) => !file.patch && file.changes > 0)) return null;
-  const changed = files.filter((file) => file.patch).map((file) => ({ path: file.previous_filename ?? file.filename, ...linesOf(file.patch) }));
-  const kept = new Map();
-  changed.flatMap(({ added }) => added).forEach((text) => kept.set(text, (kept.get(text) ?? 0) + 1));
-  const isKept = ({ text }) => {
-    const left = kept.get(text) ?? 0;
-    if (left > 0) kept.set(text, left - 1);
-    return left > 0;
-  };
-  return changed
-    .map(({ path, removed }) => ({ path, lines: removed.filter((line) => !isKept(line)).filter(isTelling) }))
-    .filter(({ lines }) => lines.length > 0);
+  const changed = files
+    .filter((file) => file.patch)
+    .map((file) => {
+      const path = file.previous_filename ?? file.filename;
+      const { hunks, added } = linesOf(file.patch);
+      const removed = hunks.flatMap((hunk) => removedIn(hunk, path));
+      return { path, ...withoutMoved(removed, added) };
+    });
+  const removed = changed.flatMap(({ path, lines }) => lines.map((line) => ({ path, ...line })));
+  const elsewhere = changed.flatMap(({ added }) => added);
+  const byPath = Map.groupBy(withoutMoved(removed, elsewhere).lines, ({ path }) => path);
+  return [...byPath].map(([path, lines]) => ({ path, lines: lines.map(({ at, text }) => ({ at, text })) }));
 }
 
-/** The recent PR that wrote most of what a repair replaced, or null. */
+/** Of the recent PRs, the one that wrote most of what a repair replaced, when that is enough. Older code may hold more. */
 function precededBy(repair, lines) {
   const isRecent = (writer) => writer !== null && writer.mergedAt < repair.mergedAt && repair.mergedAt - writer.mergedAt <= RECENT_DAYS * DAY_MS;
   const byWriter = Map.groupBy(

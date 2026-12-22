@@ -27,7 +27,7 @@ describe("the checks in the facts per PR, read from GitHub", () => {
   ];
   const node = {
     ...{ number: 1, title: "x", isDraft: false, authorAssociation: "OWNER", additions: 1, deletions: 1, author: { __typename: "User", login: "ann" } },
-    ...{ mergedBy: null, createdAt: iso(0), updatedAt: iso(9), mergedAt: null, closedAt: null, headRefOid: "c" },
+    ...{ mergedBy: null, createdAt: iso(0), updatedAt: iso(9), mergedAt: null, closedAt: null, headRefOid: "c", baseRefOid: "b" },
     ...{ labels: list([]), closingIssuesReferences: list([]), files: list([]), reviews: list([]), comments: list([]), timelineItems: list([]) },
     commits: list([{ commit: { oid: "c", committedDate: iso(0), statusCheckRollup: { contexts: list(contexts) } } }]),
   };
@@ -61,6 +61,23 @@ describe("the checks in the facts per PR, read from GitHub", () => {
     ]);
     expect(figures.checks.map(({ name }) => name)).toEqual(["ran"]);
     expect(figures.openNow).toMatchObject([{ turn: "ci" }]);
+  });
+
+  it("hands on the branch tips the lines of a fix are looked up between", async () => {
+    const fix = { ...node, title: "fix: x", mergedAt: iso(5), closedAt: iso(5) };
+    const wanted: unknown[] = [];
+    await report(
+      { repo: "a/b", since: h(0), until: h(10), isLive: true, bots: [], max: 9, conversations: false },
+      {
+        readPullRequests: async (asked) => readPullRequests({ ...asked, gh: async (args) => page(args.includes("states[]=OPEN") ? [] : [fix]) }),
+        readConversations: async () => [],
+        readReplacedLines: async ({ prs }) => {
+          wanted.push(...prs.map(({ baseId, headId }) => [baseId, headId]));
+          return { read: new Map(), problem: null };
+        },
+      },
+    );
+    expect(wanted).toEqual([["b", "c"]]);
   });
 
   it("know nothing of a check without a date, nor of a later start of the workflow, in a past period", async () => {

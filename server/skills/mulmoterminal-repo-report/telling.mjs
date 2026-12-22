@@ -1,0 +1,56 @@
+// Which lines of a file say something about its behaviour: not a comment, an import or only brackets. Read from the part a
+// diff shows, so a comment or import that begins and ends outside of it is not recognised.
+const MIN_WORD_CHARACTERS = 3;
+const HASH_COMMENTS = new Set(["py", "rb", "sh", "bash", "zsh", "fish", "pl", "r", "ex", "exs", "jl", "yml", "yaml", "toml", "tf", "nix", "mk"]);
+const DASH_COMMENTS = new Set(["sql", "lua", "hs", "elm"]);
+const COMMENT_STARTS = ["//", "/*", "*/", "* ", "<!--", "-->"];
+const IMPORTS = [/^import\s/, /^use\s[^()]*;$/, /^using (?:static |namespace )?[\w.:]+;$/, /^from .* import\b/, /^export .* from ["']/, /^#\s*include\b/];
+const OPENS_BRACES = [/^import\s[^{}()="']*\{[^}]*$/, /^export(?: type)? ?\{[^}]*$/, /^use\s[\w:]*\{[^}]*$/];
+const OPENS_PARENS = /^import \($|^from .* import \([^)]*$/;
+const ENDS_IMPORT = /^\}\s*from ["']/;
+const IMPORTED_NAME = /^[\w$ ]+,?$/;
+
+const isTelling = (text) => (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= MIN_WORD_CHARACTERS;
+
+function isCommentOrImport(text, extension) {
+  if (text === "*" || COMMENT_STARTS.some((start) => text.startsWith(start))) return true;
+  if (text.startsWith("#") && HASH_COMMENTS.has(extension)) return true;
+  if (text.startsWith("--") && DASH_COMMENTS.has(extension)) return true;
+  return ENDS_IMPORT.test(text) || IMPORTS.some((form) => form.test(text));
+}
+
+/** What ends the comment or import that begins on this line and goes on after it, or null. */
+function closerOf(text) {
+  if (text.startsWith("/*") && !text.includes("*/")) return "*/";
+  if (text.startsWith("<!--") && !text.includes("-->")) return "-->";
+  if (OPENS_PARENS.test(text)) return ")";
+  return OPENS_BRACES.some((form) => form.test(text)) ? "}" : null;
+}
+
+/** How many lines before `index` belong to the comment or import that ends there and began above the part shown. */
+function linesBefore(texts, index) {
+  const text = texts[index];
+  if (text.endsWith("*/") && !text.includes("/*")) return index;
+  if (!ENDS_IMPORT.test(text)) return 0;
+  const others = texts.slice(0, index).toReversed();
+  const names = others.findIndex((other) => !IMPORTED_NAME.test(other));
+  return names === -1 ? others.length : names;
+}
+
+/** For the lines of one hunk of the old file, whether each is telling. */
+export function areTelling(texts, path) {
+  const extension = path.toLowerCase().split(".").at(-1);
+  const others = new Set();
+  let closer = null;
+  texts.forEach((text, index) => {
+    if (closer !== null) {
+      others.add(index);
+      if (text.includes(closer)) closer = null;
+      return;
+    }
+    closer = closerOf(text);
+    if (closer !== null || isCommentOrImport(text, extension)) others.add(index);
+    Array.from({ length: linesBefore(texts, index) }, (_, back) => others.add(index - 1 - back));
+  });
+  return texts.map((text, index) => !others.has(index) && isTelling(text));
+}

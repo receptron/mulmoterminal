@@ -61,8 +61,8 @@ PR can be merged.
 | `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them. A job stopped at its time limit may be here or among the failures, so read what GitHub concluded on the run |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other. With 0 `features` there was nothing to compare, as always in a period of 14 days or less: leave it out |
-| `repairs.groups` | a PR with the fixes and reverts that came after it: each replaced lines that the PR named in `after` had written at most `withinDays` before, `lines` of the `ofLines` it replaced. When `after` is itself in the group, or the first PR has `isRepair`, a repair needed another one. A group may begin before the period |
-| `repairs` counts | `shareAfterRecentPr` and `shareAfterRecentRepair` are of `replacingLines`, the repairs that replaced code and could be read. `replacingNothing` only added lines, or touched no source file: nothing says what they came after |
+| `repairs.groups` | a PR with the fixes and reverts that came after it: each replaced lines that the PR named in `after` had written at most `withinDays` before, `lines` of the `ofLines` it replaced. A repair needed another one when `after` is one of the `followedBy` before it, or is the first PR and that has `isRepair`. A group may begin before the period |
+| `repairs` counts | `shareAfterRecentPr` and `shareAfterRecentRepair` are of `replacingLines`, the repairs that replaced code and could be read. `replacingNothing` took no line out of a source file that says anything: they only added lines, or moved them or changed comments, imports or other files. Nothing says what they came after |
 | `coupling.pairs` | source files that keep changing in the same PR, pairs in different folders first. `share` is of the PRs of the first (less changed) file; `atLeast` is its low end and `byChance` an estimate of what they would reach if nothing tied them, given how often each is in PRs of about each size. It knows nothing of other reasons to meet, such as releases or mass edits, so look at the PRs. `fixPrsWithoutOther` counts the fixes that touched that file and not the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
@@ -121,7 +121,7 @@ Traps:
 - `bugs.files` and `aroundFeatures` leave out documentation, tests, translations, images, lock files and `package.json`. In a repository
   of texts or data they can be empty though there are fixes: look at `files` in `detailFile`, and when few PRs have
   another file, say that the figures do not cover this repository, not that no file stands out.
-- Titles, labels, linked issues, sizes and files are as they are today, also for a past period.
+- Titles, labels, linked issues, sizes and files are as they are today, also for a past period, and with them what counts as a fix or a repair.
 - A bucket (`bySize`, `byCommitsAfterOpen`) shows what goes together, not what causes what.
 - `conversations` counts a wait once it ended. A question or CI watch still unanswered at the end of the period
   is in `agentAndUnclassifiedHours`, because a conversation nobody came back to looks the same. `openNow` shows
@@ -136,7 +136,8 @@ Traps:
   time. That rule, and a test over its cases, is the finding, not the number of fixes. A fix that follows within hours can
   be a careful author finishing the work in small steps.
 - A revert that is followed by the work done again is one story, not two failures: lines a revert put back count as written by the revert.
-- `repairs` names only the one PR most of the lines came from. It misses a fix that only adds a check, a bug older than `withinDays`, and lines
+- `after` is the PR with the most of the lines among the recent ones, from a fifth of them up; older code can hold more. A second recent PR is not named, and which lines are comments or imports is judged from the part the diff shows.
+  `repairs` misses a fix that only adds a check, a bug older than `withinDays`, and lines
   pushed without a PR. So no group does not mean that every fix held. `largeLeftOut` and `olderLeftOut` were not traced; when `unread` is more
   than a few, give `unreadBecause` and rest nothing on the shares.
 - **A `coupling` pair is a question to check in the code, not a defect.** Open both files and the `examples`: is there something
