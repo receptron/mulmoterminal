@@ -2684,14 +2684,15 @@ Key rules:
   offering to take it over — and the server answers "anywhere" from its own PTY
   table plus tmux, so another browser tab and a second `mulmoterminal` process
   count too.
-- **An agent that ends on its own takes its cell with it.** `/exit`, Ctrl+C or a crash
+- **An agent that ends on its own takes its cell with it.** A clean end (`/exit`, Ctrl+C)
   closes the cell into the palette's **Reopen** list, which resumes the conversation.
   Unlike the close button it asks the server to end nothing: the session has ended, and
-  another tab may have opened it again by the time this one hears of it. Three cases
-  keep the `[session ended]` banner instead: an agent that died while still starting up (a launch failure — under tmux its
-  exit code reads 0, so the banner is the only evidence), a tmux client killed from
-  outside while the agent still runs, and a worktree cell (its close asks whether to
-  keep the worktree).
+  another tab may have opened it again by the time this one hears of it. These
+  keep the `[session ended]` banner instead: a crash (a nonzero exit code), an agent that
+  left no exit record where one was expected, an agent that died while still starting up
+  (a launch failure, whose tmux client can report 0), a tmux client killed from outside
+  while the agent still runs, and a worktree cell (its close asks whether to keep the
+  worktree).
 - Brand-new sessions are listed **immediately** (before their `.jsonl`
   exists) via the in-memory `knownSessions` registry + a `created` push; an
   unused one disappears when its PTY is reaped.

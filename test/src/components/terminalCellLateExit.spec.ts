@@ -46,6 +46,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function mountConnected(cwd = "/home/me/proj") {
+  // Whether the slot was live at each `close`: the grid ends the session of a live one right there (GridView onClose).
+  const liveAtClose: boolean[] = [];
   const w = mount(TerminalCell, {
     props: {
       uid: 7,
@@ -60,6 +62,7 @@ async function mountConnected(cwd = "/home/me/proj") {
       cancellable: false,
       openSessionIds: [],
       openCwds: [],
+      onClose: () => liveAtClose.push(slotLive(cellSlotKey(CELL_ID))),
     },
     attachTo: document.body,
   });
@@ -70,7 +73,7 @@ async function mountConnected(cwd = "/home/me/proj") {
   ws.onmessage?.({ data: JSON.stringify({ type: "session", id: SESSION, cwd }) });
   await flushPromises();
   expect(slotLive(cellSlotKey(CELL_ID))).toBe(true);
-  return { w, ws };
+  return { w, ws, liveAtClose };
 }
 
 describe("a cell that hears its session ended", () => {
@@ -78,22 +81,19 @@ describe("a cell that hears its session ended", () => {
     { name: "on its own", cwd: undefined, exit: ENDED },
     { name: "on request, in a worktree", cwd: WORKTREE_CWD, exit: { ...ENDED, closedOnRequest: true } },
   ])("$name: goes, and does not ask for the session to end", async ({ cwd, exit }) => {
-    const { w, ws } = await mountConnected(cwd);
+    const { w, ws, liveAtClose } = await mountConnected(cwd);
     ws.onmessage?.({ data: JSON.stringify(exit) });
     await flushPromises();
-    expect(w.emitted("close")).toHaveLength(1);
-    // A slot left live would make the grid end the session itself (GridView onClose).
-    expect(slotLive(cellSlotKey(CELL_ID))).toBe(false);
+    expect(liveAtClose).toEqual([false]);
     expect(askedToEnd()).toEqual([]);
     w.unmount();
   });
 
   it("asks both ways when the user closes the cell", async () => {
-    const { w } = await mountConnected();
+    const { w, liveAtClose } = await mountConnected();
     w.vm.close();
     await flushPromises();
-    expect(w.emitted("close")).toHaveLength(1);
-    expect(slotLive(cellSlotKey(CELL_ID))).toBe(false);
+    expect(liveAtClose).toEqual([false]);
     expect(askedToEnd()).toEqual([`/api/session/${SESSION}/terminate`, JSON.stringify({ type: "terminate" })]);
     w.unmount();
   });

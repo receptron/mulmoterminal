@@ -18,8 +18,9 @@ the grid ends the session of a cell whose slot is still live (`GridView.vue` `on
 ## Why nothing is lost
 
 `reportPtyExit` sends `ended` when it is about to reap the session in the same turn, or when a close route has reaped it.
-The reap clears what is kept for the session, and marks it placed so that no grid adopts it. The request A made found
-nothing left to do.
+The reap clears what is kept for the session. The mark that keeps a grid from adopting it is not the reap's: `reportPtyExit`
+sets it for an exit that closes its cell, and the close route sets it for a requested one. The request A made found nothing
+left to do.
 
 One case differs. When a close route could not end tmux, the cell is told to go all the same (item 1 of #4086), and A's
 request was one more try. The route has tried by then and reports the failure to whoever asked.
