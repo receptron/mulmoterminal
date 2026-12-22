@@ -1,13 +1,13 @@
 // One cell changed in the stored layout, and nothing else of it (#4216). For what the server says of a cell nobody is
-// using here: a save of this tab's whole grid would put its own old copy over a session another tab has opened since.
+// using here: a save of this tab's whole grid would put its own old copy over what another tab has changed since.
 //
 // The stored TEXT is edited, not what parseGridState makes of it: that leaves out a cell still waiting for its session and
 // any past the cap, and writing its answer back would delete them.
 import { isRecord } from "../../common/isRecord";
 import { isRemoteHostId } from "../../common/remoteHosts";
 import { isUnknownArray } from "../../common/isUnknownArray";
-import { isUuid } from "./cellIds";
-import { latestOpenings, openingOf, type Openings } from "./cellOpening";
+import { isUuid, newCellId } from "./cellIds";
+import { latestOpenings, openingOf } from "./cellOpening";
 import type { SaveMemory } from "./gridLayoutToWrite";
 import { parseGridState, type Cell } from "./gridTabs";
 import { activityKeyOf } from "./remoteCell";
@@ -17,11 +17,12 @@ interface StoredLayout extends Stored {
   cells: unknown[];
 }
 
-/** One change: `cell` as this tab had it, `now` as it is (null when it has gone), and the cell enlarged since. */
+/** One change: `cell` as this tab had it, `now` as it is (null when it has gone), the cell enlarged since, and this tab's other cells. */
 export interface CellChange {
   cell: Cell;
   now: Cell | null;
   zoomed: Cell | null;
+  others: readonly Cell[];
 }
 
 function layoutIn(raw: string | null): StoredLayout | null {
@@ -57,7 +58,9 @@ function without(layout: StoredLayout, at: number, zoomed: Cell | null): StoredL
 /** A cell given a session that has no stored cell to change: left out while it waited for one, or its last is gone or another tab's. */
 function withAdded(layout: StoredLayout, now: Cell): StoredLayout {
   const uids = layout.cells.map(uidOf).filter((uid): uid is number => Number.isSafeInteger(uid));
-  return { ...layout, cells: [...layout.cells, { ...now, uid: uids.reduce((a, b) => Math.max(a, b), -1) + 1 }] };
+  const isIdTaken = layout.cells.some((other) => isRecord(other) && other.id === now.id);
+  const id = isIdTaken ? newCellId() : now.id;
+  return { ...layout, cells: [...layout.cells, { ...now, id, uid: uids.reduce((a, b) => Math.max(a, b), -1) + 1 }] };
 }
 
 function changed(layout: StoredLayout, { cell, now, zoomed }: CellChange): StoredLayout {
@@ -68,12 +71,27 @@ function changed(layout: StoredLayout, { cell, now, zoomed }: CellChange): Store
   return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, ...news } : other)) };
 }
 
-const moved = (sessions: ReadonlySet<string>, from: string | null, to: string | null): Set<string> => {
-  const rest = [...sessions].filter((session) => session !== from);
-  return new Set(to === null ? rest : [...rest, to]);
+const withKey = (sessions: ReadonlySet<string>, key: string | null, isIn: boolean): Set<string> => {
+  const rest = [...sessions].filter((session) => session !== key);
+  return new Set(isIn && key !== null ? [...rest, key] : rest);
 };
 
-const withoutOpening = (openings: Openings, session: string | null): Openings => new Map([...openings].filter(([key]) => key !== session));
+/** The memory once `text` is stored: of the session the cell had, and of the one it has now, only what the cells here show. */
+function remembered(memory: SaveMemory, text: string, { cell, now, others }: CellChange): SaveMemory {
+  const keys = [activityKeyOf(cell), now === null ? null : activityKeyOf(now)];
+  const here = [...others, ...(now === null ? [] : [now])].filter((other) => keys.includes(activityKeyOf(other)));
+  const isHere = (key: string | null) => here.some((other) => activityKeyOf(other) === key);
+  // One past the reader's cap is not read back, and must not be taken later for one another tab closed.
+  const readBack = new Set((parseGridState(text)?.cells ?? []).map(activityKeyOf));
+  const [was] = keys;
+  return {
+    ...memory,
+    lastStored: keys.reduce((sessions, key) => withKey(sessions, key, isHere(key) && readBack.has(key)), new Set(memory.lastStored)),
+    mineBefore: keys.reduce((sessions, key) => withKey(sessions, key, isHere(key)), new Set(memory.mineBefore)),
+    closedElsewhere: isHere(was ?? null) ? memory.closedElsewhere : withKey(memory.closedElsewhere, was ?? null, false),
+    openings: latestOpenings(new Map([...memory.openings].filter(([key]) => key !== was)), here),
+  };
+}
 
 /** What to store for `change` over the stored text `raw`, and the memory once it is stored. Null when nothing is stored. */
 export function changeStoredCell(raw: string | null, memory: SaveMemory, change: CellChange): { text: string; memory: SaveMemory } | null {
@@ -83,14 +101,5 @@ export function changeStoredCell(raw: string | null, memory: SaveMemory, change:
   const text = JSON.stringify(changed(before, change));
   // The session it had: what is known of who opened and closed it still holds.
   if (now !== null && activityKeyOf(now) === activityKeyOf(cell)) return { text, memory };
-  const [was, to] = [activityKeyOf(cell), now === null ? null : activityKeyOf(now)];
-  // One past the reader's cap is not read back, and must not be taken later for one another tab closed.
-  const readBack = parseGridState(text)?.cells.some((other) => to !== null && activityKeyOf(other) === to) ? to : null;
-  const after = {
-    lastStored: moved(memory.lastStored, was, readBack),
-    mineBefore: moved(memory.mineBefore, was, to),
-    closedElsewhere: moved(memory.closedElsewhere, was, null),
-    openings: latestOpenings(withoutOpening(memory.openings, was), now === null ? [] : [now]),
-  };
-  return { text, memory: { ...memory, ...after } };
+  return { text, memory: remembered(memory, text, change) };
 }

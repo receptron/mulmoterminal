@@ -53,7 +53,8 @@ From those:
   nor is in `closedHere`, one cell per session, after the stored cell it followed or at the end, under
   an id no cell here has. The stored cell it followed is found by session, since two tabs restarting
   one cell leave two cells with that cell's id.
-- **This tab's order, fields and view win** for every cell both have; `expanded` is dropped if its
+- **This tab's order, fields and view win** for every cell both have (since #4220 only when neither tab opened its session
+  later: the later opening's fields win); `expanded` is dropped if its
   cell went, `page` is clamped. Returns `mine` itself when nothing differs.
 
 `gridLayoutMirror.ts` keeps the memory (reset by `loadGridState`) and writes the planned layout.

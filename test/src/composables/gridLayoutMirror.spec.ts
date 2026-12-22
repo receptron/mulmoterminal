@@ -256,12 +256,12 @@ describe("a grid that loads with none", () => {
     expect(opened.cells).toEqual([expect.objectContaining({ session: A, cwd: "/moved", parked: true })]);
   });
 
-  it("opens once on Restore, and as opened last, a session the copy has two cells for", async () => {
+  it.each([true, false])("opens once on Restore, and as opened last, a session the copy has two cells for (that one first: %s)", async (lastFirst) => {
     const twice = [
       { session: A, cwd: "/last", openedAt: 5 },
       { session: A, cwd: "/first", openedAt: 1 },
     ];
-    serverCopy = JSON.parse(stored(twice));
+    serverCopy = JSON.parse(stored(lastFirst ? twice : twice.reverse()));
     const mirror = await load();
     mirror.loadGridState();
     await settle();

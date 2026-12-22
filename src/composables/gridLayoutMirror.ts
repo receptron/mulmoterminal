@@ -177,7 +177,7 @@ export function saveCellChange(cell: Cell, now: Cell | null, after: GridState): 
   // The office's enlarged cell is not the stored layout's (`stored`).
   const zoomed = officeMode.value ? null : (after.cells.find((other) => other.uid === after.expanded) ?? null);
   try {
-    const change = changeStoredCell(localStorage.getItem(STATE_KEY), memory, { cell, now, zoomed });
+    const change = changeStoredCell(localStorage.getItem(STATE_KEY), memory, { cell, now, zoomed, others: after.cells.filter(({ uid }) => uid !== cell.uid) });
     if (!change) return false;
     // Another tab's office may have shown a conversation since, which this cell's going says nothing of.
     const wasShown = activityKeyOf(cell) !== null && localStorage.getItem(OFFICE_SHOWN_KEY) === activityKeyOf(cell);

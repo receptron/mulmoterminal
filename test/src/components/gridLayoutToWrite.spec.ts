@@ -267,6 +267,13 @@ describe("planWrite: a session another tab opened again", () => {
     expect(sessions(closed.layout)).toEqual([session(7)]);
   });
 
+  it.each([true, false])("keeps the one opened last of two stored for it (that one first: %s)", (lastFirst) => {
+    const two = [theirs, cell(1, 41, { session: session(1), openedAt: 4 })];
+    const written = write(loaded, inStorage([...(lastFirst ? two : two.reverse()), cell(2, 2)]), memoryOf(loaded));
+    expect(fields(written)[0]).toEqual([id(40), "/theirs", true]);
+    expect(written.cells).toHaveLength(2);
+  });
+
   it("writes it once when this tab has two cells for the session", () => {
     const twice = grid([cell(0, 1), cell(1, 50, { session: session(1), openedAt: 2 }), cell(2, 2)]);
     expect(sessions(write(twice, stored, memoryOf(twice)))).toEqual([session(1), session(2)]);

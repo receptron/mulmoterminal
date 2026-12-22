@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { changeStoredCell } from "../../../src/components/storedCellChange";
 import { memoryOf, planWrite, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
 import { closeCell, MAX_TERMINALS, parseGridState, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
+import { isRecord } from "../../../common/isRecord";
 import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
 
 const uuid = (n: number): string => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
@@ -13,11 +14,14 @@ const [MINE, REST] = [cellOf(0, uuid(101), S), cellOf(1, uuid(102), T, { parked:
 const THEIRS = cellOf(4, uuid(103), S, { cwd: "/theirs", openedAt: 5 });
 const memory = memoryOf(gridOf(MINE, REST));
 const change = (stored: unknown, cell: Cell, now: Cell | null, zoomed: Cell | null = null) => {
-  const answer = changeStoredCell(JSON.stringify(stored), memory, { cell, now, zoomed });
+  const answer = changeStoredCell(JSON.stringify(stored), memory, { cell, now, zoomed, others: [REST] });
   if (!answer) throw new Error("nothing stored");
   const layout: unknown = JSON.parse(answer.text);
   return { layout, reloaded: parseGridState(answer.text), memory: answer.memory };
 };
+
+const idsIn = (layout: unknown): unknown[] =>
+  isRecord(layout) && Array.isArray(layout.cells) ? layout.cells.map((cell) => (isRecord(cell) ? cell.id : null)) : [];
 
 describe("changeStoredCell", () => {
   it("takes the cell out and leaves the rest as stored", () => {
@@ -36,7 +40,12 @@ describe("changeStoredCell", () => {
   // A cell another tab's app placed by itself carries no opening, and one opened here before must not outrank it.
   it("lets a later save carry the session another tab has a cell for by then", () => {
     const opened = { ...MINE, openedAt: 5 };
-    const answer = changeStoredCell(JSON.stringify(gridOf(opened, REST)), memoryOf(gridOf(opened, REST)), { cell: opened, now: null, zoomed: null });
+    const answer = changeStoredCell(JSON.stringify(gridOf(opened, REST)), memoryOf(gridOf(opened, REST)), {
+      cell: opened,
+      now: null,
+      zoomed: null,
+      others: [REST],
+    });
     if (!answer) throw new Error("nothing stored");
     const placedElsewhere = cellOf(4, uuid(103), S);
     expect(planWrite(gridOf(REST), gridOf(REST, placedElsewhere), answer.memory).layout.cells.map(({ session }) => session)).toEqual([T, S]);
@@ -56,9 +65,29 @@ describe("changeStoredCell", () => {
     { how: "closed it", there: [] },
   ])("stores this tab's new session beside what is there when another tab $how", ({ there }) => {
     const now = { ...MINE, session: NEW, openedAt: 6 };
-    const { reloaded, memory: after } = change(gridOf(...there, REST), MINE, now);
+    const { layout, reloaded, memory: after } = change(gridOf(...there, REST), MINE, now);
+    expect(layout).toMatchObject({
+      cells: [...there, REST, { session: NEW }].map(({ session }) => ({ session, id: expect.stringMatching(/^[0-9a-f-]{36}$/) })),
+    });
+    expect(reloaded?.cells.map(({ id }) => id)).toEqual(idsIn(layout));
     expect(reloaded?.cells.map(({ session }) => session)).toEqual([...there.map(({ session }) => session), T, NEW]);
     expect([after.mineBefore.has(NEW), after.lastStored.has(NEW), after.openings.get(NEW)]).toEqual([true, true, 6]);
+  });
+
+  // The server's word drops one of two cells here for a session; closing the other must not bring it back as another tab's.
+  it.each([
+    { how: "both are stored", stored: true },
+    { how: "only the one dropped is", stored: false },
+  ])("still knows the session of the other cell that has it when $how", ({ stored }) => {
+    const twin = cellOf(4, uuid(103), S, { openedAt: 5 });
+    const grid = gridOf(MINE, twin, REST);
+    const raw = JSON.stringify(stored ? grid : gridOf(MINE, REST));
+    const answer = changeStoredCell(raw, memoryOf(grid), { cell: MINE, now: null, zoomed: null, others: [twin, REST] });
+    if (!answer) throw new Error("nothing stored");
+    expect([answer.memory.mineBefore.has(S), answer.memory.lastStored.has(S), answer.memory.openings.get(S)]).toEqual([true, stored, 5]);
+    const saved = (cells: Cell[]) => planWrite(gridOf(...cells), parseGridState(answer.text), answer.memory).layout.cells.map(({ session }) => session);
+    expect(saved([twin, REST])).toEqual([S, T]);
+    expect(saved([REST])).toEqual([T]);
   });
 
   it("changes the very cell when two stored ones hold its session", () => {
@@ -118,7 +147,7 @@ describe("changeStoredCell", () => {
   });
 
   it.each([null, "", "{", "[]", '{"cells":1}'])("answers nothing over what is no layout: %j", (raw) => {
-    expect(changeStoredCell(raw, memory, { cell: MINE, now: null, zoomed: null })).toBeNull();
+    expect(changeStoredCell(raw, memory, { cell: MINE, now: null, zoomed: null, others: [REST] })).toBeNull();
   });
 
   it("keeps what it cannot read as it was", () => {
@@ -169,7 +198,7 @@ describe("changeStoredCell beside a save of the whole grid", () => {
       const after = now ? setSession(grid, cell.uid, NEW, 7) : closeCell(grid, cell.uid, order);
       const zoomed = after.cells.find(({ uid }) => uid === after.expanded) ?? null;
       const raw = JSON.stringify(grid);
-      const one = changeStoredCell(raw, memoryOf(grid), { cell, now, zoomed });
+      const one = changeStoredCell(raw, memoryOf(grid), { cell, now, zoomed, others: after.cells.filter(({ uid }) => uid !== cell.uid) });
       const whole = planWrite(after, parseGridState(raw), memoryOf(grid));
       expect(reloaded(one?.text ?? null), raw).toEqual(reloaded(JSON.stringify(whole.layout)));
       expect(new Set(one?.memory.mineBefore), raw).toEqual(new Set(whole.memoryIfStored.mineBefore));
@@ -191,7 +220,7 @@ describe("changeStoredCell beside a save of the whole grid", () => {
       const inItsPlace = now ? [now] : [];
       const changed = grid.cells.flatMap((other) => (other.uid === cell.uid ? inItsPlace : [other]));
       const after = { ...grid, cells: changed };
-      const one = changeStoredCell(raw, before, { cell, now, zoomed: null });
+      const one = changeStoredCell(raw, before, { cell, now, zoomed: null, others: changed.filter(({ uid }) => uid !== cell.uid) });
       const whole = planWrite(after, parseGridState(raw), before);
       const reopened = now === null && random.below(2) === 0 ? { ...after, cells: [...changed, cellOf(60, uuid(160), cell.session)] } : after;
       const last = (text: string, memoryThen: SaveMemory) =>

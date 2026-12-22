@@ -105,7 +105,7 @@ class TwoTabs {
   }
 
   private storeOne(tab: Tab, cell: Cell, now: Cell | null): void {
-    const change = changeStoredCell(this.text, tab.memory, { cell, now, zoomed: null });
+    const change = changeStoredCell(this.text, tab.memory, { cell, now, zoomed: null, others: tab.state.cells.filter(({ uid }) => uid !== cell.uid) });
     if (!change) throw new Error("nothing stored");
     this.text = change.text;
     tab.memory = change.memory;
