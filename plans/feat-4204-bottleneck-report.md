@@ -16,6 +16,7 @@ Insights ─ button ─► repoReportChat.ts ─► agent on mulmoterminal-repo-
                                              │   ├─ history.mjs        pure: a PR as it stood at an instant
                                              │   ├─ turns.mjs          pure: whose turn, at every instant
                                              │   ├─ figures.mjs        pure: the figures
+                                             │   ├─ coupling.mjs       pure: files that change together
                                              │   └─ conversations.mjs  optional: local Claude Code logs
                                              └─ diagnose → report → issues the user picks → compare later
 ```

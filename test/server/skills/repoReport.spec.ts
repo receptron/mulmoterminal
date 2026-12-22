@@ -539,6 +539,7 @@ describe("one run", () => {
   it("prints and details the same PRs, open and finished, and what it did not read", async () => {
     const { figures, detail } = await report(asked, readers());
     expect(figures).toMatchObject({ prs: { measured: 2, merged: 1, byBotsLeftOut: 1 }, openPrsNotRead: 7, stoppedAtMax: false, conversations: null });
+    expect(figures.coupling).toMatchObject({ prs: 0, pairs: [] });
     expect(detail.map(({ number }) => number).sort()).toEqual([1, 2]);
   });
 
