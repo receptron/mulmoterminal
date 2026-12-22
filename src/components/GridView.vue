@@ -6,6 +6,7 @@ import LaunchPanel from "./LaunchPanel.vue";
 import { placeUnplacedRow } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
+import { openedNow } from "./cellOpening";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
@@ -425,7 +426,7 @@ let offNewTerminal: (() => void) | null = null;
 function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
   const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
-  const placed = insertCellAfter(state.value, afterUid, restored ? cell : openedByUser(cell));
+  const placed = insertCellAfter(state.value, afterUid, restored ? openedNow(cell) : openedByUser(cell));
   const order = orderOf(placed).map((c) => c.uid);
   state.value = revealCell(placed, uid, order);
   return true;

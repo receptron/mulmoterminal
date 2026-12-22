@@ -24,11 +24,12 @@ export function useGridSaves(state: Ref<GridState>) {
     const isSaved = saveCellChange(cell, now, state.value) && !isUnsaved;
     savedAlready = isSaved ? state.value : null;
   };
-  const answer = (cell: Cell, session: string | null, cwd: string | null): void =>
-    changeOneCell(cell, { ...cell, session, cwd }, () => {
-      const answered = setSession(state.value, cell.uid, session);
-      state.value = cwd === null ? answered : setCwd(answered, cell.uid, cwd);
-    });
+  const answer = (cell: Cell, session: string | null, cwd: string | null): void => {
+    const answered = setSession(state.value, cell.uid, session);
+    const next = cwd === null ? answered : setCwd(answered, cell.uid, cwd);
+    const now = next.cells.find(({ uid }) => uid === cell.uid);
+    if (now) changeOneCell(cell, now, () => (state.value = next));
+  };
   // A slot whose cell is not on screen is answered all the same, and with another id when a shell was relaunched.
   const offSlotSession = onSlotSession((slotKey, id, runsIn) => {
     const cell = state.value.cells.find((candidate) => cellSlotKey(candidate.id) === slotKey);

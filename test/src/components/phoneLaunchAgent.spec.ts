@@ -182,6 +182,7 @@ describe("a ready-made cell through the same seam", () => {
     w.unmount();
     expect(cell).toBeDefined();
     expect(cell?.opened).toBe(opened);
+    expect(cell?.openedAt).toEqual(expect.any(Number));
   });
 });
 

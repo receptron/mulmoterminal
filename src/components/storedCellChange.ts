@@ -7,6 +7,7 @@ import { isRecord } from "../../common/isRecord";
 import { isRemoteHostId } from "../../common/remoteHosts";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { isUuid } from "./cellIds";
+import { latestOpenings, openingOf, type Openings } from "./cellOpening";
 import type { SaveMemory } from "./gridLayoutToWrite";
 import { parseGridState, type Cell } from "./gridTabs";
 import { activityKeyOf } from "./remoteCell";
@@ -35,11 +36,12 @@ function layoutIn(raw: string | null): StoredLayout | null {
 const keyOf = (stored: Stored): string | null =>
   activityKeyOf({ session: isUuid(stored.session) ? stored.session : null, remoteHost: isRemoteHostId(stored.remoteHost) ? stored.remoteHost : undefined });
 
-/** The stored cell is known by its id: one with another id is another tab's, whichever session it holds. A layout from
- *  before cells had ids knows it by its session. */
+/** The stored cell of the same session, unless another tab opened it there since (cellOpening.ts). One still waiting for
+ *  its session is known by its id. */
 function placeOf(cells: readonly unknown[], cell: Cell): number {
   const was = activityKeyOf(cell);
-  return cells.findIndex((other) => isRecord(other) && keyOf(other) === was && (other.id === cell.id || (was !== null && !isUuid(other.id))));
+  const isIt = (other: Stored): boolean => (was === null ? other.id === cell.id : openingOf(other) <= openingOf(cell));
+  return cells.findIndex((other) => isRecord(other) && keyOf(other) === was && isIt(other));
 }
 
 const uidOf = (cell: unknown): unknown => (isRecord(cell) ? cell.uid : undefined);
@@ -61,7 +63,7 @@ function changed(layout: StoredLayout, { cell, now, zoomed }: CellChange): Store
   const at = placeOf(layout.cells, cell);
   if (at < 0) return now !== null && cell.session === null ? withAdded(layout, now) : layout;
   if (now === null) return without(layout, at, zoomed);
-  const news = now.cwd === cell.cwd ? { session: now.session } : { session: now.session, cwd: now.cwd };
+  const news = { session: now.session, openedAt: now.openedAt, ...(now.cwd === cell.cwd ? {} : { cwd: now.cwd }) };
   return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, ...news } : other)) };
 }
 
@@ -69,6 +71,8 @@ const moved = (sessions: ReadonlySet<string>, from: string | null, to: string | 
   const rest = [...sessions].filter((session) => session !== from);
   return new Set(to === null ? rest : [...rest, to]);
 };
+
+const withoutOpening = (openings: Openings, session: string | null): Openings => new Map([...openings].filter(([key]) => key !== session));
 
 /** What to store for `change` over the stored text `raw`, and the memory once it is stored. Null when nothing is stored. */
 export function changeStoredCell(raw: string | null, memory: SaveMemory, change: CellChange): { text: string; memory: SaveMemory } | null {
@@ -86,6 +90,7 @@ export function changeStoredCell(raw: string | null, memory: SaveMemory, change:
     lastStored: moved(memory.lastStored, was, readBack),
     mineBefore: moved(memory.mineBefore, was, to),
     closedElsewhere: moved(memory.closedElsewhere, was, null),
+    openings: latestOpenings(withoutOpening(memory.openings, was), isMine ? [now] : []),
   };
   return { text, memory: { ...memory, ...after } };
 }

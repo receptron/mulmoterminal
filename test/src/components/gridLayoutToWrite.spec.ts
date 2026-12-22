@@ -223,6 +223,56 @@ describe("planWrite: across saves", () => {
   });
 });
 
+// Both tabs have a cell for one session, and another tab opened it again since (#4220).
+describe("planWrite: a session another tab opened again", () => {
+  const loaded = grid([cell(0, 1), cell(1, 2)], { expanded: 0 });
+  const theirs = cell(0, 40, { session: session(1), cwd: "/theirs", parked: true, openedAt: 5 });
+  const stored = inStorage([theirs, cell(1, 2)]);
+  const fields = (state: GridState) => state.cells.map((c) => [c.id, c.cwd, c.parked ?? false]);
+
+  it("keeps that cell as it is stored, in this tab's place for it", () => {
+    const written = write(grid([cell(1, 2), cell(0, 1)], { expanded: 0 }), stored, memoryOf(loaded));
+    expect(fields(written)).toEqual([
+      [id(2), "/p", false],
+      [id(40), "/theirs", true],
+    ]);
+    expect(written.expanded).toBe(0);
+  });
+
+  it.each([true, false])("keeps it when this tab's older cell goes, the save before having landed: %s", (landed) => {
+    const first = planWrite(loaded, stored, memoryOf(loaded), fixedId);
+    const before = landed ? inStorage(first.layout.cells) : stored;
+    const next = planWrite(grid([cell(1, 2)]), before, landed ? first.memoryIfStored : first.memoryIfRefused, fixedId);
+    expect(sessions(next.layout).sort()).toEqual([session(1), session(2)]);
+    expect(fields(next.layout)).toContainEqual([id(40), "/theirs", true]);
+  });
+
+  it("writes this tab's when it was opened here later", () => {
+    const mine = grid([cell(0, 50, { session: session(1), openedAt: 6 }), cell(1, 2)]);
+    expect(write(mine, stored, memoryOf(loaded))).toBe(mine);
+  });
+
+  it("still takes out one this tab opened and closed", () => {
+    const mine = grid([cell(0, 50, { session: session(1), openedAt: 6 }), cell(1, 2)]);
+    expect(sessions(write(grid([cell(1, 2)]), inStorage(mine.cells), memoryOf(mine)))).toEqual([session(2)]);
+  });
+
+  // Another tab started shared cell 1 on session 3. It is stored under a new id once this tab's save has met a clash.
+  it("does not take an id a save gave for an opening", () => {
+    const mine = grid([cell(0, 1, { session: session(7), openedAt: 6 })]);
+    const first = planWrite(mine, inStorage([cell(0, 1, { session: session(3), openedAt: 5 })]), memoryOf(grid([cell(0, 1)])), fixedId);
+    expect(first.layout.cells.map((c) => c.id)).toEqual([id(1), id(999)]);
+    const other = grid([cell(0, 1, { session: session(3), openedAt: 5 })]);
+    const closed = planWrite(grid([]), inStorage(first.layout.cells), memoryOf(other), fixedId);
+    expect(sessions(closed.layout)).toEqual([session(7)]);
+  });
+
+  it("gives it another id when a cell here has the stored one", () => {
+    const written = write(loaded, inStorage([{ ...theirs, id: id(2) }]), memoryOf(grid([cell(0, 1)])));
+    expect(written.cells.map((c) => c.id)).toEqual([id(999), id(2)]);
+  });
+});
+
 // A remote terminal whose session id equals a local one is another conversation (#4157): the save
 // tells the two apart by host as well as session.
 describe("planWrite: a remote cell carrying a local session's id", () => {
@@ -291,19 +341,22 @@ describe("planWrite: hosts change nothing without a shared id", () => {
     const cellsOf = (): Cell[] =>
       Array.from({ length: random.below(7) }, (_unused, uid) => {
         const n = 1 + random.below(8);
-        const at = random.fraction() < 0.15 ? launch(uid, 50 + uid) : cell(uid, n);
+        const opened = random.fraction() < 0.5 ? { openedAt: 1 + random.below(3) } : {};
+        const at = random.fraction() < 0.15 ? launch(uid, 50 + uid) : cell(uid, n, opened);
         return at.session !== null && remoteSession(n) ? { ...at, remoteHost: "box" } : at;
       });
     const setOf = () => new Set(Array.from({ length: random.below(4) }, () => session(1 + random.below(8))));
     const mismatches = Array.from({ length: CASES }, () => {
       const mine = grid(cellsOf());
       const stored = random.fraction() < 0.15 ? null : inStorage(cellsOf());
-      const bare: SaveMemory = { lastStored: setOf(), mineBefore: setOf(), closedHere: setOf(), closedElsewhere: setOf() };
+      const openings = new Map([...setOf()].map((s) => [s, random.below(3)]));
+      const bare: SaveMemory = { lastStored: setOf(), mineBefore: setOf(), closedHere: setOf(), closedElsewhere: setOf(), openings };
       const hosted: SaveMemory = {
         lastStored: new Set([...bare.lastStored].map(keyed)),
         mineBefore: new Set([...bare.mineBefore].map(keyed)),
         closedHere: new Set([...bare.closedHere].map(keyed)),
         closedElsewhere: new Set([...bare.closedElsewhere].map(keyed)),
+        openings: new Map([...openings].map(([key, at]) => [keyed(key), at])),
       };
       const withHosts = unhostedGrid(write(mine, stored, hosted));
       const withoutHosts = write(unhostedGrid(mine), stored === null ? null : unhostedGrid(stored), bare);

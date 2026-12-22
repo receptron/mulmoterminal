@@ -1,5 +1,6 @@
 import { isRemoteHostId } from "../../common/remoteHosts";
 import { isUuid, newCellId, storedCellIds } from "./cellIds";
+import { isOpenedAt, openedNow } from "./cellOpening";
 import type { RunCommand } from "./runCommand";
 import type { Translate } from "../i18n/translate";
 import type { LaunchChoice } from "./wsUrl";
@@ -57,6 +58,10 @@ export interface Cell {
   // other cell goes on with a session it had, which is not started again once the server has closed it (#4216). Not read
   // back after a reload.
   opened?: boolean;
+  // When this cell was given its session by something done in a tab: the user opened it here, or the cell's terminal
+  // started it. Of two tabs' cells for one session, the later is the one a save keeps (cellOpening.ts). Absent for a cell
+  // the app placed by itself.
+  openedAt?: number;
   cwd: string | null;
   // A running command cell (a script.json entry or a header shell button), with the
   // directory it runs in. Ephemeral — command cells are never persisted.
@@ -138,14 +143,20 @@ const ensureEntry = (s: GridState): GridState =>
   s.cells.length > 0 ? s : { ...s, cells: [{ uid: s.nextUid, id: newCellId(), session: null, cwd: null }], nextUid: s.nextUid + 1 };
 
 /** The cell for something the user asked for, as against one the app places by itself. */
-export const openedByUser = (cell: NewCell): NewCell => (cell.session === null ? cell : { ...cell, opened: true });
+export const openedByUser = (cell: NewCell): NewCell => (cell.session === null ? cell : { ...openedNow(cell), opened: true });
 
-export function setSession(state: GridState, uid: number, id: string | null): GridState {
+/** `cell` holding the session `id`: opened now unless it held that one already. */
+function holding({ openedAt, ...cell }: Cell, id: string | null, now: number): Cell {
+  const at = id === cell.session ? openedAt : now;
+  return { ...cell, session: id, ...(id === null || at === undefined ? {} : { openedAt: at }) };
+}
+
+export function setSession(state: GridState, uid: number, id: string | null, now = Date.now()): GridState {
   // A terminal says its session again whenever it is shown. That is no change, and must not save the grid.
   if (id !== null && state.cells.some((c) => c.uid === uid && c.session === id && !c.autoStart && !c.opened)) return state;
   // Drop the one-shot auto-start flag: the cell has answered. Left set, a cell whose session is
   // later closed would keep counting as occupied while sitting on the launcher form.
-  const started = ({ autoStart: _consumed, opened: _answered, ...rest }: Cell): Cell => ({ ...rest, session: id });
+  const started = ({ autoStart: _consumed, opened: _answered, ...rest }: Cell): Cell => holding(rest, id, now);
   const cells = state.cells.map((c) => (c.uid === uid ? started(c) : c));
   const expanded = id === null && state.expanded === uid ? null : state.expanded;
   return { ...state, cells, expanded };
@@ -707,6 +718,7 @@ export function parseGridState(raw: string | null): GridState | null {
         ...(isAccountId(c.account) ? { account: c.account } : {}),
         ...(isRemoteHostId(c.remoteHost) ? { remoteHost: c.remoteHost } : {}),
         ...(c.parked === true ? { parked: true as const } : {}),
+        ...(isOpenedAt(c.openedAt) ? { openedAt: c.openedAt } : {}),
       };
     });
     const expandedIdx = running.findIndex((c) => c.uid === storedExpanded);

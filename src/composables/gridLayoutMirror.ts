@@ -183,6 +183,8 @@ export function saveCellChange(cell: Cell, now: Cell | null, after: GridState): 
     if (officeMode.value && wasShown) keepOfficeShown(after, after.expanded);
     localStorage.setItem(STATE_KEY, change.text);
     memory = change.memory;
+    // What is sent if the browser's copy cannot be read by then.
+    latest = parseGridState(change.text);
   } catch {
     return false;
   }

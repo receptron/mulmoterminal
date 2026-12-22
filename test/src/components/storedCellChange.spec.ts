@@ -10,7 +10,7 @@ const [S, T, NEW] = [uuid(5), uuid(7), uuid(9)];
 const cellOf = (uid: number, id: string, session: string | null, more: Partial<Cell> = {}): Cell => ({ uid, id, session, cwd: "/w", ...more });
 const gridOf = (...cells: Cell[]): GridState => ({ cells, expanded: 1, page: 0, nextUid: 9, sortMode: "manual" });
 const [MINE, REST] = [cellOf(0, uuid(101), S), cellOf(1, uuid(102), T, { parked: true })];
-const THEIRS = cellOf(4, uuid(103), S, { cwd: "/theirs" });
+const THEIRS = cellOf(4, uuid(103), S, { cwd: "/theirs", openedAt: 5 });
 const memory = memoryOf(gridOf(MINE, REST));
 const change = (stored: unknown, cell: Cell, now: Cell | null, zoomed: Cell | null = null) => {
   const answer = changeStoredCell(JSON.stringify(stored), memory, { cell, now, zoomed });
@@ -31,6 +31,15 @@ describe("changeStoredCell", () => {
     expect(layout).toEqual(gridOf({ ...MINE, session: NEW }, REST));
     expect([...after.mineBefore]).toEqual([T, NEW]);
     expect([...after.lastStored]).toEqual([T, NEW]);
+  });
+
+  // A cell another tab's app placed by itself carries no opening, and one opened here before must not outrank it.
+  it("lets a later save carry the session another tab has a cell for by then", () => {
+    const opened = { ...MINE, openedAt: 5 };
+    const answer = changeStoredCell(JSON.stringify(gridOf(opened, REST)), memoryOf(gridOf(opened, REST)), { cell: opened, now: null, zoomed: null });
+    if (!answer) throw new Error("nothing stored");
+    const placedElsewhere = cellOf(4, uuid(103), S);
+    expect(planWrite(gridOf(REST), gridOf(REST, placedElsewhere), answer.memory).layout.cells.map(({ session }) => session)).toEqual([T, S]);
   });
 
   it.each([null, { ...MINE, session: NEW }])("leaves another tab's cell for the session, and stops counting it as this tab's: %j", (now) => {
@@ -135,8 +144,8 @@ describe("changeStoredCell beside a save of the whole grid", () => {
       const grid = gridFrom(random);
       const cell = random.pick(grid.cells);
       const order = grid.cells.map(({ uid }) => uid);
-      const now = cell.session === null || random.below(2) === 0 ? { ...cell, session: NEW } : null;
-      const after = now ? setSession(grid, cell.uid, NEW) : closeCell(grid, cell.uid, order);
+      const now = cell.session === null || random.below(2) === 0 ? { ...cell, session: NEW, openedAt: 7 } : null;
+      const after = now ? setSession(grid, cell.uid, NEW, 7) : closeCell(grid, cell.uid, order);
       const zoomed = after.cells.find(({ uid }) => uid === after.expanded) ?? null;
       const raw = JSON.stringify(grid);
       const one = changeStoredCell(raw, memoryOf(grid), { cell, now, zoomed });

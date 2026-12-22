@@ -510,6 +510,22 @@ describe("setSession / setCwd / toggleExpand", () => {
     });
   });
 
+  // Which of two tabs' cells for one session is stored is decided by this (#4220).
+  it("keeps when the cell was given its session, across a reload and an answer with the same one", () => {
+    const opened = setSession(make([cell(0)]), 0, U(5), 100);
+    expect(opened.cells[0].openedAt).toBe(100);
+    expect(parseGridState(JSON.stringify(opened))?.cells[0].openedAt).toBe(100);
+    const marked = { ...opened, cells: opened.cells.map((c) => ({ ...c, opened: true as const })) };
+    expect(setSession(marked, 0, U(5), 200).cells[0].openedAt).toBe(100);
+    expect(setSession(opened, 0, U(6), 200).cells[0].openedAt).toBe(200);
+    expect(setSession(opened, 0, null, 200).cells[0]).not.toHaveProperty("openedAt");
+  });
+
+  it.each(["1", -1, 0, 1.5, null])("reads no opening from %j", (openedAt) => {
+    const [read] = parseGridState(JSON.stringify({ cells: [{ uid: 0, session: U(5), cwd: null, openedAt }] }))?.cells ?? [];
+    expect(read).not.toHaveProperty("openedAt");
+  });
+
   it("promotes a launch cell to running", () => {
     const s = setSession(make([cell(0)]), 0, U(5));
     expect(s.cells[0].session).toBe(U(5));

@@ -74,6 +74,9 @@ answers as no layout (it could not read its file) keeps the offer, as an unreach
 
 ## Left out
 
+Later: what is said below of a session opened again in another tab (F23, F28, `closedHere`) was solved by
+`plans/fix-4220-reopened-cell-across-tabs.md`.
+
 - Two tabs writing within the same moment: the later write wins, as before.
 - A tab does not see the other tab's cell until it reloads. Seeing it live needs a cell that shows a
   session without attaching to it, which this grid has no form of.

@@ -1,0 +1,129 @@
+// Two tabs over one stored layout, in a generated order of operations (#4220): each session is stored exactly when the
+// tab that opened it last, or one that has loaded that opening since, has not closed it.
+import { describe, expect, it } from "vitest";
+import { memoryOf, planWrite, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
+import { changeStoredCell } from "../../../src/components/storedCellChange";
+import { closeCell, insertCellAfter, moveCell, parseGridState, setCellParked, setCwd, type Cell, type GridState } from "../../../src/components/gridTabs";
+import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
+
+const SEED = 4220;
+const RUNS = 400;
+const STEPS = 30;
+const SESSIONS = [1, 2, 3, 4].map((n) => `11111111-1111-4111-8111-00000000000${n}`);
+const AT_THE_END = -1;
+
+interface Tab {
+  state: GridState;
+  memory: SaveMemory;
+}
+/** What must be stored for a session: `openedBy` is null once both tabs know the opening, and then either may change it. */
+interface Expected {
+  openedBy: Tab | null;
+}
+
+const read = (text: string): GridState => {
+  const state = parseGridState(text);
+  if (!state) throw new Error("the stored layout did not parse");
+  return state;
+};
+const holding = (state: GridState, session: string): Cell | undefined => state.cells.find((cell) => cell.session === session);
+const fieldsOf = (cell: Cell | undefined) => cell && { id: cell.id, cwd: cell.cwd, parked: cell.parked ?? false, openedAt: cell.openedAt };
+
+class TwoTabs {
+  text: string;
+  clock = 1;
+  readonly tabs: [Tab, Tab];
+  readonly expected = new Map<string, Expected>();
+  readonly log: string[] = [];
+
+  /** `withIds` false: a layout from before cells had ids, which each tab reads with ids of its own. */
+  constructor(withIds: boolean) {
+    const shared = SESSIONS.slice(0, 3).map((session, uid) => ({
+      uid,
+      session,
+      cwd: "/w",
+      ...(withIds ? { id: `00000000-0000-4000-8000-00000000000${uid}` } : {}),
+    }));
+    this.text = JSON.stringify({ cells: shared, expanded: null, page: 0, nextUid: 3, sortMode: "manual" });
+    this.tabs = [this.loaded(), this.loaded()];
+    shared.forEach(({ session }) => this.expected.set(session, { openedBy: null }));
+  }
+
+  private loaded(): Tab {
+    const state = read(this.text);
+    return { state, memory: memoryOf(state) };
+  }
+
+  save(tab: Tab): void {
+    const plan = planWrite(tab.state, read(this.text), tab.memory);
+    this.text = JSON.stringify(plan.layout);
+    tab.memory = plan.memoryIfStored;
+  }
+
+  open(tab: Tab, session: string): void {
+    this.clock += 1;
+    tab.state = insertCellAfter(tab.state, AT_THE_END, { session, cwd: `/opened-${this.clock}`, openedAt: this.clock });
+    this.expected.set(session, { openedBy: tab });
+    this.save(tab);
+  }
+
+  close(tab: Tab, cell: Cell, toldByServer: boolean): void {
+    const openedBy = this.expected.get(cell.session ?? "")?.openedBy;
+    if (openedBy === null || openedBy === tab) this.expected.delete(cell.session ?? "");
+    tab.state = closeCell(tab.state, cell.uid);
+    if (!toldByServer) return this.save(tab);
+    const change = changeStoredCell(this.text, tab.memory, { cell, now: null, zoomed: null });
+    if (!change) throw new Error("nothing stored");
+    this.text = change.text;
+    tab.memory = change.memory;
+  }
+
+  change(tab: Tab, cell: Cell, random: SeededRandom): void {
+    const changes = [setCellParked(tab.state, cell.uid, !cell.parked), setCwd(tab.state, cell.uid, `/moved-${this.clock}`), moveCell(tab.state, cell.uid, 1)];
+    tab.state = random.pick(changes);
+    this.save(tab);
+  }
+
+  reload(tab: Tab): void {
+    Object.assign(tab, this.loaded());
+    this.expected.forEach((expected) => {
+      if (expected.openedBy !== tab) expected.openedBy = null;
+    });
+  }
+
+  step(random: SeededRandom): void {
+    const at = random.below(2);
+    const tab = this.tabs[at === 0 ? 0 : 1];
+    const session = random.pick(SESSIONS);
+    const cell = holding(tab.state, session);
+    const kind = random.below(10);
+    this.log.push(`${at}:${kind}:${session.slice(-1)}`);
+    if (kind === 0) this.reload(tab);
+    else if (!cell) this.open(tab, session);
+    else if (kind < 5) this.close(tab, cell, kind < 3);
+    else this.change(tab, cell, random);
+  }
+
+  check(): void {
+    const stored = read(this.text);
+    const sessions = stored.cells.flatMap(({ session }) => (session === null ? [] : [session]));
+    const where = this.log.join(" ");
+    expect([...sessions].sort(), where).toEqual([...this.expected.keys()].sort());
+    this.expected.forEach(({ openedBy }, session) => {
+      if (openedBy) expect(fieldsOf(holding(stored, session)), where).toEqual(fieldsOf(holding(openedBy.state, session)));
+    });
+  }
+}
+
+describe("two tabs over one stored layout", () => {
+  it.each([true, false])(`stores each session as the tab that opened it last left it (seed ${SEED}, cells stored with ids: %s)`, (withIds) => {
+    const random = seededRandom(SEED);
+    Array.from({ length: RUNS }).forEach(() => {
+      const world = new TwoTabs(withIds);
+      Array.from({ length: STEPS }).forEach(() => {
+        world.step(random);
+        world.check();
+      });
+    });
+  });
+});
