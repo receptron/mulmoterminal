@@ -45,7 +45,7 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `hoursInGapsOver4h` | mostly nights, weekends and other work, not something to be fast at |
 | `concentration` | a high share means a handful of PRs, so look at those; a low one means the process |
 | `heldBy` | who a turn was with. `login: null` is nobody in particular, which usually means no one was assigned |
-| `openNow` | what is stuck today, and with whom |
+| `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it |
 | `checks` | `finishedLast` counts the times a PR stopped waiting for CI when this check finished, not the time it cost: speeding it up helps only down to the next slowest check. **It may be last because it started late**, see the traps |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
@@ -55,9 +55,12 @@ was waiting for a first look), `merge` (nothing left but to merge).
 Traps:
 
 - `ci` is the time checks were unfinished, not the time somebody waited for them: people and agents go on working.
-  It also holds the time a check waited for a runner. Before blaming a slow check, compare its start with the
-  commit's time on a few PRs (`gh api repos/<owner>/<repo>/commits/<sha>/check-runs`): checks that start late call for fewer
-  jobs or more runners, not faster ones.
+  Gaps of up to five minutes with nothing running count as `ci`; a longer one goes to the turn that would follow.
+- A check can finish last because it started late. Before blaming a slow check, compare its start with the commit's
+  time on a few PRs (`gh api --hostname github.com repos/<owner>/<repo>/commits/<sha>/check-runs`). A late start has several causes:
+  a job it depends on, a commit pushed later than it was made, or a queue for runners. Look at the workflow's
+  `needs` and at the jobs' `created_at` and `started_at` (`gh api --hostname github.com repos/<owner>/<repo>/actions/runs/<id>/jobs`), and
+  recommend fewer jobs or more runners only when the queue is seen there.
 - Every check counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
   a PR. Ask which checks matter here, and look at the PR before resting a finding on it.
 - `review` sees requests, verdicts and outside contributors. Reviews done elsewhere, or posted as the author's own
@@ -77,7 +80,7 @@ Traps:
 - A bucket (`bySize`, `byCommitsAfterOpen`) shows what goes together, not what causes what.
 - `conversations` counts a wait once it ended. A question or CI watch still unanswered at the end of the period
   is in `agentAndUnclassifiedHours`, because a conversation nobody came back to looks the same. `openNow` shows
-  what is waiting now.
+  what was waiting at that moment.
 - `conversations.replies.repeated` are answers typed again and again. One that is always the same
   answer to the same question is a rule the agent could follow without asking. A question such as "how is it going?" is not an
   approval: it points at missing progress reports.
@@ -114,7 +117,7 @@ it from hours: a login that holds much is usually the one the process sends ever
 ## 4. Report
 
 With `presentHtml`, present one self-contained page. Without it, write the report in your reply. In
-this order: the answer in two sentences; where the time goes (one stacked bar); what is stuck now and
+this order: the answer in two sentences; where the time goes (one stacked bar); what is stuck at the end of the period and
 with whom; the findings; where the bugs gather; what these figures cannot show. Link PRs. Every colour
 has a text label beside it.
 
