@@ -112,6 +112,22 @@ describe("what chance explains", () => {
     expect([inACrowd.prs, inACrowd.filesCompared, inACrowd.pairsFound]).toEqual([30, 7, 0]);
   });
 
+  it("compares small PRs with those of their own size only", () => {
+    // Twenty of the 25 seven-file PRs hold each file, independently: a 5 by 5 grid, four rows by four columns.
+    const batches = times(25, (index) => {
+      const both = [...(index % 5 < 4 ? [ROUTE] : []), ...(index < 20 ? [FORM] : [])];
+      return [...both, ...times(7 - both.length, (place) => `lib/${index}/${place}.ts`)];
+    });
+    const routine = times(100, (index) => times(4, (place) => `lib/small${index}/${place}.ts`));
+    expect(couplingFor(merged([...batches, ...routine]))).toMatchObject({ filesCompared: 2, pairs: [] });
+  });
+
+  it("is not charged for files that were never changed with another", () => {
+    const pair = [...together(4), ...unrelated(8)];
+    const singles = times(32, (index) => [`lib/single${index % 8}.ts`]);
+    expect([couplingFor(merged(pair)), couplingFor(merged([...pair, ...singles]))]).toMatchObject(times(2, () => ({ filesCompared: 2, pairsFound: 1 })));
+  });
+
   it("is all there is to two files that are mostly in wide PRs, and meet there no more than they must", () => {
     const wide = times(25, (index) => [
       ...(index < 20 ? [ROUTE] : []),
@@ -243,17 +259,18 @@ describe("generated repositories", () => {
     ).toBeLessThanOrEqual(LUCKY);
   });
 
-  it("still show two files that belong together, though each also changes alone, and little else", () => {
+  it("still show two files that belong together, though one often changes without the other, and little else", () => {
     const [one = "", two = ""] = [FILES[60], FILES[90]];
-    const isPlanted = (names: string[]): boolean => names.includes(one) || names.includes(two);
-    /** In place of two others, so that the PRs with the pair are no larger than the rest. */
+    const isPlanted = (names: string[]): boolean => names.includes(one) && names.includes(two);
+    /** In place of two others, so that only a PR of one file grows. */
     const planted = (files: string[]): string[] => [...files.filter((file) => file !== one && file !== two).slice(0, Math.max(0, files.length - 2)), one, two];
     const found = repositories.map((repository) => ({
       seed: repository.seed,
-      names: namesOf(couplingFor(merged(listsOf(repository).map((files, index) => (index % 5 === 0 ? planted(files) : files))))),
+      ...couplingFor(merged(listsOf(repository).map((files, index) => (index % 5 === 0 ? planted(files) : files)))),
     }));
-    const missed = found.filter(({ names }) => !names.some((pair) => pair.includes(one) && pair.includes(two))).map(({ seed }) => seed);
+    const missed = found.filter((coupling) => !namesOf(coupling).some(isPlanted)).map(({ seed }) => seed);
     expect(missed.length, `seeds ${missed.join()}`).toBeLessThanOrEqual(LUCKY);
-    expect(found.flatMap(({ names }) => names.filter((pair) => !isPlanted(pair))).length).toBeLessThanOrEqual(LUCKY);
+    const others = found.reduce((sum, { pairsFound }) => sum + pairsFound, 0) - (found.length - missed.length);
+    expect(others).toBeLessThanOrEqual(LUCKY);
   });
 });

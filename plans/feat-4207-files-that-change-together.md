@@ -21,12 +21,15 @@ merged PRs ─ small enough ─ source files ─► pairs seen together ─► b
 - **Low end**: `wilsonLow` of that share, as for `bugs.files`. It ranks the pairs.
 - **By chance**: an estimate of what the share would be if nothing tied the two files. The other file's plain frequency is
   not enough: a file can be mostly in wide PRs, and two such files meet there without belonging together. So PRs are grouped
-  by size (each group up to twice as wide as the one before), and in each group the files are taken as spread at random over
-  as many PRs as really hold them. A PR of one file cannot hold a pair and is left out of this.
+  by size, and in each group the files are taken as spread at random over
+  as many PRs as really hold them. A PR of one file cannot hold a pair and is left out of this. Up to 7 files a group is one
+  size, or two files of the same wide batches look tied. From 8 on a group is up to twice as wide as its narrowest PR: hardly
+  two wide PRs have one size, a PR alone in its group says nothing, and with exact sizes throughout most real pairs are lost.
+  No grouping knows batches of one size from other PRs of that size; the agent opens the PRs for that.
 - **Clearly above chance**: the exact chance, over all size groups, of the files meeting that often or more, multiplied by the
   number of pairs that could have been listed, has to stay small (`LUCKY_PAIRS`). A plain 95% interval per pair would list a
   share of all unrelated pairs. The pairs counted are all those of the files compared, not only the ones seen together, and
-  a file is compared by how often it changed, which says nothing about its pairs. It treats both files alike.
+  a file is compared by how often it changed in a PR of several files, which says nothing about its pairs. It treats both files alike.
 
 Both the plain frequency and the uncorrected test failed the generated repositories in the spec, which have many PR shapes and no
 real pair; the measure above passes them, and still finds a pair planted in each.

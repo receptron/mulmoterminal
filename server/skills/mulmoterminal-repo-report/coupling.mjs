@@ -8,6 +8,7 @@ const MIN_TOGETHER = 4;
 const MIN_SHARE = 0.5;
 // Pairs expected in a whole report by luck alone, over every pair that could have been listed.
 const LUCKY_PAIRS = 0.05;
+const WIDE = 8;
 const DAY_MS = 86_400_000;
 const LIST_LIMIT = 15;
 const EVIDENCE_LIMIT = 5;
@@ -47,8 +48,10 @@ export function togetherByLuck(together, groups) {
   );
 }
 
-/** Changes are compared with others of about their size: 2-3 files, 4-7, 8-15 and so on. */
-const sizeGroupOf = ({ files }) => Math.floor(Math.log2(files.size));
+/** Changes are compared with others of their size, and from 8 files on of about their size: 8-15, 16-31 and so on.
+ *  Hardly two of the wide ones have the same size, and alone in its group a change says nothing. */
+const sizeGroupOf = ({ files }) => (files.size < WIDE ? files.size : 2 ** Math.floor(Math.log2(files.size)));
+const canHoldTwo = ({ files }) => files.size > 1;
 
 /** Every file with the changes that touched it, and how many changes there are of each size. */
 function touchesOf(changes) {
@@ -68,7 +71,7 @@ function touchesOf(changes) {
  *  changes say nothing here. A file mostly in wide changes is met there by chance, which its overall frequency hides. */
 function groupsOf({ byFile, sizes }, files) {
   const countIn = (file, size) => byFile.get(file).filter((change) => sizeGroupOf(change) === size).length;
-  return [...sizes].filter(([size]) => size > 0).map(([size, all]) => ({ all, one: countIn(files[0], size), two: countIn(files[1], size) }));
+  return [...sizes].filter(([size]) => size > 1).map(([size, all]) => ({ all, one: countIn(files[0], size), two: countIn(files[1], size) }));
 }
 
 /** Counts of the pairs seen together, among the files changed often enough to be listed at all. */
@@ -100,7 +103,8 @@ function pairOf(touches, { files, together }) {
 
 /** The pairs that stand out, those in different folders first. */
 function standingOut(touches) {
-  const often = new Set([...touches.byFile].filter(([, changes]) => changes.length >= MIN_TOGETHER).map(([file]) => file));
+  // A file mostly changed alone cannot be in a pair that often, so its pairs are not among those tried.
+  const often = new Set([...touches.byFile].filter(([, changes]) => changes.filter(canHoldTwo).length >= MIN_TOGETHER).map(([file]) => file));
   const possible = (often.size * (often.size - 1)) / 2;
   const pairs = togetherOf(touches.changes, often)
     .filter(({ together }) => together >= MIN_TOGETHER)
