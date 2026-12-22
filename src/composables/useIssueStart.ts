@@ -131,7 +131,12 @@ async function requestStart(repo: string, issue: number, dir: string, options: I
   // already held, and placing it as Claude attaches it on Claude's endpoint (#2227). A reply without
   // the field is from before it existed, when every issue session was Claude.
   placeSpawnedChat(
-    { id: data.sessionId, agent: asTerminalAgent(data.agent), draft: data.outcome !== "resumed" && data.seedRuns !== true },
+    {
+      id: data.sessionId,
+      agent: asTerminalAgent(data.agent),
+      draft: data.outcome !== "resumed" && data.seedRuns !== true,
+      ...(data.outcome === "resumed" ? { resumed: true } : {}),
+    },
     { reveal: options.reveal !== false },
   );
   return true;

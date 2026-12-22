@@ -245,6 +245,30 @@ describe("a grid that loads with none", () => {
     expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
   });
 
+  // Opened again in another tab since the offer, moved and set aside there, and no longer shown by any.
+  it("opens on Restore the cell as the copy has it then", async () => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a", openedAt: 1 }]));
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/moved", parked: true, openedAt: 2 }]));
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A, cwd: "/moved", parked: true })]);
+  });
+
+  it.each([true, false])("opens once on Restore, and as opened last, a session the copy has two cells for (that one first: %s)", async (lastFirst) => {
+    const twice = [
+      { session: A, cwd: "/last", openedAt: 5 },
+      { session: A, cwd: "/first", openedAt: 1 },
+    ];
+    serverCopy = JSON.parse(stored(lastFirst ? twice : twice.reverse()));
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A, cwd: "/last" })]);
+  });
+
   // A session this grid only carried into its write, which no tab is showing, is still offered.
   it("opens on Restore a session this tab only carried into its write", async () => {
     serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
@@ -374,13 +398,15 @@ describe("leaving the page", () => {
       "grid_v2",
       stored([
         { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
+        { session: B, cwd: "/b", openedAt: 5 },
       ]),
     ); // the other tab
     window.dispatchEvent(new Event("pagehide"));
     const beacon = beacons[0];
     if (!(beacon instanceof Blob)) throw new Error("no beacon was sent");
-    expect(sessionsSent(JSON.parse(await beacon.text()))).toEqual([A, B]);
+    const sent = JSON.parse(await beacon.text());
+    expect(sessionsSent(sent)).toEqual([A, B]);
+    expect(sent.layout.cells[1].openedAt).toBe(5);
   });
 
   it("sends nothing while the offer is open", async () => {
