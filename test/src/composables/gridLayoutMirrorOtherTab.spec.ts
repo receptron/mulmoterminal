@@ -99,31 +99,21 @@ describe("a save over what another tab stored", () => {
     expect(storedSessions()).toEqual([B, A]);
   });
 
-  // The server closed A, and before this tab dropped its cell the other one opened A again in a cell of its own (#4216).
-  it("keeps the cell another tab opened in place of one it drops for a close, and only for that drop", async () => {
-    localStorage.setItem(
-      "grid_v2",
-      stored([
-        { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
-      ]),
-    );
+  // Another tab opened A again in a cell of its own before this one dropped its cell, or saved in between (#4216).
+  it.each([0, 1, 2])("keeps the cell another tab opened in place of one it lets go, after %i saves of its own", async (saves) => {
+    const cells = [
+      { id: "00000000-0000-4000-8000-000000000001", session: A, cwd: "/a" },
+      { id: "00000000-0000-4000-8000-000000000002", session: B, cwd: "/b" },
+    ];
+    const theirs = "00000000-0000-4000-8000-000000000003";
+    localStorage.setItem("grid_v2", stored(cells));
     const mirror = await load();
     const state = mirror.loadGridState();
-    const withoutA = { ...state, cells: state.cells.filter((cell) => cell.session !== A) };
-    const reopened = stored([
-      { session: B, cwd: "/b" },
-      { session: A, cwd: "/a" },
-    ]);
-    localStorage.setItem("grid_v2", reopened);
-    state.cells.filter((cell) => cell.session === A).forEach(mirror.noteDroppedForClose);
-    mirror.saveGridState(withoutA);
+    localStorage.setItem("grid_v2", stored([cells[1], { ...cells[0], id: theirs }]));
+    Array.from({ length: saves }).forEach(() => mirror.saveGridState({ ...state }));
+    mirror.saveGridState({ ...state, cells: state.cells.filter((cell) => cell.session !== A) });
     expect(storedSessions()).toEqual([B, A]);
-
-    mirror.saveGridState(state);
-    localStorage.setItem("grid_v2", reopened);
-    mirror.saveGridState(withoutA);
-    expect(storedSessions()).toEqual([B]);
+    expect(localStorage.getItem("grid_v2")).toContain(theirs);
   });
 
   // The send comes a second after the save, and the copy held then can be older than the browser's.

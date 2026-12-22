@@ -2,7 +2,7 @@
 import type { IPty } from "node-pty";
 import type { WebSocket } from "ws";
 import { messageOf } from "../errors.js";
-import { closesSoFar } from "../session/closed-sessions.js";
+import { closeMark, closesSoFar } from "../session/closed-sessions.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
 import type { PtyEntry } from "../session/types.js";
 import { closeWithError } from "../session/ws-frames.js";
@@ -71,5 +71,5 @@ export function startAndWire(
 // Tell the browser which session this is. What it sends meanwhile is already being collected —
 // since the socket was accepted, not since here (acceptTerminalSocket).
 function announceSession(ws: WebSocket, sessionId: string, cwd: string): void {
-  ws.send(JSON.stringify({ type: "session", id: sessionId, cwd, closes: closesSoFar() }));
+  ws.send(JSON.stringify({ type: "session", id: sessionId, cwd, closes: closeMark(closesSoFar()) }));
 }

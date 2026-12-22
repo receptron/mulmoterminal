@@ -21,9 +21,9 @@ vi.mock("../../../src/composables/usePubSub", () => ({
     onReconnect: () => () => {},
   }),
 }));
-const reopened = vi.hoisted(() => ({ since: null as ((key: string, close?: number) => boolean) | null }));
+const reopened = vi.hoisted(() => ({ since: null as ((key: string, close?: unknown) => boolean) | null }));
 vi.mock("../../../src/composables/useTerminalConnections", () => ({
-  openedSinceClose: (key: string, close?: number) => reopened.since?.(key, close) ?? false,
+  outlivesClose: (key: string, close?: unknown) => reopened.since?.(key, close) ?? false,
   release: () => {},
   slotLive: () => false,
   takeAttachFocusHold: () => false,
@@ -106,10 +106,10 @@ describe("a sort that brings a marked cell on screen with another", () => {
     };
     const w = mount(Grid, { attachTo: document.body });
     await settle();
-    pubsub.handlers.get("cell-close")?.({ sessionId: CLOSED, close: 7 });
+    pubsub.handlers.get("cell-close")?.({ sessionId: CLOSED, close: { server: "a", count: 7 } });
     order.value = [3, 4, 0, 1, 2];
     await settle();
-    expect(asked).toContainEqual([cellSlotKey("cell-3"), 7]);
+    expect(asked).toContainEqual([cellSlotKey("cell-3"), { server: "a", count: 7 }]);
     expect(cells.value.map((c) => c.uid)).toContain(3);
     reopened.since = null;
     w.unmount();

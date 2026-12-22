@@ -32,6 +32,7 @@ const remembered = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock("../../../../server/session/closed-sessions.js", () => ({
   rememberSessionEnded: (id: string) => remembered.ids.push(id),
   lastCloseOf: () => 0,
+  closeMark: (count: number) => ({ server: "a", count }),
   isSessionClosed: (id: string) => remembered.ids.includes(id),
 }));
 

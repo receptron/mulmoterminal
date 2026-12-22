@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { WebSocket } from "ws";
 import { startAndWire } from "../../../server/routes/ws-start.js";
 import { bufferEarlyFrames } from "../../../server/session/pty/early-frames.js";
-import { closesSoFar, rememberSessionEnded } from "../../../server/session/closed-sessions.js";
+import { closeMark, closesSoFar, rememberSessionEnded } from "../../../server/session/closed-sessions.js";
 import type { PtyEntry } from "../../../server/session/types.js";
 
 // #1074 pulled this out of the launch and codex paths, which had written the same steps twice —
@@ -92,7 +92,9 @@ describe("startAndWire", () => {
       sentAtStart.push([...socket.sent]);
       return entry;
     });
-    expect(sentAtStart.map((sent) => sent.map((raw) => JSON.parse(raw)))).toEqual([[{ type: "session", id: "s1", cwd: "/w", closes: closesSoFar() }]]);
+    expect(sentAtStart.map((sent) => sent.map((raw) => JSON.parse(raw)))).toEqual([
+      [{ type: "session", id: "s1", cwd: "/w", closes: closeMark(closesSoFar()) }],
+    ]);
     expect(closesSoFar()).toBeGreaterThan(0);
   });
 

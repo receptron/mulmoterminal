@@ -5,10 +5,10 @@ import { isCellCloseEvent } from "../../common/cellCloseChannel";
 describe("isCellCloseEvent", () => {
   it("accepts an event naming a session", () => {
     expect(isCellCloseEvent({ sessionId: "s-1" })).toBe(true);
-    expect(isCellCloseEvent({ sessionId: "s-1", close: 3 })).toBe(true);
+    expect(isCellCloseEvent({ sessionId: "s-1", close: { server: "a", count: 3 } })).toBe(true);
   });
 
-  it.each(["3", null, {}])("rejects a close numbered %j", (close) => {
+  it.each([3, "3", null, {}, { server: "a" }, { count: 3 }, { server: 1, count: 3 }, { server: "a", count: "3" }])("rejects a close named %j", (close) => {
     expect(isCellCloseEvent({ sessionId: "s-1", close })).toBe(false);
   });
 

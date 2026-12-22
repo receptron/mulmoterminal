@@ -4,7 +4,7 @@
 // A grid that loads with no sessions HOLDS its writes until the user restores or dismisses the offer:
 // its first change would otherwise overwrite the very copy it is offering.
 import { ref } from "vue";
-import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type Cell, type GridState } from "../components/gridTabs";
+import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type GridState } from "../components/gridTabs";
 import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../components/gridLayoutToWrite";
 import { cellsToOffer, sessionIdsOf, type OfferedCell } from "../components/gridLayoutOffer";
 import { restoreCell } from "./useNewTerminal";
@@ -129,15 +129,6 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", flushOnLe
 // (gridLayoutToWrite.ts). Set again by loadGridState.
 let memory: SaveMemory = memoryOf({ cells: [], expanded: null, page: 0, nextUid: 0, sortMode: "manual" });
 
-// The cells dropped since the last save because the server closed their session, by session.
-let droppedCells: ReadonlyMap<string, string> = new Map();
-
-/** Called before the drop: what goes is this cell, and not another one another tab opened the session in since. */
-export function noteDroppedForClose(cell: Cell): void {
-  const key = activityKeyOf(cell);
-  if (key !== null) droppedCells = new Map([...droppedCells, [key, cell.id]]);
-}
-
 function layoutInStorage(): GridState | null {
   try {
     return parseGridState(localStorage.getItem(STATE_KEY));
@@ -149,13 +140,12 @@ function layoutInStorage(): GridState | null {
 /** Store `grid` planned over what storage holds now, remembering what that tells the next save.
  *  `beforeStore` runs inside the same attempt. Answers whether the browser stored it. */
 function storePlanned(grid: GridState, beforeStore: () => void = () => {}): boolean {
-  const plan = planWrite(grid, layoutInStorage(), { ...memory, droppedCells });
+  const plan = planWrite(grid, layoutInStorage(), memory);
   latest = plan.layout;
   try {
     beforeStore();
     localStorage.setItem(STATE_KEY, JSON.stringify(plan.layout));
     memory = plan.memoryIfStored;
-    droppedCells = new Map();
     refusedGrid = null;
     return true;
   } catch (err) {
@@ -214,7 +204,7 @@ export function loadGridState(): GridState {
   const state = withOfficeGrid(init.state);
   latest = state;
   refusedGrid = null;
-  memory = memoryOf(state);
+  memory = memoryOf(state, layoutInStorage());
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.
   if (init.migrated && saveGridState(state)) localStorage.removeItem(LEGACY_KEY);
   if (sessionIdsOf(state).length === 0) {

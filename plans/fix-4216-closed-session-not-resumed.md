@@ -36,12 +36,17 @@ conversation can be opened again, whichever way.
   session whose terminal is not there yet, or take its opening for done when the connection drops before the start.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.
-- **The notice is checked as well**, since it comes by another connection and can be late. The server numbers its closes.
-  The notice carries the number of its close, and the `session` frame the number of the last one there was. A slot
-  ignores the notice of a close its session was opened after, and any while its opening is not answered.
-- **A cell dropped for a close is dropped by its id.** Another tab may have opened the session again in a cell of its own
-  and saved it; the save of this tab leaves that one in the layout.
-- **An older page** does not say `continues`, and resumes as it always did.
+- **The notice is checked as well**, since it comes by another connection and can be late. The server counts its closes.
+  The notice carries the count of its close, and the `session` frame that of the last one there was, both with the
+  server that counted. A slot ignores the notice of a close its session was opened after. One that arrives while its
+  opening is not answered is kept, and the answer settles it.
+- **A cell another tab opened the session in stays in the layout**, whatever becomes of this tab's. A tab remembers the
+  id its own cell for each session had at its last save; another id in storage is another tab's cell, and every save of
+  this tab keeps it.
+- **A slot answered with another session while no view was there** stays on that one when the view comes back asking for
+  the first. A Relaunch of a shell gets a new id, and the cell learns it only through a view.
+- **An older page** says neither, and a session closed before it connects is resumed. One closed while the connection is
+  being prepared is not.
 
 ## What is remembered, and for how long
 
@@ -62,16 +67,18 @@ conversation can be opened again, whichever way.
 - A page reloaded between opening a closed conversation and the server's first answer drops that cell.
 - An opening counts from when the server first hears of it. One that cannot connect yet, such as a cell of a remote host
   that is not known yet, starts a session closed in between.
-- The numbers and the openings are in the server's memory. After a restart, a retry of an opening that was never answered
+- The counts and the openings are in the server's memory, one short entry for each opening until the server stops. After a restart, a retry of an opening that was never answered
   starts the session again.
 
 ## Where
 
-- `common/closedSession.ts`: the names both sides use. `server/session/closed-session-rules.ts`: the log's lines, without
+- `common/closedSession.ts`: the names both sides use. `common/closeMark.ts`: a close as both sides compare it. `server/session/closed-session-rules.ts`: the log's lines, without
   I/O. `server/session/closed-sessions.ts`: the memory and the log. `server/routes/ws-closed-session.ts`: the check in
   front of every endpoint that can resume, and the one `settledEntry` makes just before the start.
 - `opened` on a grid cell (`gridTabs.ts`), set by the places that open a session for the user (`GridView.vue` `placeCell`,
   `officeCell.ts` `placeEnlarged`) and not read back after a reload. Once the cell has a terminal, its slot
-  (`useTerminalConnections.ts`) holds the opening until the server's `session` frame.
+  (`useTerminalConnections.ts`) holds the opening until the server's `session` frame; what that and a
+  close mean for the slot is in `slotOpening.ts`.
+- `gridLayoutToWrite.ts`: which tab's cell a save keeps.
 - `closedSlots.ts` tells the grid which slot was answered `closed`; `useCellCloseNotice.ts` drops the cell without a
   terminate, at once or as it is next shown, and keeps the keyboard where it is.

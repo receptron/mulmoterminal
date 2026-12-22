@@ -24,7 +24,7 @@ vi.mock("../../../server/session/closed-sessions.js", () => ({
   isSessionClosed: (id: string) => id === S && state.closed,
   closesSoFar: () => Math.max(0, ...Object.values(state.closes)),
   lastCloseOf: (id: string) => state.closes[id] ?? 0,
-  closedSinceOpening: (id: string, opening: string) => id === S && opening !== "" && state.closedSinceOpening,
+  closedSinceOpening: (id: string, opening: string) => id === S && opening === OPENING && state.closedSinceOpening,
 }));
 
 const { closedWhilePreparing, unlessClosed } = await import("../../../server/routes/ws-closed-session.js");

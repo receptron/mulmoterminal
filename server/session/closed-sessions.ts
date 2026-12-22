@@ -1,7 +1,9 @@
 // The sessions the server closed (#4216). A page hears of a close once and keeps it in memory, so a cell that missed the
 // notice, or was reloaded after it, is told here when it connects.
 import { promises as fs } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
+import type { CloseMark } from "../../common/closeMark.js";
 import { MULMOTERMINAL_HOME } from "../config/env.js";
 import { hasErrnoCode, messageOf } from "../errors.js";
 import { closedLine, openedLine, parseClosedLog } from "./closed-session-rules.js";
@@ -40,6 +42,10 @@ function append(line: string): void {
 }
 
 export const isSessionClosed = (id: string): boolean => known.has(id) && known.get(id) !== "opened";
+
+const SERVER = randomUUID();
+/** A close as a page is told of it. */
+export const closeMark = (count: number): CloseMark => ({ server: SERVER, count });
 
 /** The number of the last close there was. */
 export const closesSoFar = (): number => lastClose;

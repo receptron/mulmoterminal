@@ -38,7 +38,7 @@ vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
 }));
 
 const { mountTerminalWebSockets } = await import("../../../server/routes/ws-routes.js");
-const { closedSessionsHydrated, closesSoFar, rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
+const { closeMark, closedSessionsHydrated, closesSoFar, rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
 await closedSessionsHydrated;
 
 const S = "5e55105e-0000-4000-8000-000000000001";
@@ -115,7 +115,7 @@ describe.each(ENDPOINTS)("$path", ({ kind, path }) => {
 
   it("starts one that is not closed, naming it with the last close there was", async () => {
     const [first] = await framesOf(path);
-    expect(first).toMatchObject({ type: "session", closes: closesSoFar() });
+    expect(first).toMatchObject({ type: "session", closes: closeMark(closesSoFar()) });
     expect(started).toEqual([kind]);
   });
 });
