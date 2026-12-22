@@ -90,6 +90,36 @@ describe("changeStoredCell", () => {
     expect(saved([REST])).toEqual([T]);
   });
 
+  // One of two cells for a session has left storage; what is said of it must not fall on the other.
+  describe("a cell gone from storage whose session another cell here has", () => {
+    const twin = cellOf(4, uuid(103), S, { openedAt: 5 });
+    const older = { ...MINE, openedAt: 1 };
+    const stored = JSON.stringify(gridOf(older, REST));
+    const cellsAfter = (now: Cell | null) => {
+      const answer = changeStoredCell(stored, memoryOf(gridOf(older, twin, REST)), { cell: twin, now, zoomed: null, others: [older, REST] });
+      return JSON.parse(answer?.text ?? "null").cells;
+    };
+
+    it.each([
+      { how: "is dropped again", now: null },
+      { how: "is answered late", now: { ...twin, cwd: "/late" } },
+    ])("leaves the other as it is when it $how", ({ now }) => {
+      expect(cellsAfter(now)).toEqual(gridOf(older, REST).cells);
+    });
+
+    it("does not enlarge the other in its place", () => {
+      const raw = JSON.stringify({ ...gridOf(older, REST), expanded: REST.uid });
+      const answer = changeStoredCell(raw, memoryOf(gridOf(older, twin, REST)), { cell: REST, now: null, zoomed: twin, others: [older, twin] });
+      expect(JSON.parse(answer?.text ?? "null")).toMatchObject({ cells: [{ id: older.id }], expanded: null });
+    });
+
+    it("still finds it under an id storage gave it", () => {
+      const renamed = JSON.stringify(gridOf(older, { ...twin, id: uuid(150) }, REST));
+      const answer = changeStoredCell(renamed, memoryOf(gridOf(older, twin, REST)), { cell: twin, now: null, zoomed: null, others: [older, REST] });
+      expect(JSON.parse(answer?.text ?? "null").cells).toEqual(gridOf(older, REST).cells);
+    });
+  });
+
   it("changes the very cell when two stored ones hold its session", () => {
     const older = cellOf(4, uuid(103), S);
     const [first, second] = [

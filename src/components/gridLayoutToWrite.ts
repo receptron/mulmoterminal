@@ -20,11 +20,9 @@ export interface SaveMemory {
   lastStored: ReadonlySet<string>;
   /** The sessions this tab's grid held at its last save. */
   mineBefore: ReadonlySet<string>;
-  /** Sessions this tab closed whose removal has not reached storage yet (a refused write). */
-  closedHere: ReadonlySet<string>;
   /** Sessions this tab still shows that another tab closed, until storage holds them again. */
   closedElsewhere: ReadonlySet<string>;
-  /** When the cells of `mineBefore` and `closedHere` were opened. A later opening in storage is another tab's. */
+  /** When the cells of `mineBefore` were opened, and those this tab closed since storage last took a write. A later opening in storage is another tab's. */
   openings: Openings;
 }
 
@@ -46,7 +44,7 @@ const sessionsIn = (state: GridState | null): Set<string> =>
 /** The memory of a tab whose grid and storage both hold `state`, as on load. */
 export function memoryOf(state: GridState): SaveMemory {
   const sessions = sessionsIn(state);
-  return { lastStored: sessions, mineBefore: sessions, closedHere: new Set(), closedElsewhere: new Set(), openings: latestOpenings(new Map(), state.cells) };
+  return { lastStored: sessions, mineBefore: sessions, closedElsewhere: new Set(), openings: latestOpenings(new Map(), state.cells) };
 }
 
 /** Sessions this tab shows that another tab closed: missing from storage now, and either shown here
@@ -110,7 +108,6 @@ function merged(mine: GridState, kept: Cell[], others: Cell[], stored: GridState
  *  the reader's cap leaves out is not later taken for one another tab closed. */
 export function planWrite(mine: GridState, stored: GridState | null, memory: SaveMemory, makeId: () => string = newCellId): PlannedWrite {
   const here = sessionsIn(mine);
-  const closedHere = new Set([...memory.closedHere, ...[...memory.mineBefore].filter((s) => !here.has(s))]);
   const storedNow = sessionsIn(stored);
   const closedElsewhere = stored === null ? new Set<string>() : closedElsewhereNow(here, storedNow, memory);
   const stillHere = mine.cells.filter((cell) => {
@@ -123,8 +120,8 @@ export function planWrite(mine: GridState, stored: GridState | null, memory: Sav
   const readBack = sessionsIn(parseGridState(JSON.stringify(layout)));
   return {
     layout,
-    memoryIfStored: { lastStored: readBack, mineBefore: here, closedHere: new Set(), closedElsewhere, openings: latestOpenings(new Map(), mine.cells) },
-    memoryIfRefused: { lastStored: stored === null ? memory.lastStored : storedNow, mineBefore: here, closedHere, closedElsewhere, openings },
+    memoryIfStored: { lastStored: readBack, mineBefore: here, closedElsewhere, openings: latestOpenings(new Map(), mine.cells) },
+    memoryIfRefused: { lastStored: stored === null ? memory.lastStored : storedNow, mineBefore: here, closedElsewhere, openings },
   };
 }
 

@@ -75,7 +75,7 @@ answers as no layout (it could not read its file) keeps the offer, as an unreach
 
 ## Left out
 
-Later: what is said below of a session opened again in another tab (F23, F28, `closedHere`) was solved by
+Later: what is said below of a session opened again in another tab (F23, F28, `closedHere`, which is gone) was solved by
 `plans/fix-4220-reopened-cell-across-tabs.md`.
 
 - Two tabs writing within the same moment: the later write wins, as before.

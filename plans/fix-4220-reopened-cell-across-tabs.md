@@ -46,6 +46,8 @@ What follows from it: closing the older cell leaves the one the other tab opened
   can take it, and its save of the whole grid drops the `openedAt` of every cell.
 - One tab can still be given two cells for one session (a resume form lists one whose cell is on a page not shown since
   the load). A save writes both unless another tab opened the session later.
+  A change of one of them is told from the other by id, so if storage gave the other a new id and this one's row is gone,
+  the change falls on the other.
 - Two tabs saving in the same moment: the later write wins, as before.
 - A change to the older cell in the tab that has it (its place aside) is not stored.
 - `openedAt` is the machine's clock. If it is set back between two openings, the earlier one is kept.

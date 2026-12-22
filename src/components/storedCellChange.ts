@@ -38,20 +38,22 @@ const keyOf = (stored: Stored): string | null =>
   activityKeyOf({ session: isUuid(stored.session) ? stored.session : null, remoteHost: isRemoteHostId(stored.remoteHost) ? stored.remoteHost : undefined });
 
 /** The stored cell of the same session, unless another tab opened it there since (cellOpening.ts). One still waiting for
- *  its session is known by its id, and so is the one meant when two hold the session. */
-function placeOf(cells: readonly unknown[], cell: Cell): number {
+ *  its session is known by its id, and so is the one meant when two hold the session:
+ *  a row that is another of the cells `here` is never this one, even once this one's own row is gone. */
+function placeOf(cells: readonly unknown[], cell: Cell, here: readonly Cell[]): number {
   const was = activityKeyOf(cell);
   const isIt = (other: Stored): boolean => (was === null ? other.id === cell.id : openingOf(other) <= openingOf(cell));
-  const places = cells.flatMap((other, i) => (isRecord(other) && keyOf(other) === was && isIt(other) ? [{ i, id: other.id }] : []));
+  const isAnother = ({ id }: Stored): boolean => id !== cell.id && here.some((sibling) => sibling.id === id && activityKeyOf(sibling) === was);
+  const places = cells.flatMap((other, i) => (isRecord(other) && keyOf(other) === was && isIt(other) && !isAnother(other) ? [{ i, id: other.id }] : []));
   return (places.find(({ id }) => id === cell.id) ?? places[0])?.i ?? -1;
 }
 
 const uidOf = (cell: unknown): unknown => (isRecord(cell) ? cell.uid : undefined);
 
-function without(layout: StoredLayout, at: number, zoomed: Cell | null): StoredLayout {
+function without(layout: StoredLayout, at: number, { zoomed, others }: CellChange): StoredLayout {
   const cells = layout.cells.filter((_, i) => i !== at);
   if (typeof layout.expanded !== "number" || uidOf(layout.cells[at]) !== layout.expanded) return { ...layout, cells };
-  const next = zoomed === null ? undefined : cells[placeOf(cells, zoomed)];
+  const next = zoomed === null ? undefined : cells[placeOf(cells, zoomed, others)];
   return { ...layout, cells, expanded: uidOf(next) ?? null };
 }
 
@@ -63,10 +65,11 @@ function withAdded(layout: StoredLayout, now: Cell): StoredLayout {
   return { ...layout, cells: [...layout.cells, { ...now, id, uid: uids.reduce((a, b) => Math.max(a, b), -1) + 1 }] };
 }
 
-function changed(layout: StoredLayout, { cell, now, zoomed }: CellChange): StoredLayout {
-  const at = placeOf(layout.cells, cell);
+function changed(layout: StoredLayout, change: CellChange): StoredLayout {
+  const { cell, now, others } = change;
+  const at = placeOf(layout.cells, cell, others);
   if (at < 0) return now !== null && activityKeyOf(now) !== activityKeyOf(cell) ? withAdded(layout, now) : layout;
-  if (now === null) return without(layout, at, zoomed);
+  if (now === null) return without(layout, at, change);
   const news = { session: now.session, openedAt: now.openedAt, ...(now.cwd === cell.cwd ? {} : { cwd: now.cwd }) };
   return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, ...news } : other)) };
 }

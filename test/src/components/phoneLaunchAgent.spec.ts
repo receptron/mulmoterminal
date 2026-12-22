@@ -176,13 +176,13 @@ describe("a ready-made cell through the same seam", () => {
     { how: "restores", place: restoreCell, opened: undefined },
   ])("$how a cell with a session, marked as opened: $opened", async ({ place, opened }) => {
     const w = await mountGrid();
-    place({ session: BUSY.ids[0] ?? null, cwd: CWD });
+    place({ session: BUSY.ids[0] ?? null, cwd: CWD, openedAt: 1 });
     await flushPromises();
     const cell = cellsOf(w).find((c) => c.cwd === CWD);
     w.unmount();
     expect(cell).toBeDefined();
     expect(cell?.opened).toBe(opened);
-    expect(cell?.openedAt).toEqual(expect.any(Number));
+    expect(cell?.openedAt).toBeGreaterThan(1);
   });
 });
 

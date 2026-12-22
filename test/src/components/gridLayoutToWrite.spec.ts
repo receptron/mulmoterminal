@@ -362,11 +362,10 @@ describe("planWrite: hosts change nothing without a shared id", () => {
       const mine = grid(cellsOf());
       const stored = random.fraction() < 0.15 ? null : inStorage(cellsOf());
       const openings = new Map([...setOf()].map((s) => [s, random.below(3)]));
-      const bare: SaveMemory = { lastStored: setOf(), mineBefore: setOf(), closedHere: setOf(), closedElsewhere: setOf(), openings };
+      const bare: SaveMemory = { lastStored: setOf(), mineBefore: setOf(), closedElsewhere: setOf(), openings };
       const hosted: SaveMemory = {
         lastStored: new Set([...bare.lastStored].map(keyed)),
         mineBefore: new Set([...bare.mineBefore].map(keyed)),
-        closedHere: new Set([...bare.closedHere].map(keyed)),
         closedElsewhere: new Set([...bare.closedElsewhere].map(keyed)),
         openings: new Map([...openings].map(([key, at]) => [keyed(key), at])),
       };
