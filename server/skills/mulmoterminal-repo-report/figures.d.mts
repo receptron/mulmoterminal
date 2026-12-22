@@ -1,3 +1,4 @@
+import type { AloneFigures, CiFigures, ToStart } from "./ci.mjs";
 import type { PullRequest, Turn } from "./turns.mjs";
 
 export interface Window {
@@ -25,7 +26,8 @@ export interface Figures {
   waitingOfMerged: Waiting;
   openNow: { number: number; turn: Turn; login: string | null; waitingHours: number; openHours: number }[];
   heldBy: { login: string | null; turn: Turn; prs: number; hours: number }[];
-  checks: { name: string; runs: number; failureShare: number | null; finishedLast: number; medianMinutes: number | null }[];
+  checks: ({ name: string; runs: number; failureShare: number | null; finishedLast: number; medianMinutes: number | null } & AloneFigures & ToStart)[];
+  ci: CiFigures;
   openToMerge: { prs: number; medianHours: number; p90Hours: number };
   bugs: {
     fixPrs: number;

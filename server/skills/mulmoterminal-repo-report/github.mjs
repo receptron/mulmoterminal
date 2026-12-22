@@ -29,7 +29,7 @@ const FIELDS = [
   ),
   "... on ReviewDismissedEvent{createdAt previousReviewState review{id}}}}",
   "commits(last:20){totalCount nodes{commit{oid committedDate statusCheckRollup{contexts(first:60){totalCount nodes{__typename",
-  "... on CheckRun{name status conclusion startedAt completedAt} ... on StatusContext{context state createdAt}}}}}}}",
+  "... on CheckRun{name status conclusion startedAt completedAt checkSuite{createdAt}} ... on StatusContext{context state createdAt}}}}}}}",
 ].join(" ");
 
 const QUERY = `query($owner:String!,$name:String!,$after:String,$size:Int!,$states:[PullRequestState!]){repository(owner:$owner,name:$name){pullRequests(first:$size,after:$after,states:$states,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{${FIELDS}}}}}`;
@@ -92,15 +92,26 @@ function checkOf(context) {
   if (context.__typename === "StatusContext") {
     // A pending status has no end, and is not taken as running: many mean "not mergeable yet" for as long as the PR is open.
     const end = context.state === "PENDING" || context.state === "EXPECTED" ? null : ms(context.createdAt);
-    return { name: context.context, start: null, end, running: false, failed: FAILED.has(context.state), passed: context.state === "SUCCESS" };
+    return {
+      name: context.context,
+      triggered: null,
+      start: null,
+      end,
+      running: false,
+      failed: FAILED.has(context.state),
+      passed: context.state === "SUCCESS",
+      cancelled: false,
+    };
   }
   return {
     name: context.name,
+    triggered: ms(context.checkSuite?.createdAt),
     start: ms(context.startedAt),
     end: ms(context.completedAt),
     running: RUNNING.has(context.status),
     failed: FAILED.has(context.conclusion),
     passed: context.conclusion === "SUCCESS",
+    cancelled: context.conclusion === "CANCELLED",
   };
 }
 

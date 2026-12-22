@@ -1,5 +1,5 @@
 // Pull requests for the bottleneck report specs. PR 1 is open from h(0) to its merge at h(10).
-import type { EventKind, PrEvent, PullRequest } from "../../server/skills/mulmoterminal-repo-report/turns.mjs";
+import type { Check, EventKind, PrEvent, PullRequest } from "../../server/skills/mulmoterminal-repo-report/turns.mjs";
 
 export const HOUR = 3_600_000;
 export const MINUTE = 60_000;
@@ -20,5 +20,17 @@ export const event = (kind: EventKind, at: number, login: string, over: Partial<
   target: null,
   team: false,
   review: null,
+  ...over,
+});
+/** A run of the check `test` that passed. */
+export const check = (start: number, end: number, over: Partial<Check> = {}): Check => ({
+  name: "test",
+  triggered: start,
+  start,
+  end,
+  failed: false,
+  passed: true,
+  cancelled: false,
+  running: false,
   ...over,
 });

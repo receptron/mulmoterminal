@@ -1,4 +1,5 @@
 // The report's figures from pull requests and their turns. Pure: the window and the clock are passed in.
+import { aloneFigures, ciFigures, endedRuns, toStart } from "./ci.mjs";
 import { asOf, headOf, mergedOver, wasOpenIn } from "./history.mjs";
 import { median, percentile, round1, totalMs, unionWithin } from "./intervals.mjs";
 import { TURNS, turnsOf } from "./turns.mjs";
@@ -202,24 +203,31 @@ function lastToFinish(turns) {
   return [...new Map(finishes).values()];
 }
 
-function checksOf(turns, window) {
+function lengthsOf(runs) {
+  const minutes = runs.filter((check) => check.start !== null).map((check) => (check.end - check.start) / MINUTE_MS);
+  return { medianMinutes: round1(median(minutes)), p90Minutes: round1(percentile(minutes, P90)) };
+}
+
+/** The checks that passed or failed, and those a PR waited for though they did neither. */
+function checksOf(turns, window, alone) {
   const inWindow = (check) => check.end >= window.since && check.end < window.until;
-  const commits = new Map(turns.flatMap(({ pr }) => pr.commits).map((commit) => [commit.id, commit]));
-  const done = [...commits.values()].flatMap((commit) => commit.checks.filter((check) => isDone(check) && inWindow(check)));
+  const done = endedRuns(turns, window).filter(isDone);
   const last = lastToFinish(turns)
     .filter(inWindow)
     .map((check) => check.name);
-  return [...new Set(done.map((check) => check.name))]
+  const aloneMs = ({ name }) => alone.get(name)?.ms ?? 0;
+  return [...new Set([...done.map((check) => check.name), ...alone.keys()])]
     .map((name) => {
       const runs = done.filter((check) => check.name === name);
-      const minutes = runs.filter((check) => check.start !== null).map((check) => (check.end - check.start) / MINUTE_MS);
       return {
         ...{ name, runs: runs.length, failureShare: share(runs.filter((check) => check.failed).length, runs.length) },
+        ...aloneFigures(alone.get(name)),
         ...{ finishedLast: last.filter((other) => other === name).length },
-        ...{ medianMinutes: round1(median(minutes)), p90Minutes: round1(percentile(minutes, P90)) },
+        ...lengthsOf(runs),
+        ...toStart(runs),
       };
     })
-    .sort((a, b) => b.finishedLast - a.finishedLast || b.runs - a.runs)
+    .sort((a, b) => aloneMs(b) - aloneMs(a) || b.finishedLast - a.finishedLast || b.runs - a.runs)
     .slice(0, LIST_LIMIT);
 }
 
@@ -278,6 +286,7 @@ export function figuresFrom({ people, turns: all, tolerated, bots }, window) {
   const turns = all.filter(({ segments }) => segments.length > 0);
   const finished = all.filter(({ pr }) => pr.mergedAt !== null && pr.mergedAt >= window.since);
   const merged = finished.map(({ pr }) => pr);
+  const { alone, ci } = ciFigures(turns, window);
   return {
     prs: {
       ...{ measured: turns.length, merged: merged.length, byBotsLeftOut: bots },
@@ -295,7 +304,8 @@ export function figuresFrom({ people, turns: all, tolerated, bots }, window) {
     openNow: openNow(turns, window),
     bySize: bucketed(finished, (pr) => pr.size, SIZE_BOUNDS),
     byCommitsAfterOpen: bucketed(finished, commitsAfterOpen, COMMIT_BOUNDS),
-    checks: checksOf(turns, window),
+    checks: checksOf(turns, window, alone),
+    ci,
     bugs: {
       fixPrs: merged.filter(isFix).length,
       fixShare: share(merged.filter(isFix).length, merged.length),

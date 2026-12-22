@@ -27,7 +27,7 @@ export function openSpansOf(pr, until) {
 
 function checkAsOf(check, until) {
   const finished = check.end !== null && check.end < until;
-  return finished || check.end === null ? check : { ...check, end: null, running: true, failed: false, passed: false };
+  return finished || check.end === null ? check : { ...check, end: null, running: true, failed: false, passed: false, cancelled: false };
 }
 
 export function asOf(pr, until) {

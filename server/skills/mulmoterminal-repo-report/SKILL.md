@@ -44,7 +44,12 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `concentration` | a high share means a handful of PRs, so look at those; a low one means the process |
 | `heldBy` | who a turn was with. `login: null` is nobody in particular, which usually means no one was assigned |
 | `openNow` | what is stuck today, and with whom |
-| `checks` | `finishedLast` counts the times a PR stopped waiting for CI when this check finished, so it is where to look first. Speeding it up helps only down to the next slowest check |
+| `checks` | `aloneHours`, over `alonePrs` PRs, is the CI time in which only this check was still running: look there first. `finishedLast` counts how often it was the last, however short the wait. `runs` are those that passed or failed, so 0 is a check that was cancelled, neutral or still running |
+| `medianMinutesToStart`, `p90MinutesToStart` | in each check and for `ci` as a whole: from its workflow being set off to its start. **Read these before calling a check slow**: a high p90 beside a low median is a queue at busy times, and fewer or shorter jobs help more there than a faster check |
+| `ci.hours` | the `ci` turn split at the start of the check that finished last: `beforeLastCheckStarted`, of which `ofThatNothingRunning`; `whileLastCheckRan`; and `replacedOrUnfinished`, which a newer push, a merge or the end of the period cut off |
+| `ci.merged` | merged PRs whose last commit still had a check running, or one that failed after the merge. Counts only |
+| `ci.groups` | `aloneHours` and `alonePrs` of matrix jobs together, by the name before the last `(…)`: while only its members ran. Judge splitting or speeding up a whole matrix by this, not by one member |
+| `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them; a job past its time limit is cancelled too |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: only a file whose `atLeast` is above it is clearly worse than the repository |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
@@ -56,6 +61,14 @@ Traps:
   `merge` alone: show its totals beside the turns and do not subtract one from the other.
 - GitHub gives the date of a commit, not of its push. Work committed locally and pushed later counts from
   the commit, `byCommitsAfterOpen` counts commits, and a force push hides what it replaced.
+- `aloneHours` is **the most** that making that check faster can save; say it that way. The one exception is a check other
+  jobs wait for (`needs` in the workflow file): they would start earlier too, so look there before giving it as a limit.
+  Hours are summed over PRs, so stacked PRs on one commit count it each. Many hours over one or two PRs are a run that hung,
+  not a slow check: compare `medianMinutes`.
+- The time to start is not only a queue. A job that `needs` others also waits for them, a re-run counts from the first
+  attempt, and a workflow held for approval counts that too. So when the check that finishes last is a short closing job,
+  `beforeLastCheckStarted` is mostly the others running. Look in the workflow file, and compare jobs without `needs`.
+  A gap of over five minutes with nothing running is in the turn that follows, often `merge`, and not in `ci`.
 - `prs.cutShort` PRs had more events, commits, checks, files or labels than were read (`incomplete` in
   `detailFile`). Do not rest a finding on those alone.
 - A fix is a PR whose title starts with `fix`, `bug`, `bugfix` or `hotfix`, or that has a `bug` label or closes
@@ -74,7 +87,7 @@ Traps:
 ## 3. Diagnose
 
 Before writing, open the PRs behind each candidate: the `slowest`, the `examples` of a file, the
-entries of `openNow`. `detailFile` holds every PR's turns with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
+entries of `openNow`. `detailFile` holds every PR's turns and the checks of its last commit, with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
 rest. A cause you did not look for in at least two PRs is a guess, and is labelled as one.
 
 Keep at most five findings, ordered by the hours or fixes at stake. Each has:

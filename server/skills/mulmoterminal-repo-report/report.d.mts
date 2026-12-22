@@ -17,6 +17,15 @@ export interface Report {
     openPrsNotRead: number;
     conversations: (ConversationFigures & { filesTooLargeToRead: number }) | null;
   };
-  detail: { number: number; incomplete: boolean; turns: { from: string; to: string; turn: Turn; login: string | null }[] }[];
+  detail: {
+    number: number;
+    incomplete: boolean;
+    lastCommit: {
+      id: string;
+      at: string;
+      checks: { name: string; triggered: string | null; start: string | null; end: string | null; result: string | null }[];
+    } | null;
+    turns: { from: string; to: string; turn: Turn; login: string | null }[];
+  }[];
 }
 export function report(asked: Asked, readers: Readers): Promise<Report>;

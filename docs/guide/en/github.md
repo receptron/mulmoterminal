@@ -231,7 +231,15 @@ What it answers:
   waiting to be merged. Given both added up over pull requests and as time on the clock, since ten
   pull requests waiting through one night are still one night.
 - **Whose turn it is**, and what is stuck right now. A review nobody was asked for shows as nobody's.
-- **Which checks** are slow, fail often, or finish last.
+- **Which checks** are slow, fail often, or keep pull requests waiting on their own. A check that finishes last may
+  hold nothing up, because the next one finished moments earlier. So the report counts the time in which only that
+  check was still running. That is the most that making it faster can save, unless other jobs start only after it.
+  Matrix jobs such as `test (ubuntu, 1)` and `test (ubuntu, 2)` are also counted together. Cancelled runs are shown
+  with their minutes.
+- **Whether checks are slow or start late**: how long each check took to start after its workflow was set off, and how
+  much of the CI time had passed before the last check started. When many jobs compete for runners, fewer jobs help more
+  than faster ones. A job that waits for other jobs (`needs`) starts late too; the figures cannot tell the two apart, so the
+  agent looks at the workflow file.
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
   repository, and whether fixes there are more common in the week after a new feature than in the week before.
 

@@ -7,18 +7,9 @@ import { codeFiles, figuresOf, fixesAroundFeatures, isFix, toleratedChecks, wils
 import { pullRequestOf, readPullRequests } from "../../../server/skills/mulmoterminal-repo-report/github.mjs";
 import { report, type Readers } from "../../../server/skills/mulmoterminal-repo-report/report.mjs";
 import { askedFor } from "../../../server/skills/mulmoterminal-repo-report/arguments.mjs";
-import { DAY, event, h, HOUR, MINUTE, pr, T0 } from "../../helpers/repoReport";
+import { check, DAY, event, h, HOUR, MINUTE, pr, T0 } from "../../helpers/repoReport";
 import { seededRandom } from "../../helpers/seededRandom";
 
-const check = (start: number, end: number, over: Partial<Check> = {}): Check => ({
-  name: "test",
-  start,
-  end,
-  failed: false,
-  passed: true,
-  running: false,
-  ...over,
-});
 const brief = (segments: Segment[]): string[] =>
   segments.map(({ from, to, turn, login }) => `${turn}:${login ?? "-"} ${String((from - T0) / HOUR)}-${String((to - T0) / HOUR)}`);
 const turns = (over: Partial<PullRequest>, ignored?: Set<string>): string[] => brief(turnsOf(pr(over), h(100), ignored));
@@ -218,8 +209,8 @@ describe("the figures", () => {
   it("names the check that finished last, not the one that ran longest elsewhere", () => {
     const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(1), { name: "slow" }), check(h(0.9), h(1.1), { name: "late" })] }];
     expect(figuresOf([pr({ commits })], window).checks.map(({ name, finishedLast }) => [name, finishedLast])).toEqual([
-      ["late", 1],
       ["slow", 0],
+      ["late", 1],
     ]);
   });
 
@@ -276,7 +267,18 @@ describe("the figures", () => {
     const run = (number: number, minutes: number, failed: boolean): PullRequest =>
       pr({ number, commits: [{ id: `c${String(number)}`, at: h(0), checks: [check(h(0), h(0) + minutes * MINUTE, { failed, passed: !failed })] }] });
     expect(figuresOf([run(1, 10, false), run(2, 20, true), run(3, 30, false), run(4, 60, false), run(5, 70, false)], window).checks).toEqual([
-      { name: "test", runs: 5, failureShare: 0.2, finishedLast: 5, medianMinutes: 30, p90Minutes: 70 },
+      {
+        name: "test",
+        runs: 5,
+        failureShare: 0.2,
+        aloneHours: 3.2,
+        alonePrs: 5,
+        finishedLast: 5,
+        medianMinutes: 30,
+        p90Minutes: 70,
+        medianMinutesToStart: 0,
+        p90MinutesToStart: 0,
+      },
     ]);
   });
 });
