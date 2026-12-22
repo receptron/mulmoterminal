@@ -10,7 +10,7 @@ export interface Check {
   passed: boolean;
   cancelled: boolean;
   running: boolean;
-  /** Waiting for its turn at the end of a period ending now. Its start is then made up. */
+  /** Has not begun, though `running` holds for the turn and it can have a start. */
   queued?: boolean;
 }
 export interface PrEvent {

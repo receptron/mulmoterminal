@@ -4,6 +4,7 @@ export interface CiPiece {
   number: number;
   ms: number;
   names: string[];
+  withCancelled: boolean;
 }
 export interface AloneFigures {
   aloneHours: number;
@@ -32,8 +33,8 @@ export interface LastCommit {
 }
 export interface CiFigures extends ToStart {
   hours: { beforeLastToFinishStarted: number; ofThatNothingRunning: number; whileLastToFinishRan: number; replacedOrUnfinished: number };
-  /** Merged PRs with a check of their last commit running at the merge. */
-  mergedWhileACheckRan: number;
+  /** Merged PRs with a check of their last commit still running or waiting at the merge. */
+  mergedWithUnfinishedChecks: number;
   groups: ({ name: string; checks: number } & AloneFigures)[];
   cancelled: { runs: number; minutes: number };
 }

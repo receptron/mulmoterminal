@@ -1,5 +1,5 @@
 // What pull requests waited for while their turn was `ci`, and the runs that were cancelled. Pure.
-import { headOf, ranFor } from "./history.mjs";
+import { hasVerdict, headOf, ranFor } from "./history.mjs";
 import { cutAt, median, percentile, round1, unionWithin, totalMs } from "./intervals.mjs";
 
 const HOUR_MS = 3_600_000;
@@ -24,12 +24,13 @@ const isRunningAt = (check, at, until) => {
 
 const checksAt = (pr, at) => headOf({ commits: pr.commits.filter((commit) => commit.at <= at) })?.checks ?? [];
 
-function namesRunning(pr, at, until) {
-  const running = checksAt(pr, at).filter((check) => !check.queued && isRunningAt(check, at, until));
-  return [...new Set(running.map((check) => check.name))];
+/** GitHub dates the start of a cancelled run at its creation when it never got a runner, so nobody can tell that it ran. */
+function runningAt(pr, at, until) {
+  const known = checksAt(pr, at).filter((check) => !check.queued && isRunningAt(check, at, until));
+  return { names: [...new Set(known.map((check) => check.name))], withCancelled: known.some((check) => check.cancelled) };
 }
 
-/** [{ number, ms, names }]: every `ci` turn cut wherever a check of its newest commit starts or ends, with
+/** [{ number, ms, names, withCancelled }]: every `ci` turn cut wherever a check of its newest commit starts or ends, with
  *  the names running in that piece. Two runs of one name count once: a faster check is faster in both. */
 export const piecesOfCi = (turns, until) =>
   turns.flatMap(({ pr, segments }) => {
@@ -37,15 +38,15 @@ export const piecesOfCi = (turns, until) =>
     return segments
       .filter((segment) => segment.turn === "ci")
       .flatMap(({ from, to }) => cutAt([from, to], edges))
-      .map(([from, to]) => ({ number: pr.number, ms: to - from, names: namesRunning(pr, from, until) }));
+      .map(([from, to]) => ({ number: pr.number, ms: to - from, ...runningAt(pr, from, until) }));
   });
 
 /** Map of key to { ms, prs } over the pieces in which nothing but checks of that key was running. */
 export function aloneBy(pieces, keyOf) {
   const alone = new Map();
-  pieces.forEach(({ number, ms, names }) => {
+  pieces.forEach(({ number, ms, names, withCancelled }) => {
     const [key, ...others] = new Set(names.map(keyOf));
-    if (key === undefined || others.length > 0) return;
+    if (key === undefined || others.length > 0 || withCancelled) return;
     const entry = alone.get(key) ?? { ms: 0, prs: new Set() };
     alone.set(key, { ms: entry.ms + ms, prs: entry.prs.add(number) });
   });
@@ -82,11 +83,11 @@ function cancelledRuns(turns, window) {
   return { runs: runs.length, minutes: round1(spent.reduce((sum, ms) => sum + ms, 0) / MINUTE_MS) };
 }
 
-/** How long finished runs took to start after their workflow was set off. A cancelled run is left out:
- *  GitHub dates the start of one that never got a runner at its creation. */
+/** How long finished runs took to start after their workflow was set off, also those that passed or failed within a
+ *  second. A skipped job never started, and of a cancelled one it is not known. */
 export function toStart(runs) {
   const waits = runs
-    .filter((check) => check.triggered !== null && !check.cancelled && ranFor(check) !== null)
+    .filter((check) => check.triggered !== null && check.start !== null && !check.cancelled && (hasVerdict(check) || ranFor(check) !== null))
     .map((check) => Math.max(0, check.start - check.triggered) / MINUTE_MS);
   return { medianMinutesToStart: round1(median(waits)), p90MinutesToStart: round1(percentile(waits, P90)) };
 }
@@ -106,7 +107,8 @@ function lastToFinish(spans, to) {
 /** One stretch of CI on one commit, in ms. `idle` is the part of `beforeStart` in which nothing ran. */
 function stretchOf(pr, [from, to], isLast) {
   const spans = spansAt(pr, from);
-  const last = isLast ? lastToFinish(spans, to) : null;
+  const isCancelledAtEnd = checksAt(pr, from).some((check) => check.cancelled && check.end === to);
+  const last = isLast && !isCancelledAtEnd ? lastToFinish(spans, to) : null;
   if (last === null) return { beforeStart: 0, idle: 0, whileRunning: 0, other: to - from };
   const start = Math.max(from, last[0]);
   const idle = start - from - totalMs(unionWithin(spans, from, start));
@@ -135,7 +137,7 @@ function turnHours(turns) {
   };
 }
 
-const ranAtMerge = (pr, until) => (headOf(pr)?.checks ?? []).some((check) => isRunningAt(check, pr.mergedAt, until));
+const wasUnfinishedAtMerge = (pr, until) => (headOf(pr)?.checks ?? []).some((check) => isRunningAt(check, pr.mergedAt, until));
 
 const RESULTS = ["queued", "running", "failed", "passed", "cancelled"];
 
@@ -158,7 +160,7 @@ export function ciFigures(turns, merged, window) {
     ci: {
       ...toStart(endedRuns(turns, window)),
       ...{ hours: turnHours(turns), groups: matrixGroups(pieces) },
-      ...{ cancelled: cancelledRuns(turns, window), mergedWhileACheckRan: merged.filter((pr) => ranAtMerge(pr, window.until)).length },
+      ...{ cancelled: cancelledRuns(turns, window), mergedWithUnfinishedChecks: merged.filter((pr) => wasUnfinishedAtMerge(pr, window.until)).length },
     },
   };
 }

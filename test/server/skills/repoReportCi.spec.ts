@@ -62,7 +62,7 @@ describe("the time a check alone kept pull requests waiting", () => {
       ({ names }) => names.length === 0,
     );
     expect(entry?.ms).toBe(3 * MINUTE);
-    expect(aloneBy([{ number: 1, ms: 5, names: [] }], (name) => name).size).toBe(0);
+    expect(aloneBy([{ number: 1, ms: 5, names: [], withCancelled: false }], (name) => name).size).toBe(0);
   });
 
   it("looks at the newest commit of each moment only", () => {
@@ -89,8 +89,10 @@ describe("the time a check alone kept pull requests waiting", () => {
 
   it("keeps what was measured of a check that shares its name with a status", () => {
     const status = named("test", 0, 1, { start: null });
+    const open = withChecks([status, running("test", 0)], { mergedAt: null, endAt: null });
+    expect(figuresOf([open], { since: h(0), until: h(2) }).checks).toMatchObject([{ aloneHours: 2, alonePrs: 1, finishedLast: null }]);
     const cancelled = named("test", 0, 1, { cancelled: true, passed: false });
-    expect(figuresOf([withChecks([status, cancelled])], window).checks).toMatchObject([{ aloneHours: 1, alonePrs: 1, finishedLast: 1 }]);
+    expect(figuresOf([withChecks([status, cancelled])], window).checks).toMatchObject([{ aloneHours: null, alonePrs: null, finishedLast: 1 }]);
     expect(figuresOf([withChecks([status])], window).checks).toMatchObject([{ aloneHours: null, alonePrs: null, finishedLast: null }]);
   });
 
@@ -134,6 +136,15 @@ describe("matrix jobs", () => {
   });
 });
 
+describe("a matrix over several PRs", () => {
+  it("adds their hours and counts each PR", () => {
+    const prs = [1, 2].map((number) =>
+      pr({ number, commits: [{ id: `m${String(number)}`, at: h(0), checks: [named("test (1)", 0, number), named("test (2)", 0, number)] }] }),
+    );
+    expect(figuresOf(prs, window).ci.groups).toEqual([{ name: "test", checks: 2, aloneHours: 3, alonePrs: 2 }]);
+  });
+});
+
 describe("a job named like a matrix", () => {
   it("is not one of its members, and does not make a group of one", () => {
     const members = [named("test (1)", 1, 2), named("test (2)", 1, 2)];
@@ -145,6 +156,14 @@ describe("a job named like a matrix", () => {
 
 describe("cancelled runs", () => {
   const cancelled = { passed: false, cancelled: true };
+
+  it("give no check time alone, nor the check beside them, and are not taken for the one that was waited for", () => {
+    const figures = figuresOf([withChecks([named("lint", 0, 2), named("test", 1, 4, cancelled)])], window);
+    expect(alone(figures)).toMatchObject({ lint: [1, 1], test: [0, 0] });
+    expect(figures.ci.hours).toMatchObject({ whileLastToFinishRan: 0, replacedOrUnfinished: 4 });
+    const early = figuresOf([withChecks([named("lint", 0, 1, cancelled), named("test", 0, 4)])], window);
+    expect(early.ci.hours).toMatchObject({ whileLastToFinishRan: 4, replacedOrUnfinished: 0 });
+  });
 
   it("are counted with their minutes, once per commit, and change no other figure of the check", () => {
     const checks = [
@@ -192,8 +211,9 @@ describe("the time before a check started", () => {
   });
 
   it("does not take a skipped job, a status, or a run cancelled before it had a runner for one that started at once", () => {
-    expect(waited([setOff({ end: h(2) }), setOff({ triggered: null }), named("test", 0, 3, { cancelled: true, passed: false })])).toBeNull();
+    expect(waited([setOff({ end: h(2), passed: false }), setOff({ triggered: null }), named("test", 0, 3, { cancelled: true, passed: false })])).toBeNull();
     expect(waited([setOff({ triggered: h(2.5) })])).toBe(0);
+    expect(waited([setOff({ end: h(2) })])).toBe(120);
   });
 
   it("is read from the check suite in the same answer", () => {
@@ -240,10 +260,12 @@ describe("what the CI turn was spent on", () => {
 });
 
 describe("a merge while a check ran", () => {
-  const merged = (checks: Check[], since = 0): number => figuresOf([withChecks(checks)], { since: h(since), until: h(100) }).ci.mergedWhileACheckRan;
+  const merged = (checks: Check[], since = 0): number => figuresOf([withChecks(checks)], { since: h(since), until: h(100) }).ci.mergedWithUnfinishedChecks;
 
   it("is counted, and one before or after every run is not", () => {
-    expect([named("test", 0, 10), named("test", 9, 11), named("test", 11, 12)].map((one) => merged([one]))).toEqual([0, 1, 0]);
+    expect(
+      [named("test", 0, 10), named("test", 9, 11), named("test", 11, 12), named("test", 9, 11, { cancelled: true, passed: false })].map((one) => merged([one])),
+    ).toEqual([0, 1, 0, 1]);
   });
 
   it("belongs to the period of the merge, from its first instant", () => {
@@ -291,11 +313,9 @@ function onlyNameAt({ commits }: PullRequest, moment: number): string | undefine
   const known = commits.filter((commit) => commit.at <= moment);
   const newest = Math.max(...known.map((commit) => commit.at));
   const checks = known.findLast((commit) => commit.at === newest)?.checks ?? [];
-  const names = new Set(
-    checks
-      .filter(({ start, end, running: isRunning }) => start !== null && start <= moment && (isRunning || (end !== null && end > moment)))
-      .map(({ name }) => name),
-  );
+  const going = checks.filter(({ start, end, running: isRunning }) => start !== null && start <= moment && (isRunning || (end !== null && end > moment)));
+  if (going.some(({ cancelled }) => cancelled)) return undefined;
+  const names = new Set(going.map(({ name }) => name));
   return names.size === 1 ? [...names][0] : undefined;
 }
 

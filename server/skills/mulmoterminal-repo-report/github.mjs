@@ -92,7 +92,8 @@ function eventsOf(node, isBot) {
 }
 
 // PENDING waits for a free runner or concurrency slot. WAITING is left out: it waits for a person's approval.
-const RUNNING = new Set(["IN_PROGRESS", "QUEUED", "PENDING"]);
+const QUEUED = new Set(["QUEUED", "PENDING"]);
+const RUNNING = new Set(["IN_PROGRESS", ...QUEUED]);
 
 function checkOf(context) {
   if (context.__typename === "StatusContext") {
@@ -104,6 +105,7 @@ function checkOf(context) {
       start: null,
       end,
       running: false,
+      queued: false,
       failed: FAILED.has(context.state),
       passed: context.state === "SUCCESS",
       cancelled: false,
@@ -116,6 +118,8 @@ function checkOf(context) {
     end: ms(context.completedAt),
     // GitHub leaves some checks IN_PROGRESS for good after giving them an end and a conclusion.
     running: RUNNING.has(context.status) && !context.completedAt,
+    // Also with a start: some apps give a check one while it still waits.
+    queued: QUEUED.has(context.status) && !context.completedAt,
     failed: FAILED.has(context.conclusion),
     passed: context.conclusion === "SUCCESS",
     cancelled: context.conclusion === "CANCELLED",
@@ -158,10 +162,9 @@ export function pullRequestOf(node, bots = []) {
  *  to be waiting now: that counts from the last moment of a period ending now. A past one knows nothing of a check
  *  without any date. */
 function withStarts(pr, { until, isLive }) {
-  const isQueued = (check) => check.running && check.start === null;
   const isDated = (check) => check.start !== null || check.end !== null;
   const checksOf = (commit) =>
-    commit.checks.filter((check) => isLive || isDated(check)).map((check) => (isQueued(check) ? { ...check, start: until - 1, queued: true } : check));
+    commit.checks.filter((check) => isLive || isDated(check)).map((check) => (check.running && !isDated(check) ? { ...check, start: until - 1 } : check));
   return { ...pr, commits: pr.commits.map((commit) => ({ ...commit, checks: checksOf(commit) })) };
 }
 

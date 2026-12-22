@@ -20,6 +20,7 @@ describe("the checks in the facts per PR, read from GitHub", () => {
   });
   const contexts = [
     run("queued", { checkSuite: { createdAt: iso(1) } }),
+    run("dated", { startedAt: iso(3), checkSuite: { createdAt: iso(3) } }),
     run("ran", { status: "COMPLETED", conclusion: "SUCCESS", startedAt: iso(1), completedAt: iso(2), checkSuite: { createdAt: iso(12) } }),
     { __typename: "StatusContext", context: "future", state: "PENDING", createdAt: iso(24) },
   ];
@@ -38,14 +39,19 @@ describe("the checks in the facts per PR, read from GitHub", () => {
 
   it("say a queued check has no start, and count it for no check", async () => {
     const { figures, detail } = await run10(true);
-    expect(detail[0]?.lastCommit?.checks[0]).toEqual({ name: "queued", triggered: iso(1), start: null, end: null, result: "queued" });
+    expect(detail[0]?.lastCommit?.checks.slice(0, 2)).toEqual([
+      { name: "queued", triggered: iso(1), start: null, end: null, result: "queued" },
+      { name: "dated", triggered: iso(3), start: null, end: null, result: "queued" },
+    ]);
     expect(figures.checks.map(({ name }) => name)).toEqual(["ran"]);
     expect(figures.openNow).toMatchObject([{ turn: "ci" }]);
   });
 
   it("know nothing of a check without a date, nor of a later start of the workflow, in a past period", async () => {
     const { detail } = await run10(false);
-    expect(detail[0]?.lastCommit?.checks).toEqual([{ name: "ran", triggered: null, start: iso(1), end: iso(2), result: "passed" }]);
+    expect(detail[0]?.lastCommit?.checks.filter(({ name }) => name !== "dated")).toEqual([
+      { name: "ran", triggered: null, start: iso(1), end: iso(2), result: "passed" },
+    ]);
   });
 });
 
