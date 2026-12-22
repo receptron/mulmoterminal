@@ -40,8 +40,10 @@ conversation can be opened again, whichever way.
 - **The close notice is left as it was.** It comes by another connection than the terminal's own frames, and the page does
   not try to tell which of the two came last. An earlier version did, by numbering the closes, and each review found
   another order it got wrong.
-- **A cell another tab opened the session in stays in the layout** when this tab drops its own for a close: the tab then
-  stops counting that session as its own (`leaveToOtherTab`). The rules for saving a layout are otherwise unchanged.
+- **What the server says of a cell changes that cell of the stored layout alone** (`useGridSaves.ts`, `storedCellChange.ts`): its going, or a
+  new session answered off screen. A save of the tab's whole grid would put its old copy over a session another tab has
+  opened since. The cell is known by its id, so another tab's cell for the same session stays. The rules for saving a
+  whole layout are unchanged.
 - **A slot answered while no view was there tells the grid.** A Relaunch of a shell gets a new id, and a cell that kept
   the old one would come back asking for the closed session.
 - **An older page** says neither, and gets what it got before: its session is started again, whenever it was closed.

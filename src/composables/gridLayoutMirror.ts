@@ -6,6 +6,7 @@
 import { ref } from "vue";
 import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type Cell, type GridState } from "../components/gridTabs";
 import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../components/gridLayoutToWrite";
+import { changeStoredCell } from "../components/storedCellChange";
 import { cellsToOffer, sessionIdsOf, type OfferedCell } from "../components/gridLayoutOffer";
 import { restoreCell } from "./useNewTerminal";
 import { isRecord } from "../../common/isRecord";
@@ -137,14 +138,6 @@ function layoutInStorage(): GridState | null {
   }
 }
 
-/** This tab lets go of a cell because the server closed its session. When another tab has stored that session in a cell of
- *  its own since, it was opened again there, and this tab's next save is not to take it for one closed here (#4216). */
-export function leaveToOtherTab(cell: Cell): void {
-  const key = activityKeyOf(cell);
-  const isTheirs = layoutInStorage()?.cells.some((other) => activityKeyOf(other) === key && other.id !== cell.id);
-  if (isTheirs) memory = { ...memory, mineBefore: new Set([...memory.mineBefore].filter((session) => session !== key)) };
-}
-
 /** Store `grid` planned over what storage holds now, remembering what that tells the next save.
  *  `beforeStore` runs inside the same attempt. Answers whether the browser stored it. */
 function storePlanned(grid: GridState, beforeStore: () => void = () => {}): boolean {
@@ -174,6 +167,22 @@ export function saveGridState(state: GridState): boolean {
   });
   schedule();
   return kept;
+}
+
+/** Keep one change of one cell, leaving the rest of the stored layout as it is. Answers false when only a save of the whole
+ *  grid will do: nothing is stored, or the browser does not store. */
+export function saveCellChange(cell: Cell, now: Cell | null): boolean {
+  const inStorage = layoutInStorage();
+  if (refusedGrid || !inStorage) return false;
+  const change = changeStoredCell(inStorage, memory, cell, now);
+  try {
+    localStorage.setItem(STATE_KEY, JSON.stringify(change.layout));
+  } catch {
+    return false;
+  }
+  memory = change.memory;
+  schedule();
+  return true;
 }
 
 function release(): void {

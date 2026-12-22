@@ -4,8 +4,8 @@ import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
 import { placeUnplacedRow } from "./placeUnplacedRow";
-import { onSlotSession } from "../composables/slotAnnouncements";
-import { leaveToOtherTab, loadGridState, saveGridState } from "../composables/gridLayoutMirror";
+import { useGridSaves } from "../composables/useGridSaves";
+import { loadGridState } from "../composables/gridLayoutMirror";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
@@ -113,7 +113,7 @@ import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell"
 const onTerminalsRoute = () => isGridScreen(router.currentRoute.value.name);
 
 const state = ref<GridState>(loadGridState());
-watch(state, () => saveGridState(state.value), { deep: true });
+const gridSaves = useGridSaves(state);
 
 // Feed the tab-close guard: warn on close/reload while any cell runs a session or
 // command (counts every page, not just the mounted one).
@@ -344,13 +344,6 @@ function onAddTerminal() {
   toggleLaunchPanel(null); // the cap lives there now, so every entry point shares it
 }
 const onSession = (uid: number, id: string) => (state.value = setSession(state.value, uid, id));
-// A slot whose cell is not on screen is answered all the same, and with another id when a shell was relaunched.
-const offSlotSession = onSlotSession((slotKey, id) => {
-  const cell = state.value.cells.find((candidate) => cellSlotKey(candidate.id) === slotKey);
-  // Every change is saved, over what another tab may have stored: none for a cell that already knows.
-  if (cell && (cell.session !== id || cell.opened || cell.autoStart)) onSession(cell.uid, id);
-});
-onBeforeUnmount(offSlotSession);
 const onCwd = (uid: number, cwd: string) => (state.value = setCwd(state.value, uid, cwd));
 const onAgent = (uid: number, report: AgentReport) => (state.value = setCellAgent(state.value, uid, report.agent, report.customAgent, report.account));
 const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(state.value, uid, parked));
@@ -382,10 +375,6 @@ function dropCell(closing: GridState["cells"][number]): void {
   recordClosedCellOf(closing, sessionMeta.get(activityKeyOf(closing) ?? ""));
   const onScreenOrder = displayCells.value.map((c) => c.uid);
   state.value = closeCell(state.value, closing.uid, onScreenOrder);
-}
-function dropForClose(closing: GridState["cells"][number]): void {
-  leaveToOtherTab(closing);
-  dropCell(closing);
 }
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
@@ -793,8 +782,10 @@ const offReconnect = onReconnect(() => {
 });
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
-const closeNotice = useCellCloseNotice({ state, ordered: orderedCells, shown: displayCells, reorderable }, dropForClose, (session) =>
-  sweepCloses?.add(session),
+const closeNotice = useCellCloseNotice(
+  { state, ordered: orderedCells, shown: displayCells, reorderable, answered: gridSaves.answered },
+  (cell) => gridSaves.dropForClose(cell, dropCell),
+  (session) => sweepCloses?.add(session),
 );
 onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
 

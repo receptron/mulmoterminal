@@ -3,7 +3,7 @@ import { usePubSub } from "./usePubSub";
 import { CELL_CLOSE_CHANNEL, isCellCloseEvent } from "../../common/cellCloseChannel";
 import { cellsAfterScreen, cellsLeftByClose, markedCellsShown, marksStillHeld, type ClosedSessionMark } from "../components/cellsLeftByClose";
 import { cellSlotKey } from "../components/cellSlotKey";
-import { setSession, type Cell, type GridState } from "../components/gridTabs";
+import type { Cell, GridState } from "../components/gridTabs";
 import { onSlotClosed } from "./slotAnnouncements";
 import { release, slotLive, takeAttachFocusHold } from "./useTerminalConnections";
 import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
@@ -17,6 +17,8 @@ type CloseNoticeGrid = {
   /** A sorted order reads live status and priorities that a removal can change, so a cell is taken at
    *  once only in the stored order, and only after the screen, where removing it moves no shown tile. */
   reorderable: Ref<boolean>;
+  /** The server has answered for a cell that stays: it is no longer one the user is opening. */
+  answered: (cell: Cell) => void;
 };
 
 // The grid's marks, for a reader that must not count a cell going as one still there (a link into the grid).
@@ -69,7 +71,7 @@ export function useCellCloseNotice(
     const isIn = (some: readonly Cell[]): boolean => some.some(({ uid }) => uid === cell.uid);
     if (isIn(grid.shown.value)) dropShown([cell]);
     else if (isIn(droppableNow())) dropNow(cell);
-    else if (cell.opened) grid.state.value = setSession(grid.state.value, cell.uid, cell.session);
+    else if (cell.opened) grid.answered(cell);
   });
   const { subscribe } = usePubSub();
   const unsubscribe = subscribe(CELL_CLOSE_CHANNEL, (data) => {

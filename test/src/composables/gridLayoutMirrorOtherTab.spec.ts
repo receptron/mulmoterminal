@@ -99,22 +99,64 @@ describe("a save over what another tab stored", () => {
     expect(storedSessions()).toEqual([B, A]);
   });
 
-  // The server closed A, and another tab opened it again in a cell of its own before this one let go of its cell (#4216).
-  it.each([
-    { name: "keeps the cell another tab opened, as it stored it", isTheirs: true, expected: [B, A] },
-    { name: "takes this tab's own cell out", isTheirs: false, expected: [B] },
-  ])("$name when it lets go for a close", async ({ isTheirs, expected }) => {
-    const [own, theirs] = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000003"];
-    const other = { id: "00000000-0000-4000-8000-000000000002", session: B, cwd: "/b" };
-    localStorage.setItem("grid_v2", stored([{ id: own, session: A, cwd: "/a", parked: true }, other]));
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    localStorage.setItem("grid_v2", stored([other, { id: isTheirs ? theirs : own, session: A, cwd: "/a" }]));
-    state.cells.filter((cell) => cell.session === A).forEach(mirror.leaveToOtherTab);
-    mirror.saveGridState({ ...state, cells: state.cells.filter((cell) => cell.session !== A) });
-    expect(storedSessions()).toEqual(expected);
-    expect(localStorage.getItem("grid_v2")?.includes(theirs)).toBe(isTheirs);
-    expect(localStorage.getItem("grid_v2")).not.toContain('"parked":true');
+  // The server closed A here, or answered for it: only that one cell of what is stored may change (#4216).
+  describe("a change of one cell", () => {
+    const [own, theirs, other] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
+    const mine = [
+      { id: own, session: A, cwd: "/a" },
+      { id: other, session: B, cwd: "/b" },
+    ];
+    const loaded = async () => {
+      localStorage.setItem("grid_v2", stored(mine));
+      const mirror = await load();
+      const state = mirror.loadGridState();
+      const [cell] = state.cells;
+      if (!cell) throw new Error("no cell");
+      return { mirror, state, cell };
+    };
+
+    it("takes this tab's cell out, and sends what is stored then", async () => {
+      const { mirror, cell } = await loaded();
+      expect(mirror.saveCellChange(cell, null)).toBe(true);
+      expect(storedSessions()).toEqual([B]);
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(sessionsSent(posts().at(-1)?.body)).toEqual([B]);
+    });
+
+    it("leaves the cell another tab opened, then and at the next save", async () => {
+      const { mirror, state, cell } = await loaded();
+      localStorage.setItem(
+        "grid_v2",
+        stored([
+          { id: theirs, session: A, cwd: "/a", parked: true },
+          { ...mine[1], session: B, cwd: "/b" },
+        ]),
+      );
+      expect(mirror.saveCellChange(cell, null)).toBe(true);
+      mirror.saveGridState({ ...state, cells: state.cells.filter((each) => each !== cell) });
+      expect(storedSessions()).toEqual([B, A]);
+      expect(localStorage.getItem("grid_v2")).toContain(theirs);
+      expect(localStorage.getItem("grid_v2")).toContain('"parked":true');
+    });
+
+    it("leaves the saving to the whole grid when nothing is stored or the browser refuses", async () => {
+      const { mirror, cell } = await loaded();
+      localStorage.removeItem("grid_v2");
+      expect(mirror.saveCellChange(cell, null)).toBe(false);
+      localStorage.setItem("grid_v2", stored(mine));
+      const refusal = refuseLayoutsHolding(B);
+      expect(mirror.saveCellChange(cell, null)).toBe(false);
+      refusal.mockRestore();
+      expect(storedSessions()).toEqual([A, B]);
+    });
+
+    it("leaves it to the whole grid while a save of that is still owed", async () => {
+      const { mirror, state, cell } = await loaded();
+      const refusal = refuseLayoutsHolding(B);
+      mirror.saveGridState({ ...state });
+      refusal.mockRestore();
+      expect(mirror.saveCellChange(cell, null)).toBe(false);
+    });
   });
 
   // The send comes a second after the save, and the copy held then can be older than the browser's.

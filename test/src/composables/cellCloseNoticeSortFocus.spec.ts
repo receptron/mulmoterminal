@@ -57,7 +57,10 @@ const Grid = defineComponent({
     const shown = computed(() => ordered.value.slice(0, PAGE_SIZE));
     // GridView's order: the sort guard, then the close notice.
     useSortReorderFocus(state, shown, ref(null), ref(null), ref(false));
-    useCellCloseNotice({ state, ordered, shown, reorderable: ref(false) }, (cell) => (cells.value = cells.value.filter((c) => c.uid !== cell.uid)));
+    useCellCloseNotice(
+      { state, ordered, shown, reorderable: ref(false), answered: () => {} },
+      (cell) => (cells.value = cells.value.filter((c) => c.uid !== cell.uid)),
+    );
     return () =>
       h(
         "div",
@@ -121,19 +124,17 @@ it.each([true, false])("leaves a cell before the screen as one that goes on with
     nextUid: 2,
     sortMode: "manual",
   });
-  const drop = vi.fn();
+  const [drop, answered] = [vi.fn(), vi.fn()];
   const Host = defineComponent({
     setup() {
       const ordered = computed(() => state.value.cells);
-      useCellCloseNotice({ state, ordered, shown: computed(() => ordered.value.slice(1)), reorderable: ref(true) }, drop);
+      useCellCloseNotice({ state, ordered, shown: computed(() => ordered.value.slice(1)), reorderable: ref(true), answered }, drop);
       return () => null;
     },
   });
   const w = mount(Host);
-  const before = state.value;
   announceClosedSlot(cellSlotKey("cell-0"));
   expect(drop).not.toHaveBeenCalled();
-  expect(state.value.cells.map(({ session, opened: mark }) => [session, mark])).toEqual(before.cells.map(({ session }) => [session, undefined]));
-  expect(state.value === before).toBe(!opened);
+  expect(answered.mock.calls).toEqual(opened ? [[state.value.cells[0]]] : []);
   w.unmount();
 });

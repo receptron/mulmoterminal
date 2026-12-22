@@ -2309,6 +2309,37 @@ describe("GridView — the server's cell-close push", () => {
     w.unmount();
   });
 
+  // Each comes on its own, and none is something done in this tab: a save of its whole grid would take the other tab's cell.
+  it("changes only the answered cells in the layout, over a session another tab has opened again", async () => {
+    const RELAUNCHED = "7b7b7b7b-0000-4000-8000-000000000007";
+    const THEIRS = "00000000-0000-4000-8000-0000000000ff";
+    const cells = tenEndingWith(S).map((cell, i) => (i === 8 ? { ...cell, id: CELL_B } : cell));
+    const w = await mountWith(cells);
+    const elsewhere = cells.map((cell) => (cell.session === S ? { ...cell, id: THEIRS } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
+    announceSlotSession(cellSlotKey(CELL_B), RELAUNCHED);
+    await flushPromises();
+    expect(savedSessions()).toEqual([...cells.slice(0, 8).map(({ session }) => session), RELAUNCHED, S]);
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedCells()).toContainEqual(expect.objectContaining({ id: THEIRS, session: S }));
+    await w.findComponent({ name: "TerminalGrid" }).vm.$emit("cwd", 0, "/moved");
+    await flushPromises();
+    expect(savedCells()).toContainEqual(expect.objectContaining({ session: cells[0]?.session, cwd: "/moved" }));
+    expect(savedCells()).toContainEqual(expect.objectContaining({ id: THEIRS, session: S }));
+    w.unmount();
+  });
+
+  it("still saves what was done in this tab in the same turn", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    w.findComponent({ name: "TerminalGrid" }).vm.$emit("cwd", 0, "/moved");
+    announceClosedSlot(cellSlotKey(CELL_A));
+    await flushPromises();
+    expect(savedSessions()).not.toContain(S);
+    expect(savedCells()[0]).toMatchObject({ cwd: "/moved" });
+    w.unmount();
+  });
+
   it("saves nothing when the server names the session a cell already has", async () => {
     const w = await mountWith(tenEndingWith(S));
     const theirs = JSON.stringify({ cells: [], expanded: null, page: 0, sortMode: "manual" });
