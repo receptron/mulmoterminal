@@ -108,7 +108,8 @@ function checkOf(context) {
     triggered: ms(context.checkSuite?.createdAt),
     start: ms(context.startedAt),
     end: ms(context.completedAt),
-    running: RUNNING.has(context.status),
+    // GitHub leaves some checks IN_PROGRESS for good after giving them an end and a conclusion.
+    running: RUNNING.has(context.status) && !context.completedAt,
     failed: FAILED.has(context.conclusion),
     passed: context.conclusion === "SUCCESS",
     cancelled: context.conclusion === "CANCELLED",

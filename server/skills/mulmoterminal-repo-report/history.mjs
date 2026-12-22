@@ -47,6 +47,16 @@ export function asOf(pr, until) {
   };
 }
 
+/** The span a check ran for, up to `until` while it runs; null when it has no length. That is the one test of
+ *  whether a PR can have waited for it, whatever its result: a skipped job starts and ends at one instant. */
+export function ranFor(check, until = null) {
+  const end = check.running ? until : check.end;
+  return check.start !== null && end !== null && end > check.start ? [check.start, end] : null;
+}
+
+/** Skipped, neutral and cancelled checks say neither. */
+export const hasVerdict = (check) => check.end !== null && (check.failed || check.passed);
+
 export const headOf = (pr) => pr.commits.reduce((newest, commit) => (newest === null || commit.at >= newest.at ? commit : newest), null);
 
 /** Each failure of a commit, lasting until a later run of the same check passed. A run that had already
@@ -67,10 +77,15 @@ export function wasOpenIn(pr, { since, until }) {
   return pr.createdAt < until && (endAt === null || endAt >= since);
 }
 
-/** What a merged PR was merged over: { head, ran, failing } check names on its head when it was merged. */
+/** What a merged PR was merged over: { head, ran, failing }, the names of the checks on its head that had passed
+ *  or failed when it was merged, and of those still failing. */
 export function mergedOver(pr) {
   const head = pr.mergedAt === null ? null : headOf(pr);
   const checks = (head?.checks ?? []).filter((check) => check.end !== null && check.end <= pr.mergedAt);
   const failing = failuresOf({ checks }).filter((failure) => failure.to === Infinity);
-  return { head: head?.id ?? null, ran: new Set(checks.map((check) => check.name)), failing: new Set(failing.map((failure) => failure.name)) };
+  return {
+    head: head?.id ?? null,
+    ran: new Set(checks.filter(hasVerdict).map((check) => check.name)),
+    failing: new Set(failing.map((failure) => failure.name)),
+  };
 }

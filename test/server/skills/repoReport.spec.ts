@@ -214,6 +214,38 @@ describe("the figures", () => {
     ]);
   });
 
+  it("credits the last check that ran, not a job skipped at the moment it finished", () => {
+    const skipped = check(h(2), h(2), { name: "skipped", passed: false });
+    const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(2)), skipped] }];
+    expect(figuresOf([pr({ commits })], window).checks).toMatchObject([{ name: "test", finishedLast: 1 }]);
+    expect(turns({ commits: [{ id: "c", at: h(0), checks: [skipped] }] })).toEqual(["merge:ann 0-10"]);
+  });
+
+  it("adds up who and what waited, longest first", () => {
+    const merged = Array.from({ length: 19 }, (_, n) => {
+      const events = [event("requested", h(0), "ann", { target: "bob" })];
+      return pr({ number: n + 1, mergedAt: h(n + 1), endAt: h(n + 1), size: n < 10 ? 50 : 500, events: n < 4 ? events : [] });
+    });
+    const slow = pr({
+      number: 20,
+      mergedAt: h(100),
+      endAt: h(100),
+      size: 2000,
+      commits: [1, 2, 3].map((n) => ({ id: `s${String(n)}`, at: h(n), checks: [] })),
+    });
+    const open = [30, 60].map((hours) => pr({ number: hours, createdAt: h(200 - hours), mergedAt: null, endAt: null }));
+    const figures = figuresOf([...merged, slow, ...open], { since: h(0), until: h(200) });
+    expect(figures.openNow.map(({ number, waitingHours }) => [number, waitingHours])).toEqual([[60, 60], [30, 30]]); // prettier-ignore
+    expect(figures.concentration).toMatchObject({ slowestTenthPrs: 3, shareOfOpenTime: 0.5 });
+    expect(figures.concentration.slowest.slice(0, 3).map(({ number }) => number)).toEqual([20, 60, 30]);
+    expect(figures.heldBy).toEqual([
+      { login: "ann", turn: "merge", prs: 18, hours: 370, medianWaitHours: 13, p90WaitHours: 60 },
+      { login: "bob", turn: "review", prs: 4, hours: 10, medianWaitHours: 2, p90WaitHours: 4 },
+    ]);
+    expect(figures.bySize.map(({ prs }) => prs)).toEqual([10, 0, 9, 1]);
+    expect(figures.byCommitsAfterOpen.map(({ prs }) => prs)).toEqual([19, 0, 1, 0]);
+  });
+
   it("counts a commit two PRs share once, and a check by when it finished", () => {
     const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(2)), check(h(0), h(1), { name: "early" })] }];
     const names = figuresOf([pr({ commits }), pr({ number: 2, commits })], { since: h(1.5), until: h(100) }).checks;
@@ -252,6 +284,8 @@ describe("the figures", () => {
         pr({ number: from + n, commits: [{ id: `c${String(from + n)}`, at: h(0), checks: [check(h(0), h(1))] }] }),
       );
     const failed = [failing(1, "test"), failing(2, "test")];
+    const skipped = pr({ number: 99, commits: [{ id: "c99", at: h(0), checks: [check(h(1), h(1), { passed: false })] }] });
+    expect(toleratedChecks([...failed, ...passing(3, 10), skipped]).size).toBe(1);
     expect([toleratedChecks([...failed, ...passing(3, 10)]).size, toleratedChecks([...failed, ...passing(3, 11)]).size]).toEqual([1, 0]);
   });
 
@@ -308,9 +342,14 @@ describe("where the bugs are", () => {
       touching(4, "feat: x", ["src/bad.ts", "src/new.ts"]),
       ...[5, 6, 7].map((n) => touching(n, "feat: x", ["src/calm.ts"])),
       touching(8, "fix: x", ["src/calm.ts"]),
+      ...[9, 10].map((n) => touching(n, "fix: x", ["src/half.ts"])),
+      ...[11, 12].map((n) => touching(n, "feat: x", ["src/half.ts"])),
     ];
     const { files } = figuresOf(prs, { since: h(0), until: h(100) }).bugs;
-    expect(files).toEqual([{ file: "src/bad.ts", prs: 4, fixPrs: 3, share: 0.75, atLeast: 0.3, examples: [3, 2, 1] }]);
+    expect(files).toEqual([
+      { file: "src/bad.ts", prs: 4, fixPrs: 3, share: 0.75, atLeast: 0.3, examples: [3, 2, 1] },
+      { file: "src/half.ts", prs: 4, fixPrs: 2, share: 0.5, atLeast: 0.15, examples: [10, 9] },
+    ]);
   });
 
   it("sets the fixes after a feature beside the ones before it, for features with both weeks in view", () => {
@@ -326,6 +365,14 @@ describe("where the bugs are", () => {
     expect(around([2, 18])).toEqual({ features: 1, withFixInWeekAfter: 0, withFixInWeekBefore: 0 });
     const early = { ...at(12, "fix: x", 9), createdAt: T0 + 5 * DAY };
     expect(fixesAroundFeatures([at(10, "feat: x", 2), early], { since: T0, until: T0 + 30 * DAY })).toMatchObject({ withFixInWeekAfter: 1 });
+  });
+
+  it("does not count a fix to other files as one around the feature", () => {
+    const at = (day: number, title: string, file: string): PullRequest =>
+      pr({ title, files: [file], createdAt: T0 + day * DAY - HOUR, mergedAt: T0 + day * DAY, endAt: T0 + day * DAY });
+    const prs = [at(10, "feat: x", "src/a.ts"), at(8, "fix: x", "src/b.ts"), at(12, "fix: x", "src/b.ts")];
+    const none = { features: 1, withFixInWeekAfter: 0, withFixInWeekBefore: 0 };
+    expect(fixesAroundFeatures(prs, { since: T0, until: T0 + 30 * DAY })).toEqual(none);
   });
 
   it("leaves out a feature whose seventh day after is the end of the window, which was not observed", () => {
@@ -417,6 +464,27 @@ describe("a pull request as GitHub sends it", () => {
       [false, null],
       [false, null],
     ]);
+  });
+
+  it("takes a check that has an end as ended, though GitHub still calls it in progress", () => {
+    const dates = { startedAt: "2026-06-01T00:00:00Z", completedAt: "2026-06-01T01:00:00Z" };
+    const run = (conclusion: string): unknown => ({ __typename: "CheckRun", name: "test", status: "IN_PROGRESS", conclusion, ...dates });
+    const commit = { oid: "c", committedDate: dates.startedAt, statusCheckRollup: { contexts: list([run("SUCCESS"), run("CANCELLED")]) } };
+    expect(pullRequestOf(node({ commits: list([{ commit }]) })).commits[0]?.checks).toMatchObject([
+      { running: false, passed: true, cancelled: false },
+      { running: false, passed: false, cancelled: true },
+    ]);
+  });
+
+  it("knows a failure by every name GitHub has for one", () => {
+    const run = (conclusion: string): unknown => ({ __typename: "CheckRun", name: conclusion, status: "COMPLETED", conclusion });
+    const status = (state: string): unknown => ({ __typename: "StatusContext", context: state, state, createdAt: "2026-06-01T00:00:00Z" });
+    const failures = [...["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"].map(run), ...["FAILURE", "ERROR"].map(status)];
+    const contexts = list([...failures, ...["SUCCESS", "NEUTRAL", "SKIPPED"].map(run), status("SUCCESS")]);
+    const commit = { oid: "c", committedDate: "2026-06-01T00:00:00Z", statusCheckRollup: { contexts } };
+    const checks = pullRequestOf(node({ commits: list([{ commit }]) })).commits[0]?.checks ?? [];
+    expect(checks.map(({ failed }) => failed)).toEqual([...failures.map(() => true), false, false, false, false]);
+    expect(checks.map(({ passed }) => passed)).toEqual([...failures.map(() => false), true, false, false, true]);
   });
 
   it("takes the bug label from an issue it closes", () => {
@@ -549,7 +617,7 @@ describe("one run", () => {
       throw new Error("read");
     };
     await expect(report(asked, readers({ readConversations }))).rejects.toThrow("read");
-    await expect(report({ ...asked, conversations: false }, readers({ readConversations }))).resolves.toBeDefined();
+    await expect(report(askedFor(["octo/hello", "--no-conversations"], h(20)), readers({ readConversations }))).resolves.toBeDefined();
   });
 
   it("refuses to report on a period it never reached", async () => {

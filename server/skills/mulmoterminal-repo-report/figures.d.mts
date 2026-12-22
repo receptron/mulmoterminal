@@ -20,12 +20,22 @@ export interface AroundFeatures {
   withFixInWeekAfter: number;
   withFixInWeekBefore: number;
 }
+interface Bucket {
+  from: number;
+  to: number | null;
+  prs: number;
+  medianHours: number;
+  p90Hours: number;
+}
 export interface Figures {
   prs: { measured: number; merged: number; byBotsLeftOut: number; cutShort: number; toleratedChecks: string[] };
   waiting: Waiting;
   waitingOfMerged: Waiting;
   openNow: { number: number; turn: Turn; login: string | null; waitingHours: number; openHours: number }[];
-  heldBy: { login: string | null; turn: Turn; prs: number; hours: number }[];
+  heldBy: { login: string | null; turn: Turn; prs: number; hours: number; medianWaitHours: number; p90WaitHours: number }[];
+  concentration: { slowestTenthPrs: number; shareOfOpenTime: number | null; slowest: { number: number; title: string; hours: number }[] };
+  bySize: Bucket[];
+  byCommitsAfterOpen: Bucket[];
   checks: ({ name: string; runs: number; failureShare: number | null; finishedLast: number; medianMinutes: number | null } & AloneFigures & ToStart)[];
   ci: CiFigures;
   openToMerge: { prs: number; medianHours: number; p90Hours: number };

@@ -7,7 +7,7 @@
 //   merge   nothing left but to merge it
 //
 // Bots' reviews and comments never move the turn: they are not someone being waited for.
-import { failuresOf, headOf, isDraftAt, mergedOver, openSpansOf } from "./history.mjs";
+import { failuresOf, headOf, isDraftAt, mergedOver, openSpansOf, ranFor } from "./history.mjs";
 import { cutAt, unionWithin } from "./intervals.mjs";
 
 export const TURNS = ["draft", "ci", "author", "review", "merge"];
@@ -19,15 +19,15 @@ const INSIDERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const latest = (items, at) => items.reduce((found, item) => (item.at <= at && (found === null || item.at >= found.at) ? item : found), null);
 
 function ciOf(commit, ignored, until) {
-  const jobs = commit.checks.map((check) => [check.start, check.running ? until : check.end]).filter(([start, end]) => start !== null && end !== null);
-  const spans = jobs.length === 0 ? [] : [[commit.at, commit.at], ...jobs];
+  const jobs = commit.checks.map((check) => ranFor(check, until)).filter((span) => span !== null);
+  const first = Math.min(...jobs.map(([start]) => start));
+  const untilFirst = first > commit.at && first - commit.at <= CI_BRIDGE_MS ? [[commit.at, first]] : [];
+  const spans = [...untilFirst, ...jobs];
   const from = Math.min(...spans.map(([start]) => start));
   const to = Math.max(...spans.map(([, end]) => end));
-  // The push itself has no length, so it is widened to 1 ms for the union to keep it.
-  const widened = spans.map(([start, end]) => [start, Math.max(end, start + 1)]);
   return {
     at: commit.at,
-    running: spans.length === 0 ? [] : unionWithin(widened, from, to + 1, CI_BRIDGE_MS),
+    running: spans.length === 0 ? [] : unionWithin(spans, from, to, CI_BRIDGE_MS),
     failing: failuresOf(commit)
       .filter((failure) => !ignored.has(failure.name))
       .map((failure) => [failure.from, failure.to]),

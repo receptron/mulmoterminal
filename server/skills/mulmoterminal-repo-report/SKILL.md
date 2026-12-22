@@ -6,7 +6,8 @@ description: Find what slows a GitHub repository down and what to do about it. C
 # Find the bottleneck, prove it, turn it into work
 
 A program computes the figures; you explain them. **Never calculate or estimate a figure yourself**,
-and never state one that is not in the output. Reply and write the report in the user's language.
+and never state one that is not in the output. Reply and write the report in the user's language. The time
+between two timestamps you read on a PR may be given, named as such.
 
 ## 1. Collect
 
@@ -19,7 +20,8 @@ node "<this skill's folder>/collect.mjs" owner/repo --days 90    # a quiet repos
 
 - No repository named: use the one of the current folder's `origin`, or ask.
 - It takes from a few seconds to a couple of minutes. `--max` (300) caps the finished PRs read; when
-  `stoppedAtMax` is true the period really starts at `since`, so say that date and not the one asked for.
+  `stoppedAtMax` is true the period really starts at `since`: say that date and not the one asked for, or raise
+  `--max` when the user wanted the whole period.
 - When `openPrsNotRead` is above 0, the open PRs updated longest ago were not read. The longest waits may
   be among them, so do not call anything the longest.
 - Fewer than about 20 merged PRs: widen `--days` once, except in a comparison (section 6). If there are still few, say the figures are thin
@@ -43,19 +45,39 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `hoursInGapsOver4h` | mostly nights, weekends and other work, not something to be fast at |
 | `concentration` | a high share means a handful of PRs, so look at those; a low one means the process |
 | `heldBy` | who a turn was with. `login: null` is nobody in particular, which usually means no one was assigned |
-| `openNow` | what is stuck today, and with whom |
-| `checks` | `aloneHours`, over `alonePrs` PRs, is the CI time in which only this check was still running: look there first. `finishedLast` counts how often it was the last, however short the wait. `runs` are those that passed or failed, so 0 is a check that was cancelled, neutral or still running |
+| `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it |
+| `checks` | `aloneHours`, over `alonePrs` PRs, is the CI time in which only this check was still running: look there first. `finishedLast` counts how often it was the last, however short the wait. `runs` leaves out cancelled and skipped ones; `failureShare` is of those that passed or failed |
 | `medianMinutesToStart`, `p90MinutesToStart` | in each check and for `ci` as a whole: from its workflow being set off to its start. **Read these before calling a check slow**: a high p90 beside a low median is a queue at busy times, and fewer or shorter jobs help more there than a faster check |
 | `ci.hours` | the `ci` turn split at the start of the check that finished last: `beforeLastCheckStarted`, of which `ofThatNothingRunning`; `whileLastCheckRan`; and `replacedOrUnfinished`, which a newer push, a merge or the end of the period cut off |
 | `ci.merged` | merged PRs whose last commit still had a check running, or one that failed after the merge. Counts only |
 | `ci.groups` | `aloneHours` and `alonePrs` of matrix jobs together, by the name before the last `(…)`: while only its members ran. Judge splitting or speeding up a whole matrix by this, not by one member |
 | `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them; a job past its time limit is cancelled too |
-| `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: only a file whose `atLeast` is above it is clearly worse than the repository |
+| `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
 Traps:
 
+- `ci` is the time checks were unfinished, not the time somebody waited for them: people and agents go on working.
+  Gaps of up to five minutes with nothing running count as `ci`; a longer one goes to the turn that would follow.
+- A check can finish last because it started late: compare its time to start before blaming a slow check. That time is not
+  only a queue. A job that `needs` others also waits for them, a re-run counts from the first attempt, and a workflow held
+  for approval counts that too. When the check that finishes last is a short closing job, `beforeLastCheckStarted` is
+  mostly the others running. Look at the workflow's `needs` and at the jobs' `created_at` and `started_at`, compare jobs without
+  `needs`, and recommend fewer jobs or more runners only when the queue is seen there.
+  A gap of over five minutes with nothing running is in the turn that follows, often `merge`, and not in `ci`.
+- GitHub gives only the newest attempt of a check that was run again. A failure followed by a passing re-run is not in
+  `failureShare`, and the time in between is in another turn, so a flaky check looks better than it is. When a
+  finding rests on failures, look for runs with `run_attempt` above 1 on the commits of the PRs it is about, and read their
+  earlier attempts. Say how many commits you looked at.
+- For both, ask by commit and read every page, since a repository's newest runs are about other work:
+  `gh api --hostname github.com --paginate "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100"`,
+  `"repos/<owner>/<repo>/actions/runs?head_sha=<sha>&per_page=100"`, and for the jobs of a run with all its attempts
+  `"repos/<owner>/<repo>/actions/runs/<id>/jobs?filter=all&per_page=100"`.
+- Every check counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
+  a PR. Ask which checks matter here, and look at the PR before resting a finding on it.
+- `review` sees requests, verdicts and outside contributors. Reviews done elsewhere, or posted as the author's own
+  comments, land in `ci` or `merge`: 0 hours does not mean nobody reviews.
 - `merge` on a one-person repository also holds the time an agent or the author was still checking
   locally, which GitHub cannot see. Say so. `conversations` covers all the turns of the PRs it matched, not
   `merge` alone: show its totals beside the turns and do not subtract one from the other.
@@ -65,10 +87,6 @@ Traps:
   jobs wait for (`needs` in the workflow file): they would start earlier too, so look there before giving it as a limit.
   Hours are summed over PRs, so stacked PRs on one commit count it each. Many hours over one or two PRs are a run that hung,
   not a slow check: compare `medianMinutes`.
-- The time to start is not only a queue. A job that `needs` others also waits for them, a re-run counts from the first
-  attempt, and a workflow held for approval counts that too. So when the check that finishes last is a short closing job,
-  `beforeLastCheckStarted` is mostly the others running. Look in the workflow file, and compare jobs without `needs`.
-  A gap of over five minutes with nothing running is in the turn that follows, often `merge`, and not in `ci`.
 - `prs.cutShort` PRs had more events, commits, checks, files or labels than were read (`incomplete` in
   `detailFile`). Do not rest a finding on those alone.
 - A fix is a PR whose title starts with `fix`, `bug`, `bugfix` or `hotfix`, or that has a `bug` label or closes
@@ -79,7 +97,7 @@ Traps:
 - A bucket (`bySize`, `byCommitsAfterOpen`) shows what goes together, not what causes what.
 - `conversations` counts a wait once it ended. A question or CI watch still unanswered at the end of the period
   is in `agentAndUnclassifiedHours`, because a conversation nobody came back to looks the same. `openNow` shows
-  what is waiting now.
+  what was waiting at that moment.
 - `conversations.replies.repeated` are answers typed again and again. One that is always the same
   answer to the same question is a rule the agent could follow without asking. A question such as "how is it going?" is not an
   approval: it points at missing progress reports.
@@ -88,9 +106,10 @@ Traps:
 
 Before writing, open the PRs behind each candidate: the `slowest`, the `examples` of a file, the
 entries of `openNow`. `detailFile` holds every PR's turns and the checks of its last commit, with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
-rest. A cause you did not look for in at least two PRs is a guess, and is labelled as one.
+rest. A cause you did not look for in at least two PRs is a guess, and is labelled as one. Look also for a change
+of process inside the period (workflows, branch rules): the figures then mix two states.
 
-Keep at most five findings, ordered by the hours or fixes at stake. Each has:
+Keep at most five findings, the best supported with the most at stake first, each marked strong or weak. Each has:
 
 1. **What** — one sentence a person outside the project understands.
 2. **Evidence** — the figures and the PR numbers.
@@ -108,7 +127,7 @@ it from hours: a login that holds much is usually the one the process sends ever
 ## 4. Report
 
 With `presentHtml`, present one self-contained page. Without it, write the report in your reply. In
-this order: the answer in two sentences; where the time goes (one stacked bar); what is stuck now and
+this order: the answer in two sentences; where the time goes (one stacked bar); what is stuck at the end of the period and
 with whom; the findings; where the bugs gather; what these figures cannot show. Link PRs. Every colour
 has a text label beside it.
 
@@ -123,7 +142,8 @@ this folder may belong to another repository, and `gh` may be set to another ser
 the change, and a **How to check** line: the field, its value and period now, and the command to run
 again.
 
-**Never put anything from `conversations` in an issue**, and no login's hours: an issue may be public,
+**Never put anything from `conversations` in an issue**, no login's hours, and no clock times that
+show when someone works: an issue may be public,
 and those are one person's working day. Describe the process instead.
 
 ## 6. Did it help?
@@ -133,5 +153,7 @@ days since then up to yesterday, at most 30. When that is 0, say it is too early
 with `--days N --until <N days after the change>`. If either is `stoppedAtMax`, or stops because the period was not
 reached, raise `--max` until both cover all N days. Never change `--days` on one side: the periods would overlap
 or take in the day of the change. A bug label added later counts in both periods, so an older period has had
-longer to collect them; say so when comparing fixes. Compare the field the issue named. Say how many
+longer to collect them; say so when comparing fixes. Compare the field the issue named, and only
+figures of merged PRs (`waitingOfMerged`, `openToMerge`, `bugs`, the buckets) when `openPrsNotRead` is above 0 on
+either side: each run then read a different part of the open PRs. Say how many
 PRs each side has and what else changed in between; a difference on a few PRs is not a result.

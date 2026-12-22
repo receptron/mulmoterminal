@@ -1,5 +1,5 @@
 // What pull requests waited for while their turn was `ci`, and the runs that were cancelled. Pure.
-import { headOf } from "./history.mjs";
+import { headOf, ranFor } from "./history.mjs";
 import { cutAt, median, percentile, round1, unionWithin, totalMs } from "./intervals.mjs";
 
 const HOUR_MS = 3_600_000;
@@ -17,18 +17,8 @@ export function groupOf(name) {
   return name.slice(0, opening).trimEnd() || name;
 }
 
-/** [start, end], up to `until` while it runs. Null when GitHub did not say when it started or ended.
- *  GitHub leaves some checks IN_PROGRESS for good after giving them an end and a conclusion: the end holds. */
-function spanOf(check, until) {
-  const end = check.end ?? (check.running ? until : null);
-  return check.start === null || end === null ? null : [check.start, end];
-}
-
-// A skipped job has no length, and GitHub can date its end before its start.
-const hasRun = (span) => span !== null && span[1] > span[0];
-
 const isRunningAt = (check, at, until) => {
-  const span = spanOf(check, until);
+  const span = ranFor(check, until);
   return span !== null && span[0] <= at && at < span[1];
 };
 
@@ -43,7 +33,7 @@ function namesRunning(pr, at, until) {
  *  the names running in that piece. Two runs of one name count once: a faster check is faster in both. */
 export const piecesOfCi = (turns, until) =>
   turns.flatMap(({ pr, segments }) => {
-    const edges = pr.commits.flatMap(({ at, checks }) => [at, ...checks.flatMap((check) => spanOf(check, until) ?? [])]);
+    const edges = pr.commits.flatMap(({ at, checks }) => [at, ...checks.flatMap((check) => ranFor(check, until) ?? [])]);
     return segments
       .filter((segment) => segment.turn === "ci")
       .flatMap(({ from, to }) => cutAt([from, to], edges))
@@ -92,7 +82,7 @@ function cancelledRuns(turns, window) {
  *  GitHub dates the start of one that never got a runner at its creation. */
 export function toStart(runs) {
   const waits = runs
-    .filter((check) => check.triggered !== null && !check.cancelled && hasRun(spanOf(check, null)))
+    .filter((check) => check.triggered !== null && !check.cancelled && ranFor(check) !== null)
     .map((check) => Math.max(0, check.start - check.triggered) / MINUTE_MS);
   return { medianMinutesToStart: round1(median(waits)), p90MinutesToStart: round1(percentile(waits, P90)) };
 }
@@ -100,8 +90,8 @@ export function toStart(runs) {
 /** The spans of the checks waited for at an instant. One still running has no end yet. */
 const spansAt = (pr, at) =>
   checksAt(pr, at)
-    .map((check) => spanOf(check, Infinity))
-    .filter(hasRun);
+    .map((check) => ranFor(check, Infinity))
+    .filter((span) => span !== null);
 
 /** The last check to finish in a stretch of CI, unless one was still running when it stopped. */
 function lastFinished(spans, [from, to]) {

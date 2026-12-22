@@ -59,6 +59,8 @@ describe("the conversations layer", () => {
     const later = [11, 12, 13].flatMap((n) => [says(n), human(n + 0.5, "private")]);
     const headings = [1, 2, 3].flatMap((n) => [says(n), human(n + 0.5, `private heading\nbody ${String(n)}`)]);
     expect(figures([link(0), ...headings, ...later])?.replies).toMatchObject({ count: 3, repeated: [] });
+    const twice = [1, 2].flatMap((n) => [says(n), human(n + 0.5, "private")]);
+    expect(figures([link(0), ...twice])?.replies).toMatchObject({ count: 2, repeated: [] });
     const typed = (length: number): unknown => figures([link(0), ...[1, 2, 3].flatMap((n) => [says(n), human(n + 0.5, "x".repeat(length))])])?.replies.repeated;
     expect([typed(41), typed(40)]).toEqual([[], [{ text: "x".repeat(40), count: 3 }]]);
   });
@@ -101,6 +103,11 @@ describe("the conversations layer", () => {
     const asks = { type: "assistant", timestamp: at(1), message: { content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: {} }] } };
     expect(figures([link(0), asks])).toMatchObject({ waitingForPersonHours: 0, agentAndUnclassifiedHours: 10 });
     expect(figures([link(0), asks, result(4, "q")])).toMatchObject({ waitingForPersonHours: 3 });
+    const watch = runs(0.5, "a", "gh pr checks 1 --watch", true);
+    const during = [link(0), watch, result(0.5, "a"), asks, notified(3, "a"), result(4, "q")];
+    expect(figures(during)).toMatchObject({ waitingForPersonHours: 1, waitingForCiHours: 2.5 });
+    const together = [link(0), asks, runs(1, "a", "gh pr checks 1 --watch"), result(3, "a"), result(4, "q")];
+    expect(figures(together)).toMatchObject({ waitingForPersonHours: 1, waitingForCiHours: 2 });
   });
 
   it("does not let a server left running excuse the person all day", () => {
@@ -123,6 +130,11 @@ describe("the conversations layer", () => {
       return conversationFigures([pr()], [conversation], { since: h(0), until: h(10) });
     };
     expect(upTo([link(0), says(1), human(12, "go")])).toEqual(upTo([link(0), says(1)]));
+  });
+
+  it("does not take another repository's PR of the same number for this one's", () => {
+    const foreign = { type: "pr-link", timestamp: at(0), prNumber: 1, prRepository: "octo/other" };
+    expect(figures([link(0, 2), foreign, says(1), human(3, "go")])).toBeNull();
   });
 
   it("is absent when no conversation opened a measured PR", () => {

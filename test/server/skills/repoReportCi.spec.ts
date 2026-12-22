@@ -103,11 +103,6 @@ describe("the time a check alone kept pull requests waiting", () => {
     });
   });
 
-  it("takes the end GitHub gave a check it still calls in progress", () => {
-    const open = withChecks([named("test", 0, 1, { running: true })], { mergedAt: null, endAt: null });
-    expect(aloneOf([open])).toEqual({ test: [1, 1] });
-  });
-
   it("is cut to the window, and does not know how a past period went on", () => {
     const checks = [named("slow", 0, 6), named("next", 0, 4)];
     expect(aloneOf([withChecks(checks)], { since: h(5) })).toMatchObject({ slow: [1, 1] });
@@ -143,7 +138,10 @@ describe("cancelled runs", () => {
     ];
     const { ci, checks: rows } = figuresOf([withChecks(checks), withChecks(checks, { number: 2 })], window);
     expect(ci.cancelled).toEqual({ runs: 2, minutes: 30 });
-    expect(rows).toMatchObject([{ name: "test", runs: 1, failureShare: 0, medianMinutes: 60 }]);
+    expect(rows).toMatchObject([
+      { name: "test", runs: 1, failureShare: 0, medianMinutes: 60 },
+      { name: "neutral", runs: 1, failureShare: null },
+    ]);
   });
 
   it("belong to the period they ended in", () => {
@@ -312,16 +310,18 @@ describe("over generated pull requests", () => {
     const triggered = h(start) - random.below(60) * MINUTE;
     return named(name, start, start + length, { ...outcome, triggered, ...(chance(0.1) ? { start: null } : {}) });
   };
+  /** Now and then with a check that starts soon after the commit, which chance alone hardly gives. */
+  const anyCommit = (id: string): PullRequest["commits"][number] => {
+    const pushed = at();
+    const soon = chance(0.3) ? [named("build", pushed + random.below(5) / 60, pushed + 1)] : [];
+    return { id, at: h(pushed), checks: [...soon, ...Array.from({ length: random.below(6) }, anyCheck)] };
+  };
   const anyPr = (number: number): PullRequest =>
     pr({
       number,
       ...(chance(0.4) ? { mergedAt: null, endAt: null } : {}),
       events: Array.from({ length: random.below(3) }, () => event(random.pick(["ready", "drafted", "closed", "reopened"] as const), h(at()), "ann")),
-      commits: Array.from({ length: random.below(4) }, (_, n) => ({
-        id: `${String(number)}-${String(n)}`,
-        at: h(at()),
-        checks: Array.from({ length: random.below(6) }, anyCheck),
-      })),
+      commits: Array.from({ length: random.below(4) }, (_, n) => anyCommit(`${String(number)}-${String(n)}`)),
     });
   const ciOf = (one: PullRequest, until: number): { pr: PullRequest; segments: Segment[] } => {
     const known = asOf(one, until);
@@ -360,7 +360,7 @@ describe("over generated pull requests", () => {
         if (stretch.idle > 0 && stretch.whileRunning > 0) split += 1;
       });
     });
-    expect(split).toBeGreaterThan(5);
+    expect(split).toBeGreaterThan(50);
   });
 
   it("agrees with asking at every minute how many checks were running", () => {
