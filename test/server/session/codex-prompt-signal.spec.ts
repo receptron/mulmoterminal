@@ -10,10 +10,14 @@
 //
 // So both boundaries publish. Whichever way the flush timing actually goes, one of the two finds
 // the prompt and the other is a redundant read of a file the pane was going to read anyway.
-import { describe, it, expect, vi } from "vitest";
-import { applyBoundary } from "../../../server/session/activity/codex-activity-track.js";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { applyBoundary, trackCodexActivity } from "../../../server/session/activity/codex-activity-track.js";
+import { appendFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
-import { activity, lastHookEvent } from "../../../server/session/registry.js";
+import { forgetLeftOpen, leftOpenOf, noteLeftOpen } from "../../../server/session/activity/left-open.js";
+import { makeTempDir } from "../../support/tempDir";
+import { lastHookEvent } from "../../../server/session/registry.js";
 
 const SESSION = "11111111-2222-4333-8444-555555555555";
 
@@ -72,20 +76,35 @@ describe("a codex turn tells the prompts pane to reload", () => {
 });
 
 // Reattaching re-reads the start of the turn a restart left open (#4225).
-describe("a start re-read on reattach", () => {
-  const restart = (waiting: boolean): string | undefined => {
-    lastHookEvent.delete(SESSION);
-    activity.set(SESSION, { working: true, waiting, event: DIALOG_EVENT });
-    applyBoundary(SESSION, "started", deps(), true);
-    activity.delete(SESSION);
-    return lastHookEvent.get(SESSION);
+describe("a dialog left open by a restart", () => {
+  afterEach(() => forgetLeftOpen(SESSION));
+  const leftAfter = (boundary: "started" | "completed", restored: boolean): boolean => {
+    noteLeftOpen(SESSION, { working: true, waiting: true, event: DIALOG_EVENT });
+    applyBoundary(SESSION, boundary, deps(), restored);
+    return leftOpenOf(SESSION).dialog;
   };
 
-  it("does not pass for progress past the approval the session is recorded as stopped on", () => {
-    expect(restart(true)).toBeUndefined();
+  it("outlives the start of its own turn, re-read on reattach", () => {
+    expect(leftAfter("started", true)).toBe(true);
   });
 
-  it("is the newest event otherwise", () => {
-    expect(restart(false)).toBe("UserPromptSubmit");
+  it("ends with a turn that starts or completes now", () => {
+    expect(leftAfter("started", false)).toBe(false);
+    expect(leftAfter("completed", false)).toBe(false);
+  });
+
+  it("is what the rollout's tail hands over: the open turn as restored, a later one as new", async () => {
+    const line = (type: string) => `${JSON.stringify({ type: "event_msg", payload: { type, turn_id: "t1" } })}\n`;
+    const file = path.join(makeTempDir("mt-codex-restored-"), "rollout.jsonl");
+    writeFileSync(file, line("task_started"));
+    noteLeftOpen(SESSION, { working: true, waiting: true, event: DIALOG_EVENT });
+    let alive = true;
+    const tracked = { ...deps(), isAlive: () => alive };
+    trackCodexActivity(SESSION, file, { startAtEnd: true, restoreOpenTurn: true }, tracked);
+    await vi.waitFor(() => expect(tracked.setWorking).toHaveBeenCalledTimes(1));
+    expect(leftOpenOf(SESSION).dialog).toBe(true);
+    appendFileSync(file, line("task_complete"));
+    await vi.waitFor(() => expect(leftOpenOf(SESSION).dialog).toBe(false), { timeout: 8000 });
+    alive = false;
   });
 });

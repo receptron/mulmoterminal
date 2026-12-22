@@ -141,7 +141,12 @@ const statusCounts = computed(() => countByStatus(state.value.cells, statusForSo
 // That order as bare uids — what every transform taking "the on-screen order" wants. The FULL list,
 // never `displayCells`, which un-zoomed is only the current page.
 const orderUids = computed(() => orderedCells.value.map((c) => c.uid));
-const jumps = useGridJumps(state, focusedCellUid, () => orderUids.value);
+const jumps = useGridJumps(
+  state,
+  focusedCellUid,
+  () => orderUids.value,
+  () => nextTick(adoptUnplacedSessions),
+);
 const expandedUid = computed(() => zoomedUid(state.value));
 // The page on screen, the whole list while zoomed, plus whatever the collection pane claimed —
 // a cell that is not rendered cannot be teleported into it (displayCells.ts, #2001).
@@ -707,15 +712,18 @@ let sweepCloses: Set<string> | null = null;
 // this PR). One flag rather than a count: every sweep asks for the whole list, so N deferred
 // triggers and one are the same question.
 let sweepAgain = false;
-async function adoptUnplacedSessions(): Promise<void> {
+let sweeping: Promise<void> = Promise.resolve();
+/** Settles once a sweep sent after this call has landed. */
+function adoptUnplacedSessions(): Promise<void> {
   // One sweep at a time. The route watcher can fire again before the fetch resolves — leave the
   // grid for an overlay and come straight back — and both runs would read `cells` before either
   // inserted, so both would adopt the same session and give it two cells fighting over one socket.
   // The per-row guard below cannot catch that: it reads state neither call has written yet.
-  if (sweepCloses) {
-    sweepAgain = true;
-    return;
-  }
+  if (sweepCloses) sweepAgain = true;
+  else sweeping = sweepUnplacedSessions();
+  return sweeping;
+}
+async function sweepUnplacedSessions(): Promise<void> {
   const closedMeanwhile = (sweepCloses = new Set());
   try {
     const res = await fetchWithTimeout("/api/sessions/unplaced");
@@ -744,7 +752,7 @@ async function adoptUnplacedSessions(): Promise<void> {
     // grid stays mounted under an overlay anyway — the cell is simply there when the user returns.
     if (sweepAgain) {
       sweepAgain = false;
-      void adoptUnplacedSessions();
+      await sweepUnplacedSessions();
     }
   }
 }

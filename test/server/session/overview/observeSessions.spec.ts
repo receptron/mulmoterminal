@@ -22,6 +22,8 @@ vi.mock("../../../../server/git/forge-support.js", async (original) => ({
 
 const registry = await import("../../../../server/session/registry.js");
 const { noteOtherWrite, stopWatchingOtherWrites, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
+const { forgetLeftOpen, leftOpenAfterHook, noteLeftOpen } = await import("../../../../server/session/activity/left-open.js");
+const { answerPermission, forgetAnsweredQuestion } = await import("../../../../server/session/answerQuestion.js");
 const { observeSessions } = await import("../../../../server/session/overview/observeSessions.js");
 
 const asked: TimedCall = {
@@ -38,7 +40,8 @@ const OTHER = "11111111-2222-4333-8444-5555555555bb";
 const attach = (id: string, over: Partial<PtyEntry> = {}): void => {
   registry.ptys.set(id, { agent: "claude", cwd: `/w/${id}`, active: false, ...over } as PtyEntry);
 };
-const observe = (calls: TimedCall[] = []) => observeSessions(async () => calls);
+const screenOf = vi.fn(async () => "");
+const observe = (calls: TimedCall[] = []) => observeSessions({ callsOf: async () => calls, screenOf });
 const idsOf = async () => (await observe()).map((seen) => seen.session);
 
 beforeEach(() => {
@@ -52,6 +55,9 @@ afterEach(() => {
     registry.activity.delete(id);
     registry.openQuestions.delete(id);
     registry.lastHookEvent.delete(id);
+    registry.permissionAsks.delete(id);
+    forgetLeftOpen(id);
+    forgetAnsweredQuestion(id);
     registry.translationWorkerIds.delete(id);
     stopWatchingOtherWrites(id);
   });
@@ -129,23 +135,81 @@ describe("whether it may be answered from here", () => {
   });
 });
 
-describe("a permission request under a subagent's hooks", () => {
-  const bash: TimedCall = { toolUseId: "b1", toolName: "Bash", toolInput: { command: "ls" }, status: "running", at: 70 };
+describe("a permission request", () => {
+  const ASK = { toolName: "Edit", toolInput: { file_path: "/w/app.ts" } };
+  const ON_SCREEN = [
+    " Do you want to make this edit to app.ts?",
+    " ❯ 1. Yes",
+    "   2. Yes, allow all edits during this session (shift+tab)",
+    "   3. No, and tell Claude what to do differently (esc)",
+  ].join("\n");
+  const edit: TimedCall = { toolUseId: "b1", toolName: ASK.toolName, toolInput: ASK.toolInput, status: "running", at: 70 };
   beforeEach(() => {
     attach(ID);
-    registry.permissionAsks.set(ID, { toolName: "Bash", toolInput: { command: "ls" } });
-    registry.lastHookEvent.set(ID, "PreToolUse");
+    registry.permissionAsks.set(ID, ASK);
+    registry.lastHookEvent.set(ID, "Notification");
     watchOtherWrites(ID, PERMISSION_DIALOG);
+    screenOf.mockReset();
+    screenOf.mockResolvedValue("$ ");
   });
-  afterEach(() => registry.permissionAsks.delete(ID));
+  const blocked = async () => (await observe([edit]))[0]?.blocked;
 
-  it("is still waited on", async () => {
-    expect((await observe([bash]))[0]).toMatchObject({ blocked: true, question: null, waitingSinceMs: 70 });
+  it("is waited on under a subagent's hooks, with no screen read", async () => {
+    registry.lastHookEvent.set(ID, "PreToolUse");
+    expect((await observe([edit]))[0]).toMatchObject({ blocked: true, question: null, waitingSinceMs: 70 });
+    expect(screenOf).not.toHaveBeenCalled();
   });
 
-  it("is not once something was typed into it: a denial sends no hook", async () => {
+  it("is over once denied, though a denial sends no hook and its notification is still the newest", async () => {
     noteOtherWrite(ID);
-    expect((await observe([bash]))[0]).toMatchObject({ blocked: false });
+    expect(await blocked()).toBe(false);
+  });
+
+  it("is still waited on when what was typed only moved its cursor, or the screen cannot be read", async () => {
+    noteOtherWrite(ID);
+    screenOf.mockResolvedValue(ON_SCREEN);
+    expect(await blocked()).toBe(true);
+    screenOf.mockRejectedValue(new Error("copy mode"));
+    expect(await blocked()).toBe(true);
+  });
+
+  it("is over once answered from the phone, before the agent's next hook", async () => {
+    const answered = await answerPermission(
+      {
+        askOf: () => ASK,
+        otherWriteCount: () => 0,
+        dialogGeneration: () => 1,
+        watchedDialog: () => PERMISSION_DIALOG,
+        callsOf: async () => [edit],
+        screenOf: async () => ON_SCREEN,
+        takesKeys: () => true,
+        write: () => true,
+      },
+      { sessionId: ID, toolUseId: "b1", allow: false },
+    );
+    expect(answered).toEqual({ ok: true });
+    expect(await blocked()).toBe(false);
+  });
+});
+
+describe("what a restart left open", () => {
+  const RESTORED = { working: true, waiting: true, event: DIALOG_EVENT, at: 9 };
+  beforeEach(() => {
+    attach(ID);
+    registry.activity.set(ID, RESTORED);
+    noteLeftOpen(ID, RESTORED);
+  });
+
+  it("is still waited on after its terminal was viewed without an answer", async () => {
+    registry.activity.set(ID, { ...RESTORED, waiting: false });
+    registry.lastHookEvent.set(ID, "UserPromptSubmit"); // a codex turn's start, re-read on reattach
+    expect((await observe())[0]).toMatchObject({ blocked: true, question: null });
+  });
+
+  it("is not revived by a subagent's hook once the conversation was cleared", async () => {
+    leftOpenAfterHook(ID, { event: "SessionStart", source: "clear" });
+    registry.lastHookEvent.set(ID, "PreToolUse");
+    expect((await observe([asked]))[0]).toMatchObject({ blocked: false });
   });
 });
 

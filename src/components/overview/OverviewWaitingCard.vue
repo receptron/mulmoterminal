@@ -5,7 +5,7 @@ import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { OVERVIEW_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../../common/askQuestion";
 import type { OverviewWaiting } from "../../../common/overview";
-import { gridSessionJump, showGrid } from "../../composables/gridSessionJump";
+import { gridSessionJump, openSessionInGrid } from "../../composables/gridSessionJump";
 import { postAnswer, postWords } from "../../composables/openQuestion";
 import { refreshOverview } from "../../composables/overviewStore";
 import QuestionPane from "../QuestionPane.vue";
@@ -26,8 +26,7 @@ onUnmounted(() => clearTimeout(showAgain));
 const answerHere = computed(() => props.item.question !== null && props.item.answerable);
 const inGrid = computed(() => gridSessionJump.value?.has(props.item.session) ?? false);
 const destination = computed(() => [props.item.project, props.item.title].filter(Boolean).join(t("overview.separator")));
-// A session no cell has taken yet is given one by the grid when it is shown.
-const openTerminal = (): void => (inGrid.value ? gridSessionJump.value?.goTo(props.item.session) : showGrid());
+const openTerminal = (): void => (inGrid.value ? gridSessionJump.value?.goTo(props.item.session) : openSessionInGrid(props.item.session));
 
 async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | null>): Promise<void> {
   const event = props.item.question;

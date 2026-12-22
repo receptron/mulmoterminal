@@ -4,8 +4,9 @@ import { sessionDisplayName } from "../../../common/sessionMemo.js";
 import { repoForDir, type DirRepo } from "../../git/forge-support.js";
 import { tmuxAvailable, tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
 import { blockedOnDialog } from "../activity/activity-transition.js";
+import { leftOpenOf } from "../activity/left-open.js";
 import { isAnswered } from "../answerQuestion.js";
-import { hasOpenPermission, isLiveQuestion } from "../answerQuestionOnHost.js";
+import { isLiveQuestion, permissionStanding, type PermissionStanding } from "../answerQuestionOnHost.js";
 import {
   activity,
   activityStateHydrated,
@@ -18,7 +19,6 @@ import {
   lastPrompts,
   openQuestions,
   permissionAsks,
-  promptCounts,
   ptys,
   sessionMemos,
   sessionMemosHydrated,
@@ -29,7 +29,11 @@ import { otherWriteCount } from "../write-to-session.js";
 import type { ObservedSession } from "./buildOverview.js";
 import { openDialogOf, type DialogSignals, type OpenDialog, type TimedCall } from "./openDialog.js";
 
-export type CallsOf = (sessionId: string) => Promise<readonly TimedCall[]>;
+/** What is read about a session beyond this process's own records. */
+export interface SessionReads {
+  callsOf: (sessionId: string) => Promise<readonly TimedCall[]>;
+  screenOf: (sessionId: string) => Promise<string>;
+}
 
 // A directory's remote almost never changes, and the overview is read every few seconds.
 const REPO_TTL_MS = 10 * 60_000;
@@ -70,13 +74,12 @@ async function runningAgentSessions(): Promise<string[]> {
   return [...here, ...survivors].filter((id) => !isBackgroundSession(id) && !translationWorkerIds.has(id));
 }
 
-const signalsOf = (session: string, calls: readonly TimedCall[]): DialogSignals => ({
-  openQuestions: openQuestions.get(session)?.size ?? 0,
-  newestHookEvent: lastHookEvent.get(session),
-  permissionOpen: hasOpenPermission(session, calls),
+const signalsOf = (session: string, permission: PermissionStanding): DialogSignals => ({
+  questionOpen: (openQuestions.get(session)?.size ?? 0) > 0,
+  permission,
   permissionAgentId: permissionAsks.get(session)?.agentId,
-  working: activity.get(session)?.working === true,
-  prompted: (promptCounts.get(session) ?? 0) > 0,
+  newestHookEvent: lastHookEvent.get(session),
+  leftOpen: leftOpenOf(session),
   recordedAsBlocked: blockedOnDialog(activity.get(session)),
 });
 
@@ -88,11 +91,11 @@ function canAnswer(session: string, dialog: OpenDialog | null): boolean {
 }
 
 // Everything awaited comes first, so the rest is one moment's reading.
-async function observe(session: string, callsOf: CallsOf): Promise<ObservedSession> {
+async function observe(session: string, { callsOf, screenOf }: SessionReads): Promise<ObservedSession> {
   const cwd = cwdForSession(session);
-  const [repo, calls] = await Promise.all([repoOfDir(cwd), callsOf(session)]);
+  const [repo, calls, permission] = await Promise.all([repoOfDir(cwd), callsOf(session), permissionStanding(session, callsOf, screenOf)]);
   const state = activity.get(session);
-  const dialog = openDialogOf(session, signalsOf(session, calls), calls);
+  const dialog = openDialogOf(session, signalsOf(session, permission), calls);
   return {
     session,
     cwd,
@@ -106,9 +109,9 @@ async function observe(session: string, callsOf: CallsOf): Promise<ObservedSessi
   };
 }
 
-export async function observeSessions(callsOf: CallsOf): Promise<ObservedSession[]> {
+export async function observeSessions(reads: SessionReads): Promise<ObservedSession[]> {
   await Promise.all([activityStateHydrated, backgroundSessionsHydrated, devTerminalCwdsHydrated, sessionMemosHydrated]);
   const sessions = await runningAgentSessions();
   forgetExpiredRepos(Date.now());
-  return Promise.all(sessions.map((session) => observe(session, callsOf)));
+  return Promise.all(sessions.map((session) => observe(session, reads)));
 }

@@ -4,10 +4,13 @@
 
 - **`GET /api/overview`** answers two lists: the sessions stopped on the user, and a count per project.
   The browser never asks session by session.
-- **A session is waiting** when a question dialog is open, its newest hook is a permission prompt, or a
-  permission request is still open under a subagent's later hooks. After a server restart no hook has been
-  heard, so the persisted activity and the tool-call record are read instead. The `waiting` flag alone is
-  not used: it is also the unread mark.
+- **A session is waiting only on one of these grounds**, each with its own end (`openDialog.ts`): a question
+  dialog is open; its permission request is open (once something was typed into it the screen decides, since
+  a denial sends no hook and moving the cursor is typing too); a dialog or a question the last host process
+  left open, until a hook of the main agent ends it (`left-open.ts`); or, where no request is recorded, the
+  newest hook says so. The `waiting` flag alone is not used: it is also the unread mark, and viewing clears it.
+- **The way to a terminal is the grid's own link** (`/terminals?session=`), which now first gives a cell to a
+  session that has none, and says so when this grid cannot show it.
 - **Sessions that outlived a restart are included** while tmux still holds them. What was typed into their
   dialog is not known, reattached or not, so their question is shown and answered in the terminal.
 - **A tmux that cannot be asked is a failed read**, never an empty list.

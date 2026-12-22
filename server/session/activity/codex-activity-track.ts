@@ -7,8 +7,8 @@ import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
-import { activity, lastHookEvent } from "../registry.js";
-import { blockedOnDialog } from "./activity-transition.js";
+import { lastHookEvent } from "../registry.js";
+import { leftOpenAfterHook } from "./left-open.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
 import { messageOf } from "../../errors.js";
@@ -55,8 +55,9 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
 export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps, restored = false): void {
   const event = HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
-  // Not a start re-read on reattach while a dialog is recorded: that turn began before the dialog opened.
-  if (!restored || !blockedOnDialog(activity.get(sessionId))) lastHookEvent.set(sessionId, event);
+  lastHookEvent.set(sessionId, event);
+  // Not for a start re-read on reattach: that turn began before whatever was left open in it.
+  if (!restored) leftOpenAfterHook(sessionId, { event });
   // BOTH boundaries, and not derived from the effects below: a `setWorking` that does not move the
   // flag publishes nothing, so reading the pane's signal off the activity row loses the prompt that
   // starts a turn while one is already open (#1749).

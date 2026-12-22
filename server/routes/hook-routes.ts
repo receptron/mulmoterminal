@@ -32,6 +32,7 @@ import { speaksForConversation } from "../session/activity/conversation-hook.js"
 import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, permissionAsks, promptCounts, ptys } from "../session/registry.js";
 import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { nextOpenQuestions } from "../session/activity/open-questions.js";
+import { leftOpenAfterHook } from "../session/activity/left-open.js";
 import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../session/activity/background-tasks.js";
 import {
   clearedClaudeIdOf,
@@ -372,6 +373,8 @@ async function handleSessionHook(
   // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
   // overwrite the one after it, or write the record back after its session was reaped. Every hook,
   // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
+  // Attached or not: a session the last process left in tmux posts here before anything attaches to it.
+  leftOpenAfterHook(sessionId, { event, agentId: fields.agentId, source: body.source });
   if (entry) noteHookEvent(deps, sessionId, fields, toolPayload(body).tool_use_id);
   else noteUnattachedHook(sessionId);
   const active = !!(entry && entry.active);

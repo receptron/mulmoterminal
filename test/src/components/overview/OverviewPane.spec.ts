@@ -143,12 +143,12 @@ describe("OverviewPane", () => {
     expect(goTo).toHaveBeenCalledWith("a");
     expect(permission?.get("[data-testid=overview-open-terminal]").attributes("aria-label")).toContain("me/app");
     expect(survivor?.text()).toContain("Which side?");
-    // No cell holds this one: showing the grid is what gives it one.
+    // No cell holds this one: the grid's link is what gives it one.
     await router.push("/overview");
     await survivor?.get("[data-testid=overview-open-terminal]").trigger("click");
     await flushPromises();
     expect(goTo).toHaveBeenCalledTimes(1);
-    expect(router.currentRoute.value.name).toBe("terminals");
+    expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: "b" } });
   });
 
   it("shows each project's state", async () => {

@@ -55,6 +55,8 @@ vi.mock("../../../../server/session/registry.js", () => ({ ptys: new Map() }));
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 
+const { forgetLeftOpen, leftOpenOf, noteLeftOpen } = await import("../../../../server/session/activity/left-open.js");
+
 const GENERATED_STARTS = 200;
 /** Only a Claude session is created with the mark: only its first hook can be waited for. */
 const markFor = (agent: string): Record<string, string> => (agent === "claude" ? { MARK: "1" } : {});
@@ -178,5 +180,24 @@ describe("startAgentPty", () => {
       expect(ptys.has(start.sessionId)).toBe(false);
       expect(order).toEqual(["ptySpawn"]);
     }
+  });
+});
+
+// A turn left open belongs to the process that was running it (#4225).
+describe("a turn the last host process left open", () => {
+  const leftAfterStart = (reattached: boolean): boolean => {
+    Object.assign(outcome, { reattached, throws: false });
+    noteLeftOpen("left", { working: true });
+    startAgentPty({ sessionId: "left", ws: null, cwd: "/w", agent: "claude", file: "claude", args: [], spawnEnv: {}, note: null });
+    return leftOpenOf("left").turn;
+  };
+  afterEach(() => {
+    outcome.reattached = false;
+    forgetLeftOpen("left");
+  });
+
+  it("stays open when the running agent is attached to, and not when a new one is started", () => {
+    expect(leftAfterStart(true)).toBe(true);
+    expect(leftAfterStart(false)).toBe(false);
   });
 });

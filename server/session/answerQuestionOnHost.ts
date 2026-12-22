@@ -1,5 +1,5 @@
-import { answerPermission, answerQuestion, currentPermission, witnessPermission } from "./answerQuestion.js";
-import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
+import { answerPermission, answerQuestion, currentPermission, isAnswered, witnessPermission } from "./answerQuestion.js";
+import { PERMISSION_DIALOG, openPermissionOf, permissionKeyFor, type PermissionAsk, type PermissionPrompt } from "./permissionPrompt.js";
 import { paneTakesKeys } from "./permissionPane.js";
 import { openQuestions, permissionAsks, ptys } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
@@ -79,6 +79,7 @@ export async function answerQuestionOnHost(
 
 /** The session's recorded tool calls — injected so this module holds no store of its own. */
 export type CallsOf = Parameters<typeof answerQuestion>[0]["callsOf"];
+type ScreenOf = (sessionId: string) => Promise<string>;
 
 const permissionState = { askOf: (id: string) => permissionAsks.get(id), otherWriteCount, dialogGeneration, watchedDialog };
 
@@ -86,22 +87,36 @@ const permissionState = { askOf: (id: string) => permissionAsks.get(id), otherWr
  *  the dialog, and its screen. `screenOf` is injected: reading a screen is the remote host's job.
  *  The key goes only through the PTY entry the answer started with: one replaced meanwhile (a
  *  reconnect re-registers the id) is another client, and the screen read was not through it. */
-export const answerPermissionOnHost = (
-  sessionId: string,
-  toolUseId: string,
-  allow: boolean,
-  callsOf: CallsOf,
-  screenOf: (sessionId: string) => Promise<string>,
-) => {
+export const answerPermissionOnHost = (sessionId: string, toolUseId: string, allow: boolean, callsOf: CallsOf, screenOf: ScreenOf) => {
   const pty = ptys.get(sessionId);
   const takesKeys = (id: string): boolean => ptys.get(id) === pty && paneTakesKeys(id) === true;
   return answerPermission({ ...permissionState, callsOf, screenOf, takesKeys, write: writeAnswerKey }, { sessionId, toolUseId, allow });
 };
 
-/** Whether the session's permission request still holds a dialog, as far as the hooks and the keyboard say.
- *  Not whether it is on screen: a denial or an Esc sends no hook, but it is typed, and that is counted. */
-export const hasOpenPermission = (sessionId: string, calls: Awaited<ReturnType<CallsOf>>): boolean =>
-  currentPermission(permissionState, sessionId, witnessPermission(permissionState, sessionId), calls) !== null;
+/** Where the session's newest permission request stands. "gone": answered from here, or typed into and no
+ *  longer on screen. "unknown": no request is recorded, or the record does not match it. */
+export type PermissionStanding = "open" | "gone" | "unknown";
+
+const stillOnScreen = async (sessionId: string, ask: PermissionAsk, screenOf: ScreenOf): Promise<boolean> => {
+  try {
+    return permissionKeyFor(await screenOf(sessionId), true, ask) !== null;
+  } catch {
+    return true;
+  }
+};
+
+/** A denial and an Esc send no hook, but both are typed. So is moving the dialog's cursor, which leaves it
+ *  open, so once something was typed the screen decides; one that cannot be read leaves it open. */
+export const permissionStanding = async (sessionId: string, callsOf: CallsOf, screenOf: ScreenOf): Promise<PermissionStanding> => {
+  const ask = permissionAsks.get(sessionId);
+  const calls = await callsOf(sessionId);
+  if (!ask || permissionAsks.get(sessionId) !== ask) return "unknown";
+  const asked = openPermissionOf(calls, ask, sessionId);
+  if (asked && isAnswered(sessionId, asked.toolUseId)) return "gone";
+  const typed = watchedDialog(sessionId) === PERMISSION_DIALOG && otherWriteCount(sessionId) > 0;
+  if (typed) return (await stillOnScreen(sessionId, ask, screenOf)) ? "open" : "gone";
+  return asked ? "open" : "unknown";
+};
 
 /** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a
  *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered
@@ -109,11 +124,7 @@ export const hasOpenPermission = (sessionId: string, calls: Awaited<ReturnType<C
  *  A pane that cannot be read right now (a tmux mode, a failed capture) throws, so the phone
  *  retries instead of reading "no dialog"; a dialog that changed during the read is null, and so is
  *  one whose PTY went away or was replaced meanwhile (its client is no longer the one that read). */
-export const openPermissionOnHost = async (
-  sessionId: string,
-  callsOf: CallsOf,
-  screenOf: (sessionId: string) => Promise<string>,
-): Promise<PermissionPrompt | null> => {
+export const openPermissionOnHost = async (sessionId: string, callsOf: CallsOf, screenOf: ScreenOf): Promise<PermissionPrompt | null> => {
   const witness = witnessPermission(permissionState, sessionId);
   const pty = ptys.get(sessionId);
   const first = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));

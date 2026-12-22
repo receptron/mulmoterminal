@@ -185,6 +185,7 @@ describe("/api/question for the chat view", () => {
     // gate's own refusal never is.
     const chat = await call(`/api/question/${ID}/answer?surface=chat`, { ...post, body: JSON.stringify({}) });
     expect(chat.status).toBe(400);
+    expect((await call(`/api/question/${ID}/answer?surface=overview`, { ...post, body: JSON.stringify({}) })).status).toBe(400);
   });
 
   // No terminal here, so an answer the host accepts gets as far as "unwritable".

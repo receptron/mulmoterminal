@@ -75,6 +75,53 @@ describe("a link into the mounted grid", () => {
   });
 });
 
+describe("a link to a session the server started, which no cell holds", () => {
+  const started = (n: number, reveal: boolean) => ({ id: uuid(n, "b"), agent: "claude", cwd: "/w", reveal });
+  const serve = (sessions: unknown[]): void => {
+    globalThis.fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => (String(url).includes("/api/sessions/unplaced") ? { sessions } : {}),
+    })) as unknown as typeof fetch;
+  };
+  const enlarged = (): unknown => {
+    const grid = wrapper?.findComponent(GridStub);
+    return grid?.props("cells").find((cell: { uid: number }) => cell.uid === grid.props("expandedUid"))?.session;
+  };
+
+  it("enlarges that one, not the last placed, on load and from another screen", async () => {
+    serve([started(1, true), started(2, true)]);
+    await open(`/terminals?session=${uuid(1, "b")}`, 0);
+    expect(enlarged()).toBe(uuid(1, "b"));
+    await router.push("/overview");
+    serve([started(3, false), started(4, true)]);
+    await router.push(`/terminals?session=${uuid(3, "b")}`);
+    await flushPromises();
+    expect(enlarged()).toBe(uuid(3, "b"));
+    expect(gridDeepLinkMissed.value).toBe(false);
+  });
+
+  it("says so when the server has none to give, as for one another browser took", async () => {
+    serve([]);
+    await open(`/terminals?session=${uuid(1, "b")}`, 0);
+    expect(gridDeepLinkMissed.value).toBe(true);
+  });
+
+  it("does not come back for a user who left while it was being asked for", async () => {
+    await open("/terminals", 0);
+    let answer: () => void = () => {};
+    globalThis.fetch = vi.fn(async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return { ok: true, json: async () => ({ sessions: [] }) };
+    }) as unknown as typeof fetch;
+    await router.push(`/terminals?session=${uuid(1, "b")}`);
+    await flushPromises();
+    await router.push("/overview");
+    answer();
+    await flushPromises();
+    expect(gridDeepLinkMissed.value).toBe(false);
+  });
+});
+
 describe("the miss note", () => {
   const region = (notice: VueWrapper) => notice.get('[data-testid="grid-deep-link-notice"]');
   afterEach(() => {

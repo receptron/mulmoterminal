@@ -186,6 +186,7 @@ import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsB
 import { mountProcessRoutes } from "./process-routes.js";
 import { mountOverviewRoute } from "./overview-routes.js";
 import { buildOverview } from "../session/overview/buildOverview.js";
+import { permissionScreenText } from "../session/permissionPane.js";
 import { observeSessions } from "../session/overview/observeSessions.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
@@ -243,8 +244,8 @@ export interface AppRouteDeps extends SessionActivityDeps {
 const DIR_CONFIG_CHANNEL = "dir-config";
 
 // A live AskUserQuestion dialog, offered to the pane (#1679). Gated HERE rather than in the pane:
-// with the switch off no question is published, so a user who has not asked for this feature has
-// their questions leave no trace in the browser. The CLOSE is not gated — see shouldPublishQuestion
+// with the switch off no question is published on this channel. The chat and the Overview read theirs
+// over HTTP whatever the switch says. The CLOSE is not gated — see shouldPublishQuestion
 // for why a switch flipped mid-dialog would otherwise leave live buttons over a closed dialog.
 const publishQuestion = (publish: AppRouteDeps["publish"], event: AskQuestionEvent | AskQuestionDone): void => {
   if (shouldPublishQuestion(event, getQuestionPaneEnabled())) publish(ASK_QUESTION_CHANNEL, event);
@@ -891,6 +892,7 @@ function mountProcessesPageRoutes(app: Express, deps: AppRouteDeps): void {
 // The Overview screen (#4225): every session stopped on the user, over every project.
 function mountOverview(app: Express, deps: AppRouteDeps): void {
   mountOverviewRoute(app, {
-    read: async () => buildOverview(await observeSessions((session) => deps.toolStores.toolCallsStore.get(session))),
+    read: async () =>
+      buildOverview(await observeSessions({ callsOf: (session) => deps.toolStores.toolCallsStore.get(session), screenOf: permissionScreenText })),
   });
 }

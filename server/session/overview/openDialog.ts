@@ -1,22 +1,21 @@
 // Whether a session is stopped on the user, on what, and since when (#4225). Pure: the caller hands in
-// what the hooks, the persisted activity and the tool-call record say.
+// what the hooks, the last process's record and the tool-call record say.
 import { lastCallOf, openQuestionOf, type AskQuestionEvent, type RecordedCall } from "../../../common/askQuestion.js";
 import { waitingOnPermission } from "../../routes/issueSessionWatch.js";
+import type { PermissionStanding } from "../answerQuestionOnHost.js";
 
 export type TimedCall = RecordedCall & { at?: number | undefined };
 
 export interface DialogSignals {
-  openQuestions: number;
-  /** Undefined until this process hears a hook from the session, as after a restart. */
-  newestHookEvent: string | undefined;
-  /** A permission request is still open, though another agent's hook may be the newest. */
-  permissionOpen: boolean;
+  questionOpen: boolean;
+  permission: PermissionStanding;
   /** The subagent that made the newest permission request, if one did. */
   permissionAgentId: string | undefined;
-  working: boolean;
-  /** This process has seen the session submit a prompt. */
-  prompted: boolean;
-  /** What the persisted activity says: stopped on a dialog. */
+  /** Undefined until an attached session posts a hook to this process. */
+  newestHookEvent: string | undefined;
+  /** What the last host process left open and nothing heard since has ended. */
+  leftOpen: { turn: boolean; dialog: boolean };
+  /** What the activity record says: stopped on a dialog. */
   recordedAsBlocked: boolean;
 }
 
@@ -26,15 +25,18 @@ export interface OpenDialog {
   sinceMs: number | null;
 }
 
-// A question asked before a restart is in no set of open ones, and the attention mark is gone once the
-// cell was viewed. The record still has it running, and it is over once its turn ended or another began.
-const outlivedRestart = (signals: DialogSignals, question: AskQuestionEvent | null): boolean => question !== null && signals.working && !signals.prompted;
+// An agent with no record of its request (codex), or a request its record does not match, is known by its
+// newest hook alone; a session not attached here has only its activity.
+const reportedByHook = ({ newestHookEvent, recordedAsBlocked }: DialogSignals): boolean =>
+  newestHookEvent === undefined ? recordedAsBlocked : waitingOnPermission(newestHookEvent);
 
-function isStopped(signals: DialogSignals, question: AskQuestionEvent | null): boolean {
-  if (signals.openQuestions > 0 || signals.permissionOpen || outlivedRestart(signals, question)) return true;
-  // The recorded activity can keep saying "blocked" after the dialog was answered, until the turn moves on.
-  return signals.newestHookEvent === undefined ? signals.recordedAsBlocked : waitingOnPermission(signals.newestHookEvent);
-}
+/** Stopped only on one of these grounds, each with its own end. Anything else is not stopped. */
+const isStopped = (signals: DialogSignals, question: AskQuestionEvent | null): boolean =>
+  signals.questionOpen ||
+  signals.permission === "open" ||
+  signals.leftOpen.dialog ||
+  (signals.leftOpen.turn && question !== null) ||
+  (signals.permission === "unknown" && reportedByHook(signals));
 
 /** The dialog the session is stopped on, or null when it is not. */
 export function openDialogOf(session: string, signals: DialogSignals, calls: readonly TimedCall[]): OpenDialog | null {
