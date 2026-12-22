@@ -1,7 +1,8 @@
-import { answerPermission, answerQuestion, currentPermission, isAnswered, witnessPermission } from "./answerQuestion.js";
-import { PERMISSION_DIALOG, openPermissionOf, permissionKeyFor, type PermissionAsk, type PermissionPrompt } from "./permissionPrompt.js";
+import { answerPermission, answerQuestion, currentPermission, witnessPermission } from "./answerQuestion.js";
+import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
 import { paneTakesKeys } from "./permissionPane.js";
-import { openQuestions, permissionAsks, ptys } from "./registry.js";
+import { openDialogsOf } from "./activity/dialog-record.js";
+import { permissionAsks, ptys } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
 import { dialogGeneration, otherWriteCount, watchedDialog, writeAnswerKey } from "./write-to-session.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
@@ -42,11 +43,12 @@ const readPicks = (picks: unknown): number[][] | null => {
   return rows.some((row) => row === null) ? null : rows.filter((row) => row !== null);
 };
 
-/** Whether this process saw the question open, has not heard it close, and has counted what was typed since.
- *  A turn that ends or a new prompt closes it without completing its recorded call, and a restart forgets
- *  it, so the record alone cannot say. */
-export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean =>
-  openQuestions.get(sessionId)?.has(toolUseId) === true && watchedDialog(sessionId) === toolUseId;
+/** Whether the question is the one dialog the session is stopped on, and this process has counted what was
+ *  typed since it opened. With another agent's dialog open as well, the screen may be showing that one. */
+export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean => {
+  const open = openDialogsOf(sessionId);
+  return open.length === 1 && open[0]?.toolUseId === toolUseId && watchedDialog(sessionId) === toolUseId;
+};
 
 /**
  * Answer a session's live AskUserQuestion dialog with the host's own PTY and tool-call history.
@@ -91,31 +93,6 @@ export const answerPermissionOnHost = (sessionId: string, toolUseId: string, all
   const pty = ptys.get(sessionId);
   const takesKeys = (id: string): boolean => ptys.get(id) === pty && paneTakesKeys(id) === true;
   return answerPermission({ ...permissionState, callsOf, screenOf, takesKeys, write: writeAnswerKey }, { sessionId, toolUseId, allow });
-};
-
-/** Where the session's newest permission request stands. "gone": answered from here, or typed into and no
- *  longer on screen. "unknown": no request is recorded, or the record does not match it. */
-export type PermissionStanding = "open" | "gone" | "unknown";
-
-const stillOnScreen = async (sessionId: string, ask: PermissionAsk, screenOf: ScreenOf): Promise<boolean> => {
-  try {
-    return permissionKeyFor(await screenOf(sessionId), true, ask) !== null;
-  } catch {
-    return true;
-  }
-};
-
-/** A denial and an Esc send no hook, but both are typed. So is moving the dialog's cursor, which leaves it
- *  open, so once something was typed the screen decides; one that cannot be read leaves it open. */
-export const permissionStanding = async (sessionId: string, callsOf: CallsOf, screenOf: ScreenOf): Promise<PermissionStanding> => {
-  const ask = permissionAsks.get(sessionId);
-  const calls = await callsOf(sessionId);
-  if (!ask || permissionAsks.get(sessionId) !== ask) return "unknown";
-  const asked = openPermissionOf(calls, ask, sessionId);
-  if (asked && isAnswered(sessionId, asked.toolUseId)) return "gone";
-  const typed = watchedDialog(sessionId) === PERMISSION_DIALOG && otherWriteCount(sessionId) > 0;
-  if (typed) return (await stillOnScreen(sessionId, ask, screenOf)) ? "open" : "gone";
-  return asked ? "open" : "unknown";
 };
 
 /** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a

@@ -9,7 +9,7 @@
 // Every dependency is injected so the loop can be driven with fakes: the real one reads
 // the filesystem and mutates session flags, neither of which a test should need.
 
-import { nextReadRange, takeCompleteLines, turnBoundaries, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
+import { nextReadRange, takeCompleteLines, timedTurnBoundaries, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
 
 export const CODEX_ACTIVITY_POLL_MS = 1000;
 
@@ -18,9 +18,10 @@ export interface CodexActivityDeps {
   fileSize: () => Promise<number | null>;
   /** The rollout's bytes in [from, to). */
   readSlice: (from: number, to: number) => Promise<string>;
-  onBoundary: (boundary: CodexTurnBoundary) => void;
-  /** The start restoreOpenTurn re-reads. Absent, it is reported as any other boundary. */
-  onRestoredStart?: () => void;
+  onBoundary: (boundary: CodexTurnBoundary, atMs: number | null) => void;
+  /** Reattach only: the turn the skipped content ends on is over. Not a boundary to act on again, but what
+   *  was open in that turn is over with it. */
+  onSkippedEnd?: (boundary: CodexTurnBoundary, atMs: number | null) => void;
   /** False once the session's pty is gone — the loop stops on the next tick. */
   isAlive: () => boolean;
   /** Resume only: skip what the rollout already holds. A fresh session starts at 0 so its
@@ -39,9 +40,10 @@ export interface CodexActivityDeps {
   sleep: (ms: number) => Promise<void>;
 }
 
-function reportRestoredStart(deps: CodexActivityDeps): void {
-  if (deps.onRestoredStart) deps.onRestoredStart();
-  else deps.onBoundary("started");
+function reportSkipped(deps: CodexActivityDeps, last: TimedTurnBoundary | undefined): void {
+  if (!last) return;
+  if (last.boundary === "started") deps.onBoundary(last.boundary, last.atMs);
+  else deps.onSkippedEnd?.(last.boundary, last.atMs);
 }
 
 export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void> {
@@ -60,13 +62,13 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     // and a restored working flag would stick until some later turn (#1538 review).
     const lastNewline = skipped.lastIndexOf("\n");
     pending = skipped.slice(lastNewline + 1);
-    const whole = turnBoundaries(
+    const whole = timedTurnBoundaries(
       skipped
         .slice(0, lastNewline + 1)
         .split("\n")
         .filter((l) => l.trim()),
     );
-    if (whole.at(-1) === "started") reportRestoredStart(deps);
+    reportSkipped(deps, whole.at(-1));
   }
   while (deps.isAlive()) {
     await deps.sleep(CODEX_ACTIVITY_POLL_MS);
@@ -79,7 +81,7 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     const taken = takeCompleteLines(pending, await deps.readSlice(range.from, range.to));
     pending = taken.pending;
     offset = range.to;
-    turnBoundaries(taken.lines).forEach(deps.onBoundary);
+    timedTurnBoundaries(taken.lines).forEach(({ boundary, atMs }) => deps.onBoundary(boundary, atMs));
   }
 }
 

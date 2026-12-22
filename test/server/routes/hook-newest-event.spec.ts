@@ -7,11 +7,14 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
-import { DIALOG_EVENT } from "../../../common/dialogEvent";
-import { leftOpenOf, noteLeftOpen } from "../../../server/session/activity/left-open";
 import { lastHookEvent, lastPrompts, openQuestions, ptys } from "../../../server/session/registry";
 
 const promptRead = vi.hoisted(() => ({ release: (): void => undefined }));
+// The real one writes the user's own activity file.
+vi.mock("../../../server/session/registry.js", async (original) => ({
+  ...(await original<typeof import("../../../server/session/registry.js")>()),
+  persistActivityState: () => undefined,
+}));
 vi.mock("../../../server/session/session-reads.js", () => ({
   // The UserPromptSubmit header hook awaits this read; the spec decides when it returns.
   latestUserPrompt: vi.fn(
@@ -60,17 +63,6 @@ beforeEach(() => {
   lastPrompts.delete(ID);
   deps.noteHookEventMoved.mockClear();
   deps.raiseDialog.mockClear();
-});
-
-describe("what the last host process left open", () => {
-  it("ends with the main agent's hook, attached here or not, and not with a subagent's", async () => {
-    ptys.delete(ID);
-    noteLeftOpen(ID, { working: true, waiting: true, event: DIALOG_EVENT });
-    await post({ hook_event_name: "PreToolUse", tool_name: "Read", agent_id: "sub" });
-    expect(leftOpenOf(ID).dialog).toBe(true);
-    await post({ hook_event_name: "PreToolUse", tool_name: "Read" });
-    expect(leftOpenOf(ID).dialog).toBe(false);
-  });
 });
 
 describe("the newest hook event", () => {

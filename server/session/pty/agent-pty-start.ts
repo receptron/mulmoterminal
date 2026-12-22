@@ -6,7 +6,7 @@ import type { SessionAgent } from "../../../common/sessionAgent.js";
 import { ptySpawn, type PtySpawnEnv } from "./pty-spawn.js";
 import { ptyStartLine } from "./pty-exit-log.js";
 import { registerPty } from "./pty-register.js";
-import { forgetLeftOpen } from "../activity/left-open.js";
+import { endDialogsOfOldProcess } from "../activity/dialog-record.js";
 import { noteAgentStarted, settleAttached } from "../agent-startup.js";
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
@@ -73,6 +73,6 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   registerPty(sessionId, entry);
   noteAgentStarted(sessionId, agent, reattached);
   if (reattached) settleOnFirstOutput(sessionId, term);
-  else forgetLeftOpen(sessionId);
+  else endDialogsOfOldProcess(sessionId);
   return { entry, spawnedAtMs, reattached };
 }

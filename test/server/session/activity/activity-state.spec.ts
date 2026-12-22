@@ -57,6 +57,17 @@ describe("buildActivitySnapshot", () => {
   });
 });
 
+describe("open dialogs", () => {
+  const dialogs = [{ kind: "permission" as const, at: 7, call: "digest" }];
+  it("survive a restart, though nothing else about the session would", () => {
+    const written = buildActivitySnapshot([["a", { dialogs }]], never);
+    expect(parseActivityState(JSON.parse(JSON.stringify(written)), anyId)).toEqual([{ id: "a", ...P({ dialogs }) }]);
+  });
+  it("keep a session from counting among the idle ones that are let go", () => {
+    expect(boundIdleActivity({ a: P({ at: 1, dialogs }), b: P({ at: 2 }) }, 0)).toEqual({ a: P({ at: 1, dialogs }) });
+  });
+});
+
 describe("parseActivityState", () => {
   it("parses id -> {working, waiting, event}", () => {
     const raw = { a: { working: false, waiting: true, event: "Stop" }, b: { working: true, waiting: false, event: null } };

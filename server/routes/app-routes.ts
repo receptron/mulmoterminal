@@ -186,7 +186,7 @@ import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsB
 import { mountProcessRoutes } from "./process-routes.js";
 import { mountOverviewRoute } from "./overview-routes.js";
 import { buildOverview } from "../session/overview/buildOverview.js";
-import { permissionScreenText } from "../session/permissionPane.js";
+import { visibleScreenText } from "../session/permissionPane.js";
 import { observeSessions } from "../session/overview/observeSessions.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
@@ -892,7 +892,6 @@ function mountProcessesPageRoutes(app: Express, deps: AppRouteDeps): void {
 // The Overview screen (#4225): every session stopped on the user, over every project.
 function mountOverview(app: Express, deps: AppRouteDeps): void {
   mountOverviewRoute(app, {
-    read: async () =>
-      buildOverview(await observeSessions({ callsOf: (session) => deps.toolStores.toolCallsStore.get(session), screenOf: permissionScreenText })),
+    read: async () => buildOverview(await observeSessions({ callsOf: (session) => deps.toolStores.toolCallsStore.get(session), screenOf: visibleScreenText })),
   });
 }

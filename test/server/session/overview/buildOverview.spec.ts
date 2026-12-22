@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import { buildOverview, projectOf, type ObservedSession } from "../../../../server/session/overview/buildOverview.js";
 import { readOverviewBody } from "../../../../common/overview.js";
 
+const repo = (name: string, key = name) => ({ key, name });
 const seen = (over: Partial<ObservedSession> = {}): ObservedSession => ({
   session: "s1",
   cwd: "/w/app",
-  repo: "me/app",
+  repo: repo("me/app"),
   title: "a title",
   working: false,
   blocked: false,
@@ -23,8 +24,8 @@ const question = {
 };
 
 describe("projectOf", () => {
-  it("makes clones and worktrees of one repository one project, whatever the case of its name", () => {
-    expect(projectOf("/w/app2", "Me/App").key).toBe(projectOf("/x/worktrees/app-0123abcd/issue-1", "me/app").key);
+  it("makes clones and worktrees of one repository one project", () => {
+    expect(projectOf("/w/app2", repo("Me/App", "me/app")).key).toBe(projectOf("/x/worktrees/app-0123abcd/issue-1", repo("me/app")).key);
   });
   it("keeps two directories with no remote apart, though they share a name", () => {
     const [a, b] = [projectOf("/a/app", null), projectOf("/b/app", null)];
@@ -57,7 +58,7 @@ describe("buildOverview", () => {
       seen({ blocked: true, working: true }),
       seen({ session: "s2", working: true }),
       seen({ session: "s3" }),
-      seen({ session: "s4", repo: "me/zoo" }),
+      seen({ session: "s4", repo: repo("me/zoo") }),
     ];
     expect(buildOverview(sessions).projects).toEqual([
       { key: "me/app", name: "me/app", working: 1, waiting: 1, idle: 1 },
@@ -66,7 +67,7 @@ describe("buildOverview", () => {
   });
 
   it("names a project once, however its clones spell the remote", () => {
-    const built = buildOverview([seen({ repo: "Me/App" }), seen({ session: "s2", repo: "me/app", blocked: true })]);
+    const built = buildOverview([seen({ repo: repo("Me/App", "me/app") }), seen({ session: "s2", repo: repo("me/app"), blocked: true })]);
     expect(built.projects.map((row) => row.name)).toEqual(["Me/App"]);
     expect(built.waiting[0]?.project).toBe("Me/App");
   });

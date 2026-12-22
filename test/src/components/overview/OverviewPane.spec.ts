@@ -95,6 +95,17 @@ describe("OverviewPane", () => {
     expect(wrapper.get("[data-testid=overview-waiting]").text()).toContain("answered in its terminal");
   });
 
+  it("does not offer an answered question again from an old list, when no read since has succeeded", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    const wrapper = await shown();
+    vi.useFakeTimers();
+    served = null;
+    await wrapper.get("[data-testid=question-option]").trigger("click");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=question-option]").exists()).toBe(false);
+  });
+
   it("does not call a refused answer answered", async () => {
     served = { waiting: [asking("a")], projects: [] };
     answerStatus = 409;
@@ -127,8 +138,7 @@ describe("OverviewPane", () => {
   });
 
   it("offers only the terminal for a permission prompt, and for a session it cannot type into", async () => {
-    const goTo = vi.fn();
-    gridSessionJump.value = { has: (session) => session === "a", goTo, goToSlot: vi.fn() };
+    gridSessionJump.value = { has: (session) => session === "a", goTo: vi.fn(), goToSlot: vi.fn() };
     served = {
       waiting: [
         { ...asking("a"), question: null },
@@ -139,16 +149,18 @@ describe("OverviewPane", () => {
     const wrapper = await shown();
     expect(wrapper.find("[data-testid=question-option]").exists()).toBe(false);
     const [permission, survivor] = wrapper.findAll("[data-testid=overview-waiting]");
-    await permission?.get("[data-testid=overview-open-terminal]").trigger("click");
-    expect(goTo).toHaveBeenCalledWith("a");
     expect(permission?.get("[data-testid=overview-open-terminal]").attributes("aria-label")).toContain("me/app");
     expect(survivor?.text()).toContain("Which side?");
-    // No cell holds this one: the grid's link is what gives it one.
-    await router.push("/overview");
-    await survivor?.get("[data-testid=overview-open-terminal]").trigger("click");
-    await flushPromises();
-    expect(goTo).toHaveBeenCalledTimes(1);
-    expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: "b" } });
+    // The grid's link either way: it is what gives a session its cell, and what holds the view on it.
+    for (const [card, session] of [
+      [permission, "a"],
+      [survivor, "b"],
+    ] as const) {
+      await router.push("/overview");
+      await card?.get("[data-testid=overview-open-terminal]").trigger("click");
+      await flushPromises();
+      expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session } });
+    }
   });
 
   it("shows each project's state", async () => {

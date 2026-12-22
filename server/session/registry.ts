@@ -15,7 +15,6 @@ import type { DirModelChoice } from "./spawn/setup/provider-env.js";
 import { asTerminalAgent, type SessionAgent, type TerminalAgent } from "../../common/sessionAgent.js";
 import { messageOf } from "../errors.js";
 import { boundIdleActivity, buildActivitySnapshot, mergeOwnedActivity, parseActivityState, type PersistedActivity } from "./activity/activity-state.js";
-import { noteLeftOpen } from "./activity/left-open.js";
 import { parseSessionIdLog, sessionIdLogLine } from "./session-id-log.js";
 import { applyCustomAgentSession, customAgentSessionLine, customAgentSessionRecord } from "./spawn/agents/custom-agent-log.js";
 import { isCustomAgentId } from "../../common/customAgents.js";
@@ -1115,9 +1114,7 @@ export const activityStateHydrated: Promise<void> = (async () => {
     for (const { id, ...restored } of parseActivityState(parsed, (x) => SESSION_ID_RE.test(x))) {
       // Don't clobber a live update that already landed while hydration was in flight. `at` is the
       // stamp the file kept, or none: the restart's own time would read as the state's start.
-      if (activity.has(id)) continue;
-      activity.set(id, restored);
-      noteLeftOpen(id, restored);
+      if (!activity.has(id)) activity.set(id, restored);
     }
   } catch {
     // no file yet / unreadable => nothing to restore

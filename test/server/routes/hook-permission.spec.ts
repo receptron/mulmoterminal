@@ -12,6 +12,11 @@ import { lastHookEvent, permissionAsks, ptys } from "../../../server/session/reg
 import { dialogGeneration, noteOtherWrite, otherWriteCount, stopWatchingOtherWrites, watchedDialog } from "../../../server/session/write-to-session";
 import { PERMISSION_DIALOG } from "../../../server/session/permissionPrompt";
 
+// The real one writes the user's own activity file.
+vi.mock("../../../server/session/registry.js", async (original) => ({
+  ...(await original<typeof import("../../../server/session/registry.js")>()),
+  persistActivityState: () => undefined,
+}));
 vi.mock("../../../server/session/session-reads.js", () => ({ latestUserPrompt: vi.fn(async () => null) }));
 // Stop and Notification start a finished-task push in the background; isolate it from local push settings.
 vi.mock("../../../server/session/activity/task-push.js", () => ({ notifyTaskFinished: vi.fn(async () => {}) }));

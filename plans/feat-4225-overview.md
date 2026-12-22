@@ -4,22 +4,28 @@
 
 - **`GET /api/overview`** answers two lists: the sessions stopped on the user, and a count per project.
   The browser never asks session by session.
-- **A session is waiting only on one of these grounds**, each with its own end (`openDialog.ts`): a question
-  dialog is open; its permission request is open (once something was typed into it the screen decides, since
-  a denial sends no hook and moving the cursor is typing too); a dialog or a question the last host process
-  left open, until a hook of the main agent ends it (`left-open.ts`); or, where no request is recorded, the
-  newest hook says so. The `waiting` flag alone is not used: it is also the unread mark, and viewing clears it.
+- **A session is waiting only while its record holds an open dialog** (`open-dialogs.ts`): opened by the hook that
+  announces it, with the agent that is stopped and when, and ended only by what ends that one dialog. The record
+  is kept with the session's activity on disk, so a restart loses nothing, and hooks heard before anything
+  attaches count. The `waiting` flag and the newest hook are not used: viewing clears the one, any agent's hook
+  moves the other.
+- **The screen is asked only what no hook reports** (`dismissedDialog.ts`): a permission request typed into since,
+  since a denial sends no hook, and any dialog older than this server process. It can only take a dialog away, and
+  only when it was read and shows no menu.
+- **Accepted limits**: outside tmux a denied request stays listed until the agent's next event; keys sent through
+  another tmux client are not seen; an activity file written by the previous version carries no dialogs, so one
+  open across that single upgrade restart is listed only from the next one on.
 - **The way to a terminal is the grid's own link** (`/terminals?session=`), which now first gives a cell to a
-  session that has none, and says so when this grid cannot show it.
+  session that has none, and says so when this grid cannot show it. Any input meanwhile cancels the jump.
 - **Sessions that outlived a restart are included** while tmux still holds them. What was typed into their
   dialog is not known, reattached or not, so their question is shown and answered in the terminal.
 - **A tmux that cannot be asked is a failed read**, never an empty list.
 - **A project is the repository of the session's directory**, so several clones and worktrees of one
-  repository are one row. A directory with no known remote is its own project.
+  repository are one row. Case is ignored in its name only on forges known to ignore it. A directory with no known remote is its own project.
 - **Answers go through `/api/question/:sessionId/answer`**, as every client's do. The screen names itself,
   as the chat does: the terminal is covered, so `questionPaneEnabled`, which is about the pane beside a
   terminal, does not apply. A card can outlast a server restart in a hidden tab, so for this screen the host
-  also refuses a dialog it did not see open or has heard close.
+  also refuses a question that is not the one open dialog on its record.
 - **Hidden workers are left out**: nobody can open their terminal to answer.
 - The toolbar carries the door and the number waiting, on every screen but the office.
 

@@ -5,11 +5,17 @@ import type { Overview, OverviewProject, OverviewWaiting } from "../../../common
 import { worktreeLabel } from "../../../common/worktreePath.js";
 import { byCodeUnit } from "../../../common/byCodeUnit.js";
 
+/** `key` is equal exactly when two directories hold the same repository. */
+export interface ProjectRepo {
+  key: string;
+  name: string;
+}
+
 export interface ObservedSession {
   session: string;
   cwd: string;
   /** The repository its directory's remote names, or null. */
-  repo: string | null;
+  repo: ProjectRepo | null;
   title: string;
   working: boolean;
   blocked: boolean;
@@ -22,8 +28,8 @@ export interface ObservedSession {
 const lastSegment = (dir: string): string => dir.split(/[/\\]/).filter(Boolean).at(-1) ?? dir;
 
 /** Clones and worktrees of one repository are one project; a directory with no remote is its own. */
-export function projectOf(cwd: string, repo: string | null): { key: string; name: string } {
-  if (repo !== null) return { key: repo.toLowerCase(), name: repo };
+export function projectOf(cwd: string, repo: ProjectRepo | null): ProjectRepo {
+  if (repo !== null) return repo;
   return { key: cwd, name: worktreeLabel(cwd)?.repo ?? lastSegment(cwd) };
 }
 

@@ -49,13 +49,16 @@ vi.mock("../../../../server/session/agent-startup.js", () => ({
 // psmux starts panes with no shell to run the exit recorder in.
 vi.mock("../../../../server/infra/process/tmux.js", () => ({ tmuxIsPsmux: () => outcome.psmux, STARTUP_MARK_ENV: "MARK" }));
 
-// Only the pty table: the real registry hydrates its logs from the user's home on import.
-vi.mock("../../../../server/session/registry.js", () => ({ ptys: new Map() }));
+// Only the tables: the real registry hydrates its logs from the user's home on import.
+vi.mock("../../../../server/session/registry.js", () => ({
+  ...{ ptys: new Map(), activity: new Map(), openQuestions: new Map(), permissionAsks: new Map(), hiddenSessions: new Set() },
+  claimActivityOwnership: () => undefined,
+  persistActivityState: () => undefined,
+}));
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
-const { ptys } = await import("../../../../server/session/registry.js");
-
-const { forgetLeftOpen, leftOpenOf, noteLeftOpen } = await import("../../../../server/session/activity/left-open.js");
+const { activity, openQuestions, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
+const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
 
 const GENERATED_STARTS = 200;
 /** Only a Claude session is created with the mark: only its first hook can be waited for. */
@@ -183,21 +186,30 @@ describe("startAgentPty", () => {
   });
 });
 
-// A turn left open belongs to the process that was running it (#4225).
-describe("a turn the last host process left open", () => {
-  const leftAfterStart = (reattached: boolean): boolean => {
+// A dialog belongs to the process that opened it (#4225): its client can be lost and the process die after.
+describe("a dialog open under this id", () => {
+  const start = (reattached: boolean): void => {
     Object.assign(outcome, { reattached, throws: false });
-    noteLeftOpen("left", { working: true });
+    activity.set("left", { working: true, dialogs: [{ kind: "question", at: 1, toolUseId: "q1" }] });
+    openQuestions.set("left", new Set(["q1"]));
+    permissionAsks.set("left", { toolName: "Bash", toolInput: {} });
+    watchOtherWrites("left", "q1");
+    noteOtherWrite("left");
     startAgentPty({ sessionId: "left", ws: null, cwd: "/w", agent: "claude", file: "claude", args: [], spawnEnv: {}, note: null });
-    return leftOpenOf("left").turn;
   };
   afterEach(() => {
     outcome.reattached = false;
-    forgetLeftOpen("left");
   });
 
-  it("stays open when the running agent is attached to, and not when a new one is started", () => {
-    expect(leftAfterStart(true)).toBe(true);
-    expect(leftAfterStart(false)).toBe(false);
+  it("stays when the running agent is attached to", () => {
+    start(true);
+    expect(activity.get("left")?.dialogs).toHaveLength(1);
+    expect(watchedDialog("left")).toBe("q1");
+  });
+
+  it("goes with everything an answer to it would be checked against when a new one is started", () => {
+    start(false);
+    expect(activity.get("left")).toEqual({ working: true });
+    expect([openQuestions.has("left"), permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, false, undefined, 0]);
   });
 });

@@ -29,10 +29,20 @@ import { messageOf } from "../errors.js";
 import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
-import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, permissionAsks, promptCounts, ptys } from "../session/registry.js";
+import {
+  activity,
+  claudeSessionIds,
+  lastHookEvent,
+  lastPrompts,
+  lastResponses,
+  openQuestions,
+  permissionAsks,
+  promptCounts,
+  ptys,
+} from "../session/registry.js";
 import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { nextOpenQuestions } from "../session/activity/open-questions.js";
-import { leftOpenAfterHook } from "../session/activity/left-open.js";
+import { noteDialogHook } from "../session/activity/dialog-record.js";
 import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../session/activity/background-tasks.js";
 import {
   clearedClaudeIdOf,
@@ -366,6 +376,13 @@ async function handleSessionHook(
 ) {
   const { event, toolName } = fields;
   const entry = ptys.get(sessionId);
+  // As it arrives, for the reason given below, and attached or not: a session a restart left in tmux posts
+  // before anything attaches to it. One this server knows nothing of is not ours to record.
+  if (entry || activity.has(sessionId)) {
+    const { tool_use_id: toolUseId } = toolPayload(body);
+    const { agentId, notificationType } = fields;
+    noteDialogHook(sessionId, { event, at: Date.now(), agentId, source: body.source, notificationType, toolName, toolUseId, toolInput: body.tool_input });
+  }
   // Recorded here and nowhere else: the dialog it reports is already known to every flag through
   // PreToolUse and the Notification that follows, so this event moves none of them — it only says
   // which call the dialog is about (#4027).
@@ -373,8 +390,6 @@ async function handleSessionHook(
   // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
   // overwrite the one after it, or write the record back after its session was reaped. Every hook,
   // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
-  // Attached or not: a session the last process left in tmux posts here before anything attaches to it.
-  leftOpenAfterHook(sessionId, { event, agentId: fields.agentId, source: body.source });
   if (entry) noteHookEvent(deps, sessionId, fields, toolPayload(body).tool_use_id);
   else noteUnattachedHook(sessionId);
   const active = !!(entry && entry.active);

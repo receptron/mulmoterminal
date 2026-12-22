@@ -106,18 +106,52 @@ describe("a link to a session the server started, which no cell holds", () => {
     expect(gridDeepLinkMissed.value).toBe(true);
   });
 
+  const serveLater = (sessions: unknown[]): (() => void) => {
+    const waiting: (() => void)[] = [];
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (!String(url).includes("/api/sessions/unplaced")) return { ok: true, json: async () => ({}) };
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return { ok: true, json: async () => ({ sessions }) };
+    }) as unknown as typeof fetch;
+    return () => waiting.splice(0).forEach((resolve) => resolve());
+  };
+  const answerAll = async (answer: () => void): Promise<void> => {
+    answer();
+    await flushPromises();
+    answer();
+    await flushPromises();
+  };
+
+  it("keeps a session that has its cell in front of one placed as the user arrives", async () => {
+    await open("/terminals", 0);
+    await router.push("/overview");
+    const answer = serveLater([started(1, true)]);
+    await router.push(`/terminals?session=${sessionOf(3)}`);
+    await flushPromises();
+    expect(enlarged()).toBe(sessionOf(3));
+    await answerAll(answer);
+    expect(enlarged()).toBe(sessionOf(3));
+    expect(wrapper?.findComponent(GridStub).props("cells")).toHaveLength(COUNT + 1);
+  });
+
+  it("does not take the screen from a user who has done something since", async () => {
+    await open("/terminals", 0);
+    const answer = serveLater([started(1, false)]);
+    await router.push(`/terminals?session=${uuid(1, "b")}`);
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    await answerAll(answer);
+    expect(enlarged()).toBe(sessionOf(0));
+    expect(gridDeepLinkMissed.value).toBe(false);
+  });
+
   it("does not come back for a user who left while it was being asked for", async () => {
     await open("/terminals", 0);
-    let answer: () => void = () => {};
-    globalThis.fetch = vi.fn(async () => {
-      await new Promise<void>((resolve) => (answer = resolve));
-      return { ok: true, json: async () => ({ sessions: [] }) };
-    }) as unknown as typeof fetch;
+    const answer = serveLater([]);
     await router.push(`/terminals?session=${uuid(1, "b")}`);
     await flushPromises();
     await router.push("/overview");
-    answer();
-    await flushPromises();
+    await answerAll(answer);
     expect(gridDeepLinkMissed.value).toBe(false);
   });
 });

@@ -3,10 +3,10 @@
 import { sessionDisplayName } from "../../../common/sessionMemo.js";
 import { repoForDir, type DirRepo } from "../../git/forge-support.js";
 import { tmuxAvailable, tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
-import { blockedOnDialog } from "../activity/activity-transition.js";
-import { leftOpenOf } from "../activity/left-open.js";
+import { openDialogsOf } from "../activity/dialog-record.js";
+import type { OpenDialog } from "../activity/open-dialogs.js";
 import { isAnswered } from "../answerQuestion.js";
-import { isLiveQuestion, permissionStanding, type PermissionStanding } from "../answerQuestionOnHost.js";
+import { isLiveQuestion } from "../answerQuestionOnHost.js";
 import {
   activity,
   activityStateHydrated,
@@ -15,32 +15,37 @@ import {
   devTerminalCwdsHydrated,
   isBackgroundSession,
   knownSessions,
-  lastHookEvent,
   lastPrompts,
-  openQuestions,
-  permissionAsks,
   ptys,
   sessionMemos,
   sessionMemosHydrated,
   translationWorkerIds,
 } from "../registry.js";
 import { cwdForSession } from "../session-cwd.js";
-import { otherWriteCount } from "../write-to-session.js";
-import type { ObservedSession } from "./buildOverview.js";
-import { openDialogOf, type DialogSignals, type OpenDialog, type TimedCall } from "./openDialog.js";
+import { lastWriteMs, otherWriteCount } from "../write-to-session.js";
+import { openQuestionOf, type AskQuestionEvent, type RecordedCall } from "../../../common/askQuestion.js";
+import type { ObservedSession, ProjectRepo } from "./buildOverview.js";
+import { dismissedOn, screenDecides, type DialogClock } from "./dismissedDialog.js";
 
 /** What is read about a session beyond this process's own records. */
 export interface SessionReads {
-  callsOf: (sessionId: string) => Promise<readonly TimedCall[]>;
-  screenOf: (sessionId: string) => Promise<string>;
+  callsOf: (sessionId: string) => Promise<readonly RecordedCall[]>;
+  /** The visible screen, or null when it cannot be read. */
+  screenOf: (sessionId: string) => Promise<string | null>;
 }
 
 // A directory's remote almost never changes, and the overview is read every few seconds.
 const REPO_TTL_MS = 10 * 60_000;
-const repos = new Map<string, { atMs: number; repo: Promise<string | null> }>();
+const repos = new Map<string, { atMs: number; repo: Promise<ProjectRepo | null> }>();
 
-// A remote on a forge this app cannot act on still says which repository it is.
-const repoName = (found: DirRepo | null): string | null => (found ? (found.repo ?? `${found.forge.host}/${found.forge.path}`) : null);
+// A remote on a forge this app cannot act on still says which repository it is, but not whether that server
+// tells two spellings apart, so there each spelling is its own.
+function projectRepoOf(found: DirRepo | null): ProjectRepo | null {
+  if (!found) return null;
+  if (found.repo !== null) return { key: found.repo.toLowerCase(), name: found.repo };
+  const name = `${found.forge.host}/${found.forge.path}`;
+  return { key: name, name };
+}
 
 function forgetExpiredRepos(nowMs: number): void {
   repos.forEach(({ atMs }, dir) => {
@@ -48,11 +53,11 @@ function forgetExpiredRepos(nowMs: number): void {
   });
 }
 
-function repoOfDir(dir: string): Promise<string | null> {
+function repoOfDir(dir: string): Promise<ProjectRepo | null> {
   const nowMs = Date.now();
   const known = repos.get(dir);
   if (known) return known.repo;
-  const repo = repoForDir(dir).then(repoName, () => null);
+  const repo = repoForDir(dir).then(projectRepoOf, () => null);
   repos.set(dir, { atMs: nowMs, repo });
   return repo;
 }
@@ -74,38 +79,47 @@ async function runningAgentSessions(): Promise<string[]> {
   return [...here, ...survivors].filter((id) => !isBackgroundSession(id) && !translationWorkerIds.has(id));
 }
 
-const signalsOf = (session: string, permission: PermissionStanding): DialogSignals => ({
-  questionOpen: (openQuestions.get(session)?.size ?? 0) > 0,
-  permission,
-  permissionAgentId: permissionAsks.get(session)?.agentId,
-  newestHookEvent: lastHookEvent.get(session),
-  leftOpen: leftOpenOf(session),
-  recordedAsBlocked: blockedOnDialog(activity.get(session)),
-});
+const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
+const clockOf = (session: string): DialogClock => ({ hostStartedMs: HOST_STARTED_MS, lastWriteMs: lastWriteMs(session) });
 
-/** Whether an answer from here would be typed. The keys are computed for a dialog nobody has touched. */
-function canAnswer(session: string, dialog: OpenDialog | null): boolean {
-  const toolUseId = dialog?.question?.toolUseId;
-  if (toolUseId === undefined || !ptys.has(session) || isAnswered(session, toolUseId)) return false;
-  return isLiveQuestion(session, toolUseId) && otherWriteCount(session) === 0;
+/** The open dialogs the screen shows are gone. */
+async function dismissedDialogs(session: string, screenOf: SessionReads["screenOf"]): Promise<ReadonlySet<OpenDialog>> {
+  const inQuestion = openDialogsOf(session).filter((dialog) => screenDecides(dialog, clockOf(session)));
+  if (inQuestion.length === 0) return new Set();
+  const screen = await screenOf(session).catch(() => null);
+  return new Set(inQuestion.filter((dialog) => dismissedOn(screen, dialog)));
 }
 
-// Everything awaited comes first, so the rest is one moment's reading.
+/** The question on screen as its call recorded it. Another call than the dialog's is an older question. */
+function questionOf(session: string, dialogs: readonly OpenDialog[], calls: readonly RecordedCall[]): AskQuestionEvent | null {
+  const recorded = openQuestionOf(calls, session);
+  return dialogs.some((dialog) => dialog.toolUseId !== undefined && dialog.toolUseId === recorded?.toolUseId) ? recorded : null;
+}
+
+/** Whether an answer from here would be typed. The keys are computed for a dialog nobody has touched. */
+function canAnswer(session: string, question: AskQuestionEvent | null): boolean {
+  if (question === null || !ptys.has(session) || isAnswered(session, question.toolUseId)) return false;
+  return isLiveQuestion(session, question.toolUseId) && otherWriteCount(session) === 0;
+}
+
+// Everything awaited comes first, so the rest is one moment's reading: a dialog that opened meanwhile is not
+// among the dismissed ones.
 async function observe(session: string, { callsOf, screenOf }: SessionReads): Promise<ObservedSession> {
   const cwd = cwdForSession(session);
-  const [repo, calls, permission] = await Promise.all([repoOfDir(cwd), callsOf(session), permissionStanding(session, callsOf, screenOf)]);
+  const [repo, calls, dismissed] = await Promise.all([repoOfDir(cwd), callsOf(session), dismissedDialogs(session, screenOf)]);
   const state = activity.get(session);
-  const dialog = openDialogOf(session, signalsOf(session, permission), calls);
+  const dialogs = openDialogsOf(session).filter((dialog) => !dismissed.has(dialog));
+  const question = questionOf(session, dialogs, calls);
   return {
     session,
     cwd,
     repo,
     title: sessionDisplayName(sessionMemos.get(session), aiTitles.get(session), knownSessions.get(session)?.title, lastPrompts.get(session)),
     working: state?.working === true || (state?.background ?? 0) > 0,
-    blocked: dialog !== null,
-    question: dialog?.question ?? null,
-    answerable: canAnswer(session, dialog),
-    waitingSinceMs: dialog ? (dialog.sinceMs ?? state?.at ?? null) : null,
+    blocked: dialogs.length > 0,
+    question,
+    answerable: canAnswer(session, question),
+    waitingSinceMs: dialogs.length > 0 ? Math.min(...dialogs.map(({ at }) => at)) : null,
   };
 }
 

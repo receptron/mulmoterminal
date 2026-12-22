@@ -30,6 +30,8 @@ describe("codexHookBody", () => {
       notification_type: "permission_prompt",
       cwd: "/tmp/probe",
       message: "Allow creating /tmp/cxprobe-p.txt outside the sandbox?",
+      tool_name: PERMISSION_REQUEST.tool_name,
+      tool_input: PERMISSION_REQUEST.tool_input,
     });
   });
 

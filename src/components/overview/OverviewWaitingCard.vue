@@ -23,10 +23,11 @@ const SHOW_AGAIN_MS = 20_000;
 let showAgain: ReturnType<typeof setTimeout> | undefined;
 onUnmounted(() => clearTimeout(showAgain));
 
-const answerHere = computed(() => props.item.question !== null && props.item.answerable);
+// By this card's own knowledge too: the list may be an older one when the reads since have failed.
+const answered = ref<string | null>(null);
+const answerHere = computed(() => props.item.question !== null && props.item.answerable && props.item.question.toolUseId !== answered.value);
 const inGrid = computed(() => gridSessionJump.value?.has(props.item.session) ?? false);
 const destination = computed(() => [props.item.project, props.item.title].filter(Boolean).join(t("overview.separator")));
-const openTerminal = (): void => (inGrid.value ? gridSessionJump.value?.goTo(props.item.session) : openSessionInGrid(props.item.session));
 
 async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | null>): Promise<void> {
   const event = props.item.question;
@@ -34,7 +35,10 @@ async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | n
   phase.value = "sending";
   failure.value = await post(event);
   phase.value = failure.value === null ? "sent" : "asking";
-  if (phase.value === "sent") showAgain = setTimeout(() => (phase.value = "asking"), SHOW_AGAIN_MS);
+  if (phase.value === "sent") {
+    answered.value = event.toolUseId;
+    showAgain = setTimeout(() => (phase.value = "asking"), SHOW_AGAIN_MS);
+  }
   await refreshOverview();
 }
 
@@ -62,7 +66,7 @@ const say = (words: string): Promise<void> => send((event) => postWords(props.it
       data-testid="overview-open-terminal"
       :aria-label="`${t('overview.openTerminal')}${t('overview.separator')}${destination}`"
       class="cursor-pointer self-start rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-secondary hover:bg-hover hover:text-fg"
-      @click="openTerminal"
+      @click="openSessionInGrid(item.session)"
     >
       {{ t("overview.openTerminal") }}
     </button>

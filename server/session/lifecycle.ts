@@ -14,7 +14,7 @@
 //   sessionActivityPublisher — the phone mirror, which needs Firestore credentials.
 //
 // Everything else is the shared session registry, which is imported directly.
-import { forgetLeftOpen } from "./activity/left-open.js";
+import { dropDialogs } from "./activity/dialog-record.js";
 import {
   activity,
   lastHookEvent,
@@ -212,7 +212,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   lastHookEvent.delete(id);
   openQuestions.delete(id);
   permissionAsks.delete(id);
-  forgetLeftOpen(id);
+  dropDialogs(id);
   forgetAgentStartup(id);
   promptCounts.delete(id);
   promptCountWhenHostTyped.delete(id);

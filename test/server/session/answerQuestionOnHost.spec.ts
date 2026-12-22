@@ -24,7 +24,9 @@ vi.mock("../../../server/session/permissionPane.js", () => ({ paneTakesKeys: () 
 
 const { answerQuestionOnHost } = await import("../../../server/session/answerQuestionOnHost");
 
-const { openQuestions } = await import("../../../server/session/registry");
+const { forgetAnsweredQuestion } = await import("../../../server/session/answerQuestion");
+const { activity } = await import("../../../server/session/registry");
+const OPEN = { dialogs: [{ kind: "question" as const, at: 1, toolUseId: "t1" }] };
 
 const DOWN = "\x1b[B";
 const ENTER = "\r";
@@ -57,7 +59,8 @@ describe("answerQuestionOnHost for a client whose copy may be old", () => {
   beforeEach(() => write.mockClear());
   afterEach(() => {
     typing.dialog = "t1";
-    openQuestions.delete("live");
+    activity.delete("live");
+    forgetAnsweredQuestion("live");
   });
 
   it("refuses a question this process did not see open, by picks or by words", async () => {
@@ -66,14 +69,21 @@ describe("answerQuestionOnHost for a client whose copy may be old", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("stops where it is when the process it was typing into is replaced", async () => {
+    activity.set("live", OPEN);
+    write.mockImplementationOnce(() => activity.delete("live"));
+    expect(await live([[1]])).toEqual({ ok: false, reason: "partial" });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses one nothing has counted the typing of", async () => {
-    openQuestions.set("live", new Set(["t1"]));
+    activity.set("live", OPEN);
     typing.dialog = undefined;
     expect(await live([[1]])).toEqual(refused);
   });
 
   it("answers one that is open and watched", async () => {
-    openQuestions.set("live", new Set(["t1"]));
+    activity.set("live", OPEN);
     expect(await live([[1]])).toEqual({ ok: true });
   });
 });
