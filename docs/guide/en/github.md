@@ -235,7 +235,8 @@ What it answers:
   hold nothing up, because the next one finished moments earlier. So the report counts the time in which only that
   check was still running. That is the most that making it faster can save, unless other jobs start only after it.
   Matrix jobs such as `test (ubuntu, 1)` and `test (ubuntu, 2)` are also counted together. Cancelled runs are shown
-  with their minutes.
+  with their minutes. Some outside CI services tell GitHub only the result and not when they started; the report then
+  says that their time cannot be seen.
 - **Whether checks are slow or start late**: how long each check took to start after its workflow was set off, and how
   much of the CI time had passed before the last check started. When many jobs compete for runners, fewer jobs help more
   than faster ones. A job that waits for other jobs (`needs`) starts late too; the figures cannot tell the two apart, so the

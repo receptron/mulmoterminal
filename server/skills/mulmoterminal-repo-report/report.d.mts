@@ -11,8 +11,10 @@ export interface Readers {
 }
 export interface Report {
   figures: Figures & {
+    repo: string;
     since: string;
     until: string;
+    askedSince: string;
     stoppedAtMax: boolean;
     openPrsNotRead: number;
     namedAsBots: string[];
@@ -20,6 +22,12 @@ export interface Report {
   };
   detail: {
     number: number;
+    title: string;
+    author: string | null;
+    createdAt: string;
+    mergedAt: string | null;
+    size: number;
+    files: string[];
     incomplete: boolean;
     lastCommit: {
       id: string;

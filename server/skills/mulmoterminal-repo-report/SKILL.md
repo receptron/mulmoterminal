@@ -51,13 +51,14 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `heldBy` | who a turn was with. `team:<slug>` is a team that was asked. `login: null` is nobody in particular, which usually means no one was assigned |
 | `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it |
 | `checks` | `aloneHours`, over `alonePrs` PRs, is the CI time in which only this check was still running: look there first. `finishedLast` counts how often it was the last, however short the wait. `runs` leaves out cancelled and skipped ones; `failureShare` is of those that passed or failed |
+| `checkRuns` | `withoutStart` runs came as a commit status, as Prow, Jenkins and other outside CI report: GitHub knows when they ended and not when they started. **Their time is not in `ci` but in the turns of people**, and a check with only such runs has `null` in `aloneHours`, `finishedLast` and the minutes |
 | `medianMinutesToStart`, `p90MinutesToStart` | in each check and for `ci` as a whole: from its workflow being set off to its start. **Read these before calling a check slow**: a high p90 beside a low median is a queue at busy times, and fewer or shorter jobs help more there than a faster check |
 | `ci.hours` | the `ci` turn split at the start of the check that finished last: `beforeLastCheckStarted`, of which `ofThatNothingRunning`; `whileLastCheckRan`; and `replacedOrUnfinished`, which a newer push, a merge or the end of the period cut off |
 | `ci.merged` | merged PRs whose last commit still had a check running, or one that failed after the merge. Counts only |
 | `ci.groups` | `aloneHours` and `alonePrs` of matrix jobs together, by the name before the last `(…)`: while only its members ran. Judge splitting or speeding up a whole matrix by this, not by one member |
 | `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them; a job past its time limit is cancelled too |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
-| `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
+| `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other. With 0 `features` there was nothing to compare, as always in a period of 14 days or less: leave it out |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
 Traps:
@@ -78,7 +79,11 @@ Traps:
   `gh api --hostname github.com --paginate "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100"`,
   `"repos/<owner>/<repo>/actions/runs?head_sha=<sha>&per_page=100"`, and for the jobs of a run with all its attempts
   `"repos/<owner>/<repo>/actions/runs/<id>/jobs?filter=all&per_page=100"`.
-- Every check counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
+- When `withoutStart` is more than a small part of `ended`, the split between `ci`, `author`, `review` and `merge` is unknown, not 0 for CI. Say
+  so where you show it, give the hours of `ci` as a least, and draw nothing about how long people take from the others. To see how long
+  such a check takes, compare its first `pending` with its result on a few commits:
+  `gh api --hostname github.com --paginate "repos/<owner>/<repo>/commits/<sha>/statuses?per_page=100"`.
+- Every check with a start counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
   a PR. Ask which checks matter here, and look at the PR before resting a finding on it.
 - `review` sees requests, verdicts and outside contributors. Reviews done elsewhere, or posted as the author's own
   comments, land in `ci` or `merge`: 0 hours does not mean nobody reviews.

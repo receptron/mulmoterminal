@@ -252,7 +252,7 @@ describe("the figures", () => {
 
   it("does not say a check kept a PR waiting before it was open, while closed or a draft, or with another still running", () => {
     const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(2))] }];
-    const last = (over: Partial<PullRequest>): number | undefined => figuresOf([pr({ commits, ...over })], window).checks[0]?.finishedLast;
+    const last = (over: Partial<PullRequest>): number | null | undefined => figuresOf([pr({ commits, ...over })], window).checks[0]?.finishedLast;
     expect(last({})).toBe(1);
     expect(last({ createdAt: h(3) })).toBe(0);
     expect(last({ events: [event("closed", h(1), "ann"), event("reopened", h(4), "ann")] })).toBe(0);
@@ -489,6 +489,13 @@ describe("a pull request as GitHub sends it", () => {
       { running: false, passed: true, cancelled: false },
       { running: false, passed: false, cancelled: true },
     ]);
+  });
+
+  it("does not know when a commit status started", () => {
+    const status = { __typename: "StatusContext", context: "outside", state: "SUCCESS", createdAt: "2026-06-01T01:00:00Z" };
+    const commits = list([{ commit: { oid: "c", committedDate: "2026-06-01T00:00:00Z", statusCheckRollup: { contexts: list([status]) } } }]);
+    const { checks, checkRuns } = figuresOf([pullRequestOf(node({ commits }))], { since: T0, until: T0 + DAY });
+    expect([checkRuns, checks]).toMatchObject([{ ended: 1, withoutStart: 1 }, [{ name: "outside", runs: 1, finishedLast: null }]]);
   });
 
   it("knows a failure by every name GitHub has for one", () => {

@@ -66,10 +66,12 @@ function matrixGroups(pieces) {
     .map((group) => ({ ...group, ...aloneFigures(alone.get(group.name)) }));
 }
 
+export const endedIn = ({ end }, { since, until }) => end !== null && end >= since && end < until;
+
 /** The runs that ended in the window, once each though stacked PRs share commits. */
-export function endedRuns(turns, { since, until }) {
+export function endedRuns(turns, window) {
   const commits = new Map(turns.flatMap(({ pr }) => pr.commits).map((commit) => [commit.id, commit]));
-  return [...commits.values()].flatMap((commit) => commit.checks.filter(({ end }) => end !== null && end >= since && end < until));
+  return [...commits.values()].flatMap((commit) => commit.checks.filter((check) => endedIn(check, window)));
 }
 
 function cancelledRuns(turns, window) {
@@ -137,7 +139,7 @@ function mergedEarly(turns, window) {
   const merged = turns.map(({ pr }) => pr).filter((pr) => pr.mergedAt !== null && pr.mergedAt >= window.since);
   const count = (matches) => merged.filter((pr) => (headOf(pr)?.checks ?? []).some((check) => matches(check, pr.mergedAt))).length;
   return {
-    whileACheckRan: count((check, at) => check.start !== null && check.start < at && isRunningAt(check, at, window.until)),
+    whileACheckRan: count((check, at) => isRunningAt(check, at, window.until)),
     beforeACheckFailed: count((check, at) => check.failed && check.end > at && (check.triggered ?? check.start ?? at) < at),
   };
 }

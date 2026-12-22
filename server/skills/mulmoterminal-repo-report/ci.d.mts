@@ -30,6 +30,8 @@ export interface CiFigures extends ToStart {
   groups: ({ name: string; checks: number } & AloneFigures)[];
   cancelled: { runs: number; minutes: number };
 }
+export function endedIn(check: Check, window: { since: number; until: number }): boolean;
+export function endedRuns(turns: readonly { pr: PullRequest }[], window: { since: number; until: number }): Check[];
 export function toStart(runs: readonly Check[]): ToStart;
 export function stretchesOfCi(turns: readonly { pr: PullRequest; segments: readonly Segment[] }[]): CiStretch[];
 export function lastCommitOf(pr: PullRequest): LastCommit | null;

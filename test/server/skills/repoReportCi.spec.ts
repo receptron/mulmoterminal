@@ -23,9 +23,10 @@ const window = { since: h(0), until: h(100) };
 const named = (name: string, start: number, end: number, over: Partial<Check> = {}): Check => check(h(start), h(end), { name, ...over });
 const running = (name: string, start: number): Check => named(name, start, start, { end: null, passed: false, running: true });
 const withChecks = (checks: Check[], over: Partial<PullRequest> = {}): PullRequest => pr({ commits: [{ id: "c", at: h(0), checks }], ...over });
-const alone = (figures: Figures): Record<string, [number, number]> =>
+const alone = (figures: Figures): Record<string, [number | null, number | null]> =>
   Object.fromEntries(figures.checks.map(({ name, aloneHours, alonePrs }) => [name, [aloneHours, alonePrs]]));
-const aloneOf = (prs: PullRequest[], over: Partial<typeof window> = {}): Record<string, [number, number]> => alone(figuresOf(prs, { ...window, ...over }));
+const aloneOf = (prs: PullRequest[], over: Partial<typeof window> = {}): Record<string, [number | null, number | null]> =>
+  alone(figuresOf(prs, { ...window, ...over }));
 
 describe("the time a check alone kept pull requests waiting", () => {
   it("is what is left once every other check has finished, not the length of the last one", () => {
@@ -256,7 +257,7 @@ describe("the last commit in the facts per PR", () => {
   });
 
   it("is written with dates, for a repository without checks too", async () => {
-    const asked = { repo: "a/b", ...window, isLive: true, max: 9, conversations: false };
+    const asked = { repo: "a/b", ...window, isLive: true, bots: [], max: 9, conversations: false };
     const prs = [withChecks([named("test", 0, 1)]), pr({ number: 2 })];
     const readPullRequests = async ({ states }: { states: string[] }) => ({ prs: states.includes("OPEN") ? [] : prs, coveredSince: h(0), notRead: 0 });
     const { detail } = await report(asked, { readPullRequests, readConversations: async () => [] });

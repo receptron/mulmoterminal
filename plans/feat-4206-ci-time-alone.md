@@ -30,8 +30,7 @@ moments earlier.
   agent to the workflow file.
 - **A check none of whose runs passed or failed is listed when a PR waited for it alone**: one that hangs, or is
   cancelled at its time limit, is what this is for.
-- **An end holds over the status.** GitHub leaves some checks `IN_PROGRESS` for good though they have an end and a
-  conclusion. The turn counts them as running, so that time is in the turn and belongs to no check.
+- **A check GitHub gives no start for has no hours alone**, not 0: nobody can tell whether a PR waited for it.
 - **The time to start is counted from the creation of the check's suite**, asked for in the same query. Against the date REST
   gives for each job, it is right to within seconds for a job that `needs` nothing. The alternatives are worse: the commit can be
   dated long before its push, and the earliest start on the commit is wrong for anything set off later, such as by an edited title.
