@@ -104,8 +104,8 @@ Traps:
 - `aloneHours` is **the most** that making that check faster can save as long as the other jobs start when they did, and the merge waits
   for every one of them. A check that is not required, such as a bot's, hides what a required one beside it could save: see which checks
   hold the merge back before you rule one out. Jobs that wait for
-  it (`needs` in the workflow file), or for the runner it holds, would start earlier too, and then it saves more, also with 0 hours
-  alone. Look at both before giving it as a limit. Time beside a cancelled run, or beside one that went on after a past period, is given to no check, since that
+  it (`needs` in the workflow file), or for the runner it holds, may start earlier too, and then it can save more, also with 0 hours
+  alone. Before you promise that, see on a few PRs that it was the last thing such a job waited for, and that the merge then waited for that job. Time beside a cancelled run, or beside one that went on after a past period, is given to no check, since that
   one may never have had a runner.
   Hours are summed over PRs, so stacked PRs on one commit count it each. Many hours over one or two PRs may be a run that hung
   and not a slow check: compare `medianMinutes` and open the run.

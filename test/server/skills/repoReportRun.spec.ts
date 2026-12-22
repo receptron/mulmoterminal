@@ -66,11 +66,12 @@ describe("the checks in the facts per PR, read from GitHub", () => {
     ]);
   });
 
-  it("are the same for a past period whether a check is still running today or has ended since", async () => {
-    const endings = [{ status: "IN_PROGRESS" }, { status: "COMPLETED", conclusion: "SUCCESS", completedAt: iso(12) }];
-    const [today, since] = await Promise.all(endings.map(async (ending) => reported([slow(ending)], false)));
-    expect(today).toEqual(since);
-    expect(today?.detail[0]?.lastCommit?.checks).toMatchObject([{ name: "slow", result: "unfinished" }]);
+  it("are the same for a past period whether a check waits, runs or has ended by today", async () => {
+    const since = (conclusion: string): object => ({ status: "COMPLETED", conclusion, completedAt: iso(12) });
+    const fates = [{ status: "QUEUED" }, { status: "IN_PROGRESS" }, since("SUCCESS"), since("CANCELLED")];
+    const [first, ...others] = await Promise.all(fates.map(async (fate) => reported([slow(fate)], false)));
+    others.forEach((other) => expect(other).toEqual(first));
+    expect(first?.detail[0]?.lastCommit?.checks).toMatchObject([{ name: "slow", start: iso(0), result: "unfinished" }]);
     const live = await reported([slow({ status: "IN_PROGRESS" })], true);
     expect(live.figures.checks).toMatchObject([{ name: "slow", aloneHours: 10 }]);
   });

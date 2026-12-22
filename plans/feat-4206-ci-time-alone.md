@@ -26,7 +26,7 @@ moments earlier.
   counted once per commit, as `runs` is.
 - **An upper limit while the other jobs start when they did, and all hold the merge back.** Which checks are required is not in the
   figures, and one that is not hides what a required one beside it could save. A job others wait for, through `needs` or for its runner, can save
-  more: they start earlier too. GitHub does not give either relation with the checks, so `SKILL.md` sends the agent to the
+  more when it was the last thing they waited for: they start earlier too. GitHub does not give either relation with the checks, so `SKILL.md` sends the agent to the
   workflow file and the runs.
 - **A check none of whose runs passed or failed is listed when a PR waited for it alone**: one that hangs is what this is for.
 - **A check GitHub gives no start for has no hours alone**, not 0: nobody can tell whether a PR waited for it.

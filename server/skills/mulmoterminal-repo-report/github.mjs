@@ -164,7 +164,7 @@ export function pullRequestOf(node, bots = []) {
 function withStarts(pr, { until, isLive }) {
   const isDated = (check) => check.start !== null || check.end !== null;
   const liveCheck = (check) => (check.running && !isDated(check) ? { ...check, start: until - 1 } : check);
-  const pastCheck = (check) => (check.running ? { ...check, unfinished: true } : check);
+  const pastCheck = (check) => (check.running ? { ...check, queued: false, unfinished: true } : check);
   const checksOf = ({ checks }) => (isLive ? checks.map(liveCheck) : checks.filter(isDated).map(pastCheck));
   return { ...pr, commits: pr.commits.map((commit) => ({ ...commit, checks: checksOf(commit) })) };
 }

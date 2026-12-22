@@ -154,6 +154,8 @@ describe("a job named like a matrix", () => {
     expect(figuresOf([withChecks([named("test", 0, 1), ...members])], window).ci.groups).toEqual([{ name: "test", checks: 2, aloneHours: 1, alonePrs: 1 }]);
     expect(figuresOf([withChecks([named("test", 0, 2), ...members])], window).ci.groups).toMatchObject([{ aloneHours: 0 }]);
     expect(figuresOf([withChecks([named("test", 0, 1), named("test (1)", 1, 2)])], window).ci.groups).toEqual([]);
+    const lookalikes = ["job test (1)", "job test (2)", "test"].map((name) => named(name, 0, 1));
+    expect(figuresOf([withChecks(lookalikes)], window).ci.groups).toMatchObject([{ name: "job test", aloneHours: 0 }]);
   });
 });
 
@@ -211,7 +213,11 @@ describe("the time before a check started", () => {
     expect(figuresOf([withChecks([setOff({})])], window).checks).toMatchObject([{ medianMinutesToStart: 120, p90MinutesToStart: 120 }]);
     const starts = [1, 2, 3, 4, 5, 6, 7, 8, 30, 50].map((late) => setOff({ start: h(2) + late * MINUTE, triggered: h(2) }));
     expect(figuresOf([withChecks(starts)], window).ci).toMatchObject({ medianMinutesToStart: 5, p90MinutesToStart: 30 });
-    expect(figuresOf([withChecks(starts)], window).checks).toMatchObject([{ medianMinutesToStart: 5, p90MinutesToStart: 30 }]);
+    const rows = figuresOf([withChecks([...starts, setOff({ name: "other", triggered: h(1) })])], window).checks;
+    expect(rows.map((row) => [row.name, row.medianMinutesToStart, row.p90MinutesToStart]).sort()).toEqual([
+      ["other", 60, 60],
+      ["test", 5, 30],
+    ]);
   });
 
   it("does not take a skipped job, a status, or a run cancelled before it had a runner for one that started at once", () => {

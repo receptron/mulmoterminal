@@ -60,8 +60,9 @@ export const aloneFigures = (entry) => ({ aloneHours: round1((entry?.ms ?? 0) / 
 
 function matrixGroups(pieces) {
   // A job named like the matrix is not one of its members.
-  const alone = aloneBy(pieces, (name) => groupOf(name) ?? JSON.stringify([name]));
-  const aloneMs = ({ name }) => alone.get(name)?.ms ?? 0;
+  const keyOf = (group) => `group ${group}`;
+  const alone = aloneBy(pieces, (name) => (groupOf(name) === null ? `job ${name}` : keyOf(groupOf(name))));
+  const aloneMs = ({ name }) => alone.get(keyOf(name))?.ms ?? 0;
   const names = [...new Set(pieces.flatMap((piece) => piece.names))];
   return [...new Set(names.map(groupOf))]
     .filter((name) => name !== null)
@@ -69,7 +70,7 @@ function matrixGroups(pieces) {
     .filter(({ checks }) => checks >= MIN_MEMBERS)
     .sort((a, b) => aloneMs(b) - aloneMs(a))
     .slice(0, LIST_LIMIT)
-    .map((group) => ({ ...group, ...aloneFigures(alone.get(group.name)) }));
+    .map((group) => ({ ...group, ...aloneFigures(alone.get(keyOf(group.name))) }));
 }
 
 export const endedIn = ({ end }, { since, until }) => end !== null && end >= since && end < until;
