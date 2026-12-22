@@ -83,6 +83,24 @@ describe("a slot whose session may have been closed", () => {
     expect([goesOn(), opening()]).toEqual([true, null]);
   });
 
+  // Attached again, the slot repeats the id it knows to its view, and the cell drops its mark. The server has not answered.
+  it("keeps the opening while its view comes and goes before the answer", () => {
+    const host = document.createElement("div");
+    const onSession = vi.fn();
+    conn.attach(KEY, target({ opened: true }), { onSession }, host);
+    const name = opening();
+    const first = lastSocket();
+    conn.detach(KEY, host);
+    conn.attach(KEY, target({ opened: false }), { onSession }, host);
+    expect(onSession).toHaveBeenCalledWith(S);
+    const second = reconnect(first);
+    expect([goesOn(), opening()]).toEqual([false, name]);
+    conn.detach(KEY, host);
+    second.onmessage?.(frame({ type: "session", id: S }));
+    reconnect(second);
+    expect([goesOn(), opening()]).toEqual([true, null]);
+  });
+
   it("goes on with a session that began here", () => {
     const ws = attach({ sessionId: null });
     expect(goesOn()).toBe(false);

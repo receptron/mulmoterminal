@@ -3,6 +3,7 @@ import type { CellCredential } from "../composables/cellCredential";
 import type { SessionExit } from "../composables/serverMessage";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
 import { type ITheme } from "@xterm/xterm";
+import { enlargedMayTakeFocus } from "../composables/sortEntrantFocus";
 import { FLIP_MS, shouldRefocusOnZoomChange } from "./cellFlip";
 import { isRemoteServer } from "../composables/remoteServer";
 import { terminalManagesAttention, terminalViewActive } from "./terminalViewActive";
@@ -512,7 +513,7 @@ watch(
     // (A → B) must drop its stale timer, or it fires ~FLIP_MS later and steals focus back. Clearing
     // here means a surviving timer only ever reflects the cell's current, unchanged state.
     clearTimeout(refocusTimer);
-    if (!shouldRefocusOnZoomChange(!!expanded, props.zoomed)) return;
+    if (!shouldRefocusOnZoomChange(!!expanded, props.zoomed) || !enlargedMayTakeFocus(terminalRef.value)) return;
     void nextTick(() => conn.focus(slotKey));
     refocusTimer = setTimeout(() => conn.focus(slotKey), FLIP_MS + 30);
   },

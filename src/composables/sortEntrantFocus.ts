@@ -32,10 +32,16 @@ export function releaseHeldUntilAttach(keep: (uid: number) => boolean): void {
   [...heldUntilAttach].filter((uid) => !keep(uid)).forEach((uid) => heldUntilAttach.delete(uid));
 }
 
-const tileUidOf = (host: HTMLElement): number | null => {
+const tileUidOf = (host: Element): number | null => {
   const uid = host.closest<HTMLElement>("[data-uid]")?.dataset.uid;
   return uid === undefined ? null : Number(uid);
 };
+
+/** Asked by a terminal that has just become the enlarged one, in the patch that made it so. */
+export function enlargedMayTakeFocus(host: Element | undefined): boolean {
+  const uid = host ? tileUidOf(host) : null;
+  return uid === null || !sortEntrantUids.has(uid);
+}
 
 export const attachMayTakeFocus = (host: HTMLElement): boolean => {
   const uid = tileUidOf(host);

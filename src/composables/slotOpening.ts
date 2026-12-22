@@ -1,6 +1,6 @@
 // Whether a terminal slot is opening its session, or goes on with one it had (#4216).
 export interface SlotOpening {
-  /** Names the user's opening of the session, until the server has started it. */
+  /** Names the user's opening of the session, until the server's `session` frame. */
   opening: string | null;
 }
 

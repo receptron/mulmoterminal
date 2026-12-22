@@ -35,10 +35,14 @@ function useDrops(grid: CloseNoticeGrid, drop: (cell: Cell) => void) {
   const holdWaiting = useWaitingHolds(grid.state);
   const dropShown = (due: readonly Cell[]): void => {
     const shownBefore = new Set(grid.shown.value.map((cell) => cell.uid));
+    const enlargedBefore = grid.state.value.expanded;
     due.forEach(dropNow);
-    // The cell that moves up into the gap was brought by this drop, not by the user: it must not take the keyboard.
+    // The cell that moves up into the gap, or is enlarged in place of the one that went, was brought by this drop, not by
+    // the user: it must not take the keyboard.
     const entrants = grid.shown.value.filter((cell) => !shownBefore.has(cell.uid));
-    suppressAttachFocusUntilSettled(entrants.map((cell) => cell.uid));
+    const { expanded } = grid.state.value;
+    const enlarged = expanded === null || expanded === enlargedBefore ? [] : [expanded];
+    suppressAttachFocusUntilSettled([...entrants.map((cell) => cell.uid), ...enlarged]);
     holdWaiting(entrants);
   };
   return { dropNow, dropShown };

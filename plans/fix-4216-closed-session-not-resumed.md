@@ -22,8 +22,8 @@ shown, so what is true by then decides.
 A cell in which the user has just opened the session names that opening instead (`opening=<uuid>`), so a closed
 conversation can be opened again, whichever way.
 
-- **Opening is what is marked.** The page marks a cell the user opens a session in (`opened`), until the server has
-  answered. Everything else goes on with a session: a reload, a reconnect, a sort, a restored layout, a cell the page
+- **Opening is what is marked.** The page marks a cell the user opens a session in (`opened`), which starts its slot
+  off; the slot keeps the opening until the server's `session` frame. Everything else goes on with a session: a reload, a reconnect, a sort, a restored layout, a cell the page
   places by itself. A
   way of placing a cell that is added later is on the safe side without knowing about this.
 - **No times.** An earlier version compared how long the cell had held the session with when it was closed. Every delay

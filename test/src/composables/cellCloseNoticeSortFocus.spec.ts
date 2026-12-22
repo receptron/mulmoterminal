@@ -6,10 +6,10 @@ import { computed, defineComponent, h, nextTick, onMounted, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { useSortReorderFocus } from "../../../src/composables/useSortReorderFocus";
 import { useCellCloseNotice } from "../../../src/composables/useCellCloseNotice";
-import { attachMayTakeFocus, isHeldUntilAttach, releaseHeldUntilAttach } from "../../../src/composables/sortEntrantFocus";
+import { attachMayTakeFocus, enlargedMayTakeFocus, isHeldUntilAttach, releaseHeldUntilAttach } from "../../../src/composables/sortEntrantFocus";
 import { announceClosedSlot } from "../../../src/composables/slotAnnouncements";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
-import type { Cell, GridState } from "../../../src/components/gridTabs";
+import { closeCell, type Cell, type GridState } from "../../../src/components/gridTabs";
 
 const pubsub = vi.hoisted(() => ({ handlers: new Map<string, (data: unknown) => void>() }));
 vi.mock("../../../src/composables/usePubSub", () => ({
@@ -136,5 +136,34 @@ it.each([true, false])("leaves a cell before the screen as one that goes on with
   announceClosedSlot(cellSlotKey("cell-0"));
   expect(drop).not.toHaveBeenCalled();
   expect(answered.mock.calls).toEqual(opened ? [[state.value.cells[0]]] : []);
+  w.unmount();
+});
+
+// Enlarged, a closed cell hands the place to its neighbour, which is on the page already: it does not attach (#4216).
+it.each([
+  { goes: 0, expanded: 0, then: 1, keyboard: false },
+  { goes: 0, expanded: 1, then: 1, keyboard: true },
+])("keeps the keyboard from a neighbour enlarged by the drop alone: $expanded enlarged, $goes goes", async ({ goes, expanded, then, keyboard }) => {
+  const state = ref<GridState>({ cells: [cellOf(0), cellOf(1)], expanded, page: 0, nextUid: 2, sortMode: "manual" });
+  const Host = defineComponent({
+    setup() {
+      const ordered = computed(() => state.value.cells);
+      useCellCloseNotice({ state, ordered, shown: ordered, reorderable: ref(true), answered: () => {} }, (cell) => {
+        state.value = closeCell(state.value, cell.uid, [0, 1]);
+      });
+      return () => null;
+    },
+  });
+  const w = mount(Host);
+  const tile = document.createElement("div");
+  tile.dataset.uid = String(then);
+  announceClosedSlot(cellSlotKey(`cell-${goes}`));
+  expect(state.value.expanded).toBe(then);
+  expect(enlargedMayTakeFocus(tile)).toBe(keyboard);
+  await settle();
+  // The user enlarges it later.
+  expect(enlargedMayTakeFocus(tile)).toBe(true);
+  expect(enlargedMayTakeFocus(undefined)).toBe(true);
+  expect(enlargedMayTakeFocus(document.createElement("div"))).toBe(true);
   w.unmount();
 });
