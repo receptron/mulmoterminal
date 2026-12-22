@@ -155,15 +155,12 @@ it.each([
     },
   });
   const w = mount(Host);
-  const tile = document.createElement("div");
-  tile.dataset.uid = String(then);
   announceClosedSlot(cellSlotKey(`cell-${goes}`));
   expect(state.value.expanded).toBe(then);
-  expect(enlargedMayTakeFocus(tile)).toBe(keyboard);
+  expect(enlargedMayTakeFocus(then)).toBe(keyboard);
   await settle();
   // The user enlarges it later.
-  expect(enlargedMayTakeFocus(tile)).toBe(true);
-  expect(enlargedMayTakeFocus(undefined)).toBe(true);
-  expect(enlargedMayTakeFocus(document.createElement("div"))).toBe(true);
+  expect(enlargedMayTakeFocus(then)).toBe(true);
+  expect(enlargedMayTakeFocus(null)).toBe(true);
   w.unmount();
 });

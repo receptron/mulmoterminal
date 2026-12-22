@@ -7,7 +7,7 @@
 // just switched on, is a place the keyboard was asked for.
 
 export interface ChatMountCause {
-  /** The cell is the enlarged one. */
+  /** The cell is the enlarged one, and not because the server closed the one before it. */
   expanded: boolean;
   /** This mount is the user's own toggle turning the chat on. */
   toggledByUser: boolean;
