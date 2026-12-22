@@ -2128,7 +2128,7 @@ describe("GridView — the server's cell-close push", () => {
     { told: "by the answer to its slot", tell: async () => (announceClosedSlot(cellSlotKey(CELL_A)), await flushPromises()) },
   ])("leaves the cell another tab opened the closed session in, told $told", async ({ tell }) => {
     const w = await mountWith(tenEndingWith(S));
-    const elsewhere = tenEndingWith(S).map((cell) => (cell.session === S ? { ...cell, id: CELL_B } : cell));
+    const elsewhere = tenEndingWith(S).map((cell) => (cell.session === S ? { ...cell, id: CELL_B, openedAt: 1 } : cell));
     localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
     await tell();
     expect(localStorage.getItem("grid_v2")).toContain(CELL_B);
@@ -2315,7 +2315,7 @@ describe("GridView — the server's cell-close push", () => {
     const THEIRS = "00000000-0000-4000-8000-0000000000ff";
     const cells = tenEndingWith(S).map((cell, i) => (i === 8 ? { ...cell, id: CELL_B } : cell));
     const w = await mountWith(cells);
-    const elsewhere = cells.map((cell) => (cell.session === S ? { ...cell, id: THEIRS } : cell));
+    const elsewhere = cells.map((cell) => (cell.session === S ? { ...cell, id: THEIRS, openedAt: 1 } : cell));
     localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
     announceSlotSession(cellSlotKey(CELL_B), RELAUNCHED, null);
     await flushPromises();
