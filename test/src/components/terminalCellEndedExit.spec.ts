@@ -15,7 +15,7 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
     props: ["sessionId", "connectKey", "cwd", "hideHeader", "launch", "customAgent", "agent"],
     emits: ["session", "cwd", "exit"],
     template: '<div class="stub-term"><slot name="header-actions" /></div>',
-    methods: { terminate() {}, showHint() {}, toggleVoice: () => true },
+    methods: { terminate() {}, release() {}, showHint() {}, toggleVoice: () => true },
   },
 }));
 
@@ -68,11 +68,11 @@ async function exitWith(
 }
 
 describe("an agent cell whose session ended on its own", () => {
-  it("closes through its normal teardown once the session ended after startup", async () => {
+  it("closes once the session ended after startup, and asks for nothing to end (#4221)", async () => {
     const w = mountCell();
     await exitWith(w, { sessionEnded: true, lifetimeMs: STARTUP_WINDOW_MS, reattached: false });
     expect(w.emitted("close")).toHaveLength(1);
-    expect(terminateCalls).toEqual(["/api/session/sess-1/terminate"]);
+    expect(terminateCalls).toEqual([]);
     w.unmount();
   });
 

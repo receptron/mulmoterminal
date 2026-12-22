@@ -545,6 +545,10 @@ function submitText(text: string): boolean {
 function terminate() {
   conn.terminate(slotKey);
 }
+/** Let go of the terminal and leave the session alone. */
+function release() {
+  conn.release(slotKey);
+}
 // The current xterm buffer as plain text, so a command cell can send its captured
 // output to the AI summariser.
 function readOutput(): string {
@@ -557,7 +561,7 @@ function toggleVoice(): boolean {
   return true;
 }
 
-defineExpose({ submitText, terminate, readOutput, showHint, toggleVoice });
+defineExpose({ submitText, terminate, release, readOutput, showHint, toggleVoice });
 
 // Insert text (a path, or space-joined paths) at the terminal cursor via the
 // normal input channel — no trailing CR, so the user reviews and submits.
