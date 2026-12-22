@@ -6,7 +6,7 @@ import { nextTick } from "vue";
 import { A, B, DEBOUNCE_MS, loadMirror as load, sessionsSent, stored } from "./gridLayoutMirrorHarness";
 
 const opened = vi.hoisted(() => ({ cells: [] as unknown[] }));
-vi.mock("../../../src/composables/useNewTerminal", () => ({ openCellAt: (cell: unknown) => opened.cells.push(cell) }));
+vi.mock("../../../src/composables/useNewTerminal", () => ({ restoreCell: (cell: unknown) => opened.cells.push(cell) }));
 
 interface Call {
   method: string;
@@ -487,6 +487,32 @@ describe("the office's view of the grid", () => {
     mirror.saveGridState({ ...state, cells, expanded: 9 });
     expect(localStorage.getItem("office_shown_v1")).toBeNull();
     expect(mirror.officeShownLast({ ...state, cells })).toBe(9);
+  });
+
+  // Only that cell is written then, and what the office shows next is still its own, not the terminals' (#4216).
+  it("keeps the grid's view, and what the office shows next, when the server closed the conversation on screen", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    const [closed, next] = state.cells;
+    if (!closed || !next) throw new Error("no cells");
+    mirror.saveGridState({ ...state, expanded: closed.uid });
+    expect(mirror.saveCellChange(closed, null, { ...state, cells: [next], expanded: next.uid })).toBe(true);
+    expect(localStorage.getItem("office_shown_v1")).toBe(B);
+    expect(JSON.parse(localStorage.getItem("grid_v2") ?? "{}").expanded).toBeNull();
+  });
+
+  it.each([null, B])("leaves what another tab's office has shown since, when a cell out of sight goes: %s", async (shown) => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    const [closed, other] = state.cells;
+    if (!closed || !other) throw new Error("no cells");
+    if (shown) localStorage.setItem("office_shown_v1", shown);
+    const waiting = { ...closed, session: null };
+    expect(mirror.saveCellChange(closed, null, { ...state, cells: [other], expanded: null })).toBe(true);
+    expect(mirror.saveCellChange(waiting, closed, { ...state, expanded: other.uid })).toBe(true);
+    expect(localStorage.getItem("office_shown_v1")).toBe(shown);
   });
 
   it("gives the grid its view back when the office is left", async () => {

@@ -30,7 +30,7 @@ const snapshotOf = ({ state, displayCells, zoomedUid, listMode }: Screen): Scree
 
 // A remote entrant renders no terminal until the host list answers, so its hold outlives the patch.
 // The list is watched only once such a hold exists: a machine with no remote cell never asks for it.
-function useWaitingHolds(state: Ref<GridState>) {
+export function useWaitingHolds(state: Ref<GridState>) {
   const scope: EffectScope | undefined = getCurrentScope();
   let watchingList = false;
   const dropGone = (): void =>

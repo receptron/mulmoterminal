@@ -53,6 +53,10 @@ export interface Cell {
   // Made once with the cell and stored with the grid, unlike `uid` (see cellIds.ts).
   id: string;
   session: string | null;
+  // The user opened `session` in this cell, and it has no terminal yet: from then on the terminal's slot knows. Every
+  // other cell goes on with a session it had, which is not started again once the server has closed it (#4216). Not read
+  // back after a reload.
+  opened?: boolean;
   cwd: string | null;
   // A running command cell (a script.json entry or a header shell button), with the
   // directory it runs in. Ephemeral — command cells are never persisted.
@@ -133,16 +137,22 @@ const clampPage = (s: GridState): GridState => ({ ...s, page: Math.min(Math.max(
 const ensureEntry = (s: GridState): GridState =>
   s.cells.length > 0 ? s : { ...s, cells: [{ uid: s.nextUid, id: newCellId(), session: null, cwd: null }], nextUid: s.nextUid + 1 };
 
+/** The cell for something the user asked for, as against one the app places by itself. */
+export const openedByUser = (cell: NewCell): NewCell => (cell.session === null ? cell : { ...cell, opened: true });
+
 export function setSession(state: GridState, uid: number, id: string | null): GridState {
+  // A terminal says its session again whenever it is shown. That is no change, and must not save the grid.
+  if (id !== null && state.cells.some((c) => c.uid === uid && c.session === id && !c.autoStart && !c.opened)) return state;
   // Drop the one-shot auto-start flag: the cell has answered. Left set, a cell whose session is
   // later closed would keep counting as occupied while sitting on the launcher form.
-  const started = ({ autoStart: _consumed, ...rest }: Cell): Cell => ({ ...rest, session: id });
+  const started = ({ autoStart: _consumed, opened: _answered, ...rest }: Cell): Cell => ({ ...rest, session: id });
   const cells = state.cells.map((c) => (c.uid === uid ? started(c) : c));
   const expanded = id === null && state.expanded === uid ? null : state.expanded;
   return { ...state, cells, expanded };
 }
 
 export function setCwd(state: GridState, uid: number, cwd: string): GridState {
+  if (state.cells.some((c) => c.uid === uid && c.cwd === cwd)) return state;
   return { ...state, cells: state.cells.map((c) => (c.uid === uid ? { ...c, cwd } : c)) };
 }
 

@@ -39,7 +39,7 @@ vi.mock("../../../src/composables/useHeaderAction", async (importOriginal) => ({
 vi.mock("../../../src/components/Terminal.vue", () => ({
   default: {
     name: "TerminalView",
-    props: ["sessionId", "connectKey", "cwd", "hideHeader", "launch", "customAgent", "agent", "pathMenuPicker", "attention"],
+    props: ["opened", "sessionId", "connectKey", "cwd", "hideHeader", "launch", "customAgent", "agent", "pathMenuPicker", "attention"],
     emits: ["session", "cwd"],
     // Render both of the header's slots so the cell's path menu (header-lead) and its icon
     // buttons (header-actions) are present in the test DOM — but only when the header is
@@ -374,6 +374,8 @@ describe("TerminalCell", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(w.findComponent({ name: "TerminalView" }).props("sessionId")).toBe(id);
     confirmSpy.mockRestore();
+    // The user's own choice, so started again even when it was closed (#4216).
+    expect(w.findComponent({ name: "TerminalView" }).props("opened")).toBe(true);
   });
 
   it("lists script.json scripts for the dir and emits run with the resolved cwd", async () => {

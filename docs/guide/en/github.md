@@ -246,6 +246,11 @@ What it answers:
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
   repository, and whether fixes there are more common in the week after a new feature than in the week before. Documentation, tests and
   translations are left out, so this says little about a repository made of texts.
+- **Which pull requests had to be repaired afterwards**, and which fixes did not hold. For each fix or revert, the report looks up who
+  last wrote the lines it replaced. When a pull request merged at most 21 days earlier wrote at least a fifth of them, the fix is listed
+  under it (under the one with the most lines, if there are several), and a fix of a fix shows as a chain. That is the order things happened in, not proof of a cause: the agent opens the pull requests and says
+  whether the first one brought the bug in. A fix that only adds lines, or changes only comments or very short lines (`i++`), names nobody; the report says how many there were. Dependency updates titled like `fix(deps)` are left out, and
+  only the pull requests with the most fixes are listed.
 - **Which files change together**: pairs of source files that are in the same pull requests more often than
   chance easily explains by our estimate, those in different folders first, with the fixes that touched only one of the two. A pair is a question to check in
   the code, not a defect: the agent looks whether one really has to follow the other. Pull requests of very many

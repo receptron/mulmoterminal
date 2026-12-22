@@ -1,5 +1,6 @@
 import { messageOf } from "../errors.js";
 import { CELL_CLOSE_CHANNEL, type CellCloseEvent } from "../../common/cellCloseChannel.js";
+import { isSessionClosed } from "./closed-sessions.js";
 import { sessionConfirmedGone } from "./cell-close-rules.js";
 
 type CellCloseListener = (event: CellCloseEvent) => void;
@@ -19,14 +20,15 @@ export function announceCellClose(sessionId: string): void {
   }
 }
 
-/** Announce once tmux has answered without the id; settles on publication, not delivery. */
+/** Announce once tmux has answered without the id, unless the session was opened again meanwhile: its cell is a new one.
+ *  Settles on publication, not delivery. */
 export async function announceOnceTmuxLacks(
   sessionId: string,
   heldSessionIds: () => Promise<readonly string[] | null>,
   announce: (id: string) => void = announceCellClose,
 ): Promise<void> {
   try {
-    if (sessionConfirmedGone(await heldSessionIds(), sessionId)) announce(sessionId);
+    if (sessionConfirmedGone(await heldSessionIds(), sessionId) && isSessionClosed(sessionId)) announce(sessionId);
   } catch (err) {
     console.warn(`[cell-close] could not confirm ${sessionId} ended: ${messageOf(err)}`);
   }

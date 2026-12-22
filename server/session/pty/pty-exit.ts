@@ -18,6 +18,7 @@ import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxTakePaneExitRecord } from 
 import { parsePaneExitRecord } from "../../infra/process/tmux-pane-exit.js";
 import { sendExitAndClose, type PtyExitReport } from "../ws-frames.js";
 import { announceOnceTmuxLacks } from "../cell-close-announce.js";
+import { rememberSessionEnded } from "../closed-sessions.js";
 import { announcesCellClose } from "../cell-close-rules.js";
 import type { PtyEntry } from "../types.js";
 
@@ -147,7 +148,11 @@ export function reportPtyExit(
     })
   ) {
     markSessionPlaced(sessionId);
-    if (announcesCellClose(entry.agent, closeAsked, !entry.tmux && !!exit.signal)) void announceOnceTmuxLacks(sessionId, tmuxHeldSessionIdsAsync);
+    if (announcesCellClose(entry.agent, closeAsked, !entry.tmux && !!exit.signal)) {
+      // Before the reap publishes the sessions, which can bring the cell on screen ahead of the announcement.
+      rememberSessionEnded(sessionId);
+      void announceOnceTmuxLacks(sessionId, tmuxHeldSessionIdsAsync);
+    }
   }
   applyPtyExit(sessionId, disposition, reap);
   return disposition;

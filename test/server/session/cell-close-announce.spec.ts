@@ -1,7 +1,10 @@
 // @vitest-environment node
 // The server's cell-close decision, announced by session id (#4073).
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { closedSessionsHydrated, forgetSessionClosed, rememberSessionEnded } from "../../../server/session/closed-sessions.js";
 import { announceCellClose, announceOnceTmuxLacks, onCellCloseDecided } from "../../../server/session/cell-close-announce.js";
+
+await closedSessionsHydrated;
 
 afterEach(() => {
   onCellCloseDecided(null);
@@ -32,6 +35,22 @@ describe("announceCellClose", () => {
 });
 
 describe("announceOnceTmuxLacks", () => {
+  beforeEach(() => rememberSessionEnded("s-1"));
+
+  // The cell it would close is the new one (#4216).
+  it("says nothing of a session opened again before tmux answered", async () => {
+    const heard: string[] = [];
+    await announceOnceTmuxLacks(
+      "s-1",
+      async () => {
+        forgetSessionClosed("s-1");
+        return [];
+      },
+      (id) => heard.push(id),
+    );
+    expect(heard).toEqual([]);
+  });
+
   it.each([
     { name: "tmux answered without it", held: ["other"], told: ["s-1"] },
     { name: "tmux still holds it", held: ["s-1"], told: [] },

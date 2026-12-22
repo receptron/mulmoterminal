@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
+import { suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -104,6 +105,28 @@ describe("TerminalCell chat focus", () => {
     const w = mountCell({ expanded: true, zoomed: true });
     await flushPromises();
     expect(document.activeElement).toBe(chatInput(w));
+    w.unmount();
+  });
+
+  // A thumbnail shows no chat, so being enlarged mounts it.
+  it("leaves the keyboard when a closed cell handed it the place, and takes it when the user enlarges it later", async () => {
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
+    const w = mountCell({ zoomed: true });
+    await flushPromises();
+    const elsewhere = document.createElement("input");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    const enlarged = w.setProps({ expanded: true });
+    suppressAttachFocusUntilSettled([UID]);
+    await enlarged;
+    await flushPromises();
+    expect(chatInput(w)).toBeDefined();
+    expect(document.activeElement).toBe(elsewhere);
+    await w.setProps({ expanded: false });
+    await w.setProps({ expanded: true });
+    await flushPromises();
+    expect(document.activeElement).toBe(chatInput(w));
+    elsewhere.remove();
     w.unmount();
   });
 

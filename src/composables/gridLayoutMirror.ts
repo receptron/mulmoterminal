@@ -4,10 +4,11 @@
 // A grid that loads with no sessions HOLDS its writes until the user restores or dismisses the offer:
 // its first change would otherwise overwrite the very copy it is offering.
 import { ref } from "vue";
-import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type GridState } from "../components/gridTabs";
+import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type Cell, type GridState } from "../components/gridTabs";
 import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../components/gridLayoutToWrite";
+import { changeStoredCell } from "../components/storedCellChange";
 import { cellsToOffer, sessionIdsOf, type OfferedCell } from "../components/gridLayoutOffer";
-import { openCellAt } from "./useNewTerminal";
+import { restoreCell } from "./useNewTerminal";
 import { isRecord } from "../../common/isRecord";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
@@ -168,6 +169,27 @@ export function saveGridState(state: GridState): boolean {
   return kept;
 }
 
+/** Keep one change of one cell, `after` being this grid with it made, and leave the rest of the stored layout as it is.
+ *  Answers false when only a save of the whole grid will do: nothing is stored, or the browser does not store. */
+export function saveCellChange(cell: Cell, now: Cell | null, after: GridState): boolean {
+  if (refusedGrid) return false;
+  // The office's enlarged cell is not the stored layout's (`stored`).
+  const zoomed = officeMode.value ? null : (after.cells.find((other) => other.uid === after.expanded) ?? null);
+  try {
+    const change = changeStoredCell(localStorage.getItem(STATE_KEY), memory, { cell, now, zoomed });
+    if (!change) return false;
+    // Another tab's office may have shown a conversation since, which this cell's going says nothing of.
+    const wasShown = activityKeyOf(cell) !== null && localStorage.getItem(OFFICE_SHOWN_KEY) === activityKeyOf(cell);
+    if (officeMode.value && wasShown) keepOfficeShown(after, after.expanded);
+    localStorage.setItem(STATE_KEY, change.text);
+    memory = change.memory;
+  } catch {
+    return false;
+  }
+  schedule();
+  return true;
+}
+
 function release(): void {
   held = false;
   offeredCells.value = null;
@@ -263,7 +285,7 @@ export async function restoreOfferedCells(): Promise<void> {
     offeredCells.value = offered;
     return;
   }
-  offered.filter((cell) => still.has(activityKeyOf(cell) ?? "")).forEach((cell) => openCellAt(cell, null));
+  offered.filter((cell) => still.has(activityKeyOf(cell) ?? "")).forEach(restoreCell);
   release();
 }
 

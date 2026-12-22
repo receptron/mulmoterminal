@@ -18,6 +18,7 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
     template: '<div class="stub-term"><slot v-if="!hideHeader" name="header-lead" /><slot v-if="!hideHeader" name="header-actions" /></div>',
     methods: {
       terminate() {},
+      release() {},
     },
   },
 }));

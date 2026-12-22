@@ -118,6 +118,7 @@ import { useOfficeChatDrop } from "../composables/useOfficeChatDrop";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
+import { enlargedMayTakeFocus } from "../composables/sortEntrantFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
 import { isGridScreen, officeMode } from "../composables/officeMode";
@@ -170,6 +171,8 @@ const props = defineProps<
     // to an off-page tab detaches the view without reaping the PTY, and no other cell can take it.
     cellId: string;
     initialSessionId: string | null;
+    // The user has just opened that session in this cell (gridTabs Cell.opened).
+    opened?: boolean;
     initialCwd: string | null;
     // The persisted agent for this cell; absent (or "claude") resumes as a normal Claude session.
     initialAgent?: TerminalAgent | null | undefined;
@@ -964,10 +967,20 @@ onUnmounted(() => {
   exchangeStop = true; // never leave an exchange typing into terminals after this cell is gone
 });
 
-// Reap the session and reset the cell back to the empty launcher. The cell isn't
-// remounted (stable key), so the dir/diff state is reset explicitly — otherwise the
-// launch form would still show the closed session's directory.
 function teardown() {
+  const id = sessionId.value; // clearCell nulls it
+  termRef.value?.terminate();
+  // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
+  // the socket is open, so a disconnected cell's close button would otherwise leave its tmux alive.
+  // Not awaited, unlike the restart's: this cell is going back to its launch form either way.
+  if (id) void reapSessionOnServer(id, props.remoteHost ?? null);
+  clearCell();
+}
+
+// Reset the cell back to the empty launcher. The cell isn't remounted (stable key), so the
+// dir/diff state is reset explicitly — otherwise the launch form would still show the closed
+// session's directory.
+function clearCell() {
   // FIRST, and here rather than only in onUnmounted: closing a cell does not unmount this
   // component — it goes back to the launch form — so an automation started from it would keep
   // polling and could submit another turn into the OTHER cells after the user closed this one
@@ -978,12 +991,6 @@ function teardown() {
   // written to this one is not a message for that one.
   chatDraft.value = "";
   chatStoppedAt.value = null;
-  const id = sessionId.value; // capture before the reset below nulls it
-  termRef.value?.terminate();
-  // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
-  // the socket is open, so a disconnected cell's close button would otherwise leave its tmux alive.
-  // Not awaited, unlike the restart's: this cell is going back to its launch form either way.
-  if (id) void reapSessionOnServer(id, props.remoteHost ?? null);
   launched.value = false;
   recordNextCwd = false; // drop any pending fresh-launch record from a torn-down session
   sessionId.value = null;
@@ -1216,15 +1223,18 @@ async function close() {
 // the close was asked for.
 defineExpose({ close });
 
-// An agent that ended on its own (`/exit`, Ctrl+C) takes its cell with it (#3049), through the same
-// teardown as the close button so the cell lands in the reopen list. A crash stays (#3272).
+// An agent that ended on its own (`/exit`, Ctrl+C) takes its cell with it (#3049), into the reopen
+// list like a closed one. A crash stays (#3272). The server has ended the session already, and by the
+// time this is heard another tab may be running it again, so nothing is asked to end.
 function onTerminalExit(exitCode: number | null, session: SessionExit) {
   // A kept cell has no agent either, so an exchange or table it started must stop typing into the others.
   if (session.sessionEnded) {
     exchangeStop = true;
     tableStop = true;
   }
-  if (shouldCloseEndedCell({ ...session, exitCode, worktreeCell: isWorktreeCell.value })) teardown();
+  if (!shouldCloseEndedCell({ ...session, exitCode, worktreeCell: isWorktreeCell.value })) return;
+  termRef.value?.release();
+  clearCell();
 }
 
 // Nothing dismisses the confirmation once the removal has started. The pty is terminated before the
@@ -1354,6 +1364,12 @@ watch(
 // was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
 let leaveChatAfterClear = false;
 const chatToggledOn = ref(false);
+// Not when a closed cell only handed it the place.
+const enlargedByUser = ref(props.expanded === true);
+watch(
+  () => props.expanded,
+  (expanded) => (enlargedByUser.value = expanded === true && enlargedMayTakeFocus(props.uid)),
+);
 function setChatMode(on: boolean): void {
   if (!on && clearBoxTimer !== null) {
     leaveChatAfterClear = true;
@@ -2259,6 +2275,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
             :class="CELL_TERM"
             :persist-key="slotKey"
             :session-id="sessionId"
+            :opened="opened || sessionId !== initialSessionId"
             :connect-key="connectKey"
             :cwd="cwd"
             :agent="agent"
@@ -2392,7 +2409,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           v-model:draft="chatDraft"
           v-model:stopped-at="chatStoppedAt"
           :attended="chatAttended"
-          :focus-on-mount="focusChatOnMount({ expanded: props.expanded === true, toggledByUser: chatToggledOn })"
+          :focus-on-mount="focusChatOnMount({ expanded: enlargedByUser, toggledByUser: chatToggledOn })"
           class="absolute inset-x-0 bottom-0 z-[14]"
           :class="officeView ? 'top-0' : 'top-[34px]'"
           :session-id="sessionId"

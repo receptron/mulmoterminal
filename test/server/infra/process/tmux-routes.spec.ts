@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Express } from "express";
 import { mountTmuxRoutes, type TmuxRouteDeps } from "../../../../server/infra/process/tmux-routes.js";
+import { rememberSessionEnded } from "../../../../server/session/closed-sessions.js";
 
 interface FakeRes {
   statusCode: number;
@@ -61,6 +62,8 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     killTmux: vi.fn(),
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
+    // The announcement asks whether the session is still closed.
+    rememberClosed: vi.fn(rememberSessionEnded),
     announceCellClose: vi.fn(),
     heldSessionIds: async () => [],
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
@@ -84,6 +87,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.requestCellClose).not.toHaveBeenCalled();
     expect(deps.reapSession).not.toHaveBeenCalled();
     expect(deps.markPlaced).not.toHaveBeenCalled();
+    expect(deps.rememberClosed).not.toHaveBeenCalled();
     expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 
@@ -106,6 +110,8 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     await settle();
     expect(res.payload).toEqual({ ok: true, ended: true });
     expect(deps.announceCellClose).not.toHaveBeenCalled();
+    // A cell sorted on screen before the announcement connects now, and has to find the close (#4216).
+    expect(deps.rememberClosed).toHaveBeenCalledWith(UUID);
     resolvers.forEach((resolve) => resolve([]));
     await settle();
     expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
@@ -120,6 +126,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     await close({ headers: {}, params: { id: UUID } }, res);
     await settle();
     expect(res.payload).toEqual({ ok: true, ended: false });
+    expect(deps.rememberClosed).not.toHaveBeenCalled();
     expect(deps.announceCellClose).not.toHaveBeenCalled();
     expect(heldSessionIds).not.toHaveBeenCalled();
   });
@@ -211,6 +218,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/terminate", () => {
     await settle();
     expect(deps.requestCellClose).not.toHaveBeenCalled();
     expect(deps.markPlaced).toHaveBeenCalledWith(UUID);
+    expect(deps.rememberClosed).not.toHaveBeenCalled();
     expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 

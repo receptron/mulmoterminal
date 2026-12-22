@@ -305,6 +305,28 @@ describe("connWsUrl — endpoint precedence", () => {
     }
   });
 
+  // The cell goes on with a session it had, so one closed meanwhile is not started again (#4216).
+  it("says when a cell goes on with its session, on this machine and on a remote host", () => {
+    const continuesOf = (url: string) => new URL(url).searchParams.get("continues");
+    const cells = [{}, { agent: "codex" }, { agent: "grok" }, { launcher: { shell: true } }, { remoteHost: "lx" }] as const;
+    cells.forEach((over) => expect(continuesOf(connWsUrl(target(over), "sess-1", HOST, false, null, null))).toBe("1"));
+    expect(continuesOf(connWsUrl(target(), "sess-1", HOST, false))).toBeNull();
+    expect(continuesOf(connWsUrl(target(), null, HOST, false, null, null))).toBeNull();
+    const command = { source: "button", buttonId: "diff", label: "Diff", cwd: "/w", session: "s1", agent: "codex", model: "opus" } as const;
+    expect(continuesOf(connWsUrl(target({ command }), "sess-1", HOST, false, null, null))).toBeNull();
+  });
+
+  it("names the user's opening of a session, and then does not say that the cell goes on with it", () => {
+    const asked = (resumeId: string | null, over: Partial<ConnTargetUrlInput> = {}) => {
+      const query = new URL(connWsUrl(target(over), resumeId, HOST, false, null, "opening-1")).searchParams;
+      return [query.get("opening"), query.get("continues")];
+    };
+    expect(asked("sess-1")).toEqual(["opening-1", null]);
+    expect(asked("sess-1", { remoteHost: "lx" })).toEqual(["opening-1", null]);
+    expect(asked(null)).toEqual([null, null]);
+    expect(new URL(connWsUrl(target(), "sess-1", HOST, false)).searchParams.has("opening")).toBe(false);
+  });
+
   it("uses wss over https", () => {
     expect(connWsUrl(target(), null, HOST, true).startsWith("wss://")).toBe(true);
   });

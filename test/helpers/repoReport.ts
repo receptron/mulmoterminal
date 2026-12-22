@@ -9,7 +9,7 @@ export const h = (hours: number): number => T0 + hours * HOUR;
 
 export const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
   ...{ number: 1, title: "feat: x", isDraft: false, association: "OWNER", size: 10, cut: false, author: "ann", authorIsBot: false, mergedBy: "ann" },
-  ...{ createdAt: h(0), updatedAt: h(10), mergedAt: h(10), endAt: h(10), bugLabel: false, files: [], events: [], commits: [] },
+  ...{ createdAt: h(0), updatedAt: h(10), mergedAt: h(10), endAt: h(10), bugLabel: false, baseId: "base", headId: "head", files: [], events: [], commits: [] },
   ...over,
 });
 export const event = (kind: EventKind, at: number, login: string, over: Partial<PrEvent> = {}): PrEvent => ({
