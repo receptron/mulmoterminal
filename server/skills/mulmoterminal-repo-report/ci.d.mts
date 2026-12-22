@@ -4,7 +4,8 @@ export interface CiPiece {
   number: number;
   ms: number;
   names: string[];
-  withCancelled: boolean;
+  /** One of them may never have had a runner. */
+  isUnsure: boolean;
 }
 export interface AloneFigures {
   aloneHours: number;
@@ -28,12 +29,12 @@ export interface LastCommit {
     triggered: number | null;
     start: number | null;
     end: number | null;
-    result: "queued" | "running" | "failed" | "passed" | "cancelled" | null;
+    result: "queued" | "unfinished" | "running" | "failed" | "passed" | "cancelled" | null;
   }[];
 }
 export interface CiFigures extends ToStart {
   hours: { beforeLastToFinishStarted: number; ofThatNothingRunning: number; whileLastToFinishRan: number; replacedOrUnfinished: number };
-  /** Merged PRs with a check of their last commit still running or waiting at the merge. */
+  /** Merged PRs with a check of their last commit that has a start before the merge and no end by then. */
   mergedWithUnfinishedChecks: number;
   groups: ({ name: string; checks: number } & AloneFigures)[];
   cancelled: { runs: number; minutes: number };

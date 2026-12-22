@@ -119,7 +119,7 @@ function checkOf(context) {
     // GitHub leaves some checks IN_PROGRESS for good after giving them an end and a conclusion.
     running: RUNNING.has(context.status) && !context.completedAt,
     // Also with a start: some apps give a check one while it still waits.
-    queued: QUEUED.has(context.status) && !context.completedAt,
+    queued: RUNNING.has(context.status) && !context.completedAt && (QUEUED.has(context.status) || !context.startedAt),
     failed: FAILED.has(context.conclusion),
     passed: context.conclusion === "SUCCESS",
     cancelled: context.conclusion === "CANCELLED",

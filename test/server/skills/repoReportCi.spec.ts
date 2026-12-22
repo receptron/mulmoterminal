@@ -62,7 +62,7 @@ describe("the time a check alone kept pull requests waiting", () => {
       ({ names }) => names.length === 0,
     );
     expect(entry?.ms).toBe(3 * MINUTE);
-    expect(aloneBy([{ number: 1, ms: 5, names: [], withCancelled: false }], (name) => name).size).toBe(0);
+    expect(aloneBy([{ number: 1, ms: 5, names: [], isUnsure: false }], (name) => name).size).toBe(0);
   });
 
   it("looks at the newest commit of each moment only", () => {
@@ -118,7 +118,10 @@ describe("the time a check alone kept pull requests waiting", () => {
     expect(aloneOf([withChecks(checks)], { since: h(5) })).toMatchObject({ slow: [1, 1] });
     // At h(3) both were still running, whichever would finish first.
     expect(aloneOf([withChecks(checks)], { until: h(3) })).toEqual({});
-    expect(aloneOf([withChecks(checks)], { until: h(5) })).toMatchObject({ slow: [1, 1] });
+    // At h(5) slow may still have turned out to be cancelled without ever having had a runner.
+    expect(aloneOf([withChecks(checks)], { until: h(5) })).toEqual({ next: [0, 0] });
+    const known = asOf(withChecks([...checks, running("live", 4)]), h(5));
+    expect(lastCommitOf(known)?.checks.map(({ result }) => result)).toEqual(["unfinished", "passed", "running"]);
   });
 });
 
@@ -208,6 +211,7 @@ describe("the time before a check started", () => {
     expect(figuresOf([withChecks([setOff({})])], window).checks).toMatchObject([{ medianMinutesToStart: 120, p90MinutesToStart: 120 }]);
     const starts = [2, 2.1, 2.2, 2.5].map((start) => setOff({ start: h(start), triggered: h(2) }));
     expect(figuresOf([withChecks(starts)], window).ci).toMatchObject({ medianMinutesToStart: 6, p90MinutesToStart: 30 });
+    expect(figuresOf([withChecks(starts)], window).checks).toMatchObject([{ medianMinutesToStart: 6, p90MinutesToStart: 30 }]);
   });
 
   it("does not take a skipped job, a status, or a run cancelled before it had a runner for one that started at once", () => {
@@ -268,6 +272,10 @@ describe("a merge while a check ran", () => {
     ).toEqual([0, 1, 0, 1]);
   });
 
+  it("is not seen for a check that only started later, though it waited since before", () => {
+    expect(merged([named("test", 10.2, 11, { triggered: h(9) })])).toBe(0);
+  });
+
   it("belongs to the period of the merge, from its first instant", () => {
     expect([10, 10.5].map((since) => merged([named("test", 9, 11)], since))).toEqual([1, 0]);
   });
@@ -308,19 +316,19 @@ describe("the last commit in the facts per PR", () => {
 const minutesOfCi = (segments: readonly Segment[]): number[] =>
   segments.filter(({ turn }) => turn === "ci").flatMap(({ from, to }) => Array.from({ length: Math.ceil((to - from) / MINUTE) }, (_, n) => from + n * MINUTE));
 
-/** The one name running on the newest commit of that moment, worked out without the module under test. */
-function onlyNameAt({ commits }: PullRequest, moment: number): string | undefined {
+/** The one name known to run on the newest commit of that moment, worked out from the PR as GitHub has it now. */
+function onlyNameAt({ commits }: PullRequest, moment: number, until: number): string | undefined {
   const known = commits.filter((commit) => commit.at <= moment);
   const newest = Math.max(...known.map((commit) => commit.at));
   const checks = known.findLast((commit) => commit.at === newest)?.checks ?? [];
   const going = checks.filter(({ start, end, running: isRunning }) => start !== null && start <= moment && (isRunning || (end !== null && end > moment)));
-  if (going.some(({ cancelled }) => cancelled)) return undefined;
+  if (going.some(({ cancelled, end }) => cancelled || (end !== null && end >= until))) return undefined;
   const names = new Set(going.map(({ name }) => name));
   return names.size === 1 ? [...names][0] : undefined;
 }
 
-const namesByMinute = ({ pr: one, segments }: { pr: PullRequest; segments: readonly Segment[] }): (string | undefined)[] =>
-  minutesOfCi(segments).map((moment) => onlyNameAt(one, moment));
+const namesByMinute = (one: PullRequest, segments: readonly Segment[], until: number): (string | undefined)[] =>
+  minutesOfCi(segments).map((moment) => onlyNameAt(one, moment, until));
 const countOf = (names: readonly (string | undefined)[], wanted: string): number => names.filter((name) => name === wanted).length;
 
 /** The same PR up to `until`, and every check that was running then failing an hour later. */
@@ -403,7 +411,7 @@ describe("over generated pull requests", () => {
   it("agrees with asking at every minute how many checks were running", () => {
     cases.slice(0, 200).forEach(({ prs, until }) => {
       const turns = prs.map((one) => ciOf(one, until));
-      const sampled = turns.flatMap(namesByMinute);
+      const sampled = prs.flatMap((one, n) => namesByMinute(one, turns[n]?.segments ?? [], until));
       const found = aloneBy(piecesOfCi(turns, until), (name) => name);
       // The CI turn outlasts its last check by a millisecond, which a sample can fall on.
       const minutesOff = NAMES.map((name) => (found.get(name)?.ms ?? 0) / MINUTE - countOf(sampled, name));

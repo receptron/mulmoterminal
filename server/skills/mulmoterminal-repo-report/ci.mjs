@@ -24,13 +24,16 @@ const isRunningAt = (check, at, until) => {
 
 const checksAt = (pr, at) => headOf({ commits: pr.commits.filter((commit) => commit.at <= at) })?.checks ?? [];
 
-/** GitHub dates the start of a cancelled run at its creation when it never got a runner, so nobody can tell that it ran. */
+/** GitHub dates the start of a run cancelled before it had a runner at its creation, so nobody can tell that a cancelled
+ *  one ran, nor one that ended after the period, which may have been cancelled then. */
+const mayNotHaveRun = (check) => check.cancelled || check.unfinished === true;
+
 function runningAt(pr, at, until) {
   const known = checksAt(pr, at).filter((check) => !check.queued && isRunningAt(check, at, until));
-  return { names: [...new Set(known.map((check) => check.name))], withCancelled: known.some((check) => check.cancelled) };
+  return { names: [...new Set(known.map((check) => check.name))], isUnsure: known.some(mayNotHaveRun) };
 }
 
-/** [{ number, ms, names, withCancelled }]: every `ci` turn cut wherever a check of its newest commit starts or ends, with
+/** [{ number, ms, names, isUnsure }]: every `ci` turn cut wherever a check of its newest commit starts or ends, with
  *  the names running in that piece. Two runs of one name count once: a faster check is faster in both. */
 export const piecesOfCi = (turns, until) =>
   turns.flatMap(({ pr, segments }) => {
@@ -44,9 +47,9 @@ export const piecesOfCi = (turns, until) =>
 /** Map of key to { ms, prs } over the pieces in which nothing but checks of that key was running. */
 export function aloneBy(pieces, keyOf) {
   const alone = new Map();
-  pieces.forEach(({ number, ms, names, withCancelled }) => {
+  pieces.forEach(({ number, ms, names, isUnsure }) => {
     const [key, ...others] = new Set(names.map(keyOf));
-    if (key === undefined || others.length > 0 || withCancelled) return;
+    if (key === undefined || others.length > 0 || isUnsure) return;
     const entry = alone.get(key) ?? { ms: 0, prs: new Set() };
     alone.set(key, { ms: entry.ms + ms, prs: entry.prs.add(number) });
   });
@@ -139,7 +142,7 @@ function turnHours(turns) {
 
 const wasUnfinishedAtMerge = (pr, until) => (headOf(pr)?.checks ?? []).some((check) => isRunningAt(check, pr.mergedAt, until));
 
-const RESULTS = ["queued", "running", "failed", "passed", "cancelled"];
+const RESULTS = ["queued", "unfinished", "running", "failed", "passed", "cancelled"];
 
 /** The newest commit and its checks, for the facts per PR. `result` is null for a skipped or neutral check. */
 export function lastCommitOf(pr) {

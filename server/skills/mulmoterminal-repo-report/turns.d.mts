@@ -10,8 +10,10 @@ export interface Check {
   passed: boolean;
   cancelled: boolean;
   running: boolean;
-  /** Has not begun, though `running` holds for the turn and it can have a start. */
+  /** Not known to have begun, though `running` holds for the turn and it can have a start. */
   queued?: boolean;
+  /** Ended after the period. How is left out, so it may be a run that was cancelled before it had a runner. */
+  unfinished?: boolean;
 }
 export interface PrEvent {
   kind: EventKind;

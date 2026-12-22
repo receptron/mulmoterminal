@@ -24,7 +24,8 @@ moments earlier.
 - **By name, not by run.** Two runs of one name at once are that name alone, since a faster check is faster in both.
 - **Over PRs, as every other hour here.** Two stacked PRs waiting on one commit are two waits. Cancelled runs are
   counted once per commit, as `runs` is.
-- **An upper limit while the other jobs start when they did.** A job others wait for, through `needs` or for its runner, can save
+- **An upper limit while the other jobs start when they did, and all hold the merge back.** Which checks are required is not in the
+  figures, and one that is not hides what a required one beside it could save. A job others wait for, through `needs` or for its runner, can save
   more: they start earlier too. GitHub does not give either relation with the checks, so `SKILL.md` sends the agent to the
   workflow file and the runs.
 - **A check none of whose runs passed or failed is listed when a PR waited for it alone**: one that hangs is what this is for.
@@ -46,6 +47,8 @@ moments earlier.
 - **A queued check is in no figure of a check**, also when GitHub gives it a start. Its turn needs a start, made up at the end of the
   period when there is none.
 - **Time beside a cancelled run belongs to no check.** One that never got a runner looks as if it ran, and speeding it up saves nothing.
+  Nor does time beside a run that ended after a past period: it may have been cancelled then, and the report must not look.
+- **A merge is counted over a check with a start only.** Nothing says when a check without one began to wait.
 - **The facts per PR hold the last commit's checks**, so the agent need not ask GitHub for them again.
 
 ## Not here

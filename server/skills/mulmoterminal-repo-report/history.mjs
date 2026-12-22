@@ -28,7 +28,7 @@ export function openSpansOf(pr, until) {
 function checkAsOf(known, until) {
   const check = known.triggered !== null && known.triggered >= until ? { ...known, triggered: null } : known;
   const finished = check.end !== null && check.end < until;
-  return finished || check.end === null ? check : { ...check, end: null, running: true, failed: false, passed: false, cancelled: false };
+  return finished || check.end === null ? check : { ...check, end: null, running: true, unfinished: true, failed: false, passed: false, cancelled: false };
 }
 
 export function asOf(pr, until) {

@@ -234,7 +234,8 @@ What it answers:
   Before calling a stuck pull request ready to merge, the agent checks whether it still needs a review or has conflicts.
 - **Which checks** are slow, fail often, or keep pull requests waiting on their own. A check that finishes last may
   hold nothing up, because the next one finished moments earlier. So the report counts the time in which only that
-  check was still running. That is the most that making it faster can save, unless other jobs wait for it or for its runner.
+  check was still running. That is the most that making it faster can save, unless other jobs wait for it or for its runner,
+  or a check running beside it does not hold back the merge.
   Jobs with names such as `test (ubuntu, 1)` and `test (ubuntu, 2)` are also counted together. Cancelled runs are shown
   with their minutes. Some outside CI services tell GitHub only the result and not when they started; the report then
   says that their time cannot be seen.
