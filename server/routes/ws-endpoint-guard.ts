@@ -62,7 +62,7 @@ export function settledEntry(
     early.discard();
     return null;
   }
-  if (!current && closedWhilePreparing(ws, early)) return null;
+  if (!current && closedWhilePreparing(ws, sessionId, early)) return null;
   // A resolve-time snapshot that has since died: close plainly so the client reconnects.
   if (hadLiveAtResolve && !current) {
     console.log(`[ws/${endpoint}] ${sessionId} was reaped mid-admission`);

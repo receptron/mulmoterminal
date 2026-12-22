@@ -2122,6 +2122,17 @@ describe("GridView — the server's cell-close push", () => {
       cwd: "/w",
     }));
 
+  // Another tab opened it again in a cell of its own, which this tab's save must not take away (#4216).
+  it("leaves the cell another tab opened the closed session in", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    const elsewhere = tenEndingWith(S).map((cell) => (cell.session === S ? { ...cell, id: CELL_B } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
+    await close({ sessionId: S });
+    expect(w.findComponent({ name: "TerminalGrid" }).exists()).toBe(true);
+    expect(savedSessions()).toContain(S);
+    w.unmount();
+  });
+
   it("drops a cell on a page after the one on screen, and only that one, without a terminate", async () => {
     const w = await mountWith(tenEndingWith(S));
     expect(savedSessions()).toContain(S);

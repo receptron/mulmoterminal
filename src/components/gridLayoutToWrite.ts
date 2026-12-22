@@ -22,6 +22,9 @@ export interface SaveMemory {
   closedHere: ReadonlySet<string>;
   /** Sessions this tab still shows that another tab closed, until storage holds them again. */
   closedElsewhere: ReadonlySet<string>;
+  /** Of the sessions this tab closed, those it only dropped the cell of because the server closed them, with that
+   *  cell's id. The session under another id is one another tab has opened again since, and is kept. */
+  droppedCells?: ReadonlyMap<string, string>;
 }
 
 /** What to write, and what to remember once the write has landed or been refused. */
@@ -56,11 +59,11 @@ function closedElsewhereNow(here: Set<string>, storedNow: Set<string>, memory: S
 
 /** The stored cells another tab opened: on a session this tab neither shows nor has just closed, one
  *  cell per session, each under an id no cell here has. */
-function openedElsewhere(mine: GridState, stored: GridState, notCarried: Set<string>, makeId: () => string): Cell[] {
+function openedElsewhere(mine: GridState, stored: GridState, isCarried: (key: string, cell: Cell) => boolean, makeId: () => string): Cell[] {
   const ids = new Set(mine.cells.map((cell) => cell.id));
   const taken = stored.cells.filter((cell) => {
     const key = activityKeyOf(cell);
-    return key !== null && !notCarried.has(key);
+    return key !== null && isCarried(key, cell);
   });
   const once = taken.filter((cell, i) => taken.findIndex((other) => activityKeyOf(other) === activityKeyOf(cell)) === i);
   return once.map((cell, i) => ({ ...cell, uid: mine.nextUid + i, id: ids.has(cell.id) ? makeId() : cell.id }));
@@ -105,7 +108,9 @@ export function planWrite(mine: GridState, stored: GridState | null, memory: Sav
     const key = activityKeyOf(cell);
     return key === null || !closedElsewhere.has(key);
   });
-  const others = stored === null ? [] : openedElsewhere(mine, stored, new Set([...here, ...closedHere]), makeId);
+  const isReplacement = (key: string, cell: Cell): boolean => (memory.droppedCells?.get(key) ?? cell.id) !== cell.id;
+  const isCarried = (key: string, cell: Cell): boolean => !here.has(key) && (!closedHere.has(key) || isReplacement(key, cell));
+  const others = stored === null ? [] : openedElsewhere(mine, stored, isCarried, makeId);
   const layout = stored === null ? mine : merged(mine, kept, others, stored);
   const readBack = sessionsIn(parseGridState(JSON.stringify(layout)));
   return {

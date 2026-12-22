@@ -5,7 +5,7 @@ import { cellsAfterScreen, cellsLeftByClose, markedCellsShown, marksStillHeld, t
 import { cellSlotKey } from "../components/cellSlotKey";
 import type { Cell, GridState } from "../components/gridTabs";
 import { onSlotClosed } from "./closedSlots";
-import { release, slotLive, takeAttachFocusHold } from "./useTerminalConnections";
+import { openedSinceClose, release, slotLive, takeAttachFocusHold } from "./useTerminalConnections";
 import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { useWaitingHolds } from "./useSortReorderFocus";
 
@@ -75,7 +75,9 @@ export function useCellCloseNotice(
     if (!isCellCloseEvent(data)) return;
     heard(data.sessionId);
     const shownUids = new Set(grid.shown.value.map((cell) => cell.uid));
-    const unheard = cellsLeftByClose(cells(), data.sessionId, () => false).filter((cell) => !shownUids.has(cell.uid));
+    // The notice comes by another way than the terminal's own frames, and can be overtaken by an opening.
+    const isOlder = (cell: Cell): boolean => !openedSinceClose(cellSlotKey(cell.id), data.close);
+    const unheard = cellsLeftByClose(cells().filter(isOlder), data.sessionId, () => false).filter((cell) => !shownUids.has(cell.uid));
     const now = new Set(cellsLeftByClose(droppableNow(), data.sessionId, (cell) => slotLive(cellSlotKey(cell.id))).map((cell) => cell.uid));
     unheard.filter((cell) => now.has(cell.uid)).forEach(dropNow);
     const marked = unheard.filter((cell) => !now.has(cell.uid));

@@ -33,6 +33,7 @@ const lastSocket = (): FakeWebSocket => {
   return ws;
 };
 const goesOn = (): boolean => new URL(lastSocket().url).searchParams.get("continues") === "1";
+const opening = (): string | null => new URL(lastSocket().url).searchParams.get("opening");
 const attach = (over: Partial<conn.ConnTarget> = {}, handlers: Parameters<typeof conn.attach>[2] = {}): FakeWebSocket => {
   conn.attach(KEY, target(over), handlers, document.createElement("div"));
   return lastSocket();
@@ -70,15 +71,16 @@ describe("a slot whose session may have been closed", () => {
     expect(goesOn()).toBe(true);
   });
 
-  // Until the server has answered: a connection that dropped before has not opened it yet.
-  it("opens the session the user asked for, and goes on with it once the server answered", () => {
+  // A retry is the same opening, so the server can set a close against it.
+  it("opens the session the user asked for under one name, and goes on with it once the server answered", () => {
     const first = attach({ opened: true });
-    expect(goesOn()).toBe(false);
+    const name = opening();
+    expect([goesOn(), name]).toEqual([false, expect.stringMatching(/^[0-9a-f-]{36}$/)]);
     const second = reconnect(first);
-    expect(goesOn()).toBe(false);
+    expect([goesOn(), opening()]).toEqual([false, name]);
     second.onmessage?.(frame({ type: "session", id: S }));
     reconnect(second);
-    expect(goesOn()).toBe(true);
+    expect([goesOn(), opening()]).toEqual([true, null]);
   });
 
   it("goes on with a session that began here", () => {
@@ -93,7 +95,10 @@ describe("a slot whose session may have been closed", () => {
   it("opens it anew when it is pointed at a session, the same one included", () => {
     attach();
     conn.retarget(KEY, target());
-    expect(goesOn()).toBe(false);
+    const name = opening();
+    expect([goesOn(), typeof name]).toEqual([false, "string"]);
+    conn.retarget(KEY, target());
+    expect(opening()).not.toBe(name);
   });
 
   it.each([true, false])("takes what the cell says when a view asks for another session (opened: %s)", (opened) => {
@@ -127,5 +132,47 @@ describe("a slot whose session may have been closed", () => {
   it.each(["exit", "superseded", "error"])("does not take %s for a closed session", (type) => {
     attach().onmessage?.(frame({ type }));
     expect(closed).toEqual([]);
+  });
+
+  // The notice of a close comes by another way than the terminal's frames, and can be late.
+  describe("against a close", () => {
+    const answered = (closes?: number) => {
+      const host = document.createElement("div");
+      conn.attach(KEY, target({ opened: true }), {}, host);
+      if (closes !== undefined) lastSocket().onmessage?.(frame({ type: "session", id: S, closes }));
+      conn.detach(KEY, host);
+    };
+
+    it("is newer than any close while the server has not answered its opening", () => {
+      answered();
+      expect([undefined, 1, 99].map((close) => conn.openedSinceClose(KEY, close))).toEqual([true, true, true]);
+    });
+
+    it("is newer than the closes the server had made when it answered, and than no other", () => {
+      answered(5);
+      expect([undefined, 4, 5, 6].map((close) => conn.openedSinceClose(KEY, close))).toEqual([false, true, true, false]);
+    });
+
+    it("is newer than none that a server without numbers names, nor when there is no slot", () => {
+      attach({ opened: true }).onmessage?.(frame({ type: "session", id: S }));
+      expect(conn.openedSinceClose(KEY, 1)).toBe(false);
+      conn.release(KEY);
+      expect(conn.openedSinceClose(KEY, 1)).toBe(false);
+    });
+
+    // The page tells its cell the id it asked for at once; the server has said nothing yet.
+    it("is still being opened after the view was told its session", () => {
+      const onSession = vi.fn();
+      attach({ opened: true }, { onSession });
+      expect(onSession).toHaveBeenCalledWith(S);
+      expect(conn.openedSinceClose(KEY, 99)).toBe(true);
+    });
+
+    it("forgets what it saw when it is pointed at a session again", () => {
+      attach().onmessage?.(frame({ type: "session", id: S, closes: 5 }));
+      conn.retarget(KEY, target());
+      lastSocket().onmessage?.(frame({ type: "session", id: S }));
+      expect(conn.openedSinceClose(KEY, 5)).toBe(false);
+    });
   });
 });

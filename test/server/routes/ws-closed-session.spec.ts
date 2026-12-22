@@ -5,16 +5,20 @@ import type { WebSocket } from "ws";
 import type { EarlyFrames } from "../../../server/session/pty/early-frames.js";
 
 const S = "5e55105e-0000-4000-8000-000000000001";
-const state = { closed: false, closes: 0, tmuxHas: false, hydrated: Promise.resolve() };
+const OTHER = "07e40000-0000-4000-8000-000000000002";
+const OPENING = "09e91196-0000-4000-8000-000000000003";
+const state = { closed: false, closedSinceOpening: false, closes: {} as Record<string, number>, tmuxHas: false, hydrated: Promise.resolve() };
 const ptys = new Map<string, unknown>();
 vi.mock("../../../server/session/registry.js", () => ({ ptys }));
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxHasSession: () => state.tmuxHas }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxHasSessionAsync: () => Promise.resolve(state.tmuxHas) }));
 vi.mock("../../../server/session/closed-sessions.js", () => ({
   get closedSessionsHydrated() {
     return state.hydrated;
   },
   isSessionClosed: (id: string) => id === S && state.closed,
-  closesOf: (id: string) => (id === S ? state.closes : 0),
+  closesSoFar: () => Math.max(0, ...Object.values(state.closes)),
+  lastCloseOf: (id: string) => state.closes[id] ?? 0,
+  closedSinceOpening: (id: string, opening: string) => id === S && opening === OPENING && state.closedSinceOpening,
 }));
 
 const { closedWhilePreparing, unlessClosed } = await import("../../../server/routes/ws-closed-session.js");
@@ -34,7 +38,7 @@ const GOES_ON = `session=${S}&continues=1`;
 
 beforeEach(() => {
   ptys.clear();
-  Object.assign(state, { closed: true, closes: 0, tmuxHas: false, hydrated: Promise.resolve() });
+  Object.assign(state, { closed: true, closedSinceOpening: false, closes: { [OTHER]: 1 }, tmuxHas: false, hydrated: Promise.resolve() });
   vi.spyOn(console, "log").mockImplementation(() => undefined);
 });
 
@@ -46,11 +50,24 @@ describe("unlessClosed", () => {
     expect(ws.close).toHaveBeenCalledTimes(1);
   });
 
+  it("tells a retry of an opening the session was closed after", async () => {
+    state.closedSinceOpening = true;
+    expect((await ask(`session=${S}&opening=${OPENING}`)).frames).toEqual([{ type: "closed" }]);
+  });
+
+  it("connects when the session is opened again while tmux is asked", async () => {
+    const asked = ask(GOES_ON);
+    state.closed = false;
+    expect((await asked).connect).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
-    { name: "a cell the user opens the session in, and an older page", query: `session=${S}` },
+    { name: "a cell the user opens the session in", query: `session=${S}&opening=${OPENING}` },
+    { name: "one whose opening has no proper name", query: `session=${S}&opening=x` },
+    { name: "an older page", query: `session=${S}` },
     { name: "a page that says anything else", query: `session=${S}&continues=0` },
     { name: "a new session", query: "continues=1" },
-    { name: "another session", query: "session=07e40000-0000-4000-8000-000000000002&continues=1" },
+    { name: "another session", query: `session=${OTHER}&continues=1` },
   ])("connects $name", async ({ query }) => {
     const { connect, frames, ws } = await ask(query);
     expect(connect).toHaveBeenCalledTimes(1);
@@ -90,21 +107,22 @@ describe("unlessClosed", () => {
 });
 
 describe("closedWhilePreparing", () => {
-  const prepared = async (query: string, meanwhile: () => void) => {
+  const close = (id: string) => () => (state.closes = { ...state.closes, [id]: 2 });
+  const prepared = async (query: string, meanwhile: () => void, started = S) => {
     const ws = socket();
     const early = { discard: vi.fn() } as unknown as EarlyFrames;
     const answers: boolean[] = [];
     await unlessClosed(ws as unknown as WebSocket, { url: `/ws?${query}` }, async () => {
       meanwhile();
-      answers.push(closedWhilePreparing(ws as unknown as WebSocket, early));
+      answers.push(closedWhilePreparing(ws as unknown as WebSocket, started, early));
     });
     return { answers, early, frames: ws.sent.map((raw) => JSON.parse(raw)), ws };
   };
   beforeEach(() => (state.closed = false));
 
   // The one the user opens as well: the close is newer than that.
-  it.each([GOES_ON, `session=${S}`])("tells a connection for %s when the session is closed meanwhile", async (query) => {
-    const { answers, early, frames, ws } = await prepared(query, () => (state.closes += 1));
+  it.each([GOES_ON, `session=${S}&opening=${OPENING}`, `session=${S}`])("tells a connection for %s when the session is closed meanwhile", async (query) => {
+    const { answers, early, frames, ws } = await prepared(query, close(S));
     expect(answers).toEqual([true]);
     expect(frames).toEqual([{ type: "closed" }]);
     expect(early.discard).toHaveBeenCalledTimes(1);
@@ -113,14 +131,23 @@ describe("closedWhilePreparing", () => {
 
   it.each([
     { name: "when nothing was closed", query: GOES_ON, meanwhile: () => undefined },
-    { name: "for a new session", query: "", meanwhile: () => (state.closes += 1) },
+    { name: "for the close of another session", query: GOES_ON, meanwhile: close(OTHER) },
   ])("says nothing $name", async ({ query, meanwhile }) => {
     const { answers, frames } = await prepared(query, meanwhile);
     expect(answers).toEqual([false]);
     expect(frames).toEqual([]);
   });
 
+  // Asked for one session and about to start another, or a new one: the close of either counts.
+  it.each([
+    { name: "the one asked for", query: GOES_ON, closed: S },
+    { name: "the one it resolved to", query: GOES_ON, closed: OTHER },
+    { name: "a new one", query: "", closed: OTHER },
+  ])("counts the close of $name", async ({ query, closed }) => {
+    expect((await prepared(query, close(closed), OTHER)).answers).toEqual([true]);
+  });
+
   it("says nothing on a socket that was never asked about", () => {
-    expect(closedWhilePreparing(socket() as unknown as WebSocket, { discard: vi.fn() } as unknown as EarlyFrames)).toBe(false);
+    expect(closedWhilePreparing(socket() as unknown as WebSocket, S, { discard: vi.fn() } as unknown as EarlyFrames)).toBe(false);
   });
 });

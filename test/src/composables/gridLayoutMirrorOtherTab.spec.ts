@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { A, B, DEBOUNCE_MS, loadMirror as load, refuseLayoutsHolding, sessionsSent, stored, storedSessions } from "./gridLayoutMirrorHarness";
 
-vi.mock("../../../src/composables/useNewTerminal", () => ({ openCellAt: () => undefined }));
+vi.mock("../../../src/composables/useNewTerminal", () => ({ restoreCell: () => undefined }));
 
 let posted: unknown[] = [];
 const posts = () => posted.map((body) => ({ body }));
@@ -97,6 +97,33 @@ describe("a save over what another tab stored", () => {
     ); // the other tab reopened A
     mirror.saveGridState({ ...withoutA, page: 0 });
     expect(storedSessions()).toEqual([B, A]);
+  });
+
+  // The server closed A, and before this tab dropped its cell the other one opened A again in a cell of its own (#4216).
+  it("keeps the cell another tab opened in place of one it drops for a close, and only for that drop", async () => {
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    );
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    const withoutA = { ...state, cells: state.cells.filter((cell) => cell.session !== A) };
+    const reopened = stored([
+      { session: B, cwd: "/b" },
+      { session: A, cwd: "/a" },
+    ]);
+    localStorage.setItem("grid_v2", reopened);
+    state.cells.filter((cell) => cell.session === A).forEach(mirror.noteDroppedForClose);
+    mirror.saveGridState(withoutA);
+    expect(storedSessions()).toEqual([B, A]);
+
+    mirror.saveGridState(state);
+    localStorage.setItem("grid_v2", reopened);
+    mirror.saveGridState(withoutA);
+    expect(storedSessions()).toEqual([B]);
   });
 
   // The send comes a second after the save, and the copy held then can be older than the browser's.

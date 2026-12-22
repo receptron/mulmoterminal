@@ -12,7 +12,12 @@ const CLOSED_SESSIONS_FILE = path.join(MULMOTERMINAL_HOME, "closed-sessions.log"
 /** `closed` is in the log. `ended` is known here only. `opened` came while the log was still being read, and outranks
  *  what it says. */
 const known = new Map<string, "closed" | "ended" | "opened">();
-const closes = new Map<string, number>();
+
+// The closes are numbered as they come: a later one has a higher number, whatever the clock says.
+let lastClose = 0;
+const closeOf = new Map<string, number>();
+/** By the name the page gave the opening: the last close there was when it was first heard of. */
+const openings = new Map<string, number>();
 
 let isHydrated = false;
 export const closedSessionsHydrated: Promise<void> = (async () => {
@@ -36,9 +41,21 @@ function append(line: string): void {
 
 export const isSessionClosed = (id: string): boolean => known.has(id) && known.get(id) !== "opened";
 
-/** How often this server closed the session: compared before and after a wait, whether it did meanwhile. */
-export const closesOf = (id: string): number => closes.get(id) ?? 0;
-const countClose = (id: string): unknown => closes.set(id, closesOf(id) + 1);
+/** The number of the last close there was. */
+export const closesSoFar = (): number => lastClose;
+/** The number of this session's last close, 0 for none since the server started. */
+export const lastCloseOf = (id: string): number => closeOf.get(id) ?? 0;
+function countClose(id: string): void {
+  lastClose += 1;
+  closeOf.set(id, lastClose);
+}
+
+/** Whether the session was closed after the user opened it, which a retry of that opening must not undo. */
+export function closedSinceOpening(id: string, opening: string): boolean {
+  const before = openings.get(opening) ?? lastClose;
+  openings.set(opening, before);
+  return lastCloseOf(id) > before;
+}
 
 /** The agent ended by itself and its cell goes. Not kept over a restart: a machine that shuts down can end every agent
  *  cleanly at once, and its cells must come back. */

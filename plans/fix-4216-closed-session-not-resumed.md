@@ -18,21 +18,29 @@ The server remembers which sessions it closed. A cell that goes on with a sessio
 (`continues=1`). When that session was closed and is not running, the server answers `closed` and starts nothing. The
 page then drops the cell, as it does for a marked one.
 
-A cell in which the user has just opened the session does not say it, so a closed conversation can be opened again,
-whichever way.
+A cell in which the user has just opened the session names that opening instead (`opening=<uuid>`), so a closed
+conversation can be opened again, whichever way.
 
 - **Opening is what is marked.** The page marks a cell the user opens a session in (`opened`), until the server has
-  answered. Everything else goes on with a session: a reload, a reconnect, a sort, a cell the page places by itself. A
+  answered. Everything else goes on with a session: a reload, a reconnect, a sort, a restored layout, a cell the page
+  places by itself. A
   way of placing a cell that is added later is on the safe side without knowing about this.
 - **No times.** An earlier version compared how long the cell had held the session with when it was closed. Every delay
   between the two, and every clock that is set, made that comparison wrong. Whether the user asked is known exactly.
 - **Remembered as the close is decided**, not when it is announced: a cell sorted on screen in between has to find it.
+- **An opening is spent once.** A retry of it carries the same name. The server keeps the last close there was when it
+  first heard of an opening, so a close after that wins over the retry, and one before it does not.
 - **Asked twice.** Once before anything is prepared, and once more just before a terminal is started, for a close that
   came while the connection was being prepared. That one holds for an opened cell too: the close is newer.
+- **The browser is told of the session just before the start**, after the last check. Told sooner, a page could close a
+  session whose terminal is not there yet, or take its opening for done when the connection drops before the start.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.
-- **The notice is checked as well.** It is not sent for a session that was opened again while the server confirmed the
-  close, and a cell in which the session was just opened ignores it.
+- **The notice is checked as well**, since it comes by another connection and can be late. The server numbers its closes.
+  The notice carries the number of its close, and the `session` frame the number of the last one there was. A slot
+  ignores the notice of a close its session was opened after, and any while its opening is not answered.
+- **A cell dropped for a close is dropped by its id.** Another tab may have opened the session again in a cell of its own
+  and saved it; the save of this tab leaves that one in the layout.
 - **An older page** does not say `continues`, and resumes as it always did.
 
 ## What is remembered, and for how long
@@ -52,6 +60,10 @@ whichever way.
 - Choosing a conversation whose left-over cell is still in the grid shows that cell, and it is dropped. Choosing it again
   opens it. A marked cell already behaves this way.
 - A page reloaded between opening a closed conversation and the server's first answer drops that cell.
+- An opening counts from when the server first hears of it. One that cannot connect yet, such as a cell of a remote host
+  that is not known yet, starts a session closed in between.
+- The numbers and the openings are in the server's memory. After a restart, a retry of an opening that was never answered
+  starts the session again.
 
 ## Where
 
@@ -59,6 +71,7 @@ whichever way.
   I/O. `server/session/closed-sessions.ts`: the memory and the log. `server/routes/ws-closed-session.ts`: the check in
   front of every endpoint that can resume, and the one `settledEntry` makes just before the start.
 - `opened` on a grid cell (`gridTabs.ts`), set by the places that open a session for the user (`GridView.vue` `placeCell`,
-  `officeCell.ts` `placeEnlarged`), cleared by the server's answer and not read back after a reload.
+  `officeCell.ts` `placeEnlarged`) and not read back after a reload. Once the cell has a terminal, its slot
+  (`useTerminalConnections.ts`) holds the opening until the server's `session` frame.
 - `closedSlots.ts` tells the grid which slot was answered `closed`; `useCellCloseNotice.ts` drops the cell without a
   terminate, at once or as it is next shown, and keeps the keyboard where it is.

@@ -1,6 +1,6 @@
 import { messageOf } from "../errors.js";
 import { CELL_CLOSE_CHANNEL, type CellCloseEvent } from "../../common/cellCloseChannel.js";
-import { isSessionClosed } from "./closed-sessions.js";
+import { isSessionClosed, lastCloseOf } from "./closed-sessions.js";
 import { sessionConfirmedGone } from "./cell-close-rules.js";
 
 type CellCloseListener = (event: CellCloseEvent) => void;
@@ -14,7 +14,7 @@ export function onCellCloseDecided(next: CellCloseListener | null): void {
 /** The announcement is extra: a listener that throws is logged, and the close carries on. */
 export function announceCellClose(sessionId: string): void {
   try {
-    listener?.({ sessionId });
+    listener?.({ sessionId, close: lastCloseOf(sessionId) });
   } catch (err) {
     console.warn(`[cell-close] could not announce ${sessionId}: ${messageOf(err)}`);
   }

@@ -23,6 +23,8 @@ export interface NewTerminalRequest {
   // A cell built elsewhere with the launch panel's own builders (#2487), placed as it is: what the
   // panel would start, which `agent` cannot say for a custom agent or a launcher.
   cell?: NewCell | undefined;
+  /** The cell comes back from a stored layout, so it goes on with its session rather than opening it. */
+  restored?: boolean;
 }
 type Handler = (req: NewTerminalRequest) => void;
 
@@ -45,6 +47,11 @@ export function openTerminalAt(cwd: string, afterSlotKey: string | null, agent?:
 /** Place a ready-made cell next to `afterSlotKey`'s cell, as `openTerminalAt` places a new one. */
 export function openCellAt(cell: NewCell, afterSlotKey: string | null): void {
   deliver({ cwd: cell.cwd ?? "", afterSlotKey, cell });
+}
+
+/** Bring back a cell of a stored layout. One whose session was closed since is dropped again (#4216). */
+export function restoreCell(cell: NewCell): void {
+  deliver({ cwd: cell.cwd ?? "", afterSlotKey: null, cell, restored: true });
 }
 
 function deliver(request: NewTerminalRequest): void {

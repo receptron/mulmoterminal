@@ -53,8 +53,9 @@ export interface Cell {
   // Made once with the cell and stored with the grid, unlike `uid` (see cellIds.ts).
   id: string;
   session: string | null;
-  // The user opened `session` in this cell and the server has not answered yet. Every other cell goes on with a session
-  // it had, which is not started again once the server has closed it (#4216). Not read back after a reload.
+  // The user opened `session` in this cell, and it has no terminal yet: from then on the terminal's slot knows. Every
+  // other cell goes on with a session it had, which is not started again once the server has closed it (#4216). Not read
+  // back after a reload.
   opened?: boolean;
   cwd: string | null;
   // A running command cell (a script.json entry or a header shell button), with the

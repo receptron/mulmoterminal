@@ -159,6 +159,16 @@ describe("planWrite: across saves", () => {
     expect(sessions(next.layout)).toEqual([session(2), session(1), null]);
   });
 
+  // The server closed it, and another tab has opened it again in a cell of its own meanwhile (#4216).
+  it("keeps the cell another tab opened in place of one dropped because the server closed it", () => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const memory = { ...memoryOf(loaded), droppedCells: new Map([[session(1), id(1)]]) };
+    const replaced = inStorage([cell(0, 2), cell(1, 40, { session: session(1) })]);
+    expect(sessions(run(grid([cell(1, 2)]), replaced, memory).layout)).toEqual([session(2), session(1)]);
+    expect(sessions(run(grid([cell(1, 2)]), inStorage(loaded.cells), memory).layout)).toEqual([session(2)]);
+    expect(sessions(run(grid([cell(1, 2)]), replaced, memoryOf(loaded)).layout)).toEqual([session(2)]);
+  });
+
   it("leaves out the very cell this tab closed while storage still holds it", () => {
     const loaded = grid([cell(0, 1), cell(1, 2)]);
     const refused = run(grid([cell(1, 2)]), inStorage(loaded.cells), memoryOf(loaded), false);

@@ -120,13 +120,26 @@ describe("the sessions a server closed", () => {
     expect(isClosed(next, S)).toBe(false);
   });
 
-  it("counts the closes of each session, whichever kind", async () => {
-    const before = server.closesOf(S);
+  it("numbers the closes as they come, whichever kind, and keeps a session's last number when it runs again", async () => {
+    expect([server.closesSoFar(), server.lastCloseOf(S)]).toEqual([0, 0]);
     server.rememberSessionClosed(S);
+    server.rememberSessionEnded(CLOSED_BEFORE);
     server.rememberSessionEnded(S);
     server.forgetSessionClosed(S);
-    expect(server.closesOf(S)).toBe(before + 2);
-    expect(server.closesOf(NEVER_CLOSED)).toBe(0);
+    expect([server.closesSoFar(), server.lastCloseOf(S), server.lastCloseOf(CLOSED_BEFORE), server.lastCloseOf(NEVER_CLOSED)]).toEqual([3, 3, 2, 0]);
+    await stop(server);
+  });
+
+  // Counted from when the opening is first heard of: a retry of it is the same opening (#4216).
+  it("sets a close against the opening it came after, and not against a later one", async () => {
+    server.rememberSessionEnded(S);
+    expect(server.closedSinceOpening(S, "first")).toBe(false);
+    expect(server.closedSinceOpening(S, "first")).toBe(false);
+    server.rememberSessionEnded(CLOSED_BEFORE);
+    expect(server.closedSinceOpening(S, "first")).toBe(false);
+    server.rememberSessionEnded(S);
+    expect(server.closedSinceOpening(S, "first")).toBe(true);
+    expect(server.closedSinceOpening(S, "second")).toBe(false);
     await stop(server);
   });
 

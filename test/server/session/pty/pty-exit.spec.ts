@@ -31,6 +31,7 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
 const remembered = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock("../../../../server/session/closed-sessions.js", () => ({
   rememberSessionEnded: (id: string) => remembered.ids.push(id),
+  lastCloseOf: () => 0,
   isSessionClosed: (id: string) => remembered.ids.includes(id),
 }));
 

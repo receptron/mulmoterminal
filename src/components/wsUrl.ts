@@ -1,7 +1,7 @@
 // Pure builder for the terminal WebSocket URL. Kept separate from Terminal.vue so
 // the query it sends — including ?gui=0, which tells the server to run a plain dev
 // terminal (no GUI MCP) — is unit-testable without xterm/WebSocket.
-import { CONTINUES_PARAM } from "../../common/closedSession";
+import { CONTINUES_PARAM, OPENING_PARAM } from "../../common/closedSession";
 import { isRemoteHost, pathOnHost } from "./remoteCell";
 import type { RunCommand } from "./runCommand";
 import type { TerminalAgent } from "../../common/sessionAgent";
@@ -187,17 +187,21 @@ function runCommandWsUrl(command: RunCommand, host: string, secure: boolean, siz
 // `host`/`secure` are parameters rather than reads of `location`, which is what lets this be
 // exercised at all. `size` is the terminal's already-fitted geometry: every endpoint here spawns a
 // pty, and one born at the browser's size never draws a frame at the server's default.
-// `continues` says the slot goes on with a session it had (common/closedSession.ts); a Run command has none.
+// `opening` names the user's opening of the session, and null says the slot goes on with one it had
+// (common/closedSession.ts); a Run command has none.
 export function connWsUrl(
   target: ConnTargetUrlInput,
   resumeId: string | null,
   host: string,
   secure: boolean,
   size: TerminalSize | null = null,
-  continues = false,
+  opening?: string | null,
 ): string {
   const url = new URL(localConnWsUrl(target, resumeId, host, secure, size));
-  if (resumeId !== null && continues && !target.command) url.searchParams.set(CONTINUES_PARAM, "1");
+  if (resumeId !== null && opening !== undefined && !target.command) {
+    if (opening === null) url.searchParams.set(CONTINUES_PARAM, "1");
+    else url.searchParams.set(OPENING_PARAM, opening);
+  }
   if (isRemoteHost(target.remoteHost)) url.pathname = pathOnHost(target.remoteHost, url.pathname);
   return url.toString();
 }

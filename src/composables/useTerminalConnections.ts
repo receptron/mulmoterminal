@@ -52,6 +52,7 @@ import { connWsUrl, type ConnTargetUrlInput } from "../components/wsUrl";
 import { isRemoteHost } from "../components/remoteCell";
 import { connectionWillReturn, reconnectDelayMs, shouldReconnect } from "./reconnectPolicy";
 import type { RunCommand } from "../components/runCommand";
+import { answeredBy, isAfterClose, openingFor, pointedAt, type SlotOpening } from "./slotOpening";
 import { slotMismatch } from "./slotMismatch";
 import { readableSlot, type SlotCandidate, type SlotInfo } from "./readableSlot";
 import { makeEnterHandler, makeSendHandler } from "./terminalKeyHandlers";
@@ -118,7 +119,7 @@ const sameFont = (a: TerminalFont, b: TerminalFont): boolean => a.size === b.siz
 
 const DEFAULT_FONT: Readonly<TerminalFont> = { size: TERMINAL_FONT_SIZE_DEFAULT, family: TERMINAL_FONT_FAMILY_DEFAULT };
 
-interface Conn {
+interface Conn extends SlotOpening {
   key: string;
   term: Terminal;
   fitAddon: FitAddon;
@@ -128,7 +129,6 @@ interface Conn {
   host: HTMLDivElement; // term.open()'d into this ONCE; re-parented on attach/detach
   ws: WebSocket | null;
   knownSessionId: string | null;
-  opened: boolean; // the user asked for that session, and the server has not answered yet
   knownCwd: string | null; // server-resolved cwd, replayed on (re)attach
   knownCredential: CellCredential | null; // the rotation credential, replayed on (re)attach
   target: ConnTarget;
@@ -438,7 +438,7 @@ function ensure(key: string, target: ConnTarget, font: TerminalFont): Conn {
     host,
     ws: null,
     knownSessionId: target.sessionId,
-    opened: !!target.opened,
+    ...openingFor(!!target.opened),
     knownCwd: null,
     knownCredential: null,
     target,
@@ -555,7 +555,7 @@ function connect(c: Conn) {
   // live pty in step, but it arrives as a separate message, and a pty spawned before it lands draws
   // its first frame at the server's default (#1178). Callers fit before connecting, so by here
   // `term.cols/rows` is the real cell.
-  const url = connWsUrl(c.target, resumeId, location.host, secure, { cols: c.term.cols, rows: c.term.rows }, !c.opened);
+  const url = connWsUrl(c.target, resumeId, location.host, secure, { cols: c.term.cols, rows: c.term.rows }, c.opening);
   const sock = new WebSocket(url);
   c.ws = sock;
   // A width waiting to settle was meant for the socket being replaced; onopen sends the size anew.
@@ -591,8 +591,7 @@ function connect(c: Conn) {
 // no id yet), plus the effective cwd.
 function applySessionFrame(c: Conn, msg: Record<string, unknown>): void {
   if (typeof msg.id === "string") {
-    c.opened = false;
-    c.knownSessionId = msg.id;
+    Object.assign(c, answeredBy(msg), { knownSessionId: msg.id });
     c.handlers.onSession?.(msg.id);
   }
   if (typeof msg.cwd === "string") {
@@ -648,9 +647,7 @@ export function holdFocusOnNextAttach(key: string): void {
 export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
 
 /** Point the slot at a session, forgetting what the server said of the one it held. */
-function pointAt(c: Conn, sessionId: string | null, opened: boolean): void {
-  Object.assign(c, { knownSessionId: sessionId, opened, knownCwd: null, knownCredential: null, reconnectAttempts: 0, sawExit: false });
-}
+const pointAt = (c: Conn, sessionId: string | null, opened: boolean): Conn => Object.assign(c, pointedAt(sessionId, opened));
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an
@@ -865,6 +862,13 @@ export const listSlots = (): SlotInfo[] => [...conns.values()].flatMap((c) => re
  *  own teardown already ran (TerminalCell's close button) has no slot left, and cleaning up again
  *  would re-terminate a session id the state still remembers. */
 export const slotLive = (key: string): boolean => conns.has(key);
+
+/** Whether the slot's session was opened after the server's close of that number, or is being opened now: a notice of
+ *  that close is then about the terminal before this one. */
+export function openedSinceClose(key: string, close: number | undefined): boolean {
+  const c = conns.get(key);
+  return c !== undefined && isAfterClose(c, close);
+}
 
 // Insert text (a path, or space-joined paths) at the cursor via the normal input
 // channel — no trailing CR, so the user reviews and submits.

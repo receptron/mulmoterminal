@@ -1,15 +1,16 @@
 import type { WebSocket } from "ws";
-import { CONTINUES_PARAM, SESSION_CLOSED_FRAME } from "../../common/closedSession.js";
-import { tmuxHasSession } from "../infra/process/tmux.js";
-import { closedSessionsHydrated, closesOf, isSessionClosed } from "../session/closed-sessions.js";
+import { CONTINUES_PARAM, OPENING_PARAM, SESSION_CLOSED_FRAME } from "../../common/closedSession.js";
+import { SESSION_ID_RE } from "../config/env.js";
+import { tmuxHasSessionAsync } from "../infra/process/tmux.js";
+import { closedSessionsHydrated, closedSinceOpening, closesSoFar, isSessionClosed, lastCloseOf } from "../session/closed-sessions.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
 import { ptys } from "../session/registry.js";
 import { sendFrame } from "../session/ws-frames.js";
 import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js";
 
-const isRunning = (id: string): boolean => ptys.has(id) || tmuxHasSession(id);
+const isRunning = async (id: string): Promise<boolean> => ptys.has(id) || (await tmuxHasSessionAsync(id));
 
-const askedFor = new WeakMap<object, { id: string; closes: number }>();
+const arrivals = new WeakMap<object, { requested: string | null; closesBefore: number }>();
 
 function tellClosed(ws: WebSocket, id: string, early: EarlyFrames): void {
   console.log(`[ws] ${id} was closed - not starting it again for its old cell`);
@@ -18,23 +19,32 @@ function tellClosed(ws: WebSocket, id: string, early: EarlyFrames): void {
   ws.close();
 }
 
+/** Whether a close outranks what this connection asks for: it goes on with the session, or retries an opening the close
+ *  came after. */
+function yieldsToClose(asked: URLSearchParams, id: string): boolean {
+  const opening = asked.get(OPENING_PARAM);
+  if (opening !== null && SESSION_ID_RE.test(opening)) return closedSinceOpening(id, opening);
+  return asked.get(CONTINUES_PARAM) === "1";
+}
+
 /** Tells a cell left behind by a close that its session is closed, instead of resuming it (#4216). */
 export async function unlessClosed(ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> {
   const { url, requested, early } = acceptTerminalConnection(ws, req);
-  if (requested === null) return connect();
-  askedFor.set(ws, { id: requested, closes: closesOf(requested) });
-  if (url.searchParams.get(CONTINUES_PARAM) !== "1") return connect();
+  arrivals.set(ws, { requested, closesBefore: closesSoFar() });
+  if (requested === null || !yieldsToClose(url.searchParams, requested)) return connect();
   await closedSessionsHydrated;
-  // A session that runs is never closed, whatever is remembered of it.
-  if (!isSessionClosed(requested) || isRunning(requested)) return connect();
+  // A session that runs is never closed, whatever is remembered of it; and it can be opened again during the probe.
+  if (!isSessionClosed(requested) || (await isRunning(requested)) || !isSessionClosed(requested)) return connect();
   tellClosed(ws, requested, early);
 }
 
-/** The same for a close that came while the connection was being prepared. Asked last, with nothing awaited between
- *  the answer and the start, since the start would take the close back. */
-export function closedWhilePreparing(ws: WebSocket, early: EarlyFrames): boolean {
-  const asked = askedFor.get(ws);
-  if (!asked || closesOf(asked.id) === asked.closes) return false;
-  tellClosed(ws, asked.id, early);
-  return true;
+/** The same for a close that came while the connection was being prepared, of the session asked for or of the one it is
+ *  about to start. Asked last, with nothing awaited between the answer and the start, since the start would take the
+ *  close back. */
+export function closedWhilePreparing(ws: WebSocket, sessionId: string, early: EarlyFrames): boolean {
+  const arrival = arrivals.get(ws);
+  if (!arrival) return false;
+  const closed = [arrival.requested, sessionId].some((id) => id !== null && lastCloseOf(id) > arrival.closesBefore);
+  if (closed) tellClosed(ws, sessionId, early);
+  return closed;
 }

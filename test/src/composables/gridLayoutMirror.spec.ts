@@ -6,7 +6,7 @@ import { nextTick } from "vue";
 import { A, B, DEBOUNCE_MS, loadMirror as load, sessionsSent, stored } from "./gridLayoutMirrorHarness";
 
 const opened = vi.hoisted(() => ({ cells: [] as unknown[] }));
-vi.mock("../../../src/composables/useNewTerminal", () => ({ openCellAt: (cell: unknown) => opened.cells.push(cell) }));
+vi.mock("../../../src/composables/useNewTerminal", () => ({ restoreCell: (cell: unknown) => opened.cells.push(cell) }));
 
 interface Call {
   method: string;
