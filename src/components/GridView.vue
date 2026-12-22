@@ -761,7 +761,8 @@ let linkedCloses: Set<string> | null = null;
 async function placeLinkedSession(session: string, wanted: () => boolean): Promise<void> {
   const closedMeanwhile = (linkedCloses = new Set());
   const row = (await unplacedRows().catch(() => [])).find(({ id }) => id === session);
-  if (!row || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
+  // Another link since has the closes now, so this one can no longer tell.
+  if (!row || linkedCloses !== closedMeanwhile || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
   state.value = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, reveal: wanted() }, defaultCwd.value);
 }
 // Driven by the ACTUAL route, not by activation. Since #1193 the grid stays mounted underneath a

@@ -94,6 +94,18 @@ describe("an unplaced-session sweep and a close it did not see (#4111)", () => {
     expect(sessionsShown(w)).toEqual([]);
   });
 
+  it("does not place it when another link was followed before the close", async () => {
+    const w = await mountGrid();
+    unplaced = [row(CLOSED), row(OTHER)];
+    await router.push(`/terminals?session=${CLOSED}`);
+    await router.push(`/terminals?session=${OTHER}`);
+    await flushPromises();
+    pubsub.push(CELL_CLOSE_CHANNEL, { sessionId: CLOSED });
+    await answerSweep();
+    await answerSweep();
+    expect(sessionsShown(w)).toEqual([OTHER]);
+  });
+
   it("places a session started just after a link was followed, when an older sweep was still out", async () => {
     const w = await mountGrid();
     await startSweep();
