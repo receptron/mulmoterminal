@@ -2082,11 +2082,11 @@ describe("GridView — the server's cell-close push", () => {
     return w;
   };
   // What the grid saved: every cell, not only the page on screen.
-  const savedSessions = (): unknown[] => {
+  const savedCells = (): unknown[] => {
     const saved: unknown = JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
-    const cells: unknown[] = isRecord(saved) && Array.isArray(saved.cells) ? saved.cells : [];
-    return cells.map((cell) => (isRecord(cell) ? cell.session : null));
+    return isRecord(saved) && Array.isArray(saved.cells) ? saved.cells : [];
   };
+  const savedSessions = (): unknown[] => savedCells().map((cell) => (isRecord(cell) ? cell.session : null));
   const close = async (event: unknown) => {
     pubsub.push("cell-close", event);
     await flushPromises();
@@ -2287,7 +2287,7 @@ describe("GridView — the server's cell-close push", () => {
   });
 
   // The slot of a cell on an earlier page answers too: taking the cell at once would move every shown tile.
-  it("keeps the shown tiles in place when the cell is on an earlier page, and drops it as that page is shown", async () => {
+  it("keeps the shown tiles in place when the cell is on an earlier page, and leaves it to be told again when that is shown", async () => {
     const cells = tenEndingWith(OTHER).map((cell, i) => (i === 0 ? { ...cell, id: CELL_B, session: S } : cell));
     localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 1, sortMode: "manual" }));
     const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
@@ -2297,9 +2297,25 @@ describe("GridView — the server's cell-close push", () => {
     expect(shownSessions(w)).toEqual([OTHER]);
     expect(savedSessions()).toContain(S);
     expect(slots.released).toEqual([cellSlotKey(CELL_B)]);
+    // Another tab can have opened it by then: running, it is answered with its session, and stays.
+    const elsewhere = savedCells().map((cell) => (isRecord(cell) && cell.session === S ? { ...cell, id: CELL_A } : cell));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 1, sortMode: "manual" }));
     await showPage(w, 0);
+    expect(savedSessions()).toContain(S);
+    announceClosedSlot(cellSlotKey(CELL_B));
+    await flushPromises();
     expect(savedSessions()).not.toContain(S);
     expect(terminateCalls()).toBe(0);
+    w.unmount();
+  });
+
+  it("saves nothing when the server names the session a cell already has", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    const theirs = JSON.stringify({ cells: [], expanded: null, page: 0, sortMode: "manual" });
+    localStorage.setItem("grid_v2", theirs);
+    announceSlotSession(cellSlotKey(CELL_A), S);
+    await flushPromises();
+    expect(localStorage.getItem("grid_v2")).toBe(theirs);
     w.unmount();
   });
 

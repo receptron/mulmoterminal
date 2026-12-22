@@ -9,9 +9,10 @@ import { trackPersistQueue } from "./reaping/persist-drain.js";
 
 const CLOSED_SESSIONS_FILE = path.join(MULMOTERMINAL_HOME, "closed-sessions.log");
 
-/** `closed` is in the log. `ended` is known here only. `opened` came while the log was still being read, and outranks
- *  what it says. */
-const known = new Map<string, "closed" | "ended" | "opened">();
+/** `closed` is in the log. `ended` is known here only. */
+const known = new Map<string, "closed" | "ended">();
+/** Opened while the log was still being read, which outranks a close in it. */
+const openedEarly = new Set<string>();
 
 // The closes are numbered as they come: a later one has a higher number, whatever the clock says.
 let lastClose = 0;
@@ -20,33 +21,35 @@ const closeOf = new Map<string, number>();
 const openings = new Map<string, number>();
 
 let isHydrated = false;
-/** Whether `known` has every close in the log. Without that, a session that runs again takes back one it may have there. */
-let isLogKnown = false;
+/** The log may hold a close that `known` lacks. From then on every session that runs again takes back one it may have there. */
+let isLogInDoubt = false;
 export const closedSessionsHydrated: Promise<void> = (async () => {
   try {
     const logged = parseClosedLog(await fs.readFile(CLOSED_SESSIONS_FILE, "utf8"));
-    logged.forEach((id) => known.get(id) !== "opened" && known.set(id, "closed"));
-    isLogKnown = true;
+    logged.forEach((id) => (openedEarly.has(id) ? append(openedLine(id)) : known.set(id, "closed")));
   } catch (err) {
-    isLogKnown = hasErrnoCode(err) && err.code === "ENOENT";
-    if (!isLogKnown) console.error(`[closed-sessions] could not read ${CLOSED_SESSIONS_FILE}: ${messageOf(err)}`);
+    if (!hasErrnoCode(err) || err.code !== "ENOENT") {
+      isLogInDoubt = true;
+      openedEarly.forEach((id) => append(openedLine(id)));
+      console.error(`[closed-sessions] could not read ${CLOSED_SESSIONS_FILE}: ${messageOf(err)}`);
+    }
   }
   isHydrated = true;
 })();
 
 let persist: Promise<void> = Promise.resolve();
-trackPersistQueue(() => persist);
+trackPersistQueue(() => closedSessionsHydrated.then(() => persist));
 function append(line: string): void {
   persist = persist
     .then(() => fs.mkdir(MULMOTERMINAL_HOME, { recursive: true }))
     .then(() => fs.appendFile(CLOSED_SESSIONS_FILE, line))
     .catch((err) => {
-      isLogKnown = false;
+      isLogInDoubt = true;
       console.error(`[closed-sessions] could not write ${CLOSED_SESSIONS_FILE}: ${messageOf(err)}`);
     });
 }
 
-export const isSessionClosed = (id: string): boolean => known.has(id) && known.get(id) !== "opened";
+export const isSessionClosed = (id: string): boolean => known.has(id);
 
 /** The number of the last close there was. */
 export const closesSoFar = (): number => lastClose;
@@ -74,14 +77,15 @@ export function rememberSessionEnded(id: string): void {
 /** Somebody asked for the session to end and its cell to go. */
 export function rememberSessionClosed(id: string): void {
   countClose(id);
+  openedEarly.delete(id);
   known.set(id, "closed");
   append(closedLine(id));
 }
 
 /** The session runs again, whichever way it was opened. */
 export function forgetSessionClosed(id: string): void {
-  const mayBeLogged = !isLogKnown || known.get(id) === "closed";
-  if (isHydrated) known.delete(id);
-  else known.set(id, "opened");
+  const mayBeLogged = isLogInDoubt || known.get(id) === "closed";
+  known.delete(id);
+  if (!isHydrated) openedEarly.add(id);
   if (mayBeLogged) append(openedLine(id));
 }

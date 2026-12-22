@@ -346,8 +346,9 @@ function onAddTerminal() {
 const onSession = (uid: number, id: string) => (state.value = setSession(state.value, uid, id));
 // A slot whose cell is not on screen is answered all the same, and with another id when a shell was relaunched.
 const offSlotSession = onSlotSession((slotKey, id) => {
-  const uid = uidOfSlotKey(state.value.cells, slotKey);
-  if (uid !== null) onSession(uid, id);
+  const cell = state.value.cells.find((candidate) => cellSlotKey(candidate.id) === slotKey);
+  // Every change is saved, over what another tab may have stored: none for a cell that already knows.
+  if (cell && (cell.session !== id || cell.opened || cell.autoStart)) onSession(cell.uid, id);
 });
 onBeforeUnmount(offSlotSession);
 const onCwd = (uid: number, cwd: string) => (state.value = setCwd(state.value, uid, cwd));

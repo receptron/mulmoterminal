@@ -111,3 +111,29 @@ describe("a sort that brings a marked cell on screen with another", () => {
     w.unmount();
   });
 });
+
+// Left there with the mark of an opening, it would open the session again as it is next shown (#4216).
+it.each([true, false])("leaves a cell before the screen as one that goes on with its session, opened by the user or not: %s", (opened) => {
+  const state = ref<GridState>({
+    cells: [{ ...cellOf(0), ...(opened ? { opened } : {}) }, cellOf(1)],
+    expanded: null,
+    page: 1,
+    nextUid: 2,
+    sortMode: "manual",
+  });
+  const drop = vi.fn();
+  const Host = defineComponent({
+    setup() {
+      const ordered = computed(() => state.value.cells);
+      useCellCloseNotice({ state, ordered, shown: computed(() => ordered.value.slice(1)), reorderable: ref(true) }, drop);
+      return () => null;
+    },
+  });
+  const w = mount(Host);
+  const before = state.value;
+  announceClosedSlot(cellSlotKey("cell-0"));
+  expect(drop).not.toHaveBeenCalled();
+  expect(state.value.cells.map(({ session, opened: mark }) => [session, mark])).toEqual(before.cells.map(({ session }) => [session, undefined]));
+  expect(state.value === before).toBe(!opened);
+  w.unmount();
+});

@@ -16,7 +16,8 @@ one more way to miss one. The server closed the session, and every resume passes
 
 The server remembers which sessions it closed. A cell that goes on with a session it already had says so
 (`continues=1`). When that session was closed and is not running, the server answers `closed` and starts nothing. The
-page then drops the cell, as it does for a marked one.
+page then drops the cell. One on an earlier page, whose going would move the shown tiles, stays and asks again when it is
+shown, so what is true by then decides.
 
 A cell in which the user has just opened the session names that opening instead (`opening=<uuid>`), so a closed
 conversation can be opened again, whichever way.
@@ -49,8 +50,9 @@ conversation can be opened again, whichever way.
 
 - **A close the server was asked for** is written to `closed-sessions.log` in the MulmoTerminal home, so it holds across a
   server restart. The last whole line for an id wins; opening the session again writes one too. Each line ends in a whole
-  word, so a line cut short by a crash says nothing. While the log could not be read or a line could not be written, every
-  session that starts writes a line, since a close it does not know of may be in the log.
+  word, so a line cut short by a crash says nothing. Once the log could not be read or a line could not be written, every
+  session that starts writes a line, since a close it does not know of may be in the log. A session opened while the log is
+  still being read writes one only when the log turns out to have its close.
 - **A session that ended by itself** is kept in memory only. A machine that shuts down can end every agent cleanly at
   once, and those cells have to come back afterwards.
 
@@ -80,4 +82,4 @@ conversation can be opened again, whichever way.
   `officeCell.ts` `placeEnlarged`) and not read back after a reload. Once the cell has a terminal, its slot
   (`useTerminalConnections.ts`, `slotOpening.ts`) holds the opening until the server's `session` frame.
 - `slotAnnouncements.ts` tells the grid which slot was answered `closed`, or with a session no view heard; `useCellCloseNotice.ts` drops the cell without a
-  terminate, at once or as it is next shown, and keeps the keyboard where it is.
+  terminate, and keeps the keyboard where it is.

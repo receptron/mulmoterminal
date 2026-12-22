@@ -23,6 +23,13 @@ const startServer = async () => {
   return { ...closed, ...drain };
 };
 type Server = Awaited<ReturnType<typeof startServer>>;
+/** One that is still reading the log, until `finish` lets it have the answer. */
+const startReading = async (answer: () => Promise<string>) => {
+  let finish: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (finish = resolve));
+  vi.spyOn(fs, "readFile").mockImplementationOnce(() => held.then(answer));
+  return { starting: await startServer(), finish };
+};
 const isClosed = (server: Server, id: string): boolean => server.isSessionClosed(id);
 const stop = (server: Server): Promise<unknown> => server.drainPersistQueues();
 
@@ -178,6 +185,50 @@ describe("the sessions a server closed", () => {
     const last = await startServer();
     await last.closedSessionsHydrated;
     expect(isClosed(last, S)).toBe(false);
+  });
+
+  // The close is in the log, the session is opened before that is read, and the line saying so is lost.
+  it("takes the close back at the next start when the line was lost as the log was being read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.rememberSessionClosed(S);
+    await stop(server);
+    vi.spyOn(fs, "appendFile").mockRejectedValueOnce(new Error("disk full"));
+    const next = await startServer();
+    next.forgetSessionClosed(S);
+    await stop(next);
+    next.forgetSessionClosed(S);
+    await stop(next);
+    vi.restoreAllMocks();
+    const last = await startServer();
+    await last.closedSessionsHydrated;
+    expect(isClosed(last, S)).toBe(false);
+  });
+
+  it("writes nothing for a session the log does not have, opened as it is being read", async () => {
+    const before = await fs.readFile(LOG, "utf8");
+    const starting = await startServer();
+    starting.forgetSessionClosed(NEVER_CLOSED);
+    await stop(starting);
+    expect(await fs.readFile(LOG, "utf8")).toBe(before);
+  });
+
+  it.each([
+    { name: "takes back what was opened before the log turned out unreadable", answer: () => Promise.reject(new Error("busy")), closeAgain: false },
+    { name: "takes back what was opened before the log was read", answer: () => Promise.resolve(`${S} closed\n`), closeAgain: false },
+    { name: "keeps a close that came after that opening", answer: () => Promise.resolve(`${S} closed\n`), closeAgain: true },
+  ])("$name", async ({ answer, closeAgain }) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.rememberSessionClosed(S);
+    await stop(server);
+    const { starting, finish } = await startReading(answer);
+    starting.forgetSessionClosed(S);
+    if (closeAgain) starting.rememberSessionClosed(S);
+    finish();
+    await stop(starting);
+    vi.restoreAllMocks();
+    const last = await startServer();
+    await last.closedSessionsHydrated;
+    expect(isClosed(last, S)).toBe(closeAgain);
   });
 
   it("starts without a log, and says so when it cannot be read", async () => {

@@ -3,7 +3,7 @@ import { usePubSub } from "./usePubSub";
 import { CELL_CLOSE_CHANNEL, isCellCloseEvent } from "../../common/cellCloseChannel";
 import { cellsAfterScreen, cellsLeftByClose, markedCellsShown, marksStillHeld, type ClosedSessionMark } from "../components/cellsLeftByClose";
 import { cellSlotKey } from "../components/cellSlotKey";
-import type { Cell, GridState } from "../components/gridTabs";
+import { setSession, type Cell, type GridState } from "../components/gridTabs";
 import { onSlotClosed } from "./slotAnnouncements";
 import { release, slotLive, takeAttachFocusHold } from "./useTerminalConnections";
 import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
@@ -59,8 +59,9 @@ export function useCellCloseNotice(
     marksShown = next;
   };
   const { dropNow, dropShown } = useDrops(grid, drop);
-  const markForDrop = (left: readonly Cell[]): void => setMarks([...marks, ...left.map((cell) => ({ uid: cell.uid, session: cell.session }))]);
   // A cell that connected without having heard of the close: reloaded since, or sorted on screen ahead of the notice (#4216).
+  // One that cannot go without moving the shown tiles stays, and asks the server again when it is shown: another tab may
+  // have opened the session by then.
   const offSlotClosed = onSlotClosed((slotKey) => {
     const cell = cells().find((candidate) => cellSlotKey(candidate.id) === slotKey);
     if (!cell) return;
@@ -68,7 +69,7 @@ export function useCellCloseNotice(
     const isIn = (some: readonly Cell[]): boolean => some.some(({ uid }) => uid === cell.uid);
     if (isIn(grid.shown.value)) dropShown([cell]);
     else if (isIn(droppableNow())) dropNow(cell);
-    else markForDrop([cell]);
+    else if (cell.opened) grid.state.value = setSession(grid.state.value, cell.uid, cell.session);
   });
   const { subscribe } = usePubSub();
   const unsubscribe = subscribe(CELL_CLOSE_CHANNEL, (data) => {
@@ -81,7 +82,7 @@ export function useCellCloseNotice(
     const marked = unheard.filter((cell) => !now.has(cell.uid));
     // A slot paged away saw its exit with no view; kept, it would show that ended terminal to a session placed again.
     marked.forEach((cell) => release(cellSlotKey(cell.id)));
-    markForDrop(marked);
+    setMarks([...marks, ...marked.map((cell) => ({ uid: cell.uid, session: data.sessionId }))]);
   });
   // Before the render that would mount them: mounted, a cell connects and the server resumes its session.
   watch(
