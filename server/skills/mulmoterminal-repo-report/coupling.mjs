@@ -8,6 +8,8 @@ const MIN_TOGETHER = 4;
 const MIN_SHARE = 0.5;
 // Pairs expected in a whole report by luck alone, over every pair that could have been listed.
 const LUCKY_PAIRS = 0.05;
+// A chance of exactly the limit passes, whichever way its logarithms were rounded.
+const ROUNDING = 1e-9;
 const WIDE = 8;
 const DAY_MS = 86_400_000;
 const LIST_LIMIT = 15;
@@ -71,7 +73,13 @@ function touchesOf(changes) {
  *  changes say nothing here. A file mostly in wide changes is met there by chance, which its overall frequency hides. */
 function groupsOf({ byFile, sizes }, files) {
   const countIn = (file, size) => byFile.get(file).filter((change) => sizeGroupOf(change) === size).length;
-  return [...sizes].filter(([size]) => size > 1).map(([size, all]) => ({ all, one: countIn(files[0], size), two: countIn(files[1], size) }));
+  const countsIn = (size) => files.map((file) => countIn(file, size)).sort((a, b) => a - b);
+  return [...sizes]
+    .filter(([size]) => size > 1)
+    .map(([size, all]) => {
+      const [one, two] = countsIn(size);
+      return { all, one, two };
+    });
 }
 
 /** Counts of the pairs seen together, among the files changed often enough to be listed at all. */
@@ -109,7 +117,7 @@ function standingOut(touches) {
   const pairs = togetherOf(touches.changes, often)
     .filter(({ together }) => together >= MIN_TOGETHER)
     .map((seen) => pairOf(touches, seen))
-    .filter(({ together, share, groups }) => share >= MIN_SHARE && togetherByLuck(together, groups) * possible <= LUCKY_PAIRS)
+    .filter(({ together, share, groups }) => share >= MIN_SHARE && togetherByLuck(together, groups) * possible <= LUCKY_PAIRS * (1 + ROUNDING))
     .sort((a, b) => Number(a.sameFolder) - Number(b.sameFolder) || b.atLeast - a.atLeast || b.together - a.together);
   return { filesCompared: often.size, pairs };
 }

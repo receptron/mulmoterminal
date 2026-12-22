@@ -84,7 +84,8 @@ describe("files that change together", () => {
   });
 
   it("need enough PRs, and half of the less changed one's", () => {
-    expect(couplingFor(merged([...together(3), ...unrelated(200)])).pairs).toEqual([]);
+    const three = [...together(3), ...apart(1, ROUTE), ...apart(1, FORM), ...unrelated(200)];
+    expect(couplingFor(merged(three))).toMatchObject({ filesCompared: 2, pairs: [] });
     const half = (alone: number): string[][] => [...together(10), ...times(alone, () => [ROUTE]), ...times(alone, () => [FORM]), ...unrelated(200)];
     expect(couplingFor(merged(half(10))).pairs).toHaveLength(1);
     expect(couplingFor(merged(half(11))).pairs).toEqual([]);
@@ -150,6 +151,20 @@ describe("what chance explains", () => {
     const wide = times(20, (index) => [...(index < 10 ? [ROUTE, FORM] : []), ...times(index < 10 ? 38 : 40, (place) => `lib/${index}/${place}.ts`)]);
     const { pairs } = couplingFor(merged([...wide, ...times(20, () => [FORM]), ...times(100, (index) => [`lib/single${index}.ts`])]));
     expect(pairs).toMatchObject([{ together: 10, share: 1, byChance: 0.5 }]);
+  });
+
+  it("keeps a pair whose chance is exactly the limit, whatever the files are called", () => {
+    // 21 possible pairs times C(17,5) / C(52,5) is 0.05.
+    const lists = (one: string, two: string): string[][] => [
+      ...times(5, () => [one, two]),
+      ...times(12, (index) => [two, `lib/fresh${index}.ts`]),
+      ...times(35, (index) => [`lib/known${index % 5}.ts`, `lib/new${index}.ts`]),
+    ];
+    const found = [
+      ["a/form.ts", "m/api.ts"],
+      ["z/form.ts", "m/api.ts"],
+    ].map(([one = "", two = ""]) => couplingFor(merged(lists(one, two))));
+    expect(found).toMatchObject(times(2, () => ({ filesCompared: 7, pairsFound: 1 })));
   });
 
   it("does not depend on what the files are called", () => {
