@@ -1,5 +1,5 @@
 // Pull requests read through the user's own `gh` login, reduced to what the figures need.
-// No body, comment text or diff is read.
+// No body or comment text is read.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { wasOpenIn } from "./history.mjs";
@@ -14,10 +14,13 @@ const TIMEOUT_MS = 90_000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]);
 
+const LABELS = "labels(first:20){totalCount nodes{name}}";
+/** What says that a PR repairs a bug, besides its title. */
+export const BUG_MARKS = `${LABELS} closingIssuesReferences(first:10){totalCount nodes{${LABELS}}}`;
 const ACTOR = "{login __typename}";
 const FIELDS = [
   `number title isDraft createdAt updatedAt mergedAt closedAt additions deletions authorAssociation author${ACTOR} mergedBy${ACTOR}`,
-  "headRefOid labels(first:20){totalCount nodes{name}} closingIssuesReferences(first:10){totalCount nodes{labels(first:20){totalCount nodes{name}}}}",
+  `headRefOid baseRefOid ${BUG_MARKS}`,
   "files(first:100){totalCount nodes{path}}",
   `reviews(last:50){totalCount nodes{id submittedAt state author${ACTOR}}}`,
   `comments(last:50){totalCount nodes{createdAt author${ACTOR}}}`,
@@ -44,6 +47,8 @@ const botTest = (named) => {
 const loginOf = (actor) => actor?.login ?? null;
 const BUG_LABELS = new Set(["bug", "type:bug", "type/bug", "kind/bug", "kind:bug"]);
 const hasBugLabel = (node) => (node.labels?.nodes ?? []).some((label) => BUG_LABELS.has(label.name.toLowerCase().replaceAll(" ", "")));
+/** The node has to be asked for with `BUG_MARKS`. */
+export const isMarkedBug = (node) => hasBugLabel(node) || node.closingIssuesReferences.nodes.some(hasBugLabel);
 
 const REVIEW_KINDS = { APPROVED: "approved", CHANGES_REQUESTED: "changes", COMMENTED: "comment" };
 const TIMELINE_KINDS = {
@@ -151,9 +156,10 @@ export function pullRequestOf(node, bots = []) {
     ...{ number: node.number, title: node.title, isDraft: node.isDraft, association: node.authorAssociation, size: node.additions + node.deletions },
     ...{ author: loginOf(node.author), authorIsBot: isBot(node.author), mergedBy: isBot(node.mergedBy) ? null : loginOf(node.mergedBy), cut: isCut(node) },
     ...{ createdAt: ms(node.createdAt), updatedAt: ms(node.updatedAt), mergedAt: ms(node.mergedAt), endAt: ms(node.mergedAt ?? node.closedAt) },
-    bugLabel: hasBugLabel(node) || node.closingIssuesReferences.nodes.some(hasBugLabel),
+    bugLabel: isMarkedBug(node),
     files: (node.files?.nodes ?? []).map((file) => file.path),
     events: eventsOf(node, isBot),
+    ...{ baseId: node.baseRefOid, headId: node.headRefOid },
     commits: commitsOf(node),
   };
 }
@@ -169,13 +175,13 @@ function withStarts(pr, { until, isLive }) {
   return { ...pr, commits: pr.commits.map((commit) => ({ ...commit, checks: checksOf(commit) })) };
 }
 
-const callGh = async (args, signal) => (await run("gh", args, { timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, signal })).stdout;
+export const callGh = async (args, signal) => (await run("gh", args, { timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, signal })).stdout;
 
 // What GitHub answers when a page was too much for it. A login or rate limit problem is not one of these.
 const TOO_MUCH = /HTTP 50\d|time[d ]*out|something went wrong|stream error|unexpected (?:end|EOF)/i;
 const isTooMuch = (err) => err.killed === true || err instanceof SyntaxError || TOO_MUCH.test(`${err.stderr ?? ""} ${err.message}`);
 
-function explained(err, repo) {
+export function explained(err, repo) {
   if (err.code === "ENOENT") return new Error("the GitHub CLI (gh) is not installed: https://cli.github.com", { cause: err });
   const said = String(err.stderr || err.message).trim();
   return new Error(`could not read the pull requests of ${repo}: ${said.slice(0, MESSAGE_LENGTH)}`, { cause: err });

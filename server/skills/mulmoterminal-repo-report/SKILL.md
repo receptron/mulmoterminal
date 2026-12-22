@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-repo-report
-description: Find what slows a GitHub repository down and what to do about it. Computes where the time of its pull requests goes (CI, the author's turn, a reviewer's turn, waiting to be merged), who each one was waiting on, what is stuck right now, which checks are slow and which files keep needing fixes; then diagnoses it with evidence, presents a report, and files the findings the user approves as issues with a measure to check later. Works on any github.com repository the user's `gh` can read. Use when the user asks what the bottleneck is, why PRs take so long, who or what everything is waiting for, where the bugs are, how CI could be faster, whether an earlier fix helped, or presses Bottleneck report in Insights (`/mulmoterminal-repo-report owner/repo`). Works in whatever language the user writes in.
+description: Find what slows a GitHub repository down and what to do about it. Computes where the time of its pull requests goes (CI, the author's turn, a reviewer's turn, waiting to be merged), who each one was waiting on, what is stuck right now, which checks are slow, which files keep needing fixes and which pull requests had to be repaired afterwards; then diagnoses it with evidence, presents a report, and files the findings the user approves as issues with a measure to check later. Works on any github.com repository the user's `gh` can read. Use when the user asks what the bottleneck is, why PRs take so long, who or what everything is waiting for, where the bugs are, which fixes did not hold, how CI could be faster, whether an earlier fix helped, or presses Bottleneck report in Insights (`/mulmoterminal-repo-report owner/repo`). Works in whatever language the user writes in.
 ---
 
 # Find the bottleneck, prove it, turn it into work
@@ -19,7 +19,7 @@ node "<this skill's folder>/collect.mjs" owner/repo --days 90    # a quiet repos
 ```
 
 - No repository named: use the one of the current folder's `origin`, or ask.
-- It takes from a few seconds to a couple of minutes. `--max` (300) caps the finished PRs read; when
+- It takes from a few seconds to a few minutes, longer with many fixes. `--max` (300) caps the finished PRs read; when
   `stoppedAtMax` is true the period really starts at `since`: say that date and not the one asked for, or raise
   `--max` when the user wanted the whole period.
 - When `openPrsNotRead` is above 0, the open PRs updated longest ago were not read. The longest waits may
@@ -61,6 +61,8 @@ PR can be merged.
 | `ci.cancelled` | runs that were cancelled and their minutes, which include the queue for one that never got a runner. Usually a newer push replaced them. A job stopped at its time limit may be here or among the failures, so read what GitHub concluded on the run |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other. With 0 `features` there was nothing to compare, as always in a period of 14 days or less: leave it out |
+| `repairs.groups` | a PR with the fixes and reverts that came after it: each replaced lines that the PR named in `after` had written, and `after` was merged at most `withinDays` before; `lines` of the `ofLines` it replaced. A repair needed another one when `after` is one of the `followedBy` before it, or is the first PR and that has `isRepair`. A group may begin before the period. Only the ten largest are listed, with their first fifteen repairs and three `files` each; `groupsFound`, `repairs` and the shares count all |
+| `repairs` counts | of the fixes and reverts whose title does not have the scope `deps`, `deps-dev` or `dependencies`. `shareAfterRecentPr` and `shareAfterRecentRepair` are of `replacingLines`, the repairs that could be read and took out a line that says something. `replacingNothing` had no such line left: most only added lines, moved them, or changed comments, imports or other files, but one that changed only very short lines (`i++`), or a line a copy of which came back, is counted here too. So do not write that these changed no code, only that nothing says what they came after |
 | `coupling.pairs` | source files that keep changing in the same PR, pairs in different folders first. `share` is of the PRs of the first (less changed) file; `atLeast` is its low end and `byChance` an estimate of what they would reach if nothing tied them, given how often each is in PRs of about each size. It knows nothing of other reasons to meet, such as releases or mass edits, so look at the PRs. `fixPrsWithoutOther` counts the fixes that touched that file and not the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
@@ -119,7 +121,7 @@ Traps:
 - `bugs.files` and `aroundFeatures` leave out documentation, tests, translations, images, lock files and `package.json`. In a repository
   of texts or data they can be empty though there are fixes: look at `files` in `detailFile`, and when few PRs have
   another file, say that the figures do not cover this repository, not that no file stands out.
-- Titles, labels, linked issues, sizes and files are as they are today, also for a past period.
+- Titles, labels, linked issues, sizes and files are as they are today, also for a past period, and with them what counts as a fix or a repair.
 - A bucket (`bySize`, `byCommitsAfterOpen`) shows what goes together, not what causes what.
 - `conversations` counts a wait once it ended. A question or CI watch still unanswered at the end of the period
   is in `agentAndUnclassifiedHours`, because a conversation nobody came back to looks the same. `openNow` shows
@@ -127,6 +129,18 @@ Traps:
 - `conversations.replies.repeated` are answers typed again and again. One that is always the same
   answer to the same question is a rule the agent could follow without asking. A question such as "how is it going?" is not an
   approval: it points at missing progress reports.
+- **A `repairs` group shows an order, not a cause.** A later fix can replace a line because the feature grew, or for a bug that was there
+  long before. Open the PRs of the group and say which it is: the earlier one brought the bug in, its fix covered only some of the cases, or
+  they only met in one place. Only the first two are findings. Few `lines` of many, and a gap of weeks, are weak links.
+- When one group is a run of repairs, look for the rule they all patch: the same condition decided in several places, or one more case each
+  time. That rule, and a test over its cases, is the finding, not the number of fixes. A fix that follows within hours can
+  be a careful author finishing the work in small steps.
+- The days are between two merges and say nothing about the age of the bug, which can have been there long before.
+- A revert that is followed by the work done again is one story, not two failures: lines a revert put back count as written by the revert.
+- `after` is the PR with the most of the lines among the recent ones, from a fifth of them up; older code can hold more. A second recent PR is not named, and which lines are comments or imports is judged from the part the diff shows, and a comment with no space before it counts as code.
+  `repairs` misses a fix that only adds a check, lines whose last writer was merged more than `withinDays` before, and lines
+  pushed without a PR. So no group does not mean that every fix held. `largeLeftOut` and `olderLeftOut` were not traced; when `unread` is more
+  than a few, give `unreadBecause` and rest nothing on the shares.
 - **A `coupling` pair is a question to check in the code, not a defect.** Open both files and the `examples`: is there something
   one has to repeat or keep in step with the other (a list, a format, a route and its caller), or do they only take part
   in the same features? An import, a file with its interface, and `sameFolder` pairs are usually expected. A small
@@ -137,8 +151,8 @@ Traps:
 
 ## 3. Diagnose
 
-Before writing, open the PRs behind each candidate: the `slowest`, the `examples` of a file, the
-entries of `openNow`. `detailFile` holds every PR's turns and the checks of its last commit, with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
+Before writing, open the PRs behind each candidate: the `slowest`, the `examples` of a file, the PRs of a
+`repairs` group, the entries of `openNow`. `detailFile` holds every PR's turns and the checks of its last commit, with times; `gh pr view <n> -R github.com/<owner>/<repo>` has the
 rest. A cause you did not look for in at least two PRs is a guess, and is labelled as one. Look also for a change
 of process inside the period (workflows, branch rules): the figures then mix two states.
 
@@ -156,12 +170,13 @@ If nothing stands out, say so. Do not fill the list.
 **About people.** Say whose turn things stop on, so it can be fixed: no reviewer assigned, one person
 on everything, requests nobody saw. Never rank people or judge how hard anyone works, and never infer
 it from hours: a login that holds much is usually the one the process sends everything to.
+A PR that needed repairs is never "whose bug": write about the change and what would have caught it, not about its author.
 
 ## 4. Report
 
 With `presentHtml`, present one self-contained page. Without it, write the report in your reply. In
 this order: the answer in two sentences; where the time goes (one stacked bar); what is stuck at the end of the period and
-with whom; the findings; where the bugs gather; what these figures cannot show. Link PRs. Every colour
+with whom; the findings; where the bugs gather and which repairs needed another one; what these figures cannot show. Link PRs. Every colour
 has a text label beside it.
 
 End your reply with the findings as a numbered list, and ask which to file as issues.
@@ -187,6 +202,7 @@ with the same `--bot` logins and `--days N --until <N days after the change>`. I
 reached, raise `--max` until both cover all N days. Never change `--days` on one side: the periods would overlap
 or take in the day of the change. A bug label added later counts in both periods, so an older period has had
 longer to collect them; say so when comparing fixes. Compare the field the issue named, and only
-figures of merged PRs (`waitingOfMerged`, `openToMerge`, `bugs`, the buckets) when `openPrsNotRead` is above 0 on
-either side: each run then read a different part of the open PRs. Say how many
+figures of merged PRs (`waitingOfMerged`, `openToMerge`, `bugs`, `repairs`, the buckets) when `openPrsNotRead` is above 0 on
+either side: each run then read a different part of the open PRs. For `repairs`, compare `unread` too: it can be higher for an older period only because
+branches opened since. Say how many
 PRs each side has and what else changed in between; a difference on a few PRs is not a result.

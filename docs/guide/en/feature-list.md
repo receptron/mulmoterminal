@@ -203,7 +203,7 @@ More: [Worktrees](worktree.html) · [GitHub](github.html)
 - Comment on the issue when work starts and when it merges; when it cannot, the header says why and how to fix it
 - GitHub board (experimental): each piece of work's issue, PR and terminals on one card, in columns by stage, with the review verdict and whether it can merge
 - Insights: a GitHub repository's development since its first issue and PR — issue and PR counts, time to close and merge, review comments, reasons for change, bugs and regressions, deploys and the CI failure rate — as tiles and monthly charts, kept up to date in the background, each repository in a tab of its own
-- Bottleneck report: from Insights, an agent works out what a repository waits for, whose turn it is, which checks are slow and where bugs gather, and files the findings you pick as issues
+- Bottleneck report: from Insights, an agent works out what a repository waits for, whose turn it is, which checks are slow, where bugs gather and which pull requests had to be repaired afterwards, and files the findings you pick as issues
 - GitLab (self-hosted too) merge requests and issues
 
 ### Reviews and handing out issues

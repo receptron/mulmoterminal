@@ -3,6 +3,7 @@ import { lastCommitOf } from "./ci.mjs";
 import { conversationFigures } from "./conversations.mjs";
 import { couplingOf } from "./coupling.mjs";
 import { figuresFrom, measure } from "./figures.mjs";
+import { repairFigures, repairsToTrace } from "./repairs.mjs";
 
 const MAX_OPEN = 200;
 
@@ -46,11 +47,14 @@ export async function report(asked, readers) {
   if (window.since >= window.until) throw new Error(`${String(asked.max)} pull requests did not reach back to the period: raise --max`);
   const prs = [...new Map([...open.prs, ...ended.prs].map((pr) => [pr.number, pr])).values()];
   const measured = measure(prs, window);
+  const repairs = repairsToTrace(measured.people, window);
+  const lineHistory = await readers.readReplacedLines({ repo: asked.repo, prs: repairs.traced });
   const conversations = conversationFigures(measured.people, found, window);
   const figures = {
     ...{ repo: asked.repo, since: iso(window.since), until: iso(window.until), askedSince: iso(asked.since) },
     ...{ stoppedAtMax: window.since > asked.since, openPrsNotRead: open.notRead, namedAsBots: asked.bots },
     ...figuresFrom(measured, window),
+    repairs: repairFigures(repairs, lineHistory),
     coupling: couplingOf(measured.people, window),
     conversations: conversations && { ...conversations, filesTooLargeToRead: skipped },
   };
