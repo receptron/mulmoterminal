@@ -231,7 +231,8 @@ What it answers:
   waiting to be merged. Given both added up over pull requests and as time on the clock, since ten
   pull requests waiting through one night are still one night.
 - **Whose turn it is**, and what is stuck right now. A review nobody was asked for shows as nobody's.
-- **Which checks** are slow, fail often, or finish last.
+- **Which checks** are slow, fail often, or finish last. Some outside CI services tell GitHub only the result and not
+  when they started; the report then says that their time cannot be seen.
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
   repository, and whether fixes there are more common in the week after a new feature than in the week before.
 - **Which files change together**: pairs of source files that are in the same pull requests more often than

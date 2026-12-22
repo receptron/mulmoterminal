@@ -51,8 +51,9 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `heldBy` | who a turn was with. `team:<slug>` is a team that was asked. `login: null` is nobody in particular, which usually means no one was assigned |
 | `openNow` | what is stuck at `until`, and with whom. For a past period say "as of" that date: it may be closed by now, so nobody is to act on it |
 | `checks` | `finishedLast` counts the times a PR stopped waiting for CI when this check finished, not the time it cost: speeding it up helps only down to the next slowest check. **It may be last because it started late**, see the traps |
+| `checkRuns` | `withoutStart` runs came as a commit status, as Prow, Jenkins and other outside CI report: GitHub knows when they ended and not when they started. **Their time is not in `ci` but in the turns of people**, and a check with only such runs has `null` in `finishedLast` and the minutes |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
-| `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
+| `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other. With 0 `features` there was nothing to compare, as always in a period of 14 days or less: leave it out |
 | `coupling.pairs` | source files that keep changing in the same PR, pairs in different folders first. `share` is of the PRs of the first (less changed) file; `atLeast` is its low end and `byChance` an estimate of what they would reach if nothing tied them, given how often each is in PRs of about each size. It knows nothing of other reasons to meet, such as releases or mass edits, so look at the PRs. `fixPrsWithoutOther` counts the fixes that touched that file and not the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
@@ -72,7 +73,11 @@ Traps:
   `gh api --hostname github.com --paginate "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100"`,
   `"repos/<owner>/<repo>/actions/runs?head_sha=<sha>&per_page=100"`, and for the jobs of a run with all its attempts
   `"repos/<owner>/<repo>/actions/runs/<id>/jobs?filter=all&per_page=100"`.
-- Every check counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
+- When `withoutStart` is more than a small part of `ended`, the split between `ci`, `author`, `review` and `merge` is unknown, not 0 for CI. Say
+  so where you show it, give the hours of `ci` as a least, and draw nothing about how long people take from the others. To see how long
+  such a check takes, compare its first `pending` with its result on a few commits:
+  `gh api --hostname github.com --paginate "repos/<owner>/<repo>/commits/<sha>/statuses?per_page=100"`.
+- Every check with a start counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
   a PR. Ask which checks matter here, and look at the PR before resting a finding on it.
 - `review` sees requests, verdicts and outside contributors. Reviews done elsewhere, or posted as the author's own
   comments, land in `ci` or `merge`: 0 hours does not mean nobody reviews.

@@ -73,13 +73,7 @@ function touchesOf(changes) {
  *  changes say nothing here. A file mostly in wide changes is met there by chance, which its overall frequency hides. */
 function groupsOf({ byFile, sizes }, files) {
   const countIn = (file, size) => byFile.get(file).filter((change) => sizeGroupOf(change) === size).length;
-  const countsIn = (size) => files.map((file) => countIn(file, size)).sort((a, b) => a - b);
-  return [...sizes]
-    .filter(([size]) => size > 1)
-    .map(([size, all]) => {
-      const [one, two] = countsIn(size);
-      return { all, one, two };
-    });
+  return [...sizes].filter(([size]) => size > 1).map(([size, all]) => ({ all, one: countIn(files[0], size), two: countIn(files[1], size) }));
 }
 
 /** Counts of the pairs seen together, among the files changed often enough to be listed at all. */
