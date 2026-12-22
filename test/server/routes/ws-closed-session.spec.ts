@@ -9,8 +9,14 @@ const OTHER = "07e40000-0000-4000-8000-000000000002";
 const OPENING = "09e91196-0000-4000-8000-000000000003";
 const state = { closed: false, closedSinceOpening: false, closes: {} as Record<string, number>, tmuxHas: false, hydrated: Promise.resolve() };
 const ptys = new Map<string, unknown>();
+const probe = vi.fn();
 vi.mock("../../../server/session/registry.js", () => ({ ptys }));
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxHasSessionAsync: () => Promise.resolve(state.tmuxHas) }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({
+  tmuxHasSessionAsync: () => {
+    probe();
+    return Promise.resolve(state.tmuxHas);
+  },
+}));
 vi.mock("../../../server/session/closed-sessions.js", () => ({
   get closedSessionsHydrated() {
     return state.hydrated;
@@ -18,7 +24,7 @@ vi.mock("../../../server/session/closed-sessions.js", () => ({
   isSessionClosed: (id: string) => id === S && state.closed,
   closesSoFar: () => Math.max(0, ...Object.values(state.closes)),
   lastCloseOf: (id: string) => state.closes[id] ?? 0,
-  closedSinceOpening: (id: string, opening: string) => id === S && opening === OPENING && state.closedSinceOpening,
+  closedSinceOpening: (id: string, opening: string) => id === S && opening !== "" && state.closedSinceOpening,
 }));
 
 const { closedWhilePreparing, unlessClosed } = await import("../../../server/routes/ws-closed-session.js");
@@ -38,6 +44,7 @@ const GOES_ON = `session=${S}&continues=1`;
 
 beforeEach(() => {
   ptys.clear();
+  probe.mockReset();
   Object.assign(state, { closed: true, closedSinceOpening: false, closes: { [OTHER]: 1 }, tmuxHas: false, hydrated: Promise.resolve() });
   vi.spyOn(console, "log").mockImplementation(() => undefined);
 });
@@ -56,14 +63,24 @@ describe("unlessClosed", () => {
   });
 
   it("connects when the session is opened again while tmux is asked", async () => {
-    const asked = ask(GOES_ON);
+    probe.mockImplementation(() => (state.closed = false));
+    expect((await ask(GOES_ON)).connect).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks tmux nothing about a session that is not closed", async () => {
     state.closed = false;
-    expect((await asked).connect).toHaveBeenCalledTimes(1);
+    expect((await ask(GOES_ON)).connect).toHaveBeenCalledTimes(1);
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it("takes an opening without a proper name for an older page's, and remembers nothing of it", async () => {
+    state.closedSinceOpening = true;
+    expect((await ask(`session=${S}&opening=x`)).connect).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     { name: "a cell the user opens the session in", query: `session=${S}&opening=${OPENING}` },
-    { name: "one whose opening has no proper name", query: `session=${S}&opening=x` },
     { name: "an older page", query: `session=${S}` },
     { name: "a page that says anything else", query: `session=${S}&continues=0` },
     { name: "a new session", query: "continues=1" },
