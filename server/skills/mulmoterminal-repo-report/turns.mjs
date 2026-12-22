@@ -77,7 +77,7 @@ function humanTurn(pr, events, at) {
   // Of several reviewers asked together, one approval is enough. One asked after it was wanted besides.
   const firstApprovedAt = Math.min(Infinity, ...approvals.map((event) => event.since));
   const request = openRequests(before, pr.author).findLast((event) => approvals.length === 0 || event.at > firstApprovedAt);
-  if (request) return { turn: "review", login: request.target };
+  if (request) return { turn: "review", login: request.team ? `team:${request.target}` : request.target };
   if (approvals.length > 0) return { turn: "merge", login: pr.mergedBy };
   const commenter = others.findLast((event) => event.kind === "comment");
   if (commenter) return { turn: "review", login: commenter.login };

@@ -5,6 +5,8 @@ export interface Asked {
   /** The period ends now. */
   isLive: boolean;
   max: number;
+  /** Logins to take as bots though GitHub calls them users. */
+  bots: string[];
   conversations: boolean;
 }
 export function askedFor(argv: string[], now: number): Asked;

@@ -29,7 +29,8 @@ Insights ─ button ─► repoReportChat.ts ─► agent on mulmoterminal-repo-
   any agent, and the insights store keeps its shape.
 - **GitHub alone is enough.** Conversations only refine a turn GitHub sees as one.
 - **One turn at a time**, so the hours add up to the time open. Order: draft, CI running on the newest
-  commit, a failed check, then the last human move. Bots never move it.
+  commit, a failed check, then the last human move. Bots never move it;
+  those GitHub calls users are named with `--bot`, after the agent has looked at them.
 - **A past period knows nothing later.** Merges, checks and events after its end are masked before anything
   is computed. Titles, labels, linked issues, sizes and files are the exception: GitHub gives them as they
   are today.

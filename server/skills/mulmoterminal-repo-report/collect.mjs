@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node collect.mjs <owner/repo> [--days 30] [--until YYYY-MM-DD] [--max 300] [--no-conversations]
+// node collect.mjs <owner/repo> [--days 30] [--until YYYY-MM-DD] [--max 300] [--bot <login>]… [--no-conversations]
 // Prints the figures as JSON; the facts per PR go to the file named by `detailFile`.
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

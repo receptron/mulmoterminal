@@ -17,6 +17,7 @@ export interface Report {
     stoppedAtMax: boolean;
     openPrsNotRead: number;
     coupling: Coupling;
+    namedAsBots: string[];
     conversations: (ConversationFigures & { filesTooLargeToRead: number }) | null;
   };
   detail: { number: number; incomplete: boolean; turns: { from: string; to: string; turn: Turn; login: string | null }[] }[];
