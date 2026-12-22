@@ -124,7 +124,7 @@ export default [
     // design. no-os-command-from-path fights that premise on every spawn, so it
     // is off here rather than suppressed inline at each call. The verify helper runs the same
     // tmux (and lsof) against a server it started, and so does its drive script.
-    files: ["bin/**/*.js", "scripts/verify-scratch.ts", ".claude/skills/verify-mulmoterminal/*.mjs"],
+    files: ["bin/**/*.js", "scripts/verify-scratch.ts", ".claude/skills/verify-mulmoterminal/*.mjs", "server/skills/**/*.mjs"],
     rules: {
       "sonarjs/no-os-command-from-path": "off",
     },

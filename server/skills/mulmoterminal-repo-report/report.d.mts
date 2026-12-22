@@ -1,0 +1,35 @@
+import type { Asked } from "./arguments.mjs";
+import type { ConversationFigures, readConversations } from "./conversations.mjs";
+import type { Figures } from "./figures.mjs";
+import type { readPullRequests } from "./github.mjs";
+import type { Turn } from "./turns.mjs";
+
+export interface Readers {
+  readPullRequests: typeof readPullRequests;
+  readConversations: typeof readConversations;
+  onPage?: (count: number) => void;
+}
+export interface Report {
+  figures: Figures & {
+    repo: string;
+    since: string;
+    until: string;
+    askedSince: string;
+    stoppedAtMax: boolean;
+    openPrsNotRead: number;
+    namedAsBots: string[];
+    conversations: (ConversationFigures & { filesTooLargeToRead: number }) | null;
+  };
+  detail: {
+    number: number;
+    title: string;
+    author: string | null;
+    createdAt: string;
+    mergedAt: string | null;
+    size: number;
+    files: string[];
+    incomplete: boolean;
+    turns: { from: string; to: string; turn: Turn; login: string | null }[];
+  }[];
+}
+export function report(asked: Asked, readers: Readers): Promise<Report>;

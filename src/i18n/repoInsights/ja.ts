@@ -10,6 +10,11 @@ export const repoInsightsJa = {
     syncedAt: "{when} に読み込み",
     back: "リポジトリ一覧に戻る",
     toList: "PR・issue 一覧",
+    report: {
+      start: "ボトルネックを分析",
+      hint: "エージェントが、何を待っているか、誰の番で止まっているか、どこにバグが多いかを調べて報告し、課題を提案します",
+      failed: "分析を始められませんでした。",
+    },
     close: "インサイトを閉じる",
     refresh: "新しい動きを読む",
     syncing: "GitHub から読み込み中… 大きなリポジトリの初回は数分かかります（大半は CI の実行の読み込みです）。",

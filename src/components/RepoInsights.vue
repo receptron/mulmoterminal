@@ -10,6 +10,7 @@ import { chartThemeOf, INSIGHT_RANGES, monthsInRange, type InsightRange } from "
 import { insightsCharts, insightsTiles } from "./repoInsightsView";
 import InsightsChart from "./InsightsChart.vue";
 import InsightsTile from "./InsightsTile.vue";
+import { openRepoReportChat } from "./repoReportChat";
 
 const props = defineProps<{ repo: string }>();
 const emit = defineEmits<{ (e: "back" | "list" | "close"): void }>();
@@ -22,6 +23,14 @@ const theme = computed(() => chartThemeOf(activeThemeVars.value));
 const months = computed(() => (report.value ? monthsInRange(report.value.months, range.value) : []));
 const tiles = computed(() => (report.value ? insightsTiles(t, report.value.totals, report.value) : []));
 const charts = computed(() => (report.value ? insightsCharts(t, theme.value, months.value, report.value.totals, report.value) : []));
+const starting = ref(false);
+const startFailed = ref(false);
+async function startReport(): Promise<void> {
+  if (starting.value) return;
+  starting.value = true;
+  startFailed.value = false;
+  startFailed.value = (await openRepoReportChat(props.repo).finally(() => (starting.value = false))) === null;
+}
 const syncing = computed(() => sync.value.state === "syncing");
 const syncedAt = computed(() =>
   report.value?.syncedAt
@@ -61,6 +70,17 @@ const headerButton =
             <option v-for="option in INSIGHT_RANGES" :key="option" :value="option">{{ t(`repoInsights.range.${option}`) }}</option>
           </select>
         </label>
+        <button
+          type="button"
+          :class="headerButton"
+          :disabled="starting"
+          :aria-busy="starting"
+          :data-tip="t('repoInsights.report.hint')"
+          data-testid="insights-report"
+          @click="startReport"
+        >
+          <span class="material-symbols-outlined mr-1 text-[14px]" aria-hidden="true">troubleshoot</span>{{ t("repoInsights.report.start") }}
+        </button>
         <button type="button" :class="headerButton" data-testid="insights-to-list" @click="emit('list')">{{ t("repoInsights.toList") }}</button>
         <button type="button" :class="headerButton" :aria-label="t('repoInsights.close')" :data-tip="t('repoInsights.close')" @click="emit('close')">
           <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
@@ -70,6 +90,7 @@ const headerButton =
     <div class="min-h-0 flex-auto overflow-y-auto p-4">
       <p v-if="syncing" class="m-0 mb-3 text-[12px] text-secondary" data-testid="insights-syncing">{{ t("repoInsights.syncing") }}</p>
       <p v-if="sync.state === 'failed'" class="m-0 mb-3 text-[12px] text-err">{{ t("repoInsights.syncFailed", { error: sync.error ?? "" }) }}</p>
+      <p v-if="startFailed" role="alert" class="m-0 mb-3 text-[12px] text-err" data-testid="insights-report-failed">{{ t("repoInsights.report.failed") }}</p>
       <p v-if="failed" class="m-0 mb-3 text-[12px] text-err">{{ t("repoInsights.loadFailed") }}</p>
       <p v-if="loaded && !report && !syncing" class="m-0 text-[12px] text-muted">{{ t("repoInsights.empty") }}</p>
       <template v-if="report">

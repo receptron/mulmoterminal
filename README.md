@@ -1745,6 +1745,9 @@ Each issue's and PR's number, title, state, labels, dates and counts live in
 `~/.mulmoterminal/repo-stats/<owner>__<repo>.json` (never bodies, comments or authors); opening a
 repository starts an incremental sync through `gh api graphql`, and a system task refreshes every
 stored repository every six hours unless `repoInsightsRefreshEnabled` is `false`.
+**Bottleneck report** there starts the bundled `mulmoterminal-repo-report` skill on the repository: its
+`collect.mjs` computes where open PRs' time goes, whose turn it was and which files keep needing fixes, and
+the agent explains it and files the findings you pick.
 Classification rules: `common/repoInsightsRules.ts`. Backed by `GET /api/github/insights`.
 
 **Which clone a repo's work happens in.** `GET /api/repo-dirs` answers the reverse of the

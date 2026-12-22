@@ -10,6 +10,11 @@ export const repoInsightsKo = {
     syncedAt: "{when}에 읽음",
     back: "저장소 목록으로",
     toList: "PR·이슈 목록",
+    report: {
+      start: "병목 분석",
+      hint: "에이전트가 무엇을 기다리는지, 누구 차례에서 멈췄는지, 버그가 어디에 많은지 조사해 보고하고 이슈를 제안합니다",
+      failed: "분석을 시작하지 못했습니다.",
+    },
     close: "인사이트 닫기",
     refresh: "새 활동 읽기",
     syncing: "GitHub에서 읽는 중… 큰 저장소의 첫 읽기는 몇 분 걸립니다(대부분 CI 실행 기록입니다).",
