@@ -325,7 +325,11 @@ describe("the last commit in the facts per PR", () => {
     const asked = { repo: "a/b", ...window, isLive: true, bots: [], max: 9, conversations: false };
     const prs = [withChecks([named("test", 0, 1)]), pr({ number: 2 })];
     const readPullRequests = async ({ states }: { states: string[] }) => ({ prs: states.includes("OPEN") ? [] : prs, coveredSince: h(0), notRead: 0 });
-    const { detail } = await report(asked, { readPullRequests, readConversations: async () => [] });
+    const { detail } = await report(asked, {
+      readPullRequests,
+      readConversations: async () => [],
+      readReplacedLines: async () => ({ read: new Map(), problem: null }),
+    });
     const [started, ended] = [h(0), h(1)].map((moment) => new Date(moment).toISOString());
     expect(detail.map(({ lastCommit }) => lastCommit)).toEqual([
       { id: "c", at: started, checks: [{ name: "test", triggered: started, start: started, end: ended, result: "passed" }] },
