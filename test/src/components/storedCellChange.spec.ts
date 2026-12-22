@@ -1,7 +1,7 @@
 // What the server says of one cell changes that cell of the stored layout alone (#4216).
 import { describe, expect, it } from "vitest";
 import { changeStoredCell } from "../../../src/components/storedCellChange";
-import { memoryOf, planWrite } from "../../../src/components/gridLayoutToWrite";
+import { memoryOf, planWrite, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
 import { closeCell, MAX_TERMINALS, parseGridState, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
 import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
 
@@ -144,6 +144,30 @@ describe("changeStoredCell beside a save of the whole grid", () => {
       expect(reloaded(one?.text ?? null), raw).toEqual(reloaded(JSON.stringify(whole.layout)));
       expect(new Set(one?.memory.mineBefore), raw).toEqual(new Set(whole.memoryIfStored.mineBefore));
       expect(new Set(one?.memory.lastStored), raw).toEqual(new Set(whole.memoryIfStored.lastStored));
+    });
+  });
+
+  // Another tab has closed some of the same cells. What this tab's next save of the whole grid leaves must not depend on
+  // which way the change before it was stored, whether or not a save had already seen those closes.
+  it(`is followed by the same save, after closes in another tab (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    Array.from({ length: 2000 }).forEach(() => {
+      const grid = gridFrom(random);
+      const left = JSON.stringify({ ...grid, cells: grid.cells.filter(() => random.below(3) > 0) });
+      const seen = random.below(2) === 0 ? planWrite(grid, parseGridState(left), memoryOf(grid)) : null;
+      const [raw, before] = seen ? [JSON.stringify(seen.layout), seen.memoryIfStored] : [left, memoryOf(grid)];
+      const cell = random.pick(grid.cells.filter(({ session }) => session !== null).concat(cellOf(40, uuid(140), uuid(240))));
+      const now = random.pick([null, { ...cell, session: NEW }, { ...cell, cwd: "/there" }]);
+      const inItsPlace = now ? [now] : [];
+      const changed = grid.cells.flatMap((other) => (other.uid === cell.uid ? inItsPlace : [other]));
+      const after = { ...grid, cells: changed };
+      const one = changeStoredCell(raw, before, { cell, now, zoomed: null });
+      const whole = planWrite(after, parseGridState(raw), before);
+      const reopened = now === null && random.below(2) === 0 ? { ...after, cells: [...changed, cellOf(60, uuid(160), cell.session)] } : after;
+      const last = (text: string, memoryThen: SaveMemory) =>
+        planWrite(reopened, parseGridState(text), memoryThen).layout.cells.map(({ session, cwd }) => [session, cwd]);
+      if (!one) throw new Error("nothing stored");
+      expect(last(one.text, one.memory), JSON.stringify({ raw, cell, now })).toEqual(last(JSON.stringify(whole.layout), whole.memoryIfStored));
     });
   });
 });

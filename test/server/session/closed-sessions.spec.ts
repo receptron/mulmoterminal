@@ -1,5 +1,6 @@
 // @vitest-environment node
 // What of a closed session outlives the server (#4216): a close somebody asked for, not an agent's own ending.
+import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -246,5 +247,21 @@ describe("the sessions a server closed", () => {
     await fs.rmdir(LOG);
     await fs.writeFile(LOG, saved);
     error.mockRestore();
+  });
+
+  // One that was to run in place of a closed one is forgotten at a restart exactly when that one is.
+  it.each([
+    { how: "asked for", close: "rememberSessionClosed" as const, id: randomUUID(), after: true },
+    { how: "by itself", close: "rememberSessionEnded" as const, id: randomUUID(), after: false },
+  ])("remembers a stand-in for a session closed $how as it does that one", async ({ close, id, after }) => {
+    const standIn = randomUUID();
+    const server = await startServer();
+    server[close](id);
+    server.rememberClosedLike(id, standIn);
+    expect(isClosed(server, standIn)).toBe(true);
+    await stop(server);
+    const next = await startServer();
+    await next.closedSessionsHydrated;
+    expect([isClosed(next, id), isClosed(next, standIn)]).toEqual([after, after]);
   });
 });

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
+import { isRecord } from "../../../common/isRecord.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
 const scratchHome = takeScratchHome("mt-close-while-preparing-");
@@ -16,11 +17,13 @@ const waited = vi.hoisted(() => async () => {
   lastWait.run();
   return [];
 });
+// Whether tmux still has the session asked for, so that the endpoint goes on with it under its own id.
+const survivor = vi.hoisted(() => ({ is: false }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => false,
-  tmuxHasSession: () => false,
-  tmuxHasSessionAsync: () => Promise.resolve(false),
+  tmuxHasSession: () => survivor.is,
+  tmuxHasSessionAsync: () => Promise.resolve(survivor.is),
 }));
 vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({ registeredGuiMcpGroups: waited, groupsForDirectoryConfig: waited }));
 vi.mock("../../../server/session/credentials/worktree-session-limit.js", () => ({
@@ -103,6 +106,7 @@ const ENDPOINTS = [
 describe.each(ENDPOINTS)("$path", ({ kind, path }) => {
   beforeEach(() => {
     started.length = 0;
+    survivor.is = false;
     forgetSessionClosed(S);
     lastWait.run = () => {};
     reserving.run = () => {};
@@ -120,9 +124,21 @@ describe.each(ENDPOINTS)("$path", ({ kind, path }) => {
     expect(started).toEqual([]);
   });
 
+  // A shell that is gone gets another session, and the page may have been told of that one: it asks for it next.
+  it("starts nothing either for the session it was to start in place of the closed one", async () => {
+    const at = kind === "launch" ? reserving : lastWait;
+    at.run = () => rememberSessionEnded(S);
+    const told = (await framesOf(path, { continues: "1" })).flatMap((frame) => (isRecord(frame) && typeof frame.id === "string" ? [frame.id] : []));
+    at.run = () => {};
+    const next = await Promise.all(told.map((session) => framesOf(path, { continues: "1", session })));
+    expect(next).toEqual(told.map(() => [{ type: "closed" }]));
+    expect(started).toEqual([]);
+  });
+
   // The page takes its opening for done once it has the session: its next connection goes on with it.
   it("has taken an earlier close back before the start, for one the user opens", async () => {
     rememberSessionEnded(S);
+    survivor.is = true;
     const closedInTheWait: boolean[] = [];
     lastWait.run = () => closedInTheWait.push(isSessionClosed(S));
     await framesOf(path, { opening: randomUUID() });

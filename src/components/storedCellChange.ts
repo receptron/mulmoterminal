@@ -76,9 +76,16 @@ export function changeStoredCell(raw: string | null, memory: SaveMemory, change:
   if (!before) return null;
   const { cell, now } = change;
   const text = JSON.stringify(changed(before, change));
+  // The session it had: what is known of who opened and closed it still holds.
+  if (now !== null && activityKeyOf(now) === activityKeyOf(cell)) return { text, memory };
   const isMine = now !== null && (cell.session === null || placeOf(before.cells, cell) >= 0);
   const [was, to] = [activityKeyOf(cell), isMine ? activityKeyOf(now) : null];
   // One past the reader's cap is not read back, and must not be taken later for one another tab closed.
   const readBack = parseGridState(text)?.cells.some((other) => to !== null && activityKeyOf(other) === to) ? to : null;
-  return { text, memory: { ...memory, lastStored: moved(memory.lastStored, was, readBack), mineBefore: moved(memory.mineBefore, was, to) } };
+  const after = {
+    lastStored: moved(memory.lastStored, was, readBack),
+    mineBefore: moved(memory.mineBefore, was, to),
+    closedElsewhere: moved(memory.closedElsewhere, was, null),
+  };
+  return { text, memory: { ...memory, ...after } };
 }

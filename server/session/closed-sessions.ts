@@ -82,6 +82,9 @@ export function rememberSessionClosed(id: string): void {
   append(closedLine(id));
 }
 
+/** `id` was to run in place of `closed`, and never started: it is as closed as that one. */
+export const rememberClosedLike = (closed: string, id: string): void => (known.get(closed) === "closed" ? rememberSessionClosed(id) : rememberSessionEnded(id));
+
 /** The session runs again, whichever way it was opened. */
 export function forgetSessionClosed(id: string): void {
   const mayBeLogged = isLogInDoubt || known.get(id) === "closed";

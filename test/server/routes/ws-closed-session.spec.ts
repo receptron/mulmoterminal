@@ -11,6 +11,7 @@ const state = { closed: false, closedSinceOpening: false, closes: {} as Record<s
 const ptys = new Map<string, unknown>();
 const probe = vi.fn();
 const forgotten: string[] = [];
+const closedLike: string[][] = [];
 vi.mock("../../../server/session/registry.js", () => ({ ptys }));
 vi.mock("../../../server/infra/process/tmux.js", () => ({
   tmuxHasSessionAsync: () => {
@@ -25,6 +26,7 @@ vi.mock("../../../server/session/closed-sessions.js", () => ({
   },
   isSessionClosed: (id: string) => id === S && state.closed,
   forgetSessionClosed: (id: string) => forgotten.push(id),
+  rememberClosedLike: (closed: string, id: string) => closedLike.push([closed, id]),
   closesSoFar: () => Math.max(0, ...Object.values(state.closes)),
   lastCloseOf: (id: string) => state.closes[id] ?? 0,
   closedSinceOpening: (id: string, opening: string) => id === S && opening === OPENING && state.closedSinceOpening,
@@ -48,6 +50,7 @@ const GOES_ON = `session=${S}&continues=1`;
 beforeEach(() => {
   ptys.clear();
   forgotten.length = 0;
+  closedLike.length = 0;
   probe.mockReset();
   Object.assign(state, { closed: true, closedSinceOpening: false, closes: { [OTHER]: 1 }, tmuxHas: false, hydrated: Promise.resolve() });
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -163,11 +166,12 @@ describe("closedWhilePreparing", () => {
 
   // Asked for one session and about to start another, or a new one: the close of either counts.
   it.each([
-    { name: "the one asked for", query: GOES_ON, closed: S },
-    { name: "the one it resolved to", query: GOES_ON, closed: OTHER },
-    { name: "a new one", query: "", closed: OTHER },
-  ])("counts the close of $name", async ({ query, closed }) => {
+    { name: "the one asked for", query: GOES_ON, closed: S, like: [[S, OTHER]] },
+    { name: "the one it resolved to", query: GOES_ON, closed: OTHER, like: [] },
+    { name: "a new one", query: "", closed: OTHER, like: [] },
+  ])("counts the close of $name", async ({ query, closed, like }) => {
     expect((await prepared(query, close(closed), OTHER)).answers).toEqual([true]);
+    expect(closedLike).toEqual(like);
   });
 
   it("says nothing on a socket that was never asked about", () => {
@@ -187,10 +191,19 @@ describe("takeBackClose", () => {
     return forgotten;
   };
 
-  it("takes back the close of what the user opens, and of what it resolved to", async () => {
+  it("takes back the close of what the user opens", async () => {
     expect(await admitted(OPENS, S)).toEqual([S]);
-    forgotten.length = 0;
-    expect(await admitted(OPENS, OTHER)).toEqual([S, OTHER]);
+  });
+
+  // A Relaunch gets a new session: another page's cell on the old one must not start it once more.
+  it("leaves the one asked for closed when another is started for it", async () => {
+    expect(await admitted(OPENS, OTHER)).toEqual([OTHER]);
+  });
+
+  it("leaves the close when the page has gone and hears nothing", async () => {
+    const gone = Object.assign(socket(), { readyState: 3 }) as unknown as WebSocket;
+    await unlessClosed(gone, { url: `/ws?${OPENS}` }, async () => takeBackClose(gone, S));
+    expect(forgotten).toEqual([]);
   });
 
   it("leaves a close that came after the opening", async () => {

@@ -36,7 +36,10 @@ conversation can be opened again, whichever way.
 - **An opening takes an earlier close back as the browser is told of the session**, which is still before its tools are
   read, and not at the start. The page takes its opening for done once it has the session, so a connection lost between
   the two comes back going on with it. Telling the browser later was tried instead: a page turned or a tile placed in the
-  longer wait then lost the cell.
+  longer wait then lost the cell. Nothing is taken back when the connection is already gone.
+- **A close belongs to the one session id.** When another session is started for the one asked for, only the new one's
+  close is taken back, so another page's cell on the old one does not start it again. When that start is refused for a
+  close of the old one, the new id counts as closed in the same way, since the page may have been told of it.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.
 - **The close notice is left as it was.** It comes by another connection than the terminal's own frames, and the page does
