@@ -20,6 +20,9 @@ const closeOf = new Map<string, number>();
 /** By the name the page gave the opening: the last close there was when it was first heard of. */
 const openings = new Map<string, number>();
 
+/** By a session the page was told of in place of the one it asked for: that one. Until it starts it goes when that one does. */
+const standInFor = new Map<string, string>();
+
 let isHydrated = false;
 /** The log may hold a close that `known` lacks. From then on every session that runs again takes back one it may have there. */
 let isLogInDoubt = false;
@@ -60,6 +63,16 @@ function countClose(id: string): void {
   closeOf.set(id, lastClose);
 }
 
+/** The page has been told of `id` in place of `requested`, and asks for it next, started or not. */
+export function rememberStandIn(id: string, requested: string): void {
+  standInFor.set(id, requested);
+}
+function closeStandIns(closed: string, close: (id: string) => void): void {
+  const waiting = [...standInFor].filter(([, requested]) => requested === closed).map(([id]) => id);
+  waiting.forEach((id) => standInFor.delete(id));
+  waiting.forEach(close);
+}
+
 /** Whether the session was closed after the user opened it, which a retry of that opening must not undo. */
 export function closedSinceOpening(id: string, opening: string): boolean {
   const before = openings.get(opening) ?? lastClose;
@@ -72,6 +85,7 @@ export function closedSinceOpening(id: string, opening: string): boolean {
 export function rememberSessionEnded(id: string): void {
   countClose(id);
   if (known.get(id) !== "closed") known.set(id, "ended");
+  closeStandIns(id, rememberSessionEnded);
 }
 
 /** Somebody asked for the session to end and its cell to go. */
@@ -80,15 +94,14 @@ export function rememberSessionClosed(id: string): void {
   openedEarly.delete(id);
   known.set(id, "closed");
   append(closedLine(id));
+  closeStandIns(id, rememberSessionClosed);
 }
-
-/** `id` was to run in place of `closed`, and never started: it is as closed as that one. */
-export const rememberClosedLike = (closed: string, id: string): void => (known.get(closed) === "closed" ? rememberSessionClosed(id) : rememberSessionEnded(id));
 
 /** The session runs again, whichever way it was opened. */
 export function forgetSessionClosed(id: string): void {
   const mayBeLogged = isLogInDoubt || known.get(id) === "closed";
   known.delete(id);
+  standInFor.delete(id);
   if (!isHydrated) openedEarly.add(id);
   if (mayBeLogged) append(openedLine(id));
 }

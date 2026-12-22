@@ -38,8 +38,11 @@ conversation can be opened again, whichever way.
   the two comes back going on with it. Telling the browser later was tried instead: a page turned or a tile placed in the
   longer wait then lost the cell. Nothing is taken back when the connection is already gone.
 - **A close belongs to the one session id.** When another session is started for the one asked for, only the new one's
-  close is taken back, so another page's cell on the old one does not start it again. When that start is refused for a
-  close of the old one, the new id counts as closed in the same way, since the page may have been told of it.
+  close is taken back, so another page's cell on the old one does not start it again.
+- **A session told of in place of another goes with it until it starts.** The page asks for the new id from then on, and
+  can do so before the first connection is ready, or after leaving it. So the two are tied as the page is told, and a
+  close of the old one closes the new one in the same turn and in the same way. Starting unties them. A close that came
+  before the page was told is answered there, and the page never hears of the new id.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.
 - **The close notice is left as it was.** It comes by another connection than the terminal's own frames, and the page does

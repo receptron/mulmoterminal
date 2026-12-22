@@ -84,7 +84,7 @@ import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
 import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
-import { connectSession, takeBackClose } from "./ws-closed-session.js";
+import { closedBeforeTold, connectSession } from "./ws-closed-session.js";
 import { reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
@@ -266,9 +266,9 @@ export async function admitAgentSession(
     early.discard();
     return false;
   }
+  if (closedBeforeTold(ws, sessionId, early)) return false;
   if (devTerminal) markDevTerminalSession(sessionId, effectiveSessionCwd(live?.cwd, cwd));
   markAttachedSessionPlaced(sessionId, requested);
-  takeBackClose(ws, sessionId);
   // The EFFECTIVE cwd, not this request's: on a reattach the live PTY's own directory is where the
   // agent really runs, and the request's `?cwd=` is ignored by everything downstream.
   announceSession(ws, sessionId, live?.cwd ?? cwd);

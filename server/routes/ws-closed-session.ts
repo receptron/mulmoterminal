@@ -9,7 +9,7 @@ import {
   forgetSessionClosed,
   isSessionClosed,
   lastCloseOf,
-  rememberClosedLike,
+  rememberStandIn,
 } from "../session/closed-sessions.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
 import { ptys } from "../session/registry.js";
@@ -49,7 +49,7 @@ function yieldsToClose(asked: URLSearchParams, id: string): boolean {
 /** Tells a cell left behind by a close that its session is closed, instead of resuming it (#4216). */
 export async function unlessClosed(ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> {
   const { url, requested, early } = acceptTerminalConnection(ws, req);
-  // An older page says neither. It would connect again after a `closed`, so it is never told of one.
+  // An older page says neither. It would connect again after a `closed`, so it is never told of one for a session it names.
   if (requested !== null && openingOf(url.searchParams) === null && !goesOn(url.searchParams)) return connect();
   arrivals.set(ws, { requested, closesBefore: closesSoFar(), isOpening: openingOf(url.searchParams) !== null });
   if (requested === null || !yieldsToClose(url.searchParams, requested)) return connect();
@@ -63,27 +63,26 @@ export async function unlessClosed(ws: WebSocket, req: WsUpgradeRequest, connect
 export const connectSession = (ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> =>
   unlessClosed(ws, req, () => onePerPsmuxSession(ws, req, connect));
 
-/** The user's opening takes back an earlier close as the browser is told of the session, not at the start: from then on its
- *  page goes on with the session, and a connection lost before the start must not be answered `closed`. One already lost
- *  hears nothing. When another session is started for the one asked for, that one stays closed. */
-export function takeBackClose(ws: WebSocket, sessionId: string): void {
-  const arrival = arrivals.get(ws);
-  if (!arrival?.isOpening || ws.readyState !== ws.OPEN) return;
-  if (lastCloseOf(sessionId) <= arrival.closesBefore) forgetSessionClosed(sessionId);
-}
-
 /** The same for a close that came while the connection was being prepared, of the session asked for or of the one it is
  *  about to start. Asked last, with nothing awaited between the answer and the start, since the start would take the
  *  close back. */
 export function closedWhilePreparing(ws: WebSocket, sessionId: string, early: EarlyFrames): boolean {
   const arrival = arrivals.get(ws);
   if (!arrival) return false;
-  const isClosed = (id: string): boolean => lastCloseOf(id) > arrival.closesBefore;
-  const { requested } = arrival;
-  const closed = [sessionId, requested].find((id) => id !== null && isClosed(id));
-  if (!closed) return false;
-  // The page may have been told of this one already, and would go on with it.
-  if (closed !== sessionId) rememberClosedLike(closed, sessionId);
-  tellClosed(ws, sessionId, early);
-  return true;
+  const isClosed = [sessionId, arrival.requested].some((id) => id !== null && lastCloseOf(id) > arrival.closesBefore);
+  if (isClosed) tellClosed(ws, sessionId, early);
+  return isClosed;
+}
+
+/** Asked just before the browser is told of the session, since from then on its page goes on with that one, whether or
+ *  not it has started. So the user's opening takes back an earlier close here, and a session standing in for the one
+ *  asked for is tied to it. A page already gone hears nothing. */
+export function closedBeforeTold(ws: WebSocket, sessionId: string, early: EarlyFrames): boolean {
+  const arrival = arrivals.get(ws);
+  if (!arrival || ptys.has(sessionId)) return false;
+  if (closedWhilePreparing(ws, sessionId, early)) return true;
+  if (ws.readyState !== ws.OPEN) return false;
+  if (arrival.isOpening) forgetSessionClosed(sessionId);
+  if (arrival.requested !== null && arrival.requested !== sessionId) rememberStandIn(sessionId, arrival.requested);
+  return false;
 }

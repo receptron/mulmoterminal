@@ -11,10 +11,10 @@ import { takeScratchHome } from "../../support/scratchHome.js";
 const scratchHome = takeScratchHome("mt-close-while-preparing-");
 
 // Run in the last wait of the endpoint under test, with the session the browser would be told of.
-const lastWait = vi.hoisted(() => ({ run: (): void => {} }));
+const lastWait = vi.hoisted(() => ({ run: (): void | Promise<void> => {} }));
 const waited = vi.hoisted(() => async () => {
   await Promise.resolve();
-  lastWait.run();
+  await lastWait.run();
   return [];
 });
 // Whether tmux still has the session asked for, so that the endpoint goes on with it under its own id.
@@ -75,7 +75,7 @@ afterAll(() => {
 });
 
 /** The frames of one connection, until the server closes it or has started the terminal. */
-const framesOf = (path: string, says: Record<string, string>): Promise<unknown[]> =>
+const framesOf = (path: string, says: Record<string, string>, onFrame?: (frame: unknown, ws: WebSocket) => void): Promise<unknown[]> =>
   new Promise((resolve, reject) => {
     const address = server.address();
     if (address === null || typeof address === "string") return reject(new Error("no port"));
@@ -85,6 +85,7 @@ const framesOf = (path: string, says: Record<string, string>): Promise<unknown[]
     const frames: unknown[] = [];
     ws.on("message", (raw) => {
       frames.push(JSON.parse(String(raw)));
+      onFrame?.(frames.at(-1), ws);
     });
     const connected = new Promise((done) => ws.on("open", done));
     onStart = () => void connected.then(() => setImmediate(() => ws.close()));
@@ -135,12 +136,35 @@ describe.each(ENDPOINTS)("$path", ({ kind, path }) => {
     expect(started).toEqual([]);
   });
 
+  // The launcher waits for nothing once the page has been told.
+  it.skipIf(kind === "launch").each(["still there", "gone"])(
+    "starts nothing for that one while the first connection is being prepared, its page %s",
+    async (page) => {
+      let release = (): void => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      lastWait.run = () => held;
+      const next = new Promise<unknown[]>((resolve, reject) => {
+        const reload = (frame: unknown, ws: WebSocket): void => {
+          if (!isRecord(frame) || typeof frame.id !== "string") return;
+          rememberSessionEnded(S);
+          if (page === "gone") ws.terminate();
+          framesOf(path, { continues: "1", session: frame.id }).then(resolve, reject);
+        };
+        void framesOf(path, { continues: "1" }, reload).catch(reject);
+      });
+      expect(await next).toEqual([{ type: "closed" }]);
+      release();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(started).toEqual([]);
+    },
+  );
+
   // The page takes its opening for done once it has the session: its next connection goes on with it.
   it("has taken an earlier close back before the start, for one the user opens", async () => {
     rememberSessionEnded(S);
     survivor.is = true;
     const closedInTheWait: boolean[] = [];
-    lastWait.run = () => closedInTheWait.push(isSessionClosed(S));
+    lastWait.run = () => void closedInTheWait.push(isSessionClosed(S));
     await framesOf(path, { opening: randomUUID() });
     // The launcher has no such wait. No terminal is registered here, so the start itself takes nothing back.
     if (kind !== "launch") expect(closedInTheWait.at(-1)).toBe(false);

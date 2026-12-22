@@ -249,19 +249,38 @@ describe("the sessions a server closed", () => {
     error.mockRestore();
   });
 
-  // One that was to run in place of a closed one is forgotten at a restart exactly when that one is.
+  // Told of in place of another, and not started yet. It goes with that one, and is known after a restart as that one is.
   it.each([
-    { how: "asked for", close: "rememberSessionClosed" as const, id: randomUUID(), after: true },
-    { how: "by itself", close: "rememberSessionEnded" as const, id: randomUUID(), after: false },
-  ])("remembers a stand-in for a session closed $how as it does that one", async ({ close, id, after }) => {
-    const standIn = randomUUID();
+    { how: "asked for", close: "rememberSessionClosed" as const, after: true },
+    { how: "by itself", close: "rememberSessionEnded" as const, after: false },
+  ])("closes a stand-in, and the one standing in for that, with a session closed $how", async ({ close, after }) => {
+    const [id, standIn, next, other] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
     const server = await startServer();
+    server.rememberStandIn(standIn, id);
+    server.rememberStandIn(next, standIn);
+    server.rememberStandIn(other, randomUUID());
     server[close](id);
-    server.rememberClosedLike(id, standIn);
+    // Opened again before anything asks about the stand-in, which does not open that one.
+    server.forgetSessionClosed(id);
+    expect([standIn, next, other].map((each) => isClosed(server, each))).toEqual([true, true, false]);
+    expect(server.lastCloseOf(standIn)).toBeGreaterThan(server.lastCloseOf(id));
+    await stop(server);
+    const later = await startServer();
+    await later.closedSessionsHydrated;
+    expect([id, standIn, next].map((each) => isClosed(later, each))).toEqual([false, after, after]);
+  });
+
+  it("leaves a stand-in that has started, and one that stands in for itself in a ring ends", async () => {
+    const [id, standIn] = [randomUUID(), randomUUID()];
+    const server = await startServer();
+    server.rememberStandIn(standIn, id);
+    server.forgetSessionClosed(standIn);
+    server.rememberSessionEnded(id);
+    expect(isClosed(server, standIn)).toBe(false);
+    server.rememberStandIn(standIn, id);
+    server.rememberStandIn(id, standIn);
+    server.rememberSessionEnded(id);
     expect(isClosed(server, standIn)).toBe(true);
     await stop(server);
-    const next = await startServer();
-    await next.closedSessionsHydrated;
-    expect([isClosed(next, id), isClosed(next, standIn)]).toEqual([after, after]);
   });
 });
