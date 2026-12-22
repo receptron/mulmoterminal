@@ -235,7 +235,7 @@ What it answers:
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
   repository, and whether fixes there are more common in the week after a new feature than in the week before.
 - **Which files change together**: pairs of source files that are in the same pull requests far more often than
-  chance explains, those in different folders first, with the fixes that touched only one of the two. A pair is a question to check in
+  chance would by our estimate, those in different folders first, with the fixes that touched only one of the two. A pair is a question to check in
   the code, not a defect: the agent looks whether one really has to follow the other. Pull requests of very many
   files are left out, and the report says how many.
 

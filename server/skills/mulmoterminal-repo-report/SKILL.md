@@ -49,7 +49,7 @@ was waiting for a first look), `merge` (nothing left but to merge).
 | `checks` | `finishedLast` counts the times a PR stopped waiting for CI when this check finished, not the time it cost: speeding it up helps only down to the next slowest check. **It may be last because it started late**, see the traps |
 | `bugs.files` | `atLeast` is the low end of the 95% interval of the file's share of fix PRs. Compare it with `bugs.fixShare`: a file whose `atLeast` is above it stands out. These are the top of many files, so one or two can be there by chance, and one problem split over several PRs counts as several fixes: open the `examples` and count problems |
 | `bugs.aroundFeatures` | `withFixInWeekBefore` is the control. When *after* does not exceed *before*, no increase was observed, and nothing more: it does not show that these files always need fixing. When it does, features and fixes go together there; that alone does not show one causes the other |
-| `coupling.pairs` | source files that keep changing in the same PR, pairs in different folders first. `share` is of the PRs of the first (less changed) file; `atLeast` is its low end and `byChance` what two unrelated files would reach. `fixPrsWithoutOther` counts the fixes that touched that file and not the other |
+| `coupling.pairs` | source files that keep changing in the same PR, pairs in different folders first. `share` is of the PRs of the first (less changed) file; `atLeast` is its low end and `byChance` an estimate of what they would reach if nothing tied them, given how often each is in PRs of each size. `fixPrsWithoutOther` counts the fixes that touched that file and not the other |
 | `conversations` | only when Claude Code on this machine opened the PRs: waiting for the person's answer, for CI, and the rest |
 
 Traps:
@@ -87,8 +87,8 @@ Traps:
 - **A `coupling` pair is a question to check in the code, not a defect.** Open both files and the `examples`: is there something
   one has to repeat or keep in step with the other (a list, a format, a route and its caller), or do they only take part
   in the same features? An import, a file with its interface, and `sameFolder` pairs are usually expected. A small
-  `overDays` or consecutive PR numbers mean one piece of work, which may never pair them again. Pairs that share a file are one
-  finding. For a pair that has to stay in step, read `fixExamples`: a fix there may have been forgetting the other file.
+  `overDays` or neighbouring PR numbers can mean one piece of work, which may never pair them again: open the PRs to see. Pairs
+  that share a file are one finding only when they have one cause and one remedy. For a pair that has to stay in step, read `fixExamples`: a fix there may have been forgetting the other file.
 - `coupling` leaves out PRs of very many files (`largePrsLeftOut`), and compares only files changed in several PRs
   (`filesCompared`). No pairs on a few files says nothing; `pairsFound` above the number listed means more exist.
 

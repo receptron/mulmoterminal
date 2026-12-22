@@ -571,9 +571,13 @@ describe("reading a repository", () => {
 
 describe("one run", () => {
   const asked = askedFor(["octo/hello", "--days", "4"], h(20));
+  const files = ["src/a.ts"];
+  const late = pr({ number: 4, createdAt: h(1), mergedAt: h(20), endAt: h(20), files });
   const readers = (over: Partial<Readers> = {}): Readers => ({
     readPullRequests: async ({ states }) => ({
-      prs: states.includes("OPEN") ? [pr({ number: 2, endAt: null, mergedAt: null })] : [pr(), pr({ number: 3, authorIsBot: true })],
+      prs: states.includes("OPEN")
+        ? [pr({ number: 2, endAt: null, mergedAt: null, files })]
+        : [pr({ files }), pr({ number: 3, authorIsBot: true, files }), late],
       coveredSince: asked.since,
       notRead: states.includes("OPEN") ? 7 : 0,
     }),
@@ -583,9 +587,9 @@ describe("one run", () => {
 
   it("prints and details the same PRs, open and finished, and what it did not read", async () => {
     const { figures, detail } = await report(asked, readers());
-    expect(figures).toMatchObject({ prs: { measured: 2, merged: 1, byBotsLeftOut: 1 }, openPrsNotRead: 7, stoppedAtMax: false, conversations: null });
-    expect(figures.coupling).toMatchObject({ prs: 0, pairs: [] });
-    expect(detail.map(({ number }) => number).sort()).toEqual([1, 2]);
+    expect(figures).toMatchObject({ prs: { measured: 3, merged: 1, byBotsLeftOut: 1 }, openPrsNotRead: 7, stoppedAtMax: false, conversations: null });
+    expect(figures.coupling).toMatchObject({ prs: 1, pairs: [] });
+    expect(detail.map(({ number }) => number).sort()).toEqual([1, 2, 4]);
   });
 
   it("does not open the conversations when told not to", async () => {

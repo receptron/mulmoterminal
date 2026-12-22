@@ -26,5 +26,11 @@ export interface Coupling {
   pairsInSameFolder: number;
   pairs: CoupledPair[];
 }
-export function atLeastByLuck(hits: number, tries: number, rate: number): number;
+export interface SizeGroup {
+  /** Changes of about one size, and those of them that hold the one file and the other. */
+  all: number;
+  one: number;
+  two: number;
+}
+export function togetherByLuck(together: number, groups: readonly SizeGroup[]): number;
 export function couplingOf(people: readonly PullRequest[], window: Window): Coupling;

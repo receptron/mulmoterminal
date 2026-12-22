@@ -2,9 +2,9 @@
 // Files that change together (#4207). Many pairs are tried at once, so the rules that keep a lucky one out
 // matter as much as the ones that find a real one.
 import { describe, expect, it } from "vitest";
-import { atLeastByLuck, couplingOf, type Coupling } from "../../../server/skills/mulmoterminal-repo-report/coupling.mjs";
+import { couplingOf, togetherByLuck, type Coupling, type SizeGroup } from "../../../server/skills/mulmoterminal-repo-report/coupling.mjs";
 import { codeFiles } from "../../../server/skills/mulmoterminal-repo-report/figures.mjs";
-import { pullRequestOf } from "../../../server/skills/mulmoterminal-repo-report/github.mjs";
+import { pullRequestOf, readPullRequests } from "../../../server/skills/mulmoterminal-repo-report/github.mjs";
 import type { PullRequest } from "../../../server/skills/mulmoterminal-repo-report/turns.mjs";
 import { DAY, h, pr, T0 } from "../../helpers/repoReport";
 import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
@@ -17,7 +17,9 @@ const FORM = "src/components/Save.vue";
 const merged = (lists: string[][], over: Partial<PullRequest> = {}): PullRequest[] =>
   lists.map((files, index) => pr({ number: index + 1, files, mergedAt: T0 + index * DAY, endAt: T0 + index * DAY, ...over }));
 const times = <T>(count: number, make: (index: number) => T): T[] => Array.from({ length: count }, (_, index) => make(index));
-const unrelated = (count: number): string[][] => times(count, (index) => [`lib/unrelated${index}.ts`]);
+const unrelated = (count: number): string[][] => times(count, (index) => [`lib/unrelated${index}.ts`, `lib/other${index}.ts`]);
+/** PRs of one file and another that is never seen again. */
+const apart = (count: number, file: string): string[][] => times(count, (index) => [file, `lib/${file.length}/${index}.ts`]);
 const together = (count: number): string[][] => times(count, () => [ROUTE, FORM]);
 const couplingFor = (prs: PullRequest[]): Coupling => couplingOf(prs, WINDOW);
 const namesOf = ({ pairs }: Coupling): string[][] => pairs.map(({ files }) => files.map(({ file }) => file));
@@ -32,7 +34,7 @@ describe("files that change together", () => {
           { file: FORM, prs: 8, fixPrsWithoutOther: 0, fixExamples: [] },
           { file: ROUTE, prs: 10, fixPrsWithoutOther: 0, fixExamples: [] },
         ],
-        ...{ sameFolder: false, together: 7, share: 0.88, atLeast: 0.53, byChance: 0.32, overDays: 6, examples: [7, 6, 5, 4, 3] },
+        ...{ sameFolder: false, together: 7, share: 0.88, atLeast: 0.53, byChance: 0.23, overDays: 6, examples: [7, 6, 5, 4, 3] },
       },
     ]);
   });
@@ -44,6 +46,24 @@ describe("files that change together", () => {
       { file: FORM, prs: 10, fixPrsWithoutOther: 1, fixExamples: [103] },
       { file: ROUTE, prs: 12, fixPrsWithoutOther: 2, fixExamples: [102, 101] },
     ]);
+  });
+
+  it("name the last merged PRs, whatever their numbers, and no more than a few", () => {
+    const backwards = (count: number, from: number, lists: string[][], over: Partial<PullRequest> = {}): PullRequest[] =>
+      merged(lists, over).map((one, index) => ({ ...one, number: from + count - index }));
+    const [pair] = couplingFor([...backwards(6, 100, together(6)), ...backwards(6, 200, apart(6, FORM), { title: "fix: x" }), ...merged(unrelated(20))]).pairs;
+    expect(pair?.examples).toEqual([101, 102, 103, 104, 105]);
+    expect(pair?.files.find(({ file }) => file === FORM)).toMatchObject({ fixPrsWithoutOther: 6, fixExamples: [201, 202, 203, 204, 205] });
+  });
+
+  it("are ordered by how sure the share is", () => {
+    const pairOf = (name: string, both: number, alone: number): string[][] => [
+      ...times(both, () => [`a/${name}.ts`, `b/${name}.ts`]),
+      ...apart(alone, `a/${name}.ts`),
+      ...apart(alone, `b/${name}.ts`),
+    ];
+    const found = namesOf(couplingFor(merged([...pairOf("weak", 8, 4), ...pairOf("sure", 9, 0), ...pairOf("few", 6, 0), ...unrelated(60)])));
+    expect(found.map(([file]) => file)).toEqual(["a/sure.ts", "a/few.ts", "a/weak.ts"]);
   });
 
   it("come from the PRs merged in the period", () => {
@@ -85,25 +105,59 @@ describe("what chance explains", () => {
   });
 
   it("grows with the number of pairs that were tried", () => {
-    const pair = [...together(4), ...times(3, () => [ROUTE]), ...times(3, () => [FORM])];
-    const alone = couplingFor(merged([...pair, ...unrelated(48)]));
-    const inACrowd = couplingFor(merged([...pair, ...times(48, (index) => [`lib/known${index % 12}.ts`])]));
-    expect([alone.prs, alone.filesCompared, alone.pairsFound]).toEqual([58, 2, 1]);
-    expect([inACrowd.prs, inACrowd.filesCompared, inACrowd.pairsFound]).toEqual([58, 14, 0]);
+    const pair = [...together(4), ...apart(3, ROUTE), ...apart(3, FORM)];
+    const alone = couplingFor(merged([...pair, ...unrelated(20)]));
+    const inACrowd = couplingFor(merged([...pair, ...times(20, (index) => [`lib/known${index % 5}.ts`, `lib/other${index}.ts`])]));
+    expect([alone.prs, alone.filesCompared, alone.pairsFound]).toEqual([30, 2, 1]);
+    expect([inACrowd.prs, inACrowd.filesCompared, inACrowd.pairsFound]).toEqual([30, 7, 0]);
   });
 
-  it("is the exact binomial tail", () => {
-    const exact = (hits: number, tries: number, rate: number): number => {
-      if (hits <= 0) return 1;
-      return tries < hits ? 0 : rate * exact(hits - 1, tries - 1, rate) + (1 - rate) * exact(hits, tries - 1, rate);
+  it("is all there is to two files that are mostly in wide PRs, and meet there no more than they must", () => {
+    const wide = times(25, (index) => [
+      ...(index < 20 ? [ROUTE] : []),
+      ...(index >= 4 && index < 24 ? [FORM] : []),
+      ...times(index < 4 || index >= 20 ? 9 : 8, (place) => `lib/${index}/${place}.ts`),
+    ]);
+    const singles = times(250, (index) => [`lib/single${index}.ts`]);
+    expect(couplingFor(merged([...wide, ...singles]))).toMatchObject({ filesCompared: 2, pairs: [] });
+  });
+
+  it("does not hide two files that are in the same wide PRs and in none of the others", () => {
+    const wide = times(20, (index) => [...(index < 10 ? [ROUTE, FORM] : []), ...times(index < 10 ? 38 : 40, (place) => `lib/${index}/${place}.ts`)]);
+    const { pairs } = couplingFor(merged([...wide, ...times(20, () => [FORM]), ...times(100, (index) => [`lib/single${index}.ts`])]));
+    expect(pairs).toMatchObject([{ together: 10, share: 1, byChance: 0.5 }]);
+  });
+
+  it("does not depend on what the files are called", () => {
+    const lists = (one: string, two: string): string[][] => [
+      ...times(6, () => [one, two]),
+      ...times(6, (index) => [one, ...times(19, (place) => `lib/${index}/${place}.ts`)]),
+      ...times(6, () => [two]),
+      ...unrelated(100),
+    ];
+    const measured = (one: string, two: string): unknown =>
+      couplingFor(merged(lists(one, two))).pairs.map(({ share, atLeast, byChance }) => [share, atLeast, byChance]);
+    expect(measured("a/x.ts", "b/x.ts")).toHaveLength(1);
+    expect(measured("a/x.ts", "b/x.ts")).toEqual(measured("b/x.ts", "a/x.ts"));
+  });
+
+  it("is the share of all the ways the files could have been spread over PRs of each size", () => {
+    const bitsOf = (mask: number, length: number): number => times(length, (bit) => (mask >> bit) & 1).reduce((sum, bit) => sum + bit, 0);
+    /** How many ways of choosing `two` of `all` changes hold each number of the first `one`. */
+    const spread = ({ all, one, two }: SizeGroup): number[] => {
+      const chosen = times(2 ** all, (mask) => mask).filter((mask) => bitsOf(mask, all) === two);
+      return times(all + 1, (both) => chosen.filter((mask) => bitsOf(mask, one) === both).length);
+    };
+    const chanceByCounting = (together: number, [first, second]: [SizeGroup, SizeGroup]): number => {
+      const ways = spread(first).flatMap((left, one) => spread(second).map((right, two) => ({ both: one + two, count: left * right })));
+      const countFrom = (least: number): number => ways.filter(({ both }) => both >= least).reduce((sum, { count }) => sum + count, 0);
+      return countFrom(together) / countFrom(0);
     };
     const random = seededRandom(4207);
-    times(300, () => ({ tries: 1 + random.below(12), rate: random.fraction() })).forEach(({ tries, rate }) => {
-      const hits = 1 + random.below(tries);
-      const expected = hits <= tries * rate ? 1 : exact(hits, tries, rate);
-      expect(atLeastByLuck(hits, tries, rate)).toBeCloseTo(expected, 9);
-    });
-    expect([atLeastByLuck(2, 3, 0), atLeastByLuck(3, 3, 1)]).toEqual([0, 1]);
+    const groupOf = (all: number): SizeGroup => ({ all, one: random.below(all + 1), two: random.below(all + 1) });
+    times(200, () => ({ groups: [groupOf(1 + random.below(6)), groupOf(1 + random.below(6))] as const, together: random.below(8) })).forEach(
+      ({ groups, together }) => expect(togetherByLuck(together, groups)).toBeCloseTo(chanceByCounting(together, [groups[0], groups[1]]), 9),
+    );
   });
 });
 
@@ -125,6 +179,16 @@ describe("which PRs count", () => {
     expect(couplingFor([read])).toMatchObject({ prs: 0, largePrsLeftOut: 1 });
   });
 
+  it("asks GitHub for more files than a PR may have here", async () => {
+    const asked: string[] = [];
+    const gh = async (args: string[]): Promise<string> => {
+      asked.push(args.join(" "));
+      return JSON.stringify({ data: { repository: { pullRequests: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } });
+    };
+    await readPullRequests({ repo: "octo/hello", states: ["MERGED"], since: h(0), until: h(1), max: 10, gh });
+    expect(Number(/files\(first:(\d+)\)/.exec(asked.join())?.[1])).toBeGreaterThan(50);
+  });
+
   it("keeps a PR that was cut elsewhere, since its files are all there", () => {
     expect(couplingFor(merged([...together(8), ...unrelated(20)], { cut: true })).pairsFound).toBe(1);
   });
@@ -137,8 +201,10 @@ describe("which PRs count", () => {
 });
 
 it("takes test files named the Python, Go and Ruby way as tests", () => {
-  const kept = ["src/latest.ts", "src/contest_entry.py", "src/protest.go", "src/test_bed/x.go"];
-  expect(codeFiles(pr({ files: [...kept, "pkg/a_test.go", "pkg/test_a.py", "app/a_spec.rb", "src/a.spec.ts"] }))).toEqual(kept);
+  const kept = ["src/latest.ts", "src/contest_entry.py", "src/protest.go", "src/test_bed/x.go", "src/test_runner.go", "lib/plugin_spec.js", "src/load_test.ts"];
+  expect(codeFiles(pr({ files: [...kept, "pkg/a_test.go", "pkg/test_a.py", "pkg/a_test.py", "app/a_test.rb", "app/a_spec.rb", "src/a.spec.ts"] }))).toEqual(
+    kept,
+  );
 });
 
 describe("generated repositories", () => {
@@ -166,18 +232,28 @@ describe("generated repositories", () => {
     return times(prs, () => draw(random, weights, size(random)));
   };
 
+  const LUCKY = repositories.length * 0.05;
+
   it("list next to nothing when the files have nothing to do with each other", () => {
-    const lucky = repositories
-      .map((repository) => ({ seed: repository.seed, ...couplingFor(merged(listsOf(repository))) }))
-      .filter((found) => found.pairsFound > 0);
-    expect(lucky.length, `seeds ${lucky.map(({ seed }) => seed).join()}`).toBeLessThanOrEqual(repositories.length * 0.05);
+    const lucky = repositories.map((repository) => ({ seed: repository.seed, ...couplingFor(merged(listsOf(repository))) }));
+    const seeds = lucky.filter(({ pairsFound }) => pairsFound > 0).map(({ seed }) => seed);
+    expect(
+      lucky.reduce((sum, { pairsFound }) => sum + pairsFound, 0),
+      `seeds ${seeds.join()}`,
+    ).toBeLessThanOrEqual(LUCKY);
   });
 
-  it("still show the one pair that does belong together", () => {
-    const missed = repositories.filter((repository) => {
-      const lists = listsOf(repository).map((files, index) => (index % 7 === 0 ? [...files.slice(0, 10), ROUTE, FORM] : files));
-      return !namesOf(couplingFor(merged(lists))).some((names) => names.includes(ROUTE) && names.includes(FORM));
-    });
-    expect(missed.map(({ seed }) => seed)).toEqual([]);
+  it("still show two files that belong together, though each also changes alone, and little else", () => {
+    const [one = "", two = ""] = [FILES[60], FILES[90]];
+    const isPlanted = (names: string[]): boolean => names.includes(one) || names.includes(two);
+    /** In place of two others, so that the PRs with the pair are no larger than the rest. */
+    const planted = (files: string[]): string[] => [...files.filter((file) => file !== one && file !== two).slice(0, Math.max(0, files.length - 2)), one, two];
+    const found = repositories.map((repository) => ({
+      seed: repository.seed,
+      names: namesOf(couplingFor(merged(listsOf(repository).map((files, index) => (index % 5 === 0 ? planted(files) : files))))),
+    }));
+    const missed = found.filter(({ names }) => !names.some((pair) => pair.includes(one) && pair.includes(two))).map(({ seed }) => seed);
+    expect(missed.length, `seeds ${missed.join()}`).toBeLessThanOrEqual(LUCKY);
+    expect(found.flatMap(({ names }) => names.filter((pair) => !isPlanted(pair))).length).toBeLessThanOrEqual(LUCKY);
   });
 });
