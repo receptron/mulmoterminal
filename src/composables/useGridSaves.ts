@@ -20,8 +20,8 @@ export function useGridSaves(state: Ref<GridState>) {
   );
   const changeOneCell = (cell: Cell, now: Cell | null, change: () => void): void => {
     const isUnsaved = state.value !== lastSeen && state.value !== savedAlready;
-    const isSaved = saveCellChange(cell, now) && !isUnsaved;
     change();
+    const isSaved = saveCellChange(cell, now, state.value) && !isUnsaved;
     savedAlready = isSaved ? state.value : null;
   };
   const answer = (cell: Cell, session: string | null): void =>

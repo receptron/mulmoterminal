@@ -169,18 +169,21 @@ export function saveGridState(state: GridState): boolean {
   return kept;
 }
 
-/** Keep one change of one cell, leaving the rest of the stored layout as it is. Answers false when only a save of the whole
- *  grid will do: nothing is stored, or the browser does not store. */
-export function saveCellChange(cell: Cell, now: Cell | null): boolean {
-  const inStorage = layoutInStorage();
-  if (refusedGrid || !inStorage) return false;
-  const change = changeStoredCell(inStorage, memory, cell, now);
+/** Keep one change of one cell, `after` being this grid with it made, and leave the rest of the stored layout as it is.
+ *  Answers false when only a save of the whole grid will do: nothing is stored, or the browser does not store. */
+export function saveCellChange(cell: Cell, now: Cell | null, after: GridState): boolean {
+  if (refusedGrid) return false;
+  // The office's enlarged cell is not the stored layout's (`stored`).
+  const zoomed = officeMode.value ? null : (after.cells.find((other) => other.uid === after.expanded)?.id ?? null);
   try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(change.layout));
+    const change = changeStoredCell(localStorage.getItem(STATE_KEY), memory, { cell, now, zoomed });
+    if (!change) return false;
+    if (officeMode.value) keepOfficeShown(after, after.expanded);
+    localStorage.setItem(STATE_KEY, change.text);
+    memory = change.memory;
   } catch {
     return false;
   }
-  memory = change.memory;
   schedule();
   return true;
 }

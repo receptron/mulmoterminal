@@ -489,6 +489,19 @@ describe("the office's view of the grid", () => {
     expect(mirror.officeShownLast({ ...state, cells })).toBe(9);
   });
 
+  // Only that cell is written then, and what the office shows next is still its own, not the terminals' (#4216).
+  it("keeps the grid's view, and what the office shows next, when the server closed the conversation on screen", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    const [closed, next] = state.cells;
+    if (!closed || !next) throw new Error("no cells");
+    mirror.saveGridState({ ...state });
+    expect(mirror.saveCellChange(closed, null, { ...state, cells: [next], expanded: next.uid })).toBe(true);
+    expect(localStorage.getItem("office_shown_v1")).toBe(B);
+    expect(JSON.parse(localStorage.getItem("grid_v2") ?? "{}").expanded).toBeNull();
+  });
+
   it("gives the grid its view back when the office is left", async () => {
     localStorage.setItem("grid_v2", withView(0, 0));
     const mirror = await enter();

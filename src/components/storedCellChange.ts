@@ -1,26 +1,83 @@
 // One cell changed in the stored layout, and nothing else of it (#4216). For what the server says of a cell nobody is
 // using here: a save of this tab's whole grid would put its own old copy over a session another tab has opened since.
+//
+// The stored TEXT is edited, not what parseGridState makes of it: that leaves out a cell still waiting for its session and
+// any past the cap, and writing its answer back would delete them.
+import { isRecord } from "../../common/isRecord";
+import { isRemoteHostId } from "../../common/remoteHosts";
+import { isUnknownArray } from "../../common/isUnknownArray";
+import { isUuid } from "./cellIds";
 import type { SaveMemory } from "./gridLayoutToWrite";
-import type { Cell, GridState } from "./gridTabs";
+import { parseGridState, type Cell } from "./gridTabs";
 import { activityKeyOf } from "./remoteCell";
+
+type Stored = Record<string, unknown>;
+interface StoredLayout extends Stored {
+  cells: unknown[];
+}
+
+/** One change: `cell` as this tab had it, `now` as it is (null when it has gone), and the id of the cell enlarged since. */
+export interface CellChange {
+  cell: Cell;
+  now: Cell | null;
+  zoomed: string | null;
+}
+
+function layoutIn(raw: string | null): StoredLayout | null {
+  try {
+    const layout: unknown = JSON.parse(raw ?? "");
+    return isRecord(layout) && isUnknownArray(layout.cells) ? { ...layout, cells: layout.cells } : null;
+  } catch {
+    return null;
+  }
+}
+
+const keyOf = (stored: Stored): string | null =>
+  activityKeyOf({ session: isUuid(stored.session) ? stored.session : null, remoteHost: isRemoteHostId(stored.remoteHost) ? stored.remoteHost : undefined });
+
+/** The stored cell is known by its id: one with another id is another tab's, whichever session it holds. A layout from
+ *  before cells had ids knows it by its session. */
+function placeOf(cells: readonly unknown[], cell: Cell): number {
+  const was = activityKeyOf(cell);
+  return cells.findIndex((other) => isRecord(other) && keyOf(other) === was && (other.id === cell.id || (was !== null && !isUuid(other.id))));
+}
+
+const uidOf = (cell: unknown): unknown => (isRecord(cell) ? cell.uid : undefined);
+
+function without(layout: StoredLayout, at: number, zoomed: string | null): StoredLayout {
+  const cells = layout.cells.filter((_, i) => i !== at);
+  if (typeof layout.expanded !== "number" || uidOf(layout.cells[at]) !== layout.expanded) return { ...layout, cells };
+  const next = cells.find((other) => isRecord(other) && zoomed !== null && other.id === zoomed);
+  return { ...layout, cells, expanded: uidOf(next) ?? null };
+}
+
+/** A cell another tab's save left out, since it had no session yet: its first answer puts it back. */
+function withAdded(layout: StoredLayout, now: Cell): StoredLayout {
+  const uids = layout.cells.map(uidOf).filter((uid): uid is number => Number.isSafeInteger(uid));
+  return { ...layout, cells: [...layout.cells, { ...now, uid: uids.reduce((a, b) => Math.max(a, b), -1) + 1 }] };
+}
+
+function changed(layout: StoredLayout, { cell, now, zoomed }: CellChange): StoredLayout {
+  const at = placeOf(layout.cells, cell);
+  if (at < 0) return now !== null && cell.session === null ? withAdded(layout, now) : layout;
+  if (now === null) return without(layout, at, zoomed);
+  return { ...layout, cells: layout.cells.map((other, i) => (i === at && isRecord(other) ? { ...other, session: now.session } : other)) };
+}
 
 const moved = (sessions: ReadonlySet<string>, from: string | null, to: string | null): Set<string> => {
   const rest = [...sessions].filter((session) => session !== from);
   return new Set(to === null ? rest : [...rest, to]);
 };
 
-/** `stored` and `memory` once this tab's `cell` has gone (`now` null) or changed to `now`. The stored cell is known by its
- *  id: one with another id is another tab's, whichever session it holds. */
-export function changeStoredCell(stored: GridState, memory: SaveMemory, cell: Cell, now: Cell | null): { layout: GridState; memory: SaveMemory } {
-  const was = activityKeyOf(cell);
-  const isIt = (other: Cell): boolean => other.id === cell.id && activityKeyOf(other) === was;
-  const cells = stored.cells.flatMap((other) => {
-    if (!isIt(other)) return [other];
-    return now === null ? [] : [{ ...other, session: now.session }];
-  });
-  const to = now !== null && stored.cells.some(isIt) ? activityKeyOf(now) : null;
-  return {
-    layout: { ...stored, cells },
-    memory: { ...memory, lastStored: moved(memory.lastStored, was, to), mineBefore: moved(memory.mineBefore, was, to) },
-  };
+/** What to store for `change` over the stored text `raw`, and the memory once it is stored. Null when nothing is stored. */
+export function changeStoredCell(raw: string | null, memory: SaveMemory, change: CellChange): { text: string; memory: SaveMemory } | null {
+  const before = layoutIn(raw);
+  if (!before) return null;
+  const { cell, now } = change;
+  const text = JSON.stringify(changed(before, change));
+  const isMine = now !== null && (cell.session === null || placeOf(before.cells, cell) >= 0);
+  const [was, to] = [activityKeyOf(cell), isMine ? activityKeyOf(now) : null];
+  // One past the reader's cap is not read back, and must not be taken later for one another tab closed.
+  const readBack = parseGridState(text)?.cells.some((other) => to !== null && activityKeyOf(other) === to) ? to : null;
+  return { text, memory: { ...memory, lastStored: moved(memory.lastStored, was, readBack), mineBefore: moved(memory.mineBefore, was, to) } };
 }

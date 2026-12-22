@@ -3,6 +3,7 @@
 // writing to it directly, and by the storage event it would raise.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { A, B, DEBOUNCE_MS, loadMirror as load, refuseLayoutsHolding, sessionsSent, stored, storedSessions } from "./gridLayoutMirrorHarness";
+import type { Cell, GridState } from "../../../src/components/gridTabs";
 
 vi.mock("../../../src/composables/useNewTerminal", () => ({ restoreCell: () => undefined }));
 
@@ -106,6 +107,7 @@ describe("a save over what another tab stored", () => {
       { id: own, session: A, cwd: "/a" },
       { id: other, session: B, cwd: "/b" },
     ];
+    const without = (state: GridState, cell: Cell): GridState => ({ ...state, cells: state.cells.filter((each) => each !== cell) });
     const loaded = async () => {
       localStorage.setItem("grid_v2", stored(mine));
       const mirror = await load();
@@ -116,8 +118,8 @@ describe("a save over what another tab stored", () => {
     };
 
     it("takes this tab's cell out, and sends what is stored then", async () => {
-      const { mirror, cell } = await loaded();
-      expect(mirror.saveCellChange(cell, null)).toBe(true);
+      const { mirror, state, cell } = await loaded();
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(true);
       expect(storedSessions()).toEqual([B]);
       await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
       expect(sessionsSent(posts().at(-1)?.body)).toEqual([B]);
@@ -132,22 +134,42 @@ describe("a save over what another tab stored", () => {
           { ...mine[1], session: B, cwd: "/b" },
         ]),
       );
-      expect(mirror.saveCellChange(cell, null)).toBe(true);
-      mirror.saveGridState({ ...state, cells: state.cells.filter((each) => each !== cell) });
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(true);
+      mirror.saveGridState(without(state, cell));
       expect(storedSessions()).toEqual([B, A]);
       expect(localStorage.getItem("grid_v2")).toContain(theirs);
       expect(localStorage.getItem("grid_v2")).toContain('"parked":true');
     });
 
     it("leaves the saving to the whole grid when nothing is stored or the browser refuses", async () => {
-      const { mirror, cell } = await loaded();
+      const { mirror, state, cell } = await loaded();
       localStorage.removeItem("grid_v2");
-      expect(mirror.saveCellChange(cell, null)).toBe(false);
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(false);
       localStorage.setItem("grid_v2", stored(mine));
       const refusal = refuseLayoutsHolding(B);
-      expect(mirror.saveCellChange(cell, null)).toBe(false);
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(false);
       refusal.mockRestore();
       expect(storedSessions()).toEqual([A, B]);
+    });
+
+    it("keeps the first session of a cell whose page was left while it was being set up", async () => {
+      const { mirror, state } = await loaded();
+      const waiting: Cell = { uid: 7, id: theirs ?? "", session: null, cwd: "/c", agent: "codex" };
+      mirror.saveGridState({ ...state, cells: [...state.cells, waiting], nextUid: 8 });
+      const answered = { ...waiting, session: C };
+      const after = { ...state, cells: [...state.cells, answered], nextUid: 8 };
+      expect(mirror.saveCellChange(waiting, answered, after)).toBe(true);
+      expect((await load()).loadGridState().cells.at(-1)).toMatchObject({ id: theirs, session: C, agent: "codex" });
+    });
+
+    it("keeps the zoom on the neighbour of an enlarged cell that went", async () => {
+      const { mirror, state, cell } = await loaded();
+      const zoomed = { ...state, expanded: cell.uid };
+      mirror.saveGridState(zoomed);
+      const neighbour = state.cells[1]?.uid ?? null;
+      expect(mirror.saveCellChange(cell, null, { ...without(zoomed, cell), expanded: neighbour })).toBe(true);
+      const reloaded = (await load()).loadGridState();
+      expect(reloaded.cells.find(({ uid }) => uid === reloaded.expanded)?.session).toBe(B);
     });
 
     it("leaves it to the whole grid while a save of that is still owed", async () => {
@@ -155,7 +177,7 @@ describe("a save over what another tab stored", () => {
       const refusal = refuseLayoutsHolding(B);
       mirror.saveGridState({ ...state });
       refusal.mockRestore();
-      expect(mirror.saveCellChange(cell, null)).toBe(false);
+      expect(mirror.saveCellChange(cell, null, without(state, cell))).toBe(false);
     });
   });
 
