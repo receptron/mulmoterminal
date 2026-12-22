@@ -256,6 +256,28 @@ describe("the figures", () => {
       pr({ number, commits: [{ id: `c${String(number)}`, at: h(0), checks: [check(h(0), h(1), { name, failed: true })] }] });
     expect([...toleratedChecks([failing(1, "coverage"), failing(2, "coverage"), failing(3, "lint")])]).toEqual(["coverage"]);
     expect([...toleratedChecks([failing(1, "lint"), { ...failing(1, "lint"), number: 2 }])]).toEqual([]);
+    const passing = (from: number, to: number): PullRequest[] =>
+      Array.from({ length: to - from + 1 }, (_, n) =>
+        pr({ number: from + n, commits: [{ id: `c${String(from + n)}`, at: h(0), checks: [check(h(0), h(1))] }] }),
+      );
+    const failed = [failing(1, "test"), failing(2, "test")];
+    expect([toleratedChecks([...failed, ...passing(3, 10)]).size, toleratedChecks([...failed, ...passing(3, 11)]).size]).toEqual([1, 0]);
+  });
+
+  it("tolerates the same checks whichever of two PRs merged from one commit comes first", () => {
+    const commits = [{ id: "c", at: h(0), checks: [check(h(0), h(1), { failed: true, passed: false }), check(h(3), h(4))] }];
+    const [early, late] = [2, 5].map((at) => pr({ number: at, commits, mergedAt: h(at), endAt: h(at) }));
+    const other = pr({ number: 9, commits: [{ id: "d", at: h(0), checks: [check(h(0), h(1), { failed: true, passed: false })] }] });
+    if (!early || !late) throw new Error("two PRs were made");
+    expect([toleratedChecks([other, early, late]), toleratedChecks([other, late, early])]).toEqual([new Set(["test"]), new Set(["test"])]);
+  });
+
+  it("gives each check its runs, failures and length", () => {
+    const run = (number: number, minutes: number, failed: boolean): PullRequest =>
+      pr({ number, commits: [{ id: `c${String(number)}`, at: h(0), checks: [check(h(0), h(0) + minutes * MINUTE, { failed, passed: !failed })] }] });
+    expect(figuresOf([run(1, 10, false), run(2, 20, true), run(3, 30, false), run(4, 60, false), run(5, 70, false)], window).checks).toEqual([
+      { name: "test", runs: 5, failureShare: 0.2, finishedLast: 5, medianMinutes: 30, p90Minutes: 70 },
+    ]);
   });
 });
 
@@ -275,6 +297,18 @@ describe("where the bugs are", () => {
     expect(wilsonLow(12, 20)).toBeGreaterThan(wilsonLow(3, 5));
     expect(wilsonLow(2, 2)).toBeLessThan(0.5);
     expect([wilsonLow(0, 0), wilsonLow(0, 5)]).toEqual([0, 0]);
+  });
+
+  it("lists the files fixes keep coming back to, with the PRs that show it", () => {
+    const touching = (number: number, title: string, files: string[]): PullRequest => pr({ number, title, files });
+    const prs = [
+      ...[1, 2, 3].map((n) => touching(n, "fix: x", ["src/bad.ts", "test/bad.ts"])),
+      touching(4, "feat: x", ["src/bad.ts", "src/new.ts"]),
+      ...[5, 6, 7].map((n) => touching(n, "feat: x", ["src/calm.ts"])),
+      touching(8, "fix: x", ["src/calm.ts"]),
+    ];
+    const { files } = figuresOf(prs, { since: h(0), until: h(100) }).bugs;
+    expect(files).toEqual([{ file: "src/bad.ts", prs: 4, fixPrs: 3, share: 0.75, atLeast: 0.3, examples: [3, 2, 1] }]);
   });
 
   it("sets the fixes after a feature beside the ones before it, for features with both weeks in view", () => {
@@ -392,7 +426,7 @@ describe("reading a repository", () => {
   const list = (nodes: unknown[] = []): unknown => ({ totalCount: nodes.length, nodes });
   const iso = (at: number): string => new Date(at).toISOString();
   // PR n was updated and closed n hours before h(0), and opened an hour earlier.
-  const closed = (n: number): unknown => ({
+  const closed = (n: number): object => ({
     ...{ number: n, title: "t", isDraft: false, createdAt: iso(h(-n - 1)), updatedAt: iso(h(-n)), mergedAt: null, closedAt: iso(h(-n)) },
     ...{ additions: 0, deletions: 0, authorAssociation: "NONE", author: null, mergedBy: null, labels: list(), closingIssuesReferences: list() },
     ...{ files: list(), reviews: list(), comments: list(), timelineItems: list(), commits: list() },
@@ -432,6 +466,33 @@ describe("reading a repository", () => {
     expect(await read({ states: ["OPEN"], since: h(-10), gh: open })).toMatchObject({ prs: { length: 50 }, notRead: 0 });
     expect(await read({ states: ["OPEN"], since: h(-10), gh: open, max: 30 })).toMatchObject({ prs: { length: 30 }, notRead: 20 });
     expect((await read({ since: h(-10) })).prs).toHaveLength(10);
+  });
+
+  it("does not spend the limit on a PR that was closed all through the period", async () => {
+    const reopened = { __typename: "ReopenedEvent", createdAt: iso(h(-2)), actor: null };
+    const wasClosed = { __typename: "ClosedEvent", createdAt: iso(h(-60)), actor: null };
+    const gone = { ...closed(1), createdAt: iso(h(-61)), timelineItems: list([wasClosed, reopened]) };
+    const gh = async (args: string[]): Promise<string> => {
+      const nodes = afterOf(args) === 0 ? [gone] : [closed(35)];
+      return JSON.stringify({
+        data: { repository: { pullRequests: { totalCount: 2, pageInfo: { hasNextPage: afterOf(args) === 0, endCursor: "1" }, nodes } } },
+      });
+    };
+    expect(await read({ gh, max: 1, since: h(-40), until: h(-30) })).toMatchObject({ prs: [{ number: 35 }], notRead: 0 });
+  });
+
+  it("counts a queued check without a start from now, and not in a past period", async () => {
+    const queued = { __typename: "CheckRun", name: "test", status: "QUEUED", conclusion: null, startedAt: null, completedAt: null };
+    const commit = { oid: "c", committedDate: iso(h(-9)), statusCheckRollup: { contexts: list([queued]) } };
+    const open = { ...closed(1), createdAt: iso(h(-9)), closedAt: null, authorAssociation: "OWNER", commits: list([{ commit }]) };
+    const pageInfo = { hasNextPage: false, endCursor: null };
+    const gh = async (): Promise<string> => JSON.stringify({ data: { repository: { pullRequests: { totalCount: 1, pageInfo, nodes: [open] } } } });
+    const now = async (isLive: boolean): Promise<unknown> =>
+      figuresOf((await read({ states: ["OPEN"], gh, isLive })).prs, { since: h(-1000), until: h(0) }).openNow.map(({ turn, waitingHours }) => [
+        turn,
+        waitingHours,
+      ]);
+    expect([await now(true), await now(false)]).toEqual([[["ci", 0]], [["merge", 9]]]);
   });
 
   it("stops looking for a period too far back, and reports it as not reached", async () => {
@@ -504,6 +565,16 @@ describe("one run", () => {
     expect(ends).toEqual([asked.until]);
   });
 
+  it("tells the pull request reader whether the period ends now", async () => {
+    const told: unknown[] = [];
+    const readPullRequests: Readers["readPullRequests"] = async ({ isLive }) => {
+      told.push(isLive);
+      return { prs: [], coveredSince: asked.since, notRead: 0 };
+    };
+    await report({ ...asked, isLive: false }, readers({ readPullRequests }));
+    expect(told).toEqual([false, false]);
+  });
+
   it("stops the other reader when one fails", async () => {
     const signals: (AbortSignal | undefined)[] = [];
     const failing: Readers["readPullRequests"] = async ({ signal }) => {
@@ -517,8 +588,8 @@ describe("one run", () => {
 
 describe("the command line", () => {
   it("defaults to the last 30 days, and ends a named day at its end", () => {
-    expect(askedFor(["octo/hello"], h(0))).toEqual({ repo: "octo/hello", until: h(0), since: h(0) - 30 * DAY, max: 300, conversations: true });
-    expect(askedFor(["octo/hello", "--until", "2026-05-10", "--days", "7"], h(0)).until).toBe(Date.parse("2026-05-11T00:00:00Z"));
+    expect(askedFor(["octo/hello"], h(0))).toEqual({ repo: "octo/hello", until: h(0), isLive: true, since: h(0) - 30 * DAY, max: 300, conversations: true });
+    expect(askedFor(["octo/hello", "--until", "2026-05-10", "--days", "7"], h(0))).toMatchObject({ until: Date.parse("2026-05-11T00:00:00Z"), isLive: false });
     expect(askedFor(["octo/hello", "--until", "2030-01-01"], h(0)).until).toBe(h(0));
   });
 

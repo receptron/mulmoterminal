@@ -50,8 +50,8 @@ function endTool(conversation, id, at) {
   conversation.tools.delete(id);
 }
 
-function endBackground(conversation, entry, at) {
-  const id = /<tool-use-id>([^<]+)</.exec(textOf(entry))?.[1];
+function endBackground(conversation, text, at) {
+  const id = /<tool-use-id>([^<]+)</.exec(text)?.[1];
   const task = conversation.tasks.find((started) => started.id === id && started.end === null);
   if (task) task.end = at;
 }
@@ -79,6 +79,16 @@ function waitsOf(conversation) {
   return { human: [...conversation.asked, ...replies.flatMap(({ waits }) => waits)], ci: [...conversation.ci, ...watched], replies };
 }
 
+/** What arrived while the agent was working is written as an attachment and nowhere else. Nobody was being
+ *  waited for then. */
+function foldQueued(conversation, queued, at) {
+  const text = textOf({ message: { content: queued.prompt } });
+  if (queued.commandMode === "task-notification") endBackground(conversation, text, at);
+  if (queued.commandMode === "prompt" && queued.origin?.kind === "human") {
+    conversation.replies.push({ from: at, at, accepted: false, text: stockReply(text) });
+  }
+}
+
 /** Fold one transcript entry, in file order. What came at or after `until` is not known yet. */
 export function foldEntry(conversation, entry, repo, until = Infinity) {
   const at = Date.parse(entry.timestamp ?? "");
@@ -87,6 +97,7 @@ export function foldEntry(conversation, entry, repo, until = Infinity) {
     if (String(entry.prRepository).toLowerCase() === repo.toLowerCase()) conversation.links.push({ at, number: entry.prNumber });
     return conversation;
   }
+  if (entry.type === "attachment" && entry.attachment?.type === "queued_command") foldQueued(conversation, entry.attachment, at);
   if (!["user", "assistant", "system"].includes(entry.type)) return conversation;
   if (entry.type === "assistant") {
     blocksOf(entry)
@@ -104,7 +115,7 @@ export function foldEntry(conversation, entry, repo, until = Infinity) {
     blocksOf(entry)
       .filter((block) => block.type === "tool_result")
       .forEach((block) => endTool(conversation, block.tool_use_id, at));
-    if (entry.origin?.kind === "task-notification") endBackground(conversation, entry, at);
+    if (entry.origin?.kind === "task-notification") endBackground(conversation, textOf(entry), at);
     if (entry.origin?.kind === "human") humanReply(conversation, entry, at);
   }
   conversation.last = at;

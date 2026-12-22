@@ -19,9 +19,7 @@ const INSIDERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const latest = (items, at) => items.reduce((found, item) => (item.at <= at && (found === null || item.at >= found.at) ? item : found), null);
 
 function ciOf(commit, ignored, until) {
-  const jobs = commit.checks
-    .map((check) => (check.running ? [check.start ?? commit.at, until] : [check.start, check.end]))
-    .filter(([start, end]) => start !== null && end !== null);
+  const jobs = commit.checks.map((check) => [check.start, check.running ? until : check.end]).filter(([start, end]) => start !== null && end !== null);
   const spans = jobs.length === 0 ? [] : [[commit.at, commit.at], ...jobs];
   const from = Math.min(...spans.map(([start]) => start));
   const to = Math.max(...spans.map(([, end]) => end));

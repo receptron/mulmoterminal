@@ -61,6 +61,12 @@ export const failuresOf = (commit) =>
       return { name: failure.name, from: failure.end, to: Math.min(Infinity, ...passes.map((check) => check.end)) };
     });
 
+/** Whether it was open at some moment of the window, or ended at its first. */
+export function wasOpenIn(pr, { since, until }) {
+  const { endAt } = asOf(pr, until);
+  return pr.createdAt < until && (endAt === null || endAt >= since);
+}
+
 /** What a merged PR was merged over: { head, ran, failing } check names on its head when it was merged. */
 export function mergedOver(pr) {
   const head = pr.mergedAt === null ? null : headOf(pr);

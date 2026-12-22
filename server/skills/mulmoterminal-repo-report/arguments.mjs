@@ -31,5 +31,13 @@ export function askedFor(argv, now) {
   const [repo] = positionals;
   if (positionals.length !== 1 || !REPO.test(repo)) throw new Error("name one GitHub repository as owner/repo");
   const until = untilOf(values.until, now);
-  return { repo, until, since: until - positive("days", values.days) * DAY_MS, max: positive("max", values.max), conversations: !values["no-conversations"] };
+  const isLive = until === now;
+  return {
+    repo,
+    until,
+    isLive,
+    since: until - positive("days", values.days) * DAY_MS,
+    max: positive("max", values.max),
+    conversations: !values["no-conversations"],
+  };
 }

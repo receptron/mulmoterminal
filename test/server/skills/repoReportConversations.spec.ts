@@ -82,6 +82,27 @@ describe("the conversations layer", () => {
     expect(figures(watch)).toMatchObject({ waitingForCiHours: 3, waitingForPersonHours: 0, replies: { count: 1, medianWaitMinutes: null } });
   });
 
+  it("reads what arrived while the agent was working, which is written as an attachment", () => {
+    const queued = (hours: number, prompt: string, commandMode: string, kind: string): unknown => ({
+      ...{ type: "attachment", timestamp: at(hours) },
+      attachment: { type: "queued_command", commandMode, prompt, origin: { kind } },
+    });
+    const done = queued(4, "<task-notification><tool-use-id>a</tool-use-id></task-notification>", "task-notification", "task-notification");
+    const typed = [5, 6, 7].map((hours) => queued(hours, "go on", "prompt", "human"));
+    const peer = queued(8, "go on", "prompt", "peer");
+    const watch = [link(0), runs(1, "a", "gh pr checks 1 --watch", true), result(1, "a"), human(3, "well?"), done, ...typed, peer];
+    expect(figures(watch)).toMatchObject({
+      ...{ waitingForCiHours: 3, waitingForPersonHours: 0 },
+      replies: { count: 4, medianWaitMinutes: null, repeated: [{ text: "go on", count: 3 }] },
+    });
+  });
+
+  it("leaves a question nobody has answered in the rest", () => {
+    const asks = { type: "assistant", timestamp: at(1), message: { content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: {} }] } };
+    expect(figures([link(0), asks])).toMatchObject({ waitingForPersonHours: 0, agentAndUnclassifiedHours: 10 });
+    expect(figures([link(0), asks, result(4, "q")])).toMatchObject({ waitingForPersonHours: 3 });
+  });
+
   it("does not let a server left running excuse the person all day", () => {
     const server = [link(0), runs(1, "a", "yarn dev", true), result(1, "a"), human(9, "well?"), notified(9.5, "a")];
     expect(figures(server)).toMatchObject({ waitingForPersonHours: 7 });

@@ -64,6 +64,9 @@ Traps:
   figures say nothing, and the report says that.
 - Titles, labels, linked issues, sizes and files are as they are today, also for a past period.
 - A bucket (`bySize`, `byCommitsAfterOpen`) shows what goes together, not what causes what.
+- `conversations` counts a wait once it ended. A question or CI watch still unanswered at the end of the period
+  is in `agentAndUnclassifiedHours`, because a conversation nobody came back to looks the same. `openNow` shows
+  what is waiting now.
 - `conversations.replies.repeated` are answers typed again and again. One that is always the same
   answer to the same question is a rule the agent could follow without asking. A question such as "how is it going?" is not an
   approval: it points at missing progress reports.

@@ -1,5 +1,5 @@
 // The report's figures from pull requests and their turns. Pure: the window and the clock are passed in.
-import { asOf, headOf, mergedOver } from "./history.mjs";
+import { asOf, headOf, mergedOver, wasOpenIn } from "./history.mjs";
 import { median, percentile, round1, totalMs, unionWithin } from "./intervals.mjs";
 import { TURNS, turnsOf } from "./turns.mjs";
 
@@ -63,7 +63,11 @@ function titlePrefixes(merged) {
 /** Checks this repository merges over: they were failing on a good share of the heads they ran on at merge. */
 export function toleratedChecks(prs) {
   const seen = new Map();
-  const heads = new Map(prs.map(mergedOver).map((merge) => [merge.head, merge]));
+  const heads = new Map();
+  prs.map(mergedOver).forEach(({ head, ran, failing }) => {
+    const known = heads.get(head) ?? { ran: new Set(), failing: new Set() };
+    heads.set(head, { ran: new Set([...known.ran, ...ran]), failing: new Set([...known.failing, ...failing]) });
+  });
   heads.forEach(({ ran, failing }) =>
     ran.forEach((name) => {
       const count = seen.get(name) ?? { ran: 0, failed: 0 };
@@ -78,10 +82,7 @@ const sumOf = (segments) => segments.reduce((sum, segment) => sum + lengthOf(seg
 
 /** The PRs people had open in the window, as they stood at its end, and their turns cut to it. */
 export function measure(allPrs, window) {
-  const known = allPrs
-    .filter((pr) => pr.createdAt < window.until)
-    .map((pr) => asOf(pr, window.until))
-    .filter((pr) => pr.endAt === null || pr.endAt >= window.since);
+  const known = allPrs.filter((pr) => wasOpenIn(pr, window)).map((pr) => asOf(pr, window.until));
   const people = known.filter((pr) => !pr.authorIsBot);
   const tolerated = toleratedChecks(people);
   const turns = people.map((pr) => {

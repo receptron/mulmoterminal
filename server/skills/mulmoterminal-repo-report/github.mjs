@@ -2,6 +2,7 @@
 // No body, comment text or diff is read.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { wasOpenIn } from "./history.mjs";
 
 const run = promisify(execFile);
 const PAGE_SIZE = 20;
@@ -133,6 +134,15 @@ export function pullRequestOf(node) {
   };
 }
 
+/** GitHub may give a queued check no start, and a re-run can be queued days after the commit. It is only known
+ *  to be waiting now: that counts from the last moment of a period ending now, and not at all in a past one. */
+function withStarts(pr, { until, isLive }) {
+  const isUndated = (check) => check.running && check.start === null;
+  const checksOf = (commit) =>
+    commit.checks.filter((check) => isLive || !isUndated(check)).map((check) => (isUndated(check) ? { ...check, start: until - 1 } : check));
+  return { ...pr, commits: pr.commits.map((commit) => ({ ...commit, checks: checksOf(commit) })) };
+}
+
 const callGh = async (args, signal) => (await run("gh", args, { timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, signal })).stdout;
 
 // What GitHub answers when a page was too much for it. A login or rate limit problem is not one of these.
@@ -162,13 +172,12 @@ async function fetchPage({ repo, states, signal, gh }, after, size) {
 /** The PRs that were open at some moment of [since, until), at most `max`, walking from the last updated.
  *  Every one that ended at or after `coveredSince` was read; that is later than `since` when a limit
  *  stopped the walk, and `notRead` then says how many PRs were never looked at. */
-export async function readPullRequests({ repo, states, since, until, max, signal, onPage = () => {}, gh = callGh }) {
-  const isWanted = (pr) => pr.createdAt < until && (pr.endAt === null || pr.endAt >= since);
+export async function readPullRequests({ repo, states, since, until, isLive = true, max, signal, onPage = () => {}, gh = callGh }) {
   const walk = async (after, { prs, seen, pageSize }) => {
     const asked = Math.min(pageSize, max - prs.length);
     const { page, size } = await fetchPage({ repo, states, signal, gh }, after, asked);
-    const read = page.nodes.map(pullRequestOf);
-    const next = { prs: [...prs, ...read.filter(isWanted)], seen: seen + read.length, pageSize: size < asked ? size : pageSize };
+    const read = page.nodes.map((node) => withStarts(pullRequestOf(node), { until, isLive }));
+    const next = { prs: [...prs, ...read.filter((pr) => wasOpenIn(pr, { since, until }))], seen: seen + read.length, pageSize: size < asked ? size : pageSize };
     onPage(next.prs.length);
     const oldest = read.at(-1)?.updatedAt ?? since;
     // An open PR nobody has touched for a year is still waiting; a finished one cannot have ended after its last update.

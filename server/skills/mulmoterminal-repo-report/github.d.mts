@@ -5,6 +5,7 @@ export interface ReadPullRequests {
   states: string[];
   since: number;
   until: number;
+  isLive?: boolean;
   max: number;
   signal?: AbortSignal;
   onPage?: (count: number) => void;

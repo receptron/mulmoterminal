@@ -14,8 +14,8 @@ const detailOf = ({ pr, segments }) => ({
 
 async function readAll(asked, { readPullRequests, readConversations, onPage }) {
   const stop = new AbortController();
-  const { repo, since, until, max } = asked;
-  const common = { repo, since, until, signal: stop.signal };
+  const { repo, since, until, isLive, max } = asked;
+  const common = { repo, since, until, isLive, signal: stop.signal };
   const skipped = [];
   try {
     const [ended, open, found] = await Promise.all([
