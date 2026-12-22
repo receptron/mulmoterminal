@@ -7,7 +7,7 @@
 //   merge   nothing left but to merge it
 //
 // Bots' reviews and comments never move the turn: they are not someone being waited for.
-import { failuresOf, headOf, isDraftAt, mergedOver, openSpansOf } from "./history.mjs";
+import { failuresOf, headOf, isDraftAt, mergedOver, openSpansOf, ranFor } from "./history.mjs";
 import { unionWithin } from "./intervals.mjs";
 
 export const TURNS = ["draft", "ci", "author", "review", "merge"];
@@ -19,10 +19,7 @@ const INSIDERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const latest = (items, at) => items.reduce((found, item) => (item.at <= at && (found === null || item.at >= found.at) ? item : found), null);
 
 function ciOf(commit, ignored, until) {
-  // A skipped job starts and ends at one instant: nothing waited for it.
-  const jobs = commit.checks
-    .map((check) => [check.start, check.running ? until : check.end])
-    .filter(([start, end]) => start !== null && end !== null && end > start);
+  const jobs = commit.checks.map((check) => ranFor(check, until)).filter((span) => span !== null);
   // The push itself has no length: 1 ms, for the union to keep it.
   const spans = jobs.length === 0 ? [] : [[commit.at, commit.at + 1], ...jobs];
   const from = Math.min(...spans.map(([start]) => start));

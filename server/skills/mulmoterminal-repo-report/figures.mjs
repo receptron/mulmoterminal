@@ -1,5 +1,5 @@
 // The report's figures from pull requests and their turns. Pure: the window and the clock are passed in.
-import { asOf, headOf, mergedOver, wasOpenIn } from "./history.mjs";
+import { asOf, hasVerdict, headOf, mergedOver, ranFor, wasOpenIn } from "./history.mjs";
 import { median, percentile, round1, totalMs, unionWithin } from "./intervals.mjs";
 import { TURNS, turnsOf } from "./turns.mjs";
 
@@ -185,8 +185,6 @@ const commitsAfterOpen = (pr) => pr.commits.filter((commit) => commit.at > pr.cr
 const SIZE_BOUNDS = [[0, 100], [101, 400], [401, 1000], [1001, Infinity]]; // prettier-ignore
 const COMMIT_BOUNDS = [[0, 0], [1, 2], [3, 5], [6, Infinity]]; // prettier-ignore
 
-const isDone = (check) => check.end !== null && (check.failed || check.passed);
-
 /** The checks a PR stopped waiting for CI on: a CI turn of it ended the moment they finished. One entry per
  *  finish, though stacked PRs share commits. */
 function lastToFinish(turns) {
@@ -195,26 +193,30 @@ function lastToFinish(turns) {
       .filter((segment) => segment.turn === "ci")
       .flatMap(({ to }) => {
         const commit = headOf({ commits: pr.commits.filter(({ at }) => at < to) });
-        const ended = (commit?.checks ?? []).filter((check) => isDone(check) && check.start !== null && check.end === to);
+        const ended = (commit?.checks ?? []).filter((check) => ranFor(check) !== null && check.end === to);
         return ended.map((check) => [JSON.stringify([commit.id, check.name, check.end]), check]);
       }),
   );
   return [...new Map(finishes).values()];
 }
 
+/** A cancelled run is left out: how long it got says nothing about how long the check takes. */
+const isRun = (check) => !check.cancelled && (hasVerdict(check) || ranFor(check) !== null);
+
 function checksOf(turns, window) {
   const inWindow = (check) => check.end >= window.since && check.end < window.until;
   const commits = new Map(turns.flatMap(({ pr }) => pr.commits).map((commit) => [commit.id, commit]));
-  const done = [...commits.values()].flatMap((commit) => commit.checks.filter((check) => isDone(check) && inWindow(check)));
+  const ended = [...commits.values()].flatMap((commit) => commit.checks.filter((check) => isRun(check) && inWindow(check)));
   const last = lastToFinish(turns)
     .filter(inWindow)
     .map((check) => check.name);
-  return [...new Set(done.map((check) => check.name))]
+  return [...new Set([...ended.map((check) => check.name), ...last])]
     .map((name) => {
-      const runs = done.filter((check) => check.name === name);
+      const runs = ended.filter((check) => check.name === name);
+      const verdicts = runs.filter(hasVerdict);
       const minutes = runs.filter((check) => check.start !== null).map((check) => (check.end - check.start) / MINUTE_MS);
       return {
-        ...{ name, runs: runs.length, failureShare: share(runs.filter((check) => check.failed).length, runs.length) },
+        ...{ name, runs: runs.length, failureShare: share(verdicts.filter((check) => check.failed).length, verdicts.length) },
         ...{ finishedLast: last.filter((other) => other === name).length },
         ...{ medianMinutes: round1(median(minutes)), p90Minutes: round1(percentile(minutes, P90)) },
       };

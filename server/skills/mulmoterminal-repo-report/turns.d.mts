@@ -6,6 +6,7 @@ export interface Check {
   end: number | null;
   failed: boolean;
   passed: boolean;
+  cancelled: boolean;
   running: boolean;
 }
 export interface PrEvent {

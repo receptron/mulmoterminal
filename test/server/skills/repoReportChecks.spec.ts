@@ -1,0 +1,38 @@
+// @vitest-environment node
+// Any check that ran for a while can keep a pull request waiting, whatever its result (#4204).
+import { describe, expect, it } from "vitest";
+import { figuresOf } from "../../../server/skills/mulmoterminal-repo-report/figures.mjs";
+import { turnsOf } from "../../../server/skills/mulmoterminal-repo-report/turns.mjs";
+import { check, h, HOUR, pr } from "../../helpers/repoReport";
+import { seededRandom } from "../../helpers/seededRandom";
+
+const window = { since: h(0), until: h(100) };
+
+describe("the checks of a report", () => {
+  it("counts a check that ended neutral in the runs, the lengths and what finished last, but not as passed or failed", () => {
+    const neutral = check(h(0), h(3), { name: "review", passed: false });
+    const [first, second] = figuresOf([pr({ commits: [{ id: "c", at: h(0), checks: [check(h(0), h(1)), neutral] }] })], window).checks;
+    expect(first).toEqual({ name: "review", runs: 1, failureShare: null, finishedLast: 1, medianMinutes: 180, p90Minutes: 180 });
+    expect(second).toMatchObject({ name: "test", runs: 1, failureShare: 0, finishedLast: 0 });
+  });
+
+  it("says a cancelled check finished last, and does not take it for a run of that length", () => {
+    const cancelled = check(h(0), h(3), { passed: false, cancelled: true });
+    const { checks } = figuresOf([pr({ commits: [{ id: "c", at: h(0), checks: [check(h(0), h(1)), cancelled] }] })], window);
+    expect(checks).toMatchObject([{ name: "test", runs: 1, finishedLast: 1, medianMinutes: 60 }]);
+  });
+
+  it("finds a check that finished last for every CI turn that ended by itself, whatever the results", () => {
+    const random = seededRandom(4205);
+    const results = [{}, { passed: false }, { passed: false, failed: true }, { passed: false, cancelled: true }];
+    Array.from({ length: 200 }, () => {
+      const checks = Array.from({ length: 1 + random.below(5) }, (_, n) => {
+        const start = h(random.fraction() * 0.05);
+        return check(start, start + random.below(3) * HOUR, { name: `job${String(n)}`, ...results[random.below(results.length)] });
+      });
+      const open = pr({ commits: [{ id: "c", at: h(0), checks }] });
+      const waited = turnsOf(open, h(100)).filter(({ turn }) => turn === "ci").length;
+      expect(figuresOf([open], window).checks.reduce((sum, { finishedLast }) => sum + finishedLast, 0)).toBe(waited);
+    });
+  });
+});

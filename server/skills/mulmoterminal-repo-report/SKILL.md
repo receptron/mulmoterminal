@@ -60,6 +60,10 @@ Traps:
   a job it depends on, a commit pushed later than it was made, or a queue for runners. Look at the workflow's
   `needs` and at the jobs' `created_at` and `started_at` (`gh api --hostname github.com repos/<owner>/<repo>/actions/runs/<id>/jobs`), and
   recommend fewer jobs or more runners only when the queue is seen there.
+- GitHub gives only the newest attempt of a check that was run again. A failure followed by a passing re-run is not in
+  `failureShare`, and the time in between is in another turn, so a flaky check looks better than it is. When a
+  finding rests on failures, count the runs with `run_attempt` above 1 (`gh api --hostname github.com
+  repos/<owner>/<repo>/actions/runs`) and read their first attempts.
 - Every check counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
   a PR. Ask which checks matter here, and look at the PR before resting a finding on it.
 - `review` sees requests, verdicts and outside contributors. Reviews done elsewhere, or posted as the author's own
