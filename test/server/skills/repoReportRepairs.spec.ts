@@ -125,6 +125,15 @@ describe("the groups", () => {
     expect(figuresOf([fix(2, 3)], [[2, spread]]).groups[0]?.followedBy[0]?.files).toEqual(["b", "d", "c"]);
   });
 
+  it("do not depend on the order of the files or of the repairs when figures are equal", () => {
+    const even = ["a", "b", "c", "d"].flatMap((name) => lines(1, writer(1, 1), name));
+    const filesOf = (replaced: ReplacedLine[]) => figuresOf([fix(2, 3)], [[2, replaced]]).groups[0]?.followedBy[0]?.files;
+    expect([filesOf(even), filesOf(even.toReversed())]).toEqual([["a", "b", "c"], ["a", "b", "c"]]); // prettier-ignore
+    const read: [number, ReplacedLine[]][] = [[8, lines(1, writer(1, 1))], [9, lines(1, writer(2, 1))]]; // prettier-ignore
+    const originsOf = (repairs: PullRequest[]) => figuresOf(repairs, read).groups.map(({ number }) => number);
+    expect([originsOf([fix(8, 3), fix(9, 4)]), originsOf([fix(8, 4), fix(9, 3)])]).toEqual([[2, 1], [2, 1]]); // prettier-ignore
+  });
+
   it("name both pull requests of a link with their dates, and say what was left out of the search", () => {
     const large = [fix(20, 1), fix(21, 1)].map((one) => ({ ...one, files: Array.from({ length: 51 }, (_, index) => `src/${String(index)}.ts`) }));
     const old = Array.from({ length: 103 }, (_, index) => fix(100 + index, 5 + index / 100));
@@ -237,6 +246,15 @@ describe("reading who wrote the lines", () => {
       if (call.includes("pullRequest(number")) throw new Error("HTTP 502");
     };
     expect((await read([1], { before })).read.get(1)).toBeNull();
+  });
+
+  // Merging the top of a stack merges the ones below it in the same second.
+  it("takes the one opened first of those merged at once, in whichever order GitHub names them", async () => {
+    const stack = [node(7, "2026-06-02T00:00:00Z"), node(6, "2026-06-02T00:00:00Z")];
+    for (const order of [stack, stack.toReversed()]) {
+      const { read: found } = await read([1], { commit: () => associated(...order) });
+      expect(found.get(1)?.map((one) => one.writer?.number)).toEqual([6, 6]);
+    }
   });
 
   it("finds the writer among the many open branches that hold its commit", async () => {

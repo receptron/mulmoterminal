@@ -28,7 +28,8 @@ merged fixes and reverts ─► diff against the merge base ─► replaced line
 - **Lines that say nothing are left out** (`telling.mjs`): moved or indented anew, brackets, comments, imports. Lines are compared without the
   comment behind their code. This reads the hunk as text, with no
   parser for each language, so a comment or import that begins and ends outside the hunk stays in, and so does a comment with no
-  space before it (`true// old`). An approximation is enough: the share of the
+  space before it (`true// old`). A line with fewer than three letters or digits (`i++`, `x = 0`) says too little to be found again, so a fix of
+  such lines alone counts as one that replaced nothing. An approximation is enough: the share of the
   lines decides, and the agent opens the PRs.
 - **A line that comes back has moved, and so has every other copy of it that was taken out there.** Nothing says which copy came back, and
   choosing one would let the order of the lines or files name the writer. Looked for in the same edit first, then in the file, then in the

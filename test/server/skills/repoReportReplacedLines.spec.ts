@@ -94,6 +94,10 @@ describe("the lines a diff replaced", () => {
     expect([replacedLines(files), replacedLines(files.toReversed())]).toEqual([[], []]);
   });
 
+  it("leave out a line too short to be told from others", () => {
+    expect(texts("@@ -1,3 +1,2 @@\n-i++;\n-x = 0;\n-x10 = 0;\n+x = 1;")).toEqual([["x10 = 0;"]]);
+  });
+
   it("know a comment or import over several lines, as far as the diff shows it", () => {
     const old = (...lines: string[]): string => ["@@ -1,9 +1,1 @@", ...lines.map((text) => (text.startsWith(" ") ? text : `-${text}`))].join("\n");
     const only = (path: string, ...lines: string[]) =>

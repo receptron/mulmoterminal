@@ -105,11 +105,12 @@ async function linesReplacedBy(asked, { baseId, headId }) {
   return blamed(asked, compared.merge_base_commit.sha, replaced);
 }
 
-/** A commit can be in several PRs of a stack. The one merged first brought it in. */
+/** A commit can be in several PRs of a stack. The one merged first brought it in. Merging the top of a stack merges those
+ *  below it in the same second: then it is the one opened first. */
 function writerOf(commit) {
   const [first] = commit.associatedPullRequests.nodes
     .filter((pr) => pr.mergedAt && pr.repository.nameWithOwner === commit.repository.nameWithOwner)
-    .toSorted((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt));
+    .toSorted((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
   return first ? { number: first.number, title: first.title, mergedAt: Date.parse(first.mergedAt) } : null;
 }
 

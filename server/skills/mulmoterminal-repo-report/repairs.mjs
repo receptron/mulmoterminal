@@ -122,7 +122,7 @@ function precededBy(repair, lines) {
 
 const mostIn = (lines) =>
   [...Map.groupBy(lines, ({ path }) => path)]
-    .toSorted(([, a], [, b]) => b.length - a.length)
+    .toSorted(([pathA, a], [pathB, b]) => b.length - a.length || (pathA < pathB ? -1 : 1))
     .slice(0, FILE_LIMIT)
     .map(([path]) => path);
 
@@ -147,7 +147,7 @@ function groupsOf(links) {
         followedBy: ordered.slice(0, FOLLOWED_LIMIT).map(followed),
       };
     })
-    .toSorted((a, b) => b.repairs - a.repairs || b.mergedAt.localeCompare(a.mergedAt));
+    .toSorted((a, b) => b.repairs - a.repairs || b.mergedAt.localeCompare(a.mergedAt) || b.number - a.number);
 }
 
 /** `read` holds the replaced lines with their writers by PR number, or null for a PR that could not be read. */
