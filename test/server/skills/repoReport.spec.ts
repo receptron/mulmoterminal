@@ -363,6 +363,14 @@ describe("where the bugs are", () => {
     expect(fixesAroundFeatures([at(10, "feat: x", 2), early], { since: T0, until: T0 + 30 * DAY })).toMatchObject({ withFixInWeekAfter: 1 });
   });
 
+  it("does not count a fix to other files as one around the feature", () => {
+    const at = (day: number, title: string, file: string): PullRequest =>
+      pr({ title, files: [file], createdAt: T0 + day * DAY - HOUR, mergedAt: T0 + day * DAY, endAt: T0 + day * DAY });
+    const prs = [at(10, "feat: x", "src/a.ts"), at(8, "fix: x", "src/b.ts"), at(12, "fix: x", "src/b.ts")];
+    const none = { features: 1, withFixInWeekAfter: 0, withFixInWeekBefore: 0 };
+    expect(fixesAroundFeatures(prs, { since: T0, until: T0 + 30 * DAY })).toEqual(none);
+  });
+
   it("leaves out a feature whose seventh day after is the end of the window, which was not observed", () => {
     const at = (day: number, title: string): PullRequest =>
       pr({ title, files: ["src/a.ts"], createdAt: T0 + day * DAY - HOUR, mergedAt: T0 + day * DAY, endAt: T0 + day * DAY });

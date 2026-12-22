@@ -127,6 +127,11 @@ describe("the conversations layer", () => {
     expect(upTo([link(0), says(1), human(12, "go")])).toEqual(upTo([link(0), says(1)]));
   });
 
+  it("does not take another repository's PR of the same number for this one's", () => {
+    const foreign = { type: "pr-link", timestamp: at(0), prNumber: 1, prRepository: "octo/other" };
+    expect(figures([link(0, 2), foreign, says(1), human(3, "go")])).toBeNull();
+  });
+
   it("is absent when no conversation opened a measured PR", () => {
     expect(figures([says(1), human(2, "x")])).toBeNull();
     expect(figures([link(9), says(1)])).toBeNull();
