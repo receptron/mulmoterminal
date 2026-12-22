@@ -63,7 +63,7 @@ describe("OverviewPane", () => {
     const second = wrapper.findAll("[data-testid=overview-waiting]")[1];
     await second?.findAll("[data-testid=question-option]")[1]?.trigger("click");
     await flushPromises();
-    expect(posts).toEqual([{ url: "/api/question/b/answer?surface=chat", body: { toolUseId: "tool-b", picks: [[1]] } }]);
+    expect(posts).toEqual([{ url: "/api/question/b/answer?surface=overview", body: { toolUseId: "tool-b", picks: [[1]] } }]);
     expect(wrapper.findAll("[data-testid=overview-sent]")).toHaveLength(1);
   });
 
@@ -109,7 +109,7 @@ describe("OverviewPane", () => {
     await second?.get("[data-testid=question-other]").setValue("In the middle");
     await second?.get("[data-testid=question-other-btn]").trigger("click");
     await flushPromises();
-    expect(posts).toEqual([{ url: "/api/question/b/answer?surface=chat", body: { toolUseId: "tool-b", text: "In the middle" } }]);
+    expect(posts).toEqual([{ url: "/api/question/b/answer?surface=overview", body: { toolUseId: "tool-b", text: "In the middle" } }]);
   });
 
   it("shows the next question of a session afresh, whatever became of the last", async () => {

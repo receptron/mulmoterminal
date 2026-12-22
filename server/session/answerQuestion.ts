@@ -73,6 +73,8 @@ export interface AnswerQuestionRequest {
   /** Answer in the user's own words, through the dialog's `Type something` row (#1693). Sanitized
    *  before it reaches the terminal: this is the one thing a client sends that is not an index. */
   text?: string | undefined;
+  /** Refuse a dialog with no typing watch, as after a host restart, rather than assume it is untouched. */
+  watchedOnly?: boolean | undefined;
 }
 
 // Abandoned the moment anything else types into this session. The lock above keeps two ANSWERS
@@ -108,12 +110,13 @@ const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: read
 // The count belongs to ANOTHER dialog, so its zero says nothing about this one. No watch at all is a
 // different case: a host restart forgets every watch while the question stays open in tmux, and
 // that reads as nothing typed since, as it did before watches had owners.
-const watchedByAnother = (deps: AnswerQuestionDeps, sessionId: string, toolUseId: string): boolean => {
+const watchFails = (deps: AnswerQuestionDeps, { sessionId, toolUseId, watchedOnly }: AnswerQuestionRequest): boolean => {
   const owner = deps.watchedDialog(sessionId);
-  return owner !== undefined && owner !== toolUseId;
+  return owner === undefined ? watchedOnly === true : owner !== toolUseId;
 };
 
-const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, picks, text }: AnswerQuestionRequest): Promise<AnswerResult> => {
+const answerHeld = async (deps: AnswerQuestionDeps, request: AnswerQuestionRequest): Promise<AnswerResult> => {
+  const { sessionId, toolUseId, picks, text } = request;
   const generation = deps.dialogGeneration(sessionId);
   const open = openQuestionOf(await deps.callsOf(sessionId), sessionId);
   // Never cleared here: a refusal says nothing about whether the claimed call has ended, and the
@@ -123,7 +126,7 @@ const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, pick
   // the dialog is no longer the one these keystrokes were computed for. It may have been answered,
   // cancelled, or merely moved; from here they are indistinguishable, and all three make a sequence
   // built from the recorded question wrong.
-  if (interrupted(deps, sessionId, generation) || watchedByAnother(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
+  if (interrupted(deps, sessionId, generation) || watchFails(deps, request)) return { ok: false, reason: "closed" };
   const keys = text === undefined ? keysForAnswers(open.questions, picks ?? []) : keysToAnswerInWords(open.questions, text);
   if (!keys) return { ok: false, reason: "bad-picks" };
   // The questions come from the HOST's own record of the dialog, not from the request: a caller

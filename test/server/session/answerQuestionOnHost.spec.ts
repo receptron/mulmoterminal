@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 const write = vi.fn<(sessionId: string, key: string) => boolean>(() => true);
-const typing = vi.hoisted(() => ({ others: 0, generation: 0, dialog: "t1" }));
+const typing = vi.hoisted((): { others: number; generation: number; dialog: string | undefined } => ({ others: 0, generation: 0, dialog: "t1" }));
 vi.mock("../../../server/session/write-to-session.js", () => ({
   writeAnswerKey: (sessionId: string, key: string) => write(sessionId, key),
   otherWriteCount: () => typing.others,
@@ -48,6 +48,17 @@ const answer = async (picks: unknown, multiSelect = false) => {
   const result = await answerQuestionOnHost(`sess${sessions}`, "t1", picks, async () => CALLS(multiSelect));
   return { result, keys: write.mock.calls.map((call) => call[1]) };
 };
+
+it("refuses a dialog nothing has watched, by picks or by words, for a caller that asks for a watched one", async () => {
+  write.mockClear();
+  typing.dialog = undefined;
+  const callsOf = async () => CALLS();
+  const refused = { ok: false, reason: "closed" };
+  expect(await answerQuestionOnHost("unwatched", "t1", [[1]], callsOf, undefined, true)).toEqual(refused);
+  expect(await answerQuestionOnHost("unwatched", "t1", undefined, callsOf, "neither", true)).toEqual(refused);
+  typing.dialog = "t1";
+  expect(write).not.toHaveBeenCalled();
+});
 
 describe("answerQuestionOnHost picks", () => {
   it("reads the pane's rows", async () => {

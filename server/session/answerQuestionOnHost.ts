@@ -47,7 +47,14 @@ const readPicks = (picks: unknown): number[][] | null => {
  * Every client goes through here — the pane beside the terminal, and the phone — so the check and
  * the keystrokes have one implementation between them.
  */
-export async function answerQuestionOnHost(sessionId: string, toolUseId: string, picks: unknown, callsOf: CallsOf, text?: unknown): Promise<AnswerResult> {
+export async function answerQuestionOnHost(
+  sessionId: string,
+  toolUseId: string,
+  picks: unknown,
+  callsOf: CallsOf,
+  text?: unknown,
+  watchedOnly = false,
+): Promise<AnswerResult> {
   const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.
@@ -55,11 +62,11 @@ export async function answerQuestionOnHost(sessionId: string, toolUseId: string,
   if (typeof text === "string") {
     const clean = sanitizeTerminalInput(text);
     if (!clean) return { ok: false, reason: "bad-picks" };
-    return answerQuestion(deps, { sessionId, toolUseId, text: clean });
+    return answerQuestion(deps, { sessionId, toolUseId, text: clean, watchedOnly });
   }
   const chosen = readPicks(picks);
   if (!chosen) return { ok: false, reason: "bad-picks" };
-  return answerQuestion(deps, { sessionId, toolUseId, picks: chosen });
+  return answerQuestion(deps, { sessionId, toolUseId, picks: chosen, watchedOnly });
 }
 
 /** The session's recorded tool calls — injected so this module holds no store of its own. */

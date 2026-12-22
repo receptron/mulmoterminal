@@ -48,6 +48,15 @@ describe("answerQuestion", () => {
     forgetAnsweredQuestion("w2");
   });
 
+  it("refuses that one for a caller that answers only what is watched, and answers it a watched one", async () => {
+    const lost = { ...deps([CALL("t1", "running")]), watchedDialog: () => undefined };
+    expect(await answerQuestion(lost, { sessionId: "w3", toolUseId: "t1", picks: [[0]], watchedOnly: true })).toEqual({ ok: false, reason: "closed" });
+    expect(lost.write).not.toHaveBeenCalled();
+    const watched = deps([CALL("t1", "running")]);
+    expect(await answerQuestion(watched, { sessionId: "w3", toolUseId: "t1", picks: [[0]], watchedOnly: true })).toEqual({ ok: true });
+    forgetAnsweredQuestion("w3");
+  });
+
   it("refuses when the typing watch belongs to another dialog", async () => {
     const d = { ...deps([CALL("t1", "running")]), watchedDialog: () => "permission-dialog" };
     expect(await answerQuestion(d, { sessionId: "w1", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });

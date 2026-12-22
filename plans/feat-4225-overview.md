@@ -13,9 +13,10 @@
 - **A tmux that cannot be asked is a failed read**, never an empty list.
 - **A project is the repository of the session's directory**, so several clones and worktrees of one
   repository are one row. A directory with no known remote is its own project.
-- **Answers go through `/api/question/:sessionId/answer`**, as every client's do. The screen names itself
-  as the chat surface: the terminal is covered, so `questionPaneEnabled`, which is about the pane beside a
-  terminal, does not apply.
+- **Answers go through `/api/question/:sessionId/answer`**, as every client's do. The screen names itself,
+  as the chat does: the terminal is covered, so `questionPaneEnabled`, which is about the pane beside a
+  terminal, does not apply. A card can outlast a server restart in a hidden tab, so for this screen the host
+  also refuses a dialog it is not watching.
 - **Hidden workers are left out**: nobody can open their terminal to answer.
 - The toolbar carries the door and the number waiting, on every screen but the office.
 

@@ -3,7 +3,7 @@
 // only the terminal can answer.
 import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { CHAT_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../../common/askQuestion";
+import { OVERVIEW_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../../common/askQuestion";
 import type { OverviewWaiting } from "../../../common/overview";
 import { gridSessionJump } from "../../composables/gridSessionJump";
 import { postAnswer, postWords } from "../../composables/openQuestion";
@@ -28,8 +28,6 @@ const inGrid = computed(() => gridSessionJump.value?.has(props.item.session) ?? 
 const destination = computed(() => [props.item.project, props.item.title].filter(Boolean).join(t("overview.separator")));
 const openTerminal = (): void => gridSessionJump.value?.goTo(props.item.session);
 
-// The chat's surface: the terminal is covered here as it is there, so the setting for the pane beside a
-// terminal does not decide whether this screen may answer.
 async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | null>): Promise<void> {
   const event = props.item.question;
   if (!event || phase.value !== "asking") return;
@@ -40,8 +38,8 @@ async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | n
   await refreshOverview();
 }
 
-const answer = (picks: number[][]): Promise<void> => send((event) => postAnswer(props.item.session, event.toolUseId, picks, CHAT_SURFACE));
-const say = (words: string): Promise<void> => send((event) => postWords(props.item.session, event.toolUseId, words, CHAT_SURFACE));
+const answer = (picks: number[][]): Promise<void> => send((event) => postAnswer(props.item.session, event.toolUseId, picks, OVERVIEW_SURFACE));
+const say = (words: string): Promise<void> => send((event) => postWords(props.item.session, event.toolUseId, words, OVERVIEW_SURFACE));
 </script>
 
 <template>

@@ -13,7 +13,14 @@ import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
 import type { ToolGroup } from "../../common/toolGroups.js";
 import type { OpensFiles } from "../../common/opensFiles.js";
 import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
-import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM, type OpenQuestionResponse } from "../../common/askQuestion.js";
+import {
+  openQuestionOf,
+  readAnswerRequest,
+  CHAT_SURFACE,
+  OVERVIEW_SURFACE,
+  QUESTION_SURFACE_PARAM,
+  type OpenQuestionResponse,
+} from "../../common/askQuestion.js";
 import { answerQuestionOnHost } from "../session/answerQuestionOnHost.js";
 
 export interface ToolSummary {
@@ -112,10 +119,12 @@ export function narrowedTools(
 // the phone alike — so ONE place checks the dialog is still open and ONE decides which bytes reach
 // the PTY. The caller sends option INDEXES; nothing it sends is ever written. Its own mount because
 // it is the only route here that WRITES to a terminal.
+const isFrom = (req: Request, surface: string): boolean => req.query[QUESTION_SURFACE_PARAM] === surface;
+
 /** Whether this request may see and answer a session's dialog: the pane's setting, or a client that
- *  says it is the chat view — which is served regardless, for the reason given at CHAT_SURFACE. */
+ *  says it is the chat view or the Overview — served regardless, for the reason given at CHAT_SURFACE. */
 const questionsServed = (req: Request, deps: Pick<ToolRouteDeps, "questionPaneEnabled">): boolean =>
-  deps.questionPaneEnabled() || req.query[QUESTION_SURFACE_PARAM] === CHAT_SURFACE;
+  deps.questionPaneEnabled() || isFrom(req, CHAT_SURFACE) || isFrom(req, OVERVIEW_SURFACE);
 
 function mountAnswerRoute(app: Express, deps: ToolRouteDeps): void {
   app.post("/api/question/:sessionId/answer", async (req, res) => {
@@ -124,7 +133,8 @@ function mountAnswerRoute(app: Express, deps: ToolRouteDeps): void {
     if (!questionsServed(req, deps)) return res.status(409).json({ ok: false, reason: "closed" });
     const asked = readAnswerRequest(req.body);
     if (!asked) return res.status(400).json({ error: "toolUseId is required" });
-    const result = await answerQuestionOnHost(sessionId, asked.toolUseId, asked.picks, (id) => deps.stores.toolCallsStore.get(id), asked.text);
+    const watchedOnly = isFrom(req, OVERVIEW_SURFACE);
+    const result = await answerQuestionOnHost(sessionId, asked.toolUseId, asked.picks, (id) => deps.stores.toolCallsStore.get(id), asked.text, watchedOnly);
     res.status(result.ok ? 200 : 409).json(result);
   });
 }

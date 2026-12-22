@@ -155,6 +155,9 @@ export type AnswerResult = { ok: true } | { ok: false; reason: AnswerFailure };
  *  indexes turned into keystrokes by the host, for a dialog it has checked is still open. */
 export const QUESTION_SURFACE_PARAM = "surface";
 export const CHAT_SURFACE = "chat";
+/** The Overview screen (#4225), served like the chat. Its cards can outlast a server restart in a tab
+ *  nobody is looking at, so the host answers for it only the dialog it is watching. */
+export const OVERVIEW_SURFACE = "overview";
 
 export interface AnswerRequestBody {
   toolUseId: string;

@@ -185,5 +185,7 @@ describe("/api/question for the chat view", () => {
     // gate's own refusal never is.
     const chat = await call(`/api/question/${ID}/answer?surface=chat`, { ...post, body: JSON.stringify({}) });
     expect(chat.status).toBe(400);
+    const overview = await call(`/api/question/${ID}/answer?surface=overview`, { ...post, body: JSON.stringify({}) });
+    expect(overview.status).toBe(400);
   });
 });
