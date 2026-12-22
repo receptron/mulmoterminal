@@ -82,12 +82,22 @@ async function runningAgentSessions(): Promise<string[]> {
 const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
 const clockOf = (session: string): DialogClock => ({ hostStartedMs: HOST_STARTED_MS, lastWriteMs: lastWriteMs(session) });
 
+// What the screen last said, for the read that cannot see it.
+const lastSeenGone = new WeakSet<OpenDialog>();
+
+function isGone(screen: string | null, dialog: OpenDialog): boolean {
+  const dismissed = dismissedOn(screen);
+  if (dismissed === true) lastSeenGone.add(dialog);
+  if (dismissed === false) lastSeenGone.delete(dialog);
+  return lastSeenGone.has(dialog);
+}
+
 /** The open dialogs the screen shows are gone. */
 async function dismissedDialogs(session: string, screenOf: SessionReads["screenOf"]): Promise<ReadonlySet<OpenDialog>> {
   const inQuestion = openDialogsOf(session).filter((dialog) => screenDecides(dialog, clockOf(session)));
   if (inQuestion.length === 0) return new Set();
   const screen = await screenOf(session).catch(() => null);
-  return new Set(inQuestion.filter((dialog) => dismissedOn(screen, dialog)));
+  return new Set(inQuestion.filter((dialog) => isGone(screen, dialog)));
 }
 
 /** The question on screen as its call recorded it. Another call than the dialog's is an older question. */
@@ -105,8 +115,9 @@ function canAnswer(session: string, question: AskQuestionEvent | null): boolean 
 // Everything awaited comes first, so the rest is one moment's reading: a dialog that opened meanwhile is not
 // among the dismissed ones.
 async function observe(session: string, { callsOf, screenOf }: SessionReads): Promise<ObservedSession> {
+  const asks = openDialogsOf(session).some(({ kind }) => kind === "question");
   const cwd = cwdForSession(session);
-  const [repo, calls, dismissed] = await Promise.all([repoOfDir(cwd), callsOf(session), dismissedDialogs(session, screenOf)]);
+  const [repo, calls, dismissed] = await Promise.all([repoOfDir(cwd), asks ? callsOf(session) : [], dismissedDialogs(session, screenOf)]);
   const state = activity.get(session);
   const dialogs = openDialogsOf(session).filter((dialog) => !dismissed.has(dialog));
   const question = questionOf(session, dialogs, calls);

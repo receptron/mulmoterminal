@@ -27,6 +27,13 @@ describe("what opens a dialog", () => {
     expect(after(permission(), note)).toEqual(after(permission()));
   });
 
+  it("is a subagent's own notification while another agent's dialog is open, but not one that names no agent", () => {
+    const note = { event: "Notification", notificationType: "permission_prompt" };
+    expect(after(question, { ...note, agentId: "sub" })).toHaveLength(2);
+    expect(after(permission("sub"), { ...note, agentId: "sub" })).toEqual(after(permission("sub")));
+    expect(after(permission("sub"), note)).toHaveLength(1);
+  });
+
   it("is each codex approval, which arrives as a notification naming its call", () => {
     const asks = (at: number) => ({ event: "Notification", notificationType: "permission_prompt", ...BASH, at });
     expect(after(asks(1), asks(5))).toEqual([{ kind: "permission", at: 5, call: expect.any(String) }]);
@@ -39,6 +46,22 @@ describe("what opens a dialog", () => {
   it("is one for each agent at a time, and another agent's stays", () => {
     expect(after(permission("sub"), question)).toHaveLength(2);
     expect(after(permission(), { event: "PermissionRequest", ...EDIT })).toMatchObject([{ at: 2 }]);
+  });
+});
+
+describe("a form an MCP server asks for", () => {
+  const form = (notificationType: string, agentId?: string) => ({ event: "Notification", notificationType, agentId });
+
+  it.each(["elicitation_response", "elicitation_complete"])("ends on its own %s, which ends no other dialog", (over) => {
+    expect(after(form("elicitation_dialog"), form(over))).toEqual([]);
+    expect(after(form("elicitation_dialog"), form(over, "sub"))).toHaveLength(1);
+    expect(after(permission(), form(over))).toHaveLength(1);
+    expect(after(question, form(over))).toHaveLength(1);
+  });
+
+  it("is a dialog of its own beside another agent's, and not over its own agent's", () => {
+    expect(after(permission("sub"), form("elicitation_dialog"))).toHaveLength(2);
+    expect(after(question, form("elicitation_dialog"))).toEqual(after(question));
   });
 });
 

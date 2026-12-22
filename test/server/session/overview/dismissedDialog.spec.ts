@@ -25,28 +25,27 @@ describe("screenDecides", () => {
 
 describe("dismissedOn", () => {
   it.each([
-    ["a dialog the phone's strict reader refuses", " Do you want to proceed?\n   1. Yes\n ❯ 2. Yes, and don't ask again\n   3. No"],
+    ["a permission the phone's strict reader refuses", " Do you want to proceed?\n   1. Yes\n ❯ 2. Yes, and don't ask again\n   3. No"],
     ["one inside a frame", "│ Tool use\n│ ❯ 1. Yes\n│   2. No"],
     [
       "codex's, captured from 0.177.4",
       "  $ touch zz.txt\n\n  1. Yes, proceed (y)\n› 2. Yes, and don't ask again (p)\n  3. No (esc)\n\n  Press enter to confirm",
     ],
-    ["a blank screen", " \n"],
-    ["a screen that could not be read", null],
-  ])("keeps a permission request on %s", (_name, screen) => {
-    expect(dismissedOn(screen, permission)).toBe(false);
+    ["a question whose cursor is on its button", "  1. [ ] A\n  2. [x] B\n❯ Submit"],
+    ["a menu whose cursor is not drawn, under the prompt that led to it", "❯ do it\n\nWhich way?\n  1. Left\n  2. Right"],
+  ])("is false on %s", (_name, screen) => {
+    expect(dismissedOn(screen)).toBe(false);
   });
 
-  it("lets it go at an input box, whatever numbered text is above", () => {
-    expect(dismissedOn("  1. first\n  2. second\n\n❯ \n  ? for shortcuts", permission)).toBe(true);
+  it.each([
+    ["claude's input box under a list it wrote", "  1. first\n  2. second\n\n❯ \n  ? for shortcuts"],
+    ["one with a draft in it", "❯ do it\n  1. first\n\n❯ and then"],
+    ["codex's input", "✔ You approved codex to run touch zz.txt this time\n\n• Done.\n\n› Ask Codex to do anything"],
+  ])("is true on %s", (_name, screen) => {
+    expect(dismissedOn(screen)).toBe(true);
   });
 
-  it("lets codex's go once it is back at its input", () => {
-    expect(dismissedOn("✔ You approved codex to run touch zz.txt this time\n\n• Done.\n\n› Ask Codex to do anything", permission)).toBe(true);
-  });
-
-  it("keeps a question whose cursor is on a row with no number", () => {
-    expect(dismissedOn("  1. [ ] A\n  2. [x] B\n❯ Submit", question)).toBe(false);
-    expect(dismissedOn("Done.\n\n❯ ", question)).toBe(true);
+  it.each([null, "", " \n"])("cannot tell from %j", (screen) => {
+    expect(dismissedOn(screen)).toBeNull();
   });
 });

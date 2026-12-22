@@ -145,7 +145,7 @@ const jumps = useGridJumps(
   state,
   focusedCellUid,
   () => orderUids.value,
-  () => nextTick(adoptUnplacedSessions),
+  (mayReveal) => nextTick(() => adoptUnplacedSessions(mayReveal)),
 );
 const expandedUid = computed(() => zoomedUid(state.value));
 // The page on screen, the whole list while zoomed, plus whatever the collection pane claimed —
@@ -711,19 +711,21 @@ let sweepCloses: Set<string> | null = null;
 // cell until a later route change or reload — the exact bug this whole path exists to fix (Codex,
 // this PR). One flag rather than a count: every sweep asks for the whole list, so N deferred
 // triggers and one are the same question.
-let sweepAgain = false;
+// Held as whether that sweep may bring a new cell to the front.
+let sweepAgain: (() => boolean) | null = null;
 let sweeping: Promise<void> = Promise.resolve();
-/** Settles once a sweep sent after this call has landed. */
-function adoptUnplacedSessions(): Promise<void> {
+const always = (): boolean => true;
+/** Settles once a sweep sent after this call has landed. `mayReveal` is asked as each cell is placed. */
+function adoptUnplacedSessions(mayReveal: () => boolean = always): Promise<void> {
   // One sweep at a time. The route watcher can fire again before the fetch resolves — leave the
   // grid for an overlay and come straight back — and both runs would read `cells` before either
   // inserted, so both would adopt the same session and give it two cells fighting over one socket.
   // The per-row guard below cannot catch that: it reads state neither call has written yet.
-  if (sweepCloses) sweepAgain = true;
-  else sweeping = sweepUnplacedSessions();
+  if (sweepCloses) sweepAgain = sweepAgain === always ? always : mayReveal;
+  else sweeping = sweepUnplacedSessions(mayReveal);
   return sweeping;
 }
-async function sweepUnplacedSessions(): Promise<void> {
+async function sweepUnplacedSessions(mayReveal: () => boolean): Promise<void> {
   const closedMeanwhile = (sweepCloses = new Set());
   try {
     const res = await fetchWithTimeout("/api/sessions/unplaced");
@@ -736,7 +738,7 @@ async function sweepUnplacedSessions(): Promise<void> {
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
       if (localCellOf(state.value.cells, row.id) || closedMeanwhile.has(row.id)) continue;
-      const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
+      const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id, reveal: row.reveal !== false && mayReveal() }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
       // by an attach, so the next load with room adopts it.
@@ -750,9 +752,10 @@ async function sweepUnplacedSessions(): Promise<void> {
     // Whatever came in while this was in flight, asked now that the state it would have raced is
     // written. Not route-guarded again: the trigger passed that check when it ARRIVED, and the
     // grid stays mounted under an overlay anyway — the cell is simply there when the user returns.
-    if (sweepAgain) {
-      sweepAgain = false;
-      await sweepUnplacedSessions();
+    const next = sweepAgain;
+    if (next) {
+      sweepAgain = null;
+      await sweepUnplacedSessions(next);
     }
   }
 }

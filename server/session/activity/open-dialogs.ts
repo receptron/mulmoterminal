@@ -36,6 +36,9 @@ const NONE: readonly OpenDialog[] = [];
 const ENDS_CALL: ReadonlySet<string> = new Set(["PostToolUse", "PostToolUseFailure"]);
 const ENDS_TURN: ReadonlySet<string> = new Set(["Stop", "StopFailure"]);
 
+const ELICITATION = "elicitation_dialog";
+const ENDS_ELICITATION: ReadonlySet<string | undefined> = new Set(["elicitation_response", "elicitation_complete"]);
+
 const digestOf = ({ toolName, toolInput }: DialogHook): string =>
   createHash("sha256")
     .update(JSON.stringify([toolName, toolInput ?? null]))
@@ -51,8 +54,11 @@ function openedBy(open: readonly OpenDialog[], hook: DialogHook): OpenDialog | n
   // Notification that names its call (codex-hook.ts).
   if ((event === PERMISSION_REQUEST_EVENT || notified) && toolName && toolName !== ASK_QUESTION_TOOL)
     return { kind: "permission", at, ...ownedBy(agentId), call: digestOf(hook) };
-  // Claude's names none, and follows a question or a request already here.
-  return notified && !toolName && open.length === 0 ? { kind: "permission", at, ...ownedBy(agentId) } : null;
+  // Claude's names none. It may be about a dialog already here, and unless it says whose it is, or is a form an
+  // MCP server asks for, that can be any agent's.
+  const saysWhose = Boolean(agentId) || hook.notificationType === ELICITATION;
+  const known = saysWhose ? open.some((dialog) => dialog.agentId === (agentId || undefined)) : open.length > 0;
+  return notified && !toolName && !known ? { kind: "permission", at, ...ownedBy(agentId) } : null;
 }
 
 // A prompt taken or a conversation changed: the input box is back, so nothing is on screen for any agent.
@@ -61,7 +67,8 @@ const endsEveryDialog = ({ event, source }: DialogHook): boolean => event === "U
 function endedBy(dialog: OpenDialog, hook: DialogHook): boolean {
   if (hook.at < dialog.at) return false;
   if (endsEveryDialog(hook)) return true;
-  if (dialog.agentId !== (hook.agentId || undefined) || hook.event === "Notification" || hook.event === PERMISSION_REQUEST_EVENT) return false;
+  if (dialog.agentId !== (hook.agentId || undefined) || hook.event === PERMISSION_REQUEST_EVENT) return false;
+  if (hook.event === "Notification") return dialog.kind === "permission" && dialog.call === undefined && ENDS_ELICITATION.has(hook.notificationType);
   if (dialog.kind === "question") return ENDS_TURN.has(hook.event) || (ENDS_CALL.has(hook.event) && hook.toolUseId === dialog.toolUseId);
   // Calls run side by side: another one finishing says nothing about the one that waits.
   return !ENDS_CALL.has(hook.event) || dialog.call === undefined || dialog.call === digestOf(hook);

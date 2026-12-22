@@ -63,9 +63,9 @@ describe("a permission asked in the terminal being viewed, which raises no unrea
     expect(await (await boot()).blocked()).not.toBe(true);
   });
 
-  it("is heard while nothing is attached, for a session this server knows", async () => {
+  it("is heard while nothing is attached and nothing else is known of the session", async () => {
     const server = await boot();
-    server.registry.activity.set(ID, { working: true });
+    server.registry.activity.delete(ID);
     await server.hook({ ...ASKS, agent_id: "sub" });
     await server.hook({ ...RUNS, tool_input: { command: "ls" } });
     expect(await server.blocked()).toBe(true);

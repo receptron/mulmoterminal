@@ -12,6 +12,8 @@
 - **The screen is asked only what no hook reports** (`dismissedDialog.ts`): a permission request typed into since,
   since a denial sends no hook, and any dialog older than this server process. It can only take a dialog away, and
   only when it was read and shows no menu.
+- **Only reported dialogs**: Codex sends no approval hook when started with a prompt, on Windows, or while its
+  hook is untrusted, and a hook sent while the server is down is lost. Child 3 (noticing a stall) covers these.
 - **Accepted limits**: outside tmux a denied request stays listed until the agent's next event; keys sent through
   another tmux client are not seen; an activity file written by the previous version carries no dialogs, so one
   open across that single upgrade restart is listed only from the next one on.

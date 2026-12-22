@@ -136,12 +136,13 @@ describe("a link to a session the server started, which no cell holds", () => {
 
   it("does not take the screen from a user who has done something since", async () => {
     await open("/terminals", 0);
-    const answer = serveLater([started(1, false)]);
+    const answer = serveLater([started(1, true), started(2, true)]);
     await router.push(`/terminals?session=${uuid(1, "b")}`);
     await flushPromises();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     await answerAll(answer);
     expect(enlarged()).toBe(sessionOf(0));
+    expect(wrapper?.findComponent(GridStub).props("cells")).toHaveLength(COUNT + 2);
     expect(gridDeepLinkMissed.value).toBe(false);
   });
 

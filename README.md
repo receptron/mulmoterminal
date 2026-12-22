@@ -2072,7 +2072,9 @@ narrow and tall for one record you are discussing — and each position keeps it
   do not hold a worktree back, but they go with it, so the row and the confirmation name them.
 - **Overview** — the inbox icon on the toolbar (`/overview`, with the number waiting on it) lists every session,
   over every project, that has stopped for you. Claude's questions are answered there, with a button or in
-  your own words; a permission prompt has a button to its terminal. Below, one line per repository says how many
+  your own words; a permission prompt has a button to its terminal. It lists what the
+  agent reports: not a question in plain text, a dialog that opened while the server was down, or an approval of a
+  Codex session started with a prompt, on Windows, or without its hook trusted. Below, one line per repository says how many
   sessions are waiting and working.
 - **Automations** — **More features** → **Automations** lists everything the scheduler runs: the
   built-in tasks (collection and feed refresh, one per folder, folded into one row; Google

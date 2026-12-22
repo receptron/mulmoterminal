@@ -11,7 +11,12 @@ import { useGridSessionJump } from "./gridSessionJump";
 import { useGridDeepLink } from "./useGridDeepLink";
 
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
-export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number | null>, order: () => readonly number[], adoptUnplaced: () => Promise<void>) {
+export function useGridJumps(
+  state: Ref<GridState>,
+  focusedCellUid: Ref<number | null>,
+  order: () => readonly number[],
+  adoptUnplaced: (mayReveal: () => boolean) => Promise<void>,
+) {
   const focusSoon = (uid: number | null): void => {
     const slot = uid === null ? null : slotKeyOfUid(state.value.cells, uid);
     if (slot !== null) void nextTick(() => conn.focus(slot));

@@ -9,18 +9,20 @@ export interface DialogClock {
   lastWriteMs: number | null;
 }
 
-// A menu row, its frame aside. Looser than permissionPrompt.ts on purpose: that one decides where a key may be
-// typed. A question's cursor can sit on a row with no number, so for one any numbered row will do.
+// By position, since numbers and the cursor mark are ordinary text too: an idle agent's last cursor mark is
+// its input box, with any list it wrote above it, while a menu has numbered rows at its cursor or below. The
+// button under a question's choices has no number. Looser than permissionPrompt.ts on purpose: that one
+// decides where a key may be typed.
 const FRAME = /^[\s│]+/u;
 const CURSOR = /^[❯›>]/u;
 const NUMBERED = /^\d+\. /u;
+const MENU_BUTTON = /^(?:Submit|Next)\b/u;
 
-function showsMenu(screen: string, needsCursor: boolean): boolean {
-  return screen.split("\n").some((line) => {
-    const row = line.replace(FRAME, "");
-    const hasCursor = CURSOR.test(row);
-    return (hasCursor || !needsCursor) && NUMBERED.test(hasCursor ? row.slice(1).trimStart() : row);
-  });
+function showsMenu(screen: string): boolean {
+  const rows = screen.split("\n").map((line) => line.replace(FRAME, ""));
+  const cursorAt = rows.findLastIndex((row) => CURSOR.test(row));
+  const labels = rows.map((row) => row.replace(CURSOR, "").trimStart());
+  return labels.slice(Math.max(cursorAt, 0)).some((label) => NUMBERED.test(label)) || (cursorAt >= 0 && MENU_BUTTON.test(labels[cursorAt] ?? ""));
 }
 
 /** Whether the screen has a say. One nobody touched since this server heard it open is open. A dialog only a
@@ -30,7 +32,7 @@ export function screenDecides(dialog: OpenDialog, { hostStartedMs, lastWriteMs }
   return dialog.call !== undefined && lastWriteMs !== null && lastWriteMs >= dialog.at;
 }
 
-export function dismissedOn(screen: string | null, dialog: OpenDialog): boolean {
-  if (screen === null || screen.trim() === "") return false;
-  return !showsMenu(screen, dialog.kind === "permission");
+/** Null when the screen cannot tell. */
+export function dismissedOn(screen: string | null): boolean | null {
+  return screen === null || screen.trim() === "" ? null : !showsMenu(screen);
 }

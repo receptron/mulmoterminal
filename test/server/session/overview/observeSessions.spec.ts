@@ -164,6 +164,21 @@ describe("a permission request", () => {
     expect((await seen())?.blocked).toBe(true);
   });
 
+  it("stays over when a later read cannot see the screen, until a menu is seen again", async () => {
+    noteOtherWrite(ID);
+    expect((await seen())?.blocked).toBe(false);
+    screenOf.mockResolvedValue(null);
+    expect((await seen())?.blocked).toBe(false);
+    screenOf.mockResolvedValue("❯ 1. Yes\n  2. No");
+    expect((await seen())?.blocked).toBe(true);
+  });
+
+  it("reads no tool calls", async () => {
+    const callsOf = vi.fn(async () => []);
+    await observeSessions({ callsOf, screenOf });
+    expect(callsOf).not.toHaveBeenCalled();
+  });
+
   it("is not taken for the one it replaced while the screen was being read", async () => {
     noteOtherWrite(ID);
     screenOf.mockImplementation(async () => {

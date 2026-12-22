@@ -52,12 +52,13 @@ function usePageTurns() {
 
 /** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell.
  *  `adoptUnplaced` gives a cell to every session the server started that has none, for a link to one of those.
+ *  A new cell may come to the front only while `mayReveal` holds.
  *  Returns whether a page change was following's own, for the grid's sort-focus guard. */
 export function useGridDeepLink(
   state: Ref<GridState>,
   order: () => readonly number[],
   jumpToTerminal: (uid: number) => void,
-  adoptUnplaced: () => Promise<void> = async () => {},
+  adoptUnplaced: (mayReveal: () => boolean) => Promise<void> = async () => {},
 ) {
   // A cell the server has closed stays in the grid until it would be shown, then goes before it renders: not a match.
   const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid && !cellClosing(uid)));
@@ -88,8 +89,9 @@ export function useGridDeepLink(
     const at = moves;
     const here = deepLinkTarget(link, ordered());
     if (here !== null) goTo(here);
-    await adoptUnplaced();
-    if (at !== moves) return;
+    const wanted = (): boolean => at === moves;
+    await adoptUnplaced(wanted);
+    if (!wanted()) return;
     const uid = deepLinkTarget(link, ordered());
     showMissed(uid === null);
     if (uid !== null && (uid !== here || !inView(uid))) goTo(uid);
