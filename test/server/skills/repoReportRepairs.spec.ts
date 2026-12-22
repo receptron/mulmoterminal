@@ -263,7 +263,11 @@ describe("the groups", () => {
     const repairs = Array.from({ length: 27 }, (_, index) => fix(100 + index, 2 + index / 10));
     const read = repairs.map(({ number }, index): [number, ReplacedLine[]] => [number, lines(1, writer(index < 16 ? 1 : index, 1))]);
     const figures = figuresOf(repairs, read);
-    expect([figures.groupsFound, figures.groups.length, figures.groups[0]?.repairs, figures.groups[0]?.followedBy.length]).toEqual([12, 10, 16, 15]);
+    expect([figures.groupsFound, figures.groups.length, figures.groups[0]?.repairs]).toEqual([12, 10, 16]);
+    expect(membersOf(figures.groups.slice(0, 1))).toEqual(repairs.slice(0, 15).map(({ number }) => number));
+    const inFiles = [["a", 1], ["b", 4], ["c", 2], ["d", 3]] as const; // prettier-ignore
+    const spread = inFiles.flatMap(([name, count]) => lines(count, writer(1, 1), name));
+    expect(figuresOf([fix(2, 3)], [[2, spread]]).groups[0]?.followedBy[0]?.files).toEqual(["b", "d", "c"]);
   });
 
   it("tell what replaced nothing from what could not be read, and leave both out of the shares", () => {
@@ -291,11 +295,13 @@ describe("the groups", () => {
 
 describe("reading who wrote the lines", () => {
   const list = (nodes: unknown[], totalCount = nodes.length) => ({ totalCount, nodes });
+  // Not the name the reader is asked for: GitHub answers under the one the repository has now.
+  const moved = { nameWithOwner: "octo/renamed" };
   const node = (number: number, mergedAt: string | null, over = {}) => ({
-    ...{ number, title: `feat: ${String(number)}`, mergedAt, repository: { nameWithOwner: "Octo/Hello" } },
+    ...{ number, title: `feat: ${String(number)}`, mergedAt, repository: moved },
     ...over,
   });
-  const associated = (...nodes: unknown[]) => ({ associatedPullRequests: list(nodes) });
+  const associated = (...nodes: unknown[]) => ({ repository: moved, associatedPullRequests: list(nodes) });
   const patch = "@@ -1,3 +1,1 @@\n-first line\n keep\n-third line";
   const file = (filename: string) => ({ filename, changes: 2, patch });
   const asked = (number: number) => ({ number, mergedAt: day(10), baseId: `b${String(number)}`, headId: `h${String(number)}` });
@@ -543,7 +549,7 @@ describe("reading who wrote the lines", () => {
     expect(history).toMatch(/object\(oid:\$at\).* a1:blame\(path:\$v1\)/);
     expect(history).toContain("$at:GitObjectID!");
     expect(history).toContain("a0:blame(path:$v0){ranges{startingLine endingLine commit{oid}}}");
-    expect(commits).toContain("associatedPullRequests(first:100){totalCount nodes{number title mergedAt repository{nameWithOwner}}}");
+    expect(commits).toContain("repository{nameWithOwner} associatedPullRequests(first:100){totalCount nodes{number title mergedAt repository{nameWithOwner}}}");
     const labels = "labels(first:20){totalCount nodes{name}}";
     expect(marks).toContain(`a0:pullRequest(number:$v0){${labels} closingIssuesReferences(first:10){totalCount nodes{${labels}}}}`);
     expect(commits).toMatch(/a0:object\(expression:\$v0\).* a1:object\(expression:\$v1\)/);

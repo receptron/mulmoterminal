@@ -10,8 +10,8 @@ const ITEMS_PER_CALL = 25;
 const ITEMS_PER_RETRY = 10;
 
 const HOST = ["api", "--hostname", "github.com"];
-// Every open branch that holds the commit counts too, so there can be many.
-const ASSOCIATED = "associatedPullRequests(first:100){totalCount nodes{number title mergedAt repository{nameWithOwner}}}";
+// Every open branch that holds the commit counts too, so there can be many. The name asked for can be one the repository had before.
+const ASSOCIATED = "repository{nameWithOwner} associatedPullRequests(first:100){totalCount nodes{number title mergedAt repository{nameWithOwner}}}";
 
 const chunks = (items, size) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
 
@@ -106,9 +106,9 @@ async function linesReplacedBy(asked, { baseId, headId }) {
 }
 
 /** A commit can be in several PRs of a stack. The one merged first brought it in. */
-function writerOf(commit, repo) {
+function writerOf(commit) {
   const [first] = commit.associatedPullRequests.nodes
-    .filter((pr) => pr.mergedAt && pr.repository.nameWithOwner.toLowerCase() === repo.toLowerCase())
+    .filter((pr) => pr.mergedAt && pr.repository.nameWithOwner === commit.repository.nameWithOwner)
     .toSorted((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt));
   return first ? { number: first.number, title: first.title, mergedAt: Date.parse(first.mergedAt) } : null;
 }
@@ -120,7 +120,7 @@ async function writersOf(asked, commits) {
   return commits
     .map((commit, index) => [commit, answers[index]])
     .filter(isWhole)
-    .map(([commit, found]) => [commit, writerOf(found, asked.repo)]);
+    .map(([commit, found]) => [commit, writerOf(found)]);
 }
 
 async function bugMarksOf(asked, numbers) {
