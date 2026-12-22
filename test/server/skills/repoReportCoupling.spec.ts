@@ -62,7 +62,7 @@ describe("files that change together", () => {
       ...apart(alone, `a/${name}.ts`),
       ...apart(alone, `b/${name}.ts`),
     ];
-    const found = namesOf(couplingFor(merged([...pairOf("weak", 8, 4), ...pairOf("sure", 9, 0), ...pairOf("few", 6, 0), ...unrelated(60)])));
+    const found = namesOf(couplingFor(merged([...pairOf("weak", 8, 4), ...pairOf("sure", 12, 1), ...pairOf("few", 6, 0), ...unrelated(60)])));
     expect(found.map(([file]) => file)).toEqual(["a/sure.ts", "a/few.ts", "a/weak.ts"]);
   });
 
