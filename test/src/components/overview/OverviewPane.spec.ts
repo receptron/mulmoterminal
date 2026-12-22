@@ -39,6 +39,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.useRealTimers();
   gridSessionJump.value = null;
   vi.unstubAllGlobals();
 });
@@ -75,6 +76,18 @@ describe("OverviewPane", () => {
     await flushPromises();
     expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=question-failure]").text()).toContain("Finish it in the terminal");
+  });
+
+  it("asks again when the question is still open long after the answer", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    const wrapper = await shown();
+    vi.useFakeTimers();
+    await wrapper.get("[data-testid=question-option]").trigger("click");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=question-option]").exists()).toBe(true);
   });
 
   it("offers only the terminal for a permission prompt, and for a session it cannot type into", async () => {

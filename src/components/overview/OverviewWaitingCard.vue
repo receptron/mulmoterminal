@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One session stopped on the user (#4225): its question answered here, or the way to its terminal when
 // only the terminal can answer.
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { CHAT_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../../common/askQuestion";
 import type { OverviewWaiting } from "../../../common/overview";
@@ -17,6 +17,12 @@ type Phase = "asking" | "sending" | "sent";
 const phase = ref<Phase>("asking");
 const failure = ref<AnswerFailure | null>(null);
 
+// An answered question leaves the list, and this card with it. One still here after this long did not
+// take the answer, so it is asked again rather than left reading as answered.
+const ASK_AGAIN_MS = 20_000;
+let askAgain: ReturnType<typeof setTimeout> | undefined;
+onUnmounted(() => clearTimeout(askAgain));
+
 const answerHere = computed(() => props.item.question !== null && props.item.answerable);
 const inGrid = computed(() => gridSessionJump.value?.has(props.item.session) ?? false);
 const openTerminal = (): void => gridSessionJump.value?.goTo(props.item.session);
@@ -29,6 +35,7 @@ async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | n
   phase.value = "sending";
   failure.value = await post(event);
   phase.value = failure.value === null || failure.value === "closed" ? "sent" : "asking";
+  if (phase.value === "sent") askAgain = setTimeout(() => (phase.value = "asking"), ASK_AGAIN_MS);
   await refreshOverview();
 }
 
