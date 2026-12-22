@@ -71,12 +71,13 @@ function humanReply(conversation, entry, at) {
 const busyWith = ({ at, end, isCi }) => [at, isCi && end !== null ? end : Math.min(end ?? Infinity, at + BACKGROUND_LIMIT_MS)];
 
 /** What a whole conversation waited for. Only its end tells how long a background task ran, and while one
- *  did, the agent was waiting for that and not for the person. */
+ *  did, or CI was watched, the agent was waiting for that and not for the person, even with a question open. */
 function waitsOf(conversation) {
-  const busy = conversation.tasks.map(busyWith);
+  const busy = [...conversation.tasks.map(busyWith), ...conversation.ci];
   const watched = conversation.tasks.filter(({ isCi, end }) => isCi && end !== null).map(({ at, end }) => [at, end]);
   const replies = conversation.replies.map((reply) => ({ ...reply, waits: without([reply.from, reply.at], busy) }));
-  return { human: [...conversation.asked, ...replies.flatMap(({ waits }) => waits)], ci: [...conversation.ci, ...watched], replies };
+  const asked = conversation.asked.flatMap((span) => without(span, busy));
+  return { human: [...asked, ...replies.flatMap(({ waits }) => waits)], ci: [...conversation.ci, ...watched], replies };
 }
 
 /** What arrived while the agent was working is written as an attachment and nowhere else. Nobody was being

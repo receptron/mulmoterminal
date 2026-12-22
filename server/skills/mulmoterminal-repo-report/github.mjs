@@ -92,15 +92,25 @@ function checkOf(context) {
   if (context.__typename === "StatusContext") {
     // A pending status has no end, and is not taken as running: many mean "not mergeable yet" for as long as the PR is open.
     const end = context.state === "PENDING" || context.state === "EXPECTED" ? null : ms(context.createdAt);
-    return { name: context.context, start: null, end, running: false, failed: FAILED.has(context.state), passed: context.state === "SUCCESS" };
+    return {
+      name: context.context,
+      start: null,
+      end,
+      running: false,
+      failed: FAILED.has(context.state),
+      passed: context.state === "SUCCESS",
+      cancelled: false,
+    };
   }
   return {
     name: context.name,
     start: ms(context.startedAt),
     end: ms(context.completedAt),
-    running: RUNNING.has(context.status),
+    // GitHub leaves some checks IN_PROGRESS for good after giving them an end and a conclusion.
+    running: RUNNING.has(context.status) && !context.completedAt,
     failed: FAILED.has(context.conclusion),
     passed: context.conclusion === "SUCCESS",
+    cancelled: context.conclusion === "CANCELLED",
   };
 }
 

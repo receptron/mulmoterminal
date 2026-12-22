@@ -103,6 +103,11 @@ describe("the conversations layer", () => {
     const asks = { type: "assistant", timestamp: at(1), message: { content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: {} }] } };
     expect(figures([link(0), asks])).toMatchObject({ waitingForPersonHours: 0, agentAndUnclassifiedHours: 10 });
     expect(figures([link(0), asks, result(4, "q")])).toMatchObject({ waitingForPersonHours: 3 });
+    const watch = runs(0.5, "a", "gh pr checks 1 --watch", true);
+    const during = [link(0), watch, result(0.5, "a"), asks, notified(3, "a"), result(4, "q")];
+    expect(figures(during)).toMatchObject({ waitingForPersonHours: 1, waitingForCiHours: 2.5 });
+    const together = [link(0), asks, runs(1, "a", "gh pr checks 1 --watch"), result(3, "a"), result(4, "q")];
+    expect(figures(together)).toMatchObject({ waitingForPersonHours: 1, waitingForCiHours: 2 });
   });
 
   it("does not let a server left running excuse the person all day", () => {

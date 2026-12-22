@@ -7,18 +7,9 @@ import { codeFiles, figuresOf, fixesAroundFeatures, isFix, toleratedChecks, wils
 import { pullRequestOf, readPullRequests } from "../../../server/skills/mulmoterminal-repo-report/github.mjs";
 import { report, type Readers } from "../../../server/skills/mulmoterminal-repo-report/report.mjs";
 import { askedFor } from "../../../server/skills/mulmoterminal-repo-report/arguments.mjs";
-import { DAY, event, h, HOUR, MINUTE, pr, T0 } from "../../helpers/repoReport";
+import { check, DAY, event, h, HOUR, MINUTE, pr, T0 } from "../../helpers/repoReport";
 import { seededRandom } from "../../helpers/seededRandom";
 
-const check = (start: number, end: number, over: Partial<Check> = {}): Check => ({
-  name: "test",
-  start,
-  end,
-  failed: false,
-  passed: true,
-  running: false,
-  ...over,
-});
 const brief = (segments: Segment[]): string[] =>
   segments.map(({ from, to, turn, login }) => `${turn}:${login ?? "-"} ${String((from - T0) / HOUR)}-${String((to - T0) / HOUR)}`);
 const turns = (over: Partial<PullRequest>, ignored?: Set<string>): string[] => brief(turnsOf(pr(over), h(100), ignored));
@@ -293,6 +284,8 @@ describe("the figures", () => {
         pr({ number: from + n, commits: [{ id: `c${String(from + n)}`, at: h(0), checks: [check(h(0), h(1))] }] }),
       );
     const failed = [failing(1, "test"), failing(2, "test")];
+    const skipped = pr({ number: 99, commits: [{ id: "c99", at: h(0), checks: [check(h(1), h(1), { passed: false })] }] });
+    expect(toleratedChecks([...failed, ...passing(3, 10), skipped]).size).toBe(1);
     expect([toleratedChecks([...failed, ...passing(3, 10)]).size, toleratedChecks([...failed, ...passing(3, 11)]).size]).toEqual([1, 0]);
   });
 
@@ -460,6 +453,27 @@ describe("a pull request as GitHub sends it", () => {
       [false, null],
       [false, null],
     ]);
+  });
+
+  it("takes a check that has an end as ended, though GitHub still calls it in progress", () => {
+    const dates = { startedAt: "2026-06-01T00:00:00Z", completedAt: "2026-06-01T01:00:00Z" };
+    const run = (conclusion: string): unknown => ({ __typename: "CheckRun", name: "test", status: "IN_PROGRESS", conclusion, ...dates });
+    const commit = { oid: "c", committedDate: dates.startedAt, statusCheckRollup: { contexts: list([run("SUCCESS"), run("CANCELLED")]) } };
+    expect(pullRequestOf(node({ commits: list([{ commit }]) })).commits[0]?.checks).toMatchObject([
+      { running: false, passed: true, cancelled: false },
+      { running: false, passed: false, cancelled: true },
+    ]);
+  });
+
+  it("knows a failure by every name GitHub has for one", () => {
+    const run = (conclusion: string): unknown => ({ __typename: "CheckRun", name: conclusion, status: "COMPLETED", conclusion });
+    const status = (state: string): unknown => ({ __typename: "StatusContext", context: state, state, createdAt: "2026-06-01T00:00:00Z" });
+    const failures = [...["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"].map(run), ...["FAILURE", "ERROR"].map(status)];
+    const contexts = list([...failures, ...["SUCCESS", "NEUTRAL", "SKIPPED"].map(run), status("SUCCESS")]);
+    const commit = { oid: "c", committedDate: "2026-06-01T00:00:00Z", statusCheckRollup: { contexts } };
+    const checks = pullRequestOf(node({ commits: list([{ commit }]) })).commits[0]?.checks ?? [];
+    expect(checks.map(({ failed }) => failed)).toEqual([...failures.map(() => true), false, false, false, false]);
+    expect(checks.map(({ passed }) => passed)).toEqual([...failures.map(() => false), true, false, false, true]);
   });
 
   it("takes the bug label from an issue it closes", () => {

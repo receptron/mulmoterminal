@@ -57,10 +57,17 @@ Traps:
 - `ci` is the time checks were unfinished, not the time somebody waited for them: people and agents go on working.
   Gaps of up to five minutes with nothing running count as `ci`; a longer one goes to the turn that would follow.
 - A check can finish last because it started late. Before blaming a slow check, compare its start with the commit's
-  time on a few PRs (`gh api --hostname github.com repos/<owner>/<repo>/commits/<sha>/check-runs`). A late start has several causes:
-  a job it depends on, a commit pushed later than it was made, or a queue for runners. Look at the workflow's
-  `needs` and at the jobs' `created_at` and `started_at` (`gh api --hostname github.com repos/<owner>/<repo>/actions/runs/<id>/jobs`), and
-  recommend fewer jobs or more runners only when the queue is seen there.
+  time on a few PRs. A late start has several causes: a job it depends on, a commit pushed later than it was made, or a
+  queue for runners. Look at the workflow's `needs` and at the jobs' `created_at` and `started_at`, and recommend fewer jobs
+  or more runners only when the queue is seen there.
+- GitHub gives only the newest attempt of a check that was run again. A failure followed by a passing re-run is not in
+  `failureShare`, and the time in between is in another turn, so a flaky check looks better than it is. When a
+  finding rests on failures, look for runs with `run_attempt` above 1 on the commits of the PRs it is about, and read their
+  earlier attempts. Say how many commits you looked at.
+- For both, ask by commit and read every page, since a repository's newest runs are about other work:
+  `gh api --hostname github.com --paginate "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100"`,
+  `"repos/<owner>/<repo>/actions/runs?head_sha=<sha>&per_page=100"`, and for the jobs of a run with all its attempts
+  `"repos/<owner>/<repo>/actions/runs/<id>/jobs?filter=all&per_page=100"`.
 - Every check counts, also one nobody waits for, such as a bot's review, and one late result can add hours to
   a PR. Ask which checks matter here, and look at the PR before resting a finding on it.
 - `review` sees requests, verdicts and outside contributors. Reviews done elsewhere, or posted as the author's own
