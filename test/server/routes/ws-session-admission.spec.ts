@@ -15,7 +15,7 @@ import type { PtyEntry } from "../../../server/session/types.js";
 
 const { wrongEndpointReason, settledEntry } = await import("../../../server/routes/ws-routes.js");
 const { unlessClosed } = await import("../../../server/routes/ws-closed-session.js");
-const { rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
+const { forgetSessionClosed, rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
 const { ptys } = await import("../../../server/session/registry.js");
 
 const SID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
@@ -88,7 +88,8 @@ describe("settledEntry", () => {
     const ws = { ...fakeOpenWs(), on: vi.fn(), off: vi.fn() } as unknown as ReturnType<typeof fakeOpenWs>;
     const early = fakeEarly();
     const settled: unknown[] = [];
-    await unlessClosed(ws, { url: `/ws?session=${SID}` }, async () => {
+    forgetSessionClosed(SID);
+    await unlessClosed(ws, { url: `/ws?session=${SID}&continues=1` }, async () => {
       rememberSessionEnded(SID);
       settled.push(settledEntry(ws, "claude", SID, hadLive, early));
     });
@@ -101,7 +102,8 @@ describe("settledEntry", () => {
     const current = entryOf("claude");
     const ws = { ...fakeOpenWs(), on: vi.fn(), off: vi.fn() } as unknown as ReturnType<typeof fakeOpenWs>;
     const settled: unknown[] = [];
-    await unlessClosed(ws, { url: `/ws?session=${SID}` }, async () => {
+    forgetSessionClosed(SID);
+    await unlessClosed(ws, { url: `/ws?session=${SID}&continues=1` }, async () => {
       rememberSessionEnded(SID);
       ptys.set(SID, current);
       settled.push(settledEntry(ws, "claude", SID, true, fakeEarly()));

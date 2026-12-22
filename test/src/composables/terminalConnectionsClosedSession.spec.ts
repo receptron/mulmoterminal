@@ -11,7 +11,7 @@ vi.mock("@xterm/addon-clipboard", async () => (await import("../../helpers/xterm
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 import * as conn from "../../../src/composables/useTerminalConnections";
-import { onSlotClosed } from "../../../src/composables/closedSlots";
+import { onSlotClosed, onSlotSession } from "../../../src/composables/slotAnnouncements";
 import { FakeWebSocket } from "../../helpers/xtermDouble";
 
 const KEY = "cell-closed";
@@ -134,145 +134,23 @@ describe("a slot whose session may have been closed", () => {
     expect(closed).toEqual([]);
   });
 
-  // The notice of a close comes by another way than the terminal's frames, and can be late.
-  describe("against a close", () => {
-    const at = (count: number, server = "a") => ({ server, count });
-    const outlives = (...closes: Parameters<typeof conn.outlivesClose>[1][]) => closes.map((close) => conn.outlivesClose(KEY, close));
-    const attachAndLeave = (over: Partial<conn.ConnTarget> = {}): FakeWebSocket => {
-      const host = document.createElement("div");
-      conn.attach(KEY, target(over), {}, host);
-      conn.detach(KEY, host);
-      return lastSocket();
-    };
-    const answer = (ws: FakeWebSocket, closes?: unknown, id = S) => ws.onmessage?.(frame({ type: "session", id, closes }));
-
-    it("outlives any close while the server has not answered its opening", () => {
-      attachAndLeave({ opened: true });
-      expect(outlives(undefined, at(1), at(99))).toEqual([true, true, true]);
-    });
-
-    it("outlives the closes the server had made when it answered, and no other", () => {
-      answer(attachAndLeave({ opened: true }), at(5));
-      expect(outlives(undefined, at(4), at(5), at(6))).toEqual([false, true, true, false]);
-    });
-
-    // The count starts again with the server.
-    it("does not outlive a close of another server, whatever its count", () => {
-      answer(attachAndLeave({ opened: true }), at(5));
-      expect(outlives(at(1, "b"), at(9, "b"))).toEqual([false, false]);
-    });
-
-    it("outlives none that a server without marks names, nor when there is no slot", () => {
-      answer(attachAndLeave({ opened: true }));
-      expect(outlives(at(1))).toEqual([false]);
-      conn.release(KEY);
-      expect(outlives(at(1))).toEqual([false]);
-    });
-
-    // The notice overtakes the answer, which alone says which of the two came last.
-    it.each([
-      [6, 5, [KEY]],
-      [5, 5, []],
-      [4, 5, []],
-    ])("settles a close %i heard of before the answer that saw %i", (close, seen, expected) => {
-      const ws = attachAndLeave({ opened: true });
-      expect(outlives(at(close))).toEqual([true]);
-      expect(closed).toEqual([]);
-      answer(ws, at(seen));
-      expect(closed).toEqual(expected);
-      answer(ws, at(seen));
-      expect(closed).toEqual(expected);
-    });
-
-    it("keeps a close heard of through a retry, and not once pointed at a session again", () => {
-      const ws = attachAndLeave({ opened: true });
-      outlives(at(6));
-      answer(reconnect(ws), at(5));
-      expect(closed).toEqual([KEY]);
-      conn.retarget(KEY, target());
-      outlives(at(8));
-      conn.retarget(KEY, target());
-      answer(lastSocket(), at(7));
-      expect(closed).toEqual([KEY]);
-    });
-
-    it("does not hold a close against another session the server answered with", () => {
-      const ws = attachAndLeave({ opened: true });
-      outlives(at(6));
-      answer(ws, at(5), OTHER);
-      expect(closed).toEqual([]);
-      expect(outlives(at(7))).toEqual([true]);
-    });
-
-    it("stops being opened once the server refused it", () => {
-      attachAndLeave({ opened: true }).onmessage?.(frame({ type: "error", message: "no" }));
-      expect(outlives(at(1))).toEqual([false]);
-    });
-
-    // The page tells its cell the id it asked for at once; the server has said nothing yet.
-    it("is still being opened after the view was told its session", () => {
-      const onSession = vi.fn();
-      attach({ opened: true }, { onSession });
-      expect(onSession).toHaveBeenCalledWith(S);
-      expect(outlives(at(99))).toEqual([true]);
-    });
-
-    it("forgets what it saw when it is pointed at a session again", () => {
-      answer(attach(), at(5));
-      conn.retarget(KEY, target());
-      answer(lastSocket());
-      expect(outlives(at(5))).toEqual([false]);
-    });
-  });
-
   // A Relaunch of a shell gets another id, and its cell can be paged away when the server names it.
-  describe("answered with another session while no view is there", () => {
-    const relaunched = (): FakeWebSocket => {
-      const host = document.createElement("div");
-      conn.attach(KEY, target(), {}, host);
-      conn.retarget(KEY, target());
-      conn.detach(KEY, host);
-      const ws = lastSocket();
-      ws.onmessage?.(frame({ type: "session", id: OTHER }));
-      return ws;
-    };
-
-    it("tells the view that comes back asking for the first one, and stays on it", () => {
-      const ws = relaunched();
-      const onSession = vi.fn();
-      expect(attach({}, { onSession })).toBe(ws);
-      expect(onSession.mock.calls).toEqual([[OTHER]]);
-    });
-
-    it("stays on it for a view asking for that one, too", () => {
-      const ws = relaunched();
-      expect(attach({ sessionId: OTHER })).toBe(ws);
-    });
-
-    it("connects anew for the first one when its own view was told", () => {
-      vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      const ws = attach({}, { onSession: vi.fn() });
-      ws.onmessage?.(frame({ type: "session", id: OTHER }));
-      expect(attach()).not.toBe(ws);
-    });
-
-    it("does so after a reconnect in between", () => {
-      const ws = reconnect(relaunched());
-      ws.onmessage?.(frame({ type: "session", id: OTHER }));
-      expect(attach()).toBe(ws);
-    });
-
-    it.each([{ sessionId: "33333333-2222-4333-8444-555555555555" }, { opened: true }])("connects anew for a view asking for something else: %j", (over) => {
-      vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      const ws = relaunched();
-      expect(attach(over)).not.toBe(ws);
-    });
-
-    it("connects anew for a view asking for the first one after another view was told", () => {
-      vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      const ws = relaunched();
-      attach();
-      expect(attach()).not.toBe(ws);
-    });
+  it("names its session to the grid only while no view is there to hear it", () => {
+    const named: string[][] = [];
+    const offSession = onSlotSession((...news) => named.push(news));
+    const host = document.createElement("div");
+    const onSession = vi.fn();
+    conn.attach(KEY, target(), { onSession }, host);
+    lastSocket().onmessage?.(frame({ type: "session", id: S }));
+    expect(named).toEqual([]);
+    conn.retarget(KEY, target());
+    conn.detach(KEY, host);
+    onSession.mockClear();
+    const ws = lastSocket();
+    ws.onmessage?.(frame({ type: "session", id: OTHER }));
+    offSession();
+    expect(named).toEqual([[KEY, OTHER]]);
+    expect(onSession).not.toHaveBeenCalled();
+    expect(attach({ sessionId: OTHER })).toBe(ws);
   });
 });

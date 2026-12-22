@@ -99,21 +99,22 @@ describe("a save over what another tab stored", () => {
     expect(storedSessions()).toEqual([B, A]);
   });
 
-  // Another tab opened A again in a cell of its own before this one dropped its cell, or saved in between (#4216).
-  it.each([0, 1, 2])("keeps the cell another tab opened in place of one it lets go, after %i saves of its own", async (saves) => {
-    const cells = [
-      { id: "00000000-0000-4000-8000-000000000001", session: A, cwd: "/a" },
-      { id: "00000000-0000-4000-8000-000000000002", session: B, cwd: "/b" },
-    ];
-    const theirs = "00000000-0000-4000-8000-000000000003";
-    localStorage.setItem("grid_v2", stored(cells));
+  // The server closed A, and another tab opened it again in a cell of its own before this one let go of its cell (#4216).
+  it.each([
+    { name: "keeps the cell another tab opened, as it stored it", isTheirs: true, expected: [B, A] },
+    { name: "takes this tab's own cell out", isTheirs: false, expected: [B] },
+  ])("$name when it lets go for a close", async ({ isTheirs, expected }) => {
+    const [own, theirs] = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000003"];
+    const other = { id: "00000000-0000-4000-8000-000000000002", session: B, cwd: "/b" };
+    localStorage.setItem("grid_v2", stored([{ id: own, session: A, cwd: "/a", parked: true }, other]));
     const mirror = await load();
     const state = mirror.loadGridState();
-    localStorage.setItem("grid_v2", stored([cells[1], { ...cells[0], id: theirs }]));
-    Array.from({ length: saves }).forEach(() => mirror.saveGridState({ ...state }));
+    localStorage.setItem("grid_v2", stored([other, { id: isTheirs ? theirs : own, session: A, cwd: "/a" }]));
+    state.cells.filter((cell) => cell.session === A).forEach(mirror.leaveToOtherTab);
     mirror.saveGridState({ ...state, cells: state.cells.filter((cell) => cell.session !== A) });
-    expect(storedSessions()).toEqual([B, A]);
-    expect(localStorage.getItem("grid_v2")).toContain(theirs);
+    expect(storedSessions()).toEqual(expected);
+    expect(localStorage.getItem("grid_v2")?.includes(theirs)).toBe(isTheirs);
+    expect(localStorage.getItem("grid_v2")).not.toContain('"parked":true');
   });
 
   // The send comes a second after the save, and the copy held then can be older than the browser's.

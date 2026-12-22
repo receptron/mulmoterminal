@@ -1,9 +1,7 @@
 // The sessions the server closed (#4216). A page hears of a close once and keeps it in memory, so a cell that missed the
 // notice, or was reloaded after it, is told here when it connects.
 import { promises as fs } from "node:fs";
-import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { CloseMark } from "../../common/closeMark.js";
 import { MULMOTERMINAL_HOME } from "../config/env.js";
 import { hasErrnoCode, messageOf } from "../errors.js";
 import { closedLine, openedLine, parseClosedLog } from "./closed-session-rules.js";
@@ -22,12 +20,16 @@ const closeOf = new Map<string, number>();
 const openings = new Map<string, number>();
 
 let isHydrated = false;
+/** Whether `known` has every close in the log. Without that, a session that runs again takes back one it may have there. */
+let isLogKnown = false;
 export const closedSessionsHydrated: Promise<void> = (async () => {
   try {
     const logged = parseClosedLog(await fs.readFile(CLOSED_SESSIONS_FILE, "utf8"));
     logged.forEach((id) => known.get(id) !== "opened" && known.set(id, "closed"));
+    isLogKnown = true;
   } catch (err) {
-    if (!hasErrnoCode(err) || err.code !== "ENOENT") console.error(`[closed-sessions] could not read ${CLOSED_SESSIONS_FILE}: ${messageOf(err)}`);
+    isLogKnown = hasErrnoCode(err) && err.code === "ENOENT";
+    if (!isLogKnown) console.error(`[closed-sessions] could not read ${CLOSED_SESSIONS_FILE}: ${messageOf(err)}`);
   }
   isHydrated = true;
 })();
@@ -38,14 +40,13 @@ function append(line: string): void {
   persist = persist
     .then(() => fs.mkdir(MULMOTERMINAL_HOME, { recursive: true }))
     .then(() => fs.appendFile(CLOSED_SESSIONS_FILE, line))
-    .catch((err) => console.error(`[closed-sessions] could not write ${CLOSED_SESSIONS_FILE}: ${messageOf(err)}`));
+    .catch((err) => {
+      isLogKnown = false;
+      console.error(`[closed-sessions] could not write ${CLOSED_SESSIONS_FILE}: ${messageOf(err)}`);
+    });
 }
 
 export const isSessionClosed = (id: string): boolean => known.has(id) && known.get(id) !== "opened";
-
-const SERVER = randomUUID();
-/** A close as a page is told of it. */
-export const closeMark = (count: number): CloseMark => ({ server: SERVER, count });
 
 /** The number of the last close there was. */
 export const closesSoFar = (): number => lastClose;
@@ -79,8 +80,7 @@ export function rememberSessionClosed(id: string): void {
 
 /** The session runs again, whichever way it was opened. */
 export function forgetSessionClosed(id: string): void {
-  // Until the log is read, any session can have a close in it to take back.
-  const mayBeLogged = !isHydrated || known.get(id) === "closed";
+  const mayBeLogged = !isLogKnown || known.get(id) === "closed";
   if (isHydrated) known.delete(id);
   else known.set(id, "opened");
   if (mayBeLogged) append(openedLine(id));

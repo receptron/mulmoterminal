@@ -26,8 +26,7 @@
 // (`cell-<id>`, cellSlotKey.ts, command cells included), the single view's `single`, or an
 // ephemeral id for a terminal that names no slot, released on unmount.
 import { SESSION_CLOSED_FRAME } from "../../common/closedSession";
-import type { CloseMark } from "../../common/closeMark";
-import { announceClosedSlot } from "./closedSlots";
+import { announceClosedSlot, announceSlotSession } from "./slotAnnouncements";
 import type { ConnHandlers } from "./terminalConnHandlers";
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
 import { reactive, watch } from "vue";
@@ -53,7 +52,7 @@ import { connWsUrl, type ConnTargetUrlInput } from "../components/wsUrl";
 import { isRemoteHost } from "../components/remoteCell";
 import { connectionWillReturn, reconnectDelayMs, shouldReconnect } from "./reconnectPolicy";
 import type { RunCommand } from "../components/runCommand";
-import { answeredBy, closedBeforeAnswer, heldFor, openingFor, outlives, pointedAt, type SlotOpening } from "./slotOpening";
+import { openingFor, pointedAt, type SlotOpening } from "./slotOpening";
 import { slotMismatch } from "./slotMismatch";
 import { readableSlot, type SlotCandidate, type SlotInfo } from "./readableSlot";
 import { makeEnterHandler, makeSendHandler } from "./terminalKeyHandlers";
@@ -592,8 +591,9 @@ function connect(c: Conn) {
 // no id yet), plus the effective cwd.
 function applySessionFrame(c: Conn, msg: Record<string, unknown>): void {
   if (typeof msg.id === "string") {
-    Object.assign(c, answeredBy(c, { ...msg, id: msg.id }, !!c.handlers.onSession));
-    c.handlers.onSession?.(msg.id);
+    Object.assign(c, { knownSessionId: msg.id, opening: null });
+    if (c.handlers.onSession) c.handlers.onSession(msg.id);
+    else announceSlotSession(c.key, msg.id);
   }
   if (typeof msg.cwd === "string") {
     c.knownCwd = msg.cwd;
@@ -609,7 +609,6 @@ function applyTerminalFrame(c: Conn, msg: Record<string, unknown>): void {
   const effect = frameEffect(msg, !!c.target.command);
   if (!effect.terminal) return;
   c.sawExit = true;
-  c.opening = null;
   if (effect.banner) c.term.write(effect.banner);
   setStatus(c, "disconnected");
   if (effect.callsOnExit) applySessionExit(connView.get(c.key), msg, !!c.target.command);
@@ -626,9 +625,7 @@ function handleMessage(c: Conn, event: MessageEvent) {
     applySessionOutput(connView.get(c.key));
     if (typeof msg.data === "string") c.term.write(msg.data);
   } else if (msg.type === "session") {
-    const isClosed = closedBeforeAnswer(c, msg);
     applySessionFrame(c, msg);
-    if (isClosed) announceClosedSlot(c.key);
   } else if (msg.type === "credential") {
     c.knownCredential = credentialOf(msg);
     c.handlers.onCredential?.(c.knownCredential);
@@ -660,7 +657,7 @@ const pointAt = (c: Conn, sessionId: string | null, opened: boolean): Conn => Ob
 export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, el: HTMLElement, theme?: ITheme, font: TerminalFont = DEFAULT_FONT) {
   const live = conns.get(key);
   // Read before ensure(), which overwrites the slot's target with this one.
-  const inherited = live !== undefined && slotMismatch({ held: { sessionId: heldFor(live, target), command: live.target.command }, asked: target });
+  const inherited = live !== undefined && slotMismatch({ held: { sessionId: live.knownSessionId, command: live.target.command }, asked: target });
   const created = live === undefined;
   const c = ensure(key, target, font);
   if (inherited) {
@@ -670,7 +667,6 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   }
   c.released = false;
   c.handlers = handlers;
-  c.unheardFor = null;
   if (inherited) forgetCredential(c);
   c.attachedEl = el;
   // Replay server-learned session/cwd to the freshly-bound handlers. Without this,
@@ -867,10 +863,6 @@ export const listSlots = (): SlotInfo[] => [...conns.values()].flatMap((c) => re
  *  own teardown already ran (TerminalCell's close button) has no slot left, and cleaning up again
  *  would re-terminate a session id the state still remembers. */
 export const slotLive = (key: string): boolean => conns.has(key);
-
-/** Whether the notice of that close is not for what the slot has now. If only the server's answer can tell, the slot is
- *  announced closed once that says it was. */
-export const outlivesClose = (key: string, close: CloseMark | undefined): boolean => outlives(conns.get(key), close);
 
 // Insert text (a path, or space-joined paths) at the cursor via the normal input
 // channel — no trailing CR, so the user reviews and submits.

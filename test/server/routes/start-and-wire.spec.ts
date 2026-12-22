@@ -3,7 +3,6 @@ import { describe, it, expect, vi } from "vitest";
 import type { WebSocket } from "ws";
 import { startAndWire } from "../../../server/routes/ws-start.js";
 import { bufferEarlyFrames } from "../../../server/session/pty/early-frames.js";
-import { closeMark, closesSoFar, rememberSessionEnded } from "../../../server/session/closed-sessions.js";
 import type { PtyEntry } from "../../../server/session/types.js";
 
 // #1074 pulled this out of the launch and codex paths, which had written the same steps twice —
@@ -84,18 +83,14 @@ describe("startAndWire", () => {
   });
 
   // Not sooner: an id the browser has can be closed, and its page takes the opening for done (#4216).
-  it("names the session, where it runs and the last close, just before the start", () => {
+  it("names the session and where it runs just before the start", () => {
     const { socket, deps, early } = harness();
-    rememberSessionEnded("s0");
     const sentAtStart: string[][] = [];
     startAndWire(deps, asWebSocket(socket), { id: "s1", tag: "codex", cwd: "/w", early, startFailureMessage: () => "nope" }, () => {
       sentAtStart.push([...socket.sent]);
       return entry;
     });
-    expect(sentAtStart.map((sent) => sent.map((raw) => JSON.parse(raw)))).toEqual([
-      [{ type: "session", id: "s1", cwd: "/w", closes: closeMark(closesSoFar()) }],
-    ]);
-    expect(closesSoFar()).toBeGreaterThan(0);
+    expect(sentAtStart.map((sent) => sent.map((raw) => JSON.parse(raw)))).toEqual([[{ type: "session", id: "s1", cwd: "/w" }]]);
   });
 
   // The reason the release comes last: a frame landing DURING the replay must reach the real

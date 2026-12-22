@@ -138,7 +138,7 @@ describe("closedWhilePreparing", () => {
   beforeEach(() => (state.closed = false));
 
   // The one the user opens as well: the close is newer than that.
-  it.each([GOES_ON, `session=${S}&opening=${OPENING}`, `session=${S}`])("tells a connection for %s when the session is closed meanwhile", async (query) => {
+  it.each([GOES_ON, `session=${S}&opening=${OPENING}`])("tells a connection for %s when the session is closed meanwhile", async (query) => {
     const { answers, early, frames, ws } = await prepared(query, close(S));
     expect(answers).toEqual([true]);
     expect(frames).toEqual([{ type: "closed" }]);
@@ -149,6 +149,8 @@ describe("closedWhilePreparing", () => {
   it.each([
     { name: "when nothing was closed", query: GOES_ON, meanwhile: () => undefined },
     { name: "for the close of another session", query: GOES_ON, meanwhile: close(OTHER) },
+    { name: "to an older page", query: `session=${S}`, meanwhile: close(S) },
+    { name: "to one whose opening has no proper name", query: `session=${S}&opening=x`, meanwhile: close(S) },
   ])("says nothing $name", async ({ query, meanwhile }) => {
     const { answers, frames } = await prepared(query, meanwhile);
     expect(answers).toEqual([false]);

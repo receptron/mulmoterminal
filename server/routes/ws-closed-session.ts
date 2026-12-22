@@ -19,17 +19,24 @@ function tellClosed(ws: WebSocket, id: string, early: EarlyFrames): void {
   ws.close();
 }
 
+const openingOf = (asked: URLSearchParams): string | null => {
+  const opening = asked.get(OPENING_PARAM);
+  return opening !== null && SESSION_ID_RE.test(opening) ? opening : null;
+};
+const goesOn = (asked: URLSearchParams): boolean => asked.get(CONTINUES_PARAM) === "1";
+
 /** Whether a close outranks what this connection asks for: it goes on with the session, or retries an opening the close
  *  came after. */
 function yieldsToClose(asked: URLSearchParams, id: string): boolean {
-  const opening = asked.get(OPENING_PARAM);
-  if (opening !== null && SESSION_ID_RE.test(opening)) return closedSinceOpening(id, opening);
-  return asked.get(CONTINUES_PARAM) === "1";
+  const opening = openingOf(asked);
+  return opening === null ? goesOn(asked) : closedSinceOpening(id, opening);
 }
 
 /** Tells a cell left behind by a close that its session is closed, instead of resuming it (#4216). */
 export async function unlessClosed(ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> {
   const { url, requested, early } = acceptTerminalConnection(ws, req);
+  // An older page says neither. It would connect again after a `closed`, so it is never told of one.
+  if (requested !== null && openingOf(url.searchParams) === null && !goesOn(url.searchParams)) return connect();
   arrivals.set(ws, { requested, closesBefore: closesSoFar() });
   if (requested === null || !yieldsToClose(url.searchParams, requested)) return connect();
   await closedSessionsHydrated;

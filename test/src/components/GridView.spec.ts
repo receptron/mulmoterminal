@@ -432,7 +432,7 @@ vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   },
 }));
 
-import { announceClosedSlot } from "../../../src/composables/closedSlots";
+import { announceClosedSlot, announceSlotSession } from "../../../src/composables/slotAnnouncements";
 import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/composables/commandPalette";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
@@ -2123,13 +2123,17 @@ describe("GridView — the server's cell-close push", () => {
     }));
 
   // Another tab opened it again in a cell of its own, which this tab's save must not take away (#4216).
-  it("leaves the cell another tab opened the closed session in", async () => {
+  it.each([
+    { told: "by the notice", tell: () => close({ sessionId: S }) },
+    { told: "by the answer to its slot", tell: async () => (announceClosedSlot(cellSlotKey(CELL_A)), await flushPromises()) },
+  ])("leaves the cell another tab opened the closed session in, told $told", async ({ tell }) => {
     const w = await mountWith(tenEndingWith(S));
     const elsewhere = tenEndingWith(S).map((cell) => (cell.session === S ? { ...cell, id: CELL_B } : cell));
     localStorage.setItem("grid_v2", JSON.stringify({ cells: elsewhere, expanded: null, page: 0, sortMode: "manual" }));
-    await close({ sessionId: S });
-    expect(w.findComponent({ name: "TerminalGrid" }).exists()).toBe(true);
-    expect(savedSessions()).toContain(S);
+    await tell();
+    expect(localStorage.getItem("grid_v2")).toContain(CELL_B);
+    expect(localStorage.getItem("grid_v2")).not.toContain(CELL_A);
+    expect(savedSessions().filter((session) => session === S)).toHaveLength(1);
     w.unmount();
   });
 
@@ -2296,6 +2300,20 @@ describe("GridView — the server's cell-close push", () => {
     await showPage(w, 0);
     expect(savedSessions()).not.toContain(S);
     expect(terminateCalls()).toBe(0);
+    w.unmount();
+  });
+
+  // A shell relaunched and paged away before the server named its new session (#4216).
+  it("stores the session the server names for a slot no view hears, and closes the cell by that one", async () => {
+    const w = await mountWith(tenEndingWith(OTHER));
+    announceSlotSession(cellSlotKey(CELL_A), S);
+    announceSlotSession("ephemeral-1", S);
+    await flushPromises();
+    expect(savedSessions().filter((session) => session === S)).toHaveLength(1);
+    expect(savedSessions()).not.toContain(OTHER);
+    await close({ sessionId: S });
+    expect(savedSessions()).toHaveLength(9);
+    expect(savedSessions()).not.toContain(S);
     w.unmount();
   });
 

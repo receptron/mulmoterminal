@@ -156,6 +156,30 @@ describe("the sessions a server closed", () => {
     vi.restoreAllMocks();
   });
 
+  // It cannot tell then whether the log has a close to take back, so it takes one back in any case.
+  it.each([
+    { name: "a log that could not be read", fail: () => vi.spyOn(fs, "readFile").mockRejectedValueOnce(new Error("busy")), start: true },
+    { name: "a line that could not be written", fail: () => vi.spyOn(fs, "appendFile").mockRejectedValueOnce(new Error("disk full")), start: false },
+  ])("takes back an earlier close after $name", async ({ fail, start }) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server.rememberSessionClosed(S);
+    await stop(server);
+    if (start) fail();
+    const next = await startServer();
+    await next.closedSessionsHydrated;
+    if (!start) {
+      fail();
+      next.forgetSessionClosed(S);
+      await stop(next);
+    }
+    next.forgetSessionClosed(S);
+    await stop(next);
+    vi.restoreAllMocks();
+    const last = await startServer();
+    await last.closedSessionsHydrated;
+    expect(isClosed(last, S)).toBe(false);
+  });
+
   it("starts without a log, and says so when it cannot be read", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const saved = await fs.readFile(LOG, "utf8");

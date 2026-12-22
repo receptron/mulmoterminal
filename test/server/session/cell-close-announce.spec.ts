@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The server's cell-close decision, announced by session id (#4073).
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { closeMark, closedSessionsHydrated, forgetSessionClosed, lastCloseOf, rememberSessionEnded } from "../../../server/session/closed-sessions.js";
+import { closedSessionsHydrated, forgetSessionClosed, rememberSessionEnded } from "../../../server/session/closed-sessions.js";
 import { announceCellClose, announceOnceTmuxLacks, onCellCloseDecided } from "../../../server/session/cell-close-announce.js";
 
 await closedSessionsHydrated;
@@ -16,11 +16,7 @@ describe("announceCellClose", () => {
     const heard: unknown[] = [];
     onCellCloseDecided((event) => heard.push(event));
     announceCellClose("s-1");
-    expect(heard).toEqual([{ sessionId: "s-1", close: closeMark(0) }]);
-    rememberSessionEnded("s-1");
-    announceCellClose("s-1");
-    expect(heard[1]).toEqual({ sessionId: "s-1", close: closeMark(lastCloseOf("s-1")) });
-    expect(lastCloseOf("s-1")).toBeGreaterThan(0);
+    expect(heard).toEqual([{ sessionId: "s-1" }]);
   });
 
   it("does nothing before a listener is set", () => {
@@ -85,7 +81,7 @@ describe("announceOnceTmuxLacks", () => {
     const heard: unknown[] = [];
     onCellCloseDecided((event) => heard.push(event));
     await announceOnceTmuxLacks("s-1", async () => []);
-    expect(heard).toEqual([{ sessionId: "s-1", close: closeMark(lastCloseOf("s-1")) }]);
+    expect(heard).toEqual([{ sessionId: "s-1" }]);
   });
 });
 
@@ -96,7 +92,7 @@ describe("publishCellClosesOn — the production wiring", () => {
     const published: Array<{ channel: string; data: unknown }> = [];
     publishCellClosesOn((channel, data) => published.push({ channel, data }));
     announceCellClose("s-1");
-    expect(published).toEqual([{ channel: CELL_CLOSE_CHANNEL, data: { sessionId: "s-1", close: closeMark(lastCloseOf("s-1")) } }]);
+    expect(published).toEqual([{ channel: CELL_CLOSE_CHANNEL, data: { sessionId: "s-1" } }]);
   });
 
   // The server must actually install it; a listener set only by these specs would leave every grid deaf.

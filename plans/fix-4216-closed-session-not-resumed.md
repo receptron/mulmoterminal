@@ -36,23 +36,21 @@ conversation can be opened again, whichever way.
   session whose terminal is not there yet, or take its opening for done when the connection drops before the start.
 - **A running session outranks a remembered close**, and registering a terminal under the id forgets the close, whoever
   started it again.
-- **The notice is checked as well**, since it comes by another connection and can be late. The server counts its closes.
-  The notice carries the count of its close, and the `session` frame that of the last one there was, both with the
-  server that counted. A slot ignores the notice of a close its session was opened after. One that arrives while its
-  opening is not answered is kept, and the answer settles it.
-- **A cell another tab opened the session in stays in the layout**, whatever becomes of this tab's. A tab remembers the
-  id its own cell for each session had at its last save; another id in storage is another tab's cell, and every save of
-  this tab keeps it.
-- **A slot answered with another session while no view was there** stays on that one when the view comes back asking for
-  the first. A Relaunch of a shell gets a new id, and the cell learns it only through a view.
-- **An older page** says neither, and a session closed before it connects is resumed. One closed while the connection is
-  being prepared is not.
+- **The close notice is left as it was.** It comes by another connection than the terminal's own frames, and the page does
+  not try to tell which of the two came last. An earlier version did, by numbering the closes, and each review found
+  another order it got wrong.
+- **A cell another tab opened the session in stays in the layout** when this tab drops its own for a close: the tab then
+  stops counting that session as its own (`leaveToOtherTab`). The rules for saving a layout are otherwise unchanged.
+- **A slot answered while no view was there tells the grid.** A Relaunch of a shell gets a new id, and a cell that kept
+  the old one would come back asking for the closed session.
+- **An older page** says neither, and gets what it got before: its session is started again, whenever it was closed.
 
 ## What is remembered, and for how long
 
 - **A close the server was asked for** is written to `closed-sessions.log` in the MulmoTerminal home, so it holds across a
   server restart. The last whole line for an id wins; opening the session again writes one too. Each line ends in a whole
-  word, so a line cut short by a crash says nothing.
+  word, so a line cut short by a crash says nothing. While the log could not be read or a line could not be written, every
+  session that starts writes a line, since a close it does not know of may be in the log.
 - **A session that ended by itself** is kept in memory only. A machine that shuts down can end every agent cleanly at
   once, and those cells have to come back afterwards.
 
@@ -62,23 +60,24 @@ conversation can be opened again, whichever way.
 - A session that ended by itself is resumed again when the server restarted in between.
 - After a reload the cell is on screen until the server's answer arrives, and is then dropped.
 - Terminating a cell (its close button, a restart of the cell) is remembered nowhere: that page drops or restarts it itself.
-- Choosing a conversation whose left-over cell is still in the grid shows that cell, and it is dropped. Choosing it again
-  opens it. A marked cell already behaves this way.
+- Choosing a conversation whose left-over cell is still in the grid shows that cell, and it is dropped; the lists that
+  hide or refuse a conversation the grid holds do so until then. A marked cell already behaves this way.
 - A page reloaded between opening a closed conversation and the server's first answer drops that cell.
 - An opening counts from when the server first hears of it. One that cannot connect yet, such as a cell of a remote host
   that is not known yet, starts a session closed in between.
-- The counts and the openings are in the server's memory, one short entry for each opening until the server stops. After a restart, a retry of an opening that was never answered
-  starts the session again.
+- The openings are in the server's memory, one short entry for each until the server stops. After a restart, a retry of an
+  opening that was never answered starts the session again.
+- When the answer to an opening is lost and had named another id than the one asked for, and that one is closed before
+  the retry, the retry starts again. The server cannot tell which session the page never heard of.
+- Two tabs on one layout, and a close notice that crosses an opening of the same session, behave as they did before.
 
 ## Where
 
-- `common/closedSession.ts`: the names both sides use. `common/closeMark.ts`: a close as both sides compare it. `server/session/closed-session-rules.ts`: the log's lines, without
+- `common/closedSession.ts`: the names both sides use. `server/session/closed-session-rules.ts`: the log's lines, without
   I/O. `server/session/closed-sessions.ts`: the memory and the log. `server/routes/ws-closed-session.ts`: the check in
   front of every endpoint that can resume, and the one `settledEntry` makes just before the start.
 - `opened` on a grid cell (`gridTabs.ts`), set by the places that open a session for the user (`GridView.vue` `placeCell`,
   `officeCell.ts` `placeEnlarged`) and not read back after a reload. Once the cell has a terminal, its slot
-  (`useTerminalConnections.ts`) holds the opening until the server's `session` frame; what that and a
-  close mean for the slot is in `slotOpening.ts`.
-- `gridLayoutToWrite.ts`: which tab's cell a save keeps.
-- `closedSlots.ts` tells the grid which slot was answered `closed`; `useCellCloseNotice.ts` drops the cell without a
+  (`useTerminalConnections.ts`, `slotOpening.ts`) holds the opening until the server's `session` frame.
+- `slotAnnouncements.ts` tells the grid which slot was answered `closed`, or with a session no view heard; `useCellCloseNotice.ts` drops the cell without a
   terminate, at once or as it is next shown, and keeps the keyboard where it is.

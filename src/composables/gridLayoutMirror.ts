@@ -4,7 +4,7 @@
 // A grid that loads with no sessions HOLDS its writes until the user restores or dismisses the offer:
 // its first change would otherwise overwrite the very copy it is offering.
 import { ref } from "vue";
-import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type GridState } from "../components/gridTabs";
+import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type Cell, type GridState } from "../components/gridTabs";
 import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../components/gridLayoutToWrite";
 import { cellsToOffer, sessionIdsOf, type OfferedCell } from "../components/gridLayoutOffer";
 import { restoreCell } from "./useNewTerminal";
@@ -137,6 +137,14 @@ function layoutInStorage(): GridState | null {
   }
 }
 
+/** This tab lets go of a cell because the server closed its session. When another tab has stored that session in a cell of
+ *  its own since, it was opened again there, and this tab's next save is not to take it for one closed here (#4216). */
+export function leaveToOtherTab(cell: Cell): void {
+  const key = activityKeyOf(cell);
+  const isTheirs = layoutInStorage()?.cells.some((other) => activityKeyOf(other) === key && other.id !== cell.id);
+  if (isTheirs) memory = { ...memory, mineBefore: new Set([...memory.mineBefore].filter((session) => session !== key)) };
+}
+
 /** Store `grid` planned over what storage holds now, remembering what that tells the next save.
  *  `beforeStore` runs inside the same attempt. Answers whether the browser stored it. */
 function storePlanned(grid: GridState, beforeStore: () => void = () => {}): boolean {
@@ -204,7 +212,7 @@ export function loadGridState(): GridState {
   const state = withOfficeGrid(init.state);
   latest = state;
   refusedGrid = null;
-  memory = memoryOf(state, layoutInStorage());
+  memory = memoryOf(state);
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.
   if (init.migrated && saveGridState(state)) localStorage.removeItem(LEGACY_KEY);
   if (sessionIdsOf(state).length === 0) {

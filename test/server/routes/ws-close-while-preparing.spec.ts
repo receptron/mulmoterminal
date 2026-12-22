@@ -1,6 +1,7 @@
 // @vitest-environment node
 // A session closed in the last wait before its terminal starts, at every endpoint that can resume (#4216): nothing is
 // started, and the browser is told of the close and of no session.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
@@ -38,7 +39,7 @@ vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
 }));
 
 const { mountTerminalWebSockets } = await import("../../../server/routes/ws-routes.js");
-const { closeMark, closedSessionsHydrated, closesSoFar, rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
+const { closedSessionsHydrated, forgetSessionClosed, rememberSessionEnded } = await import("../../../server/session/closed-sessions.js");
 await closedSessionsHydrated;
 
 const S = "5e55105e-0000-4000-8000-000000000001";
@@ -70,11 +71,13 @@ afterAll(() => {
 });
 
 /** The frames of one connection, until the server closes it or has told it of a session. */
-const framesOf = (path: string): Promise<unknown[]> =>
+const framesOf = (path: string, says: Record<string, string>): Promise<unknown[]> =>
   new Promise((resolve, reject) => {
     const address = server.address();
     if (address === null || typeof address === "string") return reject(new Error("no port"));
-    const ws = new WebSocket(`ws://127.0.0.1:${address.port}${path}?${new URLSearchParams({ cwd: scratchHome.path, gui: "0", shell: "1", session: S })}`);
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${address.port}${path}?${new URLSearchParams({ cwd: scratchHome.path, gui: "0", shell: "1", session: S, ...says })}`,
+    );
     const frames: unknown[] = [];
     ws.on("message", (raw) => {
       const frame: unknown = JSON.parse(String(raw));
@@ -99,23 +102,32 @@ const ENDPOINTS = [
 describe.each(ENDPOINTS)("$path", ({ kind, path }) => {
   beforeEach(() => {
     started.length = 0;
+    forgetSessionClosed(S);
     lastWait.run = () => {};
     reserving.run = () => {};
     vi.spyOn(console, "log").mockImplementation(() => undefined);
   });
 
-  it("starts nothing for a session closed in its last wait, and names no session", async () => {
+  it.each(["continues", "opening"])("starts nothing for a session closed in its last wait, and names no session, to one that says %s", async (param) => {
+    const says = { [param]: param === "opening" ? randomUUID() : "1" };
     const at = kind === "launch" ? reserving : lastWait;
     const close = vi.fn(() => rememberSessionEnded(S));
     at.run = close;
-    expect(await framesOf(path)).toEqual([{ type: "closed" }]);
+    expect(await framesOf(path, says)).toEqual([{ type: "closed" }]);
     expect(close).toHaveBeenCalled();
     expect(started).toEqual([]);
   });
 
-  it("starts one that is not closed, naming it with the last close there was", async () => {
-    const [first] = await framesOf(path);
-    expect(first).toMatchObject({ type: "session", closes: closeMark(closesSoFar()) });
+  // It does not know `closed`, and would connect again after one.
+  it("starts it for an older page all the same", async () => {
+    const at = kind === "launch" ? reserving : lastWait;
+    at.run = () => rememberSessionEnded(S);
+    expect(await framesOf(path, {})).toMatchObject([{ type: "session" }]);
+    expect(started).toEqual([kind]);
+  });
+
+  it("starts one that is not closed", async () => {
+    expect(await framesOf(path, { opening: randomUUID() })).toMatchObject([{ type: "session" }]);
     expect(started).toEqual([kind]);
   });
 });

@@ -159,53 +159,6 @@ describe("planWrite: across saves", () => {
     expect(sessions(next.layout)).toEqual([session(2), session(1), null]);
   });
 
-  // Another tab opened it again in a cell of its own, which outlives this tab's whatever ends that one (#4216).
-  describe("a session another tab opened again in a cell of its own", () => {
-    const loaded = grid([cell(0, 1), cell(1, 2)]);
-    const known = memoryOf(loaded, inStorage(loaded.cells));
-    const theirs = cell(1, 40, { session: session(1) });
-    const replaced = inStorage([cell(0, 2), theirs]);
-    const withoutIt = grid([cell(1, 2)]);
-    const idOf = (state: GridState) => state.cells.find((c) => c.session === session(1))?.id;
-
-    it("is kept when this tab drops its own cell", () => {
-      expect(idOf(run(withoutIt, replaced, known).layout)).toBe(id(40));
-      expect(idOf(run(withoutIt, inStorage(loaded.cells), known).layout)).toBeUndefined();
-    });
-
-    it.each([true, false])("is kept through this tab's saves before the drop (stored: %s)", (landed) => {
-      const first = run(loaded, replaced, known, landed);
-      expect(idOf(first.layout)).toBe(id(40));
-      const again = run(loaded, landed ? inStorage(first.layout.cells) : replaced, first.memory, landed);
-      expect(idOf(again.layout)).toBe(id(40));
-      const dropped = run(withoutIt, landed ? inStorage(again.layout.cells) : replaced, again.memory);
-      expect(idOf(dropped.layout)).toBe(id(40));
-    });
-
-    it("is kept when this tab saved between the other's close and its opening", () => {
-      const between = run(loaded, inStorage([cell(1, 2)]), known);
-      expect(idOf(between.layout)).toBeUndefined();
-      expect(idOf(run(withoutIt, replaced, between.memory).layout)).toBe(id(40));
-    });
-
-    it("is kept for a session this tab opened after it loaded", () => {
-      const opened = run(loaded, inStorage([cell(1, 2)]), memoryOf(withoutIt, inStorage(withoutIt.cells)));
-      expect(idOf(opened.layout)).toBe(id(1));
-      expect(idOf(run(withoutIt, replaced, opened.memory).layout)).toBe(id(40));
-    });
-
-    it("goes when the other tab lets it go", () => {
-      const first = run(loaded, replaced, known);
-      expect(idOf(run(loaded, inStorage([cell(1, 2)]), first.memory).layout)).toBeUndefined();
-    });
-
-    // Its ids are made up at each read, so none says that a cell is another.
-    it("is not seen in a layout stored before cells had ids", () => {
-      const otherRead = inStorage([cell(0, 71, { session: session(1) }), cell(1, 72, { session: session(2) })]);
-      expect(idOf(run(withoutIt, otherRead, memoryOf(loaded, otherRead)).layout)).toBeUndefined();
-    });
-  });
-
   it("leaves out the very cell this tab closed while storage still holds it", () => {
     const loaded = grid([cell(0, 1), cell(1, 2)]);
     const refused = run(grid([cell(1, 2)]), inStorage(loaded.cells), memoryOf(loaded), false);
@@ -342,17 +295,15 @@ describe("planWrite: hosts change nothing without a shared id", () => {
         return at.session !== null && remoteSession(n) ? { ...at, remoteHost: "box" } : at;
       });
     const setOf = () => new Set(Array.from({ length: random.below(4) }, () => session(1 + random.below(8))));
-    const idsOf = () => new Map([...setOf()].map((key) => [key, id(1 + random.below(8))]));
     const mismatches = Array.from({ length: CASES }, () => {
       const mine = grid(cellsOf());
       const stored = random.fraction() < 0.15 ? null : inStorage(cellsOf());
-      const bare: SaveMemory = { lastStored: setOf(), mineBefore: setOf(), closedHere: setOf(), closedElsewhere: setOf(), knownIds: idsOf() };
+      const bare: SaveMemory = { lastStored: setOf(), mineBefore: setOf(), closedHere: setOf(), closedElsewhere: setOf() };
       const hosted: SaveMemory = {
         lastStored: new Set([...bare.lastStored].map(keyed)),
         mineBefore: new Set([...bare.mineBefore].map(keyed)),
         closedHere: new Set([...bare.closedHere].map(keyed)),
         closedElsewhere: new Set([...bare.closedElsewhere].map(keyed)),
-        knownIds: new Map([...bare.knownIds].map(([key, cellId]) => [keyed(key), cellId])),
       };
       const withHosts = unhostedGrid(write(mine, stored, hosted));
       const withoutHosts = write(unhostedGrid(mine), stored === null ? null : unhostedGrid(stored), bare);

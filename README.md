@@ -2528,14 +2528,14 @@ connection (or reattach to an existing background PTY).
   running, the answer is a `closed` frame and nothing is started.
 - `&opening=<uuid>` — instead of `continues`: the user opens the session now. A closed one is started again by the
   normal rules above. The value names this one opening and is the same on every retry of it: when the session was closed
-  after the server first saw that value, the answer is `closed` too. With neither parameter a session closed before
-  the connection came is started again.
+  after the server first saw that value, the answer is `closed` too. With neither parameter, as an older page
+  connects, a closed session is started again and `closed` is never sent for a session it names.
 
 **Server → client** (JSON text frames):
 
 | Message | Meaning |
 | ------- | ------- |
-| `{ "type": "session", "id": string, "cwd": string, "closes": { "server": string, "count": number } }` | Sent once the connection is accepted, just before the terminal is started or reattached — the session id this socket is bound to (lets the client learn a new session's generated id) and the directory it runs in. `closes` is the last session close the server had made by then: a `cell-close` notice whose `close` names the same `server` and no higher `count` is about an earlier terminal. The count starts again with each server. Additive. |
+| `{ "type": "session", "id": string, "cwd": string }` | Sent once the connection is accepted, just before the terminal is started or reattached — the session id this socket is bound to (lets the client learn a new session's generated id) and the directory it runs in. |
 | `{ "type": "output", "data": string }` | PTY output to write to the terminal. On reattach, the first `output` frame is the replayed tail buffer (≤ 64 KB). |
 | `{ "type": "exit", "exitCode": number, "signal": number, "lifetimeMs": number, "reattached": boolean, "ended": boolean }` | The pty exited; the socket then closes. `ended` is true only when the SESSION ended (tmux closed with the program) — a tmux client killed from outside, or an exit after an explicit close or restart, sends `false`. Under tmux `exitCode` is the client's and reads `0` even when the program failed. `lifetimeMs` is this pty's, which on a reattach (`reattached: true`) is not the program's. An agent cell closes itself on `ended` unless the program died while starting. The three newer fields are additive; a client treats their absence as "not ended". |
 | `{ "type": "closed" }` | The only frame, and the socket then closes: the server closed this session, and the cell went on with it (`continues`) or retried an `opening` the close came after, or the close came while this connection was being prepared. Nothing was started. The grid drops the cell. |
