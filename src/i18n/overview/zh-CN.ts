@@ -13,7 +13,7 @@ export const overviewZhCN = {
     projectWorking: "{count} 项进行中",
     projectIdle: "没有进行中的工作",
     separator: "，",
-    permission: "它在请求继续的许可，只能在终端中回答。",
+    terminalOnly: "它停在只能在终端中回答的确认上（多数是权限确认）。",
     answerInTerminal: "这个问题需要在终端中回答。",
     openTerminal: "打开终端",
     notInGrid: "它的终端没有在网格中打开。",

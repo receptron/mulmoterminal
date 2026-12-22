@@ -13,7 +13,7 @@ export const overviewKo = {
     projectWorking: "{count}건 진행 중",
     projectIdle: "진행 중인 작업 없음",
     separator: ", ",
-    permission: "계속 진행할 권한을 요청하고 있습니다. 터미널에서만 답할 수 있습니다.",
+    terminalOnly: "터미널에서만 답할 수 있는 확인에서 멈춰 있습니다(대개 권한 확인입니다).",
     answerInTerminal: "이 질문은 터미널에서 답해 주세요.",
     openTerminal: "터미널 열기",
     notInGrid: "이 터미널은 그리드에 열려 있지 않습니다.",

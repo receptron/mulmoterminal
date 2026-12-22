@@ -9,9 +9,9 @@ export interface OverviewWaiting {
   /** The project's name, as its row in `projects` carries it. */
   project: string;
   title: string;
-  /** The question on screen, or null for a dialog only the terminal can answer (a permission prompt). */
+  /** The question on screen, or null for a dialog only the terminal can answer (a permission prompt, mostly). */
   question: AskQuestionEvent | null;
-  /** False when this server cannot type into the session, so its question is answered in the terminal. */
+  /** False when an answer sent from here would not be typed, so its question is answered in the terminal. */
   answerable: boolean;
 }
 
@@ -36,7 +36,7 @@ const isWaiting = (value: unknown): value is OverviewWaiting =>
   typeof value.project === "string" &&
   typeof value.title === "string" &&
   typeof value.answerable === "boolean" &&
-  (value.question === null || isAskQuestionEvent(value.question));
+  (value.question === null || (isAskQuestionEvent(value.question) && value.question.sessionId === value.session));
 
 const isProject = (value: unknown): value is OverviewProject =>
   isRecord(value) && typeof value.key === "string" && typeof value.name === "string" && isCount(value.working) && isCount(value.waiting) && isCount(value.idle);

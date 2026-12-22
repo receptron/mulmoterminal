@@ -95,7 +95,9 @@ const { isOpen: prsOpen } = useGithubView();
 const { isOpen: overviewOpen } = useOverviewView();
 useOverviewFeed();
 const waitingCount = computed(() => overview.value?.waiting.length ?? 0);
-const overviewTitle = computed(() => (waitingCount.value > 0 ? t("overview.waitingTitle", { count: waitingCount.value }) : t("overview.title")));
+const overviewTitle = computed(() =>
+  waitingCount.value > 0 ? `${t("overview.title")} (${t("overview.waitingTitle", { count: waitingCount.value })})` : t("overview.title"),
+);
 const { enabled: soundEnabled, toggle: toggleSound } = useSoundEnabled();
 const soundButton = computed(() => soundButtonState(soundEnabled.value, audioBlocked.value));
 const soundLabel = computed(() => t(soundButton.value.labelKey));

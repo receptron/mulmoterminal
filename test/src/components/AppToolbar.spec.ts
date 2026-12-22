@@ -384,7 +384,7 @@ describe("AppToolbar overview door (#4225)", () => {
     serve([waitingRow("a"), waitingRow("b")]);
     const busy = await mountAt("/terminals");
     expect(busy.get("[data-testid=overview-badge]").text()).toBe("2");
-    expect(labelsOf(busy)).toContain("Waiting for you: 2");
+    expect(labelsOf(busy)).toContain("Overview (Waiting for you: 2)");
     busy.unmount();
     serve([]);
     const quiet = await mountAt("/terminals");

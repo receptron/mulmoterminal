@@ -78,14 +78,47 @@ describe("OverviewPane", () => {
     expect(wrapper.get("[data-testid=question-failure]").text()).toContain("Finish it in the terminal");
   });
 
-  it("asks again when the question is still open long after the answer", async () => {
+  it("leaves a question still open long after the answer to its terminal, as the server then says", async () => {
     served = { waiting: [asking("a")], projects: [] };
     const wrapper = await shown();
     vi.useFakeTimers();
+    served = { waiting: [{ ...asking("a"), answerable: false }], projects: [] };
     await wrapper.get("[data-testid=question-option]").trigger("click");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(true);
     await vi.advanceTimersByTimeAsync(30_000);
+    expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=question-option]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=overview-waiting]").text()).toContain("answered in its terminal");
+  });
+
+  it("does not call a refused answer answered", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    answerStatus = 409;
+    const wrapper = await shown();
+    await wrapper.get("[data-testid=question-option]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=question-failure]").exists()).toBe(true);
+  });
+
+  it("sends the user's own words to the session that asked", async () => {
+    served = { waiting: [asking("a"), asking("b")], projects: [] };
+    const wrapper = await shown();
+    const second = wrapper.findAll("[data-testid=overview-waiting]")[1];
+    await second?.get("[data-testid=question-other]").setValue("In the middle");
+    await second?.get("[data-testid=question-other-btn]").trigger("click");
+    await flushPromises();
+    expect(posts).toEqual([{ url: "/api/question/b/answer?surface=chat", body: { toolUseId: "tool-b", text: "In the middle" } }]);
+  });
+
+  it("shows the next question of a session afresh, whatever became of the last", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    const wrapper = await shown();
+    const next = asking("a");
+    served = { waiting: [{ ...next, question: next.question && { ...next.question, toolUseId: "tool-2" } }], projects: [] };
+    await wrapper.get("[data-testid=question-option]").trigger("click");
+    await flushPromises();
     expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=question-option]").exists()).toBe(true);
   });
@@ -105,6 +138,7 @@ describe("OverviewPane", () => {
     const [permission, survivor] = wrapper.findAll("[data-testid=overview-waiting]");
     await permission?.get("[data-testid=overview-open-terminal]").trigger("click");
     expect(goTo).toHaveBeenCalledWith("a");
+    expect(permission?.get("[data-testid=overview-open-terminal]").attributes("aria-label")).toContain("me/app");
     expect(survivor?.text()).toContain("Which side?");
     expect(survivor?.find("[data-testid=overview-open-terminal]").exists()).toBe(false);
   });

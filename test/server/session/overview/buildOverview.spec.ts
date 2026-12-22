@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { buildOverview, projectOf, stoppedOnDialog, type ObservedSession } from "../../../../server/session/overview/buildOverview.js";
-import { IDLE_PROMPT_EVENT } from "../../../../server/session/activity/activity-hook.js";
+import { buildOverview, projectOf, type ObservedSession } from "../../../../server/session/overview/buildOverview.js";
 import { readOverviewBody } from "../../../../common/overview.js";
 
 const seen = (over: Partial<ObservedSession> = {}): ObservedSession => ({
@@ -13,7 +12,7 @@ const seen = (over: Partial<ObservedSession> = {}): ObservedSession => ({
   blocked: false,
   question: null,
   answerable: true,
-  changedAtMs: 1,
+  waitingSinceMs: 1,
   ...over,
 });
 
@@ -22,19 +21,6 @@ const question = {
   toolUseId: "t1",
   questions: [{ question: "Which way?", header: "Way", options: [{ label: "Left" }, { label: "Right" }], multiSelect: false }],
 };
-
-describe("stoppedOnDialog", () => {
-  it.each([
-    ["an open question, whatever the newest hook", 1, "PostToolUse", false, true],
-    ["a permission prompt", 0, "Notification", false, true],
-    ["Claude's idle nudge", 0, IDLE_PROMPT_EVENT, false, false],
-    ["a finished turn whose record still says blocked", 0, "Stop", true, false],
-    ["nothing heard since a restart, recorded as blocked", 0, undefined, true, true],
-    ["nothing heard and nothing recorded", 0, undefined, false, false],
-  ])("%s", (_name, openQuestions, newestHookEvent, recordedAsBlocked, expected) => {
-    expect(stoppedOnDialog({ openQuestions, newestHookEvent, recordedAsBlocked })).toBe(expected);
-  });
-});
 
 describe("projectOf", () => {
   it("makes clones and worktrees of one repository one project, whatever the case of its name", () => {
@@ -58,10 +44,10 @@ describe("buildOverview", () => {
 
   it("lists the stopped ones longest wait first, an unknown wait last", () => {
     const sessions = [
-      seen({ session: "late", blocked: true, changedAtMs: 20 }),
-      seen({ session: "unknown", blocked: true, changedAtMs: null }),
+      seen({ session: "late", blocked: true, waitingSinceMs: 20 }),
+      seen({ session: "unknown", blocked: true, waitingSinceMs: null }),
       seen({ session: "running", working: true }),
-      seen({ session: "early", blocked: true, changedAtMs: 10 }),
+      seen({ session: "early", blocked: true, waitingSinceMs: 10 }),
     ];
     expect(buildOverview(sessions).waiting.map((row) => row.session)).toEqual(["early", "late", "unknown"]);
   });
@@ -79,6 +65,12 @@ describe("buildOverview", () => {
     ]);
   });
 
+  it("tells two remote-less directories of one name apart, on the card and on the row alike", () => {
+    const built = buildOverview([seen({ cwd: "/a/app", repo: null, blocked: true }), seen({ session: "s2", cwd: "/b/app", repo: null })]);
+    expect(built.projects.map((row) => row.name)).toEqual(["/a/app", "/b/app"]);
+    expect(built.waiting[0]?.project).toBe("/a/app");
+  });
+
   it("is read back whole by the browser's reader", () => {
     const built = buildOverview([seen({ blocked: true, question }), seen({ session: "s2", blocked: true, answerable: false })]);
     expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
@@ -92,6 +84,7 @@ describe("readOverviewBody", () => {
     [{ waiting: [], projects: {} }],
     [{ waiting: [{ session: "s1" }], projects: [] }],
     [{ waiting: [{ session: "s1", project: "p", title: "", answerable: true, question: { bad: true } }], projects: [] }],
+    [{ waiting: [{ session: "other", project: "p", title: "", answerable: true, question }], projects: [] }],
     [{ waiting: [], projects: [{ key: "k", name: "n", working: -1, waiting: 0, idle: 0 }] }],
   ])("refuses %j rather than dropping a row", (body) => {
     expect(readOverviewBody(body)).toBeNull();

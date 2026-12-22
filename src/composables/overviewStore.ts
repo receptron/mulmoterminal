@@ -13,7 +13,8 @@ export const OVERVIEW_EVENT_DELAY_MS = 700;
 
 const current = shallowRef<Overview | null>(null);
 const failed = ref(false);
-let latestRead = 0;
+let reading: Promise<void> | null = null;
+let askedMeanwhile = false;
 
 export const overview = computed(() => current.value);
 export const overviewFailed = computed(() => failed.value);
@@ -27,13 +28,27 @@ async function fetchOverview(): Promise<Overview | null> {
   }
 }
 
-/** Read it again. A failed read keeps what was shown, and says it failed. */
-export async function refreshOverview(): Promise<void> {
-  const readNumber = ++latestRead;
-  const read = await fetchOverview();
-  if (readNumber !== latestRead) return;
-  failed.value = read === null;
-  if (read !== null) current.value = read;
+// A failed read keeps what was shown, and says it failed.
+async function readUntilSettled(): Promise<void> {
+  do {
+    askedMeanwhile = false;
+    const read = await fetchOverview();
+    failed.value = read === null;
+    if (read !== null) current.value = read;
+  } while (askedMeanwhile);
+}
+
+/** Read it again. One read at a time: a call during one is answered by one more read after it, so a
+ *  steady stream of them can neither pile up nor keep an answer from being shown. */
+export function refreshOverview(): Promise<void> {
+  if (reading) {
+    askedMeanwhile = true;
+    return reading;
+  }
+  reading = readUntilSettled().finally(() => {
+    reading = null;
+  });
+  return reading;
 }
 
 /** Keeps the overview current while the caller is mounted. Called once, by the toolbar. */
@@ -45,7 +60,7 @@ export function useOverviewFeed(): void {
   const refreshSoon = (): void => {
     timer ??= setTimeout(() => {
       timer = undefined;
-      void refreshOverview();
+      if (document.visibilityState === "visible") void refreshOverview();
     }, OVERVIEW_EVENT_DELAY_MS);
   };
   const unsubscribers: (() => void)[] = [];

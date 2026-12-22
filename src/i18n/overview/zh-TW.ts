@@ -13,7 +13,7 @@ export const overviewZhTW = {
     projectWorking: "{count} 項進行中",
     projectIdle: "沒有進行中的工作",
     separator: "，",
-    permission: "它在請求繼續的許可，只能在終端機中回答。",
+    terminalOnly: "它停在只能在終端機中回答的確認上（多數是權限確認）。",
     answerInTerminal: "這個問題需要在終端機中回答。",
     openTerminal: "開啟終端機",
     notInGrid: "它的終端機沒有在網格中開啟。",

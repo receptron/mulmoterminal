@@ -13,7 +13,7 @@ export const overviewEn = {
     projectWorking: "{count} working",
     projectIdle: "Nothing in progress",
     separator: ", ",
-    permission: "It is asking for permission to go on. Only the terminal can answer that.",
+    terminalOnly: "It has stopped for a decision only its terminal can take, usually a permission.",
     answerInTerminal: "This one has to be answered in its terminal.",
     openTerminal: "Open the terminal",
     notInGrid: "Its terminal is not open in the grid.",

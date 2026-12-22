@@ -4,23 +4,6 @@ import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import type { Overview, OverviewProject, OverviewWaiting } from "../../../common/overview.js";
 import { worktreeLabel } from "../../../common/worktreePath.js";
 import { byCodeUnit } from "../../../common/byCodeUnit.js";
-import { waitingOnPermission } from "../../routes/issueSessionWatch.js";
-
-export interface DialogSignals {
-  openQuestions: number;
-  /** Undefined until this process hears a hook from the session, as after a restart. */
-  newestHookEvent: string | undefined;
-  /** What the persisted activity says: stopped on a dialog. */
-  recordedAsBlocked: boolean;
-}
-
-/** The hooks decide once any has been heard: the recorded activity can keep saying "blocked" after the
- *  dialog was answered, until the turn moves on. */
-export function stoppedOnDialog({ openQuestions, newestHookEvent, recordedAsBlocked }: DialogSignals): boolean {
-  if (openQuestions > 0) return true;
-  if (newestHookEvent === undefined) return recordedAsBlocked;
-  return waitingOnPermission(newestHookEvent);
-}
 
 export interface ObservedSession {
   session: string;
@@ -32,8 +15,8 @@ export interface ObservedSession {
   blocked: boolean;
   question: AskQuestionEvent | null;
   answerable: boolean;
-  /** When its state last moved, to put the longest wait first. */
-  changedAtMs: number | null;
+  /** When its dialog opened, to put the longest wait first. */
+  waitingSinceMs: number | null;
 }
 
 const lastSegment = (dir: string): string => dir.split(/[/\\]/).filter(Boolean).at(-1) ?? dir;
@@ -49,10 +32,25 @@ const stateOf = (seen: ObservedSession): "waiting" | "working" | "idle" => {
   return seen.working ? "working" : "idle";
 };
 
-function projectRows(sessions: readonly ObservedSession[]): OverviewProject[] {
-  const rows = new Map<string, OverviewProject>();
+type Project = ReturnType<typeof projectOf>;
+
+/** Every session's project. Two directories sharing a name are told apart by their whole path. */
+function projectsOf(sessions: readonly ObservedSession[]): (seen: ObservedSession) => Project {
+  const keysByName = new Map<string, Set<string>>();
   sessions.forEach((seen) => {
     const { key, name } = projectOf(seen.cwd, seen.repo);
+    keysByName.set(name, (keysByName.get(name) ?? new Set()).add(key));
+  });
+  return (seen) => {
+    const { key, name } = projectOf(seen.cwd, seen.repo);
+    return { key, name: seen.repo === null && (keysByName.get(name)?.size ?? 0) > 1 ? key : name };
+  };
+}
+
+function projectRows(sessions: readonly ObservedSession[], projectFor: (seen: ObservedSession) => Project): OverviewProject[] {
+  const rows = new Map<string, OverviewProject>();
+  sessions.forEach((seen) => {
+    const { key, name } = projectFor(seen);
     const row = rows.get(key) ?? { key, name, working: 0, waiting: 0, idle: 0 };
     const state = stateOf(seen);
     rows.set(key, { ...row, [state]: row[state] + 1 });
@@ -60,18 +58,19 @@ function projectRows(sessions: readonly ObservedSession[]): OverviewProject[] {
   return [...rows.values()].sort((a, b) => byCodeUnit(a.name, b.name));
 }
 
-const waitingRow = (seen: ObservedSession): OverviewWaiting => ({
+const waitingRow = (seen: ObservedSession, project: string): OverviewWaiting => ({
   session: seen.session,
-  project: projectOf(seen.cwd, seen.repo).name,
+  project,
   title: seen.title,
   question: seen.question,
   answerable: seen.answerable,
 });
 
 const longestWaitFirst = (a: ObservedSession, b: ObservedSession): number =>
-  (a.changedAtMs ?? Number.MAX_SAFE_INTEGER) - (b.changedAtMs ?? Number.MAX_SAFE_INTEGER) || byCodeUnit(a.session, b.session);
+  (a.waitingSinceMs ?? Number.MAX_SAFE_INTEGER) - (b.waitingSinceMs ?? Number.MAX_SAFE_INTEGER) || byCodeUnit(a.session, b.session);
 
 export function buildOverview(sessions: readonly ObservedSession[]): Overview {
+  const projectFor = projectsOf(sessions);
   const waiting = sessions.filter((seen) => seen.blocked).sort(longestWaitFirst);
-  return { waiting: waiting.map(waitingRow), projects: projectRows(sessions) };
+  return { waiting: waiting.map((seen) => waitingRow(seen, projectFor(seen).name)), projects: projectRows(sessions, projectFor) };
 }

@@ -13,7 +13,7 @@ export const overviewJa = {
     projectWorking: "{count} 件が進行中",
     projectIdle: "進行中の仕事はありません",
     separator: "、",
-    permission: "先へ進む許可を求めています。これはターミナルでしか答えられません。",
+    terminalOnly: "ターミナルでしか答えられない確認で止まっています（多くは許可の確認です）。",
     answerInTerminal: "この質問は、ターミナルで答えてください。",
     openTerminal: "ターミナルを開く",
     notInGrid: "このターミナルは、グリッドに開いていません。",

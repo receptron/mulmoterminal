@@ -17,14 +17,15 @@ type Phase = "asking" | "sending" | "sent";
 const phase = ref<Phase>("asking");
 const failure = ref<AnswerFailure | null>(null);
 
-// An answered question leaves the list, and this card with it. One still here after this long did not
-// take the answer, so it is asked again rather than left reading as answered.
-const ASK_AGAIN_MS = 20_000;
-let askAgain: ReturnType<typeof setTimeout> | undefined;
-onUnmounted(() => clearTimeout(askAgain));
+// An answered question leaves the list, and this card with it. One still here after this long is shown
+// again, as the server then reports it: answered from here once, it is left to its terminal.
+const SHOW_AGAIN_MS = 20_000;
+let showAgain: ReturnType<typeof setTimeout> | undefined;
+onUnmounted(() => clearTimeout(showAgain));
 
 const answerHere = computed(() => props.item.question !== null && props.item.answerable);
 const inGrid = computed(() => gridSessionJump.value?.has(props.item.session) ?? false);
+const destination = computed(() => [props.item.project, props.item.title].filter(Boolean).join(t("overview.separator")));
 const openTerminal = (): void => gridSessionJump.value?.goTo(props.item.session);
 
 // The chat's surface: the terminal is covered here as it is there, so the setting for the pane beside a
@@ -34,17 +35,17 @@ async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | n
   if (!event || phase.value !== "asking") return;
   phase.value = "sending";
   failure.value = await post(event);
-  phase.value = failure.value === null || failure.value === "closed" ? "sent" : "asking";
-  if (phase.value === "sent") askAgain = setTimeout(() => (phase.value = "asking"), ASK_AGAIN_MS);
+  phase.value = failure.value === null ? "sent" : "asking";
+  if (phase.value === "sent") showAgain = setTimeout(() => (phase.value = "asking"), SHOW_AGAIN_MS);
   await refreshOverview();
 }
 
-const answer = (picks: number[][]): Promise<void> => send((event) => postAnswer(event.sessionId, event.toolUseId, picks, CHAT_SURFACE));
-const say = (words: string): Promise<void> => send((event) => postWords(event.sessionId, event.toolUseId, words, CHAT_SURFACE));
+const answer = (picks: number[][]): Promise<void> => send((event) => postAnswer(props.item.session, event.toolUseId, picks, CHAT_SURFACE));
+const say = (words: string): Promise<void> => send((event) => postWords(props.item.session, event.toolUseId, words, CHAT_SURFACE));
 </script>
 
 <template>
-  <article class="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="overview-waiting">
+  <article class="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="overview-waiting" :aria-label="destination">
     <header class="flex flex-col gap-0.5">
       <span class="text-[12px] text-secondary">{{ item.project }}</span>
       <span v-if="item.title" class="line-clamp-2 text-[13px] text-dim">{{ item.title }}</span>
@@ -55,12 +56,13 @@ const say = (words: string): Promise<void> => send((event) => postWords(event.se
     <QuestionPane v-else-if="answerHere" plain embedded :event="item.question" :failure="failure" @answer="answer" @say="say" />
     <template v-else>
       <p v-for="(question, index) in item.question?.questions ?? []" :key="index" class="m-0 text-[14px] text-fg">{{ question.question }}</p>
-      <p class="m-0 text-[14px] text-fg">{{ item.question ? t("overview.answerInTerminal") : t("overview.permission") }}</p>
+      <p class="m-0 text-[14px] text-fg">{{ item.question ? t("overview.answerInTerminal") : t("overview.terminalOnly") }}</p>
     </template>
     <button
-      v-if="phase === 'asking' && inGrid"
+      v-if="inGrid"
       type="button"
       data-testid="overview-open-terminal"
+      :aria-label="`${t('overview.openTerminal')}${t('overview.separator')}${destination}`"
       class="cursor-pointer self-start rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-secondary hover:bg-hover hover:text-fg"
       @click="openTerminal"
     >
