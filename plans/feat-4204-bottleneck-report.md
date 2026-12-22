@@ -9,9 +9,11 @@ into issues whose effect can be checked. For anyone's GitHub repository, with no
 
 ```
 Insights ─ button ─► repoReportChat.ts ─► agent on mulmoterminal-repo-report
-                                             ├─ collect.mjs        runs the rest, prints JSON
+                                             ├─ collect.mjs        the command: prints JSON
                                              │   ├─ arguments.mjs      pure: what was asked for
                                              │   ├─ github.mjs         PRs through `gh`
+                                             │   ├─ report.mjs         one run, with the readers passed in
+                                             │   ├─ history.mjs        pure: a PR as it stood at an instant
                                              │   ├─ turns.mjs          pure: whose turn, at every instant
                                              │   ├─ figures.mjs        pure: the figures
                                              │   └─ conversations.mjs  optional: local Claude Code logs
@@ -27,6 +29,8 @@ Insights ─ button ─► repoReportChat.ts ─► agent on mulmoterminal-repo-
 - **GitHub alone is enough.** Conversations only refine a turn GitHub sees as one.
 - **One turn at a time**, so the hours add up to the time open. Order: draft, CI running on the newest
   commit, a failed check, then the last human move. Bots never move it.
+- **A past period knows nothing later.** Merges, checks and events after its end are masked before anything
+  is computed, so running it again for a past period gives what that day would have shown.
 - **A failed check that is merged over does not hold a PR**: one that failed on that PR's own merged
   head, or on a good share of merged heads.
 - **Every comparison carries its control**: a file's fix share is read at the low end of its interval

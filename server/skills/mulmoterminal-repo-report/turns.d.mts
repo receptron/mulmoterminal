@@ -1,11 +1,12 @@
 export type Turn = "draft" | "ci" | "author" | "review" | "merge";
-export type EventKind = "approved" | "changes" | "comment" | "dismissed" | "ready" | "drafted" | "requested";
+export type EventKind = "approved" | "changes" | "comment" | "dismissed" | "ready" | "drafted" | "requested" | "unrequested" | "closed" | "reopened";
 export interface Check {
   name: string;
   start: number | null;
   end: number | null;
   failed: boolean;
   passed: boolean;
+  running: boolean;
 }
 export interface PrEvent {
   kind: EventKind;
@@ -13,6 +14,8 @@ export interface PrEvent {
   login: string | null;
   bot: boolean;
   target: string | null;
+  team: boolean;
+  review: string | null;
 }
 export interface PullRequest {
   number: number;
@@ -31,7 +34,7 @@ export interface PullRequest {
   bugLabel: boolean;
   files: string[];
   events: PrEvent[];
-  commits: { at: number; checks: Check[] }[];
+  commits: { id: string; at: number; checks: Check[] }[];
 }
 export interface Segment {
   from: number;
@@ -40,4 +43,4 @@ export interface Segment {
   login: string | null;
 }
 export const TURNS: readonly Turn[];
-export function turnsOf(pr: PullRequest, until: number, ignored?: ReadonlySet<string>): Segment[];
+export function turnsOf(pr: PullRequest, until: number, tolerated?: ReadonlySet<string>): Segment[];

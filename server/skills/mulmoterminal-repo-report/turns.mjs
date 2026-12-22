@@ -7,6 +7,7 @@
 //   merge   nothing left but to merge it
 //
 // Bots' reviews and comments never move the turn: they are not someone being waited for.
+import { failuresOf, headOf, isDraftAt, mergedOver, openSpansOf } from "./history.mjs";
 import { unionWithin } from "./intervals.mjs";
 
 export const TURNS = ["draft", "ci", "author", "review", "merge"];
@@ -17,87 +18,95 @@ const INSIDERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
 const latest = (items, at) => items.reduce((found, item) => (item.at <= at && (found === null || item.at >= found.at) ? item : found), null);
 
-function ciOf(commit, ignored) {
-  const timed = commit.checks.filter((check) => check.start !== null && check.end !== null);
-  const pushed = timed.length > 0 ? [[commit.at, commit.at]] : [];
-  const spans = [...pushed, ...timed.map((check) => [check.start, check.end])];
+function ciOf(commit, ignored, until) {
+  const jobs = commit.checks
+    .map((check) => (check.running ? [check.start ?? commit.at, until] : [check.start, check.end]))
+    .filter(([start, end]) => start !== null && end !== null);
+  const spans = jobs.length === 0 ? [] : [[commit.at, commit.at], ...jobs];
   const from = Math.min(...spans.map(([start]) => start));
   const to = Math.max(...spans.map(([, end]) => end));
   // The push itself has no length, so it is widened to 1 ms for the union to keep it.
   const widened = spans.map(([start, end]) => [start, Math.max(end, start + 1)]);
-  const failures = commit.checks.filter((check) => check.failed && check.end !== null && !ignored.has(check.name)).map((check) => check.end);
   return {
     at: commit.at,
     running: spans.length === 0 ? [] : unionWithin(widened, from, to + 1, CI_BRIDGE_MS),
-    failedAt: failures.length === 0 ? null : Math.min(...failures),
+    failing: failuresOf(commit)
+      .filter((failure) => !ignored.has(failure.name))
+      .map((failure) => [failure.from, failure.to]),
   };
 }
 
 /** Each reviewer's standing verdict: a later comment does not withdraw an approval or a request. */
-function verdicts(events, at) {
+function standingVerdicts(events) {
   const standing = new Map();
-  events
-    .filter((event) => event.at <= at && (event.kind === "approved" || event.kind === "changes" || event.kind === "dismissed"))
-    .forEach((event) => standing.set(event.login, event));
+  events.forEach((event) => {
+    if (event.kind === "approved" || event.kind === "changes") standing.set(event.login, event);
+    if (event.kind === "dismissed" && standing.get(event.login)?.review === event.review) standing.delete(event.login);
+  });
   return [...standing.values()];
 }
+
+const ANSWERS = new Set(["approved", "changes", "comment"]);
+
+/** Review requests nobody has answered or withdrawn. Who is in a team is not known, so anyone's verdict answers one. */
+const openRequests = (events, author) =>
+  events.reduce((open, event) => {
+    const others = open.filter((request) => request.target !== event.target || request.team !== event.team);
+    if (event.kind === "requested") return event.target === null ? open : [...others, event];
+    if (event.kind === "unrequested") return others;
+    if (!ANSWERS.has(event.kind) || event.login === author) return open;
+    return open.filter((request) => (request.team ? event.kind === "comment" : request.target !== event.login));
+  }, []);
+
+const lastOf = (events) => Math.max(-Infinity, ...events.map((event) => event.at));
 
 function humanTurn(pr, events, at) {
   const before = events.filter((event) => event.at <= at);
   const others = before.filter((event) => event.login !== pr.author);
-  const moves = before.filter((event) => event.login === pr.author).map((event) => event.at);
-  const moved = Math.max(pr.createdAt, ...moves, ...pr.commits.filter((commit) => commit.at <= at).map((commit) => commit.at));
-  const standing = verdicts(others, at);
-  const answered = others.some((event) => event.at > moved && (event.kind === "changes" || event.kind === "comment"));
+  const moves = before.filter((event) => event.login === pr.author);
+  const moved = Math.max(pr.createdAt, lastOf(moves), lastOf(pr.commits.filter((commit) => commit.at <= at)));
+  const standing = standingVerdicts(others);
   const approvals = standing.filter((event) => event.kind === "approved");
   const blocked = standing.filter((event) => event.kind === "changes");
-  const approvedLast = approvals.some((event) => event.at > moved);
-  if (answered && !(approvedLast && blocked.length === 0)) return { turn: "author", login: pr.author };
+  const approvedAt = lastOf(approvals);
+  const isQuestion = (event) => event.kind === "comment" && event.at > approvedAt && !approvals.some(({ login }) => login === event.login);
+  if ([...blocked, ...others.filter(isQuestion)].some((event) => event.at > moved)) return { turn: "author", login: pr.author };
   if (blocked.length > 0) return { turn: "review", login: blocked[0].login };
+  const request = openRequests(before, pr.author).findLast((event) => event.at > approvedAt);
+  if (request) return { turn: "review", login: request.target };
   if (approvals.length > 0) return { turn: "merge", login: pr.mergedBy };
-  const asked = before.filter((event) => event.kind === "requested" && event.target !== null);
-  const reviewer = asked.at(-1)?.target ?? others.findLast((event) => event.kind === "comment")?.login ?? null;
-  if (reviewer !== null) return { turn: "review", login: reviewer };
+  const commenter = others.findLast((event) => event.kind === "comment");
+  if (commenter) return { turn: "review", login: commenter.login };
   // Nobody was asked. Someone who can merge is only waiting for themselves; anyone else, for a first look.
   return INSIDERS.has(pr.association) ? { turn: "merge", login: pr.mergedBy ?? pr.author } : { turn: "review", login: null };
 }
 
-function isDraftAt(pr, at) {
-  const switched = latest(
-    pr.events.filter((event) => event.kind === "drafted" || event.kind === "ready"),
-    at,
-  );
-  if (switched !== null) return switched.kind === "drafted";
-  const next = pr.events.find((event) => event.at > at && (event.kind === "drafted" || event.kind === "ready"));
-  return next ? next.kind === "ready" : pr.isDraft;
-}
+const covers = (spans, at) => spans.some(([from, to]) => from <= at && at < to);
 
-/** [{ from, to, turn, login }] covering open to close (or `until`), neighbours of one turn joined.
- *  `ignored` names checks whose failure does not hold a PR here. */
-export function turnsOf(pr, until, ignored = new Set()) {
-  const end = Math.min(pr.endAt ?? until, until);
-  const start = pr.createdAt;
-  const events = [...pr.events].filter((event) => !event.bot).sort((a, b) => a.at - b.at);
-  const cis = pr.commits.map((commit) => ciOf(commit, ignored));
-  const edges = [
-    start,
-    ...events.map((event) => event.at),
-    ...cis.flatMap((ci) => [ci.at, ...ci.running.flat(), ...(ci.failedAt === null ? [] : [ci.failedAt])]),
-  ].filter((at) => at >= start && at < end);
-  const at = [...new Set(edges)].sort((a, b) => a - b);
-  const turnAt = (instant) => {
-    if (isDraftAt(pr, instant)) return { turn: "draft", login: pr.author };
-    const ci = latest(cis, instant);
-    if (ci?.running.some(([from, to]) => from <= instant && instant < to)) return { turn: "ci", login: null };
-    if (ci && ci.failedAt !== null && ci.failedAt <= instant) return { turn: "author", login: pr.author };
-    return humanTurn(pr, events, instant);
+/** [{ from, to, turn, login }] covering every moment it was open until `until`, neighbours of one turn
+ *  joined. `tolerated` names checks whose failure does not hold a PR here; what a PR was merged over
+ *  did not hold it either. */
+export function turnsOf(pr, until, tolerated = new Set()) {
+  const events = pr.events.filter((event) => !event.bot).sort((a, b) => a.at - b.at);
+  const head = headOf(pr);
+  const onHead = new Set([...tolerated, ...mergedOver(pr).failing]);
+  const cis = pr.commits.map((commit) => ciOf(commit, commit === head ? onHead : tolerated, until));
+  const edges = [...events.map((event) => event.at), ...cis.flatMap((ci) => [ci.at, ...ci.running.flat(), ...ci.failing.flat()])];
+  const turnAt = (at) => {
+    if (isDraftAt(pr, at)) return { turn: "draft", login: pr.author };
+    const ci = latest(cis, at);
+    if (ci && covers(ci.running, at)) return { turn: "ci", login: null };
+    if (ci && covers(ci.failing, at)) return { turn: "author", login: pr.author };
+    return humanTurn(pr, events, at);
   };
-  return at.reduce((segments, from, index) => {
-    const to = at[index + 1] ?? end;
-    const { turn, login } = turnAt(from);
+  const pieces = openSpansOf(pr, until).flatMap(([start, end]) => {
+    const inside = [...new Set([start, ...edges.filter((at) => at > start && at < end)])].sort((a, b) => a - b);
+    return inside.map((from, index) => ({ from, to: inside[index + 1] ?? end, ...turnAt(from) }));
+  });
+  return pieces.reduce((segments, piece) => {
     const last = segments.at(-1);
-    if (last && last.turn === turn && last.login === login) last.to = to;
-    else segments.push({ from, to, turn, login });
+    if (last && last.to === piece.from && last.turn === piece.turn && last.login === piece.login) last.to = piece.to;
+    else segments.push(piece);
     return segments;
   }, []);
 }

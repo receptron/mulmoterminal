@@ -28,6 +28,7 @@ const startFailed = ref(false);
 async function startReport(): Promise<void> {
   if (starting.value) return;
   starting.value = true;
+  startFailed.value = false;
   startFailed.value = (await openRepoReportChat(props.repo).finally(() => (starting.value = false))) === null;
 }
 const syncing = computed(() => sync.value.state === "syncing");
@@ -89,7 +90,7 @@ const headerButton =
     <div class="min-h-0 flex-auto overflow-y-auto p-4">
       <p v-if="syncing" class="m-0 mb-3 text-[12px] text-secondary" data-testid="insights-syncing">{{ t("repoInsights.syncing") }}</p>
       <p v-if="sync.state === 'failed'" class="m-0 mb-3 text-[12px] text-err">{{ t("repoInsights.syncFailed", { error: sync.error ?? "" }) }}</p>
-      <p v-if="startFailed" class="m-0 mb-3 text-[12px] text-err" data-testid="insights-report-failed">{{ t("repoInsights.report.failed") }}</p>
+      <p v-if="startFailed" role="alert" class="m-0 mb-3 text-[12px] text-err" data-testid="insights-report-failed">{{ t("repoInsights.report.failed") }}</p>
       <p v-if="failed" class="m-0 mb-3 text-[12px] text-err">{{ t("repoInsights.loadFailed") }}</p>
       <p v-if="loaded && !report && !syncing" class="m-0 text-[12px] text-muted">{{ t("repoInsights.empty") }}</p>
       <template v-if="report">

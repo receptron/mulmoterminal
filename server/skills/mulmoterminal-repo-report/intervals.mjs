@@ -14,6 +14,18 @@ export function unionWithin(spans, from, to, bridge_ms = 0) {
   }, []);
 }
 
+/** What is left of one span with the holes taken out. */
+export const without = ([from, to], holes) =>
+  unionWithin(holes, from, to)
+    .reduce(
+      (left, [start, end]) => {
+        const [first] = left.at(-1);
+        return [...left.slice(0, -1), [first, start], [end, to]];
+      },
+      [[from, to]],
+    )
+    .filter(([start, end]) => end > start);
+
 export const totalMs = (spans) => spans.reduce((sum, [from, to]) => sum + (to - from), 0);
 
 /** Nearest-rank percentile; null for an empty list. */

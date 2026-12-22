@@ -1,4 +1,5 @@
 // The report's figures from pull requests and their turns. Pure: the window and the clock are passed in.
+import { asOf, mergedOver } from "./history.mjs";
 import { median, percentile, round1, totalMs, unionWithin } from "./intervals.mjs";
 import { TURNS, turnsOf } from "./turns.mjs";
 
@@ -49,35 +50,37 @@ const hasPrefix = (title) =>
       .replace(/\([^()]*\)$/, ""),
   ) && title.includes(":");
 
-const headOf = (pr) => pr.commits.reduce((newest, commit) => (newest === null || commit.at >= newest.at ? commit : newest), null);
-const failedNames = (commit) => (commit?.checks ?? []).filter((check) => check.failed).map((check) => check.name);
-
-/** Checks this repository merges over: they failed on a good share of the heads they ran on at merge. */
+/** Checks this repository merges over: they were failing on a good share of the heads they ran on at merge. */
 export function toleratedChecks(prs) {
   const seen = new Map();
-  prs
-    .filter((pr) => pr.mergedAt !== null)
-    .flatMap((pr) => headOf(pr)?.checks ?? [])
-    .forEach((check) => {
-      const count = seen.get(check.name) ?? { ran: 0, failed: 0 };
-      seen.set(check.name, { ran: count.ran + 1, failed: count.failed + (check.failed ? 1 : 0) });
-    });
+  prs.map(mergedOver).forEach(({ ran, failing }) =>
+    ran.forEach((name) => {
+      const count = seen.get(name) ?? { ran: 0, failed: 0 };
+      seen.set(name, { ran: count.ran + 1, failed: count.failed + (failing.has(name) ? 1 : 0) });
+    }),
+  );
   return new Set([...seen].filter(([, { ran, failed }]) => failed > 1 && failed / ran >= TOLERATED_SHARE).map(([name]) => name));
-}
-
-/** The turns of every PR, cut to the window. A merged PR was not held by a check that failed on its merged head. */
-export function windowTurns(prs, window) {
-  const tolerated = toleratedChecks(prs);
-  return prs.map((pr) => {
-    const ignored = pr.mergedAt === null ? tolerated : new Set([...tolerated, ...failedNames(headOf(pr))]);
-    const whole = turnsOf(pr, window.until, ignored);
-    const segments = whole.map((segment) => ({ ...segment, from: Math.max(segment.from, window.since) })).filter((segment) => segment.to > segment.from);
-    return { pr, segments, current: whole.at(-1) ?? null };
-  });
 }
 
 const lengthOf = (segment) => segment.to - segment.from;
 const sumOf = (segments) => segments.reduce((sum, segment) => sum + lengthOf(segment), 0);
+
+/** The PRs people had open in the window, as they stood at its end, and their turns cut to it. */
+export function measure(allPrs, window) {
+  const known = allPrs
+    .filter((pr) => pr.createdAt < window.until)
+    .map((pr) => asOf(pr, window.until))
+    .filter((pr) => pr.endAt === null || pr.endAt >= window.since);
+  const people = known.filter((pr) => !pr.authorIsBot);
+  const tolerated = toleratedChecks(people);
+  const turns = people.map((pr) => {
+    const whole = turnsOf(pr, window.until, tolerated);
+    const segments = whole.map((segment) => ({ ...segment, from: Math.max(segment.from, window.since) })).filter((segment) => segment.to > segment.from);
+    return { pr, segments, openMs: sumOf(whole), current: pr.endAt === null ? (whole.at(-1) ?? null) : null };
+  });
+  return { people, turns, tolerated, bots: known.length - people.length };
+}
+
 const wallOf = (segments, window) =>
   totalMs(
     unionWithin(
@@ -150,50 +153,60 @@ function heldBy(turns) {
 
 function openNow(turns, window) {
   return turns
-    .filter(({ pr }) => pr.endAt === null || pr.endAt > window.until)
-    .map(({ pr, current }) => {
+    .filter(({ current }) => current !== null)
+    .map(({ pr, current, openMs }) => {
       const { turn, login, from } = current;
-      return { number: pr.number, title: pr.title, turn, login, waitingHours: hours(window.until - from), openHours: hours(window.until - pr.createdAt) };
+      return { number: pr.number, title: pr.title, turn, login, waitingHours: hours(window.until - from), openHours: hours(openMs) };
     })
     .sort((a, b) => b.waitingHours - a.waitingHours)
     .slice(0, LIST_LIMIT);
 }
 
-const openMs = (pr) => pr.mergedAt - pr.createdAt;
-const spread = (prs) => ({ prs: prs.length, medianHours: hours(median(prs.map(openMs)) ?? 0), p90Hours: hours(percentile(prs.map(openMs), P90) ?? 0) });
+const spread = (entries) => {
+  const lengths = entries.map(({ openMs }) => openMs);
+  return { prs: entries.length, medianHours: hours(median(lengths) ?? 0), p90Hours: hours(percentile(lengths, P90) ?? 0) };
+};
 const bucketed = (merged, valueOf, bounds) =>
-  bounds.map(([from, to]) => ({ from, to: to === Infinity ? null : to, ...spread(merged.filter((pr) => valueOf(pr) >= from && valueOf(pr) <= to)) }));
-const pushesAfterOpen = (pr) => pr.commits.filter((commit) => commit.at > pr.createdAt).length;
+  bounds.map(([from, to]) => ({ from, to: to === Infinity ? null : to, ...spread(merged.filter(({ pr }) => valueOf(pr) >= from && valueOf(pr) <= to)) }));
+const commitsAfterOpen = (pr) => pr.commits.filter((commit) => commit.at > pr.createdAt).length;
 
 const SIZE_BOUNDS = [[0, 100], [101, 400], [401, 1000], [1001, Infinity]]; // prettier-ignore
-const PUSH_BOUNDS = [[0, 0], [1, 2], [3, 5], [6, Infinity]]; // prettier-ignore
+const COMMIT_BOUNDS = [[0, 0], [1, 2], [3, 5], [6, Infinity]]; // prettier-ignore
+
+const isDone = (check) => check.end !== null && (check.failed || check.passed);
+
+/** Each commit once, though stacked PRs share them, with the check that kept a PR waiting longest: the
+ *  last to finish while the commit was still the newest of an open PR. */
+function checkedCommits(prs) {
+  const commits = new Map();
+  prs.forEach((pr) => {
+    const ordered = [...pr.commits].sort((a, b) => a.at - b.at);
+    ordered.forEach((commit, index) => {
+      const replacedAt = Math.min(ordered[index + 1]?.at ?? Infinity, pr.endAt ?? Infinity);
+      const done = commit.checks.filter(isDone);
+      const last = done.reduce((slow, check) => (slow === null || check.end > slow.end ? check : slow), null);
+      const entry = commits.get(commit.id) ?? { done, last: null };
+      commits.set(commit.id, { done, last: entry.last ?? (last !== null && last.end <= replacedAt ? last : null) });
+    });
+  });
+  return [...commits.values()];
+}
 
 function checksOf(prs, window) {
-  const groups = new Map();
-  const group = (name) => {
-    const found = groups.get(name) ?? { name, minutes: [], runs: 0, failures: 0, finishedLast: 0 };
-    groups.set(name, found);
-    return found;
-  };
-  prs
-    .flatMap((pr) => pr.commits)
-    .filter((commit) => commit.at >= window.since && commit.at <= window.until)
-    .forEach((commit) => {
-      const done = commit.checks.filter((check) => check.end !== null && (check.failed || check.passed));
-      done.forEach((check) => {
-        const found = group(check.name);
-        found.runs += 1;
-        if (check.failed) found.failures += 1;
-        if (check.start !== null) found.minutes.push((check.end - check.start) / MINUTE_MS);
-      });
-      const last = done.reduce((slow, check) => (slow === null || check.end > slow.end ? check : slow), null);
-      if (last) group(last.name).finishedLast += 1;
-    });
-  return [...groups.values()]
-    .map(({ name, minutes, runs, failures, finishedLast }) => ({
-      ...{ name, runs, failureShare: share(failures, runs), finishedLast },
-      ...{ medianMinutes: round1(median(minutes)), p90Minutes: round1(percentile(minutes, P90)) },
-    }))
+  const inWindow = (check) => check.end >= window.since && check.end < window.until;
+  const commits = checkedCommits(prs);
+  const done = commits.flatMap((commit) => commit.done).filter(inWindow);
+  const last = commits.flatMap((commit) => (commit.last !== null && inWindow(commit.last) ? [commit.last.name] : []));
+  return [...new Set(done.map((check) => check.name))]
+    .map((name) => {
+      const runs = done.filter((check) => check.name === name);
+      const minutes = runs.filter((check) => check.start !== null).map((check) => (check.end - check.start) / MINUTE_MS);
+      return {
+        ...{ name, runs: runs.length, failureShare: share(runs.filter((check) => check.failed).length, runs.length) },
+        ...{ finishedLast: last.filter((other) => other === name).length },
+        ...{ medianMinutes: round1(median(minutes)), p90Minutes: round1(percentile(minutes, P90)) },
+      };
+    })
     .sort((a, b) => b.finishedLast - a.finishedLast || b.runs - a.runs)
     .slice(0, LIST_LIMIT);
 }
@@ -231,34 +244,34 @@ function bugFiles(merged) {
     .slice(0, LIST_LIMIT);
 }
 
-/** Fixes on the files of a feature in the week after it merged, and in the week before it opened. Only
- *  features with both weeks inside the window count, or the shorter side would look quieter. */
+/** Features whose files a fix was merged into in the week after the feature merged, and in the week before.
+ *  Only features with both weeks inside the window count, or the shorter side would look quieter. */
 export function fixesAroundFeatures(merged, window) {
   const withFiles = merged.map((pr) => ({ pr, files: new Set(codeFiles(pr)) }));
   const fixes = withFiles.filter(({ pr }) => isFix(pr));
   const features = withFiles.filter(
-    ({ pr, files }) => isFeature(pr) && files.size > 0 && pr.createdAt - FOLLOW_UP_MS >= window.since && pr.mergedAt + FOLLOW_UP_MS <= window.until,
+    ({ pr, files }) => isFeature(pr) && files.size > 0 && pr.mergedAt - FOLLOW_UP_MS >= window.since && pr.mergedAt + FOLLOW_UP_MS <= window.until,
   );
   const shares = (one, other) => [...one].some((file) => other.has(file));
   const within = (gap) => gap > 0 && gap <= FOLLOW_UP_MS;
   const count = (near) => features.filter((feature) => fixes.some((fix) => near(feature.pr, fix.pr) && shares(feature.files, fix.files))).length;
   return {
     features: features.length,
-    withFixInWeekAfter: count((feature, fix) => within(fix.createdAt - feature.mergedAt)),
-    withFixInWeekBefore: count((feature, fix) => within(feature.createdAt - fix.mergedAt)),
+    withFixInWeekAfter: count((feature, fix) => within(fix.mergedAt - feature.mergedAt)),
+    withFixInWeekBefore: count((feature, fix) => within(feature.mergedAt - fix.mergedAt)),
   };
 }
 
-export function figuresOf(allPrs, window) {
-  const people = allPrs.filter((pr) => !pr.authorIsBot);
-  const turns = windowTurns(people, window).filter(({ segments }) => segments.length > 0);
-  const merged = people.filter((pr) => pr.mergedAt !== null && pr.mergedAt >= window.since && pr.mergedAt <= window.until);
+export function figuresFrom({ people, turns: all, tolerated, bots }, window) {
+  const turns = all.filter(({ segments }) => segments.length > 0);
+  const finished = all.filter(({ pr }) => pr.mergedAt !== null && pr.mergedAt >= window.since);
+  const merged = finished.map(({ pr }) => pr);
   return {
     prs: {
-      ...{ measured: turns.length, merged: merged.length, byBotsLeftOut: allPrs.length - people.length },
-      ...{ cutShort: people.filter((pr) => pr.cut).length, toleratedChecks: [...toleratedChecks(people)] },
+      ...{ measured: turns.length, merged: merged.length, byBotsLeftOut: bots },
+      ...{ cutShort: people.filter((pr) => pr.cut).length, toleratedChecks: [...tolerated] },
     },
-    openToMerge: spread(merged),
+    openToMerge: spread(finished),
     waiting: waitingOf(turns, window),
     // Apart, because a few abandoned PRs can outweigh everything that was finished.
     waitingOfMerged: waitingOf(
@@ -268,8 +281,8 @@ export function figuresOf(allPrs, window) {
     concentration: concentration(turns),
     heldBy: heldBy(turns),
     openNow: openNow(turns, window),
-    bySize: bucketed(merged, (pr) => pr.size, SIZE_BOUNDS),
-    byPushesAfterOpen: bucketed(merged, pushesAfterOpen, PUSH_BOUNDS),
+    bySize: bucketed(finished, (pr) => pr.size, SIZE_BOUNDS),
+    byCommitsAfterOpen: bucketed(finished, commitsAfterOpen, COMMIT_BOUNDS),
     checks: checksOf(people, window),
     bugs: {
       fixPrs: merged.filter(isFix).length,
@@ -280,3 +293,5 @@ export function figuresOf(allPrs, window) {
     },
   };
 }
+
+export const figuresOf = (allPrs, window) => figuresFrom(measure(allPrs, window), window);

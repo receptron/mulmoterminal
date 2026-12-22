@@ -21,6 +21,7 @@ export interface Figures {
   openNow: { number: number; turn: Turn; login: string | null; waitingHours: number; openHours: number }[];
   heldBy: { login: string | null; turn: Turn; prs: number; hours: number }[];
   checks: { name: string; runs: number; failureShare: number | null; finishedLast: number; medianMinutes: number | null }[];
+  openToMerge: { prs: number; medianHours: number; p90Hours: number };
   bugs: { fixPrs: number; fixShare: number | null; files: { file: string; prs: number; fixPrs: number; atLeast: number; examples: number[] }[] };
 }
 export function isFix(pr: PullRequest): boolean;

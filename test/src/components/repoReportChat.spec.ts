@@ -4,13 +4,14 @@ import RepoInsights from "../../../src/components/RepoInsights.vue";
 import { openRepoReportChat } from "../../../src/components/repoReportChat";
 import { launchAgent } from "../../../src/composables/useChatLauncher";
 
-const started = vi.hoisted(() => ({ calls: [] as unknown[][], answer: null as { id: string; agent: "claude" } | null }));
+const started = vi.hoisted(() => ({ calls: [] as unknown[][], answer: null as { id: string; agent: "claude" } | null, held: Promise.resolve() }));
 vi.mock("../../../src/composables/useChatLauncher", async () => {
   const { ref } = await import("vue");
   return {
     launchAgent: ref("claude"),
     startCollectionChat: async (...args: unknown[]) => {
       started.calls.push(args);
+      await started.held;
       return started.answer;
     },
   };
@@ -18,6 +19,7 @@ vi.mock("../../../src/composables/useChatLauncher", async () => {
 
 beforeEach(() => {
   started.calls = [];
+  started.held = Promise.resolve();
   started.answer = { id: "s1", agent: "claude" };
   launchAgent.value = "claude";
   globalThis.fetch = vi.fn(async () => new Response("{}", { status: 500 }));
@@ -56,6 +58,25 @@ describe("the button in a repository's insights", () => {
 
   it("says so when it could not be started", async () => {
     started.answer = null;
-    expect((await press()).find("[data-testid=insights-report-failed]").exists()).toBe(true);
+    const failure = (await press()).get("[data-testid=insights-report-failed]");
+    expect(failure.attributes("role")).toBe("alert");
+  });
+
+  it("starts one report however often it is pressed, and clears an earlier failure meanwhile", async () => {
+    started.answer = null;
+    const wrapper = await press();
+    const release: (() => void)[] = [];
+    started.held = new Promise((resolve) => release.push(resolve));
+    const button = wrapper.get<HTMLButtonElement>("[data-testid=insights-report]");
+    // Dispatched on the element: test-utils' trigger does nothing on a disabled button.
+    button.element.dispatchEvent(new Event("click"));
+    button.element.dispatchEvent(new Event("click"));
+    await flushPromises();
+    expect(started.calls).toHaveLength(2);
+    expect(button.element.disabled).toBe(true);
+    expect(wrapper.find("[data-testid=insights-report-failed]").exists()).toBe(false);
+    release.forEach((resolve) => resolve());
+    await flushPromises();
+    expect(button.element.disabled).toBe(false);
   });
 });

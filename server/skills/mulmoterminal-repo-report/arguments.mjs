@@ -21,7 +21,8 @@ const positive = (name, text) => {
 function untilOf(text, now) {
   if (text === undefined) return now;
   const day = DATE.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
-  if (Number.isNaN(day)) throw new Error(`--until must be YYYY-MM-DD, not ${text}`);
+  // Date.parse turns 30 February into 2 March.
+  if (Number.isNaN(day) || !new Date(day).toISOString().startsWith(text)) throw new Error(`--until must be YYYY-MM-DD, not ${text}`);
   return Math.min(now, day + DAY_MS);
 }
 

@@ -233,14 +233,15 @@ What it answers:
 - **Whose turn it is**, and what is stuck right now. A review nobody was asked for shows as nobody's.
 - **Which checks** are slow, fail often, or finish last.
 - **Where the bugs gather**: the files whose changes are fixes more often than the rest of the
-  repository, and whether new features really bring fixes with them.
+  repository, and whether fixes there are more common in the week after a new feature than in the week before.
 
 The figures are computed by a program; the agent explains them, says what speaks against each finding,
 and asks which to file as issues. Nothing is filed before you pick. Each issue names the figure to read
 again, so later you can ask "did #123 help?".
 
 If Claude Code on this machine opened the pull requests, the report also separates the time spent
-waiting for **your** answers, and lists the replies you type again and again. Those conversations are
+waiting for **your** answers, and lists the short one-line replies you typed again and again while those
+pull requests were open. Those conversations are
 read by a program on this machine and only the totals and those short replies reach the agent. They are
 never put in an issue.
 

@@ -13,5 +13,9 @@ export interface ConversationFigures {
 }
 export function newConversation(): Conversation;
 export function foldEntry(conversation: Conversation, entry: unknown, repo: string): Conversation;
-export function readConversations(repo: string, since: number, root?: string): Promise<Conversation[]>;
+export function readConversations(
+  repo: string,
+  since: number,
+  options?: { root?: string; signal?: AbortSignal; onSkipped?: (file: string) => void },
+): Promise<Conversation[]>;
 export function conversationFigures(prs: readonly PullRequest[], conversations: readonly Conversation[], window: Window): ConversationFigures | null;

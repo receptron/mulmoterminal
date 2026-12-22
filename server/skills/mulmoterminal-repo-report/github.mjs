@@ -6,6 +6,9 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const PAGE_SIZE = 20;
 const SMALLEST_PAGE = 5;
+// A past period is reached by walking over newer PRs, and that walk has to end somewhere.
+const SEEN_PER_KEPT = 5;
+const MESSAGE_LENGTH = 300;
 const TIMEOUT_MS = 90_000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]);
@@ -13,18 +16,22 @@ const FAILED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"]);
 const ACTOR = "{login __typename}";
 const FIELDS = [
   `number title isDraft createdAt updatedAt mergedAt closedAt additions deletions authorAssociation author${ACTOR} mergedBy${ACTOR}`,
-  "labels(first:20){nodes{name}} closingIssuesReferences(first:10){nodes{labels(first:20){nodes{name}}}}",
+  "headRefOid labels(first:20){totalCount nodes{name}} closingIssuesReferences(first:10){totalCount nodes{labels(first:20){totalCount nodes{name}}}}",
   "files(first:100){totalCount nodes{path}}",
-  `reviews(last:50){totalCount nodes{createdAt state author${ACTOR}}}`,
+  `reviews(last:50){totalCount nodes{id submittedAt state author${ACTOR}}}`,
   `comments(last:50){totalCount nodes{createdAt author${ACTOR}}}`,
-  "timelineItems(last:50,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT,REVIEW_REQUESTED_EVENT]){nodes{__typename",
-  `... on ReadyForReviewEvent{createdAt actor${ACTOR}} ... on ConvertToDraftEvent{createdAt actor${ACTOR}}`,
-  `... on ReviewRequestedEvent{createdAt actor${ACTOR} requestedReviewer{__typename ... on User{login} ... on Team{slug}}}}}`,
-  "commits(last:20){totalCount nodes{commit{committedDate statusCheckRollup{contexts(first:60){nodes{__typename",
-  "... on CheckRun{name conclusion startedAt completedAt} ... on StatusContext{context state createdAt}}}}}}}",
+  "timelineItems(last:50,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT,REVIEW_REQUESTED_EVENT,REVIEW_REQUEST_REMOVED_EVENT,REVIEW_DISMISSED_EVENT,CLOSED_EVENT,REOPENED_EVENT])",
+  "{pageInfo{hasPreviousPage} nodes{__typename",
+  ...["ReadyForReviewEvent", "ConvertToDraftEvent", "ClosedEvent", "ReopenedEvent"].map((type) => `... on ${type}{createdAt actor${ACTOR}}`),
+  ...["ReviewRequestedEvent", "ReviewRequestRemovedEvent"].map(
+    (type) => `... on ${type}{createdAt actor${ACTOR} requestedReviewer{__typename ... on User{login} ... on Team{slug}}}`,
+  ),
+  "... on ReviewDismissedEvent{createdAt previousReviewState review{id}}}}",
+  "commits(last:20){totalCount nodes{commit{oid committedDate statusCheckRollup{contexts(first:60){totalCount nodes{__typename",
+  "... on CheckRun{name status conclusion startedAt completedAt} ... on StatusContext{context state createdAt}}}}}}}",
 ].join(" ");
 
-const QUERY = `query($owner:String!,$name:String!,$after:String,$size:Int!,$states:[PullRequestState!]){repository(owner:$owner,name:$name){pullRequests(first:$size,after:$after,states:$states,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{${FIELDS}}}}}`;
+const QUERY = `query($owner:String!,$name:String!,$after:String,$size:Int!,$states:[PullRequestState!]){repository(owner:$owner,name:$name){pullRequests(first:$size,after:$after,states:$states,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} nodes{${FIELDS}}}}}`;
 
 const ms = (iso) => (iso ? Date.parse(iso) : null);
 // Many bots are ordinary accounts, known only by their name.
@@ -34,83 +41,140 @@ const loginOf = (actor) => actor?.login ?? null;
 const BUG_LABELS = new Set(["bug", "type:bug", "type/bug", "kind/bug", "kind:bug"]);
 const hasBugLabel = (node) => (node.labels?.nodes ?? []).some((label) => BUG_LABELS.has(label.name.toLowerCase().replaceAll(" ", "")));
 
-const REVIEW_KINDS = { APPROVED: "approved", CHANGES_REQUESTED: "changes", COMMENTED: "comment", DISMISSED: "dismissed" };
-const TIMELINE_KINDS = { ReadyForReviewEvent: "ready", ConvertToDraftEvent: "drafted", ReviewRequestedEvent: "requested" };
-
-const event = (kind, node, actor, target = null) => ({ kind, at: ms(node.createdAt), login: loginOf(actor), bot: isBot(actor), target });
-const targetOf = (reviewer) => {
-  const name = reviewer?.login ?? reviewer?.slug ?? null;
-  return name === null || isBot(reviewer) ? null : name;
+const REVIEW_KINDS = { APPROVED: "approved", CHANGES_REQUESTED: "changes", COMMENTED: "comment" };
+const TIMELINE_KINDS = {
+  ...{ ReadyForReviewEvent: "ready", ConvertToDraftEvent: "drafted", ClosedEvent: "closed", ReopenedEvent: "reopened" },
+  ...{ ReviewRequestedEvent: "requested", ReviewRequestRemovedEvent: "unrequested" },
 };
 
-function eventsOf(node) {
-  return [
-    ...node.reviews.nodes.filter((review) => REVIEW_KINDS[review.state]).map((review) => event(REVIEW_KINDS[review.state], review, review.author)),
-    ...node.comments.nodes.map((comment) => event("comment", comment, comment.author)),
-    // Never a bot's: opening a PR as ready or asking for a review moves the turn whoever's tool did it.
-    ...node.timelineItems.nodes.map((item) => ({ ...event(TIMELINE_KINDS[item.__typename], item, item.actor, targetOf(item.requestedReviewer)), bot: false })),
-  ].filter((entry) => entry.at !== null);
+const event = (kind, at, actor, more = {}) => ({
+  kind,
+  at: ms(at),
+  login: loginOf(actor),
+  bot: isBot(actor),
+  target: null,
+  team: false,
+  review: null,
+  ...more,
+});
+const targetOf = (reviewer) => {
+  const name = reviewer?.login ?? reviewer?.slug ?? null;
+  return { target: name === null || isBot(reviewer) ? null : name, team: reviewer?.__typename === "Team" };
+};
+
+/** A dismissed review reads as what it was until the day it was dismissed. */
+function reviewEvents(reviews, dismissals) {
+  return reviews.flatMap((review) => {
+    const dismissal = dismissals.find((item) => item.review?.id === review.id);
+    const given = event(REVIEW_KINDS[dismissal?.previousReviewState ?? review.state], review.submittedAt, review.author, { review: review.id });
+    return dismissal ? [given, { ...given, kind: "dismissed", at: ms(dismissal.createdAt) }] : [given];
+  });
 }
+
+function eventsOf(node) {
+  const items = node.timelineItems.nodes;
+  return [
+    ...reviewEvents(
+      node.reviews.nodes,
+      items.filter((item) => item.__typename === "ReviewDismissedEvent"),
+    ),
+    ...node.comments.nodes.map((comment) => event("comment", comment.createdAt, comment.author)),
+    // Never a bot's: opening a PR as ready or asking for a review moves the turn whoever's tool did it.
+    ...items.map((item) => event(TIMELINE_KINDS[item.__typename], item.createdAt, item.actor, { ...targetOf(item.requestedReviewer), bot: false })),
+  ].filter((entry) => entry.at !== null && entry.kind !== undefined);
+}
+
+// PENDING waits for a free runner or concurrency slot. WAITING is left out: it waits for a person's approval.
+const RUNNING = new Set(["IN_PROGRESS", "QUEUED", "PENDING"]);
 
 function checkOf(context) {
   if (context.__typename === "StatusContext") {
-    return { name: context.context, start: null, end: ms(context.createdAt), failed: FAILED.has(context.state), passed: context.state === "SUCCESS" };
+    // A pending status has no end, and is not taken as running: many mean "not mergeable yet" for as long as the PR is open.
+    const end = context.state === "PENDING" || context.state === "EXPECTED" ? null : ms(context.createdAt);
+    return { name: context.context, start: null, end, running: false, failed: FAILED.has(context.state), passed: context.state === "SUCCESS" };
   }
   return {
     name: context.name,
     start: ms(context.startedAt),
     end: ms(context.completedAt),
+    running: RUNNING.has(context.status),
     failed: FAILED.has(context.conclusion),
     passed: context.conclusion === "SUCCESS",
   };
 }
 
+const isShort = (list) => !list || list.totalCount > list.nodes.length || list.pageInfo?.hasPreviousPage === true;
+
+const isCut = (node) =>
+  [node.files, node.reviews, node.comments, node.commits, node.labels, node.timelineItems, node.closingIssuesReferences].some(isShort) ||
+  node.closingIssuesReferences.nodes.some((issue) => isShort(issue.labels)) ||
+  node.commits.nodes.some(({ commit }) => commit.statusCheckRollup && isShort(commit.statusCheckRollup.contexts));
+
+/** In GitHub's order, parents first, with the head last. A rebase or a wrong clock can date a commit before
+ *  its parent, and it was not pushed earlier than that. */
+function commitsOf(node) {
+  const listed = node.commits.nodes.map(({ commit }) => commit);
+  const ordered = [...listed.filter((commit) => commit.oid !== node.headRefOid), ...listed.filter((commit) => commit.oid === node.headRefOid)];
+  return ordered.reduce((commits, commit) => {
+    const at = Math.max(commits.at(-1)?.at ?? -Infinity, ms(commit.committedDate));
+    return [...commits, { id: commit.oid, at, checks: (commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf) }];
+  }, []);
+}
+
 export function pullRequestOf(node) {
-  const cut = [node.files, node.reviews, node.comments, node.commits].some((list) => list && list.totalCount > list.nodes.length);
   return {
-    ...{ number: node.number, title: node.title, isDraft: node.isDraft, association: node.authorAssociation, size: node.additions + node.deletions, cut },
-    ...{ author: loginOf(node.author), authorIsBot: isBot(node.author), mergedBy: loginOf(node.mergedBy) },
+    ...{ number: node.number, title: node.title, isDraft: node.isDraft, association: node.authorAssociation, size: node.additions + node.deletions },
+    ...{ author: loginOf(node.author), authorIsBot: isBot(node.author), mergedBy: loginOf(node.mergedBy), cut: isCut(node) },
     ...{ createdAt: ms(node.createdAt), updatedAt: ms(node.updatedAt), mergedAt: ms(node.mergedAt), endAt: ms(node.mergedAt ?? node.closedAt) },
     bugLabel: hasBugLabel(node) || node.closingIssuesReferences.nodes.some(hasBugLabel),
     files: (node.files?.nodes ?? []).map((file) => file.path),
     events: eventsOf(node),
-    commits: node.commits.nodes.map(({ commit }) => ({ at: ms(commit.committedDate), checks: (commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf) })),
+    commits: commitsOf(node),
   };
 }
 
-async function fetchPage(repo, states, after, size) {
+const callGh = async (args, signal) => (await run("gh", args, { timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, signal })).stdout;
+
+// What GitHub answers when a page was too much for it. A login or rate limit problem is not one of these.
+const TOO_MUCH = /HTTP 50\d|time[d ]*out|something went wrong|stream error|unexpected (?:end|EOF)/i;
+const isTooMuch = (err) => err.killed === true || err instanceof SyntaxError || TOO_MUCH.test(`${err.stderr ?? ""} ${err.message}`);
+
+function explained(err, repo) {
+  if (err.code === "ENOENT") return new Error("the GitHub CLI (gh) is not installed: https://cli.github.com", { cause: err });
+  const said = String(err.stderr || err.message).trim();
+  return new Error(`could not read the pull requests of ${repo}: ${said.slice(0, MESSAGE_LENGTH)}`, { cause: err });
+}
+
+async function fetchPage({ repo, states, signal, gh }, after, size) {
   const [owner, name] = repo.split("/");
   const args = ["api", "graphql", "--hostname", "github.com", "-f", `query=${QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `size=${size}`];
   const all = [...args, ...states.flatMap((state) => ["-f", `states[]=${state}`]), ...(after === null ? [] : ["-f", `after=${after}`])];
   try {
-    const { stdout } = await run("gh", all, { timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES });
-    const page = JSON.parse(stdout).data?.repository?.pullRequests;
+    const page = JSON.parse(await gh(all, signal)).data?.repository?.pullRequests;
     if (!page) throw new Error("GitHub answered without pull requests");
-    return page;
+    return { page, size };
   } catch (err) {
-    if (err.code === "ENOENT") throw new Error("the GitHub CLI (gh) is not installed: https://cli.github.com", { cause: err });
-    // A page this rich can time out on GitHub's side; a smaller one of the same PRs usually answers.
-    if (size > SMALLEST_PAGE) return fetchPage(repo, states, after, Math.floor(size / 2));
-    throw new Error(
-      `could not read the pull requests of ${repo}: ${String(err.stderr || err.message)
-        .trim()
-        .slice(0, 300)}`,
-      { cause: err },
-    );
+    if (size > SMALLEST_PAGE && !signal?.aborted && isTooMuch(err)) return fetchPage({ repo, states, signal, gh }, after, Math.floor(size / 2));
+    throw explained(err, repo);
   }
 }
 
-/** PRs newest-updated first, until one was last updated before `since` or `max` were read.
- *  `coveredSince` is later than `since` when `max` stopped the walk. */
-export async function readPullRequests(repo, { states, since, max, onPage = () => {} }) {
-  const walk = async (after, read) => {
-    const page = await fetchPage(repo, states, after, PAGE_SIZE);
-    const all = [...read, ...page.nodes.map(pullRequestOf)];
-    onPage(all.length);
-    const oldest = all.at(-1)?.updatedAt ?? since;
-    const more = page.pageInfo.hasNextPage && oldest >= since;
-    if (!more) return { prs: all, coveredSince: since };
-    return all.length >= max ? { prs: all, coveredSince: Math.max(since, oldest) } : walk(page.pageInfo.endCursor, all);
+/** The PRs that were open at some moment of [since, until), at most `max`, walking from the last updated.
+ *  Every one that ended at or after `coveredSince` was read; that is later than `since` when a limit
+ *  stopped the walk, and `notRead` then says how many PRs were never looked at. */
+export async function readPullRequests({ repo, states, since, until, max, signal, onPage = () => {}, gh = callGh }) {
+  const isWanted = (pr) => pr.createdAt < until && (pr.endAt === null || pr.endAt >= since);
+  const walk = async (after, { prs, seen, pageSize }) => {
+    const asked = Math.min(pageSize, max - prs.length);
+    const { page, size } = await fetchPage({ repo, states, signal, gh }, after, asked);
+    const read = page.nodes.map(pullRequestOf);
+    const next = { prs: [...prs, ...read.filter(isWanted)], seen: seen + read.length, pageSize: size < asked ? size : pageSize };
+    onPage(next.prs.length);
+    const oldest = read.at(-1)?.updatedAt ?? since;
+    if (!page.pageInfo.hasNextPage || oldest < since) return { prs: next.prs, coveredSince: since, notRead: 0 };
+    const isFull = next.prs.length >= max || next.seen >= max * SEEN_PER_KEPT;
+    // Another PR may share the last one's timestamp, so that instant itself is not covered.
+    return isFull ? { prs: next.prs, coveredSince: Math.max(since, oldest + 1), notRead: page.totalCount - next.seen } : walk(page.pageInfo.endCursor, next);
   };
-  return walk(null, []);
+  return walk(null, { prs: [], seen: 0, pageSize: PAGE_SIZE });
 }
