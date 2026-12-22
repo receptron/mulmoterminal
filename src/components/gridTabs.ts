@@ -143,7 +143,7 @@ const ensureEntry = (s: GridState): GridState =>
   s.cells.length > 0 ? s : { ...s, cells: [{ uid: s.nextUid, id: newCellId(), session: null, cwd: null }], nextUid: s.nextUid + 1 };
 
 /** The cell for something the user asked for, as against one the app places by itself. */
-export const openedByUser = (cell: NewCell): NewCell => (cell.session === null ? cell : { ...openedNow(cell), opened: true });
+export const openedByUser = <T extends NewCell>(cell: T): T => (cell.session === null ? cell : { ...openedNow(cell), opened: true });
 
 /** `cell` holding the session `id`: opened now unless it held that one already. */
 function holding({ openedAt, ...cell }: Cell, id: string | null, now: number): Cell {

@@ -122,6 +122,14 @@ describe("changeStoredCell", () => {
       expect(JSON.parse(answer?.text ?? "null").cells).toEqual(gridOf(older, { ...renamed, cwd: "/late" }, holdsItsId, REST).cells);
     });
 
+    it("gives it a new session and place under the id storage gave it", () => {
+      const renamed: Cell = { ...twin, id: uuid(150), parked: true };
+      const now = { ...twin, session: NEW, cwd: "/late", openedAt: 9 };
+      const raw = JSON.stringify(gridOf(older, renamed, REST));
+      const answer = changeStoredCell(raw, memoryOf(gridOf(older, twin, REST)), { cell: twin, now, zoomed: null, others: [older, REST] });
+      expect(JSON.parse(answer?.text ?? "null").cells).toEqual(gridOf(older, { ...renamed, session: NEW, cwd: "/late", openedAt: 9 }, REST).cells);
+    });
+
     it("still finds it under an id storage gave it", () => {
       const renamed = JSON.stringify(gridOf(older, { ...twin, id: uuid(150) }, REST));
       const answer = changeStoredCell(renamed, memoryOf(gridOf(older, twin, REST)), { cell: twin, now: null, zoomed: null, others: [older, REST] });

@@ -44,6 +44,7 @@ import {
   countByStatus,
   zoomedUid,
   runningCount,
+  type Cell,
   type GridState,
   type SortMode,
   MAX_TERMINALS,
@@ -653,7 +654,11 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-// Place an already-spawned chat as a cell. Every programmatically started chat arrives here —
+// One with no terminal yet must open the session as it first connects: it may be one that was closed.
+const openedAgain = (cell: Cell): Cell => (conn.slotLive(cellSlotKey(cell.id)) ? openedNow(cell) : openedByUser(cell));
+
+// Place a chat the server spawned, or a session it found for the user to reopen (`resumed`), as a cell.
+// Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
 // via useChatLauncher's one choke point.
 const placeChat = ({ id, agent, canvas, resumed }: SpawnedChatRequest): boolean => {
@@ -663,7 +668,7 @@ const placeChat = ({ id, agent, canvas, resumed }: SpawnedChatRequest): boolean 
   closeNotice.forget(id);
   const already = localCellOf(state.value.cells, id);
   if (already) {
-    if (resumed) state.value = { ...state.value, cells: state.value.cells.map((other) => (other === already ? openedNow(other) : other)) };
+    if (resumed) state.value = { ...state.value, cells: state.value.cells.map((other) => (other === already ? openedAgain(other) : other)) };
     return true;
   }
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
