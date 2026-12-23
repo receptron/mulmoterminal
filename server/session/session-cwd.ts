@@ -34,9 +34,10 @@ export async function cwdForSessionHydrated(id: string | null | undefined): Prom
   return cwdForSession(id);
 }
 
-/** Where a Claude session that may still be running was started, once that and its restored activity have been read.
- *  `cwd` for one nothing is remembered of. */
-export async function claudeStartedIn(id: string, cwd: string): Promise<string> {
+/** The directories of a Claude session about to be attached, once the remembered ones and its restored activity have been read:
+ *  where it was started, as far as known, and the one it is taken to run in, which is that when `keepsItsOwn`. */
+export async function claudeDirs(id: string, cwd: string, keepsItsOwn: () => boolean): Promise<{ startedIn: string; dir: string }> {
   await Promise.all([devTerminalCwdsHydrated, activityStateHydrated]);
-  return sessionCwd(id) ?? cwd;
+  const startedIn = sessionCwd(id) ?? cwd;
+  return { startedIn, dir: keepsItsOwn() ? startedIn : cwd };
 }

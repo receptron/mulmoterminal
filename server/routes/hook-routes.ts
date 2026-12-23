@@ -374,12 +374,12 @@ async function handleSessionHook(
   const { tool_use_id: toolUseId } = toolPayload(body);
   const { agentId, notificationType } = fields;
   noteDialogHook(sessionId, { event, at: Date.now(), agentId, source: body.source, notificationType, toolName, toolUseId, toolInput: body.tool_input });
+  // Attached or not: a turn heard of now is not the one a restart restored. Codex's turns are told by its rollout alone.
+  if (agent !== CODEX_AGENT) noteTurnHeard(sessionId);
   // Recorded here and nowhere else: the dialog it reports is already known to every flag through
   // PreToolUse and the Notification that follows, so this event moves none of them — it only says
   // which call the dialog is about (#4027).
   if (event === PERMISSION_REQUEST_EVENT) return notePermissionAsk(entry ? sessionId : null, fields, body.tool_input);
-  // Attached or not: a turn heard of now is not the one a restart restored. Codex's turns are told by its rollout alone.
-  if (agent !== CODEX_AGENT) noteTurnHeard(sessionId);
   // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
   // overwrite the one after it, or write the record back after its session was reaped. Every hook,
   // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.

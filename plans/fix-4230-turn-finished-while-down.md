@@ -20,7 +20,8 @@ The agent's own record of its turns, read once when the session is attached agai
 - The end has to be at or after that time.
 - Only what is shown is corrected, and an open dialog of that turn goes. No notification, no unread mark, no completion
   hook, and no sound in the browser: the end may be hours old, so it goes out under a label of its own (`EndedWhileDown`).
-- Claude's transcript is looked up where the session was started, which a reconnect need not name.
+- Claude's transcript is looked up where the session was started, which a reconnect need not name. Such a reconnect keeps that
+  directory on record too, so that a second restart still finds it.
 - An idle session with nobody attached is ended after a while. A turn that starts within that time now takes the timer off.
 - Claude writes how many agents the turn left in the background. That count is set before the flag is cleared, since a
   session that is idle with nothing in the background can be ended.

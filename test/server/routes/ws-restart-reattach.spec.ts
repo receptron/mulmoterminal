@@ -315,6 +315,21 @@ describe("/ws (claude) admission", () => {
     expect(spawnClaudePty).toHaveBeenCalledWith(SID, null, expect.anything(), expect.objectContaining({ cwd: dir, startedIn: "/where-it-was-started" }));
   });
 
+  it.each([
+    ["one in tmux, on a request that names no directory", true, "", "/where-it-was-started"],
+    ["one in tmux, on a request that names one", true, "&named", "named"],
+    ["one that is not, on a request that names none", false, "", "default"],
+  ])("records and spawns in the right directory: %s", async (_what, survives, query, where) => {
+    mocks.tmuxHas = survives;
+    mocks.rememberedCwd = "/where-it-was-started";
+    const url = query ? request(`&gui=0&session=${SID}`).url : `/ws?gui=0&session=${SID}`;
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, { url });
+    const [, recorded] = markDevTerminalSession.mock.calls[0] ?? [];
+    if (where === "default") expect(recorded).not.toBe("/where-it-was-started");
+    else expect(recorded).toBe(where === "named" ? dir : where);
+    expect(spawnClaudePty).toHaveBeenCalledWith(expect.any(String), null, expect.anything(), expect.objectContaining({ cwd: recorded }));
+  });
+
   it("spawns for a client that stayed", async () => {
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request());
     expect(spawnClaudePty).toHaveBeenCalledTimes(1);

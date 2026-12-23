@@ -93,6 +93,12 @@ it("is corrected when the file kept no time", () => {
   expect(settle([end()], { working: true })).toEqual([OVER]);
 });
 
+it("is left as it is when the last thing written was cut short: a turn may have begun after that end", () => {
+  const whole = `${JSON.stringify(end())}\n`;
+  const file = claudeTranscriptFile(CWD, ID);
+  expect(settle([end()], undefined, () => writeFileSync(file, `${whole}{"type":"user","mess`))).toEqual([]);
+});
+
 it("is left as it is when it has no transcript", () => {
   activity.set(ID, { working: true, at: END - 1000 });
   noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);

@@ -125,6 +125,7 @@ describe("the newest hook event", () => {
 // A server that restarted hears a session before anything is attached to it (#4230).
 it.each([
   ["a turn that is on now", { hook_event_name: "UserPromptSubmit" }, {}, null],
+  ["a turn that asks now", { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: {} }, {}, null],
   [
     "nothing about codex's turns, which its rollout tells",
     { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: {} },
