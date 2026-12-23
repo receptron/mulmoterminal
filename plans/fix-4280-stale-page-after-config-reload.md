@@ -10,6 +10,8 @@ the server adopted the file. It then went on with the old lists.
   leave half of a surrogate pair, which a URL would replace, making two labels one. This also covers a cell saved in the layout and run again after the list was
   reordered, which a page reload does not help. The position is still sent, and used only for a page
   that sends no label.
+- **The palette's second panel finds its launcher by label too**: it keeps a row while the list may be
+  replaced under it, and a row's key is the position. The key stays, as favorites are stored by it.
 - **The page reads the config again after asking for the reload**, unless the server refused
   the file. After a refusal nothing changed, and the check for missing directories that follows a read
   would have the server take the directory list of the refused file. The view

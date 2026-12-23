@@ -11,12 +11,16 @@ export type PaletteStart = { kind: "agent"; pick: AgentPick; label: string } | {
 
 export function paletteStarts(customAgents: readonly CustomAgent[], launchers: readonly Launcher[]): PaletteStart[] {
   const agents = agentPickerOptions(customAgents).map((option): PaletteStart => ({ kind: "agent", pick: option.agent, label: option.label }));
-  // The index is the server's allowlist position, which is what a launcher cell runs by.
   const programs = launchers.map((launcher, index): PaletteStart => ({ kind: "launcher", index, label: launcher.label }));
   return [...agents, ...programs];
 }
 
 export const paletteStartId = (start: PaletteStart): string => (start.kind === "agent" ? `agent:${start.pick}` : `launcher:${start.index}`);
+
+/** Whether two starts, taken from the list at different times, start the same thing. A launcher's id is its
+ *  position, which another launcher may have since. */
+export const isSameStart = (one: PaletteStart, other: PaletteStart): boolean =>
+  one.kind === "launcher" && other.kind === "launcher" ? one.label === other.label : paletteStartId(one) === paletteStartId(other);
 
 export function cellForPaletteStart(start: PaletteStart, dir: string): NewCell {
   if (start.kind === "launcher") return { session: null, cwd: dir, launcher: { index: start.index, label: start.label } };
