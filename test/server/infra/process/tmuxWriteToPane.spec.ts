@@ -81,8 +81,8 @@ const KEEP_INPUT = [
 describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "mt-pane-"));
   const socket = path.join(dir, "s");
-  const { TMUX: _inside, TMUX_PANE: _pane, ...outside } = process.env;
-  const env = { ...outside, TERM: "xterm-256color" };
+  const outside = Object.entries(process.env).filter(([name]) => name !== "TMUX" && name !== "TMUX_PANE");
+  const env = { ...Object.fromEntries(outside), TERM: "xterm-256color" };
   const real = (args: string[], input?: string) => run("tmux", ["-S", socket, "-f", "/dev/null", ...args], { env, ...(input === undefined ? {} : { input }) });
   const pane = `=mt-${ID}:`;
   const received = (name: string) => readFileSync(path.join(dir, name), "utf8");
