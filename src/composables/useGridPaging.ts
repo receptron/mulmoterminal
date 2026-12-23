@@ -1,6 +1,7 @@
 // The grid's pages (9 cells each): how many, going to one, and stepping to the next or previous.
 import { computed, type ComputedRef, type Ref } from "vue";
 import { pageCount, switchPage, type Cell, type GridState } from "../components/gridTabs";
+import { letGoOfPressed } from "./lateRemoteFocus";
 
 export function useGridPaging(state: Ref<GridState>, displayCells: ComputedRef<Cell[]>, focusedCellUid: Ref<number | null>) {
   const pages = computed(() => pageCount(state.value.cells.length));
@@ -16,6 +17,7 @@ export function useGridPaging(state: Ref<GridState>, displayCells: ComputedRef<C
   const switchTo = (page: number) => {
     state.value = switchPage(state.value, page);
     if (!displayCells.value.some((c) => c.uid === focusedCellUid.value)) focusedCellUid.value = null;
+    letGoOfPressed(displayCells.value);
   };
   /** The next (+1) or previous (-1) page; false past either end, which it does not wrap. */
   const stepPage = (dir: -1 | 1): boolean => {

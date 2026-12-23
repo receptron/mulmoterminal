@@ -1,4 +1,4 @@
-// @vitest-environment node
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { computed, ref } from "vue";
 import { useGridPaging } from "../../../src/composables/useGridPaging";

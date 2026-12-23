@@ -4,6 +4,7 @@ export const transcriptPaneEn = {
     loadingOlder: "loading older…",
     scrollOlder: "Scroll up for older turns.",
     cutHere: "…cut here",
+    toolsOmitted: "This turn is too long to show whole. Earlier tool rows left out: {count}",
     speakers: { agent: "Agent", you: "You", tools: "Tools", unreadable: "Unreadable block" },
     empty: {
       failed: "Couldn't read this session's conversation.",

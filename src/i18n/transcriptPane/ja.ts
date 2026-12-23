@@ -4,6 +4,7 @@ export const transcriptPaneJa = {
     loadingOlder: "古い会話を読み込み中…",
     scrollOlder: "上へスクロールすると古い発言を読めます。",
     cutHere: "…ここで省略",
+    toolsOmitted: "この発言は長いため、古いツールの記録 {count} 行を省略しています。",
     speakers: { agent: "エージェント", you: "あなた", tools: "ツール", unreadable: "読めないブロック" },
     empty: {
       failed: "このセッションの会話を読めませんでした。",

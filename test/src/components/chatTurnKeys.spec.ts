@@ -62,8 +62,8 @@ describe("keyedTurns", () => {
 
 describe("blockKey", () => {
   it("is one key per turn and place, with no two pairs colliding", () => {
-    const keys = ["a", "a1", "1"].flatMap((turnKey) => [0, 1, 11].map((index) => blockKey(turnKey, index)));
+    const keys = ["a", "a1", "1"].flatMap((turnKey) => ["0", "1", "11"].map((id) => blockKey(turnKey, id)));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(blockKey("t", 2)).toBe(blockKey("t", 2));
+    expect(blockKey("t", "2")).toBe(blockKey("t", "2"));
   });
 });
