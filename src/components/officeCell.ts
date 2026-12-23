@@ -95,12 +95,17 @@ export interface OfficeChatSource {
   runningKey?: string | null;
 }
 
-/** The listed conversations are this machine's, so a remote cell carrying the same id is another one. */
-function chatOf(row: OfficeChatSource, grid: Pick<GridState, "cells" | "expanded">): OfficeChat {
-  const holder = grid.cells.find((cell) => {
+/** The cell that has the conversation `id`, which can run under another id. One of this machine's: a remote cell carrying the
+ *  same id is another conversation. */
+export function chatHolder(cells: readonly Cell[], id: string, runningKey: string | null = null): Cell | undefined {
+  return cells.find((cell) => {
     const key = activityKeyOf(cell);
-    return key !== null && (key === row.id || key === row.runningKey);
+    return key !== null && (key === id || key === runningKey);
   });
+}
+
+function chatOf(row: OfficeChatSource, grid: Pick<GridState, "cells" | "expanded">): OfficeChat {
+  const holder = chatHolder(grid.cells, row.id, row.runningKey);
   const base = { id: row.runningKey ?? row.id, title: row.title, mtime: row.mtime, account: row.account ?? null };
   if (holder) return { ...base, state: holder.uid === grid.expanded ? "current" : "open", uid: holder.uid };
   return { ...base, state: row.attached === true ? "busy" : "free", uid: null };
@@ -135,11 +140,16 @@ export function agoIn(locale: string, ms: number, now: number): string {
   return hours < DAY_HOURS ? format.format(-hours, "hour") : format.format(-Math.floor(hours / DAY_HOURS), "day");
 }
 
-/** The grid with `chat` on screen: its cell enlarged when it has one, else resumed in a new cell.
- *  Unchanged for one held elsewhere, and when a new cell is needed and the grid is full. */
+const enlarged = (state: GridState, uid: number): GridState => (state.expanded === uid ? state : { ...state, expanded: uid });
+
+/** The grid with `chat` on screen: its cell enlarged when it has one, else resumed in a new cell. The grid is looked at again
+ *  before one is added: two cells of one session take it from each other. Unchanged for one held elsewhere, and when a new cell
+ *  is needed and the grid is full. */
 export function openOfficeChat(state: GridState, chat: OfficeChat, workspace: string): GridState {
-  if (chat.uid !== null) return state.expanded === chat.uid ? state : { ...state, expanded: chat.uid };
+  if (chat.uid !== null) return enlarged(state, chat.uid);
   if (chat.state !== "free") return state;
+  const holder = chatHolder(state.cells, chat.id);
+  if (holder) return enlarged(state, holder.uid);
   return placeEnlarged(state, cellForPanelResume({ id: chat.id, cwd: workspace, agent: "claude", account: chat.account })) ?? state;
 }
 

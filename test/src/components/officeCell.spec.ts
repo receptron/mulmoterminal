@@ -258,6 +258,17 @@ describe("openOfficeChat", () => {
     });
   });
 
+  // The list can be older than the grid: two cells of one session take it from each other (#4241).
+  it("shows the cell that got a free one since the list was drawn", () => {
+    const before = shown([claude(1, WORKSPACE), claude(2, WORKSPACE, { session: "a" })], 1);
+    expect(openOfficeChat(before, chat({}), WORKSPACE)).toEqual({ ...before, expanded: 2 });
+  });
+
+  it("resumes a free one beside a remote cell of the same id", () => {
+    const next = openOfficeChat(shown([claude(1, WORKSPACE, { session: "a", remoteHost: "box" })], 1), chat({}), WORKSPACE);
+    expect(next.expanded).toBe(10);
+  });
+
   it("leaves one held by another window where it is", () => {
     const before = shown([claude(1, WORKSPACE)], 1);
     expect(openOfficeChat(before, chat({ state: "busy" }), WORKSPACE)).toBe(before);

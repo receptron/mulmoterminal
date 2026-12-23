@@ -118,6 +118,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEscape));
 // selected and no way to tell where they are.
 let opener: Element | null = null;
 
+// A remote terminal can still be waiting for its host when the panel closes over it, so nothing has moved focus to it yet. The
+// opener must not get it then: the terminal would find the keyboard in use. A launch that placed nothing leaves the panel open.
+let closingOnLaunch = false;
+function launchRemote(send: () => void): void {
+  closingOnLaunch = true;
+  send();
+  void nextTick(() => (closingOnLaunch = false));
+}
+
 // The directory field, so Enter alone starts what is picked in the dir that was carried in. The
 // panel opens on a keystroke, and a keyboard path that lands focus nowhere costs a reach for the
 // mouse to use the value it just filled in for you.
@@ -135,7 +144,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   const leaving = document.activeElement;
   const ours = leaving === null || leaving === document.body || !!panel.value?.contains(leaving);
-  if (!ours) return;
+  if (!ours || closingOnLaunch) return;
   if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
 });
 </script>
@@ -152,8 +161,8 @@ onBeforeUnmount(() => {
       v-if="remoteHost"
       :key="remoteHost.id"
       :host="remoteHost"
-      @start="(value) => emit('start-remote', value)"
-      @resume="(value) => emit('resume-remote', value)"
+      @start="(value) => launchRemote(() => emit('start-remote', value))"
+      @resume="(value) => launchRemote(() => emit('resume-remote', value))"
       @close="emit('close')"
     />
     <CellLaunchForm

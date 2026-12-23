@@ -24,7 +24,6 @@ import {
   setCellAgent,
   setCellParked,
   closeCell,
-  toggleExpand,
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
@@ -84,6 +83,7 @@ import { asTerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
 import { useCellCloseNotice } from "../composables/useCellCloseNotice";
+import { useLateRemoteFocus } from "../composables/lateRemoteFocus";
 import { useSortReorderFocus } from "../composables/useSortReorderFocus";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
@@ -385,7 +385,7 @@ function dropCell(closing: GridState["cells"][number]): void {
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
 // which changes what is zoomed without touching the page.
-const onToggleExpand = (uid: number) => (state.value = toggleExpand(state.value, uid, orderUids.value));
+const onToggleExpand = jumps.toggleEnlarged;
 // Through the grid, so the enlargement is marked as the pane's and is given back when the pane closes.
 function enlargeForPane(uid: number): void {
   if (gridRef.value) gridRef.value.enlargeForPane(uid);
@@ -434,6 +434,7 @@ function placeCell(afterUid: number, cell: NewCell, restored = false): number | 
   showCell(placed.grid, placed.uid);
   // Every terminal of the page it turns to takes the keyboard as it mounts, and the last to mount is any of them.
   if (cell.session !== null) jumps.jumpToTerminal(placed.uid);
+  else jumps.goingTo(placed.uid);
   return placed.uid;
 }
 /** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
@@ -797,6 +798,7 @@ const offReconnect = onReconnect(() => {
 });
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 const keepKeyboardInFront = useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
+useLateRemoteFocus(displayCells, expandedUid, () => listModeOn.value || officeMode.value, jumps.wentTo);
 const closeNotice = useCellCloseNotice(
   { state, ordered: orderedCells, shown: displayCells, reorderable, answered: gridSaves.answered },
   (cell) => gridSaves.dropForClose(cell, dropCell),

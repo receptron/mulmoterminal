@@ -9,6 +9,7 @@
 //
 // No `.stop` on the clicks: the enclosing header's zoom gesture already ignores anything
 // inside a button (shouldZoomOnHeaderClick), and stopping here would only hide that.
+import { pressing } from "../composables/pressedControl";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import CellPaneMenu from "./CellPaneMenu.vue";
@@ -167,7 +168,7 @@ const parkTitle = computed(() => (props.parked ? t("tips.cell.wake") : t("tips.c
       :class="CELL_BTN"
       :data-tip="expanded ? t('tips.cell.restore') : t('tips.cell.expand')"
       :aria-label="expanded ? t('tips.cell.restoreTerminal') : t('tips.cell.expandTerminal')"
-      @click="emit('toggle-expand')"
+      @click="pressing($event, () => emit('toggle-expand'))"
     >
       <span class="material-symbols-outlined" aria-hidden="true">{{ expanded ? "close_fullscreen" : "open_in_full" }}</span>
     </button>
