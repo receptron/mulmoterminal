@@ -20,7 +20,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vite
 import { setFirestoreAccessor, setSharedCollectionsSupport } from "@mulmoclaude/core/collection/server";
 import { useSharedApp } from "../../../server/infra/tools/use-shared-app-tool.js";
 import { startWatch, stopWatchesFor } from "../../../server/session/shared-app-watches.js";
-import { SubmitLostError } from "../../../server/backends/remoteHost/terminalInput.js";
+import { InputBlockedError, SubmitLostError } from "../../../server/backends/remoteHost/terminalInput.js";
 import { joinApp } from "../../../server/backends/sharedApp/participate/app.js";
 import { AID, bookingsPath, freshBag, ME, publishApp, slotsPath, type Bag } from "../../support/participateHarness.js";
 import { makeTempDir } from "../../support/tempDir";
@@ -48,7 +48,7 @@ const term = vi.hoisted(() => ({
   quietFor: new Map<string, number>(),
   sent: [] as { sessionId: string; text: string }[],
   sendFails: false,
-  mayBeTyped: false,
+  mayBeTyped: null as Error | null,
 }));
 
 vi.mock("firebase/firestore", async () => (await import("../../support/participateHarness.js")).firestoreMock(bag));
@@ -59,7 +59,7 @@ vi.mock("../../../server/session/write-to-session.js", () => ({
 }));
 vi.mock("../../../server/session/session-input.js", () => ({
   sendToSession: (sessionId: string, text: string) => {
-    if (term.mayBeTyped) return Promise.reject(new SubmitLostError(sessionId));
+    if (term.mayBeTyped) return Promise.reject(term.mayBeTyped);
     if (term.sendFails) return Promise.reject(new Error("no live terminal"));
     term.sent.push({ sessionId, text });
     return Promise.resolve({ sent: true });
@@ -67,6 +67,10 @@ vi.mock("../../../server/session/session-input.js", () => ({
 }));
 
 const SESSION = "sess-1";
+const MAY_BE_TYPED: [string, Error][] = [
+  ["it was not confirmed", new SubmitLostError(SESSION)],
+  ["a dialog opened before its Enter", new InputBlockedError("", true)],
+];
 const COALESCE_MS = 1500;
 const HOLD_MS = 5000;
 
@@ -385,14 +389,14 @@ describe("useSharedApp — watching a collection", () => {
     expect(texts()[0]).toContain("3 records changed");
   });
 
-  it("does not type again what may be in the box already", async () => {
+  it.each(MAY_BE_TYPED)("does not type again what may be in the box already: %s", async (_why, err) => {
     publish();
     await watch();
     settle();
-    term.mayBeTyped = true;
+    term.mayBeTyped = err;
     bag.listeners[0].fire(["a", "b"]);
     await vi.advanceTimersByTimeAsync(COALESCE_MS);
-    term.mayBeTyped = false;
+    term.mayBeTyped = null;
     await vi.advanceTimersByTimeAsync(HOLD_MS * 3);
     expect(term.sent).toHaveLength(0);
     bag.listeners[0].fire(["c"]);
@@ -537,14 +541,14 @@ describe("useSharedApp — watching a collection", () => {
     expect(texts()).toEqual([expect.stringContaining("has ENDED")]);
   });
 
-  it("does not say twice that a watch ended when the first may be in the box already", async () => {
+  it.each(MAY_BE_TYPED)("does not say twice that a watch ended when the first may be in the box already: %s", async (_why, err) => {
     publish();
     await watch();
     settle();
-    term.mayBeTyped = true;
+    term.mayBeTyped = err;
     bag.listeners[0].fail(new Error("unavailable"));
     await vi.advanceTimersByTimeAsync(HOLD_MS);
-    term.mayBeTyped = false;
+    term.mayBeTyped = null;
     await vi.advanceTimersByTimeAsync(HOLD_MS * 3);
     expect(term.sent).toHaveLength(0);
   });

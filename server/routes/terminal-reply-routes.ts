@@ -53,7 +53,9 @@ export function mountTerminalReplyRoutes(app: Express, deps: TerminalReplyRouteD
       res.json({ ok: true });
     } catch (err) {
       if (err instanceof InputBlockedError) {
-        return res.status(HTTP_CONFLICT).json({ error: "a question is open in this terminal — answer it first", reason: "question-open" });
+        return res
+          .status(HTTP_CONFLICT)
+          .json({ error: "a question or a permission request is open in this terminal — answer it first", reason: "question-open" });
       }
       res.status(HTTP_CONFLICT).json({ error: err instanceof Error ? err.message : String(err) });
     }

@@ -20,6 +20,7 @@ const unusedTerminalDeps = {
   listPastSessions: async () => ({ cwd: "", sessions: [] }),
   readPastTranscript: async () => ({ view: { status: "none" as const }, older: null }),
   writeToSession: () => "refused" as const,
+  writeToPaneInFront: () => "refused" as const,
   canClearBox: () => false,
   submitSequence: () => "\r",
   sessionAgent: () => "claude" as const,

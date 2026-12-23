@@ -70,6 +70,7 @@ describe("createRemoteHostHandlers · getFeed", () => {
       listPastSessions: async () => ({ cwd: "", sessions: [] }),
       readPastTranscript: async () => ({ view: { status: "none" as const }, older: null }),
       writeToSession: () => "refused",
+      writeToPaneInFront: () => "refused",
       canClearBox: () => false,
       submitSequence: () => "\r",
       sessionAgent: () => "claude" as const,

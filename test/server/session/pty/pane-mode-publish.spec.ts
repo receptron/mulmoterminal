@@ -48,9 +48,9 @@ describe("createPaneModePublisher", () => {
   });
 
   // An unreadable flag (a failed query, a tmux without the variable) is not "off".
-  it("leaves the mode alone when tmux cannot say", () => {
+  it("leaves the mode alone when tmux cannot say, and says that it was not told", () => {
     const { publish, frames } = setup(null);
-    publish("s-1", { inCopyMode: false, atTop: false });
+    expect(publish("s-1", { inCopyMode: false, atTop: false })).toBe(false);
     expect(frames).toEqual([{ type: "paneMode", inCopyMode: false, atTop: false }]);
   });
 
@@ -68,14 +68,14 @@ describe("createPaneModePublisher", () => {
   // In copy-mode tmux says 2004 is off whatever the program set, so asking then would be wrong.
   it("neither asks tmux nor touches the mode on the way INTO copy-mode", () => {
     const { publish, frames, asked } = setup(true);
-    publish("s-1", { inCopyMode: true, atTop: true });
+    expect(publish("s-1", { inCopyMode: true, atTop: true })).toBe(true);
     expect(frames).toEqual([{ type: "paneMode", inCopyMode: true, atTop: true }]);
     expect(asked).toEqual([]);
   });
 
   it("does nothing, and asks nothing, without an open socket", () => {
     const { publish, frames, asked } = setup(true, { open: false });
-    publish("s-1", { inCopyMode: false, atTop: false });
+    expect(publish("s-1", { inCopyMode: false, atTop: false })).toBe(true);
     expect(frames).toEqual([]);
     expect(asked).toEqual([]);
   });

@@ -29,6 +29,8 @@ import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession 
 import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
 import { inputBoxFreeAfter } from "./input-box-free.js";
+import { visibleScreenText } from "./permissionPane.js";
+import { standingDialogs } from "./overview/standingDialogs.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 
 // One queue per session for everything the host types on its own account: the two senders below.
@@ -60,9 +62,12 @@ const hostWrite = notingPastes(writeForHost, chatClear);
 const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
 const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
 
+// A question is left to each sender's own check: one the user escaped in the terminal stays on the record.
+const dialogOpen = async (sessionId: string): Promise<boolean> => (await standingDialogs(sessionId, visibleScreenText)).some(({ kind }) => kind !== "question");
+
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
  *  Rejects when the session has no live PTY in this process. */
-export const sendToSession = createTerminalInputSender({ chains: hostChains, writeToSession: hostWrite, submitSequence, sessionAgent });
+export const sendToSession = createTerminalInputSender({ chains: hostChains, writeToSession: hostWrite, dialogOpen, submitSequence, sessionAgent });
 
 // The chat view's sender (#3610). Unlike the one above it DOES empty the input box first: the user
 // asked for this send, from a view that shows no terminal, and a draft left in the box would be
@@ -71,6 +76,7 @@ export const sendToSession = createTerminalInputSender({ chains: hostChains, wri
 const chatSender = {
   chains: hostChains,
   writeToSession: hostWrite,
+  dialogOpen,
   canClearBox: (sessionId: string) => chatClear.mayClear(sessionId),
   submitSequence,
   sessionAgent,

@@ -27,7 +27,7 @@
 // it dies with the PTY and it dies with this process. Restoring one after a restart would mean a
 // stranger's app causing keystrokes in a terminal started hours later, for a conversation that no
 // longer remembers asking.
-import { SubmitLostError } from "../backends/remoteHost/terminalInput.js";
+import { mayBeTyped } from "../backends/remoteHost/terminalInput.js";
 import { subscribeToCollection, type WatchScope } from "../backends/sharedApp/participate/watch.js";
 import type { JoinedApp } from "../backends/sharedApp/participate/app.js";
 import { quoted } from "../backends/sharedApp/quoted.js";
@@ -206,7 +206,7 @@ function attemptNotice(sessionId: string, notice: Notice): void {
     // The PTY went between the check and the write. Back in the queue, and it waits like everything
     // else -- there is no caller left holding this to report a failure to. One that may be there
     // already is not typed a second time.
-    .catch((err) => (err instanceof SubmitLostError ? forgetNotice(sessionId, notice) : again()));
+    .catch((err) => (mayBeTyped(err) ? forgetNotice(sessionId, notice) : again()));
 }
 
 function forgetNotice(sessionId: string, notice: Notice): void {
@@ -248,7 +248,7 @@ function flush(watch: Watch): void {
   const taken = watch.pending;
   watch.pending = new Set();
   void deliver(watch.sessionId, changeLine(watch, taken.size)).catch((err) => {
-    if (err instanceof SubmitLostError) return;
+    if (mayBeTyped(err)) return;
     // Put them back rather than dropping them -- anything that arrived in the meantime merges with
     // them, which is what coalescing means, and the union is still one record per id.
     for (const id of taken) watch.pending.add(id);

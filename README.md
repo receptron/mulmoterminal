@@ -752,6 +752,7 @@ A message sent from elsewhere (the chat, a board reply, your phone, another agen
 program while history is shown, and closes it; an answer to a permission prompt is refused there.
 In a terminal you have split with tmux they reach the agent only while its pane is the current one,
 so nothing meant for the agent runs in your own shell; only the phone types into the pane it shows.
+A message whose Enter would answer an open permission prompt is not sent, except from the phone, which shows that prompt.
 In an agent cell whose conversation can be read (Claude, Codex, Cursor, Copilot, Grok,
 Antigravity), reaching the **top** of that history adds a second button under the banner,
 **Earlier messages in the conversation view**: it leaves copy-mode and opens the cell's

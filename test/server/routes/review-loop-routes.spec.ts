@@ -14,7 +14,7 @@ import { REVIEW_WAIT_MS, type ReviewLoop } from "../../../server/routes/reviewLo
 import type { ReviewerStart } from "../../../server/routes/review-loop-routes.js";
 import type { PrReviewState } from "../../../server/git/pr-review-state.js";
 import { createSpawnedSessions, type SpawnedSessions } from "../../../server/session/spawned-sessions.js";
-import { InputBlockedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { InputBlockedError, NotTypedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 
 const AUTHOR = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -270,13 +270,29 @@ describe("a review round", () => {
     expect(typedToAuthor()).toHaveLength(3);
   });
 
-  it("holds the result while a dialog is open in the author's session, then types it", async () => {
+  it.each([
+    ["a dialog is open in the author's session", () => new InputBlockedError()],
+    ["another pane is in front of the author's", () => new NotTypedError(AUTHOR)],
+  ])("holds the result while %s, then types it", async (_why, refusal) => {
     let blockedTimes = 2;
     send.mockImplementation(async (session) => {
-      if (session === AUTHOR && blockedTimes-- > 0) throw new InputBlockedError();
+      if (session === AUTHOR && blockedTimes-- > 0) throw refusal();
     });
     await call(routes().requestRoute, req(BODY));
     await vi.waitFor(() => expect(send.mock.calls.filter(([session]) => session === AUTHOR)).toHaveLength(3));
+  });
+
+  it.each([
+    ["was not confirmed", () => new SubmitLostError(AUTHOR)],
+    ["is in the box, its Enter held back", () => new InputBlockedError("", true)],
+  ])("types a result that %s no second time", async (_why, failure) => {
+    send.mockImplementation(async (session) => {
+      if (session === AUTHOR) throw failure();
+    });
+    await call(routes().requestRoute, req(BODY));
+    await roundsEnded(1);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(typedToAuthor()).toHaveLength(1);
   });
 
   it("gives up on delivery after the last attempt rather than retrying forever", async () => {

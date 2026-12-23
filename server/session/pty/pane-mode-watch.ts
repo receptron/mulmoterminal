@@ -12,14 +12,17 @@ import { samePaneModeState, type PaneModeState } from "../../infra/process/tmux-
 export interface PaneModeWatchDeps {
   /** tmux's answer for the session, or null when it cannot say. */
   modeOf: (id: string) => Promise<PaneModeState | null>;
-  /** Hand the new state to whoever is showing this session. */
-  publish: (id: string, state: PaneModeState) => void;
+  /** Hand the new state to whoever is showing this session. False when part of it could not be told yet. */
+  publish: (id: string, state: PaneModeState) => boolean;
   settleMs?: number;
 }
 
 // Long enough that typing a word costs one probe rather than one per key, short enough that the
 // banner is up before the second key of a confused retry.
 const DEFAULT_SETTLE_MS = 120;
+
+// Bounded: a tmux that does not know the paste flag never says it.
+const MAX_RETELLS = 3;
 
 export function createPaneModeWatch(deps: PaneModeWatchDeps) {
   const settleMs = deps.settleMs ?? DEFAULT_SETTLE_MS;
@@ -29,13 +32,26 @@ export function createPaneModeWatch(deps: PaneModeWatchDeps) {
   // process for the reason tmux-size-sync gives: a forgotten id can never reissue a live ticket.
   const newestTicket = new Map<string, number>();
   let issued = 0;
+  const retells = new Map<string, number>();
 
   async function probe(id: string, ticket: number): Promise<void> {
     const state = await deps.modeOf(id);
     if (newestTicket.get(id) !== ticket || state === null) return;
     if (samePaneModeState(published.get(id), state)) return;
     published.set(id, state);
-    deps.publish(id, state);
+    if (deps.publish(id, state)) retells.delete(id);
+    else tellAgain(id);
+  }
+
+  function tellAgain(id: string): void {
+    const count = (retells.get(id) ?? 0) + 1;
+    if (count > MAX_RETELLS) {
+      retells.delete(id);
+      return;
+    }
+    retells.set(id, count);
+    published.delete(id);
+    requestCheck(id);
   }
 
   /** Call after input to the pane; only the last of a burst is probed. */
@@ -65,6 +81,7 @@ export function createPaneModeWatch(deps: PaneModeWatchDeps) {
     clearTimeout(pending.get(id));
     pending.delete(id);
     published.delete(id);
+    retells.delete(id);
     newestTicket.delete(id);
   }
 

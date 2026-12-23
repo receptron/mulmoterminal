@@ -10,7 +10,7 @@ No format of tmux tells of a popup, so it cannot be checked for.
 ## Decision
 
 `write` in `server/session/write-to-session.ts`, which every one of these goes through, names the session's pane instead
-(`tmuxTypeToAgent`; `tmuxTypeIntoSession` for the phone and a shell's cell). One run of tmux checks the pane, writes, and says that it wrote (`tmux-typing.ts`). Two things
+(`tmuxTypeToAgent`; `tmuxTypeIntoSession` for a shell's cell and what the phone types into the pane it shows). One run of tmux checks the pane, writes, and says that it wrote (`tmux-typing.ts`). Two things
 tmux did for a client's input are asked for there:
 
 - a paste gets its marks only for a program that asked for them. A plain shell would print them;
@@ -47,7 +47,23 @@ Nothing types them again by itself:
 - a review round that may have been submitted runs, and its reply is counted;
 - the box is not emptied again, and a Ctrl-C counts as pressed.
 
-### Unchanged
+### A dialog that is open
+
+A message ends in an Enter, which answers whatever dialog is open. A dialog can be out of sight behind history or a popup, where a
+message now reaches the agent, so the senders on this host ask before the paste and again before the Enter:
+
+- a permission request or a form on the session's record that the screen does not show to be gone refuses a message. A question keeps
+  the check each sender had: one closed with Esc stays on the record;
+- the dedicated answers to a question or a permission are typed by their own writers, not by this;
+- the phone is not asked: it shows the program's own screen, dialog included, and types into what it shows;
+- a delivery that was refused, for a dialog or another pane in front, is tried again. One that may be in the box is not.
+
+### The phone
+
+It types to the agent as the agent reads it (the box emptied, the user's submit key) while the agent's pane is the current one. With
+another pane in front it types the bare text and a plain Enter there: a Ctrl-C or an Escape would mean something else to a shell.
+
+### What stays, and what to know
 
 - The `askUser` answer keeps its stricter writer: the agent's pane, alone, in no mode.
 - A permission answer keeps its check of the client beside the write. It reads the screen first, and refuses more than it has to.
@@ -60,7 +76,8 @@ Nothing types them again by itself:
   run in a shell of the user's. The agent's pane is known by the exit recorder it is started by, so a shell left when the agent has
   ended gets nothing either. A session from before the recorder (12.1) has to be restarted for these. The phone shows the current
   pane and types there.
-- A message closes history, so the browser is told that the pane left copy-mode (its banner, and its paste marks).
+- A message closes history, so the browser is told that the pane left copy-mode (its banner, and its paste marks). When tmux cannot
+  say whether the program asked for the marks, it is asked again a few times.
 - psmux stays as it was: whether it writes to a named pane was never tried.
 
 ## Tests

@@ -47,6 +47,7 @@ export interface RemoteHostHandlerDeps {
   // in this process — a tmux session that outlived a restart stays viewable but not
   // writable from here.
   writeToSession: (sessionId: string, chunk: string) => WriteOutcome;
+  writeToPaneInFront: (sessionId: string, chunk: string) => WriteOutcome;
   /** The AskUserQuestion dialog this session is blocked on, or null (#1685). */
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
   /** Answer it by option index. The host owns every byte that reaches the PTY. */

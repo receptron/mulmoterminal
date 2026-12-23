@@ -1,10 +1,10 @@
 // Typing a line the server composed into a session that is waiting for it — the end of a review round
 // (#3409), or what an implementer did (#3413) — once nothing holds that session's input, and not at
 // all once the reason to send it is gone, however long a dialog held it back.
-import { InputBlockedError, sanitizeTerminalInput, type SendOptions } from "../backends/remoteHost/terminalInput.js";
+import { InputBlockedError, NotTypedError, mayBeTyped, sanitizeTerminalInput, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
 
-// A dialog open in the session holds the line back; it is offered again until then.
+// A dialog open in the session, or the user's own pane in front of the agent's, holds the line back; it is offered again until then.
 export const DELIVERY_RETRY_MS = 5000;
 export const DELIVERY_ATTEMPTS = 120;
 
@@ -27,7 +27,7 @@ export interface DeliveryDeps extends InputHoldDeps {
   sleep: (ms: number) => Promise<void>;
 }
 
-/** `label` names the sender in the log when a dialog outlasts every attempt. */
+/** `label` names the sender in the log when what holds the line back outlasts every attempt. */
 export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, ended: () => boolean, label: string): Promise<void> {
   // Asked before the paste and again before the Enter, like every other send.
   const blocked = async (): Promise<boolean> => ended() || (await inputHeld(deps, session));
@@ -38,9 +38,9 @@ export async function deliverWhenFree(deps: DeliveryDeps, session: string, text:
       return;
     } catch (err) {
       // After the paste the text is already in the input box, where the user can see and submit it.
-      if (!(err instanceof InputBlockedError) || err.afterPaste) return;
+      if (mayBeTyped(err) || !(err instanceof InputBlockedError || err instanceof NotTypedError)) return;
       await deps.sleep(DELIVERY_RETRY_MS);
     }
   }
-  console.error(`[${label}] a dialog in session ${session} kept the line from being typed.`);
+  console.error(`[${label}] session ${session} took no line: a dialog, or another pane than the agent's, was in front all the time.`);
 }

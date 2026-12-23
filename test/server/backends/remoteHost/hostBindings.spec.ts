@@ -13,7 +13,8 @@ const SURVIVOR_SESSION = "22222222-2222-4222-8222-222222222222";
 const LIVE_CWD = "/repo/live";
 const REMEMBERED_CWD = "/repo/remembered";
 
-const { initRemoteHostBackend, sessionCwd, markUnplacedSession, tmuxHeldSessionIdsAsync } = vi.hoisted(() => ({
+const { typed, initRemoteHostBackend, sessionCwd, markUnplacedSession, tmuxHeldSessionIdsAsync } = vi.hoisted(() => ({
+  typed: { agentInFront: true, chunks: [] as string[][] },
   initRemoteHostBackend: vi.fn(),
   sessionCwd: vi.fn<(id: string) => string | null>(() => null),
   markUnplacedSession: vi.fn(),
@@ -38,6 +39,13 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
   markUnplacedSession,
 }));
 
+vi.mock("../../../../server/session/write-to-session.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../server/session/write-to-session.js")>()),
+  writeForHost: (_id: string, chunk: string) => (typed.agentInFront ? (typed.chunks.push(["agent", chunk]), "written") : "refused"),
+  writeToSession: (_id: string, chunk: string) => (typed.chunks.push(["in front", chunk]), "written"),
+}));
+
+import { createTerminalSessionHandlers } from "../../../../server/backends/remoteHost/handlers/terminalSession.js";
 import { initRemoteHost } from "../../../../server/backends/remoteHost/hostBindings.js";
 import { ptys } from "../../../../server/session/registry.js";
 import { LAUNCH_TERMINAL_CHANNEL } from "../../../../common/launchAgent.js";
@@ -173,5 +181,22 @@ describe("initRemoteHost — issue start wiring", () => {
     // The phone offers no account, so its issue sessions run on the default login (#2226).
     expect(spawnIssueSession).toHaveBeenCalledWith("codex", "/wt/7-x", "GitHub issue #7", false, null);
     expect(markUnplacedSession).toHaveBeenCalledWith("s-issue", "codex", true, "/wt/7-x");
+  });
+});
+
+describe("initRemoteHost — what the phone types", () => {
+  it.each([
+    [true, "agent"],
+    [false, "in front"],
+  ])("goes to the agent alone while its pane is in front (%s), and otherwise to the pane the phone shows", async (agentInFront, pane) => {
+    Object.assign(typed, { agentInFront, chunks: [] });
+    initRemoteHostBackend.mockClear();
+    initRemoteHost({ spawnClaudePty: vi.fn(), toolStores: { toolCallsStore: { get: vi.fn() } }, outputBufferLimit: 1024 } as never);
+    const { sendTerminalInput } = createTerminalSessionHandlers(initRemoteHostBackend.mock.calls[0][0]);
+    await sendTerminalInput({ sessionId: SURVIVOR_SESSION, text: "ls" });
+    expect(typed.chunks).toEqual([
+      [pane, "\x1b[200~ls\x1b[201~"],
+      [pane, "\r"],
+    ]);
   });
 });

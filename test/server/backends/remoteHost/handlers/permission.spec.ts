@@ -16,6 +16,7 @@ const handlersWith = (answerPermission = vi.fn(async (): Promise<AnswerResult> =
     captureTerminalScreen: vi.fn(),
     captureTerminalTranscript: vi.fn(),
     writeToSession: vi.fn(() => "written" as const),
+    writeToPaneInFront: vi.fn(() => "written" as const),
     canClearBox: () => false,
     submitSequence: () => "\r",
     sessionAgent: () => "claude",

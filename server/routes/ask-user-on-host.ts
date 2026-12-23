@@ -3,7 +3,7 @@ import { SUBMIT_DELAY_MS } from "../backends/remoteHost/terminalInput.js";
 import { atStartupScreen } from "../session/agent-startup.js";
 import { askedQuestions, conversationOf } from "../session/asked/asked-on-host.js";
 import { typingInto, type TypeAnswerDeps } from "../session/asked/type-answer.js";
-import { standingDialogs } from "../session/overview/observeSessions.js";
+import { standingDialogs } from "../session/overview/standingDialogs.js";
 import { agentTakesKeys, visibleScreenText } from "../session/permissionPane.js";
 import { isTerminalOpen } from "../session/pty/terminal-open.js";
 import { activity, ptys } from "../session/registry.js";

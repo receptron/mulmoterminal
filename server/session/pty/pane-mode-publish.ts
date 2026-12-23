@@ -22,15 +22,17 @@ export interface PaneModePublishDeps {
 }
 
 export function createPaneModePublisher(deps: PaneModePublishDeps) {
-  return (id: string, { inCopyMode, atTop }: PaneModeState): void => {
+  return (id: string, { inCopyMode, atTop }: PaneModeState): boolean => {
     const entry = deps.entryOf(id);
-    if (!entry) return;
+    if (!entry) return true;
     // Queued output goes first: it was written before tmux is asked, and a 2004 set or reset in it
     // landing after our answer would undo it.
     entry.output?.flush();
     const frame: PaneModeFrame = { type: "paneMode", inCopyMode, atTop };
-    if (!sendFrame(entry.ws, frame) || inCopyMode) return;
+    if (!sendFrame(entry.ws, frame) || inCopyMode) return true;
     const pasteOn = deps.bracketedPasteOf(id);
-    if (pasteOn !== null) sendFrame(entry.ws, { type: "output", data: bracketedPasteSequence(pasteOn) });
+    if (pasteOn === null) return false;
+    sendFrame(entry.ws, { type: "output", data: bracketedPasteSequence(pasteOn) });
+    return true;
   };
 }

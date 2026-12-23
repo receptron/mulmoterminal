@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 
 import type { SessionAgent } from "../../../common/sessionAgent.js";
 import {
+  NotTypedError,
   CLEAR_BOX,
   InputBlockedError,
   SubmitLostError,
@@ -188,6 +189,42 @@ describe("sendTerminalInput", () => {
     const send = createTerminalInputSender({ writeToSession: write, scheduleSubmit: (submit) => submit() });
     const blocked = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
     await expect(send("s1", "ls", { blocked })).rejects.toThrow(SubmitLostError);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("types the bare text into the pane in front when that is not the agent's, and the Enter where the text went", async () => {
+    const typed: string[][] = [];
+    const says = (name: string, outcome: WriteOutcome) => (_id: string, chunk: string) => (typed.push([name, chunk]), outcome);
+    const claude = {
+      canClearBox: () => true,
+      sessionAgent: () => "claude" as const,
+      submitSequence: () => "\x1b\r",
+      scheduleSubmit: (submit: () => void) => submit(),
+    };
+    const sendWith = (agent: WriteOutcome, inFront: WriteOutcome) =>
+      createTerminalInputSender({ ...claude, writeToSession: says("agent", agent), writeToPaneInFront: says("in front", inFront) })("s1", "ls");
+    const toAgent = ["agent", `${CLEAR_BOX}\x1b[200~ls \x1b[201~`];
+    await sendWith("written", "written");
+    expect(typed.splice(0)).toEqual([toAgent, ["agent", "\x1b\r"]]);
+    await sendWith("refused", "written");
+    expect(typed.splice(0)).toEqual([toAgent, ["in front", "\x1b[200~ls\x1b[201~"], ["in front", "\r"]]);
+    await expect(sendWith("unsure", "written")).rejects.toThrow(SubmitLostError);
+    expect(typed.splice(0)).toEqual([toAgent, ["agent", "\x1b\r"]]);
+    await expect(sendWith("refused", "refused")).rejects.toThrow(NotTypedError);
+    await expect(sendWith("refused", "unsure")).rejects.toThrow(SubmitLostError);
+  });
+
+  it("asks for an open dialog before the paste and before the Enter, after the send's own check", async () => {
+    const asked: string[] = [];
+    const answers = [false, true];
+    const write = vi.fn((): WriteOutcome => "written");
+    const dialogOpen = async () => (asked.push("dialog"), answers.shift() ?? false);
+    const send = createTerminalInputSender({ writeToSession: write, dialogOpen, scheduleSubmit: (submit) => submit() });
+    const blocked = async () => (asked.push("own"), false);
+    await expect(send("s1", "ls", { blocked })).rejects.toMatchObject({ afterPaste: true });
+    expect([asked, write.mock.calls.length]).toEqual([["own", "dialog", "own", "dialog"], 1]);
+    answers.push(true);
+    await expect(send("s1", "ls")).rejects.toMatchObject({ afterPaste: false });
     expect(write).toHaveBeenCalledTimes(1);
   });
 

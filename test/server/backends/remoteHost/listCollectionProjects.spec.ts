@@ -184,6 +184,7 @@ describe("listCollectionProjects", () => {
       listTerminalSessions: async () => ({}) as never,
       captureTerminalScreen: async () => ({}) as never,
       writeToSession: () => "refused",
+      writeToPaneInFront: () => "refused",
     } as never);
     expect(typeof handlers.listCollectionProjects).toBe("function");
     const answered = (await handlers.listCollectionProjects({})) as unknown as Listing;
