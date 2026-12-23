@@ -109,6 +109,13 @@ export class InputBlockedError extends Error {
   }
 }
 
+/** Nothing was typed: the session has no terminal here, or it takes no input. */
+export class NotTypedError extends Error {
+  constructor(sessionId: string) {
+    super(`session ${sessionId} has no live terminal on this host, or it takes no input now`);
+  }
+}
+
 /** Text that is or may be in the session's input box, with no word that it was submitted. Sent again it could be there twice. */
 export class SubmitLostError extends Error {
   constructor(sessionId: string) {
@@ -127,12 +134,12 @@ export interface SendOptions {
   multiline?: boolean;
 }
 
-const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): void => {
+const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): WriteOutcome => {
   const clear = deps.canClearBox?.(sessionId) ? CLEAR_BOX : "";
   const line = submittableLineForAgent(deps.sessionAgent?.(sessionId), safe);
   const outcome = deps.writeToSession(sessionId, `${clear}${PASTE_START}${line}${PASTE_END}`);
-  if (outcome === "refused") throw new Error(`session ${sessionId} has no live terminal on this host, or it takes no input now`);
-  if (outcome === "unsure") throw new SubmitLostError(sessionId);
+  if (outcome === "refused") throw new NotTypedError(sessionId);
+  return outcome;
 };
 
 // Paste, then press Enter a beat later, resolving once the Enter has gone out.
@@ -142,11 +149,13 @@ const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): void =
 // sent after the terminator it would be a keystroke, which an open menu is exactly what reads.
 const typeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, safe: string, blocked: SendOptions["blocked"]): Promise<void> => {
   if (blocked && (await blocked())) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
-  paste(deps, sessionId, safe);
+  const pasted = paste(deps, sessionId, safe);
   const submit = deps.submitSequence?.(sessionId) ?? "\r";
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
   if (blocked && (await blocked())) throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
-  if (deps.writeToSession(sessionId, submit) !== "written") throw new SubmitLostError(sessionId);
+  // Also after a paste that is not certain: left in the box, it would go out with the next message.
+  const submitted = deps.writeToSession(sessionId, submit);
+  if (pasted !== "written" || submitted !== "written") throw new SubmitLostError(sessionId);
 };
 
 // Types lines into sessions, one at a time per session.

@@ -166,15 +166,16 @@ describe("a permission prompt opening during a lookup, through the real sender",
 });
 
 describe("a terminal that goes before the Enter", () => {
-  it.each<WriteOutcome[]>([["written", "refused"], ["written", "unsure"], ["unsure"]])(
-    "is told as a message that may have been typed: %s, %s",
-    async (...answers) => {
-      const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? "refused", scheduleSubmit: (submit) => submit() });
-      sendChat.mockImplementation(sender);
-      const res = await post(mounted(), { text: "yes" });
-      expect([res.status, res.body]).toEqual([409, { error: expect.stringContaining("may be in its input box"), reason: CHAT_MAY_BE_TYPED }]);
-    },
-  );
+  it.each<WriteOutcome[]>([
+    ["written", "refused"],
+    ["written", "unsure"],
+    ["unsure", "written"],
+  ])("is told as a message that may have been typed: %s, %s", async (...answers) => {
+    const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? "refused", scheduleSubmit: (submit) => submit() });
+    sendChat.mockImplementation(sender);
+    const res = await post(mounted(), { text: "yes" });
+    expect([res.status, res.body]).toEqual([409, { error: expect.stringContaining("may be in its input box"), reason: CHAT_MAY_BE_TYPED }]);
+  });
   it("is told as a plain failure when it was gone before anything was typed", async () => {
     sendChat.mockImplementation(createTerminalInputSender({ writeToSession: () => "refused", scheduleSubmit: (submit) => submit() }));
     expect((await post(mounted(), { text: "yes" })).body).not.toHaveProperty("reason");

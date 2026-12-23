@@ -3,7 +3,9 @@
 // chatFocus.ts; this pins the cell's wiring of it, including the one-tick toggle flag.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
+import ChatView from "../../../src/components/ChatView.vue";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
+import { CLEAR_BOX_AFTER_MS } from "../../../common/chatSend";
 import { suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
@@ -68,6 +70,34 @@ describe("TerminalCell chat focus", () => {
     await flushPromises();
     expect(chatInput(w)).toBeDefined();
     expect(document.activeElement).toBe(chatInput(w));
+    w.unmount();
+  });
+
+  // The host types a Ctrl-C after Stop's Escape. With the chat gone the terminal could be typed into, and that empties it.
+  it.each([
+    ["confirmed", 200],
+    ["not confirmed", 409],
+  ])("stays in the chat until Stop's Ctrl-C has gone out, the Escape being %s", async (_what, status) => {
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
+    const w = mountCell();
+    await flushPromises();
+    vi.useFakeTimers();
+    const asked: ((response: object) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise((resolve) => asked.push(resolve))),
+    );
+    const isStopped = w.getComponent(ChatView).props("interrupt")();
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS * 2);
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(true);
+    asked.forEach((answer) => answer({ ...answers({}), ok: status === 200, status }));
+    expect(await isStopped).toBe(status === 200);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS - 1);
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(false);
+    vi.useRealTimers();
     w.unmount();
   });
 

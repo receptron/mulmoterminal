@@ -12,8 +12,18 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   tmuxWriteToPane: (...given: string[]) => (tmux.alone.push(given), tmux.takes),
 }));
 const { ptys } = await import("../../../server/session/registry.js");
-const { ctrlCWouldExit, forgetUserInputClock, otherWriteCount, stopWatchingOtherWrites, watchOtherWrites, writeAnswerKey, writeToAgentPane, writeToSession } =
-  await import("../../../server/session/write-to-session.js");
+const {
+  ctrlCWouldExit,
+  forgetUserInputClock,
+  lastWriteMs,
+  otherWriteCount,
+  writeCount,
+  stopWatchingOtherWrites,
+  watchOtherWrites,
+  writeAnswerKey,
+  writeToAgentPane,
+  writeToSession,
+} = await import("../../../server/session/write-to-session.js");
 
 const ID = "s-by-name";
 const CTRL_C = "\x03";
@@ -66,8 +76,11 @@ it("writes nowhere for a session with no terminal here", () => {
 
 it("asks for the agent's pane alone only where the writer does", () => {
   attach(true);
-  writeToAgentPane(ID, "x");
-  expect([tmux.typed, tmux.alone]).toEqual([[], [[ID, "x"]]]);
+  (["written", "unsure", "refused"] as const).forEach((outcome) => {
+    tmux.takes = outcome;
+    expect(writeToAgentPane(ID, "x")).toBe(outcome);
+  });
+  expect([tmux.typed, tmux.alone]).toEqual([[], [1, 2, 3].map(() => [ID, "x"])]);
 });
 
 it("counts everything but an answer's keys as somebody else typing", () => {
@@ -77,6 +90,18 @@ it("counts everything but an answer's keys as somebody else typing", () => {
   expect(otherWriteCount(ID)).toBe(0);
   writeToSession(ID, "x");
   expect(otherWriteCount(ID)).toBe(1);
+});
+
+it("counts nothing that was refused, which moved no dialog, and what may have arrived", () => {
+  attach(true);
+  watchOtherWrites(ID, "t1");
+  const writes = [writeToSession, writeToAgentPane, writeAnswerKey];
+  tmux.takes = "refused";
+  writes.forEach((write) => write(ID, "x"));
+  expect([otherWriteCount(ID), writeCount(ID), lastWriteMs(ID)]).toEqual([0, 0, null]);
+  tmux.takes = "unsure";
+  writes.forEach((write) => write(ID, "x"));
+  expect([otherWriteCount(ID), writeCount(ID), lastWriteMs(ID)]).toEqual([2, 3, expect.any(Number)]);
 });
 
 it.each<[WriteOutcome, boolean]>([

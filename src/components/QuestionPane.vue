@@ -33,8 +33,8 @@ const emit = defineEmits<{ answer: [picks: number[][]]; say: [text: string]; clo
 const questions = computed(() => props.event?.questions ?? []);
 
 // A failure — any of them — turns the pane into an explanation. None can be retried from here:
-// `partial` left the dialog in a state only the keyboard can resolve, `unwritable` has no PTY to
-// type into, and `closed` means the dialog on screen is no longer this one. Leaving the controls
+// `partial` left the dialog in a state only the keyboard can resolve, `unwritable` has no terminal that
+// can be typed into, and `closed` means the dialog on screen is no longer this one. Leaving the controls
 // live would offer a click that is refused, and taking that click unmounts the pane — discarding
 // the sentence the user had typed along with the explanation of why it did not go.
 //

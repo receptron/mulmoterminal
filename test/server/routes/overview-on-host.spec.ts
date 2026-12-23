@@ -11,13 +11,16 @@ import { jsonPost, routeCall } from "../../helpers/routeCall";
 import type { ToolCall } from "../../../server/session/types.js";
 
 const home = vi.hoisted(() => ({ dir: "" }));
-const pane = vi.hoisted((): { written: [string, string][]; takes: (chunk: string) => boolean; isPsmux: boolean; shows: string | null; holds: boolean } => ({
-  written: [],
-  takes: () => true,
-  isPsmux: false,
-  shows: null,
-  holds: false,
-}));
+const pane = vi.hoisted(
+  (): { written: [string, string][]; takes: (chunk: string) => boolean; refuses: boolean; isPsmux: boolean; shows: string | null; holds: boolean } => ({
+    written: [],
+    takes: () => true,
+    refuses: false,
+    isPsmux: false,
+    shows: null,
+    holds: false,
+  }),
+);
 vi.mock("../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "overview-"));
   return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir };
@@ -32,7 +35,11 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   tmuxStartedHere: () => true,
   tmuxKeyRouteNow: () => ({ pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] }),
   tmuxAgentPaneAlone: () => true,
-  tmuxWriteToPane: (...write: [string, string]) => (pane.written.push(write) > 0 && pane.takes(write[1]) ? "written" : "unsure"),
+  tmuxWriteToPane: (...write: [string, string]) => {
+    pane.written.push(write);
+    if (pane.refuses) return "refused";
+    return pane.takes(write[1]) ? "written" : "unsure";
+  },
   tmuxCaptureVisiblePaneAsync: async () => pane.shows,
 }));
 const { activity, ptys } = await import("../../../server/session/registry.js");
@@ -229,8 +236,8 @@ it("types through the client on psmux, whose panes no recorder tells", async () 
 });
 
 it.each([
-  ["tmux did not write its text", (chunk: string) => chunk === "\r", 1],
-  ["tmux did not write its Enter", (chunk: string) => chunk !== "\r", 2],
+  ["tmux did not confirm its text", (chunk: string) => chunk === "\r", 2],
+  ["tmux did not confirm its Enter", (chunk: string) => chunk !== "\r", 2],
   ["something else was typed between its text and its Enter", (chunk: string) => noteOtherWrite(S) === undefined && chunk !== "", 1],
 ])("says that an answer may have arrived when %s", async (_what, takes, writes) => {
   const call = serve();
@@ -243,6 +250,19 @@ it.each([
   expect(await askedQuestions.of(S)).toMatchObject({ status: "unknown" });
   expect(pane.written).toHaveLength(writes);
   pane.takes = () => true;
+});
+
+it("keeps the question open for another try when tmux refused its text", async () => {
+  const call = serve();
+  pane.written = [];
+  pane.refuses = true;
+  ptys.set(S, fakePtyEntry({ tmux: true, term: { ...fakePty(), pid: process.pid } }));
+  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  const asked = await askedQuestions.of(S);
+  await call(`/api/asked/${S}/answer`, jsonPost({ id: asked?.id, attempts: 0, option: 1 }));
+  expect(await askedQuestions.of(S)).toMatchObject({ status: "undelivered" });
+  expect(pane.written).toHaveLength(1);
+  pane.refuses = false;
 });
 
 it("belongs to the conversation that asked: not to another one, and still to that one over a fork and back", async () => {

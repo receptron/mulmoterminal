@@ -270,11 +270,11 @@ describe("a failed answer", () => {
       .find((button) => button.text().includes("Right"))
       ?.trigger("click");
     await flushPromises();
-    expect(pane().text()).toContain("Part of the answer");
+    expect(pane().text()).toContain("or part of it");
     currentQuestion = { ...question, toolUseId: "tool-2" };
     await w.get('[data-testid="board-cell-screen-load"]').trigger("click");
     await flushPromises();
-    expect(pane().text()).not.toContain("Part of the answer");
+    expect(pane().text()).not.toContain("or part of it");
     expect(
       pane()
         .findAll("button")

@@ -155,11 +155,11 @@ describe("an answer's own bytes", () => {
     host.ptys.set(id, { agent: "claude", tmux: true, term: { write: (chunk: string) => written.push(chunk) } });
     pane.write = (chunk) => (written.push(chunk) > 1 ? "written" : "unsure"); // only the first is not confirmed
     const answer = expect(answerWith(id, "Right")).rejects.toThrow("did not confirm");
-    const next = send(id);
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
     await answer;
     expect(hostMayClearBox(id)).toBe(false);
-    await next;
-    expect(written.map((chunk) => chunk.includes(CTRL_C))).toEqual([true, false, false]);
+    await send(id);
+    expect(written.map((chunk) => chunk.includes(CTRL_C))).toEqual([true, false, false, false]);
     await vi.advanceTimersByTimeAsync(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS + 1);
     expect(hostMayClearBox(id)).toBe(true);
     forgetUserInputClock(id);

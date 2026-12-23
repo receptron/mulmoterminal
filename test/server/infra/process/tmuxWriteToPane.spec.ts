@@ -69,10 +69,17 @@ describe("typing by name, by what tmux answers", () => {
       expect(tmux.later).toEqual(outcome === "written" ? [] : loaded().map((buffer) => ["delete-buffer", "-b", buffer]));
     });
   });
-  it("tries once more without the flag that an older tmux refuses, and after no other failure, which may have written", () => {
-    answers({ status: 1, stderr: "command paste-buffer: unknown flag -S" }, { stdout: "written\n" });
-    expect(tmuxWriteToPane(ID, TEXT)).toBe("written");
-    expect(flags()).toEqual(["paste-buffer -S -r -d", "paste-buffer -r -d"]);
+  it.each([
+    "command paste-buffer: unknown flag -S",
+    // tmux 3.2a
+    "usage: paste-buffer [-dpr] [-s separator] [-b buffer-name] [-t target-pane]",
+  ])("tries once more without the flag that an older tmux refuses: %s", (stderr) => {
+    chunks.forEach(({ chunk, write }) => {
+      answers({ status: 1, stderr }, { stdout: "written\n" });
+      expect(write(ID, chunk)).toBe("written");
+      expect(flags()).toEqual(["paste-buffer -S -r -d", "paste-buffer -r -d"]);
+      expect(runs[1]?.args.join(" ")).not.toContain("-S -r");
+    });
   });
   it("is short, and leaves no two writes one buffer", () => {
     const named = [1, 2].flatMap(() => {

@@ -994,7 +994,8 @@ export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
   return tmuxSessionIdsFrom(await tmuxAsync(["list-sessions", "-F", "#{session_name}"]));
 }
 
-const UNKNOWN_FLAG = /unknown flag -S/;
+// What tmux says of a flag it does not know, before it runs anything: up to 3.2a the command's usage, later the flag.
+const UNKNOWN_FLAG = /unknown flag -S|usage: paste-buffer/;
 
 // What our client is given goes wherever that client is: to a popup or a prompt over the pane, which no format of tmux
 // tells of. So this names the pane. One run of tmux does all of it, so that nothing comes between and none is half done.

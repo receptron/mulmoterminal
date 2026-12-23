@@ -49,7 +49,7 @@ const { takesAnswersOnHost, typingOnHost } = await import("../../../../server/ro
 type Entry = NonNullable<ReturnType<typeof ptys.get>>;
 const isEntry = (value: unknown): value is Entry => typeof value === "object" && value !== null;
 const ID = "11111111-2222-4333-8444-5555555555cc";
-const OPEN = { pid: process.pid, _writable: true };
+const OPEN = { write: () => undefined, pid: process.pid, _writable: true };
 const attach = (agent: string, term: object = OPEN): void => {
   const entry: unknown = { agent, cwd: "/w", active: false, term };
   if (isEntry(entry)) ptys.set(ID, entry);

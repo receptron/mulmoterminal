@@ -14,8 +14,8 @@ import type { RemoteHostHandlerDeps } from "./deps.js";
 const ANSWER_REFUSED = {
   closed: "That question was already answered.",
   "bad-picks": "Those choices do not match the question.",
-  unwritable: "This session cannot be typed into — it outlived a server restart.",
-  partial: "Part of that answer went in before it was interrupted. Finish it in the terminal.",
+  unwritable: "This session cannot be typed into from here now. Answer in the terminal itself.",
+  partial: "That answer, or part of it, may have gone in. Finish it in the terminal.",
 } as const;
 
 // The same refusals for a permission dialog, in its own words.

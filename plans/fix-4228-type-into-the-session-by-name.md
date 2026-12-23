@@ -33,12 +33,15 @@ Without them a line break in the message would submit the first half.
 
 ### Three outcomes
 
-A write is `written`, `refused` or `unsure`. The last is a tmux that did not answer in time: the keys may have arrived.
+A write is `written`, `refused` or `unsure`. The last is one that tmux did not reliably confirm, mostly because it did not answer in
+time: the keys may have arrived.
 Nothing types them again by itself:
 
-- a message says that it may be in the input box already. An Enter that is not confirmed says the same, for every sender;
+- a message says that it may be in the input box already. Its Enter is still pressed, as it was before:
+  left there, the text would go out with the next message. An Enter that is not confirmed says the same, for every sender;
 - a question or permission that may have got a key counts as answered from here, and is finished in the terminal;
 - a shared app's watch drops that notice;
+- a write that was refused counts as nothing typed, so an open dialog can still be answered;
 - Stop says that it may not have arrived;
 - the box is not emptied again, and a Ctrl-C counts as pressed.
 
@@ -49,6 +52,8 @@ Nothing types them again by itself:
 - The user's own keys in the browser go through the client: they mean what the client shows. Those still on their way
   there can be overtaken by a message sent at that very moment.
 - Not moved: the prompt a new session starts with (`draft-injection.ts`), typed as the terminal opens.
+- The current pane is looked up for each write, so a user who changes panes between a message and its Enter parts the two, as before.
+- Two senders' messages can still be submitted as one: #4264.
 - psmux stays as it was: whether it writes to a named pane was never tried.
 
 ## Tests

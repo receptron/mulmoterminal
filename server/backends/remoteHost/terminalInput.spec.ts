@@ -3,7 +3,15 @@ import type { WriteOutcome } from "../../infra/process/write-outcome.js";
 import { describe, it, expect, vi } from "vitest";
 
 import type { SessionAgent } from "../../../common/sessionAgent.js";
-import { CLEAR_BOX, InputBlockedError, SubmitLostError, canClearInputBox, createTerminalInputSender, sanitizeTerminalInput } from "./terminalInput.js";
+import {
+  CLEAR_BOX,
+  InputBlockedError,
+  SubmitLostError,
+  type TerminalInputDeps,
+  canClearInputBox,
+  createTerminalInputSender,
+  sanitizeTerminalInput,
+} from "./terminalInput.js";
 import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 
 // Collects what would have reached the PTY, and runs the delayed Enter on demand
@@ -161,17 +169,19 @@ describe("sendTerminalInput", () => {
     await expect(send("ghost", "ls")).rejects.toThrow(/no live terminal/);
   });
 
-  it.each<WriteOutcome[]>([["written", "refused"], ["written", "unsure"], ["unsure"]])(
-    "says the text may be there, and types nothing more, when it goes %s, %s",
-    async (...outcomes) => {
-      const write = vi.fn((): WriteOutcome => outcomes[write.mock.calls.length - 1] ?? "written");
-      const send = createTerminalInputSender({ writeToSession: write, scheduleSubmit: (submit) => submit() });
-      await expect(send("s1", "ls")).rejects.toThrow(SubmitLostError);
-      expect(write).toHaveBeenCalledTimes(outcomes.length);
-      // The next send still gets its turn.
-      await expect(send("s1", "ls")).resolves.toEqual({ sent: true });
-    },
-  );
+  it.each<WriteOutcome[]>([
+    ["written", "refused"],
+    ["written", "unsure"],
+    ["unsure", "written"],
+    ["unsure", "refused"],
+  ])("says the text may be there, or sent, when it goes %s, %s, and presses Enter once", async (...outcomes) => {
+    const write = vi.fn<TerminalInputDeps["writeToSession"]>((): WriteOutcome => outcomes[write.mock.calls.length - 1] ?? "written");
+    const send = createTerminalInputSender({ writeToSession: write, scheduleSubmit: (submit) => submit() });
+    await expect(send("s1", "ls")).rejects.toThrow(SubmitLostError);
+    expect(write.mock.calls.slice(1)).toEqual([["s1", "\r"]]);
+    // The next send still gets its turn.
+    await expect(send("s1", "ls")).resolves.toEqual({ sent: true });
+  });
 
   // Two sends that overlap would otherwise interleave as paste-A, paste-B, CR, CR:
   // the terminal runs the two commands merged onto one line, then submits an empty

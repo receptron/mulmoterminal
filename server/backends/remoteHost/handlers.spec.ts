@@ -428,7 +428,9 @@ describe("question commands", () => {
 
     await expect(refusing("closed").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/already answered/);
     await expect(refusing("bad-picks").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/do not match/);
-    await expect(refusing("unwritable").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/outlived a server restart/);
+    await expect(refusing("unwritable").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(
+      /cannot be typed into from here now/,
+    );
     await expect(refusing("partial").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/Finish it in the terminal/);
   });
 

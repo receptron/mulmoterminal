@@ -1388,7 +1388,7 @@ watch(
   { immediate: true },
 );
 function setChatMode(on: boolean): void {
-  if (!on && clearBoxTimer !== null) {
+  if (!on && (stopIsOut || clearBoxTimer !== null)) {
     leaveChatAfterClear = true;
     return;
   }
@@ -1570,8 +1570,11 @@ watch(lastPrompt, () => {
   chatStoppedAt.value = null;
 });
 let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
+// Its Ctrl-C can go out before the answer to the request is back.
+let stopIsOut = false;
 /** Nothing is pending any more: the leave that was waiting for it goes ahead. */
 function clearBoxSettled(): void {
+  stopIsOut = false;
   clearBoxTimer = null;
   if (leaveChatAfterClear) setChatMode(false);
 }
@@ -1584,14 +1587,14 @@ function cancelClearBox(): void {
 async function interruptChat(): Promise<boolean> {
   const id = sessionId.value;
   if (id === null) return false;
-  try {
-    const res = await fetchWithTimeout(chatInterruptPath(id), { method: "POST" });
-    if (!res.ok) return false;
-  } catch {
-    return false;
-  }
+  stopIsOut = true;
+  const isConfirmed = await fetchWithTimeout(chatInterruptPath(id), { method: "POST" }).then(
+    (res) => res.ok,
+    () => false,
+  );
+  // Also when it is not confirmed: the Ctrl-C may follow all the same.
   holdLeaveForStopCtrlC();
-  return true;
+  return isConfirmed;
 }
 /** The host types Stop's Ctrl-C CLEAR_BOX_AFTER_MS after its Escape; leaving the chat waits that long. */
 function holdLeaveForStopCtrlC(): void {

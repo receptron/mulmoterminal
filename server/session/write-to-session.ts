@@ -165,10 +165,12 @@ export const forgetUserInputClock = (sessionId: string): void => {
 };
 
 function counted(sessionId: string, chunk: string, via: typeof write): WriteOutcome {
-  noteOtherWrite(sessionId);
   const outcome = via(sessionId, chunk);
-  // A second Ctrl-C soon after one that may have arrived exits Claude Code.
-  if (outcome !== "refused") noteCtrlC(sessionId, chunk);
+  // What never arrived moved no dialog and pressed no Ctrl-C.
+  if (outcome !== "refused") {
+    noteOtherWrite(sessionId);
+    noteCtrlC(sessionId, chunk);
+  }
   return outcome;
 }
 
@@ -181,6 +183,7 @@ export const writeToAgentPane = (sessionId: string, chunk: string): WriteOutcome
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */
 export const writeAnswerKey = (sessionId: string, chunk: string): WriteOutcome => {
-  noteWrite(sessionId);
-  return write(sessionId, chunk);
+  const outcome = write(sessionId, chunk);
+  if (outcome !== "refused") noteWrite(sessionId);
+  return outcome;
 };
