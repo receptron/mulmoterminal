@@ -1,5 +1,8 @@
 # Deep link to an existing cell: `/terminals?host=&session=` (#4123)
 
+Since #4225 one case does add a cell: a session of this machine that the server started and no grid has taken
+yet. See `feat-4225-overview.md`.
+
 A status dashboard links to a hub of `remoteHosts`. The grid is browser state, so the link can only
 bring a cell forward that this browser already holds. It adds no cell: showing one does exactly what
 paging to it or enlarging it would (a cell on a page not shown yet mounts and reconnects, as on any page
