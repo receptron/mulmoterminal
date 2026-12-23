@@ -26,7 +26,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   spawnCapture: (_file: string, args: string[], { input, timeoutMs }: { input?: string; timeoutMs?: number } = {}) => tmux.answer({ args, input, timeoutMs }),
 }));
 const { spawnCapture: run } = await vi.importActual<{ spawnCapture: typeof spawnCapture }>("../../../../server/infra/process/spawnCapture");
-const { tmuxTypeIntoSession, tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
+const { tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const DOWN = "\u001b[B";
@@ -50,7 +50,7 @@ describe("typing by name, by what tmux answers", () => {
   const flags = () => runs.map(({ args }) => /paste-buffer (-S )?-r -d/.exec(args.at(-2) ?? "")?.[0]);
   const loaded = () => (runs[0]?.args ?? []).flatMap((arg, at, args) => (["set-buffer", "load-buffer"].includes(arg) ? [args[at + 2]] : []));
 
-  const chunks = [`\u0003${TEXT}`, DOWN, "x"].flatMap((chunk) => [tmuxWriteToPane, tmuxTypeIntoSession].map((write) => ({ chunk, write })));
+  const chunks = [`\u0003${TEXT}`, DOWN, "x"].flatMap((chunk) => [tmuxWriteToPane, tmuxTypeIntoSession, tmuxTypeToAgent].map((write) => ({ chunk, write })));
   it.each<[Partial<Captured>, WriteOutcome]>([
     [{ stdout: "written\n" }, "written"],
     // Refused is only what says so, or never reached a server.
@@ -222,6 +222,31 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
       typed("here");
       await both("other", "here");
       expect(received("agent")).toBe("");
+    });
+    it("types to the agent only while its pane is the current one, and never to one left when it has ended", async () => {
+      const toAgent = (...texts: string[]) => texts.map((text) => tmuxTypeToAgent(ID, text));
+      const agent = real(["display-message", "-p", "-t", pane, "#{pane_id}"]).stdout.trim();
+      const keys = ["\u0003", TEXT, "\r", DOWN];
+      const refused = keys.map(() => "refused");
+      real(["split-window", "-t", pane, ...reader("other")]);
+      await isReading("other");
+      expect(toAgent(...keys)).toEqual(refused);
+      real(["copy-mode", "-t", pane]);
+      expect(toAgent(...keys)).toEqual(refused);
+      expect(isInMode()).toBe(true);
+      real(["select-pane", "-t", agent]);
+      real(["copy-mode", "-t", pane]);
+      expect(toAgent("\r", TEXT)).toEqual(["written", "written"]);
+      expect(isInMode()).toBe(false);
+      await both("agent", `\r${INSIDE}`);
+      real(["select-pane", "-d", "-t", pane]);
+      expect(toAgent(...keys)).toEqual(refused);
+      real(["kill-pane", "-t", agent]);
+      real(["copy-mode", "-q", "-t", pane]);
+      expect(toAgent(...keys)).toEqual(refused);
+      typed("mine");
+      await both("other", "mine");
+      expect(real(["list-buffers"]).stdout).toBe("");
     });
     it("says so when nothing reads it: input off, the program ended, no session", async () => {
       const refuses = () => {

@@ -109,10 +109,10 @@ export class InputBlockedError extends Error {
   }
 }
 
-/** Nothing was typed: the session has no terminal here, or it takes no input. */
+/** Nothing was typed: no terminal here, one that takes no input, or the user's own pane in front of the agent's. */
 export class NotTypedError extends Error {
   constructor(sessionId: string) {
-    super(`session ${sessionId} has no live terminal on this host, or it takes no input now`);
+    super(`session ${sessionId} has no live terminal on this host, it takes no input now, or another pane than the agent's is in front`);
   }
 }
 

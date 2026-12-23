@@ -10,7 +10,7 @@ No format of tmux tells of a popup, so it cannot be checked for.
 ## Decision
 
 `write` in `server/session/write-to-session.ts`, which every one of these goes through, names the session's pane instead
-(`tmuxTypeIntoSession`). One run of tmux checks the pane, writes, and says that it wrote (`tmux-typing.ts`). Two things
+(`tmuxTypeToAgent`; `tmuxTypeIntoSession` for the phone and a shell's cell). One run of tmux checks the pane, writes, and says that it wrote (`tmux-typing.ts`). Two things
 tmux did for a client's input are asked for there:
 
 - a paste gets its marks only for a program that asked for them. A plain shell would print them;
@@ -24,7 +24,7 @@ What tmux does with a client's KEYS is left out on purpose: its prefix and key t
 | a popup, a prompt or another session in our client | goes there | goes to the session |
 | history shown (copy-mode), a message | tmux takes it as its own keys, and it is lost | history closes, and the message arrives |
 | history shown, a question's answer | lost | arrives, and history stays |
-| split terminal | the pane the user is on | the same |
+| split terminal | the pane the user is on | the agent's, while it is the current one; the phone: the pane the user is on |
 | input switched off, program ended, no session | reported as sent | reported as not sent |
 | no tmux, psmux | through the pty | the same |
 
@@ -42,7 +42,9 @@ Nothing types them again by itself:
 - a question or permission that may have got a key counts as answered from here, and is finished in the terminal;
 - a shared app's watch drops that notice;
 - a write that was refused counts as nothing typed, so an open dialog can still be answered;
-- Stop says that it may not have arrived. One that waited its turn for longer than the chat waits for it is not typed;
+- Stop says that it may not have arrived. One whose request the chat has given up before its turn is not typed,
+  and its Ctrl-C is left out once the user has typed into the terminal;
+- a review round that may have been submitted runs, and its reply is counted;
 - the box is not emptied again, and a Ctrl-C counts as pressed.
 
 ### Unchanged
@@ -54,6 +56,10 @@ Nothing types them again by itself:
 - Not moved: the prompt a new session starts with (`draft-injection.ts`), typed as the terminal opens.
 - The current pane is looked up for each write, so a user who changes panes between a message and its Enter parts the two, as before.
 - Two senders' messages can still be submitted as one: #4264.
+- In a split terminal, what is meant for the agent is typed only while its pane is the current one, and refused otherwise: it would
+  run in a shell of the user's. The agent's pane is known by the exit recorder it is started by, so a shell left when the agent has
+  ended gets nothing either. A session from before the recorder (12.1) has to be restarted for these. The phone shows the current
+  pane and types there.
 - A message closes history, so the browser is told that the pane left copy-mode (its banner, and its paste marks).
 - psmux stays as it was: whether it writes to a named pane was never tried.
 

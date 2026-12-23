@@ -750,6 +750,8 @@ in it, the cell shows a **"Viewing history" banner** with a **Back to input** bu
 too. Leaving sends nothing to the program, and keys typed right after the button are not lost.
 A message sent from elsewhere (the chat, a board reply, your phone, another agent) reaches the
 program while history is shown, and closes it; an answer to a permission prompt is refused there.
+In a terminal you have split with tmux they reach the agent only while its pane is the current one,
+so nothing meant for the agent runs in your own shell; only the phone types into the pane it shows.
 In an agent cell whose conversation can be read (Claude, Codex, Cursor, Copilot, Grok,
 Antigravity), reaching the **top** of that history adds a second button under the banner,
 **Earlier messages in the conversation view**: it leaves copy-mode and opens the cell's

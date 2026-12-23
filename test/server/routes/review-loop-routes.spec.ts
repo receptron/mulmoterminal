@@ -14,7 +14,7 @@ import { REVIEW_WAIT_MS, type ReviewLoop } from "../../../server/routes/reviewLo
 import type { ReviewerStart } from "../../../server/routes/review-loop-routes.js";
 import type { PrReviewState } from "../../../server/git/pr-review-state.js";
 import { createSpawnedSessions, type SpawnedSessions } from "../../../server/session/spawned-sessions.js";
-import { InputBlockedError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { InputBlockedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 
 const AUTHOR = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -233,6 +233,18 @@ describe("a review round", () => {
     expect(await call(requestRoute, req(BODY))).toMatch(/waiting on a question dialog or a permission prompt; nothing was sent/);
     expect(loops.get("owner/repo#7")?.running).toBe(false);
     expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of/);
+  });
+
+  it("runs a round that may have been submitted, once, and counts its reply", async () => {
+    send.mockImplementationOnce(async () => {
+      throw new SubmitLostError(REVIEWER);
+    });
+    const { requestRoute } = routes();
+    expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of.*not certain that it was submitted.*input box/);
+    expect(await call(requestRoute, req(BODY))).toMatch(/is still running/);
+    await roundsEnded(1);
+    expect(send.mock.calls.filter(([session]) => session === REVIEWER)).toHaveLength(1);
+    expect(loops.get("owner/repo#7")?.rounds).toMatchObject([{ head: HEAD, verdict: expect.anything() }]);
   });
 
   // An Enter typed into a permission prompt answers it, so neither the request nor the result may be typed there.

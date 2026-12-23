@@ -31,7 +31,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   },
 }));
 
-const { tmuxAgentPaneAlone, tmuxStartedHere, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
+const { tmuxAgentPaneAlone, tmuxBracketedPaste, tmuxStartedHere, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
   await import("../../../../server/infra/process/tmux");
 const ID = "11111111-2222-4333-8444-555555555555";
 
@@ -89,6 +89,15 @@ describe("a probe that failed", () => {
     expect([tmuxAgentPaneAlone(ID, true), tmuxStartedHere(ID)]).toEqual([false, false]);
     status = 0;
     [STDOUT["display-message"], STDOUT["show-environment"]] = [pane, env];
+  });
+});
+
+describe("tmuxBracketedPaste", () => {
+  it("is asked in a short bound, since a message's Enter may be waiting", () => {
+    spawned.sync = [];
+    tmuxBracketedPaste(ID);
+    expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([["display-message", "-p", "-t", PANE_TARGET, "#{bracket_paste_flag}"]]);
+    expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
   });
 });
 

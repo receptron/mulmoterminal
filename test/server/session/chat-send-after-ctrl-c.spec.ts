@@ -16,12 +16,12 @@ const host = vi.hoisted(() => ({
 vi.mock("../../../server/session/registry.js", () => host);
 const config = vi.hoisted((): { submit: string | undefined } => ({ submit: undefined }));
 vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => config.submit }));
-const pane = vi.hoisted((): { write: (chunk: string) => WriteOutcome } => ({ write: () => "refused" }));
+const pane = vi.hoisted((): { ways: string[]; write: (chunk: string) => WriteOutcome } => ({ ways: [], write: () => "refused" }));
 vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxIsPsmux: () => false,
-  tmuxWriteToPane: (_id: string, chunk: string) => pane.write(chunk),
-  tmuxTypeIntoSession: (_id: string, chunk: string) => pane.write(chunk),
+  tmuxWriteToPane: (_id: string, chunk: string) => (pane.ways.push("alone"), pane.write(chunk)),
+  tmuxTypeToAgent: (_id: string, chunk: string) => (pane.ways.push("agent"), pane.write(chunk)),
 }));
 
 const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSession, sendToSession } =
@@ -152,7 +152,7 @@ describe("an answer's own bytes", () => {
 
   it("may have reached Claude though tmux did not say so: what follows does not clear, which would exit it", async () => {
     const { id, written } = idleClaude();
-    host.ptys.set(id, { agent: "claude", tmux: true, term: { write: (chunk: string) => written.push(chunk) } });
+    host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: { write: (chunk: string) => written.push(chunk) } });
     pane.write = (chunk) => (written.push(chunk) > 1 ? "written" : "unsure"); // only the first is not confirmed
     const answer = expect(answerWith(id, "Right")).rejects.toThrow("did not confirm");
     await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
@@ -166,6 +166,24 @@ describe("an answer's own bytes", () => {
   });
 });
 
+it("types each send by the writer meant for it: only an answer needs the agent's pane alone and out of history", async () => {
+  const { id } = idleClaude();
+  host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+  pane.write = () => "written";
+  const ways = async (sending: () => Promise<unknown>) => {
+    pane.ways.length = 0;
+    const sent = sending();
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    await sent;
+    return new Set(pane.ways);
+  };
+  expect(await ways(() => sendChatToSession(id, "x", {}))).toEqual(new Set(["agent"]));
+  expect(await ways(() => sendToSession(id, "x"))).toEqual(new Set(["agent"]));
+  expect(await ways(() => interruptChatSession(id))).toEqual(new Set(["agent"]));
+  expect(await ways(() => sendAnswerToSession(id, "x"))).toEqual(new Set(["alone"]));
+  forgetUserInputClock(id);
+});
+
 describe("the chat's Stop, typed by the host", () => {
   const ESCAPE = "\x1b";
 
@@ -174,7 +192,7 @@ describe("the chat's Stop, typed by the host", () => {
     ["refused", [ESCAPE]],
   ])("does not say that it stopped when its Escape is %s", async (outcome, keys) => {
     const { id, written } = idleClaude();
-    host.ptys.set(id, { agent: "claude", tmux: true, term: {} });
+    host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
     pane.write = (chunk) => {
       written.push(chunk);
       return outcome;
@@ -191,6 +209,18 @@ describe("the chat's Stop, typed by the host", () => {
     expect(written).toEqual([ESCAPE]);
     await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
     expect(written).toEqual([ESCAPE, CTRL_C]);
+    forgetUserInputClock(id);
+  });
+
+  it("leaves what the user has typed into the terminal since", async () => {
+    const { id, written } = idleClaude();
+    await interruptChatSession(id);
+    noteInput(id, "since");
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(written).toEqual([ESCAPE]);
+    await interruptChatSession(id);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(written).toEqual([ESCAPE, ESCAPE, CTRL_C]);
     forgetUserInputClock(id);
   });
 

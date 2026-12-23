@@ -20,6 +20,7 @@ import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.j
 import {
   AGENT_PANE_FORMAT,
   AGENT_PANE_OPEN_FORMAT,
+  AGENT_READS_FORMAT,
   isAgentPaneAlone,
   KEY_ROUTE_CLIENT_FORMAT,
   KEY_ROUTE_PANE_FORMAT,
@@ -658,9 +659,10 @@ export function tmuxTerminalModes(id: string): number[] {
 
 /** Whether the pane's program has bracketed paste on, or null when tmux cannot say — a tmux without
  *  the variable renders it empty. Unlike tmuxTerminalModes, "unknown" is kept apart from "off": the
- *  caller corrects the browser, and reading "cannot say" as "off" would turn paste protection off. */
+ *  caller corrects the browser, and reading "cannot say" as "off" would turn paste protection off.
+ *  Bounded: it is asked between a message and its Enter. */
 export function tmuxBracketedPaste(id: string): boolean | null {
-  const r = tmux(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{bracket_paste_flag}"]);
+  const r = tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{bracket_paste_flag}"]);
   return r.status === 0 ? parseTmuxFlag(r.stdout) : null;
 }
 
@@ -1014,6 +1016,9 @@ const typeByName = (id: string, chunk: string, isOpenFormat: string): WriteOutco
 
 /** Types into the agent's pane, where it is alone and takes keys. */
 export const tmuxWriteToPane = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, AGENT_PANE_OPEN_FORMAT);
+
+/** Types to the agent, whatever covers its pane; not into another that the user is on beside it. */
+export const tmuxTypeToAgent = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, AGENT_READS_FORMAT);
 
 /** Types into the session's current pane, whatever covers it. */
 export const tmuxTypeIntoSession = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, PANE_READS_FORMAT);

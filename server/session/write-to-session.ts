@@ -1,4 +1,4 @@
-import { tmuxIsPsmux, tmuxTypeIntoSession, tmuxWriteToPane } from "../infra/process/tmux.js";
+import { tmuxIsPsmux, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } from "../infra/process/tmux.js";
 import type { WriteOutcome } from "../infra/process/write-outcome.js";
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
@@ -28,10 +28,10 @@ const byName = (type: typeof tmuxTypeIntoSession, sessionId: string, chunk: stri
   return outcome;
 };
 
-const write = (sessionId: string, chunk: string): WriteOutcome => {
+const writeVia = (type: typeof tmuxTypeIntoSession, sessionId: string, chunk: string): WriteOutcome => {
   const entry = ptys.get(sessionId);
   if (!entry) return "refused";
-  if (isWrittenByName(sessionId)) return byName(tmuxTypeIntoSession, sessionId, chunk);
+  if (isWrittenByName(sessionId)) return byName(type, sessionId, chunk);
   try {
     entry.term.write(chunk);
     return "written";
@@ -39,6 +39,11 @@ const write = (sessionId: string, chunk: string): WriteOutcome => {
     return "refused";
   }
 };
+
+const write = (sessionId: string, chunk: string): WriteOutcome => writeVia(tmuxTypeIntoSession, sessionId, chunk);
+// What is meant for the agent must not run in a shell the user has open beside it. A shell's own cell has no recorder.
+const writeToWhoeverRuns = (sessionId: string, chunk: string): WriteOutcome =>
+  writeVia(ptys.get(sessionId)?.recordsExit ? tmuxTypeToAgent : tmuxTypeIntoSession, sessionId, chunk);
 
 // How many times something OTHER than an in-flight answer has typed into this session.
 //
@@ -185,16 +190,19 @@ function counted(sessionId: string, chunk: string, via: typeof write): WriteOutc
   return outcome;
 }
 
-/** Write on behalf of anything but an answer: the phone's typing, and anything added later. */
+/** The phone's typing: it shows the pane the user is on, and types there. */
 export const writeToSession = (sessionId: string, chunk: string): WriteOutcome => counted(sessionId, chunk, write);
+
+/** What the host sends to a session on its own account, or for the chat and the board, which show no terminal. */
+export const writeForHost = (sessionId: string, chunk: string): WriteOutcome => counted(sessionId, chunk, writeToWhoeverRuns);
 
 /** The same, only where the agent's pane is alone and takes keys. psmux is written to as before. */
 export const writeToAgentPane = (sessionId: string, chunk: string): WriteOutcome =>
-  counted(sessionId, chunk, isWrittenByName(sessionId) ? (id, keys) => byName(tmuxWriteToPane, id, keys) : write);
+  counted(sessionId, chunk, (id, keys) => writeVia(tmuxWriteToPane, id, keys));
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */
 export const writeAnswerKey = (sessionId: string, chunk: string): WriteOutcome => {
-  const outcome = write(sessionId, chunk);
+  const outcome = writeToWhoeverRuns(sessionId, chunk);
   if (outcome !== "refused") noteWrite(sessionId);
   return outcome;
 };

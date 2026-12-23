@@ -23,7 +23,7 @@
 // it is rather than made global, because a shared chain broke the sender's own specs — see
 // terminalInput.spec.ts, where senders are built per test.
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
-import { ctrlCWouldExit, writeToAgentPane, writeToSession } from "./write-to-session.js";
+import { ctrlCWouldExit, writeCount, writeForHost, writeToAgentPane } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
 import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession } from "../backends/remoteHost/terminalInput.js";
 import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
@@ -56,7 +56,7 @@ const chatClear = createChatClearGate(
 // holds the next send only until this one's Enter, not until the turn it starts has reported, so a
 // chat message queued behind a board reply would otherwise still be cleared for — a Ctrl-C into the
 // turn that reply just began.
-const hostWrite = notingPastes(writeToSession, chatClear);
+const hostWrite = notingPastes(writeForHost, chatClear);
 const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
 const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
 
@@ -86,7 +86,10 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 /** Stop's Ctrl-C, CLEAR_BOX_AFTER_MS after its Escape, emptying the box an interrupted Claude puts its
  *  prompt back into. Claude only: on another TUI that key is not a clear, it is how one quits. */
 async function clearAfterInterrupt(sessionId: string): Promise<void> {
+  const written = writeCount(sessionId);
   await pause(CLEAR_BOX_AFTER_MS);
+  // The box then holds what the user has typed since.
+  if (writeCount(sessionId) !== written) return;
   // Not inside the window a Ctrl-C just armed (a send's clear, a second Stop), where this would be
   // the press that exits Claude Code. A prompt it leaves in the box merges with the next message
   // (#572); that is the smaller loss.

@@ -4,11 +4,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry";
 
-const tmux = vi.hoisted(() => ({ psmux: false, takes: "written" as WriteOutcome, typed: [] as string[][], alone: [] as string[][] }));
+const tmux = vi.hoisted(() => ({
+  psmux: false,
+  takes: "written" as WriteOutcome,
+  typed: [] as string[][],
+  toAgent: [] as string[][],
+  alone: [] as string[][],
+}));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxIsPsmux: () => tmux.psmux,
   tmuxTypeIntoSession: (...given: string[]) => (tmux.typed.push(given), tmux.takes),
+  tmuxTypeToAgent: (...given: string[]) => (tmux.toAgent.push(given), tmux.takes),
   tmuxWriteToPane: (...given: string[]) => (tmux.alone.push(given), tmux.takes),
 }));
 const { ptys } = await import("../../../server/session/registry.js");
@@ -18,6 +25,7 @@ const {
   lastWriteMs,
   otherWriteCount,
   writeCount,
+  writeForHost,
   setOnTypedByName,
   stopWatchingOtherWrites,
   watchOtherWrites,
@@ -29,11 +37,12 @@ const {
 const ID = "s-by-name";
 const CTRL_C = "\x03";
 const client = vi.fn();
-const attach = (isTmux: boolean) => ptys.set(ID, fakePtyEntry({ tmux: isTmux, term: { ...fakePtyEntry({}).term, write: client } }));
+const attach = (isTmux: boolean, agent: "claude" | "shell" = "claude") =>
+  ptys.set(ID, fakePtyEntry({ agent, recordsExit: isTmux && agent !== "shell", tmux: isTmux, term: { ...fakePtyEntry({}).term, write: client } }));
 
 beforeEach(() => {
   client.mockReset();
-  Object.assign(tmux, { psmux: false, takes: "written", typed: [], alone: [] });
+  Object.assign(tmux, { psmux: false, takes: "written", typed: [], toAgent: [], alone: [] });
 });
 afterEach(() => {
   ptys.delete(ID);
@@ -42,12 +51,15 @@ afterEach(() => {
 });
 
 it.each([
-  ["what is sent", writeToSession],
-  ["a dialog's answer", writeAnswerKey],
-])("names the session for %s in tmux, so that nothing over its pane takes it", (_what, write) => {
-  attach(true);
+  ["the phone's typing", writeToSession, "claude", "typed"],
+  ["the phone's typing", writeToSession, "shell", "typed"],
+  ["what the host sends", writeForHost, "claude", "toAgent"],
+  ["what the host sends", writeForHost, "shell", "typed"],
+  ["a dialog's answer", writeAnswerKey, "claude", "toAgent"],
+] as const)("names the session for %s in tmux, so that nothing over its pane takes it", (_what, write, agent, way) => {
+  attach(true, agent);
   expect(write(ID, "x")).toBe("written");
-  expect(tmux.typed).toEqual([[ID, "x"]]);
+  expect({ typed: tmux.typed, toAgent: tmux.toAgent, alone: tmux.alone }).toEqual({ typed: [], toAgent: [], alone: [], [way]: [[ID, "x"]] });
   (["refused", "unsure"] as const).forEach((outcome) => {
     tmux.takes = outcome;
     expect(write(ID, "y")).toBe(outcome);
@@ -61,8 +73,8 @@ it.each([
 ])("writes through the pty %s, and says so when that throws", (_where, isTmux, psmux) => {
   attach(isTmux);
   tmux.psmux = psmux;
-  expect([writeToSession, writeAnswerKey, writeToAgentPane].map((write) => write(ID, "x"))).toEqual(["written", "written", "written"]);
-  expect(client.mock.calls).toEqual([["x"], ["x"], ["x"]]);
+  expect([writeToSession, writeForHost, writeAnswerKey, writeToAgentPane].map((write) => write(ID, "x"))).toEqual(Array(4).fill("written"));
+  expect(client.mock.calls).toEqual(Array(4).fill(["x"]));
   client.mockImplementation(() => {
     throw new Error("gone");
   });
@@ -87,7 +99,7 @@ it("asks for the agent's pane alone only where the writer does", () => {
 it("tells the browser's copy-mode check of what may have been typed by name, and of nothing else", () => {
   const told = vi.fn();
   setOnTypedByName(told);
-  const writes = [writeToSession, writeToAgentPane, writeAnswerKey];
+  const writes = [writeToSession, writeForHost, writeToAgentPane, writeAnswerKey];
   attach(false);
   writes.forEach((write) => write(ID, "x"));
   attach(true);
@@ -98,7 +110,7 @@ it("tells the browser's copy-mode check of what may have been typed by name, and
     told.mockClear();
     tmux.takes = outcome;
     writes.forEach((write) => write(ID, "x"));
-    expect(told.mock.calls).toEqual([[ID], [ID], [ID]]);
+    expect(told.mock.calls).toEqual(Array(4).fill([ID]));
   });
   setOnTypedByName(null);
 });
@@ -115,13 +127,13 @@ it("counts everything but an answer's keys as somebody else typing", () => {
 it("counts nothing that was refused, which moved no dialog, and what may have arrived", () => {
   attach(true);
   watchOtherWrites(ID, "t1");
-  const writes = [writeToSession, writeToAgentPane, writeAnswerKey];
+  const writes = [writeToSession, writeForHost, writeToAgentPane, writeAnswerKey];
   tmux.takes = "refused";
   writes.forEach((write) => write(ID, "x"));
   expect([otherWriteCount(ID), writeCount(ID), lastWriteMs(ID)]).toEqual([0, 0, null]);
   tmux.takes = "unsure";
   writes.forEach((write) => write(ID, "x"));
-  expect([otherWriteCount(ID), writeCount(ID), lastWriteMs(ID)]).toEqual([2, 3, expect.any(Number)]);
+  expect([otherWriteCount(ID), writeCount(ID), lastWriteMs(ID)]).toEqual([3, 4, expect.any(Number)]);
 });
 
 it.each<[WriteOutcome, boolean]>([

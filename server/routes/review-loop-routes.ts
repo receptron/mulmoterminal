@@ -8,7 +8,7 @@
 // assertion. Left unnamed, the reviewer is MulmoTerminal's to start, on the PR's head (#3425).
 import type { Express, Request, Response } from "express";
 import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
-import { InputBlockedError } from "../backends/remoteHost/terminalInput.js";
+import { InputBlockedError, SubmitLostError } from "../backends/remoteHost/terminalInput.js";
 import { deliverWhenFree, inputHeld } from "./deliverWhenFree.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { PrReviewState } from "../git/pr-review-state.js";
@@ -246,6 +246,9 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
   try {
     await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer) });
   } catch (err) {
+    // The reviewer may be at work on it: the round runs, and a second one must not start beside it.
+    if (err instanceof SubmitLostError)
+      return `${launch(deps, loop, checked, sent, readTurn)} It is not certain that it was submitted, though: if the request is still in that reviewer's input box, ask the user to press Enter there.`;
     loop.running = false;
     return sendFailure(loop.reviewer, err);
   }

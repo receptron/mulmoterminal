@@ -29,6 +29,9 @@ export const AGENT_PANE_OPEN_FORMAT = [
   IS_RECORDER,
 ].reduce((all, one) => `#{&&:${all},${one}}`);
 
+/** "1" when what is written to the pane reaches the agent. Beside or after it there may be a shell of the user's. */
+export const AGENT_READS_FORMAT = `#{&&:${TAKES_INPUT},${IS_RECORDER}}`;
+
 /** "1" when what is written to the pane reaches a program. */
 export const PANE_READS_FORMAT = TAKES_INPUT;
 
