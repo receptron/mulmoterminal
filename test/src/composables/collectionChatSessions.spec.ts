@@ -110,6 +110,14 @@ describe("filing a collection's chats", () => {
 
   // A second question while the first is still working is the ordinary case. The earlier version
   // paid for it by pushing the first one to the grid; now they are tabs.
+  it("files a chat without showing it, unless the pane shows none", () => {
+    holdCollectionChat(works, request("first"), { show: false });
+    expect(collectionChatsFor(works).activeId).toBe("first");
+    holdCollectionChat(works, request("second"), { show: false });
+    expect(collectionChatsFor(works).activeId).toBe("first");
+    expect(collectionChatsFor(works).sessions.map((chat) => chat.id)).toEqual(["first", "second"]);
+  });
+
   it("keeps them all, newest shown", () => {
     holdCollectionChat(works, request("first"));
     holdCollectionChat(works, request("second"));

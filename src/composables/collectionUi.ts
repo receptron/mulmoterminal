@@ -52,6 +52,8 @@ import {
 } from "./useCollectionBrowse";
 import PinToggle from "../components/PinToggle.vue";
 import { startCollectionChat } from "./useChatLauncher";
+import { notePress } from "./onScreen";
+import { createPressedFor } from "./pressedFor";
 import { i18n } from "../i18n";
 import { pluginLocaleFor } from "../utils/pluginLocale";
 import { isRecord } from "../../common/isRecord";
@@ -131,7 +133,11 @@ const PROJECT_INDEPENDENT: Pick<
   routeSlug: () => activeCollectionNavSurface()?.routeSlug() ?? browseRouteSlug(),
   routeSelectedId: () => activeCollectionNavSurface()?.routeSelectedId() ?? browseRouteSelectedId(),
   isFeedRoute: () => activeCollectionNavSurface()?.isFeedRoute() ?? browseIsFeedRoute(),
-  setSelectedId: (itemId) => (activeCollectionNavSurface() ?? { setSelectedId: browseSetSelectedId }).setSelectedId(itemId),
+  // A custom view reports the record chosen in its frame through this too.
+  setSelectedId: (itemId) => {
+    notePress();
+    (activeCollectionNavSurface() ?? { setSelectedId: browseSetSelectedId }).setSelectedId(itemId);
+  },
   gotoIndex: (kind) => (activeCollectionNavSurface() ?? { gotoIndex: browseGotoIndex }).gotoIndex(kind),
   gotoDetail: (kind, slug) => (activeCollectionNavSurface() ?? { gotoDetail: browseGotoDetail }).gotoDetail(kind, slug),
   navigateToRecord: (targetSlug, recordId) =>
@@ -158,6 +164,7 @@ const PROJECT_INDEPENDENT: Pick<
 // eslint-disable-next-line max-lines-per-function
 export function makeCollectionUi(projectIdOf: () => string | null): HostBinding {
   const scopedUrl = (url: string) => withProject(url, projectIdOf());
+  const pressedFor = createPressedFor(projectIdOf);
 
   const apiGet = <T>(url: string): Promise<CollectionApiResult<T>> => fetchJson<T>(scopedUrl(url), asDeclared);
 
@@ -305,12 +312,15 @@ export function makeCollectionUi(projectIdOf: () => string | null): HostBinding 
     //    feeds it to startChat → a visible chat); kind "mutate" carries the
     //    mini-form values as `params` and the server applies the write itself. ──
     runItemAction: (slug: string, itemId: string, actionId: string, params?: Record<string, unknown>) =>
-      apiPost<CollectionActionResult>(
-        `/api/collections/${encodeURIComponent(slug)}/items/${encodeURIComponent(itemId)}/actions/${encodeURIComponent(actionId)}`,
-        params ? { params } : {},
+      pressedFor.fromPress(
+        slug,
+        apiPost<CollectionActionResult>(
+          `/api/collections/${encodeURIComponent(slug)}/items/${encodeURIComponent(itemId)}/actions/${encodeURIComponent(actionId)}`,
+          params ? { params } : {},
+        ),
       ),
     runCollectionAction: (slug, actionId) =>
-      apiPost<CollectionActionResult>(`/api/collections/${encodeURIComponent(slug)}/actions/${encodeURIComponent(actionId)}`, {}),
+      pressedFor.fromPress(slug, apiPost<CollectionActionResult>(`/api/collections/${encodeURIComponent(slug)}/actions/${encodeURIComponent(actionId)}`, {})),
     // Typed against OUR response, not inferred from the plugin's expectation: this is the one
     // place the two shapes meet, so an arm that stopped answering a field the plugin declares
     // REQUIRED is a type error here. It does not cover a field the plugin declares optional —
@@ -352,7 +362,7 @@ export function makeCollectionUi(projectIdOf: () => string | null): HostBinding 
     //    (hidden=false → make it visible). Backs the index "create" button + the
     //    collection/record action buttons (Repair, etc.). MulmoTerminal has no roles,
     //    so `role` is ignored. ──
-    startChat: (prompt) => void startCollectionChat(prompt, { hidden: false, project: projectIdOf() }),
+    startChat: (prompt) => void startCollectionChat(prompt, { hidden: false, ...(pressedFor.get(prompt) ?? { project: projectIdOf() }) }),
     // Open a chat with the prompt prefilled as an editable DRAFT (not auto-sent) — the
     // new-collection template cards + custom views. The text is typed into claude's PTY
     // input box without an Enter (server: spawnBackgroundChat draft:true), so the user

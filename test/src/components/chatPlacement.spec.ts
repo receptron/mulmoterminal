@@ -22,6 +22,14 @@ describe("withChat", () => {
     expect(placed?.cells.at(-1)).toMatchObject({ uid: 1, session: SESSION, cwd: "/worktree", opened: true });
   });
 
+  it("leaves the enlarged cell and the page for a chat placed aside", () => {
+    const grid = { ...gridOf(Array.from({ length: 9 }, (_, i) => cellOf(i))), expanded: 1 };
+    expect(withChat(grid, chat, "/spawn")).toMatchObject({ expanded: 9, page: 1 });
+    const placed = withChat(grid, { ...chat, aside: true }, "/spawn");
+    expect(placed).toMatchObject({ expanded: 1, page: 0 });
+    expect(placed?.cells.at(-1)).toMatchObject({ uid: 9, session: SESSION });
+  });
+
   it("keeps the grid of a spawned chat that has a cell", () => {
     const grid = gridOf([cellOf(0, { session: SESSION })]);
     expect(withChat(grid, chat, "/spawn")).toBe(grid);
