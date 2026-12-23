@@ -5,7 +5,7 @@ import { isRecord } from "../../common/isRecord.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { messageOf } from "../errors.js";
-import type { AnswerRefusal, AskedQuestions, SendOutcome } from "../session/asked/asked-questions.js";
+import type { AnswerRefusal, AskedQuestions, Send, SendOutcome } from "../session/asked/asked-questions.js";
 import { requestOriginAllowed, type OriginPredicate } from "./same-origin-guard.js";
 
 export interface AskUserRouteDeps {
@@ -60,8 +60,8 @@ async function questionFor(req: Request, res: Response, deps: AskUserRouteDeps):
   return null;
 }
 
-async function settle(res: Response, { asked, type, publish }: AskUserRouteDeps, { session, id }: AskedQuestion, text: string): Promise<void> {
-  const outcome = await asked.settle(session, id, () => type(session, text));
+async function settle(res: Response, { asked, publish }: AskUserRouteDeps, { session, id }: AskedQuestion, send: Send): Promise<void> {
+  const outcome = await asked.settle(session, id, send);
   publish(ASKED_CHANNEL, { session });
   if (outcome === "sent") res.json({ ok: true });
   else res.status(HTTP_CONFLICT).json({ reason: outcome });
@@ -73,10 +73,15 @@ export function mountAskAnswerRoutes(app: Express, deps: AskUserRouteDeps): void
     if (!question) return;
     const answer = readAskAnswer(req.body, question);
     if (!answer) return res.status(HTTP_BAD_REQUEST).json({ error: "one option or the user's own words are required" });
-    await settle(res, deps, question, askAnswerMessage(question, answer));
+    await settle(res, deps, question, () => deps.type(question.session, askAnswerMessage(question, answer)));
   });
   app.post("/api/asked/:sessionId/dismiss", async (req, res) => {
     const question = await questionFor(req, res, deps);
-    if (question) await settle(res, deps, question, askDismissedMessage(question));
+    if (!question) return;
+    // Gone whether or not the agent could be told: its terminal may have ended for good.
+    await settle(res, deps, question, async () => {
+      await deps.type(question.session, askDismissedMessage(question));
+      return "sent";
+    });
   });
 }

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { OverviewWaiting } from "../../../../common/overview";
 import { withDistinctTitles } from "../../../../src/components/overview/waitingTitles";
 
-const item = (session: string, project: string, title: string): OverviewWaiting => ({ session, project, title, question: null, answerable: false });
+const item = (session: string, project: string, title: string): OverviewWaiting => ({ session, project, title, question: null, answerable: false, asked: null });
 const titles = (...items: OverviewWaiting[]): string[] => withDistinctTitles(items).map(({ title }) => title);
 
 it("leaves a title alone that names its session within the project", () => {

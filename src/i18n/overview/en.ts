@@ -24,7 +24,7 @@ export const overviewEn = {
       recommended: "Recommended",
       why: "Why",
       putAway: "Put this question away",
-      putAwayDone: "Put away. The agent has been told.",
+      putAwayDone: "Put away.",
       failure: {
         undelivered: "Your answer was not typed in. The terminal is not running, or another question is open there. Open the terminal, then answer again.",
         unknown: "Your answer may have arrived, but that is not certain. Look at the terminal first: answering again could send it twice.",

@@ -24,7 +24,7 @@ export const overviewKo = {
       recommended: "추천",
       why: "이유",
       putAway: "이 질문 치우기",
-      putAwayDone: "치웠습니다. 에이전트에게도 알렸습니다.",
+      putAwayDone: "치웠습니다.",
       failure: {
         undelivered: "답이 아직 전달되지 않았습니다. 터미널이 실행 중이 아니거나 다른 질문이 열려 있습니다. 터미널을 연 뒤 다시 답해 주세요.",
         unknown: "답이 전달되었을 수도 있지만 확실하지 않습니다. 먼저 터미널을 확인해 주세요. 다시 답하면 두 번 전달될 수 있습니다.",

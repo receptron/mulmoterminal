@@ -117,7 +117,7 @@ The question appears on the **Overview**, the screen that gathers what every pro
 to answer. Press the choice you want, or write your own words and press **Answer with this**. Your answer
 is typed into the agent's terminal as your next message, and the question goes away.
 
-- **Put this question away** closes it without an answer, and the agent is told.
+- **Put this question away** closes it without an answer. The agent is told, if its terminal is running.
 - **The terminal is not running, or has another question open:** the answer is not typed in. The question
   stays, and so do the words you wrote. Open the terminal, then answer again.
 - **MulmoTerminal stopped while sending:** the question says that your answer may have arrived. Look at the

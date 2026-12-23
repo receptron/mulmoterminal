@@ -2,7 +2,8 @@
 // One owner for a question and its answer (#4229): an answer goes once, and a stop in the middle is not forgotten.
 import { describe, expect, it, vi } from "vitest";
 import type { AskRequest } from "../../../../common/askUser";
-import { createAskedQuestions, type AskedQuestionsFile, type SendOutcome } from "../../../../server/session/asked/asked-questions";
+import { createAskedQuestions, type SendOutcome } from "../../../../server/session/asked/asked-questions";
+import type { AskedQuestionsFile } from "../../../../server/session/asked/asked-store";
 
 const REQUEST: AskRequest = {
   decision: "Which side?",

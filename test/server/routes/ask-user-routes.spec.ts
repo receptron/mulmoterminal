@@ -93,6 +93,13 @@ describe("answering", () => {
     expect(sendChat.mock.calls[0]?.[1]).toContain("without answering");
     expect(await asked.of(S)).toBeNull();
   });
+  it("puts away a question whose terminal is gone, with nobody to tell", async () => {
+    const id = await ask();
+    live = false;
+    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id }))).status).toBe(200);
+    expect(await asked.of(S)).toBeNull();
+    expect(sendChat).not.toHaveBeenCalled();
+  });
   it.each([
     ["no terminal is attached", () => (live = false), "undelivered"],
     ["a dialog is open", () => sendChat.mockRejectedValue(new InputBlockedError("no", false)), "undelivered"],

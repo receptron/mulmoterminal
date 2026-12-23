@@ -24,7 +24,7 @@ export const overviewZhTW = {
       recommended: "推薦",
       why: "理由",
       putAway: "收起這個問題",
-      putAwayDone: "已收起，並已告知代理。",
+      putAwayDone: "已收起。",
       failure: {
         undelivered: "你的回答還沒有送達。終端機沒有執行，或者那裡正開著另一個問題。請先開啟終端機，再回答一次。",
         unknown: "你的回答可能已經送達，但無法確定。請先查看終端機：再次回答可能會重複傳送。",
