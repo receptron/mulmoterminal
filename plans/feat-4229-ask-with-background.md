@@ -1,0 +1,67 @@
+# A question a person can answer without reading the terminal (#4229, child 2 of #4224)
+
+An agent's question reaches the Overview as one short line and its options. The background is in the
+terminal's conversation. This adds a tool that asks with the background, what each option leads to, a
+recommendation and, when it helps, a figure.
+
+## The tool
+
+`askUser`, in the `render` group, so a claude or codex cell of any project has it without a switch.
+
+| Argument | |
+|---|---|
+| `decision` | what to decide, one sentence |
+| `background` | why it has to be decided, for someone who has not read the conversation |
+| `options` | two or more, each a `label` and the `consequence` of choosing it |
+| `recommended`, `reason` | which option, by its label, and why |
+| `figure` | optional: Mermaid source and a `caption` that says the same in words |
+
+A call that lacks one of these is refused with the sentence saying which, so the agent can ask again.
+
+It returns at once and tells the agent to finish its turn. The answer is the user's next message, as with
+`requestCheck`. One question per session: a second call replaces the first.
+
+The description says when not to use it: what the agent can decide itself, what the code answers, and the
+permission to use a tool. `AskUserQuestion` stays as it is, and both are listed on the Overview.
+
+## States
+
+| State | On the Overview |
+|---|---|
+| open | the question, answerable |
+| sending | "sending" |
+| delivered | gone |
+| not delivered | the question again, with the reason and the words the user wrote |
+| unknown | the server stopped while sending: "it may have arrived", with the way to the terminal; answering again is allowed and says so |
+
+- The server owns the state, on disk, one file under `~/.mulmoterminal`. It is written before the first key is
+  typed, so a stop in the middle reads back as unknown and is never sent again by itself.
+- An answer names the question's id. A second answer, from another tab or a double click, is refused.
+- It is typed with the chat's sender: the user asked for this send, and a draft in the box would be submitted
+  in front of it.
+- A session with no terminal attached (it survived a restart and no cell has taken it) is "not delivered": the
+  card says so and leads to the terminal, which attaches it.
+- The question goes when the user closes the session, or puts the question away; the agent is then told it was
+  put away unanswered, as `requestCheck` does.
+
+## The figure
+
+Drawn by Mermaid in its strict mode with text labels only, and shown as an image (`<img>` with the SVG as its
+data). An image runs no script, follows no link and loads nothing, whatever the SVG holds. When it cannot be
+drawn the caption stands in its place, and the rest of the card does not depend on it.
+
+All other text is shown as text, not as Markdown.
+
+## Steps
+
+1. `common/askUser.ts`: arguments, wire shape, the answer's one line. Pure.
+2. The state machine and its file. Pure rules apart from the file.
+3. The tool, its routes, delivery, and the end of a session.
+4. The Overview lists it with the others, longest wait first.
+5. The card and the figure, in five languages.
+6. The guide, in both languages.
+
+## Not here
+
+- Starting other work while it waits (child 3).
+- Questions from agents that are not handed `render` at spawn: they have it where their folder switched it on.
