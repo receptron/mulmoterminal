@@ -33,13 +33,13 @@ const {
   savePushEnabled,
   editedPushKinds,
   savePushKinds,
-  prRepos,
+  editedPrRepos,
   savePrRepos,
-  launchers,
+  editedLaunchers,
   saveLaunchers,
-  quickCommands,
+  editedQuickCommands,
   saveQuickCommands,
-  userMcpServers,
+  editedUserMcpServers,
   saveUserMcpServers,
 } = useAppConfig();
 
@@ -58,10 +58,10 @@ const dirPaths = computed(() => {
     :sounds="editedSounds"
     :push-enabled="pushEnabled"
     :push-kinds="editedPushKinds"
-    :pr-repos="prRepos"
-    :launchers="launchers"
-    :quick-commands="quickCommands"
-    :user-mcp-servers="userMcpServers"
+    :pr-repos="editedPrRepos"
+    :launchers="editedLaunchers"
+    :quick-commands="editedQuickCommands"
+    :user-mcp-servers="editedUserMcpServers"
     :cwd="cwd"
     :session-id="sessionId"
     :dir-paths="dirPaths"

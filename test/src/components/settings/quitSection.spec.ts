@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { nextTick } from "vue";
+import { nextTick, ref } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 
 import QuitSection from "../../../../src/components/settings/QuitSection.vue";
+import { createWholeListSaver } from "../../../../src/composables/wholeListSaver";
 
 // Mocked rather than read back: the real one is a module-level, ONE-WAY flag (nothing can clear it,
 // because there is no server left to say otherwise), so a test that set it would decide the answer
@@ -114,5 +115,40 @@ describe("the quit section and the keyboard", () => {
     } finally {
       w.unmount();
     }
+  });
+
+  // The server stopping would leave an edit still waiting its turn unsaved.
+  it("waits for the edits of a list to be saved, and stops at one that fails", async () => {
+    const answers: ((ok: boolean) => void)[] = [];
+    const sent: string[] = [];
+    globalThis.fetch = vi.fn((url: unknown, init?: RequestInit) => {
+      if (url === "/api/shutdown") {
+        sent.push("shutdown");
+        return Promise.resolve(new Response("{}"));
+      }
+      sent.push(`save ${String(init?.body)}`);
+      const refused = () => new Response(JSON.stringify({ error: "x", code: "busy" }), { status: 503 });
+      return new Promise<Response>((resolve) => answers.push((ok) => resolve(ok ? new Response(String(init?.body)) : refused())));
+    });
+    const { save } = createWholeListSaver<string[]>("prRepos", ref<string[]>([]), () => []);
+    void save(["a"]);
+    void save(["b"]);
+    const w = mount(QuitSection);
+    const stop = async () => {
+      await w.get('[data-testid="quit-confirm-yes"]').trigger("click");
+      await flushPromises();
+    };
+    await w.get('[data-testid="quit-server"]').trigger("click");
+    await stop();
+    answers[0](true);
+    await flushPromises();
+    expect(sent).toEqual(['save {"prRepos":["a"]}', 'save {"prRepos":["b"]}']);
+    answers[1](false);
+    await flushPromises();
+    expect(sent).toHaveLength(2);
+    expect(markServerStopped).not.toHaveBeenCalled();
+    await stop();
+    expect(sent.at(-1)).toBe("shutdown");
+    expect(markServerStopped).toHaveBeenCalledTimes(1);
   });
 });

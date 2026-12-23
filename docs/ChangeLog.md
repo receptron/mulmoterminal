@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- In a Settings list, an entry added or removed while an earlier change was still being saved could be undone by that save's answer, and lost for good with the next edit (#4275): pull-request repositories, cell launchers, phone quick commands, MCP servers and GitLab hosts. Changes are now saved one at a time and the list keeps showing the last one. A change the server refuses is taken back off the list, as a checkbox is; one whose answer never arrived stays, since it may have been saved.
 - Settings dropped an entry added past a list's limit, and cut a label, command or text that was too long, without a word (#4273): cell launchers, phone quick commands, MCP servers and GitLab hosts. **Add** is now off in both cases, with the limit under the field.
 - The office chat did not say when a message, a reply or a tool result it showed had been shortened (#4250). It now ends in the same "cut here" mark as in the conversation pane and the Library.
 - Settings did not say why a setting could not be saved (#4260). A line at the bottom now does, in the language of Settings, with what to do about it: `config.json` cannot be read, locked or written, or the server's answer did not arrive.

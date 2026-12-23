@@ -3,7 +3,7 @@ import { sameJson } from "../../common/sameJson";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import {
   configSaveTicket,
-  draftBeingPublished,
+  mayBeSaved,
   noteConfigSaved,
   noteConfigSaveFailed,
   reasonOfRefusal,
@@ -36,12 +36,12 @@ interface SaveOptions {
 export async function postConfigField(
   field: string,
   value: unknown,
-  { askedAt = configSaveTicket(), draft = draftBeingPublished(), explain = true }: SaveOptions = {},
-): Promise<{ ok: true; value: unknown } | { ok: false }> {
+  { askedAt = configSaveTicket(), draft = null, explain = true }: SaveOptions = {},
+): Promise<{ ok: true; value: unknown } | { ok: false; mayBeSaved?: boolean }> {
   const request = { askedAt, draft };
-  const fail = (reason: ConfigSaveReason): { ok: false } => {
+  const fail = (reason: ConfigSaveReason) => {
     if (explain) noteConfigSaveFailed(request, reason);
-    return { ok: false };
+    return { ok: false as const, mayBeSaved: mayBeSaved(reason) };
   };
   let answeredStatus: number | null = null;
   try {
