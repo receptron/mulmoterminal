@@ -31,7 +31,7 @@ export const overviewEn = {
       again: "I have looked at the terminal: let me answer again",
       failure: {
         undelivered:
-          "Your answer was not typed in. The terminal is not running, is scrolled back or split, or has another question open. Open the terminal, then answer again.",
+          "Your answer was not typed in. The terminal is not running, is scrolled back or split, or has another question open. Set that right in the terminal and answer again, or answer there.",
         unknown: "Your answer may have arrived, but that is not certain. Look at the terminal first: answering again could send it twice.",
         gone: "This question is no longer open.",
         sending: "An answer to this question is being sent already.",

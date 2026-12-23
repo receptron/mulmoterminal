@@ -120,8 +120,8 @@ is typed into the agent's terminal as your next message, and the question goes a
 - **Put this question away** closes it without an answer. The agent has finished its turn and is
   told nothing. To tell it something, write that as your answer.
 - **The terminal is not running, is scrolled back or split, or has another question open:** the answer is not typed
-  in. The question stays, and so do the words you wrote. Open the terminal, then answer again. If the grid
-  does not add it, resume the session from an empty cell ([Resuming a conversation](agents.html#resume)).
+  in. The question stays, and so do the words you wrote. Start it, scroll down, close the extra pane or answer the other question, then answer again;
+  or answer in the terminal. If the grid does not add it, resume the session from an empty cell ([Resuming a conversation](agents.html#resume)).
 - **MulmoTerminal stopped, the terminal closed, or something else was typed in its cell, while sending:** the question
   says that your answer may have arrived. Look at the terminal, then press the button that lets you answer again.
 - If another MulmoTerminal, on another port, has started the session again since, answer in its terminal and put the question away here.

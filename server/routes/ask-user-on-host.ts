@@ -8,7 +8,7 @@ import { agentTakesKeys, visibleScreenText } from "../session/permissionPane.js"
 import { isTerminalOpen } from "../session/pty/terminal-open.js";
 import { activity, ptys } from "../session/registry.js";
 import { tmuxHasSessionAsync, tmuxStartedHere } from "../infra/process/tmux.js";
-import { sendChatToSession } from "../session/session-input.js";
+import { sendAnswerToSession } from "../session/session-input.js";
 import { writeCount } from "../session/write-to-session.js";
 
 // In copy-mode tmux takes the keys, and in a terminal the user has split they may go to a shell; the write succeeds in both.
@@ -17,7 +17,7 @@ const reachesAgent = (session: string): boolean => !ptys.get(session)?.tmux || (
 
 /** How an answer reaches a session of this server: as the chat types a message. */
 export const typingOnHost = (
-  sendChat: TypeAnswerDeps["sendChat"] = sendChatToSession,
+  sendChat: TypeAnswerDeps["sendChat"] = sendAnswerToSession,
   screenOf: (session: string) => Promise<string | null> = visibleScreenText,
   takesKeys: (session: string) => boolean = reachesAgent,
 ): TypeAnswerDeps => ({

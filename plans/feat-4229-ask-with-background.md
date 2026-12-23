@@ -65,6 +65,8 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
   say: where that could not be written, a restarted server takes the session for being in its first.
 - An answer is typed only into an agent that this server started. One that another server sharing the home has started
   since tells that one of its dialogs and conversations. The tmux session keeps the port it was started with.
+- It is written to the agent's pane by name and not through this server's tmux client. A popup or a prompt over the pane
+  takes what the client is given, and tmux tells of neither. The other senders still go through the client (#4228).
 - "Known" is tmux answering without the session. While it holds the session or does not answer, the question stays,
   and the next start asks again about each session recorded as closed. With no tmux installed, a session is only its
   terminal here.

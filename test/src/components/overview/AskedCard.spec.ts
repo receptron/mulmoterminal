@@ -36,16 +36,19 @@ const listing = (...asked: AskedQuestion[]): Overview => ({
 let served: Overview;
 let reply: () => Response | Promise<Response>;
 let posts: { url: string; body: unknown }[];
+let sentAs: unknown[];
 const refused = (reason: string) => () => new Response(JSON.stringify({ reason }), { status: 409 });
 
 beforeEach(() => {
   draw.mockReset().mockResolvedValue(null);
   posts = [];
+  sentAs = [];
   reply = () => new Response("{}");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/overview") return new Response(JSON.stringify(served));
+      sentAs.push([init?.method, new Headers(init?.headers).get("content-type")]);
       posts.push({ url, body: JSON.parse(String(init?.body)) });
       return reply();
     }),
@@ -78,6 +81,7 @@ describe("AskedCard", () => {
     await Promise.all([right?.trigger("click"), right?.trigger("click")]);
     await flushPromises();
     expect(posts).toEqual([{ url: "/api/asked/s1/answer", body: { id: "q-once", attempts: 0, option: 1 } }]);
+    expect(sentAs).toEqual([["POST", "application/json"]]);
     expect(wrapper.find("[data-testid=asked-decision]").exists()).toBe(false);
   });
 

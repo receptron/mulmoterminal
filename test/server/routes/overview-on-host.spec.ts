@@ -10,6 +10,7 @@ import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 
 const home = vi.hoisted(() => ({ dir: "" }));
+const pane = vi.hoisted((): { written: [string, string][] } => ({ written: [] }));
 vi.mock("../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "overview-"));
   return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir };
@@ -18,6 +19,11 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxAvailable: () => false,
   tmuxHeldSessionIdsAsync: async () => [],
+  tmuxClearStartupMark: async () => undefined,
+  tmuxStartedHere: () => true,
+  tmuxKeyRouteNow: () => ({ pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] }),
+  tmuxAgentPaneAlone: () => true,
+  tmuxWriteToPane: (id: string, chunk: string) => pane.written.push([id, chunk]) > 0,
   tmuxCaptureVisiblePaneAsync: async () => null,
 }));
 const { ptys } = await import("../../../server/session/registry.js");
@@ -90,6 +96,21 @@ it("types the answer into the agent's terminal, and lists the question no longer
   expect(written.join("")).toContain('\u001b[200~My answer to "Which side?": Right');
   expect(written.at(-1)).toBe("\r");
   expect((await call("/api/overview")).body.waiting).toEqual([]);
+});
+
+it("types into the agent's own pane where there is tmux, and nothing into its client, which may show a popup", async () => {
+  const call = serve();
+  const client = vi.fn();
+  pane.written = [];
+  ptys.set(S, fakePtyEntry({ tmux: true, term: { ...fakePty(), pid: process.pid, write: client } }));
+  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  const { waiting } = (await call("/api/overview")).body;
+  const [{ asked }] = Array.isArray(waiting) ? waiting : [];
+  expect((await call(`/api/asked/${S}/answer`, jsonPost({ id: asked.id, attempts: 0, option: 1 }))).status).toBe(200);
+  expect(pane.written.map(([id]) => id)).toEqual([S, S]);
+  expect(pane.written[0]?.[1]).toContain('My answer to "Which side?": Right');
+  expect(pane.written[1]?.[1]).toBe("\r");
+  expect(client).not.toHaveBeenCalled();
 });
 
 it("belongs to the conversation that asked: not to another one, and still to that one over a fork and back", async () => {

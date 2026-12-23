@@ -11,7 +11,7 @@ import { createTerminalInputSender } from "../../../../server/backends/remoteHos
 const home = vi.hoisted(() => ({ dir: "" }));
 vi.mock("../../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "asked-home-"));
-  return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir };
+  return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir, BIND_HOST: "::1", PORT: 34999 };
 });
 const OPEN_ROUTE: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] };
 const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[]; startedHere: boolean[] } => ({
@@ -33,8 +33,10 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { askedQuestionsFileName, askedQuestionsFile, askedQuestions, forgetQuestionOf } = await import("../../../../server/session/asked/asked-on-host.js");
+const { askedQuestionsFileName, askedQuestionsFile, askedQuestions, forgetQuestionOf, forgetQuestionsOfClosed } =
+  await import("../../../../server/session/asked/asked-on-host.js");
 const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
+const { rememberSessionClosed } = await import("../../../../server/session/closed-sessions.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 const { noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
@@ -286,12 +288,33 @@ describe("who may ask", () => {
   });
 });
 
-it("drops the question of a session that tmux no longer holds, unless a terminal is attached to it again", async () => {
-  const options = [
+const REQUEST = {
+  decision: "Which?",
+  background: "x",
+  options: [
     { label: "Left", consequence: "x" },
     { label: "Right", consequence: "y" },
-  ];
-  await askedQuestions.ask(ID, { decision: "Which?", background: "x", options, recommended: 0, reason: "x", figure: null });
+  ],
+  recommended: 0,
+  reason: "x",
+  figure: null,
+};
+it("drops at the start those of the sessions recorded as closed, one out of sight included, and saves the rest under this server's address", async () => {
+  const [closed, hidden, open] = ["a", "b", "c"].map((digit) => ID.slice(0, -2) + digit.repeat(2));
+  for (const session of [closed, hidden, open]) await askedQuestions.ask(session ?? "", REQUEST);
+  markTranscriptCleared(hidden ?? "", undefined);
+  expect(await askedQuestions.of(hidden ?? "")).toBeNull();
+  [closed, hidden].forEach((session) => rememberSessionClosed(session ?? ""));
+  await forgetQuestionsOfClosed();
+  await whenSessionStatePersisted();
+  expect(await askedQuestions.sessions()).toEqual([open]);
+  const saved: unknown = JSON.parse(await readFile(path.join(home.dir, askedQuestionsFileName("::1", 34999)), "utf8"));
+  expect(saved).toMatchObject([{ session: open }]);
+  await askedQuestions.forget(open ?? "");
+});
+
+it("drops the question of a session that tmux no longer holds, unless a terminal is attached to it again", async () => {
+  await askedQuestions.ask(ID, REQUEST);
   attach("claude");
   forgetQuestionOf(ID);
   await whenSessionStatePersisted();

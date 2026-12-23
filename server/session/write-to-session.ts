@@ -1,3 +1,4 @@
+import { tmuxIsPsmux, tmuxWriteToPane } from "../infra/process/tmux.js";
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
 import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
@@ -161,6 +162,15 @@ export const forgetUserInputClock = (sessionId: string): void => {
 export const writeToSession = (sessionId: string, chunk: string): boolean => {
   noteOtherWrite(sessionId);
   const written = write(sessionId, chunk);
+  if (written) noteCtrlC(sessionId, chunk);
+  return written;
+};
+
+/** The same, to the agent's own pane rather than to whatever our tmux client shows over it. psmux is written to as before. */
+export const writeToAgentPane = (sessionId: string, chunk: string): boolean => {
+  if (!ptys.get(sessionId)?.tmux || tmuxIsPsmux()) return writeToSession(sessionId, chunk);
+  noteOtherWrite(sessionId);
+  const written = tmuxWriteToPane(sessionId, chunk);
   if (written) noteCtrlC(sessionId, chunk);
   return written;
 };

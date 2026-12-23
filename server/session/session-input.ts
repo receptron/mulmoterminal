@@ -23,7 +23,7 @@
 // it is rather than made global, because a shared chain broke the sender's own specs — see
 // terminalInput.spec.ts, where senders are built per test.
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
-import { ctrlCWouldExit, writeToSession } from "./write-to-session.js";
+import { ctrlCWouldExit, writeToAgentPane, writeToSession } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
 import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession } from "../backends/remoteHost/terminalInput.js";
 import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
@@ -68,13 +68,17 @@ export const sendToSession = createTerminalInputSender({ chains: hostChains, wri
 // asked for this send, from a view that shows no terminal, and a draft left in the box would be
 // submitted in front of their message. Emptying is a Ctrl-C, which mid-turn interrupts the turn —
 // hence the gate.
-export const sendChatToSession = createTerminalInputSender({
+const chatSender = {
   chains: hostChains,
   writeToSession: hostWrite,
-  canClearBox: (sessionId) => chatClear.mayClear(sessionId),
+  canClearBox: (sessionId: string) => chatClear.mayClear(sessionId),
   submitSequence,
   sessionAgent,
-});
+};
+export const sendChatToSession = createTerminalInputSender(chatSender);
+
+/** As the chat's, for an answer given where no terminal is in sight: a popup over the pane would get it unseen. */
+export const sendAnswerToSession = createTerminalInputSender({ ...chatSender, writeToSession: notingPastes(writeToAgentPane, chatClear) });
 
 const ESCAPE = "\x1b";
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

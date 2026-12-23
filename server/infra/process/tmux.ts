@@ -741,7 +741,8 @@ export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
 // The permission answer's guard sits beside its write, so it must be synchronous; this bounds how
 // long a stalled tmux can hold the event loop there (twice: one probe per half).
 const KEY_ROUTE_TIMEOUT_MS = 500;
-const tmuxQuick = (args: string[]) => spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args], { timeoutMs: KEY_ROUTE_TIMEOUT_MS });
+const tmuxQuick = (args: string[], input?: string) =>
+  spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args], { timeoutMs: KEY_ROUTE_TIMEOUT_MS, ...(input === undefined ? {} : { input }) });
 
 const paneProbe = (id: string) => ["display-message", "-p", "-t", tmuxPaneTarget(id), KEY_ROUTE_PANE_FORMAT];
 const clientProbe = (id: string) => ["list-clients", "-t", tmuxSessionTarget(id), "-F", KEY_ROUTE_CLIENT_FORMAT];
@@ -987,6 +988,19 @@ export function tmuxHeldSessionIds(): string[] | null {
 export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
   return tmuxSessionIdsFrom(await tmuxAsync(["list-sessions", "-F", "#{session_name}"]));
 }
+
+const UNKNOWN_FLAG = /unknown flag -S/;
+
+/** Writes to the session's pane itself. What our client is given goes wherever that client is: to a popup or a prompt
+ *  over the pane, which no format of tmux tells of. False when it is not known to have been written. */
+export const tmuxWriteToPane = (id: string, chunk: string): boolean => {
+  const buffer = `mt-write-${id}`;
+  const paste = (...raw: string[]) =>
+    tmuxQuick(["load-buffer", "-b", buffer, "-", ";", "paste-buffer", ...raw, "-r", "-d", "-b", buffer, "-t", tmuxPaneTarget(id)], chunk);
+  // tmux 3.7 rewrites control characters without -S. An older one writes them as they are, and refuses the flag before it runs anything.
+  const written = paste("-S");
+  return (written.status !== 0 && UNKNOWN_FLAG.test(written.stderr) ? paste() : written).status === 0;
+};
 
 const TMUX_NOT_INSTALLED = /^spawn tmux ENOENT/;
 
