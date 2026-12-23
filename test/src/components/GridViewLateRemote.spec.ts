@@ -264,6 +264,24 @@ describe("a remote terminal that arrives after the user went to another", () => 
     expect(document.activeElement).toBe(tab?.element);
   });
 
+  it.each([
+    ["page-next", 0],
+    ["page-prev", 2],
+  ])("leaves it on the tab of a third page when a key turned the page: %s", async (action, from) => {
+    const secondPage = Array.from({ length: PAGE_SIZE }, (_, n) => FIRST + n);
+    const grid = await open(secondPage, 2 * PAGE_SIZE + 1);
+    const tab = (page: number): HTMLElement | undefined => grid.findAll<HTMLElement>('nav[aria-label="Grid tabs"] button')[page]?.element;
+    tab(from)?.click();
+    setActiveKeymap({ [action]: "F5" });
+    await flushPromises();
+    tab(2 - from)?.focus();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true }));
+    await flushPromises();
+    await hostsAnswer();
+    expect(document.querySelector(`[data-terminal="${FIRST}"]`)).not.toBeNull();
+    expect(document.activeElement).toBe(tab(2 - from));
+  });
+
   it("leaves it on the enlarge button of another cell when one was enlarged before", async () => {
     const grid = await open([1, 2], 3);
     grid.findComponent(Grid).vm.$emit("toggle-expand", 1);

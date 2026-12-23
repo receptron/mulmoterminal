@@ -17,6 +17,10 @@ export function useGridPaging(state: Ref<GridState>, displayCells: ComputedRef<C
   const switchTo = (page: number) => {
     state.value = switchPage(state.value, page);
     if (!displayCells.value.some((c) => c.uid === focusedCellUid.value)) focusedCellUid.value = null;
+  };
+  /** A press on the tab of `page`. Not for a shortcut: the tab that has focus then can be another page's. */
+  const onTab = (page: number): void => {
+    switchTo(page);
     letGoOfControl(displayCells.value, null);
   };
   /** The next (+1) or previous (-1) page; false past either end, which it does not wrap. */
@@ -26,5 +30,5 @@ export function useGridPaging(state: Ref<GridState>, displayCells: ComputedRef<C
     switchTo(next);
     return true;
   };
-  return { pages, switchTo, stepPage };
+  return { pages, switchTo, onTab, stepPage };
 }
