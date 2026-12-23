@@ -111,7 +111,7 @@ function closeClosed(grid: Bound, dir: string, doc: OfficeDocumentRow, closed: r
 
 type WentBack = { session: string; outcome: "opened" | "shown" };
 
-/** The conversation in `cell` on screen, or null when office mode has no chat for it. */
+/** The conversation in `cell` on screen, or null when it is not one of the office's own. */
 function shownIn(grid: Bound, dir: string, cell: Cell): WentBack | null {
   const [chat] = officeCells([cell], dir);
   if (!chat) return null;
@@ -120,7 +120,7 @@ function shownIn(grid: Bound, dir: string, cell: Cell): WentBack | null {
 }
 
 /** Go back to the conversation `session`: in the cell it has, else resumed in one of its own. The cell is looked for once the
- *  server has answered, as it can have come meanwhile. Null when that cell is not one office mode shows, when another window
+ *  server has answered, as it can have come meanwhile. Null when that cell is not one of the office's own, when another window
  *  holds the conversation, when who holds it cannot be read, or when the grid is full: `open` finds the document another
  *  conversation. */
 async function wentBackTo(grid: Bound, dir: string, session: string): Promise<WentBack | null> {

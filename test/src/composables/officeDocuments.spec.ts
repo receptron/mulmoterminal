@@ -236,11 +236,11 @@ describe("opening a document whose last conversation has a cell", () => {
     expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: key } }]);
   });
 
-  // Office mode has no chat for these: enlarging one would show a terminal.
+  // Not one of the office's own conversations (`isOfficeCell`), so a document does not pick it. The list of chats can.
   it.each<[string, Partial<Cell>]>([
     ["a custom agent's", { customAgent: "mine" }],
     ["one in another directory", { cwd: "/repo" }],
-  ])("starts a new conversation when the cell is not one it shows: %s", async (_name, extra) => {
+  ])("starts a new conversation when the cell is not one of the office's own: %s", async (_name, extra) => {
     written = ["s1"];
     const { state, opening } = await openWhileAsked([cell(1, "s1"), { ...cell(2, "s2"), ...extra }], null);
     await vi.waitFor(() => expect(state.value.cells).toHaveLength(3));

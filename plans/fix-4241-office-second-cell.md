@@ -4,7 +4,7 @@
 
 Opening a document in office mode goes back to its last conversation. It looked for a cell among the ones office mode shows,
 asked the server whether the session was held, and then added a cell without looking at the grid again. A second cell came of
-it when the conversation got a cell while the server was asked, and when its cell is one office mode does not show and is not
+it when the conversation got a cell while the server was asked, and when its cell is not one of office mode's own and is not
 connected. Two cells of one session take it from each other.
 
 ## Change
@@ -15,11 +15,14 @@ connected. Two cells of one session take it from each other.
   that connected meanwhile makes the server say the session is held.
 - `openOfficeChat` looks as well before it adds a cell, for a list drawn before the cell came.
 
-## When office mode has no chat for the cell
+## When the cell is not one of office mode's own
 
-A cell with a custom agent, or in another directory. That cell is left alone, and the document opens where it does when
-its last conversation cannot be gone back to: another conversation about it on screen, else the one on screen when nothing was
-said in it, else a new one when there is room. It is what already happened for another agent's cell: enlarging it would show a terminal where a chat is promised.
+`isOfficeCell` leaves out a cell with a custom agent or in another directory. That cell is left alone, and the document opens
+where it does when its last conversation cannot be gone back to: another conversation about it on screen, else the one on
+screen when nothing was said in it, else a new one when there is room.
+
+This keeps the rule documents already had: they open in the office's own conversations. It is not that the cell could not be
+shown: enlarged, a custom agent that runs Claude is a chat too, and choosing it from the list of chats shows it.
 
 ## Left out
 
