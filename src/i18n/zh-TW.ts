@@ -277,6 +277,12 @@ export const zhTW: Messages = {
     common: {
       add: "新增",
       remove: "移除 {name}",
+      limits: {
+        full: "已滿（最多 {max} 項）。請先刪除一項再新增。",
+        label: "標籤太長（最多 {max} 個字元）。",
+        command: "指令太長（最多 {max} 個字元）。",
+        text: "文字太長（最多 {max} 個字元）。",
+      },
     },
 
     dirAppearance: {

@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- Settings dropped an entry added past a list's limit, and cut a label, command or text that was too long, without a word (#4273): cell launchers, phone quick commands, MCP servers and GitLab hosts. **Add** is now off in both cases, with the limit under the field.
 - The office chat did not say when a message, a reply or a tool result it showed had been shortened (#4250). It now ends in the same "cut here" mark as in the conversation pane and the Library.
 - Settings did not say why a setting could not be saved (#4260). A line at the bottom now does, in the language of Settings, with what to do about it: `config.json` cannot be read, locked or written, or the server's answer did not arrive.
 - A checkbox or a choice in Settings kept showing the new value when the server refused to save it (#4253). It goes back to the setting in force, in Terminal keys, GitHub, Sessions, Notification sounds and Web Push. In the last two, a refused change was also sent along with the next one.
@@ -33,6 +34,7 @@ Entries here are folded into the next release's heading when it ships.
 - A shell started again on a page not on screen lost its new session from the stored layout when another tab had replaced or closed the old one (#4220).
 - **Restore** opened a cell as it was when the offer was made, not as another tab had left it since (#4220).
 - **Start** on an issue whose worktree holds an ended Claude conversation started a new session in the default directory, or its cell went at once, instead of bringing the conversation back (#4231). The cell is now given the worktree the session was found in and counts as opened by the user. A cell already in the grid whose terminal had stopped is opened again in its place.
+- A chat started from Help, a Settings skill or a collection took the screen from a conversation chosen, or another screen opened, while it was starting, and what was typed next went to it (#4267). It now gets its cell without being shown.
 - In office mode, a document still being opened took the screen from a conversation chosen meanwhile, and what was typed next went to the document's conversation (#4256). Leaving the documents now stops the opening. Where a conversation had already been started for the document, it is opened in there, and the screen is left alone.
 - Opening a document in office mode could add a second cell for its last conversation, and the two took the session from each other (#4241). It goes to the cell the conversation has. When that cell is not one of office mode's own, one of a custom agent or in another directory for example, that cell is left alone and the document opens in another conversation about it, else in a new one.
 - In office mode, an example chosen over the list of collections started after all when the user left the list and came back before it had begun (#4268).

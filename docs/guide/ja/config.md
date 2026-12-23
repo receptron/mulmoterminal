@@ -2224,12 +2224,12 @@ posted by MulmoTerminal
 | キー | 役割 |
 |---|---|
 | `cwdPresets` | ランチャに並ぶ作業ディレクトリのチップ（`{ label, path }`。クリックで欄に入力、再生アイコンで即起動）。並び順は各ディレクトリの [`orderPriority`](#order-priority) 順で、未設定のものはその後ろに最後に起動した順で続く。保存したディレクトリはアプリの読み込み時と起動パネルを開いたときに確認する。削除されたもの（親フォルダは残っている）はすぐ隠し、1日以上たった確認でも見つからなければ一覧から消す。外したドライブ上にありうるもの（親ごと見えない、親が空、`/Volumes/USB` のようなボリュームそのもの、行き先が無いシンボリックリンク）は保存したまま隠し、戻れば再び出る |
-| `launchers` | グリッドセルの「OR LAUNCH」に並ぶ起動コマンド。自分で足したものだけ — 素のシェルはランチャの **Shell** トグルが担当 |
-| `quickCommands` | **スマホ**のターミナル表示にチップとして並ぶ定型文（`{ label, text, agents? }`）。タップすると `text` が入力欄に入るだけで、**送信されるのは送信ボタンを押したとき**。`agents` で次のいずれか（`"claude"` / `"codex"` / `"antigravity"` / `"grok"` / `"muse"` / `"copilot"` / `"cursor"` / `"shell"`）に絞れる（省略＝全種別）。設定画面の **スマホの定型文** で編集 |
+| `launchers` | グリッドセルの「OR LAUNCH」に並ぶ起動コマンド。自分で足したものだけ — 素のシェルはランチャの **Shell** トグルが担当。20 件まで。ラベルは 40 文字、コマンドは 500 文字まで |
+| `quickCommands` | **スマホ**のターミナル表示にチップとして並ぶ定型文（`{ label, text, agents? }`）。タップすると `text` が入力欄に入るだけで、**送信されるのは送信ボタンを押したとき**。`agents` で次のいずれか（`"claude"` / `"codex"` / `"antigravity"` / `"grok"` / `"muse"` / `"copilot"` / `"cursor"` / `"shell"`）に絞れる（省略＝全種別）。設定画面の **スマホの定型文** で編集。20 件まで。ラベルは 24 文字、`text` は 500 文字まで |
 | `prRepos` | 横断 PR/Issue ビューの対象リポ。設定 → **プルリクエストのリポジトリ** で編集でき、保存するとすぐ反映。手で書き換えた場合は **設定ファイルを読み直す** か再起動で反映（→ [GitHub](github.html#register)） |
-| `gitlabHosts` | 自前ホスティングの GitLab のホスト名（例 `["gitlab.example.com"]`）。URL からはどのサービスか分からないので、宣言してはじめて `prRepos` のそのホストのエントリが `glab` で読まれる。`glab auth login --hostname <host>` が前提。設定 → **GitHub と GitLab** で編集でき、保存するとすぐ反映。手で書き換えた場合は **設定ファイルを読み直す** か再起動で反映（→ [自前ホスティングの GitLab](github.html#自前ホスティングの-gitlab)） |
+| `gitlabHosts` | 自前ホスティングの GitLab のホスト名（例 `["gitlab.example.com"]`）。URL からはどのサービスか分からないので、宣言してはじめて `prRepos` のそのホストのエントリが `glab` で読まれる。`glab auth login --hostname <host>` が前提。設定 → **GitHub と GitLab** で編集でき、保存するとすぐ反映。手で書き換えた場合は **設定ファイルを読み直す** か再起動で反映（→ [自前ホスティングの GitLab](github.html#自前ホスティングの-gitlab)）。20 件まで |
 | `repoDirs` | 同じリポのクローンを複数並べているとき、そのリポの作業をどれで始めるか: `{ "acme/web": "/Users/you/src/web" }`。保存されるのは**選択だけ**で、どのクローンがあるかは `cwdPresets` から毎回導出するのでクローンを増やしても二重管理にならない。そのリポのクローンでなくなったエントリは無視される |
-| `userMcpServers` | 自分の HTTP MCP サーバ（`{ id, url }`）。GUI MCP をフルで持つセッションにマージされる。設定 → **MCP サーバ** で編集可 |
+| `userMcpServers` | 自分の HTTP MCP サーバ（`{ id, url }`）。GUI MCP をフルで持つセッションにマージされる。設定 → **MCP サーバ** で編集可。20 件まで |
 | `issueWorkComments` | 作業中の issue にセルがコメントするか — 1 つだけ投稿し、PR の作成・マージに合わせて編集する。**既定オフ**（他人の issue に書き込むため → [issue に「やっています」と書く](#issue-work-comments)） |
 | `buttons` / `chips` | ヘッダーのボタン/チップ（プロジェクト設定とマージ。→ [ヘッダーのカスタマイズ](#header)） |
 | `providers` | Anthropic 互換の接続先（→ [OpenRouter で別のモデルを使う](providers.html)） |

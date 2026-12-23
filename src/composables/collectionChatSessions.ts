@@ -61,17 +61,22 @@ export function collectionChatsFor(key: string | null): CollectionChats {
 }
 
 /** File a new chat under a collection and show it. Appended rather than replacing: the one already
- *  running is still running, and taking its screen away to make room is what the tabs are for. */
-export function holdCollectionChat(key: string, req: SpawnedChatRequest): void {
+ *  running is still running, and taking its screen away to make room is what the tabs are for.
+ *  `show: false` leaves the pane on the chat it has, if it has one. */
+export function holdCollectionChat(key: string, req: SpawnedChatRequest, { show = true }: { show?: boolean } = {}): void {
   listenForEndings();
   if (!filedAt.has(req.id)) filedAt.set(req.id, Date.now());
   scheduleSettleCheck();
   const held = filed.get(key) ?? { sessions: [], activeId: null };
   if (!held.sessions.some((session) => session.id === req.id)) held.sessions.push(req);
-  held.activeId = req.id;
+  if (show || held.activeId === null) held.activeId = req.id;
   filed.set(key, held);
   saveFiled();
 }
+
+/** How often a chat of this collection has been chosen. A tab taking over from one that ended is no choice. */
+const choices = new Map<string, number>();
+export const tabChoices = (key: string | null): number => (key !== null && choices.get(key)) || 0;
 
 /** Show one of the collection's chats. Ignores an id it does not hold, so a stale click cannot
  *  leave the pane pointing at nothing. */
@@ -79,6 +84,7 @@ export function activateCollectionChat(key: string, id: string): void {
   const held = filed.get(key);
   if (!held?.sessions.some((session) => session.id === id)) return;
   held.activeId = id;
+  choices.set(key, tabChoices(key) + 1);
   saveFiled();
 }
 
@@ -251,6 +257,7 @@ function stopWatchingEndings(): void {
 /** Test seam: forget everything filed. Not used by the app. */
 export function resetCollectionChats(): void {
   filed.clear();
+  choices.clear();
   stopWatchingEndings();
   saveFiled();
 }

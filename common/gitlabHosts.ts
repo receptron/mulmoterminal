@@ -6,6 +6,7 @@
 // says why a control is off. Two copies would drift, and disagreeing is the failure the forge
 // abstraction exists to undo.
 import { GITHUB_HOST, GITLAB_HOST } from "./repoEntry.js";
+import { GITLAB_HOSTS_MAX } from "./settingsListLimits.js";
 
 // A hostname, lower case, with at least one dot. The dot is not cosmetic: `parseRepoEntry` reads a
 // leading segment as a host ONLY when it contains one, so a dotless declaration could never match
@@ -24,8 +25,6 @@ const isHostname = (host: string): boolean => {
 };
 
 const SCHEME_RE = /^https?:\/\//;
-
-const GITLAB_HOSTS_MAX = 20;
 
 /** One declared host, or null when the string does not name one.
  *

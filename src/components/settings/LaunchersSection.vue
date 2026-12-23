@@ -4,8 +4,9 @@ import { computed, ref } from "vue";
 import { useSavedListMirror } from "../../composables/useSavedListMirror";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
-import { canAddLauncher } from "../settingsValidators";
+import { canAddLauncher, launcherLimit } from "../settingsValidators";
 import type { Launcher } from "../launchers";
+import ListLimitNote from "./ListLimitNote.vue";
 import SettingsListRow from "./SettingsListRow.vue";
 import { SETTINGS_LIST } from "./sectionClasses";
 
@@ -22,6 +23,7 @@ const { items: launcherList, replace } = useSavedListMirror<Launcher>(
 
 const newLauncherLabel = ref("");
 const newLauncherCommand = ref("");
+const limit = computed(() => launcherLimit(newLauncherLabel.value, newLauncherCommand.value, launcherList.value));
 const newLauncherValid = computed(() => canAddLauncher(newLauncherLabel.value, newLauncherCommand.value, launcherList.value));
 function addLauncher() {
   if (!newLauncherValid.value) return;
@@ -69,4 +71,5 @@ function removeLauncher(label: string) {
     />
     <SettingsButton :disabled="!newLauncherValid" @click="addLauncher">{{ t("settings.common.add") }}</SettingsButton>
   </div>
+  <ListLimitNote :limit="limit" />
 </template>

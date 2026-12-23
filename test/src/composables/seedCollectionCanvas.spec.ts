@@ -32,7 +32,7 @@ describe("seedCollectionCanvas", () => {
 
   it("seeds the collection a chat was started from", async () => {
     const posted = stubFetch(["invoices"]);
-    await seedCollectionCanvas(SESSION, "/invoices summarise this quarter");
+    await seedCollectionCanvas(SESSION, "/invoices summarise this quarter", null);
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({
       sessionId: SESSION,
@@ -44,14 +44,14 @@ describe("seedCollectionCanvas", () => {
 
   it("seeds the RECORD when the chat was started from one", async () => {
     const posted = stubFetch(["clients"]);
-    await seedCollectionCanvas(SESSION, "/clients id=acme-42 fix the address");
+    await seedCollectionCanvas(SESSION, "/clients id=acme-42 fix the address", null);
     expect(posted[0]).toMatchObject({ data: { collectionSlug: "clients", itemId: "acme-42" } });
   });
 
   it("seeds nothing for a prompt with no slash command", async () => {
     // The collections index, the template cards, the Settings skill buttons and cron all land here.
     const posted = stubFetch(["invoices"]);
-    await seedCollectionCanvas(SESSION, "Set up a new collection for my invoices");
+    await seedCollectionCanvas(SESSION, "Set up a new collection for my invoices", null);
     expect(posted).toEqual([]);
   });
 
@@ -59,7 +59,7 @@ describe("seedCollectionCanvas", () => {
     // `/deep-research …` is a slash command for a SKILL, not a collection. Seeding it would flash
     // a "collection not found" card in a chat that is working perfectly well.
     const posted = stubFetch(["invoices"]);
-    await seedCollectionCanvas(SESSION, "/deep-research the market for X");
+    await seedCollectionCanvas(SESSION, "/deep-research the market for X", null);
     expect(posted).toEqual([]);
   });
 
@@ -67,14 +67,14 @@ describe("seedCollectionCanvas", () => {
     // Skipping costs a slower first paint — the agent presents it anyway. Guessing costs a
     // visible error, so an unreachable list is treated as "unknown", not as "probably fine".
     const posted = stubFetch(["invoices"], { listOk: false });
-    await seedCollectionCanvas(SESSION, "/invoices summarise this quarter");
+    await seedCollectionCanvas(SESSION, "/invoices summarise this quarter", null);
     expect(posted).toEqual([]);
   });
 
   it("gives each card its own uuid", async () => {
     const posted = stubFetch(["invoices"]);
-    await seedCollectionCanvas(SESSION, "/invoices one");
-    await seedCollectionCanvas(SESSION, "/invoices two");
+    await seedCollectionCanvas(SESSION, "/invoices one", null);
+    await seedCollectionCanvas(SESSION, "/invoices two", null);
     expect(posted[0].uuid).not.toBe(posted[1].uuid);
   });
 });

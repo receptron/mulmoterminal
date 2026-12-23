@@ -43,7 +43,14 @@ describe("startCollectionChat", () => {
     const [url, init] = fetchFn.mock.calls[0];
     expect(url).toBe("/api/plugin/spawnBackgroundChat");
     expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ message: "fix my records", draft: false, agent: "claude", project: null, collection: null });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      message: "fix my records",
+      draft: false,
+      agent: "claude",
+      project: null,
+      collection: null,
+      reveal: false,
+    });
     expect(placed).toEqual([{ id: "sess-1", agent: "claude", draft: false, canvas: false }]);
   });
 
@@ -126,6 +133,7 @@ describe("startCollectionChat", () => {
       agent: "codex",
       project: null,
       collection: null,
+      reveal: false,
     });
     // The agent travels with the id: the cell reconnects on codex's endpoint, not claude's.
     expect(placed).toEqual([{ id: "cx-1", agent: "codex", draft: false, canvas: false }]);
@@ -142,6 +150,7 @@ describe("startCollectionChat", () => {
       agent: "claude",
       project: null,
       collection: null,
+      reveal: false,
     });
     // draft travels to the cell too: a prompt waiting in the input box, not a turn running.
     expect(placed).toEqual([{ id: "sess-3", agent: "claude", draft: true, canvas: false }]);
