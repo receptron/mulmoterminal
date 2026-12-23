@@ -5,6 +5,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { useAppConfig } from "../../../src/composables/useAppConfig";
 import { settingsOpen } from "../../../src/composables/settingsOpener";
+import { copyOnSelect, saveCopyOnSelect } from "../../../src/composables/copyOnSelect";
 import GridView from "../../../src/components/GridView.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => ({ usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }) }));
@@ -14,20 +15,26 @@ vi.mock("../../../src/utils/reloadPage", () => ({ reloadPage: () => (page.reload
 
 const A = { label: "A", command: "echo a" };
 const B = { label: "B", command: "echo b" };
-const server = { launchers: [A, B], answer: async (): Promise<Response> => new Response("{}") };
+const server = { launchers: [A, B], copyOnSelect: true, held: null as Promise<void> | null, answer: async (): Promise<Response> => new Response("{}") };
 
 beforeEach(async () => {
   page.reloads = 0;
   server.launchers = [A, B];
+  server.copyOnSelect = true;
+  server.held = null;
   await router.push("/terminals");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: unknown) => {
+    vi.fn(async (url: unknown, init?: RequestInit) => {
       if (url === "/api/config/reload") {
         server.launchers = [B];
         return server.answer();
       }
-      return new Response(JSON.stringify(url === "/api/config" ? { cwd: "/w", home: "/w", launchers: server.launchers } : {}));
+      if (url !== "/api/config") return new Response("{}");
+      if (init?.method === "POST") server.copyOnSelect = false;
+      const body = JSON.stringify({ cwd: "/w", home: "/w", launchers: server.launchers, copyOnSelect: server.copyOnSelect });
+      if (init?.method !== "POST") await server.held;
+      return new Response(body);
     }),
   );
 });
@@ -70,3 +77,21 @@ it.each([JSON.stringify({ error: "the keymap would stop it", problems: [] }), "{
     expect(page.reloads).toBe(0);
   },
 );
+
+it("keeps a setting saved while it reads the config again, and still takes the server's list", async () => {
+  server.answer = async () => new Response("{}");
+  let release = (): void => {};
+  const view = mount(GridView, { global: { stubs: { TerminalGrid: true, AppToolbar: true } } });
+  await flushPromises();
+  settingsOpen.value = true;
+  await flushPromises();
+  server.held = new Promise((resolve) => (release = resolve));
+  await view.get('[data-testid="settings-config-reload"]').trigger("click");
+  await flushPromises();
+  expect(await saveCopyOnSelect(false)).toBe(true);
+  release();
+  await flushPromises();
+  expect(copyOnSelect.value).toBe(false);
+  expect(useAppConfig().launchers.value).toEqual([B]);
+  view.unmount();
+});

@@ -15,6 +15,9 @@ the server adopted the file. It then went on with the old lists.
   would have the server take the directory list of the refused file. The view
   that loads the config provides its own loader (`configRefresh.ts`), since only one may load. It runs
   after the page reload is asked for, so an ordinary reload does not wait for it.
+- **A read of the config during which the server took a change from this page is made again**
+  (`configWrites.ts`), not adopted. The new read can run while Settings is in use, and most settings had
+  nothing to keep an older answer from undoing one just saved.
 
 Not chosen: skipping the browser's question. A one-off command in a cell ends when the page goes, and
 the question is the only warning.
