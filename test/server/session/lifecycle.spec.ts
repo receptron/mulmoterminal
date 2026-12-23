@@ -29,9 +29,9 @@ import {
 } from "../../../server/session/registry.js";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
-import { tmuxKillSession } from "../../../server/infra/process/tmux.js";
+import { tmuxAttachedClientCount, tmuxKillSession } from "../../../server/infra/process/tmux.js";
 
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn() }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn(), tmuxAttachedClientCount: vi.fn(() => 1) }));
 vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/pty/pty-kill.js")>()),
   killPty: vi.fn(),
@@ -458,6 +458,18 @@ describe("the reap timer", () => {
     vi.advanceTimersByTime(29_000);
     expect(ptys.has(ID)).toBe(true);
     vi.advanceTimersByTime(2_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("leaves a session that somebody else is on too, until they have left", () => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry({ tmux: true }));
+    vi.mocked(tmuxAttachedClientCount).mockReturnValue(2);
+    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    vi.mocked(tmuxAttachedClientCount).mockReturnValue(1);
+    vi.advanceTimersByTime(31_000);
     expect(ptys.has(ID)).toBe(false);
   });
 

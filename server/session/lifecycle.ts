@@ -56,7 +56,8 @@ import { cleanupSessionSettings } from "./session-settings.js";
 import { cleanupSessionDrops } from "./session-drops.js";
 import { runCompletionHook } from "./activity/completion-hooks.js";
 import { messageOf } from "../errors.js";
-import { tmuxKillSession } from "../infra/process/tmux.js";
+import { heldByAnotherProcess } from "./scheduled/scheduled-sessions.js";
+import { tmuxAttachedClientCount, tmuxKillSession } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
@@ -133,7 +134,10 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
     setTimeout(() => {
       reapTimers.delete(id);
       const entry = ptys.get(id);
-      if (entry && !entry.ws) reap(deps, id); // still detached after the grace window
+      if (!entry || entry.ws) return;
+      // Another server, or a terminal of the user's, is on it: the program is not ours alone to end.
+      if (entry.tmux && heldByAnotherProcess(tmuxAttachedClientCount(id), true)) armReapForDetached(deps, id);
+      else reap(deps, id);
     }, delay),
   );
 }

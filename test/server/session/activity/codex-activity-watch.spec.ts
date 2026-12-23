@@ -114,6 +114,18 @@ describe("watchCodexActivity", () => {
     expect(h.boundaries).toEqual(boundaries);
   });
 
+  it("keeps an end waiting through one torn record after another", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    const count = `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`;
+    const next = started("new");
+    const h = harness(complete("old") + count.slice(0, 20), true, true);
+    h.appendAt(2, count.slice(20) + next.slice(0, 25));
+    h.appendAt(3, next.slice(25));
+    await watchCodexActivity({ ...h.deps, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual([]);
+    expect(h.boundaries).toEqual(["started"]);
+  });
+
   it("says nothing of the skipped content when the session was attached anew while it was read", async () => {
     const skipped: CodexTurnBoundary[] = [];
     let isAlive = true;

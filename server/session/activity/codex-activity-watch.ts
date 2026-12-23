@@ -64,10 +64,18 @@ async function skipTo(deps: CodexActivityDeps, offset: number): Promise<{ pendin
   return { pending };
 }
 
-function reportLines(deps: CodexActivityDeps, lines: string[], heldEnd: TimedTurnBoundary | undefined): void {
-  const told = timedTurnBoundaries(lines);
-  if (told.length === 0) reportSkipped(deps, heldEnd);
+/** Reports the boundaries, and returns the end that is still held: one waits for as long as something behind it is torn. */
+function reportLines(
+  deps: CodexActivityDeps,
+  taken: { lines: string[]; pending: string },
+  heldEnd: TimedTurnBoundary | undefined,
+): TimedTurnBoundary | undefined {
+  const told = timedTurnBoundaries(taken.lines);
   told.forEach(({ boundary, atMs }) => deps.onBoundary(boundary, atMs));
+  if (told.length > 0) return undefined;
+  if (taken.pending.trim()) return heldEnd;
+  reportSkipped(deps, heldEnd);
+  return undefined;
 }
 
 export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void> {
@@ -91,9 +99,7 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     const taken = takeCompleteLines(pending, await deps.readSlice(range.from, range.to));
     pending = taken.pending;
     offset = range.to;
-    if (taken.lines.length === 0) continue;
-    reportLines(deps, taken.lines, heldEnd);
-    heldEnd = undefined;
+    heldEnd = reportLines(deps, taken, heldEnd);
   }
 }
 

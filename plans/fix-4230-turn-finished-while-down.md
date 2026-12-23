@@ -26,6 +26,7 @@ The agent's own record of its turns, read once when the session is attached agai
 - A session whose hooks go to another server on the same home is left alone. Its next turn would not be heard of here.
 - Something asked after that end says that the session went on, so nothing is corrected.
 - A Codex record still being written behind an end can be the start of the next turn. The end waits until it is whole.
+- Where the correction makes a session idle, it can be closed by itself once nobody looks at it. One that another server or a terminal of the user's is on is left until they have left.
 - An idle session with nobody attached is ended after a while. A turn that starts within that time now takes the timer off.
 - Claude writes how many agents the turn left in the background. That count is set before the flag is cleared, since a
   session that is idle with nothing in the background can be ended.
