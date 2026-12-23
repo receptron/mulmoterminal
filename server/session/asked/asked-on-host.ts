@@ -1,6 +1,6 @@
 import path from "node:path";
 import { rename } from "node:fs/promises";
-import { BIND_HOST, DEFAULT_BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../../config/env.js";
+import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../../config/env.js";
 import { hasErrnoCode, messageOf } from "../../errors.js";
 import { writeFileAtomic } from "../../files/atomic-write.js";
 import { readTextFile } from "../../infra/fs/read-text-file.js";
@@ -39,8 +39,9 @@ export const askedQuestionsFile = (file: string): AskedQuestionsFile => ({
   write: (questions) => writeFileAtomic(file, JSON.stringify(questions, null, 2)),
 });
 
-// By address: servers can share a home, and each rewrites the whole of its file. Two cannot listen on one address, and an
-// agent asks the server it was started by.
+const DEFAULT_BIND_HOST = "127.0.0.1";
+
+// By address: servers can share a home, and each rewrites the whole of its file. Two cannot listen on one address.
 export function askedQuestionsFileName(host: string, port: string | number): string {
   const suffix = host === DEFAULT_BIND_HOST ? "" : `-${host.replace(/[^\w.-]/g, "_")}`;
   return `asked-questions-${port}${suffix}.json`;
@@ -55,6 +56,17 @@ const forgetter = createQuestionForgetter({
   isAttached: (session) => ptys.has(session),
 });
 export const forgetQuestionOf = forgetter.forget;
+
+const conversationChanges = new Map<string, number>();
+/** How often the agent there has gone to another conversation, as far as it says so. */
+export const conversationChangesOf = (session: string): number => conversationChanges.get(session) ?? 0;
+
+/** The agent has gone to another conversation (`/clear`, `/resume`), which never asked and would get the answer. An
+ *  answer on its way finds the count changed. */
+export function dropQuestionOfLeftConversation(session: string): void {
+  conversationChanges.set(session, conversationChangesOf(session) + 1);
+  askedQuestions.forget(session).catch((err: unknown) => console.warn(`[asked] could not drop the question of a conversation left: ${messageOf(err)}`));
+}
 
 /** Once at the start, for the closes that could not be confirmed, or were cut short, before this server stopped. */
 export const forgetQuestionsOfClosed = (): Promise<void> => closedSessionsHydrated.then(() => forgetter.forgetClosed(askedQuestions.all, isSessionClosed));

@@ -25,7 +25,10 @@ export const overviewEn = {
       recommended: "Recommended",
       why: "Why",
       putAway: "Put this question away",
+      puttingAway: "Putting it away…",
       putAwayDone: "Put away.",
+      notPutAway: "This question could not be put away. Try again.",
+      again: "I have looked at the terminal: let me answer again",
       failure: {
         undelivered:
           "Your answer was not typed in. The terminal is not running, is scrolled back or split, or has another question open. Open the terminal, then answer again.",
@@ -33,7 +36,6 @@ export const overviewEn = {
         gone: "This question is no longer open.",
         sending: "An answer to this question is being sent already.",
         unsaved: "Your answer could not be saved on this machine, so it was not sent. Try again.",
-        notPutAway: "This question could not be put away. Try again.",
       },
     },
   },

@@ -1,7 +1,7 @@
 import type { AskUserRouteDeps } from "./ask-user-routes.js";
 import { SUBMIT_DELAY_MS } from "../backends/remoteHost/terminalInput.js";
 import { atStartupScreen } from "../session/agent-startup.js";
-import { askedQuestions } from "../session/asked/asked-on-host.js";
+import { askedQuestions, conversationChangesOf } from "../session/asked/asked-on-host.js";
 import { typingInto, type TypeAnswerDeps } from "../session/asked/type-answer.js";
 import { standingDialogs } from "../session/overview/observeSessions.js";
 import { agentTakesKeys, visibleScreenText } from "../session/permissionPane.js";
@@ -22,6 +22,7 @@ export const typingOnHost = (
 ): TypeAnswerDeps => ({
   sendChat,
   writes: writeCount,
+  conversation: conversationChangesOf,
   written: () => new Promise((resolve) => setTimeout(() => setImmediate(resolve), SUBMIT_DELAY_MS)),
   recipient(session) {
     const entry = ptys.get(session);

@@ -32,7 +32,7 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
 | sending | "sending" |
 | delivered | gone |
 | not delivered | the question again, with the reason and the words the user wrote |
-| unknown | the server stopped, the terminal closed, or the Enter was withheld, while sending: "it may have arrived", with the way to the terminal; answering again is allowed and says so |
+| unknown | the server stopped, the terminal closed, or the Enter was withheld, while sending: "it may have arrived", with the way to the terminal; answering again takes a click of its own first, so that the second click of a double-click is none |
 
 - The server owns the state, on disk, one file under `~/.mulmoterminal` for each address, so that two servers sharing a
   home never write over each other's. It is written before the first key is
@@ -57,6 +57,9 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
 - A question stays unless its session is known to be over: a page says that it is closing it, another session closes
   it, its agent ends by itself, or a Blueprint ends its step. Anything else keeps it, since a question dropped by
   mistake is a decision nobody is asked for, and one kept by mistake can be put away.
+- It also goes when Claude Code moves to another conversation in the same terminal (`/clear`, `/resume`), which never
+  asked. An answer on its way is stopped before the paste, and before the Enter. Other agents do not say so when it
+  happens; there the answer names its question.
 - "Known" is tmux answering without the session. While it holds the session or does not answer, the question stays,
   and the next start asks again about each session recorded as closed. With no tmux installed, a session is only its
   terminal here.

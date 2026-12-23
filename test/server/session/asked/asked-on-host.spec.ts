@@ -13,7 +13,8 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { askedQuestionsFileName, askedQuestionsFile, askedQuestions } = await import("../../../../server/session/asked/asked-on-host.js");
+const { askedQuestionsFileName, askedQuestionsFile, askedQuestions, dropQuestionOfLeftConversation } =
+  await import("../../../../server/session/asked/asked-on-host.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 const { noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
@@ -145,6 +146,36 @@ describe("typing an answer", () => {
     });
     expect(await typed()).toBe("unknown");
     expect(await typed()).toBe("undelivered");
+  });
+  it("waits for a terminal that is heard to have closed only after its Enter", async () => {
+    const closing = { ...OPEN };
+    attach("claude", closing);
+    writes.mockImplementation((_session, chunk) => {
+      if (chunk === "\r") setTimeout(() => (closing._writable = false), 20);
+      return true;
+    });
+    expect(await typed()).toBe("unknown");
+  });
+  it("types nothing into a conversation that did not ask, and withholds the Enter when it changes after the paste", async () => {
+    vi.spyOn(askedQuestions, "forget").mockResolvedValue();
+    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    const type = typingInto(
+      typingOnHost(
+        sender,
+        async () => screen,
+        () => true,
+      ),
+      ID,
+    );
+    dropQuestionOfLeftConversation(ID);
+    expect(await type("left")).toBe("undelivered");
+    expect(written).toEqual([]);
+    writes.mockImplementation((_session, chunk) => {
+      dropQuestionOfLeftConversation(ID);
+      return written.push(chunk) > 0;
+    });
+    expect(await typed()).toBe("unknown");
+    expect(written).toHaveLength(1);
   });
   it("types nothing where tmux keeps the keys, and does not say it was sent when it began to before the Enter", async () => {
     takesKeys = [false];

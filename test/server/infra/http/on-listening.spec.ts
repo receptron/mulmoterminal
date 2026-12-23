@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   tmuxLiveServer: vi.fn(),
   tmuxIsPsmux: vi.fn(() => false),
   measureTmuxWidths: vi.fn(async () => null),
+  forgetQuestionsOfClosed: vi.fn(async () => {}),
 }));
 
 vi.mock("../../../../server/infra/http/announce-listening.js", () => ({ announceListening: mocks.announceListening }));
@@ -54,6 +55,7 @@ vi.mock("../../../../server/session/reaping/reap-schedule.js", () => ({
 }));
 vi.mock("../../../../server/session/session-settings.js", () => ({ pruneOrphanSettings: mocks.pruneOrphanSettings }));
 vi.mock("../../../../server/session/session-drops.js", () => ({ pruneOrphanDrops: mocks.pruneOrphanDrops }));
+vi.mock("../../../../server/session/asked/asked-on-host.js", () => ({ forgetQuestionsOfClosed: mocks.forgetQuestionsOfClosed }));
 vi.mock("../../../../server/agents/machine-global-hooks.js", () => ({ wireMachineGlobalHooks: mocks.wireMachineGlobalHooks }));
 vi.mock("../../../../server/config/update-status.js", () => ({ startUpdateStatusRefresh: mocks.startUpdateStatusRefresh }));
 vi.mock("../../../../server/config/config-routes.js", () => ({
@@ -110,6 +112,11 @@ describe("onListening", () => {
     mocks.liveInstances.mockReturnValueOnce([]);
     run();
     expect(mocks.pruneOrphanSettings.mock.calls[0][2]).toBeNull();
+  });
+
+  it("asks again about the questions of closed sessions", () => {
+    run();
+    expect(mocks.forgetQuestionsOfClosed).toHaveBeenCalledTimes(1);
   });
 
   // Without tmux nothing survived a restart, so every session file is an orphan — but there is also

@@ -13,6 +13,7 @@ import { measureTmuxWidths } from "../process/tmuxWidthProbe.js";
 import { rearmReapSchedule, startReapSchedule } from "../../session/reaping/reap-schedule.js";
 import { survivingAfterSweep } from "../../session/reaping/reap-idle-sessions.js";
 import { pruneOrphanSettings } from "../../session/session-settings.js";
+import { forgetQuestionsOfClosed } from "../../session/asked/asked-on-host.js";
 import { pruneOrphanDrops } from "../../session/session-drops.js";
 import { wireMachineGlobalHooks } from "../../agents/machine-global-hooks.js";
 import { startUpdateStatusRefresh } from "../../config/update-status.js";
@@ -93,6 +94,8 @@ export function onListening(deps: ListeningDeps): void {
   // repaired at startup. server/agents/machine-global-hooks.ts says why each half exists.
   wireMachineGlobalHooks(PORT);
   pruneOrphansOfDeadServers(liveSessionIds);
+  // Only now is the address, and so the file, known to be this server's.
+  void forgetQuestionsOfClosed();
   // Run the update check for the header badge, at startup and on a timer (best-effort,
   // non-blocking). Works under `yarn dev` too, where the launcher — which used to be the only
   // checker — isn't involved.

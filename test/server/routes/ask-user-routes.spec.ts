@@ -46,7 +46,17 @@ beforeEach(() => {
     asked,
     takesAnswers: async () => !shell,
     typingInto: (session: string) =>
-      typingInto({ sendChat, blocked: async () => false, writes: () => 0, written: async () => undefined, recipient: () => (live ? terminal : null) }, session),
+      typingInto(
+        {
+          sendChat,
+          blocked: async () => false,
+          writes: () => 0,
+          conversation: () => 0,
+          written: async () => undefined,
+          recipient: () => (live ? terminal : null),
+        },
+        session,
+      ),
     publish: (channel: string, data: unknown) => published.push([channel, data]),
     isAllowedOrigin: () => originOk,
   };

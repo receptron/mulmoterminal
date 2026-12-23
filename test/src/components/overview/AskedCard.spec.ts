@@ -144,6 +144,7 @@ describe("AskedCard", () => {
   it("keeps saying that an answer may have arrived when a later one could not be saved", async () => {
     const wrapper = await shown(question("q-both", { status: "unknown", attempts: 1 }));
     reply = refused("unsaved");
+    await wrapper.get("[data-testid=asked-again]").trigger("click");
     await wrapper.get("[data-testid=asked-option]").trigger("click");
     await flushPromises();
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
@@ -188,7 +189,58 @@ describe("AskedCard", () => {
     reply = refused("unknown");
     await wrapper.get("[data-testid=asked-put-away]").trigger("click");
     await flushPromises();
-    expect(wrapper.get("[data-testid=asked-problem]").text()).toBe("This question could not be put away. Try again.");
+    expect(wrapper.get("[data-testid=asked-not-put-away]").text()).toBe("This question could not be put away. Try again.");
+    expect(wrapper.find("[data-testid=asked-problem]").exists()).toBe(false);
+  });
+
+  it("puts away one that may have been answered without speaking of an answer, and says both when it fails", async () => {
+    const wrapper = await shown(question("q-doubt", { status: "unknown", attempts: 1 }));
+    const answers: ((res: Response) => void)[] = [];
+    reply = () => new Promise<Response>((resolve) => answers.push(resolve));
+    await wrapper.get("[data-testid=asked-put-away]").trigger("click");
+    expect(wrapper.get("[data-testid=asked-progress]").text()).toBe("Putting it away…");
+    answers.forEach((give) => give(refused("unsaved")()));
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-not-put-away]").text()).toContain("could not be put away");
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
+  });
+
+  it("sends no second answer after one that may have arrived until the user says so, each time", async () => {
+    const wrapper = await shown(question("q-double"));
+    const click = async (what: string) => {
+      await wrapper.get(`[data-testid=${what}]`).trigger("click");
+      await flushPromises();
+    };
+    await wrapper.get("[data-testid=asked-words]").setValue("The middle");
+    for (const attempts of [0, 1]) {
+      reply = refused("unknown");
+      served = listing(question("q-double", { status: "unknown", attempts: attempts + 1 }));
+      await click("asked-option");
+      await click("asked-option");
+      await click("asked-send-words");
+      expect(posts).toHaveLength(attempts + 1);
+      expect(wrapper.get("[data-testid=asked-option]").attributes("aria-disabled")).toBe("true");
+      await click("asked-again");
+      expect(wrapper.get("[data-testid=asked-option]").attributes("aria-disabled")).toBe("false");
+    }
+    await click("asked-send-words");
+    expect(posts.at(-1)?.body).toEqual({ id: "q-double", attempts: 2, words: "The middle" });
+  });
+
+  it("asks for that again once another page has answered meanwhile, and after a try that brought no reply", async () => {
+    const wrapper = await shown(question("q-again", { status: "unknown", attempts: 1 }));
+    const isHeld = () => wrapper.get("[data-testid=asked-option]").attributes("aria-disabled") === "true";
+    await wrapper.get("[data-testid=asked-again]").trigger("click");
+    expect(isHeld()).toBe(false);
+    served = listing(question("q-again", { status: "unknown", attempts: 2 }));
+    await refreshOverview();
+    await flushPromises();
+    expect(isHeld()).toBe(true);
+    await wrapper.get("[data-testid=asked-again]").trigger("click");
+    reply = () => Promise.reject(new Error("offline"));
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    await flushPromises();
+    expect(isHeld()).toBe(true);
   });
 
   it("shows the figure as an image over its caption, and the caption alone when it cannot be drawn", async () => {

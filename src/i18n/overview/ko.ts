@@ -24,7 +24,10 @@ export const overviewKo = {
       recommended: "추천",
       why: "이유",
       putAway: "이 질문 치우기",
+      puttingAway: "치우는 중…",
       putAwayDone: "치웠습니다.",
+      notPutAway: "이 질문을 치우지 못했습니다. 다시 시도해 주세요.",
+      again: "터미널을 확인했으니 다시 답하기",
       failure: {
         undelivered:
           "답이 아직 전달되지 않았습니다. 터미널이 실행 중이 아니거나, 위로 스크롤되었거나 분할된 상태이거나, 다른 질문이 열려 있습니다. 터미널을 연 뒤 다시 답해 주세요.",
@@ -32,7 +35,6 @@ export const overviewKo = {
         gone: "이 질문은 이미 끝났습니다.",
         sending: "이 질문에 대한 답을 지금 보내는 중입니다.",
         unsaved: "답을 이 컴퓨터에 저장할 수 없어 보내지 않았습니다. 다시 시도해 주세요.",
-        notPutAway: "이 질문을 치우지 못했습니다. 다시 시도해 주세요.",
       },
     },
   },
