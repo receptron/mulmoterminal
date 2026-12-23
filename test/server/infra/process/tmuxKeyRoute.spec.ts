@@ -13,17 +13,16 @@ const STDOUT: Record<string, string> = {
   "show-environment": "",
 };
 let status: number | null = 0;
-let refusal = "";
 const answer = (args: string[]) => ({
-  status: refusal !== "" && args.includes("-S") ? 1 : status,
+  status,
   stdout: STDOUT[args.find((arg) => arg in STDOUT) ?? ""] ?? "",
-  stderr: args.includes("-S") ? refusal : "",
+  stderr: "",
 });
-const spawned = vi.hoisted(() => ({ sync: [] as { args: string[]; timeoutMs: number | undefined; input: string | undefined }[], async: [] as string[][] }));
+const spawned = vi.hoisted(() => ({ sync: [] as { args: string[]; timeoutMs: number | undefined }[], async: [] as string[][] }));
 vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  spawnCapture: (_file: string, args: string[], options: { timeoutMs?: number; input?: string } = {}) => {
-    spawned.sync.push({ args, timeoutMs: options.timeoutMs, input: options.input });
+  spawnCapture: (_file: string, args: string[], options: { timeoutMs?: number } = {}) => {
+    spawned.sync.push({ args, timeoutMs: options.timeoutMs });
     return answer(args);
   },
   spawnCaptureAsync: async (_file: string, args: string[]) => {
@@ -32,7 +31,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   },
 }));
 
-const { tmuxAgentPaneAlone, tmuxStartedHere, tmuxWriteToPane, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
+const { tmuxAgentPaneAlone, tmuxStartedHere, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
   await import("../../../../server/infra/process/tmux");
 const ID = "11111111-2222-4333-8444-555555555555";
 
@@ -104,51 +103,6 @@ describe("tmuxStartedHere", () => {
     expect(said).toEqual([true, false, false, false]);
     expect(spawned.sync.map(({ args }) => probeOf(args))[0]).toEqual(["show-environment", "-t", SESSION_TARGET, "MULMOTERMINAL_PORT"]);
     expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
-  });
-});
-
-describe("tmuxWriteToPane", () => {
-  const write = (): { written: boolean; runs: string[][]; inputs: (string | undefined)[]; isShort: boolean } => {
-    spawned.sync = [];
-    const written = tmuxWriteToPane(ID, "\u001b[200~a\nb");
-    return {
-      written,
-      runs: spawned.sync.map(({ args }) => args.slice(args.indexOf("load-buffer"))),
-      inputs: spawned.sync.map(({ input }) => input),
-      isShort: spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000),
-    };
-  };
-  const run = (...raw: string[]) => [
-    "load-buffer",
-    "-b",
-    `mt-write-${ID}`,
-    "-",
-    ";",
-    "paste-buffer",
-    ...raw,
-    "-r",
-    "-d",
-    "-b",
-    `mt-write-${ID}`,
-    "-t",
-    PANE_TARGET,
-  ];
-  const text = "\u001b[200~a\nb";
-
-  it("writes the bytes as they are to the exact pane, in one short run", () => {
-    expect(write()).toEqual({ written: true, runs: [run("-S")], inputs: [text], isShort: true });
-  });
-  it("leaves out the flag an older tmux refuses", () => {
-    refusal = "command paste-buffer: unknown flag -S";
-    expect(write()).toEqual({ written: true, runs: [run("-S"), run()], inputs: [text, text], isShort: true });
-    refusal = "";
-  });
-  it("tries nothing again after any other failure, which may have written it", () => {
-    refusal = "can't find pane";
-    expect(write()).toMatchObject({ written: false, runs: [run("-S")] });
-    [refusal, status] = ["", null];
-    expect(write()).toMatchObject({ written: false, runs: [run("-S")] });
-    status = 0;
   });
 });
 

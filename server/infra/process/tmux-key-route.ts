@@ -11,7 +11,20 @@ const ROOT_KEY_TABLE = "root";
 
 /** How many panes the session has, and whether the one that takes the keys was started by the exit recorder, which is
  *  given the session's name (tmux-pane-exit.ts). One the user opened was not. */
-export const AGENT_PANE_FORMAT = "#{window_panes}|#{session_windows}|#{m:*#{session_name}*,#{pane_start_command}}";
+const IS_RECORDER = "#{m:*#{session_name}*,#{pane_start_command}}";
+export const AGENT_PANE_FORMAT = `#{window_panes}|#{session_windows}|${IS_RECORDER}`;
+
+const isEqual = (field: string, value: string): string => `#{==:#{${field}},${value}}`;
+
+/** "1" when the agent's pane is alone there and takes keys: for tmux to judge in the step that writes, since what a probe
+ *  said may have changed by then. Known by the recorder, which every agent's pane is started by. */
+export const AGENT_PANE_OPEN_FORMAT = [
+  isEqual("window_panes", "1"),
+  isEqual("session_windows", "1"),
+  isEqual("pane_in_mode", "0"),
+  isEqual("pane_input_off", "0"),
+  IS_RECORDER,
+].reduce((all, one) => `#{&&:${all},${one}}`);
 
 /** The keys go to the agent's pane, and no other is there to share them. A lone pane may be the user's own shell, left
  *  when the agent's has ended, so it is known by its command where `isRecorded` says that the agent's names the session. */

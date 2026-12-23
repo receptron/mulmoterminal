@@ -84,6 +84,8 @@ const TARGET_BUILDER_FOR: Record<string, string> = {
   "capture-pane": "tmuxPaneTarget",
   "display-message": "tmuxPaneTarget",
   "send-keys": "tmuxPaneTarget",
+  // Measured on tmux 3.6a: its format is that pane's, and what it runs is given a target of its own, checked below.
+  "if-shell": "tmuxPaneTarget",
   "set-option": "tmuxPsmuxSessionTarget",
 };
 
@@ -111,6 +113,11 @@ describe("every tmux target in server/infra/process/tmux.ts is built exactly", (
       })
       .filter((complaint): complaint is string => complaint !== null);
     expect(wrong).toEqual([]);
+  });
+
+  it("targets a pane exactly in a command handed to tmux as one string", () => {
+    const inString = readFileSync(TMUX_SOURCE_PATH, "utf8").match(/ -t \$\{[^}]*\}/g);
+    expect(inString).toEqual([" -t ${tmuxPaneTarget(id)}"]);
   });
 
   // The bare name is what the bug was. Nothing may pass it as a target again.

@@ -6,6 +6,7 @@
 // Isolation: we use our OWN tmux server (SERVER_SOCKET: `-L mulmoterminal` on the account's own
 // home, `mulmoterminal-<hash>` on an overridden HOME) and config file, so none of this touches the
 // user's own tmux sessions, keybindings, or status bar.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -18,6 +19,7 @@ import { isLauncherEnvVar } from "./pty-env.js";
 import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.js";
 import {
   AGENT_PANE_FORMAT,
+  AGENT_PANE_OPEN_FORMAT,
   isAgentPaneAlone,
   KEY_ROUTE_CLIENT_FORMAT,
   KEY_ROUTE_PANE_FORMAT,
@@ -990,16 +992,22 @@ export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
 }
 
 const UNKNOWN_FLAG = /unknown flag -S/;
+const WRITTEN = "written";
 
-/** Writes to the session's pane itself. What our client is given goes wherever that client is: to a popup or a prompt
- *  over the pane, which no format of tmux tells of. False when it is not known to have been written. */
+/** Writes to the agent's pane itself, where it is alone and takes keys. What our client is given goes wherever that client
+ *  is: to a popup or a prompt over the pane, which no format of tmux tells of. True only where tmux says that it wrote. */
 export const tmuxWriteToPane = (id: string, chunk: string): boolean => {
-  const buffer = `mt-write-${id}`;
-  const paste = (...raw: string[]) =>
-    tmuxQuick(["load-buffer", "-b", buffer, "-", ";", "paste-buffer", ...raw, "-r", "-d", "-b", buffer, "-t", tmuxPaneTarget(id)], chunk);
-  // tmux 3.7 rewrites control characters without -S. An older one writes them as they are, and refuses the flag before it runs anything.
-  const written = paste("-S");
-  return (written.status !== 0 && UNKNOWN_FLAG.test(written.stderr) ? paste() : written).status === 0;
+  const buffer = `mt-write-${randomUUID()}`;
+  const paste = (flags: string) => {
+    const write = `paste-buffer ${flags} -b ${buffer} -t ${tmuxPaneTarget(id)} ; display-message -p ${WRITTEN}`;
+    return tmuxQuick(["load-buffer", "-b", buffer, "-", ";", "if-shell", "-F", "-t", tmuxPaneTarget(id), AGENT_PANE_OPEN_FORMAT, write], chunk);
+  };
+  // tmux 3.7 rewrites control characters without -S. An older one writes them as they are, and refuses the flag before it writes.
+  const first = paste("-S -r -d");
+  const { status, stdout } = first.status !== 0 && UNKNOWN_FLAG.test(first.stderr) ? paste("-r -d") : first;
+  const isWritten = status === 0 && stdout.trim() === WRITTEN;
+  if (!isWritten) tmuxQuick(["delete-buffer", "-b", buffer]);
+  return isWritten;
 };
 
 const TMUX_NOT_INSTALLED = /^spawn tmux ENOENT/;
