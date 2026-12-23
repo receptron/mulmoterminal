@@ -211,7 +211,7 @@ const replyPlaceholder = computed(() => {
       data-testid="board-cell-screen"
       class="m-0 max-h-[240px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-deep p-2 font-mono text-[11px] leading-[1.4] text-fg"
       >{{ screen || t("githubBoard.reply.emptyScreen") }}</pre>
-    <QuestionPane v-if="question" embedded :event="question" :failure="failureForShown" @answer="answer" @say="say" />
+    <QuestionPane v-if="question" embedded :event="question" :failure="failureForShown" :busy="sending || answering" @answer="answer" @say="say" />
     <form class="flex items-center gap-1.5" @submit.prevent="send">
       <input
         v-model="text"

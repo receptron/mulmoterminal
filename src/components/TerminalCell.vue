@@ -1377,7 +1377,7 @@ watch(
 // Leaving the chat is held until Stop's Ctrl-C has gone out (holdLeaveForStopCtrlC). The chat is what covers
 // the terminal: with it gone the terminal can be clicked and typed into, and what is typed reaches
 // the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back
-// was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
+// was not enough, since a click focuses just as well. The wait lasts from the press until CLEAR_BOX_AFTER_MS after its answer.
 let leaveChatAfterClear = false;
 const chatToggledOn = ref(false);
 // Not when a closed cell only handed it the place, nor when it came enlarged under a screen in front of the grid.

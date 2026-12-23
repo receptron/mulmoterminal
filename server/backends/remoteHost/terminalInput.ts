@@ -147,7 +147,7 @@ export interface SendOptions {
 
 interface Pasted {
   outcome: WriteOutcome;
-  /** Sends the Enter where the text went. */
+  /** Sends the Enter to the pane that is current by then, if it is of the kind the text went to (the agent's, or not). */
   submit: () => WriteOutcome;
 }
 

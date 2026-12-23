@@ -26,6 +26,8 @@ const props = defineProps<{
   // On a screen with no terminal beside it (the Overview, #4225): no heading of its own, and nothing
   // about the keys it presses there.
   plain?: boolean;
+  // Another write to this terminal is under way: the question is shown, and cannot be answered until it is over.
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{ answer: [picks: number[][]]; say: [text: string]; close: []; toggleExpand: [] }>();
@@ -62,7 +64,7 @@ const otherId = useId();
 
 function sayOther(): void {
   const text = other.value.trim();
-  if (text) emit("say", text);
+  if (text && !props.busy) emit("say", text);
 }
 
 watch(
@@ -86,7 +88,7 @@ const chosen = (qi: number, oi: number): boolean => picks.value[qi]?.includes(oi
 const canSubmit = computed(() => questions.value.every((question, qi) => question.multiSelect || picks.value[qi]?.length === 1));
 
 function submit(): void {
-  if (!canSubmit.value) return;
+  if (!canSubmit.value || props.busy) return;
   emit(
     "answer",
     picks.value.map((chosenIndexes) => [...chosenIndexes]),
@@ -98,7 +100,7 @@ const toggled = (current: readonly number[], oi: number): number[] =>
 
 function choose(qi: number, oi: number): void {
   const question = questions.value[qi];
-  if (!question) return;
+  if (!question || props.busy) return;
   const current = picks.value[qi] ?? [];
   const next = question.multiSelect ? toggled(current, oi) : [oi];
   picks.value = picks.value.map((entry, idx) => (idx === qi ? next : entry));
@@ -145,61 +147,63 @@ function choose(qi: number, oi: number): void {
           {{ t(`questionPane.failure.${failure}`) }}
         </p>
 
-        <div v-for="(question, qi) in answerable ? questions : []" :key="`${event.toolUseId}-${qi}`" class="mb-4">
-          <div v-if="question.header" class="mb-1 text-[11px] font-semibold tracking-wide text-dim uppercase">{{ question.header }}</div>
-          <div class="mb-2 leading-snug">{{ question.question }}</div>
-          <div class="flex flex-col gap-1">
-            <button
-              v-for="(option, oi) in question.options"
-              :key="oi"
-              type="button"
-              data-testid="question-option"
-              class="cursor-pointer rounded border px-3 py-2 text-left leading-snug"
-              :class="chosen(qi, oi) ? 'border-accent bg-panel text-fg' : 'border-border bg-transparent text-fg hover:bg-panel'"
-              :aria-pressed="chosen(qi, oi)"
-              @click="choose(qi, oi)"
-            >
-              <span class="font-medium">{{ option.label }}</span>
-              <span v-if="option.description" class="mt-0.5 block text-[12px] text-dim">{{ option.description }}</span>
-            </button>
+        <fieldset :disabled="busy" :aria-busy="busy" class="m-0 min-w-0 border-0 p-0 disabled:opacity-50">
+          <div v-for="(question, qi) in answerable ? questions : []" :key="`${event.toolUseId}-${qi}`" class="mb-4">
+            <div v-if="question.header" class="mb-1 text-[11px] font-semibold tracking-wide text-dim uppercase">{{ question.header }}</div>
+            <div class="mb-2 leading-snug">{{ question.question }}</div>
+            <div class="flex flex-col gap-1">
+              <button
+                v-for="(option, oi) in question.options"
+                :key="oi"
+                type="button"
+                data-testid="question-option"
+                class="cursor-pointer rounded border px-3 py-2 text-left leading-snug"
+                :class="chosen(qi, oi) ? 'border-accent bg-panel text-fg' : 'border-border bg-transparent text-fg hover:bg-panel'"
+                :aria-pressed="chosen(qi, oi)"
+                @click="choose(qi, oi)"
+              >
+                <span class="font-medium">{{ option.label }}</span>
+                <span v-if="option.description" class="mt-0.5 block text-[12px] text-dim">{{ option.description }}</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <button
-          v-if="!immediate && answerable"
-          type="button"
-          data-testid="question-send-btn"
-          class="w-full cursor-pointer rounded border border-border bg-panel px-3 py-2 font-medium text-fg disabled:cursor-not-allowed disabled:text-dim"
-          :disabled="!canSubmit"
-          @click="submit"
-        >
-          {{ t("questionPane.send") }}
-        </button>
-
-        <!-- None of the options fits. Declining is what the dialog itself offers here, so this says
-             so rather than pretending the text goes into the question. -->
-        <div v-if="canUseWords" class="mt-3 border-t border-border pt-3">
-          <label class="mb-1 block text-[12px] text-dim" :for="otherId">{{ t("questionPane.ownWords") }}</label>
-          <textarea
-            :id="otherId"
-            v-model="other"
-            data-testid="question-other"
-            rows="2"
-            class="w-full resize-y rounded border border-border bg-elevated px-2 py-1.5 text-[13px] text-fg"
-            :placeholder="t('questionPane.ownWords')"
-            @keydown.enter.meta.prevent="sayOther"
-          />
           <button
+            v-if="!immediate && answerable"
             type="button"
-            data-testid="question-other-btn"
-            class="mt-1 w-full cursor-pointer rounded border border-border bg-panel px-3 py-2 text-[13px] font-medium text-fg disabled:cursor-not-allowed disabled:text-dim"
-            :disabled="other.trim().length === 0"
-            @click="sayOther"
+            data-testid="question-send-btn"
+            class="w-full cursor-pointer rounded border border-border bg-panel px-3 py-2 font-medium text-fg disabled:cursor-not-allowed disabled:text-dim"
+            :disabled="!canSubmit"
+            @click="submit"
           >
-            {{ t("questionPane.sendWords") }}
+            {{ t("questionPane.send") }}
           </button>
-          <p v-if="!plain" class="mt-1 text-[12px] text-dim">{{ t("questionPane.ownWordsNote") }}</p>
-        </div>
+
+          <!-- None of the options fits. Declining is what the dialog itself offers here, so this says
+             so rather than pretending the text goes into the question. -->
+          <div v-if="canUseWords" class="mt-3 border-t border-border pt-3">
+            <label class="mb-1 block text-[12px] text-dim" :for="otherId">{{ t("questionPane.ownWords") }}</label>
+            <textarea
+              :id="otherId"
+              v-model="other"
+              data-testid="question-other"
+              rows="2"
+              class="w-full resize-y rounded border border-border bg-elevated px-2 py-1.5 text-[13px] text-fg"
+              :placeholder="t('questionPane.ownWords')"
+              @keydown.enter.meta.prevent="sayOther"
+            />
+            <button
+              type="button"
+              data-testid="question-other-btn"
+              class="mt-1 w-full cursor-pointer rounded border border-border bg-panel px-3 py-2 text-[13px] font-medium text-fg disabled:cursor-not-allowed disabled:text-dim"
+              :disabled="other.trim().length === 0"
+              @click="sayOther"
+            >
+              {{ t("questionPane.sendWords") }}
+            </button>
+            <p v-if="!plain" class="mt-1 text-[12px] text-dim">{{ t("questionPane.ownWordsNote") }}</p>
+          </div>
+        </fieldset>
 
         <!-- Said plainly because it is the one thing about this pane that surprises people: the
              terminal dialog never went away, and answering it there is still the faster path. -->

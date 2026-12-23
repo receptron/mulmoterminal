@@ -17,10 +17,10 @@
 // forgotten draft and destroying a live one, and merging is the one that loses nothing.
 //
 // ORDERING. The senders below share one per-session chain; the phone has its own, so a line from here and a line from the
-// phone can in principle interleave as paste-paste-Enter-Enter on one PTY. It needs both within
-// ~150ms of each other on the same session; the watch path additionally requires the user to have
-// been silent for fifteen seconds, which is most of what would produce the phone's write. Left as
-// it is for now.
+// phone can in principle interleave as paste-paste-Enter-Enter on one PTY. It needs both between
+// a paste and its Enter (some 150ms, and the look for a dialog) on the same session; the watch path
+// additionally requires the user to have been silent for fifteen seconds, which is most of what would
+// produce the phone's write. Left as it is for now.
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
 import { ctrlCWouldExit, writeCount, writeForHost, writeToAgentPane } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";

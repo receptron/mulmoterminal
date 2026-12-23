@@ -318,9 +318,27 @@ describe("an answer that comes back after the next question was read", () => {
     currentQuestion = { ...question, toolUseId: "tool-2" };
     await w.get('[data-testid="board-cell-screen-load"]').trigger("click");
     await flushPromises();
+    const pane = w.getComponent(QuestionPane);
+    const option = pane.get('[data-testid="question-option"]');
+    const draft = pane.get('[data-testid="question-other"]');
+    const answersSent = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/answer")).length;
+    expect(pane.get("fieldset").attributes("disabled")).toBeDefined();
+    await draft.setValue("mine");
+    option.element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    draft.element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+    await flushPromises();
+    expect(answersSent()).toBe(1);
+    expect(option.attributes("aria-pressed")).toBe("false");
     release();
     await flushPromises();
-    expect(w.getComponent(QuestionPane).props()).toMatchObject({ event: { toolUseId: "tool-2" }, failure: null });
+    expect(pane.props()).toMatchObject({ event: { toolUseId: "tool-2" }, failure: null, busy: false });
+    expect(pane.get("fieldset").attributes("disabled")).toBeUndefined();
+    expect(pane.get<HTMLTextAreaElement>('[data-testid="question-other"]').element.value).toBe("mine");
+    await option.trigger("click");
+    await flushPromises();
+    release();
+    await flushPromises();
+    expect(answersSent()).toBe(2);
   });
 });
 

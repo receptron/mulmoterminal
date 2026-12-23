@@ -9,7 +9,7 @@ No format of tmux tells of a popup, so it cannot be checked for.
 
 ## Decision
 
-`write` in `server/session/write-to-session.ts`, which every one of these goes through, names the session's pane instead
+The writers in `server/session/write-to-session.ts`, one of which each of these goes through, name the session's pane instead
 (`tmuxTypeToAgent`; `tmuxTypeIntoSession` for a shell's cell; `tmuxTypeBesideAgent` for the phone, below). One run of tmux checks the pane, writes, and says that it wrote (`tmux-typing.ts`). Two things
 tmux did for a client's input are asked for there:
 
