@@ -1,5 +1,6 @@
 // A link that brings a cell this browser already holds to the front: `/terminals?host=<id>&session=<id>`
-// (#4123). It adds no cell: it shows one the grid has, exactly as paging to it or enlarging it would.
+// (#4123). It shows one the grid has, exactly as paging to it or enlarging it would. The one cell it adds is for a
+// session of this machine that the server started and is still marked as waiting for one (useGridDeepLink).
 import type { LocationQuery, LocationQueryValue } from "vue-router";
 import { revealCell, zoomedUid, type Cell, type GridState } from "./gridTabs";
 import { isRemoteHost } from "./remoteCell";
