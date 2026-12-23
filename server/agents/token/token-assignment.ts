@@ -69,9 +69,8 @@ const assignmentOf = (tokenId: string, secret: string | null): TokenAssignment |
 };
 
 /**
- * The credential a process ALREADY runs on, for a reattach: its settings file is rewritten on every
- * connection, and must keep saying what the running process was started with rather than whatever
- * would be chosen now. Null when it was not started by rotation, or its token is gone or unreadable.
+ * The credential a process ALREADY runs on, for a reattach: the settings written for it are read only
+ * by a process that replaces it, and must keep saying what it was started with rather than whatever would be chosen now. Null when it was not started by rotation, or its token is gone or unreadable.
  */
 export function keptAssignment(
   rotation: TokenRotation,

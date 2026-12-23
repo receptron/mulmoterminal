@@ -63,7 +63,7 @@ function settleOnFirstOutput(sessionId: string, term: PtyEntry["term"]): void {
 }
 
 /** Start the pty and register it. A caller that wrote session files first calls this inside its
- *  `withSettingsCleanup`, so a spawn that throws takes those files with it. */
+ *  `withSettingsCleanup` (Claude: `withOwnFiles`), so a spawn that throws takes those files with it. */
 export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const { sessionId, ws, cwd, agent, file, args, spawnEnv, note } = start;
   const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId));
