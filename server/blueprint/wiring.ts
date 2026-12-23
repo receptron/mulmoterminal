@@ -30,6 +30,7 @@ import { registriesFile } from "./registry.js";
 import { cloneRepo } from "./installer.js";
 import { claudeTrusts } from "./trust.js";
 import { registerClaudeCompletionHook } from "../session/activity/completion-hooks.js";
+import { forgetQuestionOf } from "../session/asked/asked-on-host.js";
 import { markSessionPlaced } from "../session/registry.js";
 import { tmuxHasSession, tmuxKillSession } from "../infra/process/tmux.js";
 import { CLAUDE_CWD, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
@@ -77,10 +78,15 @@ const projectFiles: ProjectFiles = {
 
 // A step's session is marked unplaced so a grid can show it; one the build has ended must lose that
 // mark too, or the next grid to load adopts it and resumes an agent in the project folder.
-function endOrphanedSession(sessionId: string): void {
+export function endStepSession(sessionId: string, end: (sessionId: string) => void): void {
   markSessionPlaced(sessionId);
-  if (tmuxHasSession(sessionId)) tmuxKillSession(sessionId);
+  end(sessionId);
+  forgetQuestionOf(sessionId);
 }
+
+const killOrphan = (sessionId: string): void => {
+  if (tmuxHasSession(sessionId)) tmuxKillSession(sessionId);
+};
 
 export function mountBlueprints(app: Express, spawnClaudePty: SpawnClaude, reap: (sessionId: string) => void): void {
   const executor = createExecutor({
@@ -99,10 +105,7 @@ export function mountBlueprints(app: Express, spawnClaudePty: SpawnClaude, reap:
     writeAnswers,
     // The app's own teardown: the pty, the tmux session and everything it remembered about it. Marked
     // placed as well, for a session an earlier version put on the grid.
-    closeSession: (sessionId) => {
-      markSessionPlaced(sessionId);
-      reap(sessionId);
-    },
+    closeSession: (sessionId) => endStepSession(sessionId, reap),
   });
   const ownedExecutor = lockedExecutor(executor);
   ownedExecutor.ensureOwner().catch((err: unknown) => console.error(`[blueprint] not driving runs: ${err instanceof Error ? err.message : String(err)}`));
@@ -147,7 +150,7 @@ export function lockedExecutor(executor: BlueprintExecutor): { executor: Bluepri
     await new Promise((resolve) => setTimeout(resolve, TAKEOVER_SETTLE_MS));
     const settled = await confirmLock(LOCK_FILE, self);
     if (settled.kind === "held") throw refuseFor(settled.holder);
-    await executor.recover(endOrphanedSession);
+    await executor.recover((sessionId) => endStepSession(sessionId, killOrphan));
   };
   const ensureOwner = async (): Promise<void> => {
     if (owning) {

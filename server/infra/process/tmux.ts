@@ -6,6 +6,7 @@
 // Isolation: we use our OWN tmux server (SERVER_SOCKET: `-L mulmoterminal` on the account's own
 // home, `mulmoterminal-<hash>` on an overridden HOME) and config file, so none of this touches the
 // user's own tmux sessions, keybindings, or status bar.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -16,7 +17,16 @@ import os from "node:os";
 import { HOME_SCOPE_SUFFIX, PORT, SESSION_ID_RE } from "../../config/env.js";
 import { isLauncherEnvVar } from "./pty-env.js";
 import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.js";
-import { KEY_ROUTE_CLIENT_FORMAT, KEY_ROUTE_PANE_FORMAT, parseClients, parsePaneInput, type KeyRoute } from "./tmux-key-route.js";
+import {
+  AGENT_PANE_FORMAT,
+  AGENT_PANE_OPEN_FORMAT,
+  isAgentPaneAlone,
+  KEY_ROUTE_CLIENT_FORMAT,
+  KEY_ROUTE_PANE_FORMAT,
+  parseClients,
+  parsePaneInput,
+  type KeyRoute,
+} from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
 import {
   isAtLeast,
@@ -733,7 +743,8 @@ export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
 // The permission answer's guard sits beside its write, so it must be synchronous; this bounds how
 // long a stalled tmux can hold the event loop there (twice: one probe per half).
 const KEY_ROUTE_TIMEOUT_MS = 500;
-const tmuxQuick = (args: string[]) => spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args], { timeoutMs: KEY_ROUTE_TIMEOUT_MS });
+const tmuxQuick = (args: string[], input?: string) =>
+  spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args], { timeoutMs: KEY_ROUTE_TIMEOUT_MS, ...(input === undefined ? {} : { input }) });
 
 const paneProbe = (id: string) => ["display-message", "-p", "-t", tmuxPaneTarget(id), KEY_ROUTE_PANE_FORMAT];
 const clientProbe = (id: string) => ["list-clients", "-t", tmuxSessionTarget(id), "-F", KEY_ROUTE_CLIENT_FORMAT];
@@ -744,6 +755,21 @@ const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
 
 /** The key route right now, synchronously and time-bounded: for the check beside a write. */
 export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
+
+const SERVER_PORT_ENV = "MULMOTERMINAL_PORT";
+
+/** Whether this server started what runs there, so that its hooks come here. The session keeps the port it was started
+ *  with: `new-session -A` applies `-e` only when it creates one. False when tmux does not say. */
+export const tmuxStartedHere = (id: string): boolean => {
+  const port = tmuxQuick(["show-environment", "-t", tmuxSessionTarget(id), SERVER_PORT_ENV]);
+  return port.status === 0 && parseTmuxEnvironment(port.stdout).get(SERVER_PORT_ENV) === ownBindPort();
+};
+
+/** Whether the keys go to the agent's own pane alone. False when tmux does not say. Judged beside a write, as the route is. */
+export const tmuxAgentPaneAlone = (id: string, isRecorded: boolean): boolean => {
+  const pane = tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), AGENT_PANE_FORMAT]);
+  return pane.status === 0 && isAgentPaneAlone(pane.stdout, isRecorded);
+};
 
 /** The key route without blocking the server: for reads that can wait. */
 export const tmuxKeyRouteAsync = async (id: string): Promise<KeyRoute> => {
@@ -963,6 +989,34 @@ export function tmuxHeldSessionIds(): string[] | null {
  *  PR #2002). */
 export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
   return tmuxSessionIdsFrom(await tmuxAsync(["list-sessions", "-F", "#{session_name}"]));
+}
+
+const UNKNOWN_FLAG = /unknown flag -S/;
+const WRITTEN = "written";
+
+/** Writes to the agent's pane itself, where it is alone and takes keys. What our client is given goes wherever that client
+ *  is: to a popup or a prompt over the pane, which no format of tmux tells of. True only where tmux says that it wrote. */
+export const tmuxWriteToPane = (id: string, chunk: string): boolean => {
+  const buffer = `mt-write-${randomUUID()}`;
+  const paste = (flags: string) => {
+    const write = `paste-buffer ${flags} -b ${buffer} -t ${tmuxPaneTarget(id)} ; display-message -p ${WRITTEN}`;
+    return tmuxQuick(["load-buffer", "-b", buffer, "-", ";", "if-shell", "-F", "-t", tmuxPaneTarget(id), AGENT_PANE_OPEN_FORMAT, write], chunk);
+  };
+  // tmux 3.7 rewrites control characters without -S. An older one writes them as they are, and refuses the flag before it writes.
+  const first = paste("-S -r -d");
+  const { status, stdout } = first.status !== 0 && UNKNOWN_FLAG.test(first.stderr) ? paste("-r -d") : first;
+  const isWritten = status === 0 && stdout.trim() === WRITTEN;
+  if (!isWritten) tmuxQuick(["delete-buffer", "-b", buffer]);
+  return isWritten;
+};
+
+const TMUX_NOT_INSTALLED = /^spawn tmux ENOENT/;
+
+/** The same answer, where no tmux installed is none held: a session there is only its terminal. A tmux that is installed
+ *  and did not answer is still null, whatever `tmuxAvailable` made of it at the start. */
+export async function tmuxHeldIfInstalled(): Promise<string[] | null> {
+  const result = await tmuxAsync(["list-sessions", "-F", "#{session_name}"]);
+  return TMUX_NOT_INSTALLED.test(result.stderr) ? [] : tmuxSessionIdsFrom(result);
 }
 
 // Ids of sessions that survived (e.g. across a crash), for startup visibility. An unreadable tmux

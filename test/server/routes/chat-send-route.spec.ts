@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
-import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT, chatInterruptPath } from "../../../common/chatSend.js";
+import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_MAY_BE_TYPED, CHAT_TYPED_NOT_SENT, chatInterruptPath } from "../../../common/chatSend.js";
 import { mountChatSendRoute, readChatSendRequest } from "../../../server/routes/chat-send-route.js";
 import { createTerminalInputSender, InputBlockedError, PASTE_END, PASTE_START, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
 import { sanitizeTerminalLines } from "../../../common/terminalLines.js";
@@ -160,6 +160,20 @@ describe("a permission prompt opening during a lookup, through the real sender",
     expect(writes).toEqual([`${PASTE_START}yes${PASTE_END}`]);
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ reason: CHAT_TYPED_NOT_SENT });
+  });
+});
+
+describe("a terminal that goes before the Enter", () => {
+  it("is told as a message that may have been typed", async () => {
+    const answers = [true, false];
+    const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? false, scheduleSubmit: (submit) => submit() });
+    sendChat.mockImplementation(sender);
+    const res = await post(mounted(), { text: "yes" });
+    expect([res.status, res.body]).toEqual([409, { error: expect.stringContaining("may be in its input box"), reason: CHAT_MAY_BE_TYPED }]);
+  });
+  it("is told as a plain failure when it was gone before anything was typed", async () => {
+    sendChat.mockImplementation(createTerminalInputSender({ writeToSession: () => false, scheduleSubmit: (submit) => submit() }));
+    expect((await post(mounted(), { text: "yes" })).body).not.toHaveProperty("reason");
   });
 });
 

@@ -59,6 +59,7 @@ describe("reapSessionOnServer", () => {
     const call = fetchMock.mock.calls[0];
     expect(call?.[0]).toBe("/api/session/a%2Fb/terminate"); // the id rides in a path segment
     expect(call?.[1]?.method).toBe("POST");
+    expect(new Headers(call?.[1]?.headers).get("content-type")).toBe("application/json"); // its body is not read otherwise
   });
 
   it("reports NOT confirmed on a refusal, so the caller knows the old process may still be there", async () => {

@@ -54,18 +54,19 @@ vi.mock("../../../src/components/CopyCodeBlock.vue", () => ({
 
 const TERMINATE_RE = /\/api\/session\/[^/?]+\/terminate$/;
 
-let terminate: { resolve: (ended?: boolean) => void; calls: string[] };
+let terminate: { resolve: (ended?: boolean) => void; calls: string[]; bodies: unknown[] };
 
 beforeEach(() => {
   hints.length = 0;
   const calls: string[] = [];
   let release: (ended: boolean) => void = () => {};
   const pending = new Promise<boolean>((r) => (release = r));
-  terminate = { resolve: (ended = true) => release(ended), calls };
+  terminate = { resolve: (ended = true) => release(ended), calls, bodies: [] };
   globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (TERMINATE_RE.test(u)) {
       calls.push(`${init?.method} ${u}`);
+      terminate.bodies.push(init?.body);
       // `ended` is the route's post-condition — it answers 200 either way — so a test drives THAT
       // rather than the status code.
       const ended = await pending; // held open, so a test can look at the world mid-restart
@@ -146,6 +147,8 @@ describe("restarting the agent in a cell", () => {
     // Mid-restart: the reap is in flight. Reconnecting here would hand `tmux new-session -A` a
     // session that is still alive, which ATTACHES the old process — a restart that changes nothing.
     expect(terminate.calls).toEqual(["POST /api/session/sess-1/terminate"]);
+    // The question the agent waits on outlives its process.
+    expect(terminate.bodies).toEqual([JSON.stringify({ closing: false })]);
     expect(term(w).props("connectKey")).toBe(before);
 
     terminate.resolve();

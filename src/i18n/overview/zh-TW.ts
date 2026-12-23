@@ -16,10 +16,27 @@ export const overviewZhTW = {
     terminalOnly: "它停在只能在終端機中回答的確認上（多數是權限確認）。",
     answerInTerminal: "這個問題需要在終端機中回答。",
     openTerminal: "開啟終端機",
-    notInGrid: "它的終端機還不在網格中。開啟網格後，有空位就會加入。",
+    notInGrid: "它的終端機還不在網格中。開啟網格後，有空位就會加入。如果沒有加入，請在空儲存格的恢復清單中選擇該工作階段。",
     sending: "正在送出回答…",
     sent: "已回答，工作繼續進行。",
     yourWords: "你寫的內容：",
+    asked: {
+      recommended: "推薦",
+      why: "理由",
+      putAway: "收起這個問題",
+      puttingAway: "正在收起…",
+      putAwayDone: "已收起。",
+      notPutAway: "無法收起這個問題。請再試一次。",
+      again: "我已查看終端機，要再次回答",
+      failure: {
+        undelivered:
+          "你的回答還沒有送達。終端機沒有執行、停留在向上捲動的位置、已被分割，或者那裡正開著另一個問題。請先在終端機裡處理好，再回答一次，或直接在那裡回答。",
+        unknown: "你的回答可能已經送達，但無法確定。請先查看終端機：再次回答可能會重複傳送。",
+        gone: "這個問題已經結束。",
+        sending: "正在傳送對這個問題的回答。",
+        unsaved: "無法在這台機器上儲存你的回答，因此沒有傳送。請再試一次。",
+      },
+    },
   },
   questionPane: {
     title: "問題",

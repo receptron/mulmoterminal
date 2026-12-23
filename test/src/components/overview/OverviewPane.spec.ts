@@ -18,6 +18,7 @@ const asking = (session: string): OverviewWaiting => ({
     questions: [{ question: "Which side?", header: "", options: [{ label: "Left" }, { label: "Right" }], multiSelect: false }],
   },
   answerable: true,
+  asked: null,
 });
 
 let served: Overview | null;
@@ -104,6 +105,17 @@ describe("OverviewPane", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(wrapper.find("[data-testid=overview-sent]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=question-option]").exists()).toBe(false);
+  });
+
+  it("names the terminal by what is known of it, and says when no cell shows it", async () => {
+    served = { waiting: [asking("a"), { ...asking("b"), title: "" }], projects: [] };
+    gridSessionJump.value = { has: (session) => session === "a", goTo: vi.fn(), goToSlot: vi.fn() };
+    const cards = (await shown()).findAll("[data-testid=overview-waiting]");
+    expect(cards.map((card) => card.text().includes("not in the grid yet"))).toEqual([false, true]);
+    expect(cards[1]?.attributes("aria-label")).toBe("me/app, b");
+    gridSessionJump.value = null;
+    await flushPromises();
+    expect(cards[0]?.text()).toContain("not in the grid yet");
   });
 
   it("does not call a refused answer answered", async () => {

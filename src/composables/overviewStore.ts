@@ -1,9 +1,11 @@
 // The overview (#4225) as last read: one copy, for the toolbar's count and the screen.
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { ASK_QUESTION_CHANNEL } from "../../common/askQuestion";
+import { ASKED_CHANNEL } from "../../common/askUser";
 import { readOverviewBody, type Overview } from "../../common/overview";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { keepDraftsOf } from "./askedAnswer";
 import { usePollWhileVisible } from "./usePollWhileVisible";
 import { usePubSub } from "./usePubSub";
 
@@ -28,13 +30,18 @@ async function fetchOverview(): Promise<Overview | null> {
   }
 }
 
+function show(read: Overview): void {
+  current.value = read;
+  keepDraftsOf(new Set(read.waiting.flatMap(({ asked }) => (asked ? [asked.id] : []))));
+}
+
 // A failed read keeps what was shown, and says it failed.
 async function readUntilSettled(): Promise<void> {
   do {
     askedMeanwhile = false;
     const read = await fetchOverview();
     failed.value = read === null;
-    if (read !== null) current.value = read;
+    if (read !== null) show(read);
   } while (askedMeanwhile);
 }
 
@@ -64,7 +71,7 @@ export function useOverviewFeed(): void {
     }, OVERVIEW_EVENT_DELAY_MS);
   };
   const unsubscribers: (() => void)[] = [];
-  onMounted(() => unsubscribers.push(...["sessions", ASK_QUESTION_CHANNEL].map((channel) => subscribe(channel, refreshSoon))));
+  onMounted(() => unsubscribers.push(...["sessions", ASK_QUESTION_CHANNEL, ASKED_CHANNEL].map((channel) => subscribe(channel, refreshSoon))));
   onUnmounted(() => {
     unsubscribers.forEach((off) => off());
     clearTimeout(timer);

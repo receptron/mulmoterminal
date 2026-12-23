@@ -14,6 +14,7 @@ const seen = (over: Partial<ObservedSession> = {}): ObservedSession => ({
   question: null,
   answerable: true,
   waitingSinceMs: 1,
+  asked: null,
   ...over,
 });
 
@@ -51,6 +52,11 @@ describe("buildOverview", () => {
       seen({ session: "early", blocked: true, waitingSinceMs: 10 }),
     ];
     expect(buildOverview(sessions).waiting.map((row) => row.session)).toEqual(["early", "late", "unknown"]);
+  });
+
+  it("lists those that wait since the same moment in one order, however they are read", () => {
+    const sessions = ["b", "c", "a"].map((session) => seen({ session, blocked: true, waitingSinceMs: 5 }));
+    expect(buildOverview(sessions).waiting.map((row) => row.session)).toEqual(["a", "b", "c"]);
   });
 
   it("counts each session once, a stopped one as waiting even mid-turn", () => {
@@ -95,5 +101,42 @@ describe("readOverviewBody", () => {
     [{ waiting: [], projects: [{ key: "k", name: "n", working: -1, waiting: 0, idle: 0 }] }],
   ])("refuses %j rather than dropping a row", (body) => {
     expect(readOverviewBody(body)).toBeNull();
+  });
+
+  it("lists a question put with askUser by its own time, beside its session's dialog, and passes its reader", () => {
+    const asked = {
+      id: "q1",
+      session: "s1",
+      decision: "Which side?",
+      background: "New button",
+      options: [
+        { label: "Left", consequence: "a" },
+        { label: "Right", consequence: "b" },
+      ],
+      recommended: 0,
+      reason: "First",
+      figure: null,
+      askedAtMs: 5,
+      status: "open" as const,
+      attempts: 0,
+    };
+    const built = buildOverview([seen({ asked, blocked: true, waitingSinceMs: 9 }), seen({ session: "s2", blocked: true, waitingSinceMs: 7 })]);
+    expect(built.waiting.map((row) => [row.session, row.asked?.id ?? null])).toEqual([
+      ["s1", "q1"],
+      ["s2", null],
+      ["s1", null],
+    ]);
+    expect(built.projects[0]).toMatchObject({ waiting: 2, idle: 0 });
+    expect(
+      buildOverview([seen({ asked, title: "Add a button", cwd: "/w/shop", repo: repo("Me/Shop", "me/shop"), question, answerable: false })]).waiting,
+    ).toEqual([{ session: "s1", project: "Me/Shop", title: "Add a button", question: null, answerable: true, asked }]);
+    expect(buildOverview([seen({ asked })]).projects[0]).toMatchObject({ waiting: 1, idle: 0 });
+    expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
+    const older = { ...built.waiting[1], asked: undefined };
+    expect(readOverviewBody({ ...built, waiting: [older] })?.waiting[0]?.asked).toBeNull();
+    expect(readOverviewBody({ ...built, waiting: [{ ...older, asked: {} }] })).toBeNull();
+    expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[0], asked: { ...asked, decision: 5 } }] })).toBeNull();
+    expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[2], question: { ...question, toolUseId: 5 } }] })).toBeNull();
+    expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[0], session: "s2" }] })).toBeNull();
   });
 });

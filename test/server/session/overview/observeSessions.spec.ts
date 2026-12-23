@@ -45,7 +45,7 @@ const attach = (id: string, over: Partial<PtyEntry> = {}): void => {
 };
 const screenOf = vi.fn(async (): Promise<string | null> => null);
 const hook = (event: string, over: Partial<DialogHook> = {}): void => noteDialogHook(ID, { event, at: Date.now(), ...over });
-const observe = (calls: RecordedCall[] = []) => observeSessions({ callsOf: async () => calls, screenOf });
+const observe = (calls: RecordedCall[] = []) => observeSessions({ callsOf: async () => calls, screenOf, asked: async () => [] });
 const idsOf = async () => (await observe()).map((seen) => seen.session);
 
 beforeEach(() => {
@@ -175,7 +175,7 @@ describe("a permission request", () => {
 
   it("reads no tool calls", async () => {
     const callsOf = vi.fn(async () => []);
-    await observeSessions({ callsOf, screenOf });
+    await observeSessions({ callsOf, screenOf, asked: async () => [] });
     expect(callsOf).not.toHaveBeenCalled();
   });
 
@@ -225,5 +225,27 @@ describe("the repository", () => {
     expect((await observe())[0]?.repo).toEqual({ key: "code.example.org/Team/App", name: "code.example.org/Team/App" });
     await observe();
     expect(m.repoForDir).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists a session whose agent is not running while its question waits", async () => {
+    const asked = {
+      id: "q1",
+      session: "99999999-2222-4333-8444-555555555555",
+      decision: "Which side?",
+      background: "New button",
+      options: [
+        { label: "Left", consequence: "a" },
+        { label: "Right", consequence: "b" },
+      ],
+      recommended: 0,
+      reason: "First",
+      figure: null,
+      askedAtMs: 5,
+      attempts: 0,
+      status: "open" as const,
+    };
+    const seen = await observeSessions({ callsOf: async () => [], screenOf, asked: async () => [asked] });
+    expect(seen.find(({ session }) => session === asked.session)).toMatchObject({ asked, blocked: false, working: false });
+    expect(seen.filter((one) => one.asked !== null)).toHaveLength(1);
   });
 });

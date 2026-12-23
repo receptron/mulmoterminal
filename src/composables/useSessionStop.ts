@@ -34,7 +34,8 @@ export function useSessionStop(onStopped: () => Promise<void> | void) {
     if (!window.confirm(stopSessionPrompt(row.title))) return;
     stopping.value = row.id;
     try {
-      await fetchWithTimeout(`/api/session/${encodeURIComponent(key)}/terminate`, { method: "POST" }, SLOW_COMMAND_TIMEOUT_MS);
+      const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ closing: true }) };
+      await fetchWithTimeout(`/api/session/${encodeURIComponent(key)}/terminate`, init, SLOW_COMMAND_TIMEOUT_MS);
     } catch (err) {
       // Nothing to tell the user that the refreshed list will not: if the session survived, its row
       // still says `running` and the button is still there.

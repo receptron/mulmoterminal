@@ -1,5 +1,5 @@
 import { ptys } from "./registry.js";
-import { tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } from "../infra/process/tmux.js";
+import { tmuxAgentPaneAlone, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } from "../infra/process/tmux.js";
 import { keysReachPane, type KeyRoute } from "../infra/process/tmux-key-route.js";
 import { parseStyledRows, rowsToScreen } from "./pty/screen-rows.js";
 
@@ -16,6 +16,10 @@ export const paneTakesKeys = (sessionId: string): boolean | null => {
   const entry = ptys.get(sessionId);
   return entry?.tmux ? keysReachPane(tmuxKeyRouteNow(sessionId), entry.term.pid) : false;
 };
+
+/** As `paneTakesKeys`, and what takes them is the agent: in a terminal the user has split it may be a shell. */
+export const agentTakesKeys = (sessionId: string): boolean =>
+  paneTakesKeys(sessionId) === true && tmuxAgentPaneAlone(sessionId, ptys.get(sessionId)?.recordsExit === true);
 
 const clientElsewhere = (route: KeyRoute, clientPid: number): boolean => route.clients !== null && !route.clients.some((client) => client.pid === clientPid);
 

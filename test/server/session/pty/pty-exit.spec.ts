@@ -34,6 +34,9 @@ vi.mock("../../../../server/session/closed-sessions.js", () => ({
   isSessionClosed: (id: string) => remembered.ids.includes(id),
 }));
 
+const forgotten = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("../../../../server/session/asked/asked-on-host.js", () => ({ forgetQuestionOf: (id: string) => forgotten.ids.push(id) }));
+
 const { closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } = await import("../../../../server/session/pty/pty-exit.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 const { onCellCloseDecided } = await import("../../../../server/session/cell-close-announce.js");
@@ -53,6 +56,7 @@ const register = (id: string, tmux: boolean, ws: unknown = null): Entry => {
 beforeEach(() => {
   ptys.clear();
   placed.ids.length = 0;
+  forgotten.ids.length = 0;
   remembered.ids.length = 0;
   announced.length = 0;
   // Cleared, not just re-stubbed: the "never asks tmux" assertion below reads the CALL COUNT, and
@@ -258,6 +262,7 @@ describe("reportPtyExit — the unplaced mark of a session that ended", () => {
     reportPtyExit("s-1", ptys.get("s-1") ?? entryOf(true), exitAfter(STARTUP_WINDOW_MS), () => rememberedAtReap.push(...remembered.ids));
     expect(placed.ids).toEqual(["s-1"]);
     expect(rememberedAtReap).toEqual(["s-1"]);
+    expect(forgotten.ids).toEqual(["s-1"]);
     await settle();
     expect(announced).toEqual(["s-1"]);
   });
@@ -285,6 +290,7 @@ describe("reportPtyExit — the unplaced mark of a session that ended", () => {
     reportPtyExit("s-1", exiting, exitAfter(lifetimeMs), vi.fn());
 
     expect(placed.ids).toEqual([]);
+    expect(forgotten.ids).toEqual([]);
     await settle();
     expect(announced).toEqual([]);
   });
@@ -333,6 +339,8 @@ describe("reportPtyExit — a session the close route ended", () => {
     const { exiting } = recordingEntry(true);
     reportPtyExit("s-1", exiting, SIGHUPED_CLIENT, vi.fn());
     expect(placed.ids).toEqual(["s-1"]);
+    // The id may have a new session by now, with a question of its own.
+    expect(forgotten.ids).toEqual([]);
     // The close route announces it, once tmux is really gone; this exit runs even when the kill failed (#4073).
     await settle();
     expect(announced).toEqual([]);

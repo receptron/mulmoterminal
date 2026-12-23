@@ -97,7 +97,9 @@ const transcriptStatus = ref<TranscriptView["status"] | null>(null);
 const settling = ref(false);
 /** What was sent and is not in the transcript yet, shown so the box does not simply empty (chatPending.ts). */
 const pending = ref<PendingEcho[]>([]);
-const sendFailed = ref(false);
+/** Why the last message has not been sent. `typed`: a dialog opened before its Enter, so it is finished in the terminal's
+ *  input box, and its draft is cleared, since offering it again would type it a second time. */
+const sendProblem = ref<"typed" | "failed" | "lost" | null>(null);
 /** Stop was pressed and its keys never reached the terminal: the turn is still running. */
 const stopFailed = ref(false);
 /** WHEN Stop was pressed here, or null. Owned by the cell, like the draft: the view is unmounted
@@ -161,10 +163,6 @@ const entryChecked = ref(false);
 /** That lookup found a dialog the status does not show yet. Treated as blocked until the status moves. */
 const hiddenDialog = ref(false);
 const isBlocked = (): boolean => props.status === "blocked" || hiddenDialog.value;
-/** The last message was typed into the terminal's input box but not submitted: a dialog opened
- *  between the two. It is no longer this view's to send — the draft is cleared, since offering it
- *  again would type it a second time — and it is finished where it now is, in the terminal. */
-const typedNotSent = ref(false);
 
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
@@ -365,7 +363,7 @@ watch(
     sentInNudge.value = false;
     entryChecked.value = false;
     hiddenDialog.value = false;
-    typedNotSent.value = false;
+    sendProblem.value = null;
     stopFailed.value = false;
     openTools.value = new Set();
     void refresh();
@@ -437,14 +435,13 @@ async function submit(): Promise<void> {
   if (!text || !canSend.value || sending.value) return;
   const my = generation;
   sending.value = true;
-  sendFailed.value = false;
-  typedNotSent.value = false;
+  sendProblem.value = null;
   const outcome = await props.send(text).finally(() => {
     sending.value = false;
   });
   if (my !== generation) return;
   if (outcome === "typed") {
-    typedNotSent.value = true;
+    sendProblem.value = outcome;
     if (typedOnly(draft.value).trim() === text) draft.value = "";
     if (props.status !== "blocked") hiddenDialog.value = true;
     void refreshQuestion();
@@ -457,8 +454,8 @@ async function submit(): Promise<void> {
     void refreshQuestion();
     return;
   }
-  if (outcome === "failed") {
-    sendFailed.value = true;
+  if (outcome === "failed" || outcome === "lost") {
+    sendProblem.value = outcome;
     return;
   }
   stoppedAt.value = null;
@@ -753,7 +750,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
     </div>
 
     <div class="flex-none border-t border-border bg-panel px-3 py-2">
-      <div v-if="typedNotSent" data-testid="chat-typed-not-sent" role="alert" class="mb-1 flex items-center gap-2 text-[12px] text-fg">
+      <div v-if="sendProblem === 'typed'" data-testid="chat-typed-not-sent" role="alert" class="mb-1 flex items-center gap-2 text-[12px] text-fg">
         <span class="min-w-0 flex-1">
           {{ t("chatView.typedNotSent") }}
         </span>
@@ -766,7 +763,9 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           {{ t("chatView.openTerminal") }}
         </button>
       </div>
-      <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">{{ t("chatView.sendFailed") }}</p>
+      <p v-else-if="sendProblem" :data-testid="`chat-send-${sendProblem}`" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
+        {{ t(sendProblem === "lost" ? "chatView.sendLost" : "chatView.sendFailed") }}
+      </p>
       <p v-if="stopFailed && shown === 'working'" data-testid="chat-stop-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
         {{ t("chatView.stopFailed") }}
       </p>

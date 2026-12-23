@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { tmuxRouteDeps } from "../../../server/routes/app-routes.js";
 import { markSessionPlaced, ptys } from "../../../server/session/registry.js";
+import { forgetQuestionOf } from "../../../server/session/asked/asked-on-host.js";
 import { rememberSessionClosed } from "../../../server/session/closed-sessions.js";
 import { announceCellClose } from "../../../server/session/cell-close-announce.js";
 import { tmuxHeldSessionIdsAsync } from "../../../server/infra/process/tmux.js";
@@ -37,6 +38,7 @@ describe("tmuxRouteDeps — the close route's production wiring (#3067)", () => 
     expect(deps.reapSession).toBe(reap);
     expect(deps.markPlaced).toBe(markSessionPlaced);
     expect(deps.rememberClosed).toBe(rememberSessionClosed);
+    expect(deps.forgetQuestion).toBe(forgetQuestionOf);
     // The listener the server sets on this module is what publishes the cell-close push (#4073).
     expect(deps.announceCellClose).toBe(announceCellClose);
     // Asked without blocking; only its answer confirms an end.

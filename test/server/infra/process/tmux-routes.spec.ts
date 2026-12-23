@@ -25,7 +25,7 @@ function makeRes(): FakeRes {
   };
 }
 
-type Handler = (req: { headers: { origin?: string }; params: { id?: string } }, res: FakeRes) => unknown;
+type Handler = (req: { headers: { origin?: string }; params: { id?: string }; body?: unknown }, res: FakeRes) => unknown;
 type MountedHandler = (req: { headers: { origin?: string }; params: { id?: string }; method: string; path: string }, res: FakeRes) => unknown;
 
 // Mount with the given deps and hand back the two handlers by path — no HTTP server
@@ -64,6 +64,7 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     markPlaced: vi.fn(),
     // The announcement asks whether the session is still closed.
     rememberClosed: vi.fn(rememberSessionEnded),
+    forgetQuestion: vi.fn(),
     announceCellClose: vi.fn(),
     heldSessionIds: async () => [],
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
@@ -72,6 +73,28 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     ...over,
   };
 }
+
+describe("what the session has asked the user", () => {
+  const asked = async (route: "terminate" | "close", body?: unknown, over: Partial<TmuxRouteDeps> = {}) => {
+    const deps = baseDeps(over);
+    await mountAndCapture(deps)[route]({ headers: {}, params: { id: UUID }, body }, makeRes());
+    return vi.mocked(deps.forgetQuestion).mock.calls;
+  };
+  it("goes with a session that ends, from its cell or from here", async () => {
+    expect(await asked("terminate", { closing: true })).toEqual([[UUID]]);
+    expect(await asked("close")).toEqual([[UUID]]);
+  });
+  it("goes without the cell being closed from here when the page says that it closes it", async () => {
+    const deps = baseDeps();
+    await mountAndCapture(deps).terminate({ headers: {}, params: { id: UUID }, body: { closing: true } }, makeRes());
+    expect([deps.requestCellClose, deps.rememberClosed].flatMap((spy) => vi.mocked(spy).mock.calls)).toEqual([]);
+  });
+  it("stays over a restart, over a page that does not say, and while the session has not ended", async () => {
+    expect(await asked("terminate", { closing: false })).toEqual([]);
+    expect(await asked("terminate")).toEqual([]);
+    expect(await asked("terminate", { closing: true }, { hasTmux: () => true })).toEqual([]);
+  });
+});
 
 // #3067. Ends the session AND closes its cell; terminate stays as it was for the cell's own restart.
 describe("mountTmuxRoutes — POST /api/session/:id/close", () => {

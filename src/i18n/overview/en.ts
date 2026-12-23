@@ -16,10 +16,28 @@ export const overviewEn = {
     terminalOnly: "It has stopped for a decision only its terminal can take, usually a permission.",
     answerInTerminal: "This one has to be answered in its terminal.",
     openTerminal: "Open the terminal",
-    notInGrid: "Its terminal is not in the grid yet. Opening the grid adds it when there is room.",
+    notInGrid:
+      "Its terminal is not in the grid yet. Opening the grid adds it when there is room. If it is not added, pick the session from the resume list of an empty cell.",
     sending: "Sending your answer…",
     sent: "Answered. The work goes on.",
     yourWords: "You wrote:",
+    asked: {
+      recommended: "Recommended",
+      why: "Why",
+      putAway: "Put this question away",
+      puttingAway: "Putting it away…",
+      putAwayDone: "Put away.",
+      notPutAway: "This question could not be put away. Try again.",
+      again: "I have looked at the terminal: let me answer again",
+      failure: {
+        undelivered:
+          "Your answer was not typed in. The terminal is not running, is scrolled back or split, or has another question open. Set that right in the terminal and answer again, or answer there.",
+        unknown: "Your answer may have arrived, but that is not certain. Look at the terminal first: answering again could send it twice.",
+        gone: "This question is no longer open.",
+        sending: "An answer to this question is being sent already.",
+        unsaved: "Your answer could not be saved on this machine, so it was not sent. Try again.",
+      },
+    },
   },
   questionPane: {
     title: "Question",

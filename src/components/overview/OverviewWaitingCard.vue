@@ -5,10 +5,10 @@ import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { OVERVIEW_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../../common/askQuestion";
 import type { OverviewWaiting } from "../../../common/overview";
-import { gridSessionJump, openSessionInGrid } from "../../composables/gridSessionJump";
 import { postAnswer, postWords } from "../../composables/openQuestion";
 import { refreshOverview } from "../../composables/overviewStore";
 import QuestionPane from "../QuestionPane.vue";
+import OverviewCard from "./OverviewCard.vue";
 
 const props = defineProps<{ item: OverviewWaiting }>();
 const { t } = useI18n();
@@ -28,8 +28,6 @@ onUnmounted(() => clearTimeout(showAgain));
 // By this card's own knowledge too: the list may be an older one when the reads since have failed.
 const answered = ref<string | null>(null);
 const answerHere = computed(() => props.item.question !== null && props.item.answerable && props.item.question.toolUseId !== answered.value);
-const inGrid = computed(() => gridSessionJump.value?.has(props.item.session) ?? false);
-const destination = computed(() => [props.item.project, props.item.title].filter(Boolean).join(t("overview.separator")));
 
 async function send(post: (event: AskQuestionEvent) => Promise<AnswerFailure | null>): Promise<void> {
   const event = props.item.question;
@@ -50,11 +48,7 @@ const say = (text: string): Promise<void> => send((event) => postWords(props.ite
 </script>
 
 <template>
-  <article class="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="overview-waiting" :aria-label="destination">
-    <header class="flex flex-col gap-0.5">
-      <span class="text-[12px] text-secondary">{{ item.project }}</span>
-      <span v-if="item.title" class="line-clamp-2 text-[13px] text-dim">{{ item.title }}</span>
-    </header>
+  <OverviewCard :item="item">
     <p v-if="phase !== 'asking'" class="m-0 text-[14px] text-secondary" role="status" data-testid="overview-sent">
       {{ phase === "sending" ? t("overview.sending") : t("overview.sent") }}
     </p>
@@ -68,15 +62,5 @@ const say = (text: string): Promise<void> => send((event) => postWords(props.ite
       <span class="text-dim">{{ t("overview.yourWords") }}</span>
       <p class="m-0 select-text break-words whitespace-pre-wrap text-fg">{{ words }}</p>
     </div>
-    <button
-      type="button"
-      data-testid="overview-open-terminal"
-      :aria-label="`${t('overview.openTerminal')}${t('overview.separator')}${destination}`"
-      class="cursor-pointer self-start rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-secondary hover:bg-hover hover:text-fg"
-      @click="openSessionInGrid(item.session)"
-    >
-      {{ t("overview.openTerminal") }}
-    </button>
-    <p v-if="!inGrid" class="m-0 text-[12px] text-dim">{{ t("overview.notInGrid") }}</p>
-  </article>
+  </OverviewCard>
 </template>

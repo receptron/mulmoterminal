@@ -23,6 +23,7 @@ describe("tool groups", () => {
     expect(groupOfTool("presentChart")).toBe("render");
     expect(groupOfTool("presentHtml")).toBe("render");
     expect(groupOfTool("presentShapeScript")).toBe("render");
+    expect(groupOfTool("askUser")).toBe("render");
     // It draws and writes nothing (the save is the user's browser download), so any cell with the Canvas has it.
     expect(groupOfTool("retouchPhoto")).toBe("render");
     expect(groupOfTool("composeLayers")).toBe("render");
@@ -132,6 +133,7 @@ describe("tool groups", () => {
       "presentBrep",
       "showInPane",
       "requestCheck",
+      "askUser",
       "retouchPhoto",
       "composeLayers",
       "drawVector",

@@ -23,6 +23,7 @@ import {
 } from "../registry.js";
 import { cwdForSession } from "../session-cwd.js";
 import { lastWriteMs, otherWriteCount } from "../write-to-session.js";
+import type { AskedQuestion } from "../../../common/askUser.js";
 import { openQuestionOf, type AskQuestionEvent, type RecordedCall } from "../../../common/askQuestion.js";
 import type { ObservedSession, ProjectRepo } from "./buildOverview.js";
 import { dismissedOn, screenDecides, type DialogClock } from "./dismissedDialog.js";
@@ -32,6 +33,8 @@ export interface SessionReads {
   callsOf: (sessionId: string) => Promise<readonly RecordedCall[]>;
   /** The visible screen, or null when it cannot be read. */
   screenOf: (sessionId: string) => Promise<string | null>;
+  /** Every question put with askUser that waits for its answer. */
+  asked: () => Promise<readonly AskedQuestion[]>;
 }
 
 // A directory's remote almost never changes, and the overview is read every few seconds.
@@ -100,6 +103,12 @@ async function dismissedDialogs(session: string, screenOf: SessionReads["screenO
   return new Set(inQuestion.filter((dialog) => isGone(screen, dialog)));
 }
 
+/** The dialogs the session is stopped on now. */
+export async function standingDialogs(session: string, screenOf: SessionReads["screenOf"]): Promise<OpenDialog[]> {
+  const dismissed = await dismissedDialogs(session, screenOf);
+  return openDialogsOf(session).filter((dialog) => !dismissed.has(dialog));
+}
+
 /** The question on screen as its call recorded it. Another call than the dialog's is an older question. */
 function questionOf(session: string, dialogs: readonly OpenDialog[], calls: readonly RecordedCall[]): AskQuestionEvent | null {
   const recorded = openQuestionOf(calls, session);
@@ -114,7 +123,7 @@ function canAnswer(session: string, question: AskQuestionEvent | null): boolean 
 
 // Everything awaited comes first, so the rest is one moment's reading: a dialog that opened meanwhile is not
 // among the dismissed ones.
-async function observe(session: string, { callsOf, screenOf }: SessionReads): Promise<ObservedSession> {
+async function observe(session: string, asked: AskedQuestion | null, { callsOf, screenOf }: SessionReads): Promise<ObservedSession> {
   const asks = openDialogsOf(session).some(({ kind }) => kind === "question");
   const cwd = cwdForSession(session);
   const [repo, calls, dismissed] = await Promise.all([repoOfDir(cwd), asks ? callsOf(session) : [], dismissedDialogs(session, screenOf)]);
@@ -131,12 +140,16 @@ async function observe(session: string, { callsOf, screenOf }: SessionReads): Pr
     question,
     answerable: canAnswer(session, question),
     waitingSinceMs: dialogs.length > 0 ? Math.min(...dialogs.map(({ at }) => at)) : null,
+    asked,
   };
 }
 
 export async function observeSessions(reads: SessionReads): Promise<ObservedSession[]> {
   await Promise.all([activityStateHydrated, backgroundSessionsHydrated, devTerminalCwdsHydrated, sessionMemosHydrated]);
-  const sessions = await runningAgentSessions();
+  const [running, asked] = await Promise.all([runningAgentSessions(), reads.asked()]);
+  const askedBy = new Map(asked.map((question) => [question.session, question]));
+  // A question outlives its agent's process, and is listed until it is answered or put away.
+  const sessions = [...new Set([...running, ...askedBy.keys()])];
   forgetExpiredRepos(Date.now());
-  return Promise.all(sessions.map((session) => observe(session, reads)));
+  return Promise.all(sessions.map((session) => observe(session, askedBy.get(session) ?? null, reads)));
 }

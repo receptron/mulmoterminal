@@ -1,11 +1,11 @@
 ---
-title: The agent drives your right pane — showing files and asking for checks
+title: The agent drives your right pane — showing files, asking for checks and decisions
 nav_title: Agent-driven right pane
 layout: default
 parent: Terminals and agents
 grand_parent: English
 nav_order: 6
-description: How an agent opens a file in the Files pane beside its terminal (showInPane) and puts a checklist in front of you whose results come back as your next message (requestCheck) — what each does, how to turn it on, and what to ask for.
+description: How an agent opens a file in the Files pane beside its terminal (showInPane) and puts a checklist in front of you whose results come back as your next message (requestCheck), and how it asks you for a decision on the Overview (askUser) — what each does, how to turn it on, and what to ask for.
 ---
 
 # The agent drives your right pane
@@ -20,7 +20,10 @@ Files button. It can do two things there:
   its file in one click, you mark it **OK** or **NG** with an optional note, and **Send** hands every
   answer back to the agent as your next message. The agent can then fix what was NG.
 
-Both are for the moments where a person has to look: a UI change, a rendered document, a diagram, an
+A third tool, `askUser`, asks you for a **decision**. It does not use the pane: the question waits on the
+Overview, with those of your other projects. See [Asking you to decide](#asking-you-to-decide-askuser).
+
+The first two are for the moments where a person has to look: a UI change, a rendered document, a diagram, an
 output the agent cannot judge by itself.
 
 1. TOC
@@ -28,12 +31,12 @@ output the agent cannot judge by itself.
 
 ## Turning it on
 
-The two tools belong to the **Canvas** tool group (`render`), the same group as the tools that show
-documents and charts in the Canvas. Whoever already has the Canvas tools has these two as well:
+These tools belong to the **Canvas** tool group (`render`), the same group as the tools that show
+documents and charts in the Canvas. Whoever already has the Canvas tools has these as well:
 
 - **In the workspace**, a Claude, Codex or Copilot cell has every GUI tool already. Nothing to do.
-- **In a project directory**, switch on **Canvas** in the launcher's MCP toggles before you start the
-  session. The toggle registers the directory, so it reaches the **next** session started there, not one
+- **In a project directory**, a Claude or Codex cell has them already. For another agent, switch on
+  **Canvas** in the launcher's MCP toggles before you start the session. The toggle registers the directory, so it reaches the **next** session started there, not one
   that is already running.
 - **Antigravity, Grok, Muse and Cursor** get GUI tools only when **Canvas** is switched on in the
   launcher's MCP toggles, in the workspace too. See [Which coding agent](agents.html#gui-tools).
@@ -99,6 +102,39 @@ Other things you can do with the card:
 
 The agent does not wait for you. It ends its turn after posting the checklist. Your results arrive as a
 new message, whenever you send them.
+
+## Asking you to decide: `askUser`
+
+When the work cannot go on without a decision that is yours, the agent writes a question you can answer
+without reading the terminal:
+
+- what has to be decided, and why;
+- the choices, with what each one leads to;
+- the one it recommends, and the reason;
+- a figure, when a picture makes the choice clearer.
+
+The question appears on the **Overview**, the screen that gathers what every project is waiting for you
+to answer. Press the choice you want, or write your own words and press **Answer with this**. Your answer
+is typed into the agent's terminal as your next message, and the question goes away.
+
+- Just after something on the list changes, a press of the mouse or a finger does nothing for half a second, so that it
+  never answers a question that has just moved under it. Press again.
+- **Put this question away** closes it without an answer. The agent has finished its turn and is
+  told nothing. To tell it something, write that as your answer.
+- **The terminal is not running, is scrolled back or split, or has another question open:** the answer is not typed
+  in. The question stays, and so do the words you wrote. Start it, scroll down, close the extra pane or answer the other question, then answer again;
+  or answer in the terminal. If the grid does not add it, resume the session from an empty cell ([Resuming a conversation](agents.html#resume)).
+- **MulmoTerminal stopped, the terminal closed, or something else was typed in its cell, while sending:** the question
+  says that your answer may have arrived. Look at the terminal, then press the button that lets you answer again.
+- If another MulmoTerminal, on another port, has started the session again since, answer in its terminal and put the question away here.
+- If you resumed the session from an empty cell and the question still cannot be answered here, answer in that
+  terminal and put the question away.
+- After `/clear` or `/resume` in Claude Code its question is no longer shown: the terminal is in another conversation.
+  Other agents do not report such a change, so put the question away yourself if you leave the conversation that asked.
+- An agent has one question at a time. A new one replaces the last.
+- Questions stay over a restart of MulmoTerminal, or of the agent, until you answer them, put them away or
+  close the cell. MulmoTerminals on different ports or addresses each list their own.
+- A shell cell cannot use it, whatever you run in it.
 
 ## When the agent's cell is not the one on screen
 

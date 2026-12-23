@@ -19,6 +19,7 @@ import { mountRemoteBytesRoutes } from "../backends/hostGateway/remoteBytesRoute
 import { mountFilesBrowseRoutes } from "../files/files-browse.js";
 import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../infra/process/tmux-routes.js";
 import { announceCellClose } from "../session/cell-close-announce.js";
+import { forgetQuestionOf } from "../session/asked/asked-on-host.js";
 import { rememberSessionClosed } from "../session/closed-sessions.js";
 import { mountSwitchTokenRoutes } from "../infra/http/switch-token-routes.js";
 import { clearSwitchedToken, pinSwitchedToken } from "../session/credentials/token-switch-pins.js";
@@ -184,10 +185,9 @@ import type { createTranslationWorker } from "../session/scheduled/translation-w
 import type { createTitleManager } from "../session/list/session-title.js";
 import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
 import { mountProcessRoutes } from "./process-routes.js";
-import { mountOverviewRoute } from "./overview-routes.js";
-import { buildOverview } from "../session/overview/buildOverview.js";
-import { visibleScreenText } from "../session/permissionPane.js";
-import { observeSessions } from "../session/overview/observeSessions.js";
+import { mountAskAnswerRoutes, mountAskUserTool } from "./ask-user-routes.js";
+import { askUserDeps } from "./ask-user-on-host.js";
+import { mountOverviewOnHost } from "./overview-on-host.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
 import { mountSpaFallback } from "../infra/http/spa-fallback.js";
@@ -345,7 +345,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
-  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, true).ended;
+  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, "close").ended;
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
     ...ask,
@@ -440,8 +440,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // host tools, before the catch-all.
   mountReviewRoutes(app, deps);
 
-  // showInPane / requestCheck (#3022): host tools too, so before the catch-all like the ones above.
-  mountPaneToolRoutes(app, { publish: (channel, data) => deps.publish(channel, data) });
+  mountPaneAndAskTools(app, deps);
 
   mountBlueprints(app, deps.spawnClaudePty, deps.reap);
 
@@ -842,6 +841,7 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
     rememberClosed: rememberSessionClosed,
+    forgetQuestion: forgetQuestionOf,
     announceCellClose,
     heldSessionIds: tmuxHeldSessionIdsAsync,
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
@@ -889,9 +889,16 @@ function mountProcessesPageRoutes(app: Express, deps: AppRouteDeps): void {
   });
 }
 
-// The Overview screen (#4225): every session stopped on the user, over every project.
-function mountOverview(app: Express, deps: AppRouteDeps): void {
-  mountOverviewRoute(app, {
-    read: async () => buildOverview(await observeSessions({ callsOf: (session) => deps.toolStores.toolCallsStore.get(session), screenOf: visibleScreenText })),
-  });
+// showInPane / requestCheck (#3022) and askUser (#4229): host tools, before the /api/plugin/:toolName catch-all.
+export function mountPaneAndAskTools(app: Express, deps: Pick<AppRouteDeps, "publish" | "isAllowedOrigin">): void {
+  mountPaneToolRoutes(app, { publish: (channel, data) => deps.publish(channel, data) });
+  mountAskUserTool(app, askUserDeps(deps));
+}
+
+interface OverviewDeps extends Pick<AppRouteDeps, "publish" | "isAllowedOrigin"> {
+  toolStores: { toolCallsStore: Pick<AppRouteDeps["toolStores"]["toolCallsStore"], "get"> };
+}
+export function mountOverview(app: Express, deps: OverviewDeps): void {
+  mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session));
+  mountAskAnswerRoutes(app, askUserDeps(deps));
 }

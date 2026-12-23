@@ -13,6 +13,7 @@ import { RENDER_SHAPE_SCRIPT } from "./shapescript-render-tool.js";
 import { EXPORT_SHAPE_SCRIPT_USDZ } from "./shapescript-usdz-tool.js";
 import { EXPORT_SHAPE_SCRIPT_STL } from "./shapescript-stl-tool.js";
 import { MANAGE_SHAPE_SCRIPT } from "./shapescript-manage-tool.js";
+import { ASK_USER } from "./ask-user-tool.js";
 import { REQUEST_CHECK, SHOW_IN_PANE } from "./pane-tools.js";
 import { SEND_TO_SESSION, WAIT_FOR_SESSION_REPLY } from "./session-ask-tools.js";
 import { REVIEW_SETTINGS } from "./review-settings-tool.js";
@@ -111,6 +112,7 @@ export const HOST_TOOL_DEFINITIONS: ToolDefinition[] = [
   MANAGE_SHAPE_SCRIPT,
   SHOW_IN_PANE,
   REQUEST_CHECK,
+  ASK_USER,
   SEND_TO_SESSION,
   WAIT_FOR_SESSION_REPLY,
   REVIEW_SETTINGS,

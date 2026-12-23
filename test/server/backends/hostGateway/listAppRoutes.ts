@@ -40,5 +40,7 @@ const app = express();
 if (!isAppRouteDeps(stubDeps)) throw new Error("the stub deps are not an object");
 mountAppRoutes(app, stubDeps);
 const routes = routesOf(app.router.stack);
-process.stdout.write(`${JSON.stringify([...new Set(routes)])}\n`);
+// In mounting order, a route mounted twice where it comes last: the first only passes the request on.
+const listed = [...new Set(routes.toReversed())].toReversed();
+process.stdout.write(`${JSON.stringify(listed)}\n`);
 process.exit(0);

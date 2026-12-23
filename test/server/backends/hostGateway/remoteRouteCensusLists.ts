@@ -120,6 +120,11 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     ],
   "It ends processes beyond the one cell that asked.": ["POST /api/processes/kill", "POST /api/tmux/cleanup-orphans", "POST /api/worktrees/cleanup/remove"],
   "It types into a terminal on behalf of an agent, with no person at the keyboard.": ["POST /api/terminal/:sessionId/reply"],
+  "The Overview answers what this machine's own sessions asked; each host answers for its own.": [
+    "POST /api/plugin/askUser",
+    "POST /api/asked/:sessionId/answer",
+    "POST /api/asked/:sessionId/dismiss",
+  ],
   "The chat view is not offered on a remote cell, which keeps its terminal.": [
     "POST /api/terminal/:sessionId/chat",
     "POST /api/terminal/:sessionId/chat-interrupt",

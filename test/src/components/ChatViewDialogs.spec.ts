@@ -424,6 +424,50 @@ describe("ChatView, waiting on a dialog", () => {
     w.unmount();
   });
 
+  it.each(["failed", "lost"] as const)("no longer says that a send was %s while the next one is out, nor in another session", async (outcome) => {
+    stubFetch(() => page([]), null);
+    const send = vi.fn(async (): Promise<"failed" | "lost"> => outcome);
+    const w = mountChat({ status: "working", send });
+    const isShown = () => w.find(`[data-testid="chat-send-${outcome}"]`).exists();
+    const press = async () => {
+      await w.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
+      await flushPromises();
+    };
+    await flushPromises();
+    await w.get('[data-testid="chat-input"]').setValue("go ahead");
+    await press();
+    expect(isShown()).toBe(true);
+    send.mockImplementationOnce(() => new Promise<never>(() => undefined));
+    await press();
+    expect([send.mock.calls.length, isShown()]).toEqual([2, false]);
+    w.unmount();
+    const other = mountChat({ status: "working", send });
+    await flushPromises();
+    await other.get('[data-testid="chat-input"]').setValue("go ahead");
+    await other.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(other.find(`[data-testid="chat-send-${outcome}"]`).exists()).toBe(true);
+    await other.setProps({ sessionId: "s2" });
+    await flushPromises();
+    expect(other.find(`[data-testid="chat-send-${outcome}"]`).exists()).toBe(false);
+    other.unmount();
+  });
+
+  it("keeps the message, and says it may be in the terminal too, when the terminal went before its Enter", async () => {
+    stubFetch(() => page([]), null);
+    const w = mountChat({ status: "working", send: vi.fn(async () => "lost" as const) });
+    await flushPromises();
+    const input = w.get<HTMLTextAreaElement>('[data-testid="chat-input"]');
+    await input.setValue("go ahead");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(input.element.value).toBe("go ahead");
+    expect(w.get('[data-testid="chat-send-lost"]').text()).toContain("look there before you send it again");
+    // Nothing said that a dialog opened.
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    w.unmount();
+  });
+
   it("keeps following a turn that went on after its dialog was answered, and shows the next question", async () => {
     // The dialog was answered and the turn resumed; the cell still reads blocked. Not the idle nudge.
     let lookup: unknown = { question: null, dialogPending: false, idleNudge: false };

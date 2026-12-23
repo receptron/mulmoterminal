@@ -35,8 +35,13 @@ export const CHAT_DIALOG_OPEN = "dialog-open";
  *  the first, and the next Enter would submit both. */
 export const CHAT_TYPED_NOT_SENT = "typed-not-sent";
 
+/** The 409 `reason` when the terminal went between the two writes: whether the message is still in
+ *  an input box depends on whether the session lives on, which the host cannot tell. */
+export const CHAT_MAY_BE_TYPED = "may-be-typed";
+
 /** How one send ended, as the chat shows it. `dialog`: refused, a dialog is open and nothing was
  *  typed. `typed`: typed into the input box but not submitted, because a dialog opened first — it
- *  has to be finished in the terminal. `failed`: it did not reach the session, or the host could
+ *  has to be finished in the terminal. `lost`: the terminal went before the Enter, so the draft is
+ *  kept. `failed`: it did not reach the session, or the host could
  *  not be asked. */
-export type ChatSendOutcome = "sent" | "dialog" | "typed" | "failed";
+export type ChatSendOutcome = "sent" | "dialog" | "typed" | "lost" | "failed";

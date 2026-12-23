@@ -23,6 +23,8 @@ describe("useSessionStop", () => {
     const { stopSession } = useSessionStop(reload);
     await stopSession(row({ runningKey: "mt-key-2" }));
     expect(String((globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0])).toBe("/api/session/mt-key-2/terminate");
+    expect(vi.mocked(globalThis.fetch).mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ closing: true }));
+    expect(new Headers(vi.mocked(globalThis.fetch).mock.calls[0]?.[1]?.headers).get("content-type")).toBe("application/json");
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

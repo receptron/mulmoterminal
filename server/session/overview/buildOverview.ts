@@ -1,5 +1,6 @@
 // Which sessions are stopped on the user, and how much is running in each project (#4225). Pure: the
 // caller hands in what it observed about each session.
+import type { AskedQuestion } from "../../../common/askUser.js";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import type { Overview, OverviewProject, OverviewWaiting } from "../../../common/overview.js";
 import { worktreeLabel } from "../../../common/worktreePath.js";
@@ -23,6 +24,7 @@ export interface ObservedSession {
   answerable: boolean;
   /** When its dialog opened, to put the longest wait first. */
   waitingSinceMs: number | null;
+  asked: AskedQuestion | null;
 }
 
 const lastSegment = (dir: string): string => dir.split(/[/\\]/).filter(Boolean).at(-1) ?? dir;
@@ -34,7 +36,7 @@ export function projectOf(cwd: string, repo: ProjectRepo | null): ProjectRepo {
 }
 
 const stateOf = (seen: ObservedSession): "waiting" | "working" | "idle" => {
-  if (seen.blocked) return "waiting";
+  if (seen.blocked || seen.asked !== null) return "waiting";
   return seen.working ? "working" : "idle";
 };
 
@@ -69,19 +71,24 @@ function projectRows(sessions: readonly ObservedSession[], projectFor: (seen: Ob
   return [...rows.values()].sort((a, b) => byCodeUnit(a.name, b.name));
 }
 
-const waitingRow = (seen: ObservedSession, project: string): OverviewWaiting => ({
-  session: seen.session,
-  project,
-  title: seen.title,
-  question: seen.question,
-  answerable: seen.answerable,
-});
+interface Wait {
+  sinceMs: number | null;
+  row: OverviewWaiting;
+}
 
-const longestWaitFirst = (a: ObservedSession, b: ObservedSession): number =>
-  (a.waitingSinceMs ?? Number.MAX_SAFE_INTEGER) - (b.waitingSinceMs ?? Number.MAX_SAFE_INTEGER) || byCodeUnit(a.session, b.session);
+/** What a session waits on: its dialog, the question it put with askUser, or both. */
+function waitsOf(seen: ObservedSession, project: string): Wait[] {
+  const { session, title, question, answerable, asked } = seen;
+  const dialog: Wait = { sinceMs: seen.waitingSinceMs, row: { session, project, title, question, answerable, asked: null } };
+  const put: Wait[] = asked ? [{ sinceMs: asked.askedAtMs, row: { session, project, title, question: null, answerable: true, asked } }] : [];
+  return seen.blocked ? [dialog, ...put] : put;
+}
+
+const longestWaitFirst = (a: Wait, b: Wait): number =>
+  (a.sinceMs ?? Number.MAX_SAFE_INTEGER) - (b.sinceMs ?? Number.MAX_SAFE_INTEGER) || byCodeUnit(a.row.session, b.row.session);
 
 export function buildOverview(sessions: readonly ObservedSession[]): Overview {
   const projectFor = projectsOf(sessions);
-  const waiting = sessions.filter((seen) => seen.blocked).sort(longestWaitFirst);
-  return { waiting: waiting.map((seen) => waitingRow(seen, projectFor(seen).name)), projects: projectRows(sessions, projectFor) };
+  const waits = sessions.flatMap((seen) => waitsOf(seen, projectFor(seen).name)).sort(longestWaitFirst);
+  return { waiting: waits.map(({ row }) => row), projects: projectRows(sessions, projectFor) };
 }

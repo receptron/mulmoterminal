@@ -19,11 +19,17 @@ export interface Captured {
 
 // SYNCHRONOUS, and therefore only for callers that run at boot or between requests — a docker
 // label, a tmux probe, a keychain read. It blocks the event loop for as long as the child runs,
-// so anything reachable from an HTTP handler must use spawnCaptureAsync below instead.
+// so anything reachable from an HTTP handler must use spawnCaptureAsync below instead. The one
+// exception is a check that must hold for the write right after it, where an await would let the
+// answer change: that one is given a short timeoutMs.
 //
 // stderr is returned SEPARATELY, never folded in: callers here read stdout as data (a keychain
 // secret, a docker label), and a warning printed alongside a successful run would corrupt it.
-export function spawnCapture(bin: string, args: string[], options: { env?: NodeJS.ProcessEnv; cwd?: string; timeoutMs?: number } = {}): Captured {
+export function spawnCapture(
+  bin: string,
+  args: string[],
+  options: { env?: NodeJS.ProcessEnv; cwd?: string; timeoutMs?: number; input?: string } = {},
+): Captured {
   // `env` is spread over the CHILD's whole environment by the caller, never merged here: a caller
   // adding one variable and a caller replacing the environment are different intentions, and
   // silently merging would make the second impossible to express.
