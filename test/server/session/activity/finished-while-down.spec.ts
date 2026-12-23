@@ -67,7 +67,7 @@ it("keeps a count that is known already", () => {
 it.each([
   ["its turn goes on", [end(), prompt], undefined],
   ["the flag was set after that end", [end()], { working: true, at: END + 1 }],
-  ["it was not working", [end()], { working: false, at: END - 1000 }],
+  ["it was not working", [end({ pendingBackgroundAgentCount: 1 })], { working: false, at: END - 1000 }],
   ["nothing was written", [], undefined],
 ])("is left as it is when %s", (_name, records, restored) => {
   expect(settle(records, restored)).toEqual([]);
