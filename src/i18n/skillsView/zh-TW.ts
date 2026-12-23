@@ -43,6 +43,7 @@ export const skillsViewZhTW = {
       startFailed: "無法開始。{error}",
       draftFailed: "無法開啟建立任務的儲存格。",
       draftStarted: "已開啟建立任務的儲存格。請在那裡確認草稿並核准。",
+      draftNoCell: "工作階段正在執行，但網格已滿，因此沒有終端機。請先關閉一個終端機，再從資料庫中恢復它。",
       earlier: "之前的結果（{count}）",
       withSkill: "有技能",
       withoutSkill: "無技能",

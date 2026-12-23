@@ -87,6 +87,7 @@ export const tipsZhTW: Messages["tips"] = {
     issueStart: "處理此 issue",
     issueStartChoose: "處理此 issue — 選擇一個複本",
     issueStartReading: "正在確認複本的位置…",
+    issueStartNoCell: "{issue} 的工作階段正在執行，但網格已滿，因此沒有終端機。請先關閉一個終端機，再重新點擊開始。",
     pin: "釘選到工具列",
     unpin: "從工具列取消釘選",
     runsOnAccount: "在 {account} 帳號上執行",

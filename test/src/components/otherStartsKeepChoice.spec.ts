@@ -7,11 +7,12 @@ import { createI18n } from "vue-i18n";
 import { router } from "../../../src/router";
 import { officeMode } from "../../../src/composables/officeMode";
 import { startCollectionChat } from "../../../src/composables/useChatLauncher";
-import { startIssueWork, type IssueStartOptions } from "../../../src/composables/useIssueStart";
+import { startIssueWork, useIssueStart, type IssueStartOptions } from "../../../src/composables/useIssueStart";
 import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { startMemoryTidy, startPromote, startRepeatPromote } from "../../../src/components/library/libraryPromoteStart";
 import { skillsViewEn } from "../../../src/i18n/skillsView/en";
 import type { LibraryConversation } from "../../../common/library";
+import { MAX_TERMINALS } from "../../../src/components/gridTabs";
 import GridView from "../../../src/components/GridView.vue";
 import SkillEvalPanel from "../../../src/components/SkillEvalPanel.vue";
 
@@ -307,5 +308,60 @@ describe("an issue whose session is there already", () => {
     await finish(resumed);
     expect(place()).toBe("terminals");
     expect(onScreen()).toBe(STARTED);
+  });
+});
+
+describe("a session the full grid has no cell for (#4289)", () => {
+  const NO_ISSUE_CELL = "acme/web#7 is running, but the grid is full, so it has no terminal. Close one, then press Start on it again.";
+  const NO_CELL = "The session is running, but the grid is full, so it has no terminal. Close one, then resume it from the Library.";
+  const repeat = () => startRepeatPromote("r1", "rule");
+  /** What the page says once the session is there, with `running` terminals open. */
+  const saidWith = async (running: number, path: string, ask: () => Promise<unknown>, leaves: boolean): Promise<unknown> => {
+    await show(path, { expanded: null, sessions: Array.from({ length: running }, (_, n) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`) });
+    let said: unknown;
+    const finish = await start(() => ask().then((result) => (said = result)));
+    if (leaves) await goTo("/wiki");
+    await finish();
+    expect(sessions().includes(STARTED)).toBe(running < MAX_TERMINALS);
+    return said;
+  };
+  const issueSaid = (options?: IssueStartOptions) => async () => [await issue(options), useIssueStart().startError.value];
+  const evalSaid = async () => {
+    await draftTasks();
+    await flushPromises();
+  };
+
+  describe.each([
+    ["stays", false],
+    ["leaves", true],
+  ])("when the user %s", (_name, leaves) => {
+    it.each([
+      ["the GitHub list", "/github", issueSaid()],
+      ["the board", "/github", issueSaid({ run: true, reveal: false })],
+    ])("the start from %s counts as started, and says how to get to it", async (_from, path, ask) => {
+      expect(await saidWith(MAX_TERMINALS, path, ask, leaves)).toEqual([true, NO_ISSUE_CELL]);
+    });
+
+    it.each([
+      ["a promoted conversation", () => startPromote(conversation, "skill")],
+      ["a tidy-up", () => startMemoryTidy("p")],
+      ["a promoted instruction", repeat],
+    ])("the Library says so of %s", async (_what, ask) => {
+      expect(await saidWith(MAX_TERMINALS, "/library", ask, leaves)).toBe("libraryView.promote.noCell");
+    });
+
+    it("the skill evaluation says so instead of pointing at a cell", async () => {
+      await saidWith(MAX_TERMINALS, "/skills", evalSaid, leaves);
+      expect(panel?.find("[data-testid=skill-eval-notice]").text()).toBe(NO_CELL);
+    });
+  });
+
+  it("says nothing of it while there is room for one more", async () => {
+    expect(await saidWith(MAX_TERMINALS - 1, "/github", issueSaid(), false)).toEqual([true, null]);
+    wrapper.unmount();
+    expect(await saidWith(MAX_TERMINALS - 1, "/library", repeat, false)).toBeNull();
+    wrapper.unmount();
+    await saidWith(MAX_TERMINALS - 1, "/skills", evalSaid, false);
+    expect(panel?.find("[data-testid=skill-eval-notice]").text()).toBe(skillsViewEn.skillsView.eval.draftStarted);
   });
 });

@@ -43,6 +43,7 @@ export const skillsViewKo = {
       startFailed: "시작할 수 없습니다. {error}",
       draftFailed: "과제를 만드는 셀을 열 수 없습니다.",
       draftStarted: "과제를 만드는 셀을 열었습니다. 거기서 초안을 확인하고 승인해 주세요.",
+      draftNoCell: "세션이 실행 중이지만 그리드가 가득 차서 터미널이 없습니다. 하나를 닫은 뒤 라이브러리에서 다시 여세요.",
       earlier: "이전 결과({count})",
       withSkill: "스킬 있음",
       withoutSkill: "스킬 없음",

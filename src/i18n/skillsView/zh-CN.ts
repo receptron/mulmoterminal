@@ -43,6 +43,7 @@ export const skillsViewZhCN = {
       startFailed: "无法开始。{error}",
       draftFailed: "无法打开创建任务的单元。",
       draftStarted: "已打开创建任务的单元。请在那里确认草稿并批准。",
+      draftNoCell: "会话正在运行，但网格已满，因此没有终端。请先关闭一个终端，再从资料库中恢复它。",
       earlier: "之前的结果（{count}）",
       withSkill: "有技能",
       withoutSkill: "无技能",

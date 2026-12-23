@@ -171,8 +171,8 @@ async function draft(): Promise<void> {
     return;
   }
   // The skill asks before it writes anything, so the cell runs at once rather than as a draft.
-  placeStartedChat({ id: chatId, agent: "claude", draft: false }, asked);
-  notice.value = t("skillsView.eval.draftStarted");
+  const placed = placeStartedChat({ id: chatId, agent: "claude", draft: false }, asked);
+  notice.value = t(placed ? "skillsView.eval.draftStarted" : "skillsView.eval.draftNoCell");
 }
 </script>
 

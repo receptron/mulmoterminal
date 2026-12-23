@@ -44,6 +44,7 @@ export const skillsViewEn = {
       startFailed: "Could not start. {error}",
       draftFailed: "The cell that drafts the tasks could not be opened.",
       draftStarted: "A cell is drafting the tasks. Check the draft there and approve it.",
+      draftNoCell: "The session is running, but the grid is full, so it has no terminal. Close one, then resume it from the Library.",
       earlier: "Earlier results ({count})",
       withSkill: "With skill",
       withoutSkill: "Without",
