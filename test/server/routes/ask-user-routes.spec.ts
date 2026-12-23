@@ -108,6 +108,7 @@ describe("asking", () => {
 
 describe("answering", () => {
   it.each([
+    [{ option: 0 }, 'My answer to "Which side?": Left'],
     [{ option: 1 }, 'My answer to "Which side?": Right'],
     [{ words: "The middle" }, 'My answer to "Which side?", in my own words: The middle'],
   ])("types %o into the session, once", async (picked, line) => {

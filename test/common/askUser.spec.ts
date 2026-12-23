@@ -170,7 +170,8 @@ describe("an answer", () => {
     ].forEach((body) => expect(readAskAnswer(body, question)).toBeNull());
   });
   it("names the question it answers", () => {
-    expect(askAnswerMessage(question, { option: 1 })).toBe('My answer to "Which side?": Right');
+    expect([0, 1].map((option) => askAnswerMessage(question, { option }))).toEqual(['My answer to "Which side?": Left', 'My answer to "Which side?": Right']);
+    expect(askAnswerMessage({ ...question, decision: "Which way?" }, { option: 0 })).toBe('My answer to "Which way?": Left');
     expect(askAnswerMessage(question, { words: " a\nb " })).toBe('My answer to "Which side?", in my own words: a\nb');
   });
 });

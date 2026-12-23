@@ -127,7 +127,9 @@ describe("readOverviewBody", () => {
       ["s1", null],
     ]);
     expect(built.projects[0]).toMatchObject({ waiting: 2, idle: 0 });
-    expect(buildOverview([seen({ asked, answerable: false })]).waiting[0]).toMatchObject({ asked, answerable: true });
+    expect(
+      buildOverview([seen({ asked, title: "Add a button", cwd: "/w/shop", repo: repo("Me/Shop", "me/shop"), question, answerable: false })]).waiting,
+    ).toEqual([{ session: "s1", project: "Me/Shop", title: "Add a button", question: null, answerable: true, asked }]);
     expect(buildOverview([seen({ asked })]).projects[0]).toMatchObject({ waiting: 1, idle: 0 });
     expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
     const older = { ...built.waiting[1], asked: undefined };

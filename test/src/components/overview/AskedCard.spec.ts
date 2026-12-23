@@ -78,6 +78,57 @@ describe("AskedCard", () => {
     expect(right?.text()).toContain("It is read last");
   });
 
+  // The whole card as the browser is given it, so that nothing on it can be another thing than it was.
+  const outline = (element: Element): unknown[] => {
+    const attributes = [...element.attributes].filter(({ name }) => !["class", "id", "for"].includes(name)).map(({ name, value }) => `${name}=${value}`);
+    const inside = [...element.childNodes].flatMap((node): unknown[] => {
+      if (node instanceof Element) return [outline(node)];
+      const text = node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "").trim() : "";
+      return text === "" ? [] : [text];
+    });
+    // Of the classes only what carries meaning: line breaks kept, and which choice is the recommended one.
+    const looks = ["whitespace-pre-wrap", "border-accent"].filter((name) => element.classList.contains(name));
+    return [[element.tagName.toLowerCase(), ...attributes, ...looks].join(" "), ...inside];
+  };
+  const THREE = ["One", "Two", "Three"].map((label) => ({ label, consequence: `${label} it is` }));
+
+  it.each([0, 1, 2])("is the question whole, and sends the option pressed, with option %i recommended", async (recommended) => {
+    const figure = { mermaid: "graph LR; A-->B", caption: "A leads to B" };
+    draw.mockResolvedValue({ src: "data:image/svg+xml,x", width: 30, height: 20 });
+    const optionOutline = ({ label, consequence }: (typeof THREE)[number], index: number) => [
+      `button type=button data-testid=asked-option aria-disabled=false${index === recommended ? " border-accent" : ""}`,
+      ["span", ["span", label], ...(index === recommended ? [["span", "Recommended"]] : [])],
+      ["span whitespace-pre-wrap", consequence],
+      ...(index === recommended ? [["span whitespace-pre-wrap", "Why: It is read last"]] : []),
+    ];
+    for (const pressed of [0, 1, 2]) {
+      posts = [];
+      const wrapper = await shown(question(`q-${recommended}-${pressed}`, { session: "s7", options: THREE, recommended, figure, attempts: 2 }));
+      expect(outline(wrapper.get("[data-testid=overview-waiting]").element)).toEqual([
+        "article data-testid=overview-waiting aria-label=me/app, Add a button",
+        ["header", ["span", "me/app"], ["span", "Add a button"]],
+        ["h3 data-testid=asked-decision", "Which side?"],
+        ["p whitespace-pre-wrap", "The <b>button</b> is new."],
+        ["figure", ["img src=data:image/svg+xml,x width=30 height=20 alt= data-testid=asked-figure"], ["figcaption whitespace-pre-wrap", "A leads to B"]],
+        ...THREE.map(optionOutline),
+        ["label", "Answer in your own words"],
+        ["textarea rows=2 maxlength=8000 data-testid=asked-words"],
+        ["button type=button data-testid=asked-send-words aria-disabled=true", "Answer with this"],
+        [
+          "div",
+          ["button type=button data-testid=overview-open-terminal aria-label=Open the terminal, me/app, Add a button", "Open the terminal"],
+          ["button type=button data-testid=asked-put-away aria-disabled=false", "Put this question away"],
+        ],
+        ["p", expect.stringContaining("not in the grid yet")],
+      ]);
+      expect(wrapper.get("label").attributes("for")).toBe(wrapper.get("[data-testid=asked-words]").attributes("id"));
+      await wrapper.findAll("[data-testid=asked-option]")[pressed]?.trigger("click");
+      await flushPromises();
+      expect(posts).toEqual([{ url: "/api/asked/s7/answer", body: { id: `q-${recommended}-${pressed}`, attempts: 2, option: pressed } }]);
+      wrapper.unmount();
+    }
+  });
+
   it("sends the choice for that question, once, and leaves with it", async () => {
     const wrapper = await shown(question("q-once"));
     served = listing();

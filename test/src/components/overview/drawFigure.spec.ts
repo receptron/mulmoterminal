@@ -16,7 +16,7 @@ describe("drawFigure", () => {
   it("makes an image of the drawing in its own size, nothing of it lost", async () => {
     const figure = await drawFigure("graph LR; A-->B");
     expect(figure).toMatchObject({ width: 121, height: 60 });
-    expect(decodeURIComponent(figure?.src.split(",")[1] ?? "")).toBe(SVG);
+    expect(figure?.src).toBe(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(SVG)}`);
   });
   it("asks for strict and for a font it can measure, after whatever the source sets", async () => {
     const source = '%%{init: {"fontFamily": "Nowhere"}}%%\ngraph LR; A-->B';
