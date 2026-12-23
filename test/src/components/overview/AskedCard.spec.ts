@@ -67,6 +67,16 @@ const shown = async (asked: AskedQuestion) => {
   return wrapper;
 };
 
+const pointerAt = async (element: Element, type: "pointerdown" | "pointerup" | "pointercancel" | "click", detail = 1) => {
+  // Vue passes on no event of the millisecond in which its listener was added.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const event = new PointerEvent(type, { bubbles: true, cancelable: true, detail });
+  Object.defineProperty(event, "timeStamp", { value: performance.now() });
+  element.dispatchEvent(event);
+  await flushPromises();
+};
+const pressAt = (element: Element, detail: number) => pointerAt(element, "click", detail);
+
 describe("AskedCard", () => {
   it("shows all that is needed to decide, as text, with the recommended choice marked", async () => {
     const wrapper = await shown(question("q-show"));
@@ -477,6 +487,71 @@ describe("AskedCard", () => {
     ]);
     askedDrafts.clear();
     wrapper.unmount();
+  });
+
+  it("takes the second press of a double-click for the card that has gone, not for the one now in its place", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const [one, two] = [question("q-goes"), question("q-moves-up", { session: "s2" })];
+    served = listing(one, two);
+    const wrapper = mount(OverviewPane);
+    await flushPromises();
+    const now = (what: string) => wrapper.get(`[data-testid=${what}]`).element;
+    await pressAt(now("asked-put-away"), 1);
+    expect(posts).toEqual([]);
+    vi.advanceTimersByTime(500);
+    served = listing(two);
+    await pressAt(now("asked-put-away"), 1);
+    expect(wrapper.findAll("[data-testid=asked-decision]")).toHaveLength(1);
+    for (const what of ["asked-put-away", "asked-option"]) await pressAt(now(what), 2);
+    vi.advanceTimersByTime(499);
+    await pressAt(now("asked-option"), 1);
+    expect(posts.map(({ url }) => url)).toEqual(["/api/asked/s1/dismiss"]);
+    // A list that says the same again moves nothing.
+    vi.advanceTimersByTime(1);
+    await refreshOverview();
+    await flushPromises();
+    await pressAt(now("asked-option"), 1);
+    expect(posts.map(({ url }) => url)).toEqual(["/api/asked/s1/dismiss", "/api/asked/s2/answer"]);
+    vi.useRealTimers();
+  });
+
+  it.each<[string, () => unknown]>([
+    ["another question took the place of the one it was meant for", () => (served = listing(question("q-next", { session: "s2" })))],
+    ["a notice above pushed the cards down", () => vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"))],
+  ])("answers nothing with a press begun just after %s, though let go later", async (_what, change) => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const wrapper = await shown(question("q-before"));
+    const option = () => wrapper.get("[data-testid=asked-option]").element;
+    vi.advanceTimersByTime(500);
+    change();
+    await refreshOverview();
+    await flushPromises();
+    vi.advanceTimersByTime(100);
+    await pointerAt(option(), "pointerdown");
+    vi.advanceTimersByTime(600);
+    await pointerAt(option(), "pointerup");
+    // As a browser that does not say which pointer clicked.
+    option().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    await flushPromises();
+    expect(posts).toEqual([]);
+    await pointerAt(option(), "pointerdown");
+    await pointerAt(option(), "click");
+    expect(posts).toHaveLength(1);
+    wrapper.unmount();
+    vi.useRealTimers();
+  });
+
+  it("does not hold a scroll by touch, begun as the list appeared, against a later press", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const wrapper = await shown(question("q-scrolled"));
+    const option = wrapper.get("[data-testid=asked-option]").element;
+    await pointerAt(option, "pointerdown");
+    await pointerAt(option, "pointercancel");
+    vi.advanceTimersByTime(500);
+    await pressAt(option, 1);
+    expect(posts).toHaveLength(1);
+    wrapper.unmount();
+    vi.useRealTimers();
   });
 
   it("takes nothing over from the question it replaces in the same session, whose answer and figure come late", async () => {

@@ -117,6 +117,8 @@ The question appears on the **Overview**, the screen that gathers what every pro
 to answer. Press the choice you want, or write your own words and press **Answer with this**. Your answer
 is typed into the agent's terminal as your next message, and the question goes away.
 
+- Just after something on the list changes, a press of the mouse or a finger does nothing for half a second, so that it
+  never answers a question that has just moved under it. Press again.
 - **Put this question away** closes it without an answer. The agent has finished its turn and is
   told nothing. To tell it something, write that as your answer.
 - **The terminal is not running, is scrolled back or split, or has another question open:** the answer is not typed

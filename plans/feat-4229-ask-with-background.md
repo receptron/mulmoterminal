@@ -40,6 +40,10 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
 - An answer names the question's id and how many answers had been tried when its user saw it. The server takes it
   only while both still hold, in the same step that saves it as being sent. So a second answer, from another tab or a
   double click, is refused, and so is one given before its user could see that the last may have arrived.
+- A question that goes gives its place on the screen to the next, and a figure or a text that changes moves the buttons
+  below it. So a press of the pointer counts only once nothing in the list has changed for half a second, judged by when
+  the button went down. Before that it does nothing, even on what did not move. The keyboard's always counts, since it
+  presses what has the focus.
 - Once an answer may have arrived, the question says so until it is answered or put away, though a later one did not.
 - Questions that cannot be read now are not written over: nothing is asked or listed until they can. A file that is
   no JSON is set aside.

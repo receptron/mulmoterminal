@@ -7,6 +7,7 @@ import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
 import { overview, overviewFailed, refreshOverview } from "../../composables/overviewStore";
+import { useSettledClicks } from "../../composables/useSettledClicks";
 import type { OverviewProject } from "../../../common/overview";
 
 const { t } = useI18n();
@@ -35,6 +36,9 @@ watch(
   { flush: "pre" },
 );
 
+// The card below one that goes takes its place, and what a card says moves its own buttons.
+const settled = useSettledClicks(list, () => overviewFailed.value);
+
 whileOverlayVisible(() => void refreshOverview());
 </script>
 
@@ -44,7 +48,14 @@ whileOverlayVisible(() => void refreshOverview());
       <p v-if="overviewFailed" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-failed">{{ t("overview.loadFailed") }}</p>
       <p v-if="!overview && !overviewFailed" class="m-0 text-[13px] text-dim">{{ t("overview.loading") }}</p>
       <template v-if="overview">
-        <section ref="list" class="flex flex-col gap-3">
+        <section
+          ref="list"
+          class="flex flex-col gap-3"
+          @pointerdown.capture="settled.onPointerdown"
+          @pointerup.capture="settled.onPointerup"
+          @pointercancel.capture="settled.onPointercancel"
+          @click.capture="settled.onClick"
+        >
           <h2 ref="listTitle" tabindex="-1" class="m-0 text-[16px] font-[650] text-fg">
             {{ waiting.length > 0 ? t("overview.waitingTitle", { count: waiting.length }) : t("overview.nothingWaiting") }}
           </h2>
