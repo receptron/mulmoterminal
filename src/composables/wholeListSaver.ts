@@ -30,9 +30,9 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   let underWay = 0;
   let landed = 0;
   let heardFromServer = false;
-  let base = {}; // what edits are built on: a new one from the first read, as those before it lack what the file has
-  // One for good: `edited` hands an edit under way to a section opened since, so none starts without it.
-  const draft = newSaveDraft();
+  // One for good, as `edited` hands an edit under way to a section opened since, so none starts without
+  // it: but for the first read, as the edits made before it lack what the file has.
+  let draft = newSaveDraft();
   const lastSent: Ref<T | null> = shallowRef<T | null>(null);
   const unconfirmed: Ref<T | null> = shallowRef<T | null>(null);
   const edited = computed<T>(() => lastSent.value ?? unconfirmed.value ?? stored.value);
@@ -44,22 +44,22 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   };
 
   const forgetEdits = (): void => {
-    base = {};
+    draft = newSaveDraft();
     lastSent.value = null;
   };
 
   const saveNext = async (next: T): Promise<boolean> => {
     const askedAt = configSaveTicket();
-    const builtOn = base;
+    const madeIn = draft;
     underWay += 1;
     lastSent.value = next;
     // One at a time, so the server ends on the value sent last.
-    const sent = previous.then(() => postConfigField(field, next, { askedAt, draft }));
+    const sent = previous.then(() => postConfigField(field, next, { askedAt, draft: madeIn }));
     previous = sent;
     const answer = await sent;
     if (answer.ok || answer.mayBeSaved) landed += 1;
     if (answer.ok) confirm(read(answer.value));
-    else if (answer.mayBeSaved && builtOn === base) unconfirmed.value = next;
+    else if (answer.mayBeSaved && madeIn === draft) unconfirmed.value = next;
     underWay -= 1;
     if (underWay === 0) lastSent.value = null;
     return answer.ok;

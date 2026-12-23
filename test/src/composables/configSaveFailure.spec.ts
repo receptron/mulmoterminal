@@ -1,12 +1,12 @@
 // #4260. Why a config save failed, and how long the explanation stays.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { effectScope } from "vue";
+import { effectScope, shallowRef } from "vue";
 import { flushPromises } from "@vue/test-utils";
 import { useSavedListMirror } from "../../../src/composables/useSavedListMirror";
 import { configSaveFailure, forgetConfigSaveFailure, reasonOfRefusal, reasonOfThrow } from "../../../src/composables/configSaveFailure";
 import { postConfigField } from "../../../src/composables/postConfigField";
 import { promoteToolbarPin } from "../../../src/composables/toolbarPins";
-import { wholeListSavesWentWell } from "../../../src/composables/wholeListSaver";
+import { createWholeListSaver, wholeListSavesWentWell } from "../../../src/composables/wholeListSaver";
 import { useAppConfig } from "../../../src/composables/useAppConfig";
 import { requestTimeoutError } from "../../../src/utils/requestTimeout";
 import { CONFIG_SAVE_REFUSAL_STATUS } from "../../../common/configSaveRefusal";
@@ -268,5 +268,21 @@ describe("failures of two lists at once", () => {
     expect(await wholeListSavesWentWell()).toBe(false);
     expect(reason()).toMatchObject({ kind: "busy" });
     expect(await wholeListSavesWentWell()).toBe(true);
+  });
+});
+
+describe("an edit made before the first config read", () => {
+  const strings = (echo: unknown): string[] => (Array.isArray(echo) ? echo.map(String) : []);
+
+  it("is not settled by one made after it, which lacks it", async () => {
+    const { save, edited, startRead } = createWholeListSaver<string[]>("prRepos", shallowRef<string[]>([]), strings);
+    answers.push(busy);
+    const adopt = startRead();
+    void save(["o/a"]);
+    adopt(["o/x"]);
+    void save([...edited.value, "o/b"]);
+    expect(await wholeListSavesWentWell()).toBe(false);
+    expect(edited.value).toEqual(["o/x", "o/b"]);
+    expect(reason()).toMatchObject({ kind: "busy" });
   });
 });
