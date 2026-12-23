@@ -61,6 +61,16 @@ describe("the questions put to the user", () => {
     expect(await createAskedQuestions(file).all()).toEqual([]);
   });
 
+  it("writes nothing where nothing changed, which a full disk would then refuse", async () => {
+    const file = disk();
+    const asked = createAskedQuestions(file);
+    const { id } = await ask(asked, REQUEST);
+    file.failNext();
+    await asked.forget("s2");
+    expect(await asked.putAway(seen("other"))).toBe("gone");
+    expect(await asked.putAway(seen(id))).toBe("unsaved");
+  });
+
   it("is idle only once what was asked for is on disk", async () => {
     const file = disk();
     const held = deferred();

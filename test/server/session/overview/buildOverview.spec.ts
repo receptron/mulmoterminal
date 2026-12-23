@@ -54,6 +54,11 @@ describe("buildOverview", () => {
     expect(buildOverview(sessions).waiting.map((row) => row.session)).toEqual(["early", "late", "unknown"]);
   });
 
+  it("lists those that wait since the same moment in one order, however they are read", () => {
+    const sessions = ["b", "c", "a"].map((session) => seen({ session, blocked: true, waitingSinceMs: 5 }));
+    expect(buildOverview(sessions).waiting.map((row) => row.session)).toEqual(["a", "b", "c"]);
+  });
+
   it("counts each session once, a stopped one as waiting even mid-turn", () => {
     const sessions = [
       seen({ blocked: true, working: true }),
@@ -128,6 +133,8 @@ describe("readOverviewBody", () => {
     const older = { ...built.waiting[1], asked: undefined };
     expect(readOverviewBody({ ...built, waiting: [older] })?.waiting[0]?.asked).toBeNull();
     expect(readOverviewBody({ ...built, waiting: [{ ...older, asked: {} }] })).toBeNull();
+    expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[0], asked: { ...asked, decision: 5 } }] })).toBeNull();
+    expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[2], question: { ...question, toolUseId: 5 } }] })).toBeNull();
     expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[0], session: "s2" }] })).toBeNull();
   });
 });
