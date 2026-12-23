@@ -441,6 +441,41 @@ describe("AskedCard", () => {
     expect(wrapper.find("[data-testid=asked-problem]").exists()).toBe(false);
   });
 
+  it("keeps two questions on the screen apart: the label, the words, what is under way, and where the answer goes", async () => {
+    served = listing(
+      question("q-one-of-two", { figure: { mermaid: "first", caption: "First" } }),
+      question("q-two-of-two", { session: "s2", figure: { mermaid: "second", caption: "Second" } }),
+    );
+    draw.mockImplementation(async (source: string) => ({ src: `data:image/svg+xml,${source}`, width: 30, height: 20 }));
+    const wrapper = mount(OverviewPane, { attachTo: document.body });
+    await flushPromises();
+    const [first, second] = wrapper.findAll("[data-testid=overview-waiting]");
+    if (!first || !second) throw new Error("two cards");
+    const labelled = [first, second].map((card) => card.get<HTMLLabelElement>("label").element.control);
+    expect(labelled).toEqual([first, second].map((card) => card.get("[data-testid=asked-words]").element));
+    expect(labelled[0]).not.toBe(labelled[1]);
+    expect([first, second].map((card) => card.get("[data-testid=asked-figure]").attributes("src"))).toEqual([
+      "data:image/svg+xml,first",
+      "data:image/svg+xml,second",
+    ]);
+    await first.get("[data-testid=asked-words]").setValue("To the first");
+    await second.get("[data-testid=asked-words]").setValue("To the second");
+    reply = refused("unknown");
+    await second.get("[data-testid=asked-send-words]").trigger("click");
+    await flushPromises();
+    expect([first, second].map((card) => card.find("[data-testid=asked-problem]").exists())).toEqual([false, true]);
+    expect([first, second].map((card) => card.get("[data-testid=asked-option]").attributes("aria-disabled"))).toEqual(["false", "true"]);
+    reply = () => new Promise<never>(() => undefined);
+    await first.get("[data-testid=asked-send-words]").trigger("click");
+    expect([first, second].map((card) => card.find("[data-testid=asked-progress]").exists())).toEqual([true, false]);
+    expect(posts).toEqual([
+      { url: "/api/asked/s2/answer", body: { id: "q-two-of-two", attempts: 0, words: "To the second" } },
+      { url: "/api/asked/s1/answer", body: { id: "q-one-of-two", attempts: 0, words: "To the first" } },
+    ]);
+    askedDrafts.clear();
+    wrapper.unmount();
+  });
+
   it("takes nothing over from the question it replaces in the same session, whose answer and figure come late", async () => {
     const [drawing, answering] = [deferred<object>(), deferred<Response>()];
     const figureOf = (name: string) => ({ src: `data:image/svg+xml,${name}`, width: 30, height: 20 });
