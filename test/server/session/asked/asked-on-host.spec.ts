@@ -15,17 +15,18 @@ vi.mock("../../../../server/config/env.js", async (original) => {
   return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir, BIND_HOST: "::1", PORT: 34999 };
 });
 const OPEN_ROUTE: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] };
-const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[]; startedHere: boolean[] } => ({
+const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[]; startedHere: boolean[]; held: () => Promise<string[] | null> } => ({
   route: { pane: null, clients: null },
   alone: [],
   startedHere: [],
+  held: async () => [],
 }));
 vi.mock("../../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxKeyRouteNow: () => pane.route,
   tmuxAgentPaneAlone: () => pane.alone.shift() ?? true,
   tmuxStartedHere: () => pane.startedHere.shift() ?? true,
-  tmuxHeldIfInstalled: async () => [],
+  tmuxHeldIfInstalled: () => pane.held(),
 }));
 vi.mock("../../../../server/session/registry.js", async (original) => ({
   ...(await original<typeof import("../../../../server/session/registry.js")>()),
@@ -121,8 +122,13 @@ describe("typing an answer", () => {
   let takesKeys: boolean[];
   let whileReadingScreen: (() => void)[];
   const writes = vi.fn<(session: string, chunk: string) => boolean>();
+  // As the chat's, whose own writes are counted with everybody's.
+  const counted = (session: string, chunk: string) => {
+    noteOtherWrite(session);
+    return writes(session, chunk);
+  };
   const answering = () => {
-    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: counted, scheduleSubmit: (submit) => submit() });
     return typingInto(
       typingOnHost(
         sender,
@@ -356,6 +362,21 @@ describe("typing an answer", () => {
       expect(await typed()).toBe("unknown");
       expect(written).toHaveLength(2);
     });
+    // What is typed before the paste is emptied out by the sender. After it, the Enter would submit both.
+    it.each(MOMENTS.map(([when, at, outcome]) => [when, at, outcome === "unknown" ? "unknown" : "sent"] as const))(
+      "%s, the user's own typing gives %3$s",
+      async (_when, at, outcome) => {
+        for (const type of [() => noteInput(ID, "x"), () => writeAnswerKey(ID, "1")]) {
+          written = [];
+          whileReadingScreen = [];
+          writes.mockImplementation((_session, chunk) => written.push(chunk) > 0);
+          const send = answering();
+          at(type);
+          expect(await send("left")).toBe(outcome);
+          expect(written).toHaveLength(outcome === "sent" ? 2 : 1);
+        }
+      },
+    );
     describe.each(MOMENTS)("%s", (_when, at, outcome) => {
       it.each(CHANGES)("%s stops it", async (_what, change) => {
         const type = answering();
@@ -419,8 +440,17 @@ it("drops the question of a session that tmux no longer holds, unless a terminal
   await whenSessionStatePersisted();
   expect(await askedQuestions.of(ID)).not.toBeNull();
   ptys.delete(ID);
+  for (const held of [[ID], null]) {
+    pane.held = async () => held;
+    forgetQuestionOf(ID);
+    await whenSessionStatePersisted();
+    expect(await askedQuestions.of(ID)).not.toBeNull();
+  }
+  // tmux takes its time, and a server that stops meanwhile waits for it.
+  pane.held = () => new Promise((resolve) => setTimeout(() => resolve([]), 30));
   forgetQuestionOf(ID);
   await whenSessionStatePersisted();
+  expect(JSON.parse(await readFile(path.join(home.dir, askedQuestionsFileName("::1", 34999)), "utf8"))).toEqual([]);
   expect(await askedQuestions.of(ID)).toBeNull();
 });
 

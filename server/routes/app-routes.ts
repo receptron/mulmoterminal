@@ -890,12 +890,15 @@ function mountProcessesPageRoutes(app: Express, deps: AppRouteDeps): void {
 }
 
 // showInPane / requestCheck (#3022) and askUser (#4229): host tools, before the /api/plugin/:toolName catch-all.
-function mountPaneAndAskTools(app: Express, deps: AppRouteDeps): void {
+export function mountPaneAndAskTools(app: Express, deps: Pick<AppRouteDeps, "publish" | "isAllowedOrigin">): void {
   mountPaneToolRoutes(app, { publish: (channel, data) => deps.publish(channel, data) });
   mountAskUserTool(app, askUserDeps(deps));
 }
 
-function mountOverview(app: Express, deps: AppRouteDeps): void {
+interface OverviewDeps extends Pick<AppRouteDeps, "publish" | "isAllowedOrigin"> {
+  toolStores: { toolCallsStore: Pick<AppRouteDeps["toolStores"]["toolCallsStore"], "get"> };
+}
+export function mountOverview(app: Express, deps: OverviewDeps): void {
   mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session));
   mountAskAnswerRoutes(app, askUserDeps(deps));
 }

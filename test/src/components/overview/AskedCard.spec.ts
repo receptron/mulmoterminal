@@ -107,12 +107,26 @@ describe("AskedCard", () => {
   it.each([
     ["no reply comes", () => Promise.reject(new Error("offline"))],
     ["the reply says nothing it knows", () => new Response("oops", { status: 500 })],
-  ])("says that it may have arrived when %s", async (_name, answered) => {
-    const wrapper = await shown(question("q-unknown"));
-    reply = answered;
-    await wrapper.get("[data-testid=asked-option]").trigger("click");
-    await flushPromises();
-    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
+  ])("says that it may have arrived when %s, and sends no other until the user says so, though the list knows nothing of it", async (_name, answered) => {
+    for (const status of ["open", "undelivered"] as const) {
+      posts = [];
+      const wrapper = await shown(question(`q-unknown-${status}`, { status }));
+      const press = async (what: string) => {
+        await wrapper.get(`[data-testid=${what}]`).trigger("click");
+        await flushPromises();
+      };
+      await wrapper.get("[data-testid=asked-words]").setValue("The middle");
+      reply = answered;
+      await press("asked-option");
+      expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
+      await press("asked-option");
+      await press("asked-send-words");
+      expect(posts).toHaveLength(1);
+      await press("asked-again");
+      await press("asked-send-words");
+      expect(posts).toHaveLength(2);
+      wrapper.unmount();
+    }
   });
 
   it("takes the user's own words in a box with a name, no longer than the server takes", async () => {

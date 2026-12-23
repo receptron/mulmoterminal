@@ -8,13 +8,15 @@ import express from "express";
 import { afterAll, expect, it, vi } from "vitest";
 import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
+import type { ToolCall } from "../../../server/session/types.js";
 
 const home = vi.hoisted(() => ({ dir: "" }));
-const pane = vi.hoisted((): { written: [string, string][]; takes: (chunk: string) => boolean; isPsmux: boolean; shows: string | null } => ({
+const pane = vi.hoisted((): { written: [string, string][]; takes: (chunk: string) => boolean; isPsmux: boolean; shows: string | null; holds: boolean } => ({
   written: [],
   takes: () => true,
   isPsmux: false,
   shows: null,
+  holds: false,
 }));
 vi.mock("../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "overview-"));
@@ -24,6 +26,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxAvailable: () => false,
   tmuxHeldSessionIdsAsync: async () => [],
+  tmuxHasSessionAsync: async () => pane.holds,
   tmuxClearStartupMark: async () => undefined,
   tmuxIsPsmux: () => pane.isPsmux,
   tmuxStartedHere: () => true,
@@ -34,11 +37,9 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
 }));
 const { activity, ptys } = await import("../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../server/session/activity/dialog-record.js");
-const { mountOverviewOnHost } = await import("../../../server/routes/overview-on-host.js");
+const { mountOverview, mountPaneAndAskTools } = await import("../../../server/routes/app-routes.js");
 const { askedQuestions } = await import("../../../server/session/asked/asked-on-host.js");
-const { noteOtherWrite } = await import("../../../server/session/write-to-session.js");
-const { askUserDeps } = await import("../../../server/routes/ask-user-on-host.js");
-const { mountAskAnswerRoutes, mountAskUserTool } = await import("../../../server/routes/ask-user-routes.js");
+const { noteOtherWrite, stopWatchingOtherWrites, watchOtherWrites } = await import("../../../server/session/write-to-session.js");
 
 const { clearedTranscripts } = await import("../../../server/session/transcript/cleared-transcripts.js");
 const { mountHookRoute } = await import("../../../server/routes/hook-routes.js");
@@ -54,13 +55,27 @@ afterAll(async () => {
   await rm(home.dir, { recursive: true, force: true });
 });
 
+const DIALOG_CALL = {
+  toolUseId: "t1",
+  toolName: "AskUserQuestion",
+  toolInput: { questions: [{ question: "Which way?", header: "", options: [{ label: "Up" }, { label: "Down" }], multiSelect: false }] },
+  status: "running",
+  at: 1,
+};
+let calls: ToolCall[] = [];
+let published: [string, unknown][] = [];
+
 function serve() {
+  [calls, published] = [[], []];
   const app = express();
   app.use(express.json());
-  const deps = askUserDeps({ publish: () => undefined, isAllowedOrigin: () => true });
-  mountAskUserTool(app, deps);
-  mountAskAnswerRoutes(app, deps);
-  mountOverviewOnHost(app, async () => []);
+  const deps = {
+    publish: (channel: string, data: unknown) => void published.push([channel, data]),
+    isAllowedOrigin: (origin?: string) => origin !== "https://elsewhere.example",
+    toolStores: { toolCallsStore: { get: async (session: string) => (session === S ? calls : []) } },
+  };
+  mountPaneAndAskTools(app, deps);
+  mountOverview(app, deps);
   const nothing = () => undefined;
   const later = async () => undefined;
   mountHookRoute(app, {
@@ -132,6 +147,19 @@ it("asks nothing for a shell", async () => {
   expect(await askedQuestions.of(S)).toBeNull();
 });
 
+it("asks for an agent that a restart left in tmux, and not for one that has ended", async () => {
+  const call = serve();
+  ptys.delete(S);
+  activity.set(S, { working: true });
+  const ask = async () => (await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }))).body.message;
+  expect(await ask()).toContain("cannot be used here");
+  pane.holds = true;
+  expect(await ask()).toContain("on the user's Overview");
+  pane.holds = false;
+  activity.delete(S);
+  await askedQuestions.forget(S);
+});
+
 it("reads the agent's own screen for whether a dialog of before still stands", async () => {
   const call = serve();
   pane.written = [];
@@ -146,6 +174,39 @@ it("reads the agent's own screen for whether a dialog of before still stands", a
   expect([await answer(1), pane.written.length]).toEqual([200, 2]);
   pane.shows = null;
   activity.delete(S);
+});
+
+it("shows the agent's own dialog with its question beside the one it put, until the screen shows it gone", async () => {
+  const call = serve();
+  ptys.set(S, fakePtyEntry({ tmux: true, term: { ...fakePty(), pid: process.pid } }));
+  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  noteDialogHook(S, { event: "PreToolUse", at: 1, toolName: "AskUserQuestion", toolInput: {}, toolUseId: "t1" });
+  watchOtherWrites(S, "t1");
+  calls = [DIALOG_CALL];
+  const listed = async () => (await call("/api/overview")).body.waiting;
+  expect(await listed()).toMatchObject([
+    { asked: null, answerable: true, question: { toolUseId: "t1", questions: [{ question: "Which way?" }] } },
+    { asked: { decision: "Which side?" }, question: null },
+  ]);
+  noteOtherWrite(S);
+  pane.shows = "❯ 1. Up\n  2. Down";
+  expect(await listed()).toMatchObject([{ asked: null, answerable: false }, { asked: { decision: "Which side?" } }]);
+  pane.shows = "❯ ";
+  expect(await listed()).toMatchObject([{ asked: { decision: "Which side?" } }]);
+  pane.shows = null;
+  activity.delete(S);
+  stopWatchingOtherWrites(S);
+});
+
+it("tells every screen of a question put and of one answered, and takes no answer from another site", async () => {
+  const call = serve();
+  ptys.set(S, fakePtyEntry({ tmux: true, term: { ...fakePty(), pid: process.pid } }));
+  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  expect(published).toEqual([["asked", { session: S }]]);
+  const body = { id: (await askedQuestions.of(S))?.id, attempts: 0, option: 1 };
+  expect((await call(`/api/asked/${S}/answer`, jsonPost(body, { origin: "https://elsewhere.example" }))).status).toBe(403);
+  expect((await call(`/api/asked/${S}/answer`, jsonPost(body))).status).toBe(200);
+  expect(published).toEqual(Array.from({ length: 2 }, () => ["asked", { session: S }]));
 });
 
 it("types through the client on psmux, whose panes no recorder tells", async () => {
