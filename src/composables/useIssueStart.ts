@@ -7,7 +7,8 @@
 // the session with the issue as a `draft` and this side only places the result, exactly as
 // startCollectionChat does for the collection plugin.
 import { ref } from "vue";
-import { placeSpawnedChat } from "./useSpawnedChat";
+import { placeStartedChat } from "./placeStartedChat";
+import { onScreenNow } from "./onScreen";
 import { currentGitlabHosts } from "./useAppConfig";
 import { issueStartPlan, type IssueStartPlan } from "../../common/issueStartPlan";
 import { isRecord } from "../../common/isRecord";
@@ -96,6 +97,7 @@ export interface IssueStartOptions {
 }
 
 async function requestStart(repo: string, issue: number, dir: string, options: IssueStartOptions): Promise<boolean> {
+  const asked = onScreenNow();
   // The view's pick (#2226). A null account is left out, which the server reads as the default login.
   const { agent, account } = currentIssueStartChoice();
   if (useAgentAvailability().unavailableAgents.value.has(agent)) {
@@ -130,7 +132,7 @@ async function requestStart(repo: string, issue: number, dir: string, options: I
   // `agent` is the one the server started or found: a resumed session is whatever agent the worktree
   // already held, and placing it as Claude attaches it on Claude's endpoint (#2227). A reply without
   // the field is from before it existed, when every issue session was Claude.
-  placeSpawnedChat(
+  placeStartedChat(
     {
       id: data.sessionId,
       agent: asTerminalAgent(data.agent),
@@ -138,6 +140,7 @@ async function requestStart(repo: string, issue: number, dir: string, options: I
       ...(data.outcome === "resumed" && typeof data.worktree === "string" ? { resumedIn: data.worktree } : {}),
       ...(options.reveal === false ? { behind: true } : {}),
     },
+    asked,
     { reveal: options.reveal !== false },
   );
   return true;
