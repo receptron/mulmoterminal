@@ -395,12 +395,12 @@ watch(
 // Rather than teach each of those paths about the chat, the focus is caught where it lands — on
 // xterm's own input — and brought to the message box.
 const XTERM_INPUT = "xterm-helper-textarea";
-function onFocusIn(event: FocusEvent): void {
-  const target = event.target;
+function takeFromTerminal(target: EventTarget | null): void {
   if (!(target instanceof HTMLElement) || !target.classList.contains(XTERM_INPUT)) return;
   if (props.peek || root.value?.contains(target)) return;
   input.value?.focus();
 }
+const onFocusIn = (event: FocusEvent): void => takeFromTerminal(event.target);
 let cell: HTMLElement | null = null;
 
 watch(
@@ -415,6 +415,8 @@ onMounted(() => {
   cell = root.value?.parentElement ?? null;
   cell?.addEventListener("focusin", onFocusIn);
   if (props.focusOnMount) input.value?.focus();
+  // The terminal mounts first, and a new session's long before there is a chat to show: it can have the keyboard already.
+  else if (cell?.contains(document.activeElement)) takeFromTerminal(document.activeElement);
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);

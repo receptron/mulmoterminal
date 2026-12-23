@@ -1,6 +1,7 @@
 // The grid's side of the palette's terminal rows (#2446): its roster, and going to one of them.
 import { onBeforeUnmount, onMounted, type Ref } from "vue";
 import { router } from "../router";
+import { goToGrid } from "./gridCover";
 import { gridShownAtChoice } from "./officeMode";
 import { providePaletteTerminals, type PaletteTerminal } from "./commandPalette";
 import { paletteTerminalOf, type TerminalRowSource } from "./paletteTerminalRow";
@@ -33,7 +34,7 @@ export function usePaletteTerminals(rows: () => readonly TerminalRowSource[], ho
     if (!list().some((terminal) => terminal.uid === uid)) return;
     if (router.currentRoute.value.name !== "terminals") {
       gridShownAtChoice();
-      void router.push("/terminals");
+      void goToGrid("/terminals");
     }
     jumps.jumpToTerminal(uid);
   };

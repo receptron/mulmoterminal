@@ -97,6 +97,7 @@ import { isUnknownArray } from "../../common/isUnknownArray";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { useI18n } from "vue-i18n";
 import { officeMode } from "../composables/officeMode";
+import { useInertWhileCovered } from "../composables/useInertWhileCovered";
 import type { FilesPaneAction, FilesTabAction } from "./filesPaneActions";
 import { givesBackEnlargement, keptPaneEnlargement } from "./paneEnlargement";
 
@@ -1595,6 +1596,15 @@ watch([paneOpen, zoomed, tiledPane, () => listMode.value], async ([open, isZoome
 });
 
 const stage = ref<HTMLElement | null>(null);
+useInertWhileCovered(stage, {
+  enlargedUid: () => props.expandedUid,
+  lentUid: () => props.cells.find((cell) => placementOf(cell) === "collection")?.uid ?? null,
+  allUids: () => props.listRows.map((row) => row.uid),
+  focus: (uid) => {
+    const key = slotOf(uid);
+    if (key !== null) conn.focus(key);
+  },
+});
 
 // The other two splitters beside an enlarged cell: the roster's width in list mode, and the
 // thumbnail strip's height in strip mode (#1077). Both divide the STAGE — the file pane divides

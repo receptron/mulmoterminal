@@ -17,6 +17,7 @@
 // shared createHandlerQueue: a collection action can spawn more than one chat before the route
 // changes, and a dropped one is a live agent with nowhere to appear.
 import { router } from "../router";
+import { goToGrid } from "./gridCover";
 import { isGridScreen, officeMode, OFFICE_ROUTE } from "./officeMode";
 import { createHandlerQueue } from "./handlerQueue";
 import type { TerminalAgent } from "../../common/sessionAgent";
@@ -82,7 +83,7 @@ export function placeSpawnedChat(req: SpawnedChatRequest, opts: PlaceOptions = {
   if (opts.reveal === false) return true;
   // The office's documents are not the grid in front either: a chat started there is shown in the
   // office's chat.
-  if (!isGridScreen(router.currentRoute.value.name)) router.push({ name: officeMode.value ? OFFICE_ROUTE : "terminals" }).catch(() => {});
+  if (!isGridScreen(router.currentRoute.value.name)) void goToGrid({ name: officeMode.value ? OFFICE_ROUTE : "terminals" });
   return true;
 }
 
