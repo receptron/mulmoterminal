@@ -106,7 +106,7 @@ screen-reader label are translated. Other parts of the app may still be in Engli
 the picker says so.
 
 When a global setting changed here cannot be saved, a line at the bottom of Settings says why and
-what to do (a checkbox also goes back to the value in force, while typed text stays for another try), for example that `config.json` could not be read and was not
+what to do (a checkbox, or a list you add to and remove from, also goes back to what is in force, while a text field keeps what you typed for another try), for example that `config.json` could not be read and was not
 overwritten.
 
 - **Appearance** — Language, Theme, Terminal font, Terminal font size, Terminal scroll speed, Waiting rows, Grid header read-outs, Toolbar pins

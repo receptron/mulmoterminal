@@ -1,18 +1,12 @@
 // #4260. Why a config save failed, and how long the explanation stays.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { effectScope, nextTick, ref } from "vue";
+import { effectScope, shallowRef } from "vue";
+import { flushPromises } from "@vue/test-utils";
 import { useSavedListMirror } from "../../../src/composables/useSavedListMirror";
-import {
-  configSaveFailure,
-  draftBeingPublished,
-  forgetConfigSaveFailure,
-  newSaveDraft,
-  publishDraft,
-  reasonOfRefusal,
-  reasonOfThrow,
-} from "../../../src/composables/configSaveFailure";
+import { configSaveFailure, forgetConfigSaveFailure, reasonOfRefusal, reasonOfThrow } from "../../../src/composables/configSaveFailure";
 import { postConfigField } from "../../../src/composables/postConfigField";
 import { promoteToolbarPin } from "../../../src/composables/toolbarPins";
+import { createWholeListSaver, wholeListSavesWentWell } from "../../../src/composables/wholeListSaver";
 import { useAppConfig } from "../../../src/composables/useAppConfig";
 import { requestTimeoutError } from "../../../src/utils/requestTimeout";
 import { CONFIG_SAVE_REFUSAL_STATUS } from "../../../common/configSaveRefusal";
@@ -83,18 +77,19 @@ describe("reasonOfThrow", () => {
 
 describe("postConfigField", () => {
   it.each([
-    ["a refusal", busy, { kind: "busy", backup: null }],
-    ["a refusal that is not JSON", async () => new Response("<html>", { status: 502 }), { kind: "unclear", status: 502 }],
-    ["a dead server", throws(new TypeError("Failed to fetch")), { kind: "unreachable" }],
-    ["a timeout", throws(requestTimeoutError(8000)), { kind: "noAnswer" }],
-    ["a refusal whose body never came", async () => stalled(503), { kind: "noAnswer" }],
-    ["a success whose body never came", async () => stalled(200), { kind: "noAnswer" }],
-    ["a success that is not the config", json(200, null), { kind: "unclear", status: 200 }],
-    ["a success without the field", json(200, { other: true }), { kind: "unclear", status: 200 }],
-    ["a success it cannot read", async () => new Response("{", { status: 200 }), { kind: "unclear", status: 200 }],
-  ])("explains %s", async (_name, answer, expected) => {
+    ["a refusal", busy, { kind: "busy", backup: null }, false],
+    ["a rejected value", json(400, { error: "x" }), { kind: "rejected", detail: "x" }, false],
+    ["a refusal that is not JSON", async () => new Response("<html>", { status: 502 }), { kind: "unclear", status: 502 }, true],
+    ["a dead server", throws(new TypeError("Failed to fetch")), { kind: "unreachable" }, true],
+    ["a timeout", throws(requestTimeoutError(8000)), { kind: "noAnswer" }, true],
+    ["a refusal whose body never came", async () => stalled(503), { kind: "noAnswer" }, true],
+    ["a success whose body never came", async () => stalled(200), { kind: "noAnswer" }, true],
+    ["a success that is not the config", json(200, null), { kind: "unclear", status: 200 }, true],
+    ["a success without the field", json(200, { other: true }), { kind: "unclear", status: 200 }, true],
+    ["a success it cannot read", async () => new Response("{", { status: 200 }), { kind: "unclear", status: 200 }, true],
+  ])("explains %s, and says whether it may be saved all the same", async (_name, answer, expected, mayBeSaved) => {
     answers.push(answer);
-    expect(await postConfigField("usageGauge", true)).toEqual({ ok: false });
+    expect(await postConfigField("usageGauge", true)).toEqual({ ok: false, mayBeSaved });
     expect(reason()).toEqual(expected);
   });
 
@@ -187,128 +182,107 @@ describe("a whole list queued behind another save of it", () => {
   });
 });
 
-it("marks only the saves a draft starts, even when publishing it throws", () => {
-  const draft = newSaveDraft();
-  publishDraft(draft, () => expect(draftBeingPublished()).toBe(draft));
-  expect(draftBeingPublished()).toBeNull();
-  expect(() =>
-    publishDraft(draft, () => {
-      throw new Error("x");
-    }),
-  ).toThrow("x");
-  expect(draftBeingPublished()).toBeNull();
-});
-
-describe("two edits of a mirrored list sent before either answer", () => {
-  const { savePrRepos } = useAppConfig();
-  const saved = ref<string[]>([]);
-  let sends: Promise<boolean>[] = [];
+describe("two edits of a settings list made before either answer", () => {
+  const { savePrRepos, editedPrRepos, prRepos } = useAppConfig();
   const openMirror = () => {
     const scope = effectScope();
     const mirror = scope.run(() =>
       useSavedListMirror(
-        () => saved.value,
-        (next) => sends.push(savePrRepos(next)),
+        () => editedPrRepos.value,
+        (next) => void savePrRepos(next),
       ),
     );
     if (!mirror) throw new Error("the scope did not run");
-    return { add: (repo: string) => mirror.replace([...mirror.items.value, repo]), close: () => scope.stop() };
-  };
-  const hold = (answer: () => Promise<Response>) => {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    answers.push(async () => {
-      await held;
-      return answer();
-    });
-    return release;
+    return { items: mirror.items, add: (repo: string) => mirror.replace([...mirror.items.value, repo]), close: () => scope.stop() };
   };
   const kept = (...repos: string[]) => json(200, { prRepos: repos });
   const sentLists = () => vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).prRepos);
-  const answerIn = async (first: 0 | 1, releases: (() => void)[]) => {
-    for (const which of [first, 1 - first]) {
-      releases[which]?.();
-      await sends[which];
-    }
-  };
+
   beforeEach(() => {
-    sends = [];
-    saved.value = [];
+    prRepos.value = [];
   });
 
-  it.each([0, 1] as const)("settles the refused one when the other holds it too (answer %i first)", async (first) => {
-    const releases = [hold(busy), hold(kept("o/a", "o/b"))];
-    const { add } = openMirror();
+  it("settles the refused one when the other holds it too", async () => {
+    answers.push(busy, kept("o/a", "o/b"));
+    const { items, add } = openMirror();
     add("o/a");
     add("o/b");
+    await flushPromises();
     expect(sentLists()).toEqual([["o/a"], ["o/a", "o/b"]]);
-    await answerIn(first, releases);
+    expect(items.value).toEqual(["o/a", "o/b"]);
     expect(reason()).toBeNull();
   });
 
-  it.each([0, 1] as const)("explains the later one when only the earlier is saved (answer %i first)", async (first) => {
-    const releases = [hold(kept("o/a")), hold(busy)];
-    const { add } = openMirror();
+  it("explains the later one when only the earlier is saved, and shows what is saved", async () => {
+    answers.push(kept("o/a"), busy);
+    const { items, add } = openMirror();
     add("o/a");
     add("o/b");
-    await answerIn(first, releases);
+    await flushPromises();
+    expect(items.value).toEqual(["o/a"]);
     expect(reason()).toMatchObject({ kind: "busy" });
   });
 
-  it.each([0, 1] as const)("explains the refused one when the server dropped it from the other (answer %i first)", async (first) => {
-    const releases = [hold(busy), hold(kept("o/b"))];
-    const { add } = openMirror();
+  it("keeps one whose answer never came, for the next to be built on", async () => {
+    answers.push(async () => stalled(200), kept("o/a", "o/b"));
+    const { items, add } = openMirror();
     add("o/a");
+    await flushPromises();
+    expect(items.value).toEqual(["o/a"]);
+    expect(reason()).toMatchObject({ kind: "noAnswer" });
     add("o/b");
-    await answerIn(first, releases);
-    expect(reason()).toMatchObject({ kind: "busy" });
-  });
-
-  it("remembers the latest list saved when an older answer arrives after it", async () => {
-    const releases = [hold(kept("o/a")), hold(busy), hold(kept("o/a", "o/b", "o/c"))];
-    const { add } = openMirror();
-    ["o/a", "o/b", "o/c"].forEach(add);
-    for (const which of [2, 0, 1]) {
-      releases[which]?.();
-      await sends[which];
-    }
-    expect(await Promise.all(sends)).toEqual([true, false, true]);
+    await flushPromises();
+    expect(sentLists()).toEqual([["o/a"], ["o/a", "o/b"]]);
     expect(reason()).toBeNull();
   });
 
-  it("keeps the explanation when a list sent after it comes back without the refused edit", async () => {
-    answers.push(busy, kept("o/b"), kept("o/a", "o/b", "o/c"));
+  it("explains the refused one when the server dropped it from the other", async () => {
+    answers.push(busy, kept("o/b"));
     const { add } = openMirror();
     add("o/a");
-    await sends[0];
     add("o/b");
-    expect(await sends[1]).toBe(true);
+    await flushPromises();
     expect(reason()).toMatchObject({ kind: "busy" });
-    add("o/c");
-    await sends[2];
-    expect(reason()).toBeNull();
   });
 
-  it.each([0, 1] as const)("explains the refused one when Settings was reopened without it (answer %i first)", async (first) => {
-    const releases = [hold(busy), hold(kept("o/b"))];
+  it("goes on from the edit under way when Settings is reopened", async () => {
+    answers.push(busy, kept("o/a", "o/b"));
     const before = openMirror();
     before.add("o/a");
     before.close();
     openMirror().add("o/b");
-    expect(sentLists()).toEqual([["o/a"], ["o/b"]]);
-    await answerIn(first, releases);
-    expect(reason()).toMatchObject({ kind: "busy" });
+    await flushPromises();
+    expect(sentLists()).toEqual([["o/a"], ["o/a", "o/b"]]);
+    expect(reason()).toBeNull();
   });
+});
 
-  it.each([0, 1] as const)("explains the refused one when a saved value replaced the copy that had it (answer %i first)", async (first) => {
-    const releases = [hold(busy), hold(kept("o/c", "o/b"))];
-    const { add } = openMirror();
-    add("o/a");
-    saved.value = ["o/c"];
-    await nextTick();
-    add("o/b");
-    expect(sentLists()).toEqual([["o/a"], ["o/c", "o/b"]]);
-    await answerIn(first, releases);
+describe("failures of two lists at once", () => {
+  const { savePrRepos, saveGitlabHosts } = useAppConfig();
+
+  it("goes back to the first when only the second is settled, and counts it as failed", async () => {
+    answers.push(busy, json(503, { error: "x", code: "notWritten" }), json(200, { gitlabHosts: ["a.example", "b.example"] }));
+    void savePrRepos(["o/a"]);
+    void saveGitlabHosts(["a.example"]);
+    void saveGitlabHosts(["a.example", "b.example"]);
+    expect(await wholeListSavesWentWell()).toBe(false);
+    expect(reason()).toMatchObject({ kind: "busy" });
+    expect(await wholeListSavesWentWell()).toBe(true);
+  });
+});
+
+describe("an edit made before the first config read", () => {
+  const strings = (echo: unknown): string[] => (Array.isArray(echo) ? echo.map(String) : []);
+
+  it("is not settled by one made after it, which lacks it", async () => {
+    const { save, edited, startRead } = createWholeListSaver<string[]>("prRepos", shallowRef<string[]>([]), strings);
+    answers.push(busy);
+    const adopt = startRead();
+    void save(["o/a"]);
+    adopt(["o/x"]);
+    void save([...edited.value, "o/b"]);
+    expect(await wholeListSavesWentWell()).toBe(false);
+    expect(edited.value).toEqual(["o/x", "o/b"]);
     expect(reason()).toMatchObject({ kind: "busy" });
   });
 });
