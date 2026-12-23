@@ -28,6 +28,8 @@ let written: string[];
 let about: { open: string | null; closed: string[] } | null;
 /** The sessions another window holds. */
 let heldElsewhere: string[];
+/** The ids the server says sessions run under, when not their own. */
+let runningKeys: Record<string, string>;
 /** The cells closed through the grid, which ends their session too. */
 let closedByGrid: number[];
 /** Held back until this settles: what the server says of who holds a session. */
@@ -56,7 +58,7 @@ function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[]
 }
 
 function answerFor(url: string, occupied: string | undefined): unknown {
-  if (occupied) return { id: occupied, attached: heldElsewhere.includes(occupied), runningKey: null };
+  if (occupied) return { id: occupied, attached: heldElsewhere.includes(occupied), runningKey: runningKeys[occupied] ?? null };
   if (url.endsWith("/conversations") && about) return about;
   if (url.includes("/api/office/documents")) return { documents: listedDocuments };
   return { sessions: written.map((id) => ({ id, title: "t", mtime: 1 })), cwd: WORKSPACE };
@@ -67,6 +69,7 @@ beforeEach(() => {
   written = [];
   about = null;
   heldElsewhere = [];
+  runningKeys = {};
   closedByGrid = [];
   occupancyGate = null;
   listedDocuments = [doc()];
@@ -183,6 +186,57 @@ describe("opening a document", () => {
     expect(await documents.open(doc())).toBe("full");
     expect(state.value.cells).toHaveLength(MAX_TERMINALS);
     expect(posts).toEqual([]);
+  });
+});
+
+// Two cells of one session take it from each other (#4241).
+describe("opening a document whose last conversation has a cell", () => {
+  const openWhileAsked = async (here: Cell[], arriving: Cell | null) => {
+    about = { open: "s2", closed: [] };
+    let answer = (): void => undefined;
+    occupancyGate = new Promise((resolve) => (answer = resolve));
+    const { state, documents } = setup(here, 1, [doc(["s2"])]);
+    const opening = documents.open(doc(["s2"]));
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/occupancy"))).toBe(true));
+    if (arriving) state.value = { ...state.value, cells: [...state.value.cells, arriving], nextUid: arriving.uid + 1 };
+    answer();
+    return { state, opening };
+  };
+  const cellsOf = (state: { value: GridState }, session: string): number[] =>
+    state.value.cells.filter((each) => each.session === session && !each.remoteHost).map((each) => each.uid);
+
+  it.each([
+    ["free", null],
+    ["held, by the cell itself", "s2"],
+    ["free, and running under another id", null, "k2"],
+  ])("shows the cell that appeared while the server was asked: %s", async (_name, heldBy, key = "s2") => {
+    if (heldBy) heldElsewhere = [heldBy];
+    if (key !== "s2") runningKeys = { s2: key };
+    const { state, opening } = await openWhileAsked([cell(1, "s1")], cell(2, key));
+    expect(await opening).toBe("shown");
+    expect(state.value.expanded).toBe(2);
+    expect(state.value.cells).toHaveLength(2);
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: key } }]);
+  });
+
+  // Office mode has no chat for these: enlarging one would show a terminal.
+  it.each<[string, Partial<Cell>]>([
+    ["a custom agent's", { customAgent: "mine" }],
+    ["one in another directory", { cwd: "/repo" }],
+  ])("starts a new conversation when the cell is not one it shows: %s", async (_name, extra) => {
+    written = ["s1"];
+    const { state, opening } = await openWhileAsked([cell(1, "s1"), { ...cell(2, "s2"), ...extra }], null);
+    await vi.waitFor(() => expect(state.value.cells).toHaveLength(3));
+    expect(cellsOf(state, "s2")).toEqual([2]);
+    state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
+    expect(await opening).toBe("opened");
+    expect(posts.map((each) => each.body)).toEqual([{ sessionId: "s-new" }]);
+  });
+
+  it("resumes it beside a remote cell of the same id, which is another conversation", async () => {
+    const { state, opening } = await openWhileAsked([cell(1, "s1"), { ...cell(2, "s2"), remoteHost: "box" }], null);
+    expect(await opening).toBe("opened");
+    expect(cellsOf(state, "s2")).toEqual([state.value.expanded]);
   });
 });
 
