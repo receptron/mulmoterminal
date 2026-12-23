@@ -131,8 +131,8 @@ const skillSource = (skill: string): string => readAll(path.join(SKILLS_DIR, ski
 // long before anything can save it, so "the string appears in the UI tree" would have passed
 // throughout the gap this exists to close.
 //
-// Four forms, named rather than pattern-guessed. A fifth way to write config should have to be
-// added here — there is no reason for there to be many. The fourth is a list changed one entry at a
+// Named rather than pattern-guessed. Another way to write config should have to be added here —
+// there is no reason for there to be many. The route is a list changed one entry at a
 // time on the server (#2620), so a tab never sends a copy that drops what it had not seen.
 const ONE_ENTRY_ROUTES: Partial<Record<string, string>> = {
   customAgents: "/api/config/custom-agents/",
@@ -148,6 +148,7 @@ const writesKey = (source: string, key: string): boolean => {
   return (
     source.includes(`postConfigField("${key}"`) ||
     source.includes(`createGlobalFlag("${key}"`) ||
+    source.includes(`createWholeListSaver("${key}"`) ||
     source.includes(`JSON.stringify({ ${key}:`) ||
     (route !== undefined && source.includes(route))
   );
