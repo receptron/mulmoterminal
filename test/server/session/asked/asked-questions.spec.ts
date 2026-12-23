@@ -93,48 +93,58 @@ describe("the questions put to the user", () => {
     expect(restartedSees).toBe("unknown");
   });
 
-  describe("after a restart is the question it was, whole, and an answer from a page that has not seen the last one try is not typed", () => {
+  // Every history of up to three tries, not the ones a bug was once imagined in.
+  describe("after a restart is the question it was, whole, and an answer from before the last try is not typed", () => {
     const WHOLE: AskRequest = { ...REQUEST, figure: { mermaid: "graph LR; A-->B", caption: "A, then B" } };
+    const FAILED = ["undelivered", "unknown"] as const;
+    type Failed = (typeof FAILED)[number];
+    const longer = (histories: Failed[][]): Failed[][] => histories.flatMap((history) => FAILED.map((outcome) => [...history, outcome]));
+    const once = longer([[]]);
+    const twice = longer(once);
+    const HISTORIES = [[], ...once, ...twice, ...longer(twice)].flatMap((history) =>
+      [false, true].map((restarts) => ({ history, restarts, name: `${history.join(", then ") || "not tried"}${restarts ? ", each on a new server" : ""}` })),
+    );
     const inConversation = (file: AskedQuestionsFile) => createAskedQuestions(file, () => 3);
-    const unknown = async (): Promise<SendOutcome> => "unknown";
-    const undelivered = async (): Promise<SendOutcome> => "undelivered";
-    it.each<[string, SendOutcome[], number]>([
-      ["one not delivered", ["undelivered"], 1],
-      ["one that may have arrived", ["unknown"], 1],
-      ["one that may have, and one that did not", ["unknown", "undelivered"], 2],
-    ])("with %s", async (_what, outcomes, attempts) => {
+
+    async function tried(history: readonly Failed[], restarts: boolean) {
       const file = disk();
-      const asked = inConversation(file);
-      const { id } = await ask(asked, WHOLE, 3);
-      for (const [attempt, outcome] of outcomes.entries()) await asked.settle(seen(id, attempt), outcome === "unknown" ? unknown : undelivered);
-      await stillWhole(file, await asked.of("s1"), attempts);
+      const first = inConversation(file);
+      const question = await ask(first, WHOLE, 3);
+      const server = () => (restarts ? inConversation(file) : first);
+      for (const [attempt, outcome] of history.entries()) await server().settle(seen(question.id, attempt), async () => outcome);
+      return { file, asked: server(), question };
+    }
+
+    async function comesBackAs(onDisk: unknown, expected: AskedQuestion) {
+      const restarted = inConversation({ read: async () => onDisk, write: async () => undefined });
+      expect(await restarted.of("s1")).toEqual(expected);
+      const send = vi.fn(sent);
+      for (const old of Array(expected.attempts).keys()) expect(await restarted.settle(seen(expected.id, old), send)).toBe("sending");
+      expect(send).not.toHaveBeenCalled();
+      expect(await restarted.settle(seen(expected.id, expected.attempts), send)).toBe("sent");
+    }
+
+    it.each(HISTORIES)("$name", async ({ history, restarts }) => {
+      const { file, asked, question } = await tried(history, restarts);
+      const status = history.includes("unknown") ? "unknown" : (history.at(-1) ?? "open");
+      const expected: AskedQuestion = { ...question, status, attempts: history.length };
+      expect(await asked.of("s1")).toEqual(expected);
+      await comesBackAs(file.saved(), expected);
     });
-    it("with one under way when the server stopped, or whose end could not be saved", async () => {
-      const file = disk();
-      const asked = inConversation(file);
-      const question = await ask(asked, WHOLE, 3);
+
+    it.each(HISTORIES)("$name, and once more when the server stopped, or whose end could not be saved", async ({ history, restarts }) => {
+      const { file, asked, question } = await tried(history, restarts);
       let underWay: unknown;
       // Looked at below: what is thrown in here is taken for a failed send.
-      await asked.settle(seen(question.id), async () => {
+      await asked.settle(seen(question.id, history.length), async () => {
         underWay = file.saved();
         file.failNext();
         return "sent";
       });
-      const lost = { ...question, status: "unknown" as const, attempts: 1 };
-      await stillWhole({ ...file, read: async () => underWay }, lost, 1);
-      await stillWhole(file, lost, 1);
+      const lost: AskedQuestion = { ...question, status: "unknown", attempts: history.length + 1 };
+      await comesBackAs(underWay, lost);
+      await comesBackAs(file.saved(), lost);
     });
-
-    async function stillWhole(file: AskedQuestionsFile, question: AskedQuestion | null, attempts: number) {
-      const onDisk = await file.read();
-      const restarted = inConversation({ ...file, read: async () => onDisk, write: async () => undefined });
-      expect(question).toMatchObject({ ...WHOLE, conversation: 3, attempts });
-      expect(await restarted.of("s1")).toEqual(question);
-      const send = vi.fn(sent);
-      expect(await restarted.settle(seen(question?.id ?? "", attempts - 1), send)).toBe("sending");
-      expect(send).not.toHaveBeenCalled();
-      expect(await restarted.settle(seen(question?.id ?? "", attempts), send)).toBe("sent");
-    }
   });
 
   it("types nothing when that cannot be saved, and leaves the question open", async () => {
