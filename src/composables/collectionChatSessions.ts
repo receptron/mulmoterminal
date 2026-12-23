@@ -61,14 +61,15 @@ export function collectionChatsFor(key: string | null): CollectionChats {
 }
 
 /** File a new chat under a collection and show it. Appended rather than replacing: the one already
- *  running is still running, and taking its screen away to make room is what the tabs are for. */
-export function holdCollectionChat(key: string, req: SpawnedChatRequest): void {
+ *  running is still running, and taking its screen away to make room is what the tabs are for.
+ *  `show: false` leaves the pane on the chat it has, if it has one. */
+export function holdCollectionChat(key: string, req: SpawnedChatRequest, { show = true }: { show?: boolean } = {}): void {
   listenForEndings();
   if (!filedAt.has(req.id)) filedAt.set(req.id, Date.now());
   scheduleSettleCheck();
   const held = filed.get(key) ?? { sessions: [], activeId: null };
   if (!held.sessions.some((session) => session.id === req.id)) held.sessions.push(req);
-  held.activeId = req.id;
+  if (show || held.activeId === null) held.activeId = req.id;
   filed.set(key, held);
   saveFiled();
 }

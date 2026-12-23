@@ -23,7 +23,8 @@ import { activeCollectionProjectId } from "./collectionSurface";
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { placeSpawnedChat, type SpawnedChatRequest } from "./useSpawnedChat";
 import { currentCollectionChatKey, currentCollectionSlug } from "./useCollectionBrowse";
-import { dropCollectionChat, holdCollectionChat } from "./collectionChatSessions";
+import { collectionChatsFor, dropCollectionChat, holdCollectionChat } from "./collectionChatSessions";
+import { onScreenNow, stillOnScreen, type OnScreen } from "./onScreen";
 import { seedCollectionCanvas } from "./seedCollectionCanvas";
 import { holdChatDraft } from "./chatDrafts";
 import { officeMode } from "./officeMode";
@@ -76,11 +77,31 @@ export interface SpawnedChat {
  *  reader is left: `reveal: false` places the cell without taking the screen to the grid (#2001).
  *
  *  Unfiled again if the grid could not take it — a full grid leaves the session waiting with no
- *  cell, and a tab pointing at a cell that does not exist is worse than no tab. */
-function placeChat(request: SpawnedChatRequest, filingKey: string | null): void {
-  if (filingKey) holdCollectionChat(filingKey, request);
-  if (!placeSpawnedChat(request, { reveal: !filingKey }) && filingKey) dropCollectionChat(filingKey, request.id);
+ *  cell, and a tab pointing at a cell that does not exist is worse than no tab.
+ *
+ *  Where the user has gone to another conversation or screen since they asked, it is placed without being shown. */
+function placeChat(request: SpawnedChatRequest, { filingKey, screen, tab }: AskedFrom): void {
+  if (filingKey) holdCollectionChat(filingKey, request, { show: tab === shownTab(filingKey) });
+  const here = stillOnScreen(screen);
+  const placed = placeSpawnedChat(here ? request : { ...request, aside: true }, { reveal: here && !filingKey });
+  if (!placed && filingKey) dropCollectionChat(filingKey, request.id);
 }
+
+/** Where the user was when they asked for a chat. */
+interface AskedFrom {
+  /** The collection it is filed under, if it was asked for from one. */
+  filingKey: string | null;
+  screen: OnScreen;
+  /** The chat that collection's pane was showing. */
+  tab: string | null;
+}
+
+const shownTab = (filingKey: string | null): string | null => collectionChatsFor(filingKey).activeId;
+
+const askedFromHere = (): AskedFrom => {
+  const filingKey = currentCollectionChatKey();
+  return { filingKey, screen: onScreenNow(), tab: shownTab(filingKey) };
+};
 
 /** Which collection a chat is ABOUT, for the mark its cell wears (#2020).
  *
@@ -183,7 +204,7 @@ export async function startCollectionChat(
   if (!message) return null;
   // Where this was asked from, read now rather than after the spawn: the request below is awaited,
   // and moving to another collection meanwhile must not file the chat where you landed.
-  const filingKey = currentCollectionChatKey();
+  const askedFrom = askedFromHere();
   const agent = launchAgent.value;
   // codex has no editable-draft path (it auto-runs the seed), so a draft only applies to claude.
   const draft = agent === "claude" && opts.draft === true;
@@ -205,7 +226,7 @@ export async function startCollectionChat(
     // every collection entry point passes through this one function.
     const canvas = await seedCollectionCanvas(chatId, message);
     const request = { id: chatId, agent, draft, canvas };
-    placeChat(request, filingKey);
+    placeChat(request, askedFrom);
   }
   // `agent` is what the route was ASKED for, and the route echoes it back in jsonData — so this is
   // the agent the PTY actually runs, not a second reading of the toggle.

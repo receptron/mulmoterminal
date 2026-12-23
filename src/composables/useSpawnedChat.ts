@@ -36,6 +36,8 @@ export interface SpawnedChatRequest {
   resumedIn?: string;
   /** Another screen stays in front of the grid and keeps the keyboard. Not so for a chat shown in the collection pane. */
   behind?: boolean;
+  /** The user went to something else while it was being started: it gets its cell, and what they have on screen stays. */
+  aside?: boolean;
   /** A collection card is ALREADY waiting in this session's Canvas, so the cell should arrive
    *  enlarged with the pane open — otherwise the card sits behind two gestures nobody knows to
    *  make.

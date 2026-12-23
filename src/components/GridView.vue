@@ -685,7 +685,7 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   // One that is not running connects only when its cell is on screen.
   if (chat.resumedIn === undefined) state.value = placed;
   else if (placed !== state.value) showCell(placed, uid);
-  if (chat.behind) keepKeyboardInFront();
+  if (chat.behind || chat.aside) keepKeyboardInFront();
   // A collection is already waiting in this session's Canvas. The pane exists only beside an
   // ENLARGED cell, so a card in a tiled one is two gestures away and invisible until both are
   // made — which is how a seeded collection reads as a feature that does nothing. Reuses the
@@ -693,7 +693,7 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   // from here. Deliberately NOT done for an unseeded spawn: taking the screen to show an empty
   // pane is worse than leaving the grid as the user arranged it.
   // After the state renders: the grid has to be showing the cell before it can enlarge it.
-  if (chat.canvas && !here) void nextTick(() => gridRef.value?.openCanvasFor(uid));
+  if (chat.canvas && !here && !chat.aside) void nextTick(() => gridRef.value?.openCanvasFor(uid));
   return true;
 };
 // Sessions the SERVER spawned that no cell has taken — a scheduled task's chat, one the phone
