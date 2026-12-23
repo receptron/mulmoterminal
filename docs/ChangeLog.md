@@ -31,7 +31,7 @@ Entries here are folded into the next release's heading when it ships.
 - **Start** on an issue whose worktree holds an ended Claude conversation started a new session in the default directory, or its cell went at once, instead of bringing the conversation back (#4231). The cell is now given the worktree the session was found in and counts as opened by the user. A cell already in the grid whose terminal had stopped is opened again in its place.
 - Resuming a session that had a cell on a page not shown yet, or one whose terminal had stopped, could add a second cell for it, and the two took the session from each other (#4232). The grid now goes to the cell the session has, on this machine or on a remote host, and opens it again when it is not connected.
 - A terminal or chat behind the GitHub board, or another full-screen view, could take the keyboard, so keys went to a session not on screen (#4240). Nothing in the grid can hold the keyboard while a view covers it, and it goes back to where it was when the view closes.
-- A remote cell's terminal, which appears once the list of remote hosts has loaded, could take the keyboard from the terminal the user had gone to meanwhile, so the next keys went to the remote one (#4239). It now takes the keyboard only when it is the one last gone to and nothing else has been used since, or when nothing else has it.
+- A remote cell's terminal, which appears once the list of remote hosts has loaded, could take the keyboard from the terminal the user was in by then, so the next keys went to the remote one (#4239). It now takes the keyboard only when nothing on screen is being typed in.
 
 ## mulmoterminal@17.5.2 — 2026-12-22
 

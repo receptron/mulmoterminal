@@ -1,36 +1,35 @@
-# fix: a remote terminal that arrives late takes the keyboard from the one gone to (#4239)
+# fix: a remote terminal that arrives late takes the keyboard from the one in use (#4239)
 
 A remote cell shows no terminal until the list of configured hosts answers (`RemoteHostGate`). When it does, the
-terminal attaches and focuses itself, although the user has gone to another terminal since.
+terminal attaches and focuses itself, although the user is in another terminal by then.
 
 ## Rule
 
-Every waiting terminal on screen mounts in the one patch the answer causes, so who may take the keyboard is decided there
-(`lateRemoteFocus.ts`), from where the keyboard is at that moment:
+Every waiting terminal on screen mounts in the one patch the answer causes, so who may take the keyboard is decided just
+before it (`lateRemoteFocus.ts`), from what has the keyboard at that moment:
 
-- with a cell enlarged, only that one can take it, since the others are off screen;
-- the cell the user last went to takes it, if nothing has it or it is still where that move left it;
-- otherwise, when nothing has it, or it is on the button of a page turned to that shows nothing else to type in, any of
-  them does, as before;
-- otherwise none does.
+- when the user can be typing in it, no late terminal takes it;
+- when nothing has it, or a button outside the other cells does, or the terminal of a cell another one was enlarged over,
+  the enlarged cell takes it, else the one last gone to, else any of them as before.
 
-"Went to" is a jump (`focusSoon` in `useGridJumps`), an enlarged or collapsed cell, a remote cell just added, or a page
-turned, which names no cell; a cell enlarged at load counts too. A later one replaces it. A key with nowhere to go is not one.
-A page or an enlarged cell that changes together with the set of cells is not read as a choice either, even when it was the
-user's: a cell the server adds or closes looks the same, and taking the keyboard wrongly is the worse mistake.
+A jump to a cell that waits also keeps the other terminals of the page it turns to from taking the keyboard as they mount.
+Without that the keyboard would be in a neighbour the user did not choose, and stay there.
 
-The change of the screen and the answer are read by one watcher, choice first: Vue does not order two watchers of one
-component by where they are registered.
+## What is given up
 
-## Why not marks made earlier
+Going to a waiting remote cell on the same page, with a key, leaves the keyboard in the terminal it is in. It is visibly
+there, and a click moves it. `sortEntrantFocus.ts` made the same choice for a sort (#4097).
 
-The first version held the cells each change brought on screen, with exceptions for the one gone to. Review found the marks
-and the exceptions going stale: a second jump on the same page, a field used since, a page visited again, a link that opens
-the grid, several cells restored at once. Deciding at the answer needs none of them.
+## Why not what the user asked for
+
+Two versions tried to know which cell the user wanted: marks at each change of the screen, then a record of the last
+choice. Review kept finding changes that are not the user's (a removal, an insertion, an agent's drawing, a followed link)
+and choices that had gone stale. The last cell gone to is still kept, but only to pick among the late ones when the
+keyboard is free, so an old one takes it from nobody.
 
 The holds of a sort (#4097) and of a change under a screen in front (#4235) are unchanged.
 
 ## Tests
 
-`GridViewLateRemote.spec.ts` mounts the grid with real focus and answers the host list late, for each way to a terminal and
-for each remote terminal that is to have the keyboard.
+`GridViewLateRemote.spec.ts` mounts the grid with real focus and answers the host list late. `lateRemoteFocus.spec.ts` has
+the decision as a table.

@@ -7,18 +7,17 @@ import { slotKeyOfUid } from "../components/cellSlotKey";
 import { nextTick, type Ref } from "vue";
 import { jumpTo, moveFocus, moveFocusUid, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
 import * as conn from "./useTerminalConnections";
-import { useKeyboardChoice } from "./lateRemoteFocus";
+import { useWentTo } from "./lateRemoteFocus";
 import { useGridSessionJump } from "./gridSessionJump";
 import { useGridDeepLink, type LinkedCells } from "./useGridDeepLink";
 
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
 export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number | null>, order: () => readonly number[], links: LinkedCells) {
-  const keyboardChoice = useKeyboardChoice();
+  const { wentTo, goingTo } = useWentTo(() => state.value.cells);
   const focusSoon = (uid: number | null): void => {
     const slot = uid === null ? null : slotKeyOfUid(state.value.cells, uid);
     if (slot !== null) void nextTick(() => conn.focus(slot));
-    // A move with nowhere to go leaves an earlier one standing.
-    if (uid !== null) keyboardChoice.choose(uid);
+    if (uid !== null) goingTo(uid);
   };
   const moveGridFocus = (dir: -1 | 1): void => {
     const target = moveFocusUid(state.value, order(), focusedCellUid.value, dir);
@@ -41,5 +40,5 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   // The terminal a command acts on (#2465): the enlarged one, else the one holding the cursor.
   const currentUid = (): number | null => zoomedUid(state.value) ?? focusedCellUid.value;
   const currentCell = (): Cell | null => state.value.cells.find((cell) => cell.uid === currentUid()) ?? null;
-  return { focusSoon, moveGridFocus, jumpToTerminal, currentUid, currentCell, pageTurnedByLink, keyboardChoice };
+  return { focusSoon, moveGridFocus, jumpToTerminal, currentUid, currentCell, pageTurnedByLink, wentTo, goingTo };
 }

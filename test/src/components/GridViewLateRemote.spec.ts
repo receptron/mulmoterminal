@@ -44,7 +44,7 @@ const Terminal = defineComponent({
   setup({ cell }) {
     const input = ref<HTMLElement | null>(null);
     onMounted(() => input.value && attachMayTakeFocus(input.value) && input.value.focus());
-    return () => h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
+    return () => h("textarea", { ref: input, class: "xterm-helper-textarea", "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
   },
 });
 const Tile = defineComponent({
@@ -229,6 +229,28 @@ describe("a remote terminal that arrives after the user went to another", () => 
     expect(document.activeElement).toBe(note);
   });
 
+  // An agent's drawing enlarges a cell too, so an enlargement says nothing about the field in use.
+  it("leaves it in a field over the grid when the remote one is enlarged", async () => {
+    const grid = await open([1], 3);
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 1);
+    await flushPromises();
+    await hostsAnswer();
+    expect(document.querySelector('[data-terminal="1"]')).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
+  it("leaves it with the terminal it is in when a remote one beside it was gone to", async () => {
+    await open([1], 3);
+    document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
+    paletteTerminals.value?.goTo(1);
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(0);
+  });
+
   it("leaves it with a terminal opened on that page", async () => {
     await open([REMOTE_BEFORE], FIRST + 1);
     openTerminalAt("/w/new", null);
@@ -292,19 +314,6 @@ describe("a remote terminal that the keyboard is meant for", () => {
     expect(typingIn()).toBe(1);
   });
 
-  it("takes it when a focus key with nowhere to go was pressed after going to it", async () => {
-    const grid = await open([0], 2);
-    setActiveKeymap({ "focus-next": "F5" });
-    expect(typingIn()).toBe(1);
-    paletteTerminals.value?.goTo(0);
-    await flushPromises();
-    grid.findComponent(Grid).vm.$emit("focus-cell", 1);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true }));
-    await flushPromises();
-    await hostsAnswer();
-    expect(typingIn()).toBe(0);
-  });
-
   it("takes it when a key turned to its page out of an enlarged terminal", async () => {
     await open([FIRST], FIRST + 1, 0);
     setActiveKeymap({ "page-next": "F5" });
@@ -354,7 +363,7 @@ describe("a remote terminal that the keyboard is meant for", () => {
     const grid = await open([], FIRST + 1);
     openCellAt({ session: null, cwd: "/w/new", remoteHost: HOST }, null);
     await flushPromises();
-    expect(typingIn()).toBe(FIRST);
+    expect(document.activeElement).toBe(document.body);
     meanwhile(grid);
     await flushPromises();
     await hostsAnswer();
