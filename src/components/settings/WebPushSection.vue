@@ -11,9 +11,14 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-// Stateless: reflects props.pushEnabled, emits the new value up (App persists it).
+// Stateless: reflects props.pushEnabled, emits the new value up (App persists it). The box goes back
+// at once and moves when the saved value comes down, since a refused save would never move it back.
 function onPushToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) emit("update-push-enabled", e.target.checked);
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  const wanted = input.checked;
+  input.checked = props.pushEnabled ?? false;
+  emit("update-push-enabled", wanted);
 }
 
 // Which kinds of push to send (#850). The master toggle above says whether to notify at all;

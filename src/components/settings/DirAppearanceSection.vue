@@ -11,8 +11,7 @@ const { t } = useI18n();
 // The browser has already moved the checkbox by the time this runs, and a failed save leaves the
 // ref where it was — so Vue sees no change to patch and the box keeps showing a value that was
 // never stored. Putting it back is the only thing that says the save didn't happen (CodeRabbit
-// on #1429). The six older toggles in Settings share this shape and this gap; fixing them is its
-// own change, since it belongs in the shared helper rather than in one section.
+// on #1429).
 async function onAutoIconToggle(e: Event): Promise<void> {
   if (!(e.target instanceof HTMLInputElement)) return;
   const input = e.target;

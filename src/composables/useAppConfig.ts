@@ -665,16 +665,20 @@ async function setPaletteFavorite(key: string, favorite: boolean): Promise<boole
     return false;
   }
 }
+// The three savers below hand out a fresh copy of the saved value when the server refuses: Settings
+// edits its own mirror of each, and only a new object makes it go back to what is stored.
 // Persist which kinds of push to send (partial update).
 async function savePushKinds(next: PushKind[]): Promise<boolean> {
   const r = await postConfigField("pushKinds", next);
   if (r.ok) pushKinds.value = Array.isArray(r.value) ? r.value.filter(isPushKind) : [];
+  else pushKinds.value = [...pushKinds.value];
   return r.ok;
 }
 // Persist which moments beep (partial update).
 async function saveSoundKinds(next: NotifyKind[]): Promise<boolean> {
   const r = await postConfigField("soundKinds", next);
   if (r.ok) soundKinds.value = Array.isArray(r.value) ? r.value.filter(isNotifyKind) : [];
+  else soundKinds.value = [...soundKinds.value];
   return r.ok;
 }
 // Persist the per-kind sounds (partial update). The whole map goes each time — the server
@@ -682,6 +686,7 @@ async function saveSoundKinds(next: NotifyKind[]): Promise<boolean> {
 async function saveSounds(next: SoundMap): Promise<boolean> {
   const r = await postConfigField("sounds", next);
   if (r.ok) sounds.value = isRecord(r.value) ? readSoundMap(r.value) : {};
+  else sounds.value = { ...sounds.value };
   return r.ok;
 }
 // Persist the phone quick commands (partial update).

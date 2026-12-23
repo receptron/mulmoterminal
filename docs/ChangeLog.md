@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- A checkbox or a choice in Settings kept showing the new value when the server refused to save it (#4253). It goes back to the setting in force, in Terminal keys, GitHub, Sessions, Notification sounds and Web Push. In the last two, a refused change was also sent along with the next one.
 - The conversation pane stopped at a large image Claude had read, showing its base64 and leaving out everything after it, the final reply included (#4245). An image in a tool result is now shown as `[image]`, and one tool result is cut by size as well as by lines.
 - A cell whose session the server closed while the cell was off screen resumed the conversation after a page reload, or when an automatic sort showed it before the close notice arrived (#4216). The server now remembers the sessions it closed (`closed-sessions.log`), and a cell that goes on with a session it had says so (`continues` on the terminal's WebSocket): for a closed one the server answers `closed` instead of resuming, and the grid drops the cell. A conversation the user opens again (`opening`) resumes as before.
 - A tab that heard late that its session had ended closed the cell and asked the server to end the session, which stopped the agent when another tab had opened the conversation again in between (#4221). A cell that closes because its session ended no longer asks for that: the server has ended it already. The close button still ends the session.

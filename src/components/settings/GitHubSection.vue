@@ -11,6 +11,7 @@ import SettingsField from "../SettingsField.vue";
 import { canAddGitlabHost } from "../settingsValidators";
 import SettingsListRow from "./SettingsListRow.vue";
 import { SETTINGS_LIST } from "./sectionClasses";
+import { saveSwitch } from "./saveSwitch";
 
 // What this app writes to a forge on the user's behalf. Grouped because that is the question a
 // reader has — "what does it post as me?" — not because the three keys are related in the config.
@@ -21,12 +22,8 @@ import { SETTINGS_LIST } from "./sectionClasses";
 const { t } = useI18n();
 const { gitlabHosts, saveGitlabHosts } = useAppConfig();
 
-function onWorkCommentsToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveIssueWorkComments(e.target.checked);
-}
-function onFooterToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void savePrWorkdirFooter(e.target.checked);
-}
+const onWorkCommentsToggle = (e: Event) => saveSwitch(e, saveIssueWorkComments, issueWorkComments);
+const onFooterToggle = (e: Event) => saveSwitch(e, savePrWorkdirFooter, prWorkdirFooter);
 
 const { items: hosts, replace } = useSavedListMirror<string>(
   () => gitlabHosts.value,
