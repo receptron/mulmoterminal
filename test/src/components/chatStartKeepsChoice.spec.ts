@@ -97,14 +97,14 @@ const cells = (): Shown[] => grid().props("cells");
 const onScreen = (): string | null | undefined => cells().find((cell) => cell.uid === grid().props("expandedUid"))?.session;
 const place = () => router.currentRoute.value.name;
 /** A press, which goes before anything the user chooses. */
-const press = (): boolean => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+const press = (type = "pointerdown"): boolean => document.body.dispatchEvent(new Event(type, { bubbles: true }));
 const go = async (path: string): Promise<void> => {
   press();
   await router.push(path);
   await flushPromises();
 };
-const enlarge = async (uid: number): Promise<void> => {
-  press();
+const enlarge = async (uid: number, by?: string): Promise<void> => {
+  press(by);
   grid().vm.$emit("toggle-expand", uid);
   await flushPromises();
 };
@@ -119,6 +119,9 @@ const chooseInOffice = async (): Promise<void> => {
   office.open(row);
   await go("/office");
 };
+
+/** What the server was asked to start. */
+const askedBody = () => JSON.parse(String(vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes("spawnBackgroundChat"))?.[1]?.body));
 
 const start = async (ask: () => Promise<unknown>) => {
   const nth = ready.length;
@@ -176,10 +179,11 @@ describe("a conversation chosen while a chat is starting", () => {
     expect(mayType.get(STARTED_FIRST)).toBe(false);
   });
 
-  it("stays on screen in the terminals", async () => {
+  // A click alone is what some assistive tools send.
+  it.each(["pointerdown", "keydown", "click"])("stays on screen in the terminals, chosen by a %s", async (by) => {
     await show("/terminals");
     const finish = await start(openHelpChat);
-    await enlarge(1);
+    await enlarge(1, by);
     await finish();
     expect(onScreen()).toBe(CHOSEN);
     expect(cells().map((cell) => cell.session)).toContain(STARTED_FIRST);
@@ -292,6 +296,16 @@ describe("when the screen changes by itself", () => {
   });
 });
 
+it("shows the chat to a user who types on after the screen has changed by itself", async () => {
+  await show("/terminals");
+  const finish = await start(openHelpChat);
+  grid().vm.$emit("toggle-expand", 1);
+  await flushPromises();
+  press("keydown");
+  await finish();
+  expect(onScreen()).toBe(STARTED_FIRST);
+});
+
 it.each([
   ["another room", "/rooms/a", "/rooms/b"],
   ["another query", "/github/board?repo=a", "/github/board?repo=b"],
@@ -319,8 +333,7 @@ it("counts the browser's own back button as a choice", async () => {
 describe("a chat the grid finds without a cell before its answer has come", () => {
   const found = async (): Promise<void> => {
     // As this page asked for it: not to be shown by whoever finds it.
-    const asked = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes("spawnBackgroundChat"))?.[1]?.body;
-    unplaced = [{ id: STARTED_FIRST, agent: "claude", cwd: "/w", reveal: JSON.parse(String(asked)).reveal }];
+    unplaced = [{ id: STARTED_FIRST, agent: "claude", cwd: "/w", reveal: askedBody().reveal }];
     await push("sessions", { id: STARTED_FIRST, event: "created" });
     expect(cells().map((cell) => cell.session)).toContain(STARTED_FIRST);
   };
@@ -347,27 +360,60 @@ describe("a chat the grid finds without a cell before its answer has come", () =
   });
 });
 
-it("does not open the canvas once another cell has been enlarged", async () => {
-  storeGrid([FIRST, CHOSEN], null);
-  await show("/terminals");
-  const finish = await start(collection);
-  await finish();
-  expect(canvases[0]?.wanted()).toBe(true);
-  await enlarge(1);
-  expect(canvases[0]?.wanted()).toBe(false);
+describe("a canvas still waiting for a file to be saved", () => {
+  const waiting = async (): Promise<void> => {
+    storeGrid(sessionsOf(11), null, 1);
+    await show("/terminals");
+    await router.push("/github/board");
+    const finish = await start(collection);
+    await finish();
+    expect(place()).toBe("terminals");
+    expect(canvases[0]?.wanted()).toBe(true);
+  };
+  it.each([
+    ["another cell is enlarged", () => enlarge(1)],
+    ["another screen is opened", () => go("/github/board")],
+    [
+      "another page of tiles is turned to",
+      async () => {
+        press();
+        wrapper.findComponent({ name: "GridPageTabs" }).vm.$emit("switch", 0);
+        await flushPromises();
+      },
+    ],
+  ])("is not opened once %s", async (_what, leave) => {
+    await waiting();
+    press();
+    expect(canvases[0]?.wanted()).toBe(true);
+    await leave();
+    expect(canvases[0]?.wanted()).toBe(false);
+  });
+
+  it("is not opened once another cell is enlarged by itself", async () => {
+    await waiting();
+    grid().vm.$emit("toggle-expand", 1);
+    await flushPromises();
+    expect(canvases[0]?.wanted()).toBe(false);
+  });
 });
 
-describe("a collection's action, whose prompt the host is asked for first", () => {
-  const act = async (leave: () => Promise<void>) => {
+type Ui = ReturnType<typeof makeCollectionUi>;
+describe.each([
+  ["a collection's action", (ui: Ui) => ui.runCollectionAction("works", "tidy")],
+  ["a record's action", (ui: Ui) => ui.runItemAction("works", "r1", "tidy")],
+])("%s, whose prompt the host is asked for first", (_which, run) => {
+  let project = "a";
+  const act = async (leave: () => Promise<void>, prompt = "/works tidy up") => {
+    project = "a";
     await show("/terminals");
     await router.push("/collections/works");
     const key = currentCollectionChatKey();
-    const ui = makeCollectionUi(() => null);
-    const acting = ui.runCollectionAction("works", "tidy").then((result) => {
+    const ui = makeCollectionUi(() => project);
+    const acting = run(ui).then((result) => {
       if (result.ok && typeof result.data.prompt === "string") ui.startChat(result.data.prompt, "");
     });
     await leave();
-    prompts[0]?.("/works tidy up");
+    prompts[0]?.(prompt);
     await acting;
     await flushPromises();
     ready[0]?.(STARTED_FIRST);
@@ -383,6 +429,14 @@ describe("a collection's action, whose prompt the host is asked for first", () =
     expect(place()).toBe("terminals");
     expect(onScreen()).toBe(CHOSEN);
     expect(filed).toEqual([STARTED_FIRST]);
+  });
+
+  it("is of the project and the collection it was pressed in", async () => {
+    await act(async () => {
+      project = "b";
+      await go("/collections/other");
+    }, "In words of its own");
+    expect(askedBody()).toMatchObject({ project: "a", collection: "works" });
   });
 
   it("shows its chat to a user who stays", async () => {
@@ -406,8 +460,11 @@ describe("a collection's pane", () => {
   it("stays on the chat turned to while another is starting", async () => {
     const key = await inCollection();
     const finish = await start(collection);
+    press();
     activateCollectionChat(key, CHOSEN);
     await finish();
+    expect(onScreen()).toBe(FIRST);
+    expect(canvases).toEqual([]);
     expect(collectionChatsFor(key).activeId).toBe(CHOSEN);
     expect(collectionChatsFor(key).sessions.map((chat) => chat.id)).toEqual([FIRST, CHOSEN, STARTED_FIRST]);
   });

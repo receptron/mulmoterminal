@@ -6,6 +6,7 @@ import { AT_THE_END } from "../components/chatPlacement";
 import { placeUnplacedRow, type UnplacedRow } from "../components/placeUnplacedRow";
 import { router } from "../router";
 import { isGridScreen } from "./officeMode";
+import { onScreenNow, stillOnScreen } from "./onScreen";
 import type { SpawnedChatRequest } from "./useSpawnedChat";
 
 interface Canvases {
@@ -19,27 +20,33 @@ export function useStartedChats(
   { jumpToTerminal }: { jumpToTerminal: (uid: number) => void },
   grid: Readonly<Ref<Canvases | null>>,
 ) {
-  const notShown = new Set<string>();
+  let notShown: number[] = [];
+  const inGrid = (uid: number): boolean => state.value.cells.some((cell) => cell.uid === uid);
   /** The grid with a cell for a session the sweep found, or the same grid when it is full. */
   const place = (row: UnplacedRow, fallbackCwd: string | null): GridState => {
     const placed = placeUnplacedRow(state.value, AT_THE_END, row, fallbackCwd);
-    if (placed !== state.value && row.reveal === false) notShown.add(row.id);
+    // One another window started is never asked for here: it is forgotten with its cell.
+    if (placed !== state.value && row.reveal === false) notShown = [...notShown.filter(inGrid), state.value.nextUid];
     return placed;
   };
   /** Shows the cell `uid` the sweep gave this chat, unless it is to stay aside. False when the cell is not the sweep's. */
-  const show = (uid: number, { id, aside, behind }: SpawnedChatRequest): boolean => {
-    if (!notShown.delete(id)) return false;
+  const show = (uid: number, { aside, behind }: SpawnedChatRequest): boolean => {
+    if (!notShown.includes(uid)) return false;
+    notShown = notShown.filter((other) => other !== uid);
     if (aside) return true;
     // The sweep kept the keyboard from it, so it is handed over here.
     if (!behind && isGridScreen(router.currentRoute.value.name)) jumpToTerminal(uid);
     else state.value = jumpTo(state.value, uid, order());
     return true;
   };
-  /** The Canvas beside the cell `uid`, once it is rendered. Opening it can wait for a file to be saved: not over a cell
-   *  enlarged, or put back, meanwhile. */
+  /** The Canvas beside the cell `uid`, once it is rendered. Opening it can wait for a file to be saved: not over what the
+   *  user goes to meanwhile, nor over a cell enlarged, or put back, by itself. */
   const thenCanvas = (uid: number): void => {
     const enlarged = zoomedUid(state.value);
-    void nextTick(() => grid.value?.openCanvasFor(uid, true, () => zoomedUid(state.value) === enlarged));
+    void nextTick(() => {
+      const seen = onScreenNow();
+      return grid.value?.openCanvasFor(uid, true, () => zoomedUid(state.value) === enlarged && stillOnScreen(seen));
+    });
   };
   return { place, show, thenCanvas };
 }

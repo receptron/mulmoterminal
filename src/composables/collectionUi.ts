@@ -308,13 +308,14 @@ export function makeCollectionUi(projectIdOf: () => string | null): HostBinding 
     //    mini-form values as `params` and the server applies the write itself. ──
     runItemAction: (slug: string, itemId: string, actionId: string, params?: Record<string, unknown>) =>
       pressedFor.fromPress(
+        slug,
         apiPost<CollectionActionResult>(
           `/api/collections/${encodeURIComponent(slug)}/items/${encodeURIComponent(itemId)}/actions/${encodeURIComponent(actionId)}`,
           params ? { params } : {},
         ),
       ),
     runCollectionAction: (slug, actionId) =>
-      pressedFor.fromPress(apiPost<CollectionActionResult>(`/api/collections/${encodeURIComponent(slug)}/actions/${encodeURIComponent(actionId)}`, {})),
+      pressedFor.fromPress(slug, apiPost<CollectionActionResult>(`/api/collections/${encodeURIComponent(slug)}/actions/${encodeURIComponent(actionId)}`, {})),
     // Typed against OUR response, not inferred from the plugin's expectation: this is the one
     // place the two shapes meet, so an arm that stopped answering a field the plugin declares
     // REQUIRED is a type error here. It does not cover a field the plugin declares optional —

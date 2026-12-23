@@ -82,12 +82,13 @@ export interface SpawnedChat {
  *  Where the user has gone to another conversation or screen since they asked, it is placed without being shown. */
 function placeChat(request: SpawnedChatRequest, { filingKey, screen, tabChoice }: AskedFrom): void {
   if (filingKey) holdCollectionChat(filingKey, request, { show: false });
-  const here = stillOnScreen(screen);
+  const tabKept = tabChoice === tabChoices(filingKey);
+  const here = stillOnScreen(screen) && tabKept;
   const placed = placeSpawnedChat(here ? request : { ...request, aside: true }, { reveal: here && !filingKey });
   if (placed && here) noteShown();
   if (!filingKey) return;
   if (!placed) dropCollectionChat(filingKey, request.id);
-  else if (tabChoice === tabChoices(filingKey)) activateCollectionChat(filingKey, request.id);
+  else if (tabKept) activateCollectionChat(filingKey, request.id);
 }
 
 /** Where the user was when they asked for a chat. */
@@ -133,8 +134,8 @@ export const askedFromHere = (): AskedFrom => {
  *  collection seed, and so does a FEED's slug. The server resolves the slug against the project's
  *  own collections — refusing anything whose source is not one (`resolveSpawnCollection`) — and
  *  records nothing when it finds none, so a miss costs a mark rather than showing a wrong one. */
-function chatCollectionSlug(message: string): string | null {
-  return parseCollectionSlashSeed(message)?.slug ?? currentCollectionSlug();
+function chatCollectionSlug(message: string, askedOf: string | undefined): string | null {
+  return parseCollectionSlashSeed(message)?.slug ?? askedOf ?? currentCollectionSlug();
 }
 
 interface SpawnAsk {
@@ -144,6 +145,8 @@ interface SpawnAsk {
   /** Ask the host to type nothing and leave the draft with this page. */
   draftInChat: boolean;
   project: string | null | undefined;
+  /** The collection whose action it is, when the caller knows. */
+  collection: string | undefined;
   hidden: boolean;
 }
 
@@ -175,7 +178,7 @@ async function spawnChat(ask: SpawnAsk): Promise<SpawnAnswer | null> {
           ...(ask.draftInChat ? { draftInChat: true } : {}),
           agent: ask.agent,
           project: ask.project === undefined ? activeCollectionProjectId() : ask.project,
-          collection: chatCollectionSlug(ask.message),
+          collection: chatCollectionSlug(ask.message, ask.collection),
           // This page shows it. The grid's own search for sessions without a cell may find it first, and must not.
           ...(ask.hidden ? {} : { reveal: false }),
         }),
@@ -202,7 +205,7 @@ async function spawnChat(ask: SpawnAsk): Promise<SpawnAnswer | null> {
 
 export async function startCollectionChat(
   prompt: string,
-  opts: { hidden?: boolean; draft?: boolean; project?: string | null; askedFrom?: AskedFrom } = {},
+  opts: { hidden?: boolean; draft?: boolean; project?: string | null; collection?: string; askedFrom?: AskedFrom } = {},
 ): Promise<SpawnedChat | null> {
   const message = prompt.trim();
   if (!message) return null;
@@ -215,7 +218,15 @@ export async function startCollectionChat(
   const draft = agent === "claude" && opts.draft === true;
   // The office shows the chat this starts as a chat, over the terminal a draft is typed into. So
   // the draft is asked to be left with this page, which puts it in the chat's message box.
-  const spawned = await spawnChat({ message, agent, draft, draftInChat: draft && officeMode.value, project: opts.project, hidden: opts.hidden === true });
+  const spawned = await spawnChat({
+    message,
+    agent,
+    draft,
+    draftInChat: draft && officeMode.value,
+    project: opts.project,
+    collection: opts.collection,
+    hidden: opts.hidden === true,
+  });
   if (!spawned) return null;
   const chatId = spawned.id;
   const keptHere = spawned.keptHere;

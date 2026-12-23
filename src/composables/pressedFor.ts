@@ -5,14 +5,15 @@ import { askedFromHere, type AskedFrom } from "./useChatLauncher";
 
 export interface Press {
   project: string | null;
+  collection: string;
   askedFrom: AskedFrom;
 }
 
 export function createPressedFor(projectIdOf: () => string | null) {
   const presses = new Map<string, Press>();
-  /** `asking` for the prompt of the action just pressed. */
-  async function fromPress<T extends { ok: true; data: object } | { ok: false }>(asking: Promise<T>): Promise<T> {
-    const press = { project: projectIdOf(), askedFrom: askedFromHere() };
+  /** `asking` for the prompt of the action of `collection` just pressed. */
+  async function fromPress<T extends { ok: true; data: object } | { ok: false }>(collection: string, asking: Promise<T>): Promise<T> {
+    const press = { project: projectIdOf(), collection, askedFrom: askedFromHere() };
     const answer = await asking;
     const prompt = answer.ok && isRecord(answer.data) ? answer.data.prompt : undefined;
     if (typeof prompt === "string") {
