@@ -8,13 +8,18 @@ terminal attaches and focuses itself, although the user has gone to another term
 Every waiting terminal on screen mounts in the one patch the answer causes, so who may take the keyboard is decided there
 (`lateRemoteFocus.ts`), from where the keyboard is at that moment:
 
+- with a cell enlarged, only that one can take it, since the others are off screen;
 - the cell the user last went to takes it, if nothing has it or it is still where that move left it;
 - otherwise, when nothing has it, or it is on the button of a page turned to that shows nothing else to type in, any of
   them does, as before;
 - otherwise none does.
 
 "Went to" is a jump (`focusSoon` in `useGridJumps`), an enlarged or collapsed cell, a remote cell just added, or a page
-turned, which names no cell. A later one replaces it.
+turned, which names no cell; a cell enlarged at load counts too. A later one replaces it. A key with nowhere to go, and the
+cell or page that the removal of another brings up, are not choices.
+
+The change of the screen and the answer are read by one watcher, choice first: Vue does not order two watchers of one
+component by where they are registered.
 
 ## Why not marks made earlier
 

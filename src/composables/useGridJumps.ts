@@ -17,7 +17,8 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   const focusSoon = (uid: number | null): void => {
     const slot = uid === null ? null : slotKeyOfUid(state.value.cells, uid);
     if (slot !== null) void nextTick(() => conn.focus(slot));
-    keyboardChoice.choose(uid);
+    // A move with nowhere to go leaves an earlier one standing.
+    if (uid !== null) keyboardChoice.choose(uid);
   };
   const moveGridFocus = (dir: -1 | 1): void => {
     const target = moveFocusUid(state.value, order(), focusedCellUid.value, dir);

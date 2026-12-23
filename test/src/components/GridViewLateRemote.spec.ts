@@ -11,7 +11,8 @@ import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { paletteTerminals } from "../../../src/composables/commandPalette";
 import { gridSessionJump } from "../../../src/composables/gridSessionJump";
 import { openCellAt, openTerminalAt, restoreCell } from "../../../src/composables/useNewTerminal";
-import { resetConfiguredRemoteHosts, useRemoteHostStatus } from "../../../src/composables/configuredRemoteHosts";
+import { configuredRemoteHosts, resetConfiguredRemoteHosts, useRemoteHostStatus } from "../../../src/composables/configuredRemoteHosts";
+import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { REMOTE_HOST_IDS_ROUTE } from "../../../common/remoteHosts";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
@@ -55,7 +56,7 @@ const Tile = defineComponent({
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["toggle-expand", "cwd"],
+  emits: ["toggle-expand", "cwd", "close", "focus-cell"],
   setup: (props) => () =>
     h(
       "div",
@@ -65,10 +66,11 @@ const Grid = defineComponent({
 const GridView = (await import("../../../src/components/GridView.vue")).default;
 
 let answerHosts = (): void => undefined;
+let hostsReadable = true;
 let wrapper: VueWrapper | null = null;
-const open = async (remotes: number[], count = FIRST + 3): Promise<VueWrapper> => {
+const open = async (remotes: number[], count = FIRST + 3, expanded: number | null = null): Promise<VueWrapper> => {
   const cells = Array.from({ length: count }, (_, uid) => cellOf(uid, remotes.includes(uid)));
-  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 0, nextUid: count, sortMode: "manual" }));
+  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page: 0, nextUid: count, sortMode: "manual" }));
   wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
   await flushPromises();
   return wrapper;
@@ -91,6 +93,7 @@ const goToRemote = async (): Promise<void> => {
 };
 
 beforeEach(async () => {
+  hostsReadable = true;
   localStorage.clear();
   resetConfiguredRemoteHosts();
   await router.replace("/terminals");
@@ -98,12 +101,14 @@ beforeEach(async () => {
   globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
     if (!String(url).includes(REMOTE_HOST_IDS_ROUTE)) return Response.json({});
     await answered;
+    if (!hostsReadable) return new Response("", { status: 500 });
     return Response.json({ ids: [HOST] });
   });
 });
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
+  setActiveKeymap({});
 });
 
 describe("a remote terminal that arrives after the user went to another", () => {
@@ -136,6 +141,32 @@ describe("a remote terminal that arrives after the user went to another", () => 
     document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
     await hostsAnswer();
     expect(typingIn()).toBe(0);
+  });
+
+  it("leaves it when the list could not be read, which connects the remote ones too", async () => {
+    hostsReadable = false;
+    await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    paletteTerminals.value?.goTo(LOCAL);
+    await flushPromises();
+    await hostsAnswer();
+    expect(document.querySelectorAll("[data-terminal]")).toHaveLength(3);
+    expect(typingIn()).toBe(LOCAL);
+  });
+
+  // The palette stays open over the grid; the neighbour is enlarged by the removal, not by the user.
+  it("leaves it in a field over the grid when the enlarged cell closed by itself", async () => {
+    const grid = await open([1], 3);
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 0);
+    await flushPromises();
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
+    grid.findComponent(Grid).vm.$emit("close", 0);
+    await flushPromises();
+    expect(grid.findComponent(Grid).props("expandedUid")).toBe(1);
+    await hostsAnswer();
+    expect(document.querySelector('[data-terminal="1"]')).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+    field.remove();
   });
 
   it("leaves it on the page shown at load", async () => {
@@ -214,6 +245,37 @@ describe("a remote terminal that the keyboard is meant for", () => {
     await flushPromises();
     await hostsAnswer();
     expect(typingIn()).toBe(REMOTE_BEFORE);
+  });
+
+  it.each([
+    ["beside a local one", [1]],
+    ["beside another remote one", [0, 1, 2]],
+  ])("takes it when it was enlarged at load, %s", async (_beside, remotes) => {
+    await open(remotes, 3, 1);
+    await hostsAnswer();
+    expect(typingIn()).toBe(1);
+  });
+
+  it("takes it when it is enlarged in the patch the list answers in", async () => {
+    const grid = await open([1], 3);
+    document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
+    configuredRemoteHosts().value = { state: "known", ids: [HOST] };
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 1);
+    await flushPromises();
+    expect(typingIn()).toBe(1);
+  });
+
+  it("takes it when a focus key with nowhere to go was pressed after going to it", async () => {
+    const grid = await open([0], 2);
+    setActiveKeymap({ "focus-next": "F5" });
+    expect(typingIn()).toBe(1);
+    paletteTerminals.value?.goTo(0);
+    await flushPromises();
+    grid.findComponent(Grid).vm.$emit("focus-cell", 1);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true }));
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(0);
   });
 
   it("takes it when nothing has it", async () => {
