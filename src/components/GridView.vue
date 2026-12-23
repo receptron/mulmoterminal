@@ -94,7 +94,7 @@ import { isDrawnResult } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
-import { withChat } from "./chatPlacement";
+import { keepKeyboardInFront, withChat } from "./chatPlacement";
 import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell";
 
 // The multi-terminal grid view, shown at /terminals. Leaving the grid is just a
@@ -137,7 +137,7 @@ const onStatus = (uid: number, s: AttentionStatus) => (statusByUid[uid] = s);
 // "the terminal I am on", so the keyboard shortcuts rotate from it.
 const focusedCellUid = ref<number | null>(null);
 // The cell order, and every cell's status it is computed from (useGridOrder.ts).
-const { statusForSort, inBackground, orderedCells, reorderable, orderOf } = useGridOrder(state, localCells, statusByUid);
+const { statusForSort, inBackground, orderedCells, reorderable } = useGridOrder(state, localCells, statusByUid);
 // At-a-glance tally across ALL pages, for the toolbar summary.
 const statusCounts = computed(() => countByStatus(state.value.cells, statusForSort.value));
 // That order as bare uids — what every transform taking "the on-screen order" wants. The FULL list,
@@ -438,8 +438,7 @@ function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
 /** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
 function showCell(next: GridState, uid: number): void {
   state.value = next;
-  const order = orderOf(next).map((c) => c.uid);
-  state.value = revealCell(next, uid, order);
+  state.value = revealCell(next, uid, orderUids.value);
 }
 const openNewTerminal = ({ cwd, afterSlotKey, agent, cell, restored }: NewTerminalRequest) => {
   const after = afterSlotKey === null ? null : uidOfSlotKey(state.value.cells, afterSlotKey);
@@ -686,6 +685,7 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   // One that is not running connects only when its cell is on screen.
   if (chat.resumedIn === undefined) state.value = placed;
   else if (placed !== state.value) showCell(placed, uid);
+  if (chat.behind) keepKeyboardInFront(placed.cells, displayCells.value, focusedCellUid);
   // A collection is already waiting in this session's Canvas. The pane exists only beside an
   // ENLARGED cell, so a card in a tiled one is two gestures away and invisible until both are
   // made — which is how a seeded collection reads as a feature that does nothing. Reuses the

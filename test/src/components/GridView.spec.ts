@@ -439,6 +439,7 @@ import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/com
 import { resetImeComposition } from "../../../src/composables/imeComposition";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
 import { whileRemovingWorktree } from "../../../src/components/worktreeRemovals";
+import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { connView, holdFocusOnNextAttach, takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 
 const uuid = (n: number) => `${String(n % 10).repeat(8)}-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
@@ -1901,6 +1902,75 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     await flushPromises();
     expect(onScreen()[0]).toMatchObject({ session: IDS.blocked, opened: true });
     w.unmount();
+  });
+
+  describe("under a screen that stays in front", () => {
+    // Each terminal focuses itself as it mounts, unless the grid has said otherwise.
+    const Term = defineComponent({
+      props: { uid: { type: Number, required: true } },
+      mounted() {
+        const el = this.$el as HTMLElement;
+        if (attachMayTakeFocus(el)) el.focus();
+      },
+      template: '<textarea :data-uid="uid" />',
+    });
+    const FocusingGrid = {
+      name: "TerminalGrid",
+      components: { Term },
+      props: ["cells"],
+      template: '<div><Term v-for="c in cells" :key="c.uid" :uid="c.uid" /></div>',
+    };
+    const cellsOf = (count: number) => Array.from({ length: count }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
+    const startUnder = async (cells: object[], more: object, expanded: number | null = null) => {
+      localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page: 0, sortMode: "manual" }));
+      const w = mountActivated(GridView, {
+        attachTo: document.body,
+        global: { stubs: { TerminalGrid: FocusingGrid, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+      });
+      await flushPromises();
+      w.findComponent(FocusingGrid).vm.$emit("focus-cell", 0);
+      const front = document.body.appendChild(document.createElement("input"));
+      front.focus();
+      const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+      placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, ...more }, { reveal: false });
+      await flushPromises();
+      const shown = () => (w.findComponent(FocusingGrid).props("cells") as PlacedCell[]).map((c) => c.uid);
+      const done = () => [w.unmount(), front.remove()];
+      return { front, shown, done };
+    };
+    const stoppedAt = (index: number, count: number) => cellsOf(count).map((c, i) => (i === index ? { ...stored, uid: i } : c));
+
+    it.each([
+      { name: "a cell opened again", cells: stoppedAt(9, 11), resumedIn: WORKTREE, shows: [11, 10] },
+      { name: "a new cell", cells: cellsOf(10), resumedIn: undefined, shows: [9, 10] },
+    ])("no terminal of the page it turns to takes the keyboard: $name", async ({ cells, resumedIn, shows }) => {
+      const { front, shown, done } = await startUnder(cells, { ...(resumedIn ? { resumedIn } : {}), behind: true });
+      expect(shown()).toEqual(shows);
+      expect(document.activeElement).toBe(front);
+      done();
+    });
+
+    it("the terminal takes the keyboard when nothing stays in front", async () => {
+      const { front, done } = await startUnder(cellsOf(10), {});
+      expect(document.activeElement).not.toBe(front);
+      done();
+    });
+
+    it("an enlarged grid keeps the keyboard in front too", async () => {
+      const { front, done } = await startUnder(stoppedAt(1, 3), { resumedIn: WORKTREE, behind: true }, 0);
+      expect(document.activeElement).toBe(front);
+      done();
+    });
+
+    // The selection the shortcuts act on would otherwise be a terminal of the page before.
+    it.each([
+      { name: "drops the selection with its page", cells: stoppedAt(9, 10), marks: false },
+      { name: "keeps a selection still on screen", cells: stoppedAt(8, 9), marks: true },
+    ])("$name", async ({ cells, marks }) => {
+      const { done } = await startUnder(cells, { resumedIn: WORKTREE, behind: true });
+      expect(paletteTerminals.value?.currentSlotKey()).toBe(marks ? cellSlotKey(idOf(0)) : null);
+      done();
+    });
   });
 
   it("shows the page a sort puts a conversation resumed from the launch panel on", async () => {

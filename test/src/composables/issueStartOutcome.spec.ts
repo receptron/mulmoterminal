@@ -196,4 +196,13 @@ describe("how a start is carried out", () => {
     expect(push).not.toHaveBeenCalled();
     push.mockRestore();
   });
+
+  it("stays put as well when the board reopens a session", async () => {
+    const push = vi.spyOn(router, "push").mockResolvedValue(undefined);
+    globalThis.fetch = answer({ ok: true, sessionId: "s-8", outcome: "resumed", agent: "codex", worktree: "/w/web-7" });
+    expect(await startIssueWork("acme/web", 7, "/w/web", { run: true, reveal: false })).toBe(true);
+    expect(placed).toEqual([{ id: "s-8", agent: "codex", draft: false, resumedIn: "/w/web-7", behind: true }]);
+    expect(push).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
 });
