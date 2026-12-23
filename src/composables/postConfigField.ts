@@ -1,5 +1,24 @@
 import { isRecord } from "../../common/isRecord";
+import { sameJson } from "../../common/sameJson";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import {
+  configSaveTicket,
+  draftBeingPublished,
+  noteConfigSaved,
+  noteConfigSaveFailed,
+  reasonOfRefusal,
+  reasonOfThrow,
+  type ConfigSaveReason,
+  type SaveDraft,
+} from "./configSaveFailure";
+
+interface SaveOptions {
+  /** For a save that waited its turn: the `configSaveTicket()` of when the user asked for it. */
+  askedAt?: number;
+  draft?: SaveDraft | null;
+  /** False for a save made outside Settings, whose failure Settings has no business explaining. */
+  explain?: boolean;
+}
 
 // POST a single config field as a partial update; the server keeps the other fields, so this
 // never clobbers them. Returns the server's echoed value for that field (or `{ ok: false }` on
@@ -12,17 +31,35 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 //
 // `unknown`, not a caller-named `T`: this is the server's echo, and a type argument would let each
 // caller DECLARE the shape it wanted rather than check it.
-export async function postConfigField(field: string, value: unknown): Promise<{ ok: true; value: unknown } | { ok: false }> {
+//
+// Why a save failed goes to `configSaveFailure`, which Settings shows, not back to the caller.
+export async function postConfigField(
+  field: string,
+  value: unknown,
+  { askedAt = configSaveTicket(), draft = draftBeingPublished(), explain = true }: SaveOptions = {},
+): Promise<{ ok: true; value: unknown } | { ok: false }> {
+  const request = { askedAt, draft };
+  const fail = (reason: ConfigSaveReason): { ok: false } => {
+    if (explain) noteConfigSaveFailed(request, reason);
+    return { ok: false };
+  };
+  let answeredStatus: number | null = null;
   try {
     const res = await fetchWithTimeout("/api/config", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ [field]: value }),
     });
-    if (!res.ok) return { ok: false };
+    answeredStatus = res.status;
     const body: unknown = await res.json();
-    return { ok: true, value: isRecord(body) ? body[field] : undefined };
-  } catch {
-    return { ok: false };
+    if (!res.ok) return fail(reasonOfRefusal(res.status, body));
+    // The server always echoes the field, so an answer without it is not the server's.
+    if (!isRecord(body) || !Object.hasOwn(body, field)) return fail({ kind: "unclear", status: res.status });
+    // A draft the server shortened may lack a refused edit, so only one kept as sent settles anything.
+    const keptAsSent = draft === null || sameJson(body[field], value);
+    if (explain && keptAsSent) noteConfigSaved(request);
+    return { ok: true, value: body[field] };
+  } catch (err) {
+    return fail(reasonOfThrow(err, answeredStatus));
   }
 }

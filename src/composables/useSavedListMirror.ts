@@ -1,4 +1,5 @@
 import { shallowRef, watch } from "vue";
+import { newSaveDraft, publishDraft } from "./configSaveFailure";
 
 // An editable copy of a list the parent persists, for the Settings lists (PR repos, cell
 // launchers, phone quick commands, MCP servers). Each edit hands the WHOLE new list up.
@@ -11,11 +12,15 @@ import { shallowRef, watch } from "vue";
 // place, and a generic `ref<T[]>` needs a cast to shake off UnwrapRef.
 export function useSavedListMirror<T>(saved: () => readonly T[] | undefined, publish: (next: T[]) => void) {
   const items = shallowRef<T[]>([...(saved() ?? [])]);
-  watch(saved, (next) => (items.value = [...(next ?? [])]));
+  let draft = newSaveDraft();
+  watch(saved, (next) => {
+    items.value = [...(next ?? [])];
+    draft = newSaveDraft();
+  });
 
   function replace(next: T[]): void {
     items.value = next;
-    publish(next);
+    publishDraft(draft, () => publish(next));
   }
 
   return { items, replace };

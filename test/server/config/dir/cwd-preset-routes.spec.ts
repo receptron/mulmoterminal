@@ -288,6 +288,8 @@ describe("POST /api/config/cwd-presets/prune-missing", () => {
     writeFileSync(APP_CONFIG_FILE, "{ not json");
     const res = await routeCall(app)("/api/config/cwd-presets/prune-missing", jsonPost({}));
     expect(res.status).toBe(409);
+    expect(res.body.error).toContain("Check its permissions and syntax");
+    expect(res.body.error).not.toMatch(/remove/i);
     expect(readFileSync(APP_CONFIG_FILE, "utf8")).toBe("{ not json");
   });
 
