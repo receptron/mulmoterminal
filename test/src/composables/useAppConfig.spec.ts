@@ -108,9 +108,6 @@ describe("useAppConfig — the search box switch", () => {
   });
 });
 
-// What the browser keeps of `/api/config`'s stories roots. `canonical` is the spelling the server
-// RESOLVED, and the Canvas reads a card's wire path against it to decide what the card is about
-// (#1976) — dropping it here would quietly put one deck back on two cards.
 describe("useAppConfig — where the conversation pane opens", () => {
   afterEach(() => setConversationPaneCoversTerminal(false));
 
@@ -125,6 +122,9 @@ describe("useAppConfig — where the conversation pane opens", () => {
   });
 });
 
+// What the browser keeps of `/api/config`'s stories roots. `canonical` is the spelling the server
+// RESOLVED, and the Canvas reads a card's wire path against it to decide what the card is about
+// (#1976) — dropping it here would quietly put one deck back on two cards.
 describe("useAppConfig — the stories roots off the wire", () => {
   it("keeps the resolved spelling alongside the ones the file is compared against", async () => {
     mockServer([], { get: { storiesRoots: [{ id: "W", canonical: "/private/w", paths: ["/w", "/private/w"] }] } });

@@ -1332,7 +1332,8 @@ file, press **Reload config file** in Settings, as for [`copyOnSelect`](#copy-on
 
 The conversation pane (the cell header's **History** menu) opens **beside the enlarged terminal**, so
 you can read earlier turns, copy a command or see a table drawn properly while you type. Its expand
-button gives it the whole width, until it is closed.
+button gives it the whole width. That is not remembered: the next time the pane comes on screen, whether
+opened again or uncovered by closing a pane over it, it is beside the terminal.
 
 Set this to have it open over the terminal every time. **Off unless you turn it on.** The expand
 button then puts it back beside the terminal.
