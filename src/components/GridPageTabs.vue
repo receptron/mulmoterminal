@@ -1,11 +1,16 @@
 <script setup lang="ts">
 // The tiled grid's page numbers, shown while it has more than one page and no cell is enlarged.
+import { screenInFront } from "../composables/gridCover";
 defineProps<{ pages: number; page: number }>();
 const emit = defineEmits<{ switch: [page: number] }>();
 </script>
 
 <template>
-  <nav class="flex-none flex items-center gap-1 h-[30px] px-4 bg-panel border-b border-border" :aria-label="$t('tips.overlays.gridTabs')">
+  <nav
+    class="flex-none flex items-center gap-1 h-[30px] px-4 bg-panel border-b border-border"
+    :inert="screenInFront || undefined"
+    :aria-label="$t('tips.overlays.gridTabs')"
+  >
     <button
       v-for="p in pages"
       :key="p"

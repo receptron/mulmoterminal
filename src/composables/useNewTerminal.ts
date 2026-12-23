@@ -9,6 +9,7 @@
 // usePendingScript for the single view's Run menu. The queueing itself is createHandlerQueue, shared
 // with useSpawnedChat.
 import { router } from "../router";
+import { goToGrid } from "./gridCover";
 import { gridShownAtChoice } from "./officeMode";
 import { createHandlerQueue, type HandlerQueue } from "./handlerQueue";
 import type { LaunchAgent } from "../../common/launchAgent";
@@ -62,5 +63,5 @@ function deliver(request: NewTerminalRequest): void {
   // survived an overlay, the queue-and-navigate branch did this by accident (Codex, PR #1193).
   if (router.currentRoute.value.name === "terminals") return;
   gridShownAtChoice();
-  router.push("/terminals").catch(() => {});
+  void goToGrid("/terminals");
 }
