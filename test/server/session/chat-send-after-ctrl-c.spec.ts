@@ -2,6 +2,7 @@
 // The chat's sender empties Claude's input box with a Ctrl-C before it types. Stop in the chat ends
 // with a Ctrl-C of its own, and Claude Code exits on a second one inside its double-press window —
 // so a message sent right after Stop on a turn that had already finished must not be cleared for.
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const host = vi.hoisted(() => ({
@@ -15,7 +16,7 @@ const host = vi.hoisted(() => ({
 vi.mock("../../../server/session/registry.js", () => host);
 const config = vi.hoisted((): { submit: string | undefined } => ({ submit: undefined }));
 vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => config.submit }));
-const pane = vi.hoisted((): { write: (chunk: string) => boolean } => ({ write: () => false }));
+const pane = vi.hoisted((): { write: (chunk: string) => WriteOutcome } => ({ write: () => "refused" }));
 vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxIsPsmux: () => false,
@@ -152,8 +153,8 @@ describe("an answer's own bytes", () => {
   it("may have reached Claude though tmux did not say so: what follows does not clear, which would exit it", async () => {
     const { id, written } = idleClaude();
     host.ptys.set(id, { agent: "claude", tmux: true, term: { write: (chunk: string) => written.push(chunk) } });
-    pane.write = (chunk) => written.push(chunk) > 1; // only the first is not confirmed
-    const answer = expect(answerWith(id, "Right")).rejects.toThrow("no live terminal");
+    pane.write = (chunk) => (written.push(chunk) > 1 ? "written" : "unsure"); // only the first is not confirmed
+    const answer = expect(answerWith(id, "Right")).rejects.toThrow("did not confirm");
     const next = send(id);
     await answer;
     expect(hostMayClearBox(id)).toBe(false);
@@ -167,6 +168,22 @@ describe("an answer's own bytes", () => {
 
 describe("the chat's Stop, typed by the host", () => {
   const ESCAPE = "\x1b";
+
+  it.each<[WriteOutcome, string[]]>([
+    ["unsure", [ESCAPE, CTRL_C]],
+    ["refused", [ESCAPE]],
+  ])("does not say that it stopped when its Escape is %s", async (outcome, keys) => {
+    const { id, written } = idleClaude();
+    host.ptys.set(id, { agent: "claude", tmux: true, term: {} });
+    pane.write = (chunk) => {
+      written.push(chunk);
+      return outcome;
+    };
+    expect(await interruptChatSession(id)).toBe(false);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(written).toEqual(keys);
+    forgetUserInputClock(id);
+  });
 
   it("types Escape at once and the Ctrl-C after it, for Claude", async () => {
     const { id, written } = idleClaude();
@@ -218,13 +235,13 @@ describe("the host's own writes start the window too", () => {
   it("counts a Ctrl-C the host wrote", () => {
     const { id } = idleClaude();
     expect(ctrlCWouldExit(id)).toBe(false);
-    expect(writeToSession(id, CTRL_C)).toBe(true);
+    expect(writeToSession(id, CTRL_C)).toBe("written");
     expect(ctrlCWouldExit(id)).toBe(true);
     forgetUserInputClock(id);
   });
 
   it("does not count one that reached no terminal", () => {
-    expect(writeToSession("sess-gone", CTRL_C)).toBe(false);
+    expect(writeToSession("sess-gone", CTRL_C)).toBe("refused");
     expect(ctrlCWouldExit("sess-gone")).toBe(false);
   });
 

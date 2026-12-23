@@ -2,6 +2,7 @@
 // The chat view's send (#3610). A write into a live terminal the user cannot see, so what matters is
 // what is refused: a foreign origin, a malformed request, and above all a session waiting on a
 // dialog — a question OR a permission prompt, since a message typed into either picks an option.
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
@@ -131,7 +132,7 @@ describe("POST /api/terminal/:sessionId/chat", () => {
 describe("a permission prompt opening during a lookup, through the real sender", () => {
   function wired() {
     const writes: string[] = [];
-    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), true), scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), "written"), scheduleSubmit: (submit) => submit() });
     sendChat.mockImplementation((id, text, options) => sender(id, text, options));
     return writes;
   }
@@ -165,15 +166,17 @@ describe("a permission prompt opening during a lookup, through the real sender",
 });
 
 describe("a terminal that goes before the Enter", () => {
-  it("is told as a message that may have been typed", async () => {
-    const answers = [true, false];
-    const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? false, scheduleSubmit: (submit) => submit() });
-    sendChat.mockImplementation(sender);
-    const res = await post(mounted(), { text: "yes" });
-    expect([res.status, res.body]).toEqual([409, { error: expect.stringContaining("may be in its input box"), reason: CHAT_MAY_BE_TYPED }]);
-  });
+  it.each<WriteOutcome[]>([["written", "refused"], ["written", "unsure"], ["unsure"]])(
+    "is told as a message that may have been typed: %s, %s",
+    async (...answers) => {
+      const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? "refused", scheduleSubmit: (submit) => submit() });
+      sendChat.mockImplementation(sender);
+      const res = await post(mounted(), { text: "yes" });
+      expect([res.status, res.body]).toEqual([409, { error: expect.stringContaining("may be in its input box"), reason: CHAT_MAY_BE_TYPED }]);
+    },
+  );
   it("is told as a plain failure when it was gone before anything was typed", async () => {
-    sendChat.mockImplementation(createTerminalInputSender({ writeToSession: () => false, scheduleSubmit: (submit) => submit() }));
+    sendChat.mockImplementation(createTerminalInputSender({ writeToSession: () => "refused", scheduleSubmit: (submit) => submit() }));
     expect((await post(mounted(), { text: "yes" })).body).not.toHaveProperty("reason");
   });
 });
@@ -205,7 +208,7 @@ describe("a multi-line send", () => {
     const chains = new Map<string, Promise<void>>();
     const deps = {
       chains,
-      writeToSession: (_id: string, chunk: string) => (writes.push(chunk), true),
+      writeToSession: (_id: string, chunk: string): WriteOutcome => (writes.push(chunk), "written"),
       scheduleSubmit: (submit: () => void) => pending.push(submit),
     };
     const board = createTerminalInputSender(deps);
@@ -226,7 +229,7 @@ describe("a multi-line send", () => {
   it("is typed as ONE paste, and not at all while the session is blocked", async () => {
     const writes: string[] = [];
     let blocked = false;
-    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), true), scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), "written"), scheduleSubmit: (submit) => submit() });
     await sender(SESSION, "one\ntwo", { multiline: true, blocked: async () => blocked });
     expect(writes).toEqual([`${PASTE_START}one\ntwo${PASTE_END}`, "\r"]);
     blocked = true;

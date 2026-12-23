@@ -38,7 +38,8 @@ export function spawnCapture(
   // default keeps the callers that never passed one (a docker label, a tmux probe) as they were.
   const { timeoutMs = DEFAULT_TIMEOUT_MS, ...rest } = options;
   const r = spawnSync(bin, args, { encoding: "utf8", timeout: timeoutMs, ...rest });
-  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+  const timedOut: Pick<Captured, "timedOut"> = isRecord(r.error) && r.error.code === "ETIMEDOUT" ? { timedOut: true } : {};
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", ...timedOut };
 }
 
 // The request-facing form. `claude mcp` is reached from GET and POST handlers, and the CLI can

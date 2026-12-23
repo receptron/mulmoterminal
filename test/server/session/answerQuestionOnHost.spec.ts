@@ -8,9 +8,10 @@
 //
 // Both must end up as the same indexes, and anything else must still be refused — a coerced pick
 // is a keystroke aimed at a row nobody chose.
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
-const write = vi.fn<(sessionId: string, key: string) => boolean>(() => true);
+const write = vi.fn<(sessionId: string, key: string) => WriteOutcome>(() => "written");
 const typing = vi.hoisted((): { others: number; generation: number; dialog: string | undefined } => ({ others: 0, generation: 0, dialog: "t1" }));
 vi.mock("../../../server/session/write-to-session.js", () => ({
   writeAnswerKey: (sessionId: string, key: string) => write(sessionId, key),
@@ -72,7 +73,7 @@ describe("answerQuestionOnHost for a client whose copy may be old", () => {
 
   it("stops where it is when the process it was typing into is replaced", async () => {
     activity.set("live", OPEN);
-    write.mockImplementationOnce(() => activity.delete("live"));
+    write.mockImplementationOnce(() => (activity.delete("live"), "written"));
     expect(await live([[1]])).toEqual({ ok: false, reason: "partial" });
     expect(write).toHaveBeenCalledTimes(1);
   });

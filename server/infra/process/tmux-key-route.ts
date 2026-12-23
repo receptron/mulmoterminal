@@ -16,22 +16,21 @@ export const AGENT_PANE_FORMAT = `#{window_panes}|#{session_windows}|${IS_RECORD
 
 const isEqual = (field: string, value: string): string => `#{==:#{${field}},${value}}`;
 
+// A tmux before the check of its own that refuses a dead pane may crash on a write to one.
+const TAKES_INPUT = `#{&&:${isEqual("pane_input_off", "0")},${isEqual("pane_dead", "0")}}`;
+
 /** "1" when the agent's pane is alone there and takes keys: for tmux to judge in the step that writes, since what a probe
  *  said may have changed by then. Known by the recorder, which every agent's pane is started by. */
 export const AGENT_PANE_OPEN_FORMAT = [
   isEqual("window_panes", "1"),
   isEqual("session_windows", "1"),
   isEqual("pane_in_mode", "0"),
-  isEqual("pane_input_off", "0"),
+  TAKES_INPUT,
   IS_RECORDER,
 ].reduce((all, one) => `#{&&:${all},${one}}`);
 
-/** "1" when what is written to the pane reaches a program. A mode does not matter: it takes a client's keys, not these. */
-export const PANE_READS_FORMAT = isEqual("pane_input_off", "0");
-
-const CURSOR_KEYS = ["A", "B", "C", "D"].map((letter) => `\x1b[${letter}`);
-/** What a program is sent for a cursor key once it has asked for application keys. A client's keys tmux translates itself. */
-export const asApplicationKey = (chunk: string): string => (CURSOR_KEYS.includes(chunk) ? chunk.replace("[", "O") : chunk);
+/** "1" when what is written to the pane reaches a program. */
+export const PANE_READS_FORMAT = TAKES_INPUT;
 
 /** The keys go to the agent's pane, and no other is there to share them. A lone pane may be the user's own shell, left
  *  when the agent's has ended, so it is known by its command where `isRecorded` says that the agent's names the session. */

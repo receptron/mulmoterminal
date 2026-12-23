@@ -161,7 +161,7 @@ export const officeEn = {
     sendLost:
       "The terminal closed before the message was submitted. It is still here, and may also be in the terminal's input box: look there before you send it again.",
     sendFailed: "The message did not reach the session. It is still in the box.",
-    stopFailed: "Stop did not reach the session. The turn is still running.",
+    stopFailed: "Stop may not have reached the session. The turn may still be running.",
     entryCheck: "Checking that the session is not waiting on a dialog…",
     paused: "Sending is paused while the session waits for an answer: a message typed now would land in that dialog.",
     placeholder: "Message — Enter to send, Shift+Enter for a new line",

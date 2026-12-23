@@ -12,6 +12,7 @@
 // same text, and a gate reading it never got its allowance back.
 
 import { PASTE_START } from "../../common/bracketedPaste.js";
+import type { WriteOutcome } from "../infra/process/write-outcome.js";
 
 export interface ChatClearDeps {
   /** The host knows this session is sitting idle after a finished turn. */
@@ -38,14 +39,14 @@ export function createChatClearGate(
   };
 }
 
-/** `write`, noting every paste it makes with the gate. The paste is the moment a send exists, and it
+/** `write`, noting every paste it makes, or may have made, with the gate. The paste is the moment a send exists, and it
  *  is noted inside the session's queue, so the next send in line sees it however the two requests'
  *  continuations interleave. For every sender that shares the queue, not only the chat's: a turn
  *  started by any of them is one a Ctrl-C would interrupt. */
 export const notingPastes =
-  (write: (sessionId: string, chunk: string) => boolean, gate: { sent: (sessionId: string) => void }) =>
-  (sessionId: string, chunk: string): boolean => {
-    const written = write(sessionId, chunk);
-    if (written && chunk.includes(PASTE_START)) gate.sent(sessionId);
-    return written;
+  (write: (sessionId: string, chunk: string) => WriteOutcome, gate: { sent: (sessionId: string) => void }) =>
+  (sessionId: string, chunk: string): WriteOutcome => {
+    const outcome = write(sessionId, chunk);
+    if (outcome !== "refused" && chunk.includes(PASTE_START)) gate.sent(sessionId);
+    return outcome;
   };

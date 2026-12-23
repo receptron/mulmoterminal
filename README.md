@@ -748,8 +748,8 @@ itself — a shell, or Codex's normal screen — scrolls through tmux: a wheel-u
 copy-mode, where keys move through the history instead of reaching the program. While a pane is
 in it, the cell shows a **"Viewing history" banner** with a **Back to input** button; `q` works
 too. Leaving sends nothing to the program, and keys typed right after the button are not lost.
-What you send from elsewhere (the chat, a board reply, your phone, an answer to a question) reaches
-the program without leaving it, and also while a tmux popup or prompt covers the pane.
+A message sent from elsewhere (the chat, a board reply, your phone, another agent) reaches the
+program while history is shown, and closes it; an answer to a permission prompt is refused there.
 In an agent cell whose conversation can be read (Claude, Codex, Cursor, Copilot, Grok,
 Antigravity), reaching the **top** of that history adds a second button under the banner,
 **Earlier messages in the conversation view**: it leaves copy-mode and opens the cell's

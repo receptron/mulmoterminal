@@ -10,28 +10,48 @@ No format of tmux tells of a popup, so it cannot be checked for.
 ## Decision
 
 `write` in `server/session/write-to-session.ts`, which every one of these goes through, names the session's pane instead
-(`tmuxTypeIntoSession`). What tmux did for a client's input is kept:
+(`tmuxTypeIntoSession`). One run of tmux checks the pane, writes, and says that it wrote (`tmux-typing.ts`). Two things
+tmux did for a client's input are asked for there:
 
 - a paste gets its marks only for a program that asked for them. A plain shell would print them;
-- the Ctrl-C that empties Claude's box, sent in one chunk with the paste, is written first and on its own;
 - a cursor key takes the form the program asked for.
+
+What tmux does with a client's KEYS is left out on purpose: its prefix and key tables, and typing into several panes at once
+(`synchronize-panes`).
 
 | Case | Before | Now |
 |---|---|---|
 | a popup, a prompt or another session in our client | goes there | goes to the session |
-| scrolled back (copy-mode) | tmux takes it as its own keys, and it is lost | reaches the program |
+| history shown (copy-mode), a message | tmux takes it as its own keys, and it is lost | history closes, and the message arrives |
+| history shown, a question's answer | lost | arrives, and history stays |
 | split terminal | the pane the user is on | the same |
-| input switched off, program ended, no session, tmux does not answer | reported as sent | reported as not sent |
+| input switched off, program ended, no session | reported as sent | reported as not sent |
 | no tmux, psmux | through the pty | the same |
+
+History closes for a message because tmux decides about the marks by the screen it shows, and history never asked for them.
+Without them a line break in the message would submit the first half.
+
+### Three outcomes
+
+A write is `written`, `refused` or `unsure`. The last is a tmux that did not answer in time: the keys may have arrived.
+Nothing types them again by itself:
+
+- a message says that it may be in the input box already. An Enter that is not confirmed says the same, for every sender;
+- a question or permission that may have got a key counts as answered from here, and is finished in the terminal;
+- a shared app's watch drops that notice;
+- Stop says that it may not have arrived;
+- the box is not emptied again, and a Ctrl-C counts as pressed.
+
+### Unchanged
 
 - The `askUser` answer keeps its stricter writer: the agent's pane, alone, in no mode.
 - A permission answer keeps its check of the client beside the write. It reads the screen first, and refuses more than it has to.
-- The user's own keys in the browser go through the client: they mean what the client shows.
-- Not moved: the prompt a new session starts with (`draft-injection.ts`), typed as the terminal opens. A cell just opened
-  shows nothing over its pane.
+- The user's own keys in the browser go through the client: they mean what the client shows. Those still on their way
+  there can be overtaken by a message sent at that very moment.
+- Not moved: the prompt a new session starts with (`draft-injection.ts`), typed as the terminal opens.
 - psmux stays as it was: whether it writes to a named pane was never tried.
 
 ## Tests
 
-On a real tmux with its own absolute socket: the marks, the cursor keys, scrolled back, split, and each refusal.
-With tmux replaced: which writer takes which way. In the app: a chat message and a dialog's answer with a popup open.
+On a real tmux with its own absolute socket: the marks, the cursor keys, history shown, split, and each refusal.
+With tmux replaced: each outcome, which writer takes which way, and what each sender makes of it. In the app: a chat message and a dialog's answer with a popup open.

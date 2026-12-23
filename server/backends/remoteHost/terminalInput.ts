@@ -22,6 +22,7 @@
 import type { SessionAgent } from "../../../common/sessionAgent.js";
 import { submittableLineForAgent } from "../../../common/terminalSubmit.js";
 import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
+import type { WriteOutcome } from "../../infra/process/write-outcome.js";
 import { sanitizeTerminalLines } from "../../../common/terminalLines.js";
 
 // Strip ALL control bytes (C0/C1 — ESC, Ctrl-C, CR/LF, and an embedded
@@ -66,10 +67,10 @@ export const canClearInputBox = (agent: SessionAgent | null | undefined, working
 export const SUBMIT_DELAY_MS = 150;
 
 export interface TerminalInputDeps {
-  // Write a chunk to the session's live PTY. False when no PTY is attached in this
+  // Write a chunk to the session's terminal. "refused" when no PTY is attached in this
   // process — a tmux session that outlived a restart is viewable (capture-pane) but
   // not writable from here.
-  writeToSession: (sessionId: string, chunk: string) => boolean;
+  writeToSession: (sessionId: string, chunk: string) => WriteOutcome;
   // Whether the box can be emptied before pasting (see CLEAR_BOX). True only where the
   // host KNOWS the session is idle, because Ctrl-C mid-turn interrupts the turn and in
   // a shell it kills whatever is running. Omitted means no — the old behaviour of
@@ -97,28 +98,6 @@ const defaultSchedule = (submit: () => void): void => {
   setTimeout(submit, SUBMIT_DELAY_MS);
 };
 
-// Paste, then press Enter a beat later, resolving once the Enter has gone out.
-//
-// A Claude session's pasted line ends with submittableLine's space, so no completion menu is
-// holding the submit byte(s). The space rides INSIDE the paste, where the TUI takes it as text:
-// sent after the terminator it would be a keystroke, which an open menu is exactly what reads.
-const typeAndSubmit = (deps: TerminalInputDeps, sessionId: string, safe: string): Promise<void> => {
-  const clear = deps.canClearBox?.(sessionId) ? CLEAR_BOX : "";
-  const line = submittableLineForAgent(deps.sessionAgent?.(sessionId), safe);
-  if (!deps.writeToSession(sessionId, `${clear}${PASTE_START}${line}${PASTE_END}`)) {
-    return Promise.reject(new Error(`session ${sessionId} has no live terminal on this host`));
-  }
-  const submit = deps.submitSequence?.(sessionId) ?? "\r";
-  return new Promise((resolve) => {
-    (deps.scheduleSubmit ?? defaultSchedule)(() => {
-      // Best-effort: the session can end between the paste and the Enter, and there
-      // is nothing to report by then — the paste already landed.
-      deps.writeToSession(sessionId, submit);
-      resolve();
-    });
-  });
-};
-
 /** Thrown when a send's `blocked` check says no. The paste may already be in the input box when it
  *  comes from the second check; nothing is submitted either way. */
 export class InputBlockedError extends Error {
@@ -130,10 +109,10 @@ export class InputBlockedError extends Error {
   }
 }
 
-/** The terminal went between the paste and the Enter: the line may sit in the input box of a session that lives on. */
+/** Text that is or may be in the session's input box, with no word that it was submitted. Sent again it could be there twice. */
 export class SubmitLostError extends Error {
   constructor(sessionId: string) {
-    super(`session ${sessionId} lost its terminal before the Enter: the text may be in its input box, so look there before you send it again`);
+    super(`session ${sessionId} did not confirm what was typed: the text may be in its input box or already sent, so look there before you send it again`);
   }
 }
 
@@ -148,19 +127,26 @@ export interface SendOptions {
   multiline?: boolean;
 }
 
-// typeAndSubmit with the `blocked` check at both writes. A separate function so a send without the
-// option keeps the exact path it always had, timing included.
-const guardedTypeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, safe: string, blocked: () => Promise<boolean>): Promise<void> => {
-  if (await blocked()) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
+const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): void => {
   const clear = deps.canClearBox?.(sessionId) ? CLEAR_BOX : "";
   const line = submittableLineForAgent(deps.sessionAgent?.(sessionId), safe);
-  if (!deps.writeToSession(sessionId, `${clear}${PASTE_START}${line}${PASTE_END}`)) {
-    throw new Error(`session ${sessionId} has no live terminal on this host`);
-  }
+  const outcome = deps.writeToSession(sessionId, `${clear}${PASTE_START}${line}${PASTE_END}`);
+  if (outcome === "refused") throw new Error(`session ${sessionId} has no live terminal on this host, or it takes no input now`);
+  if (outcome === "unsure") throw new SubmitLostError(sessionId);
+};
+
+// Paste, then press Enter a beat later, resolving once the Enter has gone out.
+//
+// A Claude session's pasted line ends with submittableLine's space, so no completion menu is
+// holding the submit byte(s). The space rides INSIDE the paste, where the TUI takes it as text:
+// sent after the terminator it would be a keystroke, which an open menu is exactly what reads.
+const typeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, safe: string, blocked: SendOptions["blocked"]): Promise<void> => {
+  if (blocked && (await blocked())) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
+  paste(deps, sessionId, safe);
   const submit = deps.submitSequence?.(sessionId) ?? "\r";
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
-  if (await blocked()) throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
-  if (!deps.writeToSession(sessionId, submit)) throw new SubmitLostError(sessionId);
+  if (blocked && (await blocked())) throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
+  if (deps.writeToSession(sessionId, submit) !== "written") throw new SubmitLostError(sessionId);
 };
 
 // Types lines into sessions, one at a time per session.
@@ -200,7 +186,7 @@ export const createTerminalInputSender = (deps: TerminalInputDeps) => {
       throw new Error("text is required");
     }
     const { blocked } = options;
-    await queueOnSession(chains, sessionId, () => (blocked ? guardedTypeAndSubmit(deps, sessionId, safe, blocked) : typeAndSubmit(deps, sessionId, safe)));
+    await queueOnSession(chains, sessionId, () => typeAndSubmit(deps, sessionId, safe, blocked));
     return { sent: true };
   };
 };

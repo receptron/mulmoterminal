@@ -1,4 +1,5 @@
 import { tmuxIsPsmux, tmuxTypeIntoSession, tmuxWriteToPane } from "../infra/process/tmux.js";
+import type { WriteOutcome } from "../infra/process/write-outcome.js";
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
 import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
@@ -16,16 +17,15 @@ import { noteUserTypedAtStartup } from "./agent-startup.js";
 // it was switched to. So in tmux the session is named instead. psmux is written to through the client.
 const isWrittenByName = (sessionId: string): boolean => Boolean(ptys.get(sessionId)?.tmux) && !tmuxIsPsmux();
 
-const write = (sessionId: string, chunk: string): boolean => {
+const write = (sessionId: string, chunk: string): WriteOutcome => {
   const entry = ptys.get(sessionId);
-  if (!entry) return false;
+  if (!entry) return "refused";
   if (isWrittenByName(sessionId)) return tmuxTypeIntoSession(sessionId, chunk);
   try {
     entry.term.write(chunk);
-    return true;
+    return "written";
   } catch {
-    // pty died between the lookup and the write
-    return false;
+    return "refused";
   }
 };
 
@@ -164,26 +164,23 @@ export const forgetUserInputClock = (sessionId: string): void => {
   lastCtrlCAt.delete(sessionId);
 };
 
-/** Write on behalf of anything but an answer: the phone's typing, and anything added later. */
-export const writeToSession = (sessionId: string, chunk: string): boolean => {
+function counted(sessionId: string, chunk: string, via: typeof write): WriteOutcome {
   noteOtherWrite(sessionId);
-  const written = write(sessionId, chunk);
-  // One that tmux does not confirm may have been written, and a second Ctrl-C soon after it exits Claude Code.
-  if (written || isWrittenByName(sessionId)) noteCtrlC(sessionId, chunk);
-  return written;
-};
+  const outcome = via(sessionId, chunk);
+  // A second Ctrl-C soon after one that may have arrived exits Claude Code.
+  if (outcome !== "refused") noteCtrlC(sessionId, chunk);
+  return outcome;
+}
+
+/** Write on behalf of anything but an answer: the phone's typing, and anything added later. */
+export const writeToSession = (sessionId: string, chunk: string): WriteOutcome => counted(sessionId, chunk, write);
 
 /** The same, only where the agent's pane is alone and takes keys. psmux is written to as before. */
-export const writeToAgentPane = (sessionId: string, chunk: string): boolean => {
-  if (!isWrittenByName(sessionId)) return writeToSession(sessionId, chunk);
-  noteOtherWrite(sessionId);
-  const written = tmuxWriteToPane(sessionId, chunk);
-  noteCtrlC(sessionId, chunk);
-  return written;
-};
+export const writeToAgentPane = (sessionId: string, chunk: string): WriteOutcome =>
+  counted(sessionId, chunk, isWrittenByName(sessionId) ? tmuxWriteToPane : write);
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */
-export const writeAnswerKey = (sessionId: string, chunk: string): boolean => {
+export const writeAnswerKey = (sessionId: string, chunk: string): WriteOutcome => {
   noteWrite(sessionId);
   return write(sessionId, chunk);
 };

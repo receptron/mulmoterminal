@@ -59,7 +59,7 @@ function mountChatInterruptRoute(app: Express, deps: ChatSendRouteDeps): void {
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(HTTP_BAD_REQUEST).json({ error: "invalid sessionId" });
     if (await deps.interruptChat(sessionId)) return res.json({ ok: true });
-    res.status(HTTP_CONFLICT).json({ error: `session ${sessionId} has no live terminal on this host` });
+    res.status(HTTP_CONFLICT).json({ error: `session ${sessionId} did not confirm the Escape` });
   });
 }
 

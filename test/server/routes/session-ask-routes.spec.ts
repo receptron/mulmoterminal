@@ -8,7 +8,7 @@ import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import type { TurnSnapshot } from "../../../common/turnCorrelation.js";
 import { mountSessionAskRoutes } from "../../../server/routes/session-ask-routes.js";
 import { createSpawnedSessions, type SpawnedSessions } from "../../../server/session/spawned-sessions.js";
-import { InputBlockedError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { InputBlockedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 import { askTag } from "../../../server/routes/sessionAsk.js";
 
@@ -158,6 +158,13 @@ describe("sendToSession", () => {
     expect(message).toMatch(/Could not send.*no live pty/);
     expect(spawned.lastSentTo(CHILD)).toBeUndefined();
   });
+});
+
+it("remembers a text that may have been submitted, so that its reply can be waited for", async () => {
+  nonces.push("maybe001");
+  send.mockRejectedValueOnce(new SubmitLostError(CHILD));
+  expect(await call(routes().sendRoute, request({ session: CHILD, message: "hi" }))).toMatch(/look there before you send it again/);
+  expect(spawned.lastSentTo(CHILD)).toBe(`hi${askTag("maybe001")}`);
 });
 
 describe("waitForSessionReply", () => {

@@ -122,10 +122,11 @@ describe("typing an answer", () => {
   let takesKeys: boolean[];
   let whileReadingScreen: (() => void)[];
   const writes = vi.fn<(session: string, chunk: string) => boolean>();
+  const told = (session: string, chunk: string) => (writes(session, chunk) ? "written" : "refused");
   // As the chat's, whose own writes are counted with everybody's.
   const counted = (session: string, chunk: string) => {
     noteOtherWrite(session);
-    return writes(session, chunk);
+    return told(session, chunk);
   };
   const answering = () => {
     const sender = createTerminalInputSender({ writeToSession: counted, scheduleSubmit: (submit) => submit() });
@@ -161,7 +162,7 @@ describe("typing an answer", () => {
     const entry: unknown = { agent: "claude", cwd: "/w", active: false, tmux: true, term: OPEN };
     if (isEntry(entry)) ptys.set(ID, entry);
     pane.route = OPEN_ROUTE;
-    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: told, scheduleSubmit: (submit) => submit() });
     const send = (alone: boolean[] = [], startedHere: boolean[] = []) => {
       Object.assign(pane, { alone, startedHere });
       return typingInto(
@@ -191,7 +192,7 @@ describe("typing an answer", () => {
       createTerminalInputSender({
         writeToSession: (session, chunk) => {
           noteOtherWrite(session);
-          return writes(session, chunk);
+          return told(session, chunk);
         },
         scheduleSubmit: (submit) => {
           meanwhile();
@@ -238,7 +239,7 @@ describe("typing an answer", () => {
   it("types nothing into a conversation that did not ask, and withholds the Enter when it changes after the paste", async () => {
     const leave = () => void markTranscriptCleared(ID, "/w");
     vi.spyOn(Date, "now").mockReturnValueOnce(1).mockReturnValueOnce(2);
-    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: told, scheduleSubmit: (submit) => submit() });
     const type = typingInto(
       typingOnHost(
         sender,
@@ -268,7 +269,7 @@ describe("typing an answer", () => {
   it("takes a tmux terminal that cannot be asked for one that keeps the keys", async () => {
     const entry: unknown = { agent: "claude", cwd: "/w", active: false, tmux: true, term: OPEN };
     if (isEntry(entry)) ptys.set(ID, entry);
-    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: told, scheduleSubmit: (submit) => submit() });
     expect(
       await typingInto(
         typingOnHost(sender, async () => ""),

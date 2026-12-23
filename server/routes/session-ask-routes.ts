@@ -8,7 +8,7 @@
 import type { Express, Request, Response } from "express";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
 import type { TurnSnapshot } from "../../common/turnCorrelation.js";
-import { InputBlockedError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
+import { InputBlockedError, SubmitLostError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { SpawnedSessions } from "../session/spawned-sessions.js";
 import { messageOf } from "../errors.js";
@@ -67,6 +67,7 @@ function mountSend(app: Express, deps: SessionAskRouteDeps): void {
     } catch (err) {
       if (err instanceof InputBlockedError)
         return res.json({ message: blockedMessage(request.session, err, () => deps.spawned.rememberSent(request.session, sent)) });
+      if (err instanceof SubmitLostError) deps.spawned.rememberSent(request.session, sent);
       return res.json({ message: `Could not send to session ${request.session}: ${messageOf(err)}` });
     }
     deps.spawned.rememberSent(request.session, sent);

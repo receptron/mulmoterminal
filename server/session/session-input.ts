@@ -99,9 +99,9 @@ async function clearAfterInterrupt(sessionId: string): Promise<void> {
 export function interruptChatSession(sessionId: string): Promise<boolean> {
   return new Promise((resolve) => {
     void queueOnSession(hostChains, sessionId, async () => {
-      const written = hostWrite(sessionId, ESCAPE);
-      resolve(written);
-      if (written) await clearAfterInterrupt(sessionId);
+      const escape = hostWrite(sessionId, ESCAPE);
+      resolve(escape === "written");
+      if (escape !== "refused") await clearAfterInterrupt(sessionId);
     });
   });
 }

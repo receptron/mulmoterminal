@@ -1,14 +1,15 @@
 // @vitest-environment node
 // Which way each writer reaches a session (#4228): in tmux by its name, elsewhere through the pty.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry";
 
-const tmux = vi.hoisted(() => ({ psmux: false, takes: true, typed: [] as string[][], alone: [] as string[][] }));
+const tmux = vi.hoisted(() => ({ psmux: false, takes: "written" as WriteOutcome, typed: [] as string[][], alone: [] as string[][] }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxIsPsmux: () => tmux.psmux,
-  tmuxTypeIntoSession: (...given: string[]) => tmux.typed.push(given) > 0 && tmux.takes,
-  tmuxWriteToPane: (...given: string[]) => tmux.alone.push(given) > 0 && tmux.takes,
+  tmuxTypeIntoSession: (...given: string[]) => (tmux.typed.push(given), tmux.takes),
+  tmuxWriteToPane: (...given: string[]) => (tmux.alone.push(given), tmux.takes),
 }));
 const { ptys } = await import("../../../server/session/registry.js");
 const { ctrlCWouldExit, forgetUserInputClock, otherWriteCount, stopWatchingOtherWrites, watchOtherWrites, writeAnswerKey, writeToAgentPane, writeToSession } =
@@ -21,7 +22,7 @@ const attach = (isTmux: boolean) => ptys.set(ID, fakePtyEntry({ tmux: isTmux, te
 
 beforeEach(() => {
   client.mockReset();
-  Object.assign(tmux, { psmux: false, takes: true, typed: [], alone: [] });
+  Object.assign(tmux, { psmux: false, takes: "written", typed: [], alone: [] });
 });
 afterEach(() => {
   ptys.delete(ID);
@@ -34,10 +35,12 @@ it.each([
   ["a dialog's answer", writeAnswerKey],
 ])("names the session for %s in tmux, so that nothing over its pane takes it", (_what, write) => {
   attach(true);
-  expect(write(ID, "x")).toBe(true);
+  expect(write(ID, "x")).toBe("written");
   expect(tmux.typed).toEqual([[ID, "x"]]);
-  tmux.takes = false;
-  expect(write(ID, "y")).toBe(false);
+  (["refused", "unsure"] as const).forEach((outcome) => {
+    tmux.takes = outcome;
+    expect(write(ID, "y")).toBe(outcome);
+  });
   expect(client).not.toHaveBeenCalled();
 });
 
@@ -47,17 +50,17 @@ it.each([
 ])("writes through the pty %s, and says so when that throws", (_where, isTmux, psmux) => {
   attach(isTmux);
   tmux.psmux = psmux;
-  expect([writeToSession, writeAnswerKey, writeToAgentPane].map((write) => write(ID, "x"))).toEqual([true, true, true]);
+  expect([writeToSession, writeAnswerKey, writeToAgentPane].map((write) => write(ID, "x"))).toEqual(["written", "written", "written"]);
   expect(client.mock.calls).toEqual([["x"], ["x"], ["x"]]);
   client.mockImplementation(() => {
     throw new Error("gone");
   });
-  expect(writeToSession(ID, "x")).toBe(false);
+  expect(writeToSession(ID, "x")).toBe("refused");
   expect([tmux.typed, tmux.alone]).toEqual([[], []]);
 });
 
 it("writes nowhere for a session with no terminal here", () => {
-  expect([writeToSession, writeAnswerKey, writeToAgentPane].map((write) => write(ID, "x"))).toEqual([false, false, false]);
+  expect([writeToSession, writeAnswerKey, writeToAgentPane].map((write) => write(ID, "x"))).toEqual(["refused", "refused", "refused"]);
   expect([tmux.typed, tmux.alone]).toEqual([[], []]);
 });
 
@@ -76,16 +79,16 @@ it("counts everything but an answer's keys as somebody else typing", () => {
   expect(otherWriteCount(ID)).toBe(1);
 });
 
-it("takes a Ctrl-C that tmux does not confirm for one that may have arrived, and one the pty refused for none", () => {
-  tmux.takes = false;
+it.each<[WriteOutcome, boolean]>([
+  ["written", true],
+  ["unsure", true],
+  ["refused", false],
+])("a Ctrl-C that is %s makes a second one exit Claude: %s", (outcome, wouldExit) => {
   attach(true);
-  writeToSession(ID, CTRL_C);
-  expect(ctrlCWouldExit(ID)).toBe(true);
-  forgetUserInputClock(ID);
-  attach(false);
-  client.mockImplementation(() => {
-    throw new Error("gone");
+  tmux.takes = outcome;
+  [writeToSession, writeToAgentPane].forEach((write) => {
+    write(ID, CTRL_C);
+    expect(ctrlCWouldExit(ID)).toBe(wouldExit);
+    forgetUserInputClock(ID);
   });
-  writeToSession(ID, CTRL_C);
-  expect(ctrlCWouldExit(ID)).toBe(false);
 });

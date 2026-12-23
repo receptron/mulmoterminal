@@ -20,7 +20,6 @@ import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.j
 import {
   AGENT_PANE_FORMAT,
   AGENT_PANE_OPEN_FORMAT,
-  asApplicationKey,
   isAgentPaneAlone,
   KEY_ROUTE_CLIENT_FORMAT,
   KEY_ROUTE_PANE_FORMAT,
@@ -30,7 +29,8 @@ import {
   type KeyRoute,
 } from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
-import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
+import { typingOutcome, typingPlan } from "./tmux-typing.js";
+import type { WriteOutcome } from "./write-outcome.js";
 import {
   isAtLeast,
   isPsmuxVersion,
@@ -995,42 +995,27 @@ export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
 }
 
 const UNKNOWN_FLAG = /unknown flag -S/;
-const WRITTEN = "written";
 
 // What our client is given goes wherever that client is: to a popup or a prompt over the pane, which no format of tmux
-// tells of. So this names the pane. True only where tmux says that it wrote.
-const writeByName = (id: string, chunk: string, isOpenFormat: string, extraFlags = ""): boolean => {
-  const buffer = `mt-write-${randomUUID()}`;
-  const paste = (flags: string) => {
-    const write = `paste-buffer ${flags}${extraFlags} -b ${buffer} -t ${tmuxPaneTarget(id)} ; display-message -p ${WRITTEN}`;
-    return tmuxQuick(["load-buffer", "-b", buffer, "-", ";", "if-shell", "-F", "-t", tmuxPaneTarget(id), isOpenFormat, write], chunk);
-  };
+// tells of. So this names the pane. One run of tmux does all of it, so that nothing comes between and none is half done.
+const typeByName = (id: string, chunk: string, isOpenFormat: string): WriteOutcome => {
+  const plan = typingPlan(chunk, tmuxPaneTarget(id), `mt-write-${randomUUID()}`);
+  const type = (flags: string) =>
+    tmuxQuick([...plan.load, "if-shell", "-F", "-t", tmuxPaneTarget(id), isOpenFormat, plan.typeWith(flags), plan.refuse], plan.input);
   // tmux 3.7 rewrites control characters without -S. An older one writes them as they are, and refuses the flag before it writes.
-  const first = paste("-S -r -d");
-  const { status, stdout } = first.status !== 0 && UNKNOWN_FLAG.test(first.stderr) ? paste("-r -d") : first;
-  const isWritten = status === 0 && stdout.trim() === WRITTEN;
-  if (!isWritten) tmuxQuick(["delete-buffer", "-b", buffer]);
-  return isWritten;
+  const first = type("-S -r -d");
+  const answer = first.status !== 0 && UNKNOWN_FLAG.test(first.stderr) ? type("-r -d") : first;
+  const outcome = typingOutcome(answer);
+  // Not waited for: a tmux that did not answer may take its time over this too.
+  if (outcome !== "written") plan.buffers.forEach((buffer) => void tmuxAsync(["delete-buffer", "-b", buffer]));
+  return outcome;
 };
 
-/** Writes to the agent's pane, byte for byte, where it is alone and takes keys. */
-export const tmuxWriteToPane = (id: string, chunk: string): boolean => writeByName(id, chunk, AGENT_PANE_OPEN_FORMAT);
+/** Types into the agent's pane, where it is alone and takes keys. */
+export const tmuxWriteToPane = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, AGENT_PANE_OPEN_FORMAT);
 
-const wantsApplicationKeys = (id: string): boolean =>
-  parseTmuxFlag(tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{keypad_cursor_flag}"]).stdout) === true;
-
-/** Types into the session's current pane as our client would with nothing over it: tmux marks a paste only for a program
- *  that asked for the marks (a plain shell would print them), and cursor keys take the form the program asked for. */
-export const tmuxTypeIntoSession = (id: string, chunk: string): boolean => {
-  const pasteAt = chunk.indexOf(PASTE_START);
-  if (pasteAt >= 0 && chunk.endsWith(PASTE_END)) {
-    const keysBefore = chunk.slice(0, pasteAt);
-    const pasted = chunk.slice(pasteAt + PASTE_START.length, -PASTE_END.length);
-    return (keysBefore === "" || writeByName(id, keysBefore, PANE_READS_FORMAT)) && writeByName(id, pasted, PANE_READS_FORMAT, " -p");
-  }
-  const applied = asApplicationKey(chunk);
-  return writeByName(id, applied !== chunk && wantsApplicationKeys(id) ? applied : chunk, PANE_READS_FORMAT);
-};
+/** Types into the session's current pane, whatever covers it. */
+export const tmuxTypeIntoSession = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, PANE_READS_FORMAT);
 
 const TMUX_NOT_INSTALLED = /^spawn tmux ENOENT/;
 

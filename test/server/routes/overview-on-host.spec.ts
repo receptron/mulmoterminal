@@ -32,7 +32,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   tmuxStartedHere: () => true,
   tmuxKeyRouteNow: () => ({ pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] }),
   tmuxAgentPaneAlone: () => true,
-  tmuxWriteToPane: (...write: [string, string]) => pane.written.push(write) > 0 && pane.takes(write[1]),
+  tmuxWriteToPane: (...write: [string, string]) => (pane.written.push(write) > 0 && pane.takes(write[1]) ? "written" : "unsure"),
   tmuxCaptureVisiblePaneAsync: async () => pane.shows,
 }));
 const { activity, ptys } = await import("../../../server/session/registry.js");

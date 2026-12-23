@@ -20,6 +20,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vite
 import { setFirestoreAccessor, setSharedCollectionsSupport } from "@mulmoclaude/core/collection/server";
 import { useSharedApp } from "../../../server/infra/tools/use-shared-app-tool.js";
 import { startWatch, stopWatchesFor } from "../../../server/session/shared-app-watches.js";
+import { SubmitLostError } from "../../../server/backends/remoteHost/terminalInput.js";
 import { joinApp } from "../../../server/backends/sharedApp/participate/app.js";
 import { AID, bookingsPath, freshBag, ME, publishApp, slotsPath, type Bag } from "../../support/participateHarness.js";
 import { makeTempDir } from "../../support/tempDir";
@@ -47,6 +48,7 @@ const term = vi.hoisted(() => ({
   quietFor: new Map<string, number>(),
   sent: [] as { sessionId: string; text: string }[],
   sendFails: false,
+  mayBeTyped: false,
 }));
 
 vi.mock("firebase/firestore", async () => (await import("../../support/participateHarness.js")).firestoreMock(bag));
@@ -57,6 +59,7 @@ vi.mock("../../../server/session/write-to-session.js", () => ({
 }));
 vi.mock("../../../server/session/session-input.js", () => ({
   sendToSession: (sessionId: string, text: string) => {
+    if (term.mayBeTyped) return Promise.reject(new SubmitLostError(sessionId));
     if (term.sendFails) return Promise.reject(new Error("no live terminal"));
     term.sent.push({ sessionId, text });
     return Promise.resolve({ sent: true });
@@ -382,6 +385,21 @@ describe("useSharedApp — watching a collection", () => {
     expect(texts()[0]).toContain("3 records changed");
   });
 
+  it("does not type again what may be in the box already", async () => {
+    publish();
+    await watch();
+    settle();
+    term.mayBeTyped = true;
+    bag.listeners[0].fire(["a", "b"]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS);
+    term.mayBeTyped = false;
+    await vi.advanceTimersByTimeAsync(HOLD_MS * 3);
+    expect(term.sent).toHaveLength(0);
+    bag.listeners[0].fire(["c"]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS);
+    expect(texts()[0]).toContain("1 record changed");
+  });
+
   it("watches only your own rows where that is all you may read, and says so", async () => {
     publish({ bothIdentities: true });
     bag.denyQuery.add(bookingsPath);
@@ -505,6 +523,30 @@ describe("useSharedApp — watching a collection", () => {
     term.ptys.set(SESSION, {});
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     expect(texts()[0]).toContain("has ENDED");
+  });
+
+  it("says that a watch ended once the terminal takes it, when the first try did not reach it", async () => {
+    publish();
+    await watch();
+    settle();
+    term.sendFails = true;
+    bag.listeners[0].fail(new Error("unavailable"));
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    term.sendFails = false;
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(texts()).toEqual([expect.stringContaining("has ENDED")]);
+  });
+
+  it("does not say twice that a watch ended when the first may be in the box already", async () => {
+    publish();
+    await watch();
+    settle();
+    term.mayBeTyped = true;
+    bag.listeners[0].fail(new Error("unavailable"));
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    term.mayBeTyped = false;
+    await vi.advanceTimersByTimeAsync(HOLD_MS * 3);
+    expect(term.sent).toHaveLength(0);
   });
 
   it("drops an undelivered ended notice when the session is reaped", async () => {

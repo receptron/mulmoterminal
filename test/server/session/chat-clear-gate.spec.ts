@@ -1,7 +1,8 @@
 // @vitest-environment node
 // When the chat view's sender may empty a session's input box (#3610). The key that empties it is the
 // key that interrupts a running turn, so what is pinned is every way it must NOT be sent.
-import { describe, it, expect } from "vitest";
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
+import { describe, it, expect, vi } from "vitest";
 import { createChatClearGate, notingPastes } from "../../../server/session/chat-clear-gate.js";
 import { createTerminalInputSender, CLEAR_BOX } from "../../../server/backends/remoteHost/terminalInput.js";
 import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
@@ -13,6 +14,16 @@ function setup() {
   const gate = createChatClearGate({ idle: () => host.idle, promptCount: () => host.prompts });
   return { host, gate };
 }
+
+it.each<[WriteOutcome, number]>([
+  ["written", 1],
+  ["unsure", 1],
+  ["refused", 0],
+])("a paste that is %s uses the idle state up %i times", (outcome, times) => {
+  const sent = vi.fn();
+  expect(notingPastes(() => outcome, { sent })("s", `${PASTE_START}x${PASTE_END}`)).toBe(outcome);
+  expect(sent).toHaveBeenCalledTimes(times);
+});
 
 describe("createChatClearGate", () => {
   it("clears for an idle session, and never for one that is not", () => {
@@ -74,7 +85,7 @@ describe("createChatClearGate", () => {
     const { gate } = setup();
     const writes: string[] = [];
     const chains = new Map<string, Promise<void>>();
-    const write = notingPastes((_id, chunk) => (writes.push(chunk), true), gate);
+    const write = notingPastes((_id, chunk) => (writes.push(chunk), "written"), gate);
     const shared = { chains, writeToSession: write, scheduleSubmit: (submit: () => void) => submit() };
     const board = createTerminalInputSender(shared);
     const chat = createTerminalInputSender({ ...shared, canClearBox: (id) => gate.mayClear(id) });
@@ -87,7 +98,7 @@ describe("createChatClearGate", () => {
     const { gate } = setup();
     const writes: string[] = [];
     const chat = createTerminalInputSender({
-      writeToSession: notingPastes((_id, chunk) => (writes.push(chunk), true), gate),
+      writeToSession: notingPastes((_id, chunk) => (writes.push(chunk), "written"), gate),
       canClearBox: (id) => gate.mayClear(id),
       scheduleSubmit: (submit) => submit(),
     });

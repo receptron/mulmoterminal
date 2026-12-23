@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import type { WriteOutcome } from "../../infra/process/write-outcome.js";
+import { describe, it, expect, vi } from "vitest";
 
 import type { SessionAgent } from "../../../common/sessionAgent.js";
-import { CLEAR_BOX, InputBlockedError, canClearInputBox, createTerminalInputSender, sanitizeTerminalInput } from "./terminalInput.js";
+import { CLEAR_BOX, InputBlockedError, SubmitLostError, canClearInputBox, createTerminalInputSender, sanitizeTerminalInput } from "./terminalInput.js";
 import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 
 // Collects what would have reached the PTY, and runs the delayed Enter on demand
@@ -23,9 +24,9 @@ const recorder = (writable = true, canClearBox?: (sessionId: string) => boolean,
   const submits: Array<() => void> = [];
   const deps = {
     writeToSession: (_sessionId: string, chunk: string) => {
-      if (!writable) return false;
+      if (!writable) return "refused" as const;
       chunks.push(chunk);
-      return true;
+      return "written" as const;
     },
     canClearBox,
     sessionAgent: () => agent,
@@ -100,7 +101,7 @@ describe("sendTerminalInput", () => {
     const send = createTerminalInputSender({
       writeToSession: (_id: string, chunk: string) => {
         chunks.push(chunk);
-        return true;
+        return "written" as const;
       },
       // ESC+CR only for the Claude session; anything else (a shell) stays plain CR.
       submitSequence: (id: string) => {
@@ -160,27 +161,17 @@ describe("sendTerminalInput", () => {
     await expect(send("ghost", "ls")).rejects.toThrow(/no live terminal/);
   });
 
-  it("does not throw when the session ends before the Enter", async () => {
-    let submit: (() => void) | null = null;
-    let alive = true;
-    let writes = 0;
-    const send = createTerminalInputSender({
-      writeToSession: () => {
-        writes += 1;
-        return alive;
-      },
-      scheduleSubmit: (fn: () => void) => {
-        submit = fn;
-      },
-    });
-    const sent = send("s1", "ls");
-    await tick();
-    alive = false;
-    expect(() => submit?.()).not.toThrow();
-    await expect(sent).resolves.toEqual({ sent: true });
-    // The Enter was still attempted — it just found the pty gone.
-    expect(writes).toBe(2);
-  });
+  it.each<WriteOutcome[]>([["written", "refused"], ["written", "unsure"], ["unsure"]])(
+    "says the text may be there, and types nothing more, when it goes %s, %s",
+    async (...outcomes) => {
+      const write = vi.fn((): WriteOutcome => outcomes[write.mock.calls.length - 1] ?? "written");
+      const send = createTerminalInputSender({ writeToSession: write, scheduleSubmit: (submit) => submit() });
+      await expect(send("s1", "ls")).rejects.toThrow(SubmitLostError);
+      expect(write).toHaveBeenCalledTimes(outcomes.length);
+      // The next send still gets its turn.
+      await expect(send("s1", "ls")).resolves.toEqual({ sent: true });
+    },
+  );
 
   // Two sends that overlap would otherwise interleave as paste-A, paste-B, CR, CR:
   // the terminal runs the two commands merged onto one line, then submits an empty
@@ -270,7 +261,7 @@ describe("submitting a slash command", () => {
     const send = createTerminalInputSender({
       writeToSession: (_id: string, chunk: string) => {
         chunks.push(chunk);
-        return true;
+        return "written" as const;
       },
       submitSequence: () => "\x1b\r",
       sessionAgent: () => "claude",
@@ -347,7 +338,7 @@ describe("the completion guard is scoped to Claude sessions", () => {
     const send = createTerminalInputSender({
       writeToSession: (_id: string, chunk: string) => {
         chunks.push(chunk);
-        return true;
+        return "written" as const;
       },
       scheduleSubmit: () => {},
     });

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { WriteOutcome } from "../../../../server/infra/process/write-outcome";
 import { spawnCapture, type Captured } from "../../../../server/infra/process/spawnCapture";
 
 interface Run {
@@ -12,9 +13,16 @@ interface Run {
   input: string | undefined;
   timeoutMs: number | undefined;
 }
-const tmux = vi.hoisted((): { answer: (run: Run) => Captured } => ({ answer: () => ({ status: null, stdout: "", stderr: "" }) }));
+const tmux = vi.hoisted((): { answer: (run: Run) => Captured; later: string[][] } => ({
+  answer: () => ({ status: null, stdout: "", stderr: "" }),
+  later: [],
+}));
 vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  spawnCaptureAsync: async (_file: string, args: string[]) => {
+    tmux.later.push(args.slice(2));
+    return { status: 0, stdout: "", stderr: "" };
+  },
   spawnCapture: (_file: string, args: string[], { input, timeoutMs }: { input?: string; timeoutMs?: number } = {}) => tmux.answer({ args, input, timeoutMs }),
 }));
 const { spawnCapture: run } = await vi.importActual<{ spawnCapture: typeof spawnCapture }>("../../../../server/infra/process/spawnCapture");
@@ -22,50 +30,56 @@ const { tmuxTypeIntoSession, tmuxWriteToPane } = await import("../../../../serve
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const DOWN = "\u001b[B";
-const TEXT = '\u001b[200~a\n"$x"; 日本\u001b[201~';
+const INSIDE = 'a\n"$x"; 日本';
+const TEXT = `\u001b[200~${INSIDE}\u001b[201~`;
 
 it("hands a program its input", () => {
   expect(run(process.execPath, ["-e", "process.stdin.pipe(process.stdout)"], { input: TEXT }).stdout).toBe(TEXT);
 });
 
-describe("tmuxWriteToPane, by what tmux answers", () => {
+describe("typing by name, by what tmux answers", () => {
   let runs: Run[] = [];
   const answers = (...given: Partial<Captured>[]) => {
     runs = [];
+    tmux.later = [];
     tmux.answer = (asked) => {
       runs.push(asked);
       return { status: 0, stdout: "", stderr: "", ...given[runs.length - 1] };
     };
   };
-  const verbs = () => runs.map(({ args }) => args[2]);
-  const pasted = () => runs.map(({ args }) => /paste-buffer (-S )?-r -d/.exec(args.at(-1) ?? "")?.[0]);
+  const flags = () => runs.map(({ args }) => /paste-buffer (-S )?-r -d/.exec(args.at(-2) ?? "")?.[0]);
+  const loaded = () => (runs[0]?.args ?? []).flatMap((arg, at, args) => (["set-buffer", "load-buffer"].includes(arg) ? [args[at + 2]] : []));
 
-  it("has written only when tmux says so", () => {
-    answers({ stdout: "written\n" });
-    expect(tmuxWriteToPane(ID, TEXT)).toBe(true);
-    expect(runs).toMatchObject([{ input: TEXT }]);
-    expect(pasted()).toEqual(["paste-buffer -S -r -d"]);
-    [{ stdout: "" }, { status: 1, stdout: "written\n" }, { status: null }].forEach((said) => {
+  const chunks = [`\u0003${TEXT}`, DOWN, "x"].flatMap((chunk) => [tmuxWriteToPane, tmuxTypeIntoSession].map((write) => ({ chunk, write })));
+  it.each<[Partial<Captured>, WriteOutcome]>([
+    [{ stdout: "written\n" }, "written"],
+    [{ stdout: "" }, "refused"],
+    [{ status: 1, stderr: "can't find pane" }, "refused"],
+    [{ status: 1, stdout: "written\n" }, "unsure"],
+    [{ status: null }, "unsure"],
+    [{ status: 1, timedOut: true }, "unsure"],
+    [{ status: 0, timedOut: true }, "unsure"],
+    [{ status: null, stdout: "written\n" }, "unsure"],
+  ])("takes %j for %s, and leaves no text behind", (said, outcome) => {
+    chunks.forEach(({ chunk, write }) => {
       answers(said);
-      expect(tmuxWriteToPane(ID, TEXT)).toBe(false);
-      expect(verbs()).toEqual(["load-buffer", "delete-buffer"]);
+      expect(write(ID, chunk)).toBe(outcome);
+      expect(runs).toHaveLength(1);
+      expect(loaded()).toHaveLength(chunk === "x" ? 1 : 2);
+      expect(tmux.later).toEqual(outcome === "written" ? [] : loaded().map((buffer) => ["delete-buffer", "-b", buffer]));
     });
   });
   it("tries once more without the flag that an older tmux refuses, and after no other failure, which may have written", () => {
     answers({ status: 1, stderr: "command paste-buffer: unknown flag -S" }, { stdout: "written\n" });
-    expect(tmuxWriteToPane(ID, TEXT)).toBe(true);
-    expect(pasted()).toEqual(["paste-buffer -S -r -d", "paste-buffer -r -d"]);
-    answers({ status: 1, stderr: "can't find pane" });
-    expect(tmuxWriteToPane(ID, TEXT)).toBe(false);
-    expect(verbs()).toEqual(["load-buffer", "delete-buffer"]);
+    expect(tmuxWriteToPane(ID, TEXT)).toBe("written");
+    expect(flags()).toEqual(["paste-buffer -S -r -d", "paste-buffer -r -d"]);
   });
   it("is short, and leaves no two writes one buffer", () => {
-    const named = [1, 2].map(() => {
+    const named = [1, 2].flatMap(() => {
       answers({});
       tmuxWriteToPane(ID, TEXT);
       expect(runs.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
-      expect(runs[1]?.args.at(-1)).toBe(runs[0]?.args[4]);
-      return runs[0]?.args[4];
+      return loaded();
     });
     expect(new Set(named).size).toBe(2);
   });
@@ -109,14 +123,14 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
   });
 
   const refusesAll = () => {
-    expect(write("LOST")).toBe(false);
+    expect(write("LOST")).toBe("refused");
     expect(real(["list-buffers"]).stdout).toBe("");
   };
 
   it("writes every byte as it is, however long, and then the Enter", async () => {
-    const long = `${TEXT}${"長".repeat(8000)}`;
-    expect([write(long), write("\r")]).toEqual([true, true]);
-    await vi.waitFor(() => expect(received("agent")).toBe(`${long}\r`), WAIT);
+    const long = `${INSIDE}${"長".repeat(8000)}`;
+    expect([write(long), write(TEXT), write("\r")]).toEqual(["written", "written", "written"]);
+    await vi.waitFor(() => expect(received("agent")).toBe(`${long}${INSIDE}\r`), WAIT);
     expect(real(["list-buffers"]).stdout).toBe("");
   });
   it("writes nothing while the pane takes no keys, and again once it does", async () => {
@@ -126,7 +140,7 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
     real(["copy-mode", "-t", pane]);
     refusesAll();
     real(["send-keys", "-t", pane, "-X", "cancel"]);
-    expect(write("KEPT")).toBe(true);
+    expect(write("KEPT")).toBe("written");
     await vi.waitFor(() => expect(received("agent")).toContain("KEPT"), WAIT);
     expect(received("agent")).toBe("KEPT");
   });
@@ -149,48 +163,64 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
   });
   describe("tmuxTypeIntoSession", () => {
     const type = (text: string) => tmuxTypeIntoSession(ID, text);
-    const asks = (modes: string) => real(["respawn-pane", "-k", "-t", pane, ...reader("asking", modes)]);
+    const typed = (...texts: string[]) => expect(texts.map(type)).toEqual(texts.map(() => "written"));
     const both = (name: string, text: string) => vi.waitFor(() => expect(received(name)).toBe(text), WAIT);
+    const isInMode = () => real(["display-message", "-p", "-t", pane, "#{pane_in_mode}"]).stdout.trim() === "1";
+    const asks = async (modes: string) => {
+      real(["respawn-pane", "-k", "-t", pane, ...reader("asking", modes)]);
+      await isReading("asking");
+    };
+    const long = `\u001b[200~${"長".repeat(8000)}\n\tend\u001b[201~`;
 
     it("marks a paste only for a program that asked for it, and leaves every other byte as it is", async () => {
-      expect([type(TEXT), type(`\u0003${TEXT}`), type("\r"), type("\u001b")]).toEqual([true, true, true, true]);
-      await both("agent", `a\n"$x"; 日本\u0003a\n"$x"; 日本\r\u001b`);
-      asks("\u001b[?2004h");
-      await isReading("asking");
-      expect([type(TEXT), type(`\u0003${TEXT}`)]).toEqual([true, true]);
-      await both("asking", `${TEXT}\u0003${TEXT}`);
+      typed(TEXT, `\u0003${TEXT}`, "\r", "\u001b\r", "\u001b", "2");
+      await both("agent", `${INSIDE}\u0003${INSIDE}\r\u001b\r\u001b2`);
+      await asks("\u001b[?2004h");
+      typed(TEXT, `\u0003${long}`);
+      await both("asking", `${TEXT}\u0003${long}`);
       expect(real(["list-buffers"]).stdout).toBe("");
     });
     it("gives a cursor key the form the program asked for", async () => {
-      expect([type(DOWN), type(`${DOWN}${DOWN}`)]).toEqual([true, true]);
+      typed(DOWN, `${DOWN}${DOWN}`);
       await both("agent", DOWN.repeat(3));
-      asks("\u001b[?1h");
-      await isReading("asking");
-      expect([type(DOWN), type("[B")]).toEqual([true, true]);
+      await asks("\u001b[?1h");
+      typed(DOWN, "[B");
       await both("asking", "\u001bOB[B");
+      expect(real(["list-buffers"]).stdout).toBe("");
     });
-    it("reaches the program while the pane is scrolled back, and leaves it so", async () => {
+    it("keeps the marks of a paste while history or a list is shown, which closes, and leaves it open for a key", async () => {
+      await asks("\u001b[?2004h\u001b[?1h");
       real(["copy-mode", "-t", pane]);
-      expect(type("q")).toBe(true);
-      await both("agent", "q");
-      expect(real(["display-message", "-p", "-t", pane, "#{pane_in_mode}"]).stdout.trim()).toBe("1");
+      typed("q", DOWN);
+      expect(isInMode()).toBe(true);
+      typed(`\u0003${TEXT}`);
+      expect(isInMode()).toBe(false);
+      real(["choose-buffer", "-t", pane]);
+      real(["choose-tree", "-t", pane]);
+      expect(isInMode()).toBe(true);
+      typed(TEXT);
+      expect(isInMode()).toBe(false);
+      await both("asking", `q\u001bOB\u0003${TEXT}${TEXT}`);
     });
     it("goes to the pane the user is on in a terminal they have split", async () => {
       real(["split-window", "-t", pane, ...reader("other")]);
       await isReading("other");
-      expect(type("here")).toBe(true);
+      typed("here");
       await both("other", "here");
       expect(received("agent")).toBe("");
     });
     it("says so when nothing reads it: input off, the program ended, no session", async () => {
       const refuses = () => {
-        expect(type("LOST")).toBe(false);
+        [`\u0003${TEXT}`, DOWN, "LOST"].forEach((text) => expect(type(text)).toBe("refused"));
         expect(real(["list-buffers"]).stdout).toBe("");
       };
       real(["select-pane", "-d", "-t", pane]);
+      real(["copy-mode", "-t", pane]);
       refuses();
+      expect(isInMode()).toBe(true);
+      real(["copy-mode", "-q", "-t", pane]);
       real(["select-pane", "-e", "-t", pane]);
-      expect(type("KEPT")).toBe(true);
+      typed("KEPT");
       await both("agent", "KEPT");
       real(["set-option", "-p", "-t", pane, "remain-on-exit", "on"]);
       real(["respawn-pane", "-k", "-t", pane, "true"]);

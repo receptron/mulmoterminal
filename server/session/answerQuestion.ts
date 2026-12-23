@@ -1,3 +1,4 @@
+import type { WriteOutcome } from "../infra/process/write-outcome.js";
 import { keysForAnswers, keysToAnswerInWords, openQuestionOf, type AnswerFailure, type AnswerResult, type RecordedCall } from "../../common/askQuestion.js";
 import { PERMISSION_DIALOG, openPermissionOf, permissionKeyFor, type PermissionAsk, type PermissionPrompt } from "./permissionPrompt.js";
 
@@ -52,7 +53,7 @@ export interface AnswerQuestionDeps {
   /** The session's recorded tool calls — what openQuestionOf reads the live dialog out of. */
   callsOf: (sessionId: string) => Promise<readonly RecordedCall[]>;
   /** Write to the session's live PTY. False when this process holds none. */
-  write: (sessionId: string, chunk: string) => boolean;
+  write: (sessionId: string, chunk: string) => WriteOutcome;
   /** How many times anything ELSE has typed into this session — see write-to-session.ts. */
   otherWriteCount: (sessionId: string) => number;
   /** Which dialog that count is for — bumped when the next one opens (write-to-session.ts). */
@@ -83,7 +84,7 @@ export interface AnswerQuestionRequest {
 // Abandoned the moment anything else types into this session. The lock above keeps two ANSWERS
 // apart; this is what keeps an answer out of the way of the person at the keyboard, who can close
 // the dialog inside one of these pauses and leave the rest of the sequence aimed at a prompt.
-/** How far a sequence got, because stopping PART WAY is a different situation from not starting. */
+/** How far a sequence got, a key that may have arrived counted, because stopping PART WAY is a different situation from not starting. */
 interface Sent {
   keys: number;
   failure: AnswerFailure | null;
@@ -111,8 +112,9 @@ const sendPaced = async (
       // just as much as one between its keys — a baseline taken afterwards would fold it in and let
       // the sequence carry on into a dialog the user had already closed.
       if (interrupted(deps, sessionId, generation) || closedSince(deps, sessionId, toolUseId)) return { ...sofar, failure: "closed" };
-      if (!deps.write(sessionId, key)) return { ...sofar, failure: "unwritable" };
-      return { keys: sofar.keys + 1, failure: null };
+      const outcome = deps.write(sessionId, key);
+      if (outcome === "refused") return { ...sofar, failure: "unwritable" };
+      return { keys: sofar.keys + 1, failure: outcome === "unsure" ? "unwritable" : null };
     },
     Promise.resolve<Sent>({ keys: 0, failure: null }),
   );
@@ -239,9 +241,10 @@ const answerPermissionHeld = async (deps: AnswerPermissionDeps, request: AnswerP
   // last check and the key.
   const calls = await deps.callsOf(sessionId);
   if (!key || !isTarget(calls) || !deps.takesKeys(sessionId)) return { ok: false, reason: "closed" };
-  if (!deps.write(sessionId, key)) return { ok: false, reason: "unwritable" };
+  const outcome = deps.write(sessionId, key);
+  if (outcome === "refused") return { ok: false, reason: "unwritable" };
   submitted.set(sessionId, toolUseId);
-  return { ok: true };
+  return outcome === "written" ? { ok: true } : { ok: false, reason: "partial" };
 };
 
 /** Answer a session's live permission dialog with Yes or No (#4027) — one digit key, never bytes the
