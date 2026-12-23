@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { Express, Request } from "express";
 import { SESSION_ID_RE } from "../config/env.js";
 import { isRecord } from "../../common/isRecord.js";
-import { OFFICE_DOCUMENTS_ROUTE, OFFICE_SESSIONS_ROUTE, OPENED_BY_USER } from "../../common/officeDocuments.js";
+import { OFFICE_DOCUMENTS_ROUTE, OFFICE_SESSIONS_ROUTE, OPENED_BY_USER, type OfficeOpenAnswer } from "../../common/officeDocuments.js";
 import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
 import type { OfficeDocuments, SavedName } from "../office/documents.js";
 import type { DocCard } from "../office/documentRecord.js";
@@ -23,6 +23,13 @@ export interface OfficeDocumentRouteDeps extends CardPresenterDeps {
   documents: OfficeDocuments;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
 }
+
+/** The time, later than any it gave before: cards shown within one millisecond keep their order. */
+export function laterEachTime(now: () => number): () => number {
+  let last = 0;
+  return () => (last = Math.max(now(), last + 1));
+}
+const nextShownAt = laterEachTime(() => Date.now());
 
 /** Put a document's card in a session's pane, the way a tool's own result reaches it: stored, so a
  *  reload shows it again, and published, so an open pane shows it now. `mark` is only published: it says how the card came. */
@@ -145,6 +152,7 @@ export function mountOfficeDocumentRoutes(app: Express, deps: OfficeDocumentRout
     if (!card) return res.status(404).json({ error: "no such document" });
     await presentCard(deps, sessionId, card, OPENED_BY_USER);
     // Taken once the card is out: two opened close together can be shown, and answered, in another order than asked for.
-    return res.json({ ok: true, shownAt: Date.now() });
+    const answer: OfficeOpenAnswer = { ok: true, shownAt: nextShownAt() };
+    return res.json(answer);
   });
 }

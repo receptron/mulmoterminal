@@ -11,12 +11,14 @@ export const officeOpenedIn = (): OpenedIn => opened;
 /** Counted up on each open, for whoever reads the documents list again then. */
 export const officeOpens = (): number => opens.value;
 
-/** The user opened document `documentId` in conversation `session`, which showed it at `now_ms`. */
-export function noteOpenedIn(session: string, documentId: string, now_ms: number = Date.now()): void {
-  const forSession = opened.get(session) ?? new Map<string, number>();
-  forSession.set(documentId, now_ms);
-  opened.set(session, forSession);
+/** The user opened document `documentId` in conversation `session`, which showed it at `shownAt_ms`, null when that is not
+ *  known. An answer to an earlier open that comes in late does not take the time back. */
+export function noteOpenedIn(session: string, documentId: string, shownAt_ms: number | null): void {
   opens.value += 1;
+  if (shownAt_ms === null) return;
+  const forSession = opened.get(session) ?? new Map<string, number>();
+  forSession.set(documentId, Math.max(shownAt_ms, forSession.get(documentId) ?? 0));
+  opened.set(session, forSession);
 }
 
 /** Forget what was opened where, for the next test. */

@@ -7,8 +7,13 @@ that arrived in reverse order gave the tab the name of the document shown first.
 
 ## Change
 
-The server says when it showed the document (`shownAt` in the answer of `/open`), taken once the card is published, and the page
-notes that time. A server from before this does not say; the time of the answer is used then, as until now.
+The server says when it showed the document (`shownAt` in the answer of `/open`, `OfficeOpenAnswer` in `common/`), taken once the
+card is published, and the page notes that time.
+
+- No two answers carry the same time: one in the same millisecond as the last is put after it.
+- The page keeps the latest time of a document, so a late answer to an earlier open of it changes nothing.
+- An answer that breaks off gives no time. The browser's own clock is not used for it: it may be ahead of the server's.
+- A server from before this does not say; the time of the answer is used then, as until now.
 
 ## Why not the time of the press
 

@@ -6,6 +6,7 @@ import {
   officeConversationsOf,
   officeDocumentRows,
   officeVersionRows,
+  shownAtOf,
   type OfficeConversations,
   type OfficeDocumentRow,
   type OfficeVersionRow,
@@ -17,7 +18,6 @@ import { officeGrid, type Bound } from "./officeChats";
 import { readResumableList, readSessionOccupancy } from "./useDirLists";
 import { officeDocumentsChanged } from "./officeChatStart";
 import { heldChatDraft, holdChatDraft } from "./chatDrafts";
-import { isRecord } from "../../common/isRecord";
 import { noteOpenedIn } from "./officeOpenedIn";
 
 export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
@@ -154,11 +154,13 @@ async function post(path: string, body: unknown): Promise<Response | null> {
   }
 }
 
-/** When the server showed the document. A server that does not say, one from before it did, leaves it to the time of the answer. */
-async function shownAtOf(res: Response): Promise<number | undefined> {
-  const answer: unknown = await res.json().catch(() => null);
-  return isRecord(answer) && typeof answer.shownAt === "number" ? answer.shownAt : undefined;
-}
+/** When the server showed the document, or null when its answer could not be read. The time of this browser is not used then:
+ *  its clock may be ahead of the server's, and the next document opened would seem to be the earlier one. */
+const readShownAt = (res: Response): Promise<number | null> =>
+  res.json().then(
+    (answer: unknown) => shownAtOf(answer, Date.now()),
+    () => null,
+  );
 
 /** `dropped`: the user left before the document was opened in a conversation. */
 export type OpenOutcome = "opened" | "shown" | "full" | "failed" | "dropped";
@@ -302,7 +304,7 @@ export function useOfficeDocuments() {
     if (!grid || !dir) return "failed";
     const openIn = async (session: string): Promise<boolean> => {
       const opened = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
-      if (opened) noteOpenedIn(session, doc.id, await shownAtOf(opened));
+      if (opened) noteOpenedIn(session, doc.id, await readShownAt(opened));
       return opened !== null;
     };
     const stopped = stoppedWhen(grid, dir, wanted);
