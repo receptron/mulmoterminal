@@ -14,8 +14,9 @@ before it (`lateRemoteFocus.ts`), from what has the keyboard at that moment:
 Everything that has the keyboard counts as in use but the terminal of a cell behind the enlarged one, when the roster hides
 it (the filmstrip shows it).
 
-A page's tab, a cell's enlarge button and a roster row (`data-goes-to-cell`) let the keyboard go when they are used to go to
-a waiting cell. One that only has focus keeps it: Enter on it may be next.
+A page's tab, a cell's enlarge button and a roster row let the keyboard go when they are pressed to go to a waiting cell, and
+only the one being pressed (`pressedControl.ts`). One that only has focus keeps it, whatever else turned the page or enlarged
+the cell: Enter on it may be next.
 
 The launch panel gives focus back to what opened it when it closes. After a remote launch it does not: the new terminal
 may still wait, and would find the keyboard in use.

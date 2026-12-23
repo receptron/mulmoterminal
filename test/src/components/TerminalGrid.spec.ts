@@ -1,3 +1,4 @@
+import { pressedControl } from "../../../src/composables/pressedControl";
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import { h, nextTick, type VNode } from "vue";
@@ -186,9 +187,23 @@ describe("TerminalGrid (page renderer)", () => {
     const w = mountCockpit(cells, 0, [rosterRow(0), rosterRow(1, { parked: true })]);
     await nextTick();
     const rows = w.findAll('[data-testid="cockpit-row"]');
-    expect(rows.every((row) => row.attributes("data-goes-to-cell") !== undefined)).toBe(true);
     expect(rows[1].classes()).toContain("opacity-45");
     expect(rows[0].classes()).not.toContain("opacity-45");
+  });
+
+  it.each(["cockpit-row", "cockpit-rail-item"])("asks to enlarge as the roster row that was pressed: %s", async (testId) => {
+    if (testId === "cockpit-rail-item") localStorage.setItem("roster_collapsed", "1");
+    const w = mountCockpit([cell(0, "s0"), cell(1, "s1")], 0, [rosterRow(0), rosterRow(1)]);
+    await nextTick();
+    const asked: (EventTarget | null)[] = [];
+    await w.setProps({ "onToggle-expand": () => asked.push(pressedControl()) });
+    const rows = w.findAll(`[data-testid="${testId}"]`);
+    await rows[1].trigger("click");
+    await rows[1].trigger("keydown", { key: "Enter" });
+    await rows[1].trigger("keydown", { key: " " });
+    await rows[0].trigger("click");
+    localStorage.removeItem("roster_collapsed");
+    expect(asked).toEqual([rows[1].element, rows[1].element, rows[1].element]);
   });
 
   // The name other Claude Code sessions message a cell by (#3237) rides the row's meta into its
@@ -379,7 +394,6 @@ describe("TerminalGrid (page renderer)", () => {
       await menuItem("row-roster-toggle").trigger("click");
       expect(railItems(w)).toHaveLength(2);
       expect(w.findAll('[data-testid="cockpit-row"]')).toHaveLength(0);
-      expect(railItems(w).every((item) => item.attributes("data-goes-to-cell") !== undefined)).toBe(true);
       expect(w.find('[data-testid="roster-splitter"]').exists()).toBe(false);
       expect(localStorage.getItem("roster_collapsed")).toBe("1");
       w.unmount();

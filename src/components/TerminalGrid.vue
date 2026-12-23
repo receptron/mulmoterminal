@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pressing } from "../composables/pressedControl";
 import { takeFilesPanelSeed } from "../composables/filesPanelSeed";
 import { ref, computed, onMounted, onBeforeUnmount, onActivated, watch, nextTick, useTemplateRef } from "vue";
 import TerminalCell from "./TerminalCell.vue";
@@ -536,6 +537,9 @@ function startPaneRequest(): () => boolean {
 // The cell enlarged from the tiled grid only so a pane could show; closing what it showed puts the
 // grid back (paneEnlargement.ts). Not reactive: nothing renders from it.
 let enlargedForPane: number | null = null;
+function enlargeFromRow(event: Event, uid: number): void {
+  if (uid !== props.expandedUid) pressing(event, () => emit("toggle-expand", uid));
+}
 function enlargeForPane(uid: number): void {
   enlargedForPane = uid;
   emit("toggle-expand", uid);
@@ -2064,7 +2068,6 @@ function onRosterDragLeave(event: DragEvent) {
           v-for="row in rosterRows"
           :key="row.uid"
           :data-uid="row.uid"
-          data-goes-to-cell
           role="button"
           :tabindex="0"
           data-testid="cockpit-rail-item"
@@ -2072,9 +2075,9 @@ function onRosterDragLeave(event: DragEvent) {
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
           :data-tip="row.title"
           :aria-label="t('rowMenu.railItem', { title: row.title, status: t(rosterStatusKey(row.status, row.inBackground)) })"
-          @click="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
-          @keydown.enter.self.prevent="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
-          @keydown.space.self.prevent="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
+          @click="enlargeFromRow($event, row.uid)"
+          @keydown.enter.self.prevent="enlargeFromRow($event, row.uid)"
+          @keydown.space.self.prevent="enlargeFromRow($event, row.uid)"
           @contextmenu.prevent="rowMenuAt = { uid: row.uid, point: { top: $event.clientY, left: $event.clientX } }"
         >
           <span class="h-2.5 w-2.5 rounded-full" :class="STATUS_DOT_CLASS[row.status]" aria-hidden="true" />
@@ -2101,15 +2104,14 @@ function onRosterDragLeave(event: DragEvent) {
           v-for="row in rosterRows"
           :key="row.uid"
           :data-uid="row.uid"
-          data-goes-to-cell
           role="button"
           :tabindex="0"
           data-testid="cockpit-row"
           class="flex shrink-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-lg border px-2.5 py-2 text-left text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4a9eff]"
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
-          @click="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
-          @keydown.enter.self.prevent="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
-          @keydown.space.self.prevent="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
+          @click="enlargeFromRow($event, row.uid)"
+          @keydown.enter.self.prevent="enlargeFromRow($event, row.uid)"
+          @keydown.space.self.prevent="enlargeFromRow($event, row.uid)"
           @contextmenu.prevent="rowMenuAt = { uid: row.uid, point: { top: $event.clientY, left: $event.clientX } }"
         >
           <!-- The status + directory line is the row's header: a bar tinted with the directory's

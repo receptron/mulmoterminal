@@ -403,7 +403,7 @@ const onMove = (uid: number, dir: -1 | 1) => (state.value = moveCell(state.value
 // tiles re-order with it.
 const onMoveBefore = (uid: number, beforeUid: number | null) => (state.value = moveCellBefore(state.value, uid, beforeUid));
 const chooseSortMode = (mode: SortMode) => (state.value = setSortMode(state.value, mode));
-const { pages, onTab, stepPage } = useGridPaging(state, displayCells, focusedCellUid);
+const { pages, switchTo, stepPage } = useGridPaging(state, displayCells, focusedCellUid);
 usePaletteGridView(listModeOn, toggleListMode, () => state.value.sortMode, chooseSortMode, stepPage);
 
 // A script the single view's terminal-header Run menu handed off: run it in a spare
@@ -891,7 +891,7 @@ onBeforeUnmount(detachSpawnedChat);
       @toggle-view="toggleListMode"
       @settings="showSettings = true"
     />
-    <GridPageTabs v-if="pages > 1 && expandedUid === null" :pages="pages" :page="state.page" @switch="onTab" />
+    <GridPageTabs v-if="pages > 1 && expandedUid === null" :pages="pages" :page="state.page" @switch="switchTo" />
     <OfficeDocumentTabs v-if="onOfficeChat" :statuses="statusForSort" :in-background="inBackground" />
     <TerminalGrid
       ref="gridRef"

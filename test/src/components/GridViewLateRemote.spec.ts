@@ -2,6 +2,7 @@
 // with real focus: when the user has gone to a terminal by then, the late one leaves the keyboard there.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, onMounted, ref } from "vue";
+import { pressing } from "../../../src/composables/pressedControl";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
@@ -49,11 +50,12 @@ const Terminal = defineComponent({
 });
 const Tile = defineComponent({
   props: { cell: { type: Object as () => Cell, required: true } },
-  setup({ cell }) {
+  emits: ["toggle-expand"],
+  setup({ cell }, { emit }) {
     const status = useRemoteHostStatus(cell.remoteHost);
     return () =>
       h("div", { "data-uid": cell.uid }, [
-        h("button", { "data-goes-to-cell": "", "data-enlarge": cell.uid }),
+        h("button", { "data-enlarge": cell.uid, onClick: (event: Event) => pressing(event, () => emit("toggle-expand")) }),
         ...(mayConnect(status.value) ? [h(Terminal, { cell })] : []),
       ]);
   },
@@ -62,11 +64,13 @@ const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
   emits: ["toggle-expand", "cwd", "close", "focus-cell"],
-  setup: (props) => () =>
-    h(
-      "div",
-      props.cells.map((cell) => h(Tile, { key: cell.uid, cell })),
-    ),
+  setup:
+    (props, { emit }) =>
+    () =>
+      h(
+        "div",
+        props.cells.map((cell) => h(Tile, { key: cell.uid, cell, onToggleExpand: () => emit("toggle-expand", cell.uid) })),
+      ),
 });
 const GridView = (await import("../../../src/components/GridView.vue")).default;
 
@@ -93,6 +97,11 @@ const typingIn = (): number | null => {
 const hostsAnswer = async (): Promise<void> => {
   answerHosts();
   await flushPromises();
+};
+const pressEnlarge = (uid: number): void => {
+  const button = document.querySelector<HTMLElement>(`[data-enlarge="${uid}"]`);
+  button?.focus();
+  button?.click();
 };
 const turnPage = async (grid: VueWrapper): Promise<void> => {
   await grid.findAll('nav[aria-label="Grid tabs"] button')[1]?.trigger("click");
@@ -282,6 +291,29 @@ describe("a remote terminal that arrives after the user went to another", () => 
     expect(document.activeElement).toBe(tab(2 - from));
   });
 
+  it("leaves it on the tab of a third page when another tab is pressed without taking focus", async () => {
+    const secondPage = Array.from({ length: PAGE_SIZE }, (_, n) => FIRST + n);
+    const grid = await open(secondPage, 2 * PAGE_SIZE + 1);
+    const tabs = grid.findAll<HTMLElement>('nav[aria-label="Grid tabs"] button');
+    tabs[2]?.element.focus();
+    tabs[1]?.element.click();
+    await flushPromises();
+    await hostsAnswer();
+    expect(document.querySelector(`[data-terminal="${FIRST}"]`)).not.toBeNull();
+    expect(document.activeElement).toBe(tabs[2]?.element);
+  });
+
+  it("leaves it on the enlarge button of a cell that something else enlarged", async () => {
+    const grid = await open([1], 3);
+    const button = document.querySelector<HTMLElement>('[data-enlarge="1"]');
+    button?.focus();
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 1);
+    await flushPromises();
+    await hostsAnswer();
+    expect(document.querySelector('[data-terminal="1"]')).not.toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
   it("leaves it on the enlarge button of another cell when one was enlarged before", async () => {
     const grid = await open([1, 2], 3);
     grid.findComponent(Grid).vm.$emit("toggle-expand", 1);
@@ -347,9 +379,8 @@ describe("a remote terminal that the keyboard is meant for", () => {
   });
 
   it("takes it from the button that enlarged it", async () => {
-    const grid = await open([1], 3);
-    document.querySelector<HTMLElement>('[data-enlarge="1"]')?.focus();
-    grid.findComponent(Grid).vm.$emit("toggle-expand", 1);
+    await open([1], 3);
+    pressEnlarge(1);
     await flushPromises();
     await hostsAnswer();
     expect(typingIn()).toBe(1);

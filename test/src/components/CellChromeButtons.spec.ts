@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
 import CellChromeButtons from "../../../src/components/CellChromeButtons.vue";
+import { pressedControl } from "../../../src/composables/pressedControl";
 import { CELL_BTN, CELL_CLOSE_BTN } from "../../../src/components/cellChromeClasses";
 
 const mountButtons = (expanded = false) => mount(CellChromeButtons, { props: { expanded } });
@@ -36,9 +37,12 @@ describe("CellChromeButtons", () => {
     expect(expanded.find('[aria-label="Restore terminal"]').exists()).toBe(true);
   });
 
-  it("marks only the button that goes to the cell, which a late remote terminal may take the keyboard from", () => {
-    const marked = mountButtons().findAll("[data-goes-to-cell]");
-    expect(marked.map((button) => button.attributes("aria-label"))).toEqual(["Expand terminal"]);
+  it("asks to enlarge as the button that was pressed", async () => {
+    const asked: (EventTarget | null)[] = [];
+    const w = mount(CellChromeButtons, { props: { expanded: false, onToggleExpand: () => asked.push(pressedControl()) } });
+    const button = w.get('[aria-label="Expand terminal"]');
+    await button.trigger("click");
+    expect(asked).toEqual([button.element]);
   });
 
   it("emits toggle-expand and close from their own buttons", async () => {

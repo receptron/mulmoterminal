@@ -6,6 +6,7 @@ import type { Cell } from "../components/gridTabs";
 import { mayConnect, remoteHostStatus, type RemoteHostStatus } from "../components/remoteHostStatus";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
 import { configuredRemoteHosts } from "./configuredRemoteHosts";
+import { pressedControl } from "./pressedControl";
 import { suppressAttachFocusUntilSettled, tileUidOf } from "./sortEntrantFocus";
 
 const TERMINAL_INPUT = ".xterm-helper-textarea";
@@ -37,14 +38,11 @@ export function heldLateArrivals(late: readonly number[], keyboard: Keyboard, we
 
 const statusOf = (host: string): RemoteHostStatus => remoteHostStatus(host, configuredRemoteHosts().value);
 
-// On the page tabs, a cell's enlarge button and the roster rows.
-const GOES_TO_CELL = "[data-goes-to-cell]";
-
-/** The control just used to go to `cells` lets the keyboard go when one of them waits, for the terminal it was used for.
- *  Called when it is used: one that only has focus may be used next. `tile` is the cell it belongs to, null for a page's. */
-export function letGoOfControl(cells: readonly Cell[], tile: number | null): void {
+/** The control being pressed to go to `cells` lets the keyboard go when one of them waits, for the terminal it was pressed
+ *  for. Only that control, and only while it has focus itself: anything else that has it may be in use. */
+export function letGoOfPressed(cells: readonly Cell[]): void {
   const { activeElement } = document;
-  if (!(activeElement instanceof HTMLElement) || !activeElement.matches(GOES_TO_CELL) || tileUidOf(activeElement) !== tile) return;
+  if (!(activeElement instanceof HTMLElement) || activeElement !== pressedControl()) return;
   if (cells.some((cell) => cell.remoteHost && statusOf(cell.remoteHost) === "pending")) activeElement.blur();
 }
 

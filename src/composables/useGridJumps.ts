@@ -7,7 +7,7 @@ import { slotKeyOfUid } from "../components/cellSlotKey";
 import { nextTick, type Ref } from "vue";
 import { jumpTo, moveFocus, moveFocusUid, toggleExpand, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
 import * as conn from "./useTerminalConnections";
-import { letGoOfControl, useWentTo } from "./lateRemoteFocus";
+import { letGoOfPressed, useWentTo } from "./lateRemoteFocus";
 import { useGridSessionJump } from "./gridSessionJump";
 import { useGridDeepLink, type LinkedCells } from "./useGridDeepLink";
 
@@ -34,8 +34,7 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   };
   const toggleEnlarged = (uid: number): void => {
     state.value = toggleExpand(state.value, uid, order());
-    const toggled = state.value.cells.filter((cell) => cell.uid === uid);
-    letGoOfControl(toggled, uid);
+    letGoOfPressed(state.value.cells.filter((cell) => cell.uid === uid));
   };
   // The same move by session id, for the screens that know a session and not a cell (#3172).
   useGridSessionJump(state, jumpToTerminal);
