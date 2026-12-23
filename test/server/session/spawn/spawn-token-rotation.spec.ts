@@ -4,11 +4,15 @@
 // token-choice.spec.ts and the eligibility rule session-credential.spec.ts; this pins the spawn
 // path that connects them — including that a reattach never re-chooses.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { CLAUDE_CWD } from "../../../../server/config/env.js";
 import { cleanupSessionSettings } from "../../../../server/session/session-settings.js";
 import type { TokenAssignment } from "../../../../server/agents/token/token-assignment.js";
 
 let reattach = false;
+let attachFails = false;
 let probes = 0;
 let spawnedArgs: string[] = [];
 let spawnedOptions: { unset?: readonly string[]; env?: Record<string, string> } = {};
@@ -16,6 +20,7 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
   ptySpawn: (_id: string, _file: string, args: string[], _cwd: string, _persistent: boolean, options: typeof spawnedOptions = {}) => {
     spawnedOptions = options;
     spawnedArgs = args;
+    if (attachFails) throw new Error("no attach");
     return { term: { pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() }, tmux: true, reattached: reattach };
   },
   ptyWouldReattach: () => {
@@ -46,6 +51,11 @@ vi.mock("../../../../server/session/credentials/token-sessions.js", () => ({
   sessionToken: (sessionId: string) => recorded.get(sessionId) ?? undefined,
 }));
 
+let appendPrompt: string | null = null;
+vi.mock("../../../../server/agents/appended-prompt.js", () => ({ appendedSystemPrompt: () => appendPrompt }));
+// The real one makes a directory for each session, and writes to the user's own Claude config.
+vi.mock("../../../../server/session/session-drops.js", () => ({ ensureDropsDir: () => null }));
+
 let rotationEnabled = true;
 vi.mock("../../../../server/config/config-routes.js", () => ({
   getCustomAgents: () => [{ id: "wrap", label: "Wrap", agent: "claude", command: "wrap" }],
@@ -57,6 +67,7 @@ vi.mock("../../../../server/config/config-routes.js", () => ({
   getTokenRotation: () => ({ enabled: rotationEnabled, includeDefaultLogin: true, tokens: [] }),
 }));
 
+const { resetSessionToolGroups } = await import("../../../../server/session/registry.js");
 const { createClaudeSpawner } = await import("../../../../server/session/spawn/agents/spawn-claude.js");
 
 const fresh: TokenAssignment = { tokenId: "b", env: { CLAUDE_CODE_OAUTH_TOKEN: "secret-b" }, unset: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] };
@@ -98,6 +109,9 @@ const deps = {
   keptAssignment,
 };
 
+const realPlatform = process.platform;
+const onPlatform = (platform: NodeJS.Platform) => Object.defineProperty(process, "platform", { value: platform });
+
 let nextId = 0;
 const idOf = (count: number) => `22222222-3333-4444-8555-${String(count).padStart(12, "0")}`;
 const freshId = () => idOf(++nextId);
@@ -106,6 +120,8 @@ const spawn = (id: string, options: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   reattach = false;
+  attachFails = false;
+  appendPrompt = null;
   rotationEnabled = true;
   probes = 0;
   spawnedOptions = {};
@@ -114,7 +130,10 @@ beforeEach(() => {
   keptAssignment.mockClear();
 });
 
-afterEach(() => cleanupSessionSettings(idOf(nextId)));
+afterEach(() => {
+  onPlatform(realPlatform);
+  cleanupSessionSettings(idOf(nextId));
+});
 
 describe("spawnClaudePty with token rotation (#2919)", () => {
   it("starts a new process on the chosen token, in the settings env, and records it", () => {
@@ -137,20 +156,49 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     expect(recorded.get(id)).toBe("a");
   });
 
-  it("on a reattach, leaves the settings file as the process was started with it", () => {
+  // The probe can be outdated by the time tmux is asked: what starts then reads what THIS spawn wrote.
+  it.each<NodeJS.Platform>(["darwin", "win32"])("on a reattach, writes files of its own and leaves the running agent's (%s)", (platform) => {
+    onPlatform(platform);
     const id = freshId();
-    const start = (port: string) =>
-      createClaudeSpawner({ ...deps, hookSettingsJson: () => port }).spawnClaudePty(id, null, null, { cwd: process.cwd(), attachGuiMcp: false });
-    start("server A");
-    const file = spawnedArgs[spawnedArgs.indexOf("--settings") + 1] ?? "";
+    const flags = platform === "win32" ? ["--settings", "--mcp-config", "--append-system-prompt-file"] : ["--settings"];
+    const start = (server: string) => {
+      appendPrompt = server;
+      createClaudeSpawner({ ...deps, hookSettingsJson: () => server, mcpConfigJson: () => server }).spawnClaudePty(id, null, null, { cwd: CLAUDE_CWD });
+      return flags.map((flag) => spawnedArgs[spawnedArgs.indexOf(flag) + 1] ?? "");
+    };
+    const texts = (files: string[]) => files.map((file) => readFileSync(file, "utf8"));
+    const running = start("server A");
     recorded.set(id, "a");
     reattach = true;
-    start("server B");
-    expect(spawnedArgs).toContain(file);
-    expect(readFileSync(file, "utf8")).toBe("server A");
+    const attached = start("server B");
+    expect(texts(running)).toEqual(flags.map(() => "server A"));
+    expect(texts(attached)).toEqual(flags.map(() => "server B"));
     reattach = false;
-    start("server B");
-    expect(readFileSync(file, "utf8")).toBe("server B");
+    expect(start("server C")).toEqual(running);
+    expect(texts(running)).toEqual(flags.map(() => "server C"));
+  });
+
+  it("leaves the running agent's files where an attach fails, and takes its own", () => {
+    const id = freshId();
+    const settingsFile = () => spawnedArgs[spawnedArgs.indexOf("--settings") + 1] ?? "";
+    spawn(id);
+    const running = settingsFile();
+    recorded.set(id, "a");
+    [reattach, attachFails] = [true, true];
+    expect(() => spawn(id)).toThrow("no attach");
+    expect(settingsFile()).not.toBe(running);
+    expect([running, settingsFile()].map((file) => existsSync(file))).toEqual([true, false]);
+  });
+
+  it("records nothing for a process whose files could not be written", () => {
+    const id = freshId();
+    mkdirSync(path.join(os.homedir(), ".mulmoterminal", "settings", `${id}.json`), { recursive: true });
+    vi.mocked(resetSessionToolGroups).mockClear();
+    spawnedArgs = [];
+    expect(() => spawn(id)).toThrow(/EISDIR/);
+    expect(recorded.has(id)).toBe(false);
+    expect(resetSessionToolGroups).not.toHaveBeenCalled();
+    expect(spawnedArgs).toEqual([]);
   });
 
   it("never rotates a custom agent", () => {

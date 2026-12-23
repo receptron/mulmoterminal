@@ -1,12 +1,16 @@
 # A second server opening a session must not redirect its hooks (#4243)
 
 Two servers on one home share the tmux server. The files a Claude session is started with (settings, MCP config, appended
-prompt) are named by the session alone and carry the server's port. A server that opened a session another one had started
-wrote them again with its own port, before it knew that it only attached.
+prompt) were named by the session alone, and the first two carry the server's port. A server that opened a session another one had
+started wrote them again with its own port, although it only attached.
 
-- The arguments are built in the spawn, right after it has asked whether the agent already runs. Where it does, a file that
-  is there is left as it is; one that is missing is written, for an agent that ends in between.
-- Naming the files by port too was not done: a session that outlives its server's port would leave a file with a token that no
-  server on another port knows to remove.
+- A spawn that expects to attach writes files of its own, named by the session and a random tag. The running agent's stay as they are.
+- They are written at all because the answer can be outdated by the time tmux is asked: an agent that ended in between is replaced by
+  one that reads this spawn's arguments, so these have to be whole and its own. Keeping the running agent's files for that case was
+  tried first, and gave a new process the other server's port and an old credential.
+- Writing them is the first thing the spawn does after the probe, before anything is recorded about the process: one that cannot
+  write has changed nothing.
+- A spawn that fails takes only the files it wrote. Those of a session go together when it ends, and at boot when it is gone.
+  Until then each attach by a restarted server leaves its few small files, readable by the user alone.
 - Files are used only for a session with a credential in its settings, and for each Claude session on Windows. Everything else
   is in the arguments, which attaching ignores.

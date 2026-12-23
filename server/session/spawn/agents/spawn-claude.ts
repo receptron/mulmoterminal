@@ -47,7 +47,7 @@ import { workdirFooter } from "../../../git/pr-footer.js";
 import { getProviders } from "../../../config/config-routes.js";
 import { claudeRendererEnv } from "./claude-fullscreen-env.js";
 import { requireResolution, resolveProvider, type DirModelChoice } from "../setup/provider-env.js";
-import { settingsArgument, mcpConfigArgument, appendedPromptArgument, withSettingsCleanup, type AppendedPromptArgument } from "../../session-settings.js";
+import { settingsArgument, mcpConfigArgument, appendedPromptArgument, newAttachTag, withSettingsCleanup } from "../../session-settings.js";
 import { ensureDropsDir } from "../../session-drops.js";
 import { markDropsRootTrusted } from "../../drops-trust.js";
 import { effectiveChoice } from "../launch-choice.js";
@@ -115,13 +115,11 @@ function sessionWorkdirFooter(cwd: string): string | null {
 // What `--append-system-prompt` carries for this session (#1062), and where it travels. Every
 // source is read per spawn, so switching any section off needs no restart.
 //
-// The placement happens here, beside the other two arguments a Windows spawn has to send as a
+// The placement happens in placedArguments, beside the other two arguments a Windows spawn has to send as a
 // path (settingsArgument / mcpConfigArgument): the text is multi-line, and a Windows command line
 // cannot carry a newline at all (#1516).
-function sessionAppendedPrompt(sessionId: string, cwd: string, dirSetting: boolean | null, isRunning: boolean): AppendedPromptArgument | null {
-  const prompt = appendedSystemPrompt({ dirSetting, globalSetting: getAppendSystemPrompt(), workdirFooter: sessionWorkdirFooter(cwd) });
-  return prompt === null ? null : appendedPromptArgument(sessionId, prompt, process.platform, isRunning);
-}
+const sessionAppendedPrompt = (cwd: string, dirSetting: boolean | null): string | null =>
+  appendedSystemPrompt({ dirSetting, globalSetting: getAppendSystemPrompt(), workdirFooter: sessionWorkdirFooter(cwd) });
 
 // The sidebar row a session gets before it has a transcript. A session spawned to run something
 // (an initial prompt or a draft) is named after that text, so it is recognizable there before
@@ -337,23 +335,34 @@ function endClaudePty(deps: SpawnDeps, running: RunningClaude, { exitCode, signa
   reportPtyExit(sessionId, entry, { exitCode, signal, lifetimeMs }, deps.reap);
 }
 
+const withRendererEnv = (spawnEnv: PtySpawnEnv, sessionId: string, cwd: string): PtySpawnEnv => ({
+  ...spawnEnv,
+  env: { ...spawnEnv.env, ...claudeRendererEnv(sessionId, cwd) },
+});
+
 interface SessionTexts {
   hookSettings: string;
   /** A provider session's settings carry its token, as a rotated one's do. */
   isSecret: boolean;
   mcpJson: string;
   handedMcpJson: string | null;
-  cwd: string;
-  appendSystemPrompt: boolean | null;
+  appendedPrompt: string | null;
 }
 
-// The arguments that may travel as a file (session-settings.ts). Placed in the spawn, which knows whether the agent
-// already runs: its files are then not written again.
-const placedArguments = (sessionId: string, texts: SessionTexts, isRunning: boolean) => ({
-  settings: settingsArgument(sessionId, texts.hookSettings, texts.isSecret, process.platform, isRunning),
-  mcpConfig: texts.handedMcpJson === null ? texts.mcpJson : mcpConfigArgument(sessionId, texts.handedMcpJson, process.platform, isRunning),
-  appendedPrompt: sessionAppendedPrompt(sessionId, texts.cwd, texts.appendSystemPrompt, isRunning),
+// The arguments that may travel as a file (session-settings.ts).
+const placedArguments = (sessionId: string, texts: SessionTexts, tag: string | null) => ({
+  settings: settingsArgument(sessionId, texts.hookSettings, texts.isSecret, process.platform, tag),
+  mcpConfig: texts.handedMcpJson === null ? texts.mcpJson : mcpConfigArgument(sessionId, texts.handedMcpJson, process.platform, tag),
+  appendedPrompt: texts.appendedPrompt === null ? null : appendedPromptArgument(sessionId, texts.appendedPrompt, process.platform, tag),
 });
+
+/** Place the arguments, then `start` with them. First of all that a spawn does, so one that cannot write its files has
+ *  recorded nothing. One that expects to attach writes files of its own (newAttachTag). The files hold a token, so a
+ *  spawn that throws takes the ones it wrote with it: a session that never starts never reaches reap() (#579). */
+function withPlacedArguments<T>(sessionId: string, texts: SessionTexts, reattaching: boolean, start: (placed: ReturnType<typeof placedArguments>) => T): T {
+  const tag = reattaching ? newAttachTag() : null;
+  return withSettingsCleanup(sessionId, () => start(placedArguments(sessionId, texts, tag)), tag);
+}
 
 export function createClaudeSpawner(deps: SpawnDeps) {
   // Spawn a fresh claude PTY for this session, register it, and wire its output /
@@ -393,16 +402,13 @@ export function createClaudeSpawner(deps: SpawnDeps) {
       allowedTools: [claudeAllowedTools(deps, fullGuiMcp, restrictedTo), ...(options.extraAllowedTools ?? [])].filter(Boolean).join(","),
       addDirs,
     };
-    const texts = { hookSettings, isSecret: Object.keys(credential.env).length > 0, mcpJson, handedMcpJson, cwd, appendSystemPrompt: dir.appendSystemPrompt };
+    const appendedPrompt = sessionAppendedPrompt(cwd, dir.appendSystemPrompt);
+    const texts = { hookSettings, isSecret: Object.keys(credential.env).length > 0, mcpJson, handedMcpJson, appendedPrompt };
 
     console.log(`[ws] client connected (${canResume ? "resume" : "new"} ${sessionId})`);
 
-    // Sandbox → run claude inside a fresh container (no tmux). Otherwise the host path:
-    // a live tmux session for this id (survived a restart) reattaches; else create it.
-    // The settings file may be on disk by then and hold a provider token, so a failed
-    // spawn has to take it with it — a session that never starts never reaches reap(),
-    // where the cleanup normally happens (#579).
-    const { entry, spawnedAtMs, reattached } = withSettingsCleanup(sessionId, spawnEntry);
+    // A live tmux session for this id (survived a restart) reattaches; else create it.
+    const { entry, spawnedAtMs, reattached } = spawnEntry();
     // A scheduled run still waiting under this id has lost its process, and the new one must not
     // report for it. Decided by what the spawn DID (the probe above can be outdated by now), and
     // before control returns to the event loop, so no Stop from the new process can come first.
@@ -420,7 +426,7 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // cell that is still drawing that Canvas is not enabled for it. Surviving exactly that is what
     // the persisted log is FOR; the unconditional reset was undoing it on every restart.
     //
-    // Asked HERE, one statement before the spawn, rather than up with the other decisions: the
+    // Asked HERE, right before the spawn, rather than up with the other decisions: the
     // answer stops being true the moment the tmux session ends, and everything between the two
     // (the provider resolution, the git probes) is time in which it can. The remaining window
     // is irreducible without tmux reporting which branch `-A` took, and what
@@ -432,23 +438,25 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // asking, and decides for itself what a reattach means for each direction (see claimFullGuiMcp).
     function spawnEntry(): StartedAgentPty {
       const reattaching = ptyWouldReattach(sessionId, true);
+      return withPlacedArguments(sessionId, texts, reattaching, (placed) => startOrAttach(reattaching, placed));
+    }
+
+    function startOrAttach(reattaching: boolean, placed: ReturnType<typeof placedArguments>): StartedAgentPty {
       if (!reattaching) resetSessionToolGroups(sessionId);
       // Only a NEW process is on the chosen token; a reattached one keeps the token it started with.
       if (!reattaching) rememberTokenSession(sessionId, credential.tokenId);
       if (!reattaching) printMovedNotice(sessionId, ws, credential.tokenId);
       return spawnWithFullGuiClaim({ sessionId, attachGuiMcp, cwd, wouldReattach: reattaching, agent: "claude", restricted: restrictedTo !== null }, () => {
         const program = sessionProgram(deps.claudeBin, sessionId, customAgentId, canResume ? resume : null, credential.unset, permissionMode);
-        const spawnEnv = { ...program.spawnEnv, env: { ...program.spawnEnv.env, ...claudeRendererEnv(sessionId, cwd) } };
         // "claude" whatever wrapper started it — see sessionProgram.
-        const claudeArgs = buildClaudeArgs({ ...args, ...placedArguments(sessionId, texts, reattaching) });
         return startAgentPty({
           sessionId,
           ws,
           cwd,
           agent: "claude",
           file: program.file,
-          args: [...program.prefixArgs, ...claudeArgs],
-          spawnEnv,
+          args: [...program.prefixArgs, ...buildClaudeArgs({ ...args, ...placed })],
+          spawnEnv: withRendererEnv(program.spawnEnv, sessionId, cwd),
           note: program.note,
         });
       });

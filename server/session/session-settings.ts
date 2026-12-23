@@ -9,7 +9,8 @@
 // The env block is the transport for a reason: Claude Code applies it itself, so it
 // reaches the session identically on the host, under tmux — where a pane inherits the
 // tmux SERVER's environment, not the spawning client's — and inside a container.
-import { existsSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { escapeBatchArgument } from "../infra/process/cmd-escape.js";
@@ -18,10 +19,33 @@ import { SESSION_ID_RE } from "../config/env.js";
 
 const SETTINGS_DIR = path.join(os.homedir(), ".mulmoterminal", "settings");
 
-const settingsFile = (sessionId: string): string => path.join(SETTINGS_DIR, `${sessionId}.json`);
-const mcpConfigFile = (sessionId: string): string => path.join(SETTINGS_DIR, `${sessionId}-mcp.json`);
-const appendedPromptFile = (sessionId: string): string => path.join(SETTINGS_DIR, `${sessionId}-prompt.txt`);
-const seedPromptFile = (sessionId: string): string => path.join(SETTINGS_DIR, `${sessionId}-seed.txt`);
+// Every name a session writes here, WHOLE — not a set of extensions crossed with a set of
+// suffixes. `<id>` is always a session id (every caller takes one from randomUUID() or a
+// SESSION_ID_RE match), and requiring the exact shape is what keeps this from deleting a file that
+// merely happens to end in `.json` or `.txt`: the directory is ours, but "ours" is not a good
+// enough reason to remove something we did not write. A cross-product would have swept `<id>.txt`,
+// which nothing here produces.
+//
+// A file kind missing from this list is one nothing ever collects — which is what a `.json`-only
+// rule did to the prompt file (#1516). Add the kind here when you add the writer.
+const FILE_ENDINGS = [".json", "-mcp.json", "-prompt.txt", "-seed.txt"] as const;
+type FileEnding = (typeof FILE_ENDINGS)[number];
+
+// The files a spawn that expects to ATTACH writes are named by a tag of its own. The running agent was started with
+// the plain names, maybe by another server on this home whose port is in them, so those stay as they are; and an agent
+// that ends before the attach is replaced by one that reads what this spawn wrote.
+const fileOf =
+  (ending: FileEnding) =>
+  (sessionId: string, tag: string | null = null): string =>
+    path.join(SETTINGS_DIR, (tag === null ? sessionId : `${sessionId}.${tag}`) + ending);
+const settingsFile = fileOf(".json");
+const mcpConfigFile = fileOf("-mcp.json");
+const appendedPromptFile = fileOf("-prompt.txt");
+const seedPromptFile = fileOf("-seed.txt");
+
+const TAG_BYTES = 4;
+const TAG_RE = /\.[0-9a-f]{8}$/;
+export const newAttachTag = (): string => randomBytes(TAG_BYTES).toString("hex");
 
 // Windows has a second, unrelated reason to use a file: there, a `.cmd`-installed Claude is
 // launched through cmd.exe (#798), so a JSON argument is parsed by cmd and then by the
@@ -35,20 +59,22 @@ function writePrivate(file: string, json: string): string {
   return file;
 }
 
-// `isRunning`: the session's agent was started with this file, maybe by another server on this home, whose port is
-// in it. It is then left as it is, and written only where there is none.
-const placeFor = (file: string, text: string, isRunning: boolean): string => (isRunning && existsSync(file) ? file : writePrivate(file, text));
-
 // The settings to pass as `--settings`: the JSON itself when it holds nothing secret and
 // nothing between us and Claude Code would re-parse it, otherwise a private file's path.
-export function settingsArgument(sessionId: string, json: string, secret: boolean, platform: NodeJS.Platform = process.platform, isRunning = false): string {
-  return mustUseFile(secret, platform) ? placeFor(settingsFile(sessionId), json, isRunning) : json;
+export function settingsArgument(
+  sessionId: string,
+  json: string,
+  secret: boolean,
+  platform: NodeJS.Platform = process.platform,
+  tag: string | null = null,
+): string {
+  return mustUseFile(secret, platform) ? writePrivate(settingsFile(sessionId, tag), json) : json;
 }
 
 // The same for `--mcp-config`, which is the other large JSON argument a spawn carries. It
 // holds no secret, so only the Windows reason applies.
-export function mcpConfigArgument(sessionId: string, json: string, platform: NodeJS.Platform = process.platform, isRunning = false): string {
-  return mustUseFile(false, platform) ? placeFor(mcpConfigFile(sessionId), json, isRunning) : json;
+export function mcpConfigArgument(sessionId: string, json: string, platform: NodeJS.Platform = process.platform, tag: string | null = null): string {
+  return mustUseFile(false, platform) ? writePrivate(mcpConfigFile(sessionId, tag), json) : json;
 }
 
 /** Where `--append-system-prompt`'s text travels. Its own type because Claude Code names the two
@@ -68,9 +94,9 @@ export function appendedPromptArgument(
   sessionId: string,
   prompt: string,
   platform: NodeJS.Platform = process.platform,
-  isRunning = false,
+  tag: string | null = null,
 ): AppendedPromptArgument {
-  return mustUseFile(false, platform) ? { kind: "file", path: placeFor(appendedPromptFile(sessionId), prompt, isRunning) } : { kind: "inline", text: prompt };
+  return mustUseFile(false, platform) ? { kind: "file", path: writePrivate(appendedPromptFile(sessionId, tag), prompt) } : { kind: "inline", text: prompt };
 }
 
 // A seed prompt an agent takes as an ARGUMENT — grok and muse as a positional, antigravity as
@@ -131,21 +157,30 @@ export function seedPromptArgument(sessionId: string, prompt: string, platform: 
 // Run a spawn, taking the session's settings file with it if the spawn throws. A session
 // that never starts never reaches reap(), where the cleanup normally happens — so without
 // this a failed spawn leaves a token-bearing file behind (#579).
-export function withSettingsCleanup<T>(sessionId: string, spawn: () => T): T {
+// One that expected to attach (`tag`) takes only what it wrote: the agent it did not reach still has its own.
+export function withSettingsCleanup<T>(sessionId: string, spawn: () => T, tag: string | null = null): T {
   try {
     return spawn();
   } catch (err) {
-    cleanupSessionSettings(sessionId);
+    if (tag === null) cleanupSessionSettings(sessionId);
+    else [settingsFile, mcpConfigFile, appendedPromptFile, seedPromptFile].forEach((file) => removeQuietly(file(sessionId, tag)));
     throw err;
   }
 }
 
-// Drop a session's files. Safe to call for sessions that never wrote one.
+// Drop a session's files, those of each attach included. Safe to call for sessions that never wrote one.
 export function cleanupSessionSettings(sessionId: string): void {
-  removeQuietly(settingsFile(sessionId));
-  removeQuietly(mcpConfigFile(sessionId));
-  removeQuietly(appendedPromptFile(sessionId));
-  removeQuietly(seedPromptFile(sessionId));
+  settingsFileNames(SETTINGS_DIR)
+    .filter((name) => FILE_ENDINGS.some((ending) => name.endsWith(ending) && ownerOf(name, ending) === sessionId))
+    .forEach((name) => removeQuietly(path.join(SETTINGS_DIR, name)));
+}
+
+function settingsFileNames(dir: string): string[] {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return []; // no settings dir yet: nothing has been written
+  }
 }
 
 /** Drop settings files left behind by a server that never got to reap.
@@ -170,14 +205,8 @@ export function cleanupSessionSettings(sessionId: string): void {
  *  and every non-surviving file is fair game — the original behaviour, which is also what a lone
  *  instance sees. */
 export function pruneOrphanSettings(liveIds: ReadonlySet<string>, dir: string = SETTINGS_DIR, writtenBefore: number | null = null): string[] {
-  let names: string[];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return []; // no settings dir yet — nothing has been written
-  }
   const dropped: string[] = [];
-  for (const name of names) {
+  for (const name of settingsFileNames(dir)) {
     const id = sessionIdFromFileName(name);
     if (id === null || liveIds.has(id)) continue;
     const file = path.join(dir, name);
@@ -197,23 +226,14 @@ function isOlderThan(file: string, cutoff: number): boolean {
   }
 }
 
-// Every name a session writes here, WHOLE — not a set of extensions crossed with a set of
-// suffixes. `<id>` is always a session id (every caller takes one from randomUUID() or a
-// SESSION_ID_RE match), and requiring the exact shape is what keeps this from deleting a file that
-// merely happens to end in `.json` or `.txt`: the directory is ours, but "ours" is not a good
-// enough reason to remove something we did not write. A cross-product would have swept `<id>.txt`,
-// which nothing here produces.
-//
-// A file kind missing from this list is one nothing ever collects — which is what a `.json`-only
-// rule did to the prompt file (#1516). Add the kind here when you add the writer.
-const FILE_ENDINGS = [".json", "-mcp.json", "-prompt.txt", "-seed.txt"] as const;
+const ownerOf = (name: string, ending: FileEnding): string => name.slice(0, -ending.length).replace(TAG_RE, "");
 
 function sessionIdFromFileName(name: string): string | null {
   // First ending whose remainder is a session id wins: `<id>-mcp.json` also ends in `.json`, and
   // the id check is what rejects that reading before `-mcp.json` gets its turn.
   for (const ending of FILE_ENDINGS) {
     if (!name.endsWith(ending)) continue;
-    const id = name.slice(0, -ending.length);
+    const id = ownerOf(name, ending);
     if (SESSION_ID_RE.test(id)) return id;
   }
   return null;
