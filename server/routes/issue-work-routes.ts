@@ -9,6 +9,7 @@ import { getAccounts, getCwdPresets, getRepoDirs } from "../config/config-routes
 import { repoDirsFromPresets } from "../git/repo-dirs.js";
 import { startIssueWork } from "../git/issue-work.js";
 import { requestedIssueAccount, requestedIssueAgent, type SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
+import { forgetSessionClosed } from "../session/closed-sessions.js";
 import { isIssueNumber } from "../../common/prPhase.js";
 import { isRepoEntry, repoIdentity } from "../../common/repoEntry.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
@@ -60,6 +61,8 @@ export function mountIssueWorkRoutes(app: Express, deps: IssueWorkRouteDeps): vo
     });
 
     if (!result.ok) return res.status(STATUS_FOR_REASON[result.reason ?? ""] ?? 500).json(result);
+    // Asking for it again takes back an earlier close. Its cell can connect much later, and a close from here on wins.
+    if (result.outcome === "resumed" && result.sessionId !== undefined) forgetSessionClosed(result.sessionId);
     res.json(result);
   });
 }
