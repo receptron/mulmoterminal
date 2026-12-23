@@ -10,10 +10,11 @@ import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 
 const home = vi.hoisted(() => ({ dir: "" }));
-const pane = vi.hoisted((): { written: [string, string][]; takes: (chunk: string) => boolean; isPsmux: boolean } => ({
+const pane = vi.hoisted((): { written: [string, string][]; takes: (chunk: string) => boolean; isPsmux: boolean; shows: string | null } => ({
   written: [],
   takes: () => true,
   isPsmux: false,
+  shows: null,
 }));
 vi.mock("../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "overview-"));
@@ -29,9 +30,10 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   tmuxKeyRouteNow: () => ({ pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] }),
   tmuxAgentPaneAlone: () => true,
   tmuxWriteToPane: (...write: [string, string]) => pane.written.push(write) > 0 && pane.takes(write[1]),
-  tmuxCaptureVisiblePaneAsync: async () => null,
+  tmuxCaptureVisiblePaneAsync: async () => pane.shows,
 }));
-const { ptys } = await import("../../../server/session/registry.js");
+const { activity, ptys } = await import("../../../server/session/registry.js");
+const { noteDialogHook } = await import("../../../server/session/activity/dialog-record.js");
 const { mountOverviewOnHost } = await import("../../../server/routes/overview-on-host.js");
 const { askedQuestions } = await import("../../../server/session/asked/asked-on-host.js");
 const { noteOtherWrite } = await import("../../../server/session/write-to-session.js");
@@ -121,6 +123,29 @@ it("types into the agent's own pane where there is tmux, and nothing into its cl
   expect(pane.written[0]?.[1]).toContain('My answer to "Which side?": Right');
   expect(pane.written[1]?.[1]).toBe("\r");
   expect(client).not.toHaveBeenCalled();
+});
+
+it("asks nothing for a shell", async () => {
+  const call = serve();
+  ptys.set(S, fakePtyEntry({ agent: "shell" }));
+  expect((await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }))).body.message).toContain("cannot be used here");
+  expect(await askedQuestions.of(S)).toBeNull();
+});
+
+it("reads the agent's own screen for whether a dialog of before still stands", async () => {
+  const call = serve();
+  pane.written = [];
+  ptys.set(S, fakePtyEntry({ tmux: true, term: { ...fakePty(), pid: process.pid } }));
+  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  noteDialogHook(S, { event: "PermissionRequest", at: 1, toolName: "Bash", toolInput: {} });
+  const id = (await askedQuestions.of(S))?.id;
+  const answer = async (attempts: number) => (await call(`/api/asked/${S}/answer`, jsonPost({ id, attempts, option: 1 }))).status;
+  pane.shows = "❯ 1. Yes\n  2. No";
+  expect([await answer(0), pane.written]).toEqual([409, []]);
+  pane.shows = "❯ ";
+  expect([await answer(1), pane.written.length]).toEqual([200, 2]);
+  pane.shows = null;
+  activity.delete(S);
 });
 
 it("types through the client on psmux, whose panes no recorder tells", async () => {

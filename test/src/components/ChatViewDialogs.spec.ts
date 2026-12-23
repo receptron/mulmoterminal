@@ -424,6 +424,35 @@ describe("ChatView, waiting on a dialog", () => {
     w.unmount();
   });
 
+  it.each(["failed", "lost"] as const)("no longer says that a send was %s while the next one is out, nor in another session", async (outcome) => {
+    stubFetch(() => page([]), null);
+    const send = vi.fn(async (): Promise<"failed" | "lost"> => outcome);
+    const w = mountChat({ status: "working", send });
+    const isShown = () => w.find(`[data-testid="chat-send-${outcome}"]`).exists();
+    const press = async () => {
+      await w.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
+      await flushPromises();
+    };
+    await flushPromises();
+    await w.get('[data-testid="chat-input"]').setValue("go ahead");
+    await press();
+    expect(isShown()).toBe(true);
+    send.mockImplementationOnce(() => new Promise<never>(() => undefined));
+    await press();
+    expect([send.mock.calls.length, isShown()]).toEqual([2, false]);
+    w.unmount();
+    const other = mountChat({ status: "working", send });
+    await flushPromises();
+    await other.get('[data-testid="chat-input"]').setValue("go ahead");
+    await other.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(other.find(`[data-testid="chat-send-${outcome}"]`).exists()).toBe(true);
+    await other.setProps({ sessionId: "s2" });
+    await flushPromises();
+    expect(other.find(`[data-testid="chat-send-${outcome}"]`).exists()).toBe(false);
+    other.unmount();
+  });
+
   it("keeps the message, and says it may be in the terminal too, when the terminal went before its Enter", async () => {
     stubFetch(() => page([]), null);
     const w = mountChat({ status: "working", send: vi.fn(async () => "lost" as const) });

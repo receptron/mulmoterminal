@@ -39,7 +39,17 @@ describe("drawFigure", () => {
 });
 
 describe("svgSize", () => {
-  it.each(['<svg viewBox="0 0 0 5">', '<svg viewBox="0 0 a b">', '<svg viewBox="0 0 5">', "<svg>"])("has none for %s", (svg) =>
-    expect(svgSize(svg)).toBeNull(),
-  );
+  it.each([
+    ['<svg viewBox=" 0 0 5 7 ">', { width: 5, height: 7 }],
+    ['<svg viewBox="0,0,0.5,0.2">', { width: 1, height: 1 }],
+  ])("reads %s", (svg, size) => expect(svgSize(svg)).toEqual(size));
+  it.each([
+    '<svg viewBox="0 0 0 5">',
+    '<svg viewBox="0 0 5 0">',
+    '<svg viewBox="0 0 -5 5">',
+    '<svg viewBox="0 0 5 -5">',
+    '<svg viewBox="0 0 a b">',
+    '<svg viewBox="0 0 5">',
+    "<svg>",
+  ])("has none for %s", (svg) => expect(svgSize(svg)).toBeNull());
 });

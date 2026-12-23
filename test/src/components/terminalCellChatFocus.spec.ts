@@ -164,6 +164,7 @@ describe("TerminalCell chat focus", () => {
   it.each([
     ["may-be-typed", "chat-send-lost", "go ahead"],
     ["typed-not-sent", "chat-typed-not-sent", ""],
+    ["dialog-open", "chat-blocked", "go ahead"],
   ])("shows a send the host refused as %s for what it was", async (reason, shown, left) => {
     const w = mountCell();
     await flushPromises();

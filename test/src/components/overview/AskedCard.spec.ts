@@ -56,6 +56,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const deferred = <T>() => {
+  const waiting: ((value: T) => void)[] = [];
+  return { promise: new Promise<T>((done) => waiting.push(done)), resolve: (value: T) => waiting.forEach((give) => give(value)) };
+};
 const shown = async (asked: AskedQuestion) => {
   served = listing(asked);
   const wrapper = mount(OverviewPane);
@@ -181,6 +185,14 @@ describe("AskedCard", () => {
     expect(askedDrafts.has("q-next")).toBe(false);
     askedDrafts.clear();
   });
+  it("keeps the draft of a question on the list, however many newer ones there are of others", async () => {
+    await shown(question("q-listed-draft"));
+    askedDrafts.set("q-listed-draft", "The middle");
+    Array.from({ length: 21 }, (_, i) => askedDrafts.set(`q-other-${i}`, "x"));
+    await refreshOverview();
+    expect([askedDrafts.has("q-listed-draft"), askedDrafts.has("q-other-0"), askedDrafts.has("q-other-1")]).toEqual([true, false, true]);
+    askedDrafts.clear();
+  });
   it.each(["asked-option", "asked-send-words", "asked-put-away"])("drops the draft once the question is settled with %s, and not before", async (control) => {
     const wrapper = await shown(question("q-settled"));
     await wrapper.get("[data-testid=asked-words]").setValue("The middle");
@@ -212,12 +224,47 @@ describe("AskedCard", () => {
     wrapper.unmount();
   });
 
+  it("leaves the keyboard alone where it is not in the list", async () => {
+    served = listing(question("q-elsewhere"));
+    const wrapper = mount(OverviewPane, { attachTo: document.body });
+    await flushPromises();
+    expect(document.activeElement).toBe(document.body);
+    served = listing();
+    await refreshOverview();
+    await flushPromises();
+    expect(document.activeElement).toBe(document.body);
+    wrapper.unmount();
+  });
+
   it("puts the question away", async () => {
     const wrapper = await shown(question("q-away"));
     await wrapper.get("[data-testid=asked-put-away]").trigger("click");
     await flushPromises();
     expect(posts).toEqual([{ url: "/api/asked/s1/dismiss", body: { id: "q-away", attempts: 0 } }]);
     expect(wrapper.get("[data-testid=asked-progress]").text()).toContain("Put away");
+  });
+
+  it("says that it was answered, and takes nothing more, while a list from before still has it", async () => {
+    const wrapper = await shown(question("q-listed"));
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-progress]").text()).toContain("Answered");
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    await wrapper.get("[data-testid=asked-put-away]").trigger("click");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("no longer speaks of a failure to put it away once it is answered instead", async () => {
+    const wrapper = await shown(question("q-instead"));
+    expect(wrapper.find("[data-testid=asked-not-put-away]").exists()).toBe(false);
+    reply = refused("unsaved");
+    await wrapper.get("[data-testid=asked-put-away]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=asked-not-put-away]").exists()).toBe(true);
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=asked-not-put-away]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("could not be saved");
   });
 
   it("says that it could not be put away, and nothing of an answer that nobody gave", async () => {
@@ -292,6 +339,30 @@ describe("AskedCard", () => {
     }
     expect(sent).not.toHaveBeenCalled();
     expect(wrapper.find("[data-testid=asked-problem]").exists()).toBe(false);
+  });
+
+  it("takes nothing over from the question it replaces in the same session, whose answer and figure come late", async () => {
+    const [drawing, answering] = [deferred<object>(), deferred<Response>()];
+    const figureOf = (name: string) => ({ src: `data:image/svg+xml,${name}`, width: 30, height: 20 });
+    draw.mockImplementation((source: string) => (source === "first" ? drawing.promise : Promise.resolve(figureOf("second"))));
+    const wrapper = await shown(question("q-first", { figure: { mermaid: "first", caption: "First" } }));
+    await wrapper.get("[data-testid=asked-words]").setValue("To the first");
+    reply = () => answering.promise;
+    await wrapper.get("[data-testid=asked-send-words]").trigger("click");
+    served = listing(question("q-second", { decision: "Which colour?", figure: { mermaid: "second", caption: "Second" } }));
+    await refreshOverview();
+    await flushPromises();
+    await wrapper.get("[data-testid=asked-words]").setValue("To the second");
+    drawing.resolve(figureOf("first"));
+    answering.resolve(new Response("{}"));
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-decision]").text()).toBe("Which colour?");
+    expect(wrapper.get("[data-testid=asked-figure]").attributes("src")).toBe("data:image/svg+xml,second");
+    expect(wrapper.get<HTMLTextAreaElement>("[data-testid=asked-words]").element.value).toBe("To the second");
+    expect(wrapper.find("[data-testid=asked-problem]").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=asked-progress]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=asked-option]").attributes("aria-disabled")).toBe("false");
+    askedDrafts.clear();
   });
 
   it("shows the figure as an image over its caption, and the caption alone when it cannot be drawn", async () => {

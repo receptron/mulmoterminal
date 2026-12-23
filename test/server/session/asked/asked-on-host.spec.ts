@@ -290,18 +290,29 @@ describe("typing an answer", () => {
     const dialog = (over: Partial<DialogHook> & Pick<DialogHook, "event">) => noteDialogHook(ID, { at: Date.now() + LATER_MS, ...over });
     const question = (agentId?: string) => dialog({ event: "PreToolUse", toolName: "AskUserQuestion", toolInput: {}, toolUseId: "q1", agentId });
     const permission = (agentId?: string) => dialog({ event: "PermissionRequest", toolName: "Bash", toolInput: { command: "ls" }, agentId });
+    // It would go to somebody else, or nobody.
+    const RECIPIENTS: [string, () => unknown][] = [
+      ["another terminal", () => attach("claude", { ...OPEN })],
+      ["a shell", () => attach("shell")],
+      ["the end of the terminal", () => ptys.delete(ID)],
+      ["another conversation", () => markTranscriptCleared(ID, "/w")],
+    ];
     const CHANGES: [string, () => unknown][] = [
+      ...RECIPIENTS,
       ["a question", () => question()],
       ["a permission prompt", () => permission()],
       ["a form", () => dialog({ event: "Notification", notificationType: "elicitation_dialog" })],
       ["a subagent's question", () => question("sub")],
       ["a subagent's permission prompt", () => permission("sub")],
       ["another prompt in place of the older", () => permission("old")],
+      [
+        "a question, under a newer dialog that is gone",
+        () => {
+          question();
+          dialog({ event: "PermissionRequest", at: 1, toolName: "Bash", toolInput: {}, agentId: "old" });
+        },
+      ],
       ["the dialogs of two subagents", () => ["one", "two"].forEach((agent) => question(agent))],
-      ["another terminal", () => attach("claude", { ...OPEN })],
-      ["a shell", () => attach("shell")],
-      ["the end of the terminal", () => ptys.delete(ID)],
-      ["another conversation", () => markTranscriptCleared(ID, "/w")],
       ["a startup screen", () => noteAgentStarted(ID, "claude", false)],
       ["tmux keeping the keys", () => takesKeys.push(...Array(9).fill(false))],
     ];
@@ -336,6 +347,14 @@ describe("typing an answer", () => {
       screen = "❯ 1. Yes\n  2. No";
       expect(await typed()).toBe("undelivered");
       expect(written).toEqual([]);
+    });
+    it.each(RECIPIENTS)("right after its Enter, %s leaves it unknown whether it arrived", async (_what, change) => {
+      writes.mockImplementation((_session, chunk) => {
+        if (chunk === "\r") change();
+        return written.push(chunk) > 0;
+      });
+      expect(await typed()).toBe("unknown");
+      expect(written).toHaveLength(2);
     });
     describe.each(MOMENTS)("%s", (_when, at, outcome) => {
       it.each(CHANGES)("%s stops it", async (_what, change) => {
