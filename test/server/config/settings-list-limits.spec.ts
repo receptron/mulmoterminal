@@ -1,3 +1,4 @@
+// @vitest-environment node
 // #4273. What the Settings form lets through is what the server stores: every entry a `canAdd…` rule
 // accepts, at and around each limit, comes out of the server's sanitizer as it went in, and every
 // entry refused for a limit is one the sanitizer would have cut or dropped.
