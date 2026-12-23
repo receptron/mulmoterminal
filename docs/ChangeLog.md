@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- The end of a very long turn, its final reply included, was missing from the conversation pane, the Library, the office chat and the phone when the turn was too big to send whole (#4249). The oldest tool rows of that turn are now left out instead, with a line saying how many, and what was said stays.
 - The conversation pane stopped at a large image Claude had read, showing its base64 and leaving out everything after it, the final reply included (#4245). An image in a tool result is now shown as `[image]`, and one tool result is cut by size as well as by lines.
 - A cell whose session the server closed while the cell was off screen resumed the conversation after a page reload, or when an automatic sort showed it before the close notice arrived (#4216). The server now remembers the sessions it closed (`closed-sessions.log`), and a cell that goes on with a session it had says so (`continues` on the terminal's WebSocket): for a closed one the server answers `closed` instead of resuming, and the grid drops the cell. A conversation the user opens again (`opening`) resumes as before.
 - A tab that heard late that its session had ended closed the cell and asked the server to end the session, which stopped the agent when another tab had opened the conversation again in between (#4221). A cell that closes because its session ended no longer asks for that: the server has ended it already. The close button still ends the session.

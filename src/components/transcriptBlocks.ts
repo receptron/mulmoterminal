@@ -19,13 +19,24 @@ export interface TranscriptBlock {
   calls: string[];
 }
 
+/** A row standing for tool rows the host left out. Always a block of its own: inside a collapsed tool
+ *  block nobody would see it. */
+const isOmission = (row: TranscriptRow): boolean => typeof row.omitted === "number";
+export const isOmissionBlock = (block: TranscriptBlock): boolean => block.rows.some(isOmission);
+
+/** Stands alone in the chat, so "Stopped" never takes the place of what was said beside it. */
+export const isInterruption = (row: TranscriptRow | undefined): boolean => row?.interruption === true;
+/** The interruption is a fact about the turn, not something the user said. */
+export const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== "assistant" && block.kind !== "tool" && block.rows.some(isInterruption);
+
 /** Consecutive rows of one kind, in order. Never merges across a gap: `user, assistant, user` is
  *  three frames, because that is three things being said. A row `standsAlone` says is a block of its own. */
 export function groupTurnRows(rows: readonly TranscriptRow[], standsAlone: (row: TranscriptRow) => boolean = () => false): TranscriptBlock[] {
+  const alone = (row: TranscriptRow): boolean => isOmission(row) || standsAlone(row);
   return rows.reduce<TranscriptBlock[]>((blocks, row, index) => {
     const last = blocks[blocks.length - 1];
     const previous = rows[index - 1];
-    const joins = last?.kind === row.kind && !standsAlone(row) && (previous === undefined || !standsAlone(previous));
+    const joins = last?.kind === row.kind && !alone(row) && (previous === undefined || !alone(previous));
     const block = joins ? last : null;
     if (block === null) blocks.push({ kind: row.kind, rows: [row], calls: callsOf([row]) });
     else {

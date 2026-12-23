@@ -425,9 +425,8 @@ export function clipToEncodedBytes(text: string, maxBytes: number): string {
 }
 
 // The newest turn does not fit even alone. It is the one turn that must survive (decision 1), so its
-// ROWS pay instead: spent from the start, because a turn opens with the prompt that asked for it and
-// nothing after that reads without it. The row the budget runs out inside is cut and marked rather
-// than removed, so the view shows where it stops.
+// ROWS pay instead, in the order a reader misses them least: the oldest tool rows go first, and only
+// when what was SAID is too big by itself is any of that cut.
 //
 // A trailing interruption row is kept whole and paid for first: it is the only thing that tells
 // either client the turn stopped, and a turn the user interrupted in the terminal has no other.
@@ -436,8 +435,48 @@ function clipTurn(turn: TranscriptTurn): TranscriptTurn {
   const stop = last?.interruption === true ? last : null;
   const body = stop ? turn.rows.slice(0, -1) : turn.rows;
   const budget = CONTENT_BYTE_CAP - TURN_OVERHEAD_BYTES - encodedBytes(turn.at ?? "") - (stop ? rowBytes(stop) : 0);
-  const rows = clipRows(body, budget);
-  return { ...turn, rows: stop ? [...rows, stop] : rows };
+  const rows = clipSpeech(dropOldestTools(body, budget), budget);
+  return { ...turn, rows: [...rows, ...(stop ? [stop] : [])] };
+}
+
+const rowsBytes = (rows: readonly TranscriptRow[]): number => rows.reduce((n, row) => n + rowBytes(row), 0);
+
+const EMPTY_ROW_BYTES = rowBytes({ kind: "assistant", text: "" });
+
+const omittedRow = (count: number): TranscriptRow => ({ kind: "tool", text: `[${count} earlier tool rows left out]`, omitted: count });
+
+// As many of the oldest tool rows as it takes to fit, with ONE mark where the first of them was: a
+// mark per gap would be most of what is left of a turn that alternates between a word and a tool.
+function dropOldestTools(rows: readonly TranscriptRow[], budget: number): readonly TranscriptRow[] {
+  const tools = rows.flatMap((row, index) => (row.kind === "tool" ? [index] : []));
+  const excess = rowsBytes(rows) - budget;
+  if (excess <= 0 || tools.length === 0) return rows;
+  const toFree = excess + rowBytes(omittedRow(tools.length));
+  const { dropped } = tools.reduce<{ dropped: Set<number>; freed: number }>(
+    (state, index) => {
+      const row = rows[index];
+      if (state.freed >= toFree || !row) return state;
+      return { dropped: state.dropped.add(index), freed: state.freed + rowBytes(row) };
+    },
+    { dropped: new Set(), freed: 0 },
+  );
+  return rows.flatMap((row, index) => {
+    if (index === tools[0]) return [omittedRow(dropped.size)];
+    return dropped.has(index) ? [] : [row];
+  });
+}
+
+// Cut from the start, as a turn reads, except that the last reply is what the turn came to: up to
+// half the budget is held back for it, and it takes whatever the rows before it leave.
+function clipSpeech(rows: readonly TranscriptRow[], budget: number): readonly TranscriptRow[] {
+  if (rowsBytes(rows) <= budget) return rows;
+  const reply = rows.findLastIndex((row) => row.kind === "assistant");
+  if (reply <= 0) return clipRows(rows, budget);
+  const ending = rows.slice(reply);
+  const forEnding = Math.min(rowsBytes(ending), Math.floor(budget / 2));
+  // clipRows marks a cut with a row even when no room is left for one, so that row is held back too.
+  const opening = clipRows(rows.slice(0, reply), budget - forEnding - EMPTY_ROW_BYTES);
+  return [...opening, ...clipRows(ending, budget - rowsBytes(opening))];
 }
 
 function clipRows(rows: readonly TranscriptRow[], budget: number): TranscriptRow[] {

@@ -307,6 +307,21 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("says how many tool rows were left out, apart from the tools that follow (#4249)", async () => {
+    const rows = [
+      { kind: "user", text: "go" },
+      { kind: "tool", text: "[312 earlier tool rows left out]", omitted: 312 },
+      { kind: "tool", text: "Bash", call: true },
+      { kind: "assistant", text: "done" },
+    ];
+    stubFetch(() => page([turn(...rows)]));
+    const w = mountChat();
+    await flushPromises();
+    expect(w.get('[data-testid="tools-omitted"]').text()).toContain("312");
+    expect(w.findAll('[data-testid="chat-tool-toggle"]').map((n) => n.text())).toEqual([expect.stringMatching(/Bash$/)]);
+    w.unmount();
+  });
+
   it("draws an interruption on its own line, without hiding the prompt it followed", async () => {
     stubFetch(() => page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user for tool use]", interruption: true })]));
     const w = mountChat({ status: "working" });
