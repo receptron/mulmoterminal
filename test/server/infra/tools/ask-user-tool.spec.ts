@@ -2,13 +2,15 @@
 // An agent only has what the served list offers (#4229).
 import { expect, it } from "vitest";
 import { HOST_TOOL_DEFINITIONS } from "../../../../server/infra/tools/host-tools.js";
-import { describeTool } from "../../../../server/mcp/tool-gate.js";
+import { offeredTools } from "../../../../server/mcp/tool-gate.js";
 
+const served = offeredTools(false, HOST_TOOL_DEFINITIONS, { name: "worker", description: "", inputSchema: {} }, "render").find(
+  ({ name }) => name === "askUser",
+);
 const text = expect.objectContaining({ type: "string" });
 
 it("serves askUser with every field its route reads, and insists on those that the route does", () => {
-  const served = HOST_TOOL_DEFINITIONS.find((tool) => tool.name === "askUser");
-  expect(served?.parameters).toEqual({
+  expect(served?.inputSchema).toEqual({
     type: "object",
     properties: {
       decision: text,
@@ -26,8 +28,11 @@ it("serves askUser with every field its route reads, and insists on those that t
 });
 
 it("tells the agent when not to ask, and to end its turn once it has", () => {
-  const [told] = HOST_TOOL_DEFINITIONS.filter((tool) => tool.name === "askUser").map(describeTool);
-  ["really the user's", "Do NOT use it for what you can decide yourself", "a permission to run a command", "finish your turn"].forEach((rule) =>
-    expect(told).toContain(rule),
-  );
+  [
+    "really the user's",
+    "Do NOT use it for what you can decide yourself",
+    "what the code, the docs or the issue already answers",
+    "a permission to run a command",
+    "finish your turn",
+  ].forEach((rule) => expect(served?.description).toContain(rule));
 });
