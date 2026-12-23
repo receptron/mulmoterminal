@@ -524,12 +524,13 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
   // (#3334), read by the spawn: a resume that ran ahead of either log would hand a restricted session
   // its directory's whole registration, or bring a Library promotion back out of plan mode.
   await Promise.all([customAgentSessionsHydrated, guiGroupRestrictionsHydrated, sessionPermissionModesHydrated]);
+  // Before all that asks for a transcript, and before the admission records it: a reconnect that names no directory keeps
+  // the one a session in tmux has.
+  const { startedIn, dir } = await claudeDirs(requested, cwd, (id) => !url.searchParams.get("cwd") && ptyWouldReattach(id, true));
   // The account, before resolving too: resolving asks whether the transcript exists, and a session
   // started on a second login has it in THAT home. A requested session runs wherever its transcript
   // already is; only a newly minted one takes the picked account.
-  const { resume, sessionId } = await resolveClaudeWithAccount(requested, url.searchParams, cwd, () => resolveClaudeSession(requested, cwd));
-  // Before it is admitted, which records its directory. A reconnect that names none keeps the one a session in tmux has.
-  const { startedIn, dir } = await claudeDirs(sessionId, cwd, () => !url.searchParams.get("cwd") && ptyWouldReattach(sessionId, true));
+  const { resume, sessionId } = await resolveClaudeWithAccount(requested, url.searchParams, dir, () => resolveClaudeSession(requested, dir));
   // Everything from the `live` read to the wiring runs in this id's own turn (#1533): the awaits
   // below are the window in which a competing connect used to double-spawn, and the reap timer
   // used to kill the entry this handler was still holding.

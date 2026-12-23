@@ -330,6 +330,18 @@ describe("/ws (claude) admission", () => {
     expect(spawnClaudePty).toHaveBeenCalledWith(expect.any(String), null, expect.anything(), expect.objectContaining({ cwd: recorded }));
   });
 
+  it.each([
+    ["its own", null],
+    ["the one it moved on to", "33333333-2222-4333-8444-555555555558"],
+  ])("resumes the conversation found where the session was started, should tmux end meanwhile: %s", async (_what, successor) => {
+    mocks.tmuxHas = true;
+    mocks.rememberedCwd = "/where-it-was-started";
+    mocks.transcripts = [`/where-it-was-started:${successor ?? SID}`];
+    if (successor) mocks.successors.set(SID, successor);
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, { url: `/ws?gui=0&session=${SID}` });
+    expect(spawnClaudePty).toHaveBeenCalledWith(SID, successor ?? SID, expect.anything(), expect.objectContaining({ cwd: "/where-it-was-started" }));
+  });
+
   it("spawns for a client that stayed", async () => {
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request());
     expect(spawnClaudePty).toHaveBeenCalledTimes(1);

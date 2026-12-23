@@ -100,6 +100,20 @@ describe("watchCodexActivity", () => {
     expect(h.boundaries).toEqual(["started", "completed"]);
   });
 
+  it.each([
+    ["is not over when the record behind that end is the start of the next turn", started("new"), [], ["started"]],
+    ["is over when that record is of no turn", `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`, ["completed"], []],
+    ["stays as it is while that record is not whole", null, [], []],
+  ])("a turn the skipped content ends %s", async (_what, behind, ended, boundaries) => {
+    const skipped: CodexTurnBoundary[] = [];
+    const torn = behind ?? started("new");
+    const h = harness(complete("old") + torn.slice(0, 25), true, true);
+    if (behind) h.appendAt(2, torn.slice(25));
+    await watchCodexActivity({ ...h.deps, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual(ended);
+    expect(h.boundaries).toEqual(boundaries);
+  });
+
   it("says nothing of the skipped content when the session was attached anew while it was read", async () => {
     const skipped: CodexTurnBoundary[] = [];
     let isAlive = true;

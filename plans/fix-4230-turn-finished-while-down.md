@@ -22,6 +22,10 @@ The agent's own record of its turns, read once when the session is attached agai
   hook, and no sound in the browser: the end may be hours old, so it goes out under a label of its own (`EndedWhileDown`).
 - Claude's transcript is looked up where the session was started, which a reconnect need not name. Such a reconnect keeps that
   directory on record too, so that a second restart still finds it.
+- That directory is settled before the transcript is asked for, so that the conversation is resumed should tmux end meanwhile.
+- A session whose hooks go to another server on the same home is left alone. Its next turn would not be heard of here.
+- Something asked after that end says that the session went on, so nothing is corrected.
+- A Codex record still being written behind an end can be the start of the next turn. The end waits until it is whole.
 - An idle session with nobody attached is ended after a while. A turn that starts within that time now takes the timer off.
 - Claude writes how many agents the turn left in the background. That count is set before the flag is cleared, since a
   session that is idle with nothing in the background can be ended.
@@ -31,6 +35,7 @@ The agent's own record of its turns, read once when the session is attached agai
 - Antigravity, Cursor and Copilot report through hooks alone here, so theirs is corrected at their next turn, as before.
 - A session that nobody attaches to keeps its flag until somebody does.
 - Shells left in the background are not in Claude's count, and a count restored too high is not lowered.
+- Any hook ends the restored state, also one that says nothing of the turn (a subagent's, a reminder that the prompt is idle).
 - A last record too long to be read whole, or cut short by a crash, says nothing, so the flag stays.
 
 ## Tests

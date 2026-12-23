@@ -85,6 +85,17 @@ describe("a codex approval", () => {
     expect(others).not.toHaveBeenCalled();
   });
 
+  it("keeps the working and the approval when it was asked after that end", async () => {
+    activity.set(ID, { ...activity.get(ID), working: true });
+    noteRestoredWorking([{ id: ID, working: true, at: APPROVAL_AT - 8000 }]);
+    const file = rollout(row("task_started", "03"), row("task_complete", "05"));
+    const setWorking = track(file, true);
+    appendFileSync(file, row("task_started", "08"));
+    await vi.waitFor(() => expect(setWorking).toHaveBeenCalled(), { timeout: 5000 });
+    expect(setWorking.mock.calls.map(([, working]) => working)).toEqual([true]);
+    expect(openDialogsOf(ID)).toHaveLength(1);
+  });
+
   it("leaves a restored working alone when nothing says when the turn ended", async () => {
     activity.set(ID, { ...activity.get(ID), working: true, at: APPROVAL_AT });
     noteRestoredWorking([{ id: ID, working: true, at: APPROVAL_AT }]);

@@ -20,6 +20,7 @@ import { refuseUnsupportedPermissionMode } from "../../../agents/claude/claude-h
 import { claudeAdapter } from "../../../agents/claude/claude.js";
 import { appendedSystemPrompt } from "../../../agents/appended-prompt.js";
 import { customAgentSessions, hookedSessions, knownSessions, launchChoices, rememberCustomAgentSession, resetSessionToolGroups } from "../../registry.js";
+import { tmuxStartedHere } from "../../../infra/process/tmux.js";
 import { ptyWouldReattach, type PtySpawnEnv } from "../../pty/pty-spawn.js";
 import { ptyExitLine } from "../../pty/pty-exit-log.js";
 import { startAgentPty, type StartedAgentPty } from "../../pty/agent-pty-start.js";
@@ -311,7 +312,7 @@ function handedGroupsJson(
 /** What the turn before this spawn left. A scheduled run still waiting under this id has lost its process, and a new
  *  one must not report for it; the process attached to can have finished its turn while no server listened. */
 function settleEarlierTurn(sessionId: string, cwd: string, reattached: boolean, deps: SpawnDeps): void {
-  if (reattached) settleFinishedClaudeTurn(sessionId, cwd, deps);
+  if (reattached) settleFinishedClaudeTurn(sessionId, cwd, deps, () => tmuxStartedHere(sessionId));
   else void settleOnNewProcess(sessionId).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
 }
 
@@ -419,6 +420,8 @@ export function createClaudeSpawner(deps: SpawnDeps) {
 
     // A live tmux session for this id (survived a restart) reattaches; else create it.
     const { entry, spawnedAtMs, reattached } = spawnEntry();
+    // First: it says that the session is idle, which must not come after what is found out below.
+    if (!canResume) announceNewSession(deps, sessionId, initialPrompt ?? draft);
     // Decided by what the spawn DID (the probe above can be outdated by now), and before control
     // returns to the event loop, so no Stop from the new process can come first.
     settleEarlierTurn(sessionId, options.startedIn ?? cwd, reattached, deps);
@@ -475,8 +478,6 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // on this session reports its own tool calls — which is what stops the MCP broker recording
     // its GUI calls a second time (mcp/gui-call-history.ts).
     hookedSessions.add(sessionId);
-
-    if (!canResume) announceNewSession(deps, sessionId, initialPrompt ?? draft);
 
     // The auto-run prompt / editable draft is typed into the input box once ready (see
     // attachDraftInjection) — its scanner is fed the pty output below. The submit byte(s)

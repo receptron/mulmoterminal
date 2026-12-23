@@ -11,6 +11,7 @@ await activityStateHydrated;
 const { claudeTranscriptFile } = await import("../../../../server/session/session-home.js");
 const { noteRestoredWorking, noteTurnHeard } = await import("../../../../server/session/activity/restored-working.js");
 const { settleFinishedClaudeTurn } = await import("../../../../server/session/activity/finished-while-down.js");
+const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 afterAll(async () => {
   await whenSessionStatePersisted();
@@ -25,6 +26,7 @@ const prompt = { type: "user", message: { role: "user", content: "go" }, timesta
 const end = (rest: object = {}) => ({ type: "system", subtype: "turn_duration", timestamp, ...rest });
 
 const calls: unknown[][] = [];
+let hooksComeHere = true;
 const deps = {
   setWorking: (...of: unknown[]) => void calls.push(["working", ...of]),
   // As the real one does, it moves the record's time on.
@@ -44,13 +46,14 @@ const settle = (
   activity.set(ID, restored);
   noteRestoredWorking([{ id: ID, working: restored.working, at: restored.at }]);
   since();
-  settleFinishedClaudeTurn(ID, CWD, deps);
+  settleFinishedClaudeTurn(ID, CWD, deps, () => hooksComeHere);
   return calls;
 };
 const OVER = ["working", ID, false, "EndedWhileDown"];
 
 beforeEach(() => {
   calls.length = 0;
+  hooksComeHere = true;
 });
 afterEach(() => {
   activity.delete(ID);
@@ -81,6 +84,29 @@ it.each([
   expect(settle(records, restored)).toEqual([]);
 });
 
+it("is left as it is when its hooks go to another server", () => {
+  hooksComeHere = false;
+  expect(settle([end()])).toEqual([]);
+});
+
+it("is left as it is, its count too, when something was asked after that end", () => {
+  const dialogs = [{ kind: "permission", at: END + 1 }];
+  expect(settle([end({ pendingBackgroundAgentCount: 1 })], { working: true, at: END - 1000, dialogs })).toEqual([]);
+  expect(activity.get(ID)?.dialogs).toEqual(dialogs);
+});
+
+it.each([
+  ["goes on", [end(), prompt], []],
+  ["is over", [end()], [OVER]],
+])("goes by the conversation the user moved on to, which %s", async (_what, records, expected) => {
+  const next = "11111111-2222-4333-8444-555555555558";
+  writeFileSync(claudeTranscriptFile(CWD, next), records.map((record) => `${JSON.stringify(record)}\n`).join(""));
+  await markTranscriptCleared(ID, CWD, next);
+  const left = expected.length === 0 ? [prompt, end()] : [end(), prompt];
+  expect(settle(left)).toEqual(expected);
+  await forgetClearedTranscript(ID);
+});
+
 it("is left to its hooks once one was heard", () => {
   expect(settle([end()], undefined, () => noteTurnHeard(ID))).toEqual([]);
 });
@@ -102,6 +128,6 @@ it("is left as it is when the last thing written was cut short: a turn may have 
 it("is left as it is when it has no transcript", () => {
   activity.set(ID, { working: true, at: END - 1000 });
   noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
-  settleFinishedClaudeTurn(ID, path.join(home.path, "elsewhere"), deps);
+  settleFinishedClaudeTurn(ID, path.join(home.path, "elsewhere"), deps, () => true);
   expect(calls).toEqual([]);
 });

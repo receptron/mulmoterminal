@@ -46,31 +46,39 @@ function reportSkipped(deps: CodexActivityDeps, last: TimedTurnBoundary | undefi
   else deps.onSkippedEnd?.(last.boundary, last.atMs);
 }
 
+// The writer is still ALIVE on this path, so the snapshot can land mid-record. Whatever
+// follows the last newline is a record still being written: it is carried as the tail's
+// pending fragment — parsed once its remainder is flushed — never judged as a line here.
+// Both halves of that matter: a torn task_complete judged here would be ignored AND its
+// suffix alone is unparseable on the first poll, so the completion would be lost for good
+// and a restored working flag would stick until some later turn (#1538 review).
+//
+// Behind an end, that record can be the start of the next turn, so the end is held until it is whole.
+async function skipTo(deps: CodexActivityDeps, offset: number): Promise<{ pending: string; heldEnd?: TimedTurnBoundary | undefined }> {
+  const { lines, pending } = takeCompleteLines("", await deps.readSlice(0, offset));
+  // The session may have been attached anew meanwhile: what it does now is that watcher's to say.
+  if (!deps.isAlive()) return { pending };
+  const last = timedTurnBoundaries(lines).at(-1);
+  if (pending.trim() && last?.boundary !== "started") return { pending, heldEnd: last };
+  reportSkipped(deps, last);
+  return { pending };
+}
+
+function reportLines(deps: CodexActivityDeps, lines: string[], heldEnd: TimedTurnBoundary | undefined): void {
+  const told = timedTurnBoundaries(lines);
+  if (told.length === 0) reportSkipped(deps, heldEnd);
+  told.forEach(({ boundary, atMs }) => deps.onBoundary(boundary, atMs));
+}
+
 export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void> {
   let offset = deps.startAtEnd ? await startingOffset(deps) : 0;
   let pending = "";
+  let heldEnd: TimedTurnBoundary | undefined;
   // Against the SAME offset the tail starts from, so a boundary cannot fall between the
   // restore read and the first poll — it is either in [0, offset) and restored, or after
   // and tailed.
   if (deps.restoreOpenTurn && offset > 0) {
-    const skipped = await deps.readSlice(0, offset);
-    // The writer is still ALIVE on this path, so the snapshot can land mid-record. Whatever
-    // follows the last newline is a record still being written: it is carried as the tail's
-    // pending fragment — parsed once its remainder is flushed — never judged as a line here.
-    // Both halves of that matter: a torn task_complete judged here would be ignored AND its
-    // suffix alone is unparseable on the first poll, so the completion would be lost for good
-    // and a restored working flag would stick until some later turn (#1538 review).
-    const lastNewline = skipped.lastIndexOf("\n");
-    pending = skipped.slice(lastNewline + 1);
-    const whole = timedTurnBoundaries(
-      skipped
-        .slice(0, lastNewline + 1)
-        .split("\n")
-        .filter((l) => l.trim()),
-    );
-    // The session may have been attached anew meanwhile: what it does now is that watcher's to say.
-    if (!deps.isAlive()) return;
-    reportSkipped(deps, whole.at(-1));
+    ({ pending, heldEnd } = await skipTo(deps, offset));
   }
   while (deps.isAlive()) {
     await deps.sleep(CODEX_ACTIVITY_POLL_MS);
@@ -79,11 +87,13 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     if (size === null) continue; // rollout not written yet (codex creates it on the first turn)
     const range = nextReadRange(offset, size);
     if (!range) continue;
-    if (range.from === 0 && offset > 0) pending = ""; // the file restarted — the fragment is stale
+    if (range.from === 0 && offset > 0) [pending, heldEnd] = ["", undefined]; // the file restarted — what is kept of it is stale
     const taken = takeCompleteLines(pending, await deps.readSlice(range.from, range.to));
     pending = taken.pending;
     offset = range.to;
-    timedTurnBoundaries(taken.lines).forEach(({ boundary, atMs }) => deps.onBoundary(boundary, atMs));
+    if (taken.lines.length === 0) continue;
+    reportLines(deps, taken.lines, heldEnd);
+    heldEnd = undefined;
   }
 }
 

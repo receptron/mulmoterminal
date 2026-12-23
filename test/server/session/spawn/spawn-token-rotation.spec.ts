@@ -138,9 +138,11 @@ it("looks for a turn that ended while no server listened only on a session it at
   const elsewhere = freshId();
   spawn(elsewhere, { startedIn: "/started/here" });
   expect(settled.mock.calls).toEqual([
-    [id, process.cwd(), deps],
-    [elsewhere, "/started/here", deps],
+    [id, process.cwd(), deps, expect.any(Function)],
+    [elsewhere, "/started/here", deps, expect.any(Function)],
   ]);
+  // "Created" says idle, so it comes before what was found out.
+  expect(deps.publishSessionCreated.mock.invocationCallOrder.at(-1)).toBeLessThan(settled.mock.invocationCallOrder.at(-1) ?? 0);
 });
 
 beforeEach(() => {
