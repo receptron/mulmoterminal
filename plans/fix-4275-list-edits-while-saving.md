@@ -15,6 +15,8 @@ answer came. An edit in between was built, and saved, without it.
   every list saved this way. A refused edit goes back to that value, so it has to be the right one.
 - An edit whose answer never came may be on the disk, so it stays on the list until a later save or a
   config read settles it. Put back, the next edit would be sent without it and take it off the disk.
+- The first config read is a boundary: an edit made before it was built on a list that never came from
+  the server, so nothing after the read is built on it.
 - "Reload config file" reloads the page, and Quit stops the server, which would drop a save still waiting
   its turn. Both wait for them first, and go no further when one of them failed, since the reason is
   shown on this page only. Once the server has read the file, a failure no longer stops the page from

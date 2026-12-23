@@ -30,6 +30,7 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   let underWay = 0;
   let landed = 0;
   let heardFromServer = false;
+  let base = {}; // what edits are built on: a new one from the first read, as those before it lack what the file has
   // One for good: `edited` hands an edit under way to a section opened since, so none starts without it.
   const draft = newSaveDraft();
   const lastSent: Ref<T | null> = shallowRef<T | null>(null);
@@ -42,8 +43,14 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
     heardFromServer = true;
   };
 
+  const forgetEdits = (): void => {
+    base = {};
+    lastSent.value = null;
+  };
+
   const saveNext = async (next: T): Promise<boolean> => {
     const askedAt = configSaveTicket();
+    const builtOn = base;
     underWay += 1;
     lastSent.value = next;
     // One at a time, so the server ends on the value sent last.
@@ -52,7 +59,7 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
     const answer = await sent;
     if (answer.ok || answer.mayBeSaved) landed += 1;
     if (answer.ok) confirm(read(answer.value));
-    else if (answer.mayBeSaved) unconfirmed.value = next;
+    else if (answer.mayBeSaved && builtOn === base) unconfirmed.value = next;
     underWay -= 1;
     if (underWay === 0) lastSent.value = null;
     return answer.ok;
@@ -70,7 +77,9 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   const startRead = () => {
     const landedBefore = landed;
     return (value: T): void => {
-      if (landed === landedBefore || !heardFromServer) confirm(value);
+      if (heardFromServer && landed !== landedBefore) return;
+      if (!heardFromServer) forgetEdits();
+      confirm(value);
     };
   };
 
