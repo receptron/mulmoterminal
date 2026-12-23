@@ -4,7 +4,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { i18n } from "../../../src/i18n";
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
-const open = vi.fn<(doc: OfficeDocumentRow) => Promise<string>>();
+const open = vi.fn<(doc: OfficeDocumentRow, wanted?: () => boolean) => Promise<string>>();
 const remove = vi.fn<(doc: OfficeDocumentRow) => Promise<boolean>>();
 const versions = vi.fn(async () => [{ n: 1, at: Date.now(), by: "agent" as const }]);
 const restore = vi.fn(async () => true);
@@ -72,7 +72,7 @@ describe("OfficeDocuments", () => {
     const w = show();
     await w.find('[data-testid="office-document-open"]').trigger("click");
     await flushPromises();
-    expect(open).toHaveBeenCalledWith(PLAN);
+    expect(open.mock.calls[0]?.[0]).toEqual(PLAN);
     expect(w.emitted("close")).toHaveLength(1);
   });
 
@@ -129,6 +129,20 @@ describe("OfficeDocuments", () => {
     await flushPromises();
     expect(startNew).toHaveBeenCalledTimes(1);
     expect(w.emitted("close")).toHaveLength(1);
+  });
+
+  it("no longer wants the document opened, and takes the user nowhere, once the documents are left", async () => {
+    let opened: () => void = () => undefined;
+    open.mockImplementationOnce(() => new Promise((resolve) => (opened = () => resolve("opened"))));
+    const w = show();
+    await w.find('[data-testid="office-document-open"]').trigger("click");
+    const wanted = open.mock.calls[0]?.[1];
+    expect(wanted?.()).toBe(true);
+    w.unmount();
+    expect(wanted?.()).toBe(false);
+    opened();
+    await flushPromises();
+    expect(w.emitted("close")).toBeUndefined();
   });
 
   it("starts nothing, and takes the user nowhere, when the documents are left before the conversation is found", async () => {
