@@ -310,7 +310,7 @@ describe("ChatView", () => {
   it("says how many tool rows were left out, apart from the tools that follow (#4249)", async () => {
     const rows = [
       { kind: "user", text: "go" },
-      { kind: "tool", text: "[312 earlier tool rows left out]", omitted: 312 },
+      { kind: "tool", text: "[earlier tool rows left out: 312]", omitted: 312 },
       { kind: "tool", text: "Bash", call: true },
       { kind: "assistant", text: "done" },
     ];
@@ -329,13 +329,13 @@ describe("ChatView", () => {
       [{ kind: "user", text: "go" }, tool("old"), said("one"), tool("kept"), said("two"), tool("other")],
       [
         { kind: "user", text: "go" },
-        { kind: "tool", text: "[1 earlier tool rows left out]", omitted: 1 },
+        { kind: "tool", text: "[earlier tool rows left out: 1]", omitted: 1 },
         said("one"),
         tool("kept"),
         said("two"),
         tool("other"),
       ],
-      [{ kind: "user", text: "go" }, { kind: "tool", text: "[2 earlier tool rows left out]", omitted: 2 }, said("one"), said("two"), tool("other")],
+      [{ kind: "user", text: "go" }, { kind: "tool", text: "[earlier tool rows left out: 2]", omitted: 2 }, said("one"), said("two"), tool("other")],
     ];
     let read = 0;
     stubFetch(() => page([turn(...(reads[read] ?? []))]));

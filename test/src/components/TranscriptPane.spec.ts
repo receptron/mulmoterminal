@@ -387,7 +387,7 @@ describe("TranscriptPane", () => {
   it("says how many tool rows were left out, in the open and apart from the tools that follow (#4249)", async () => {
     const rows = [
       { kind: "user", text: "go" },
-      { kind: "tool", text: "[312 earlier tool rows left out]", omitted: 312 },
+      { kind: "tool", text: "[earlier tool rows left out: 312]", omitted: 312 },
       { kind: "tool", text: "Bash", call: true },
       { kind: "assistant", text: "done" },
     ];

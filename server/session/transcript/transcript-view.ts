@@ -443,7 +443,7 @@ const rowsBytes = (rows: readonly TranscriptRow[]): number => rows.reduce((n, ro
 
 const EMPTY_ROW_BYTES = rowBytes({ kind: "assistant", text: "" });
 
-const omittedRow = (count: number): TranscriptRow => ({ kind: "tool", text: `[${count} earlier tool rows left out]`, omitted: count });
+const omittedRow = (count: number): TranscriptRow => ({ kind: "tool", text: `[earlier tool rows left out: ${count}]`, omitted: count });
 
 // As many of the oldest tool rows as it takes to fit, with ONE mark where the first of them was: a
 // mark per gap would be most of what is left of a turn that alternates between a word and a tool.
@@ -489,7 +489,8 @@ function clipRows(rows: readonly TranscriptRow[], budget: number): readonly Tran
     if (cut) return [];
     const size = rowBytes(row);
     cut = size > remaining;
-    if (cut) return [{ ...row, text: clipToEncodedBytes(row.text, remaining), clipped: true }];
+    // Short of the whole text even where the text alone would fit: `clipped` says some of it is gone.
+    if (cut) return [{ ...row, text: clipToEncodedBytes(row.text, Math.min(remaining, encodedBytes(row.text) - 1)), clipped: true }];
     remaining -= size;
     return [row];
   });

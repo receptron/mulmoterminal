@@ -11,12 +11,13 @@ const userRecord = (text: string) => record("user", text);
 const assistantRecord = (content: unknown[]) => record("assistant", content);
 const toolResultRecord = (content: string) => record("user", [{ type: "tool_result", tool_use_id: "toolu_01", content }]);
 
-const viewOf = (records: Record<string, unknown>[]): TranscriptView => {
+const scanOf = (records: Record<string, unknown>[]) => {
   const scan = emptyTranscriptScan();
   const boundary = emptyTurnBoundary();
   records.forEach((entry) => foldTranscriptView(scan, entry, boundary));
-  return transcriptViewOf(scan, false);
+  return scan;
 };
+const viewOf = (records: Record<string, unknown>[]): TranscriptView => transcriptViewOf(scanOf(records), false);
 
 function okView(view: TranscriptView) {
   if (view.status !== "ok") throw new Error("expected an ok view");
@@ -48,6 +49,29 @@ describe("a newest turn too big to send (#4249)", () => {
     // The count is the rows that are really gone, and the mark stands where they were.
     expect(rows[1]).toEqual({ kind: "tool", text: expect.stringContaining(`${800 - tools.length}`), omitted: 800 - tools.length });
     expect(rows.filter((row) => row.omitted !== undefined)).toHaveLength(1);
+  });
+
+  it("keeps every other row, whole and in its place", () => {
+    const records = [
+      userRecord("go"),
+      ...Array.from({ length: 400 }, (_, i) => [...toolStep(`${i}`, 800), ...(i % 7 === 0 ? [say(`note ${i}`)] : [])]).flat(),
+      say("done"),
+    ];
+    const all = scanOf(records).turns[0]?.rows ?? [];
+    const rows = rowsOf(records);
+    const mark = rows.find((row) => row.omitted !== undefined);
+    const dropped = new Set(all.filter((row) => row.kind === "tool").slice(0, mark?.omitted));
+    expect(dropped.size).toBeGreaterThan(0);
+    const first = all.findIndex((row) => dropped.has(row));
+    expect(rows).toEqual([...all.slice(0, first), mark, ...all.slice(first).filter((row) => !dropped.has(row))]);
+  });
+
+  it("never marks a row clipped that it sends whole", () => {
+    const whole = Array.from({ length: 400 }, (_, spare) => spare).filter((spare) => {
+      const rows = rowsOf([userRecord("go"), say("a".repeat(TRANSCRIPT_MAX_BYTES - 700 + spare)), say("ok"), say("b".repeat(1000)), say("done")]);
+      return rows.some((row) => row.clipped && row.text === "ok");
+    });
+    expect(whole).toEqual([]);
   });
 
   it("leaves out no more than it has to", () => {
@@ -97,7 +121,7 @@ describe("a newest turn too big to send (#4249)", () => {
         rows: [
           { kind: "user", text: "go" },
           ...Array.from({ length: 10 }, () => ({ kind: "tool" as const, text: "x".repeat(4000) })),
-          { kind: "assistant", text: "r".repeat(225_190 - short) },
+          { kind: "assistant", text: "r".repeat(225_189 - short) },
         ],
       };
       const view = transcriptViewOf({ turns: [turn], lines: 0, truncated: false }, false);
