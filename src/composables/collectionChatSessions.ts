@@ -74,12 +74,17 @@ export function holdCollectionChat(key: string, req: SpawnedChatRequest, { show 
   saveFiled();
 }
 
+/** How often a chat of this collection has been chosen. A tab taking over from one that ended is no choice. */
+const choices = new Map<string, number>();
+export const tabChoices = (key: string | null): number => (key !== null && choices.get(key)) || 0;
+
 /** Show one of the collection's chats. Ignores an id it does not hold, so a stale click cannot
  *  leave the pane pointing at nothing. */
 export function activateCollectionChat(key: string, id: string): void {
   const held = filed.get(key);
   if (!held?.sessions.some((session) => session.id === id)) return;
   held.activeId = id;
+  choices.set(key, tabChoices(key) + 1);
   saveFiled();
 }
 
@@ -252,6 +257,7 @@ function stopWatchingEndings(): void {
 /** Test seam: forget everything filed. Not used by the app. */
 export function resetCollectionChats(): void {
   filed.clear();
+  choices.clear();
   stopWatchingEndings();
   saveFiled();
 }

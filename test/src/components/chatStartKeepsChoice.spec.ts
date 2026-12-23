@@ -6,16 +6,34 @@ import { router } from "../../../src/router";
 import { officeMode } from "../../../src/composables/officeMode";
 import { useOfficeChats } from "../../../src/composables/officeChats";
 import { startCollectionChat } from "../../../src/composables/useChatLauncher";
-import { activateCollectionChat, collectionChatsFor, holdCollectionChat, resetCollectionChats } from "../../../src/composables/collectionChatSessions";
+import { MAX_TERMINALS } from "../../../src/components/gridTabs";
+import {
+  activateCollectionChat,
+  collectionChatsFor,
+  forgetEndedChat,
+  holdCollectionChat,
+  resetCollectionChats,
+} from "../../../src/composables/collectionChatSessions";
 import { currentCollectionChatKey } from "../../../src/composables/useCollectionBrowse";
 import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { makeCollectionUi } from "../../../src/composables/collectionUi";
 import { openHelpChat } from "../../../src/components/helpChat";
 import GridView from "../../../src/components/GridView.vue";
 
+/** What each channel's subscribers are, for a push from the server. */
+const { channels } = vi.hoisted(() => ({ channels: new Map<string, Set<(data: unknown) => void>>() }));
 vi.mock("../../../src/composables/usePubSub", () => {
   const nothing = () => () => undefined;
-  return { usePubSub: () => ({ subscribe: nothing, onReconnect: nothing, onConnect: nothing }) };
+  const subscribe = (channel: string, heard: (data: unknown) => void) => {
+    channels.set(channel, (channels.get(channel) ?? new Set()).add(heard));
+    return () => channels.get(channel)?.delete(heard);
+  };
+  return { usePubSub: () => ({ subscribe, onReconnect: nothing, onConnect: nothing }) };
 });
+const push = async (channel: string, data: unknown): Promise<void> => {
+  [...(channels.get(channel) ?? [])].forEach((heard) => heard(data));
+  await flushPromises();
+};
 
 const FIRST = "11111111-1111-4111-8111-111111111111";
 const CHOSEN = "22222222-2222-4222-8222-222222222222";
@@ -23,7 +41,13 @@ const STARTED = ["88888888-8888-4888-8888-888888888888", "99999999-9999-4999-899
 const [STARTED_FIRST, STARTED_SECOND] = STARTED;
 let ready: ((session: string) => void)[];
 let wrapper: VueWrapper;
-const canvases: number[] = [];
+const canvases: { uid: number; wanted: () => boolean }[] = [];
+/** The sessions the server has without a cell. */
+let unplaced: object[];
+/** The host's answers to a collection's action. */
+let prompts: ((prompt: string) => void)[];
+/** The config, held back when set. */
+let configured: Promise<void>;
 /** The cells that came on screen, and whether a terminal in them may take the keyboard. */
 const mayType = new Map<string, boolean>();
 
@@ -33,7 +57,7 @@ const Grid = defineComponent({
   props: { cells: { type: Array<Shown>, required: true }, expandedUid: { type: Number, default: null } },
   emits: ["toggle-expand"],
   setup(props, { expose }) {
-    expose({ openCanvasFor: (uid: number) => canvases.push(uid) });
+    expose({ openCanvasFor: (uid: number, _enlarge: boolean, wanted: () => boolean) => canvases.push({ uid, wanted }) });
     const note = ({ uid, session }: Shown) => session && !mayType.has(session) && mayType.set(session, enlargedMayTakeFocus(uid));
     watch(
       () => props.cells,
@@ -46,9 +70,10 @@ const Grid = defineComponent({
 
 const answerFor = async (url: string): Promise<unknown> => {
   if (url.includes("spawnBackgroundChat")) return { jsonData: { chatId: await new Promise<string>((resolve) => ready.push(resolve)) } };
+  if (url.includes("/actions/")) return { prompt: await new Promise<string>((resolve) => prompts.push(resolve)) };
+  if (url.includes("/api/config")) await configured;
   if (url.includes("/api/config")) return { cwd: "/w", home: "/w", cwdPresets: [], launchers: [] };
-  // What the server started by itself, which the grid would add.
-  if (url.includes("unplaced")) return { sessions: [] };
+  if (url.includes("unplaced")) return { sessions: unplaced };
   return { sessions: [FIRST, CHOSEN].map((id) => ({ id, title: id, mtime: 1 })), cwd: "/w", collections: [{ slug: "works" }] };
 };
 
@@ -71,7 +96,15 @@ const grid = () => wrapper.findComponent(Grid);
 const cells = (): Shown[] => grid().props("cells");
 const onScreen = (): string | null | undefined => cells().find((cell) => cell.uid === grid().props("expandedUid"))?.session;
 const place = () => router.currentRoute.value.name;
+/** A press, which goes before anything the user chooses. */
+const press = (): boolean => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+const go = async (path: string): Promise<void> => {
+  press();
+  await router.push(path);
+  await flushPromises();
+};
 const enlarge = async (uid: number): Promise<void> => {
+  press();
   grid().vm.$emit("toggle-expand", uid);
   await flushPromises();
 };
@@ -82,9 +115,9 @@ const chooseInOffice = async (): Promise<void> => {
   await office.load();
   const row = office.chats.value.find((chat) => chat.id === CHOSEN);
   if (!row) throw new Error("the chosen conversation is not listed");
+  press();
   office.open(row);
-  await router.push("/office");
-  await flushPromises();
+  await go("/office");
 };
 
 const start = async (ask: () => Promise<unknown>) => {
@@ -103,6 +136,10 @@ beforeEach(() => {
   localStorage.clear();
   resetCollectionChats();
   ready = [];
+  prompts = [];
+  unplaced = [];
+  configured = Promise.resolve();
+  channels.clear();
   canvases.length = 0;
   mayType.clear();
   storeGrid([FIRST, CHOSEN], 0);
@@ -152,7 +189,7 @@ describe("a conversation chosen while a chat is starting", () => {
 it("leaves the screen opened while a chat is starting", async () => {
   await show("/office");
   const finish = await start(openHelpChat);
-  await router.push("/office/documents");
+  await go("/office/documents");
   await finish();
   expect(place()).toBe("officeDocuments");
   await router.push("/office");
@@ -175,6 +212,7 @@ it("leaves the page of tiles the user turned to", async () => {
   await show("/terminals");
   const finish = await start(openHelpChat);
   expect(cells()).toHaveLength(2);
+  press();
   wrapper.findComponent({ name: "GridPageTabs" }).vm.$emit("switch", 0);
   await flushPromises();
   await finish();
@@ -219,6 +257,140 @@ it("shows the first of two chats to be ready, and leaves it there for the second
   expect(cells().map((cell) => cell.session)).toEqual(expect.arrayContaining([...STARTED]));
 });
 
+it("leaves the first of two chats on the tiles, where both are on the page", async () => {
+  storeGrid([FIRST, CHOSEN], null);
+  await show("/terminals");
+  const finishFirst = await start(openHelpChat);
+  const finishSecond = await start(skill);
+  await finishFirst(STARTED_FIRST);
+  await finishSecond(STARTED_SECOND);
+  expect([STARTED_FIRST, STARTED_SECOND].map((id) => mayType.get(id))).toEqual([true, false]);
+});
+
+describe("when the screen changes by itself", () => {
+  it("shows the chat though the office has picked a conversation meanwhile", async () => {
+    storeGrid([FIRST, CHOSEN], null);
+    let configure = (): void => undefined;
+    configured = new Promise((resolve) => (configure = resolve));
+    await show("/office");
+    const finish = await start(openHelpChat);
+    configure();
+    await flushPromises();
+    await finish();
+    expect(onScreen()).toBe(STARTED_FIRST);
+  });
+
+  it("shows the chat though the page behind the enlarged cell has changed", async () => {
+    storeGrid(sessionsOf(10), 0, 1);
+    await show("/terminals");
+    const finish = await start(openHelpChat);
+    press();
+    grid().vm.$emit("close", 9);
+    await flushPromises();
+    await finish();
+    expect(onScreen()).toBe(STARTED_FIRST);
+  });
+});
+
+it.each([
+  ["another room", "/rooms/a", "/rooms/b"],
+  ["another query", "/github/board?repo=a", "/github/board?repo=b"],
+])("leaves %s of the same screen", async (_what, from, to) => {
+  await show("/terminals");
+  await router.push(from);
+  const finish = await start(openHelpChat);
+  await go(to);
+  await finish();
+  expect(router.currentRoute.value.fullPath).toBe(to);
+  expect(onScreen()).toBe(FIRST);
+});
+
+it("counts the browser's own back button as a choice", async () => {
+  await show("/terminals");
+  await router.push("/rooms/a");
+  await router.push("/rooms/b");
+  const finish = await start(openHelpChat);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  await router.replace("/rooms/a");
+  await finish();
+  expect(router.currentRoute.value.fullPath).toBe("/rooms/a");
+});
+
+describe("a chat the grid finds without a cell before its answer has come", () => {
+  const found = async (): Promise<void> => {
+    // As this page asked for it: not to be shown by whoever finds it.
+    const asked = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes("spawnBackgroundChat"))?.[1]?.body;
+    unplaced = [{ id: STARTED_FIRST, agent: "claude", cwd: "/w", reveal: JSON.parse(String(asked)).reveal }];
+    await push("sessions", { id: STARTED_FIRST, event: "created" });
+    expect(cells().map((cell) => cell.session)).toContain(STARTED_FIRST);
+  };
+
+  it("is shown once it has, with its canvas", async () => {
+    await show("/terminals");
+    const finish = await start(collection);
+    await found();
+    expect(onScreen()).toBe(FIRST);
+    await finish();
+    expect(onScreen()).toBe(STARTED_FIRST);
+    expect(canvases).toHaveLength(1);
+    expect(cells()).toHaveLength(3);
+  });
+
+  it("is not shown over what was chosen", async () => {
+    await show("/terminals");
+    const finish = await start(collection);
+    await found();
+    await enlarge(1);
+    await finish();
+    expect(onScreen()).toBe(CHOSEN);
+    expect(canvases).toEqual([]);
+  });
+});
+
+it("does not open the canvas once another cell has been enlarged", async () => {
+  storeGrid([FIRST, CHOSEN], null);
+  await show("/terminals");
+  const finish = await start(collection);
+  await finish();
+  expect(canvases[0]?.wanted()).toBe(true);
+  await enlarge(1);
+  expect(canvases[0]?.wanted()).toBe(false);
+});
+
+describe("a collection's action, whose prompt the host is asked for first", () => {
+  const act = async (leave: () => Promise<void>) => {
+    await show("/terminals");
+    await router.push("/collections/works");
+    const key = currentCollectionChatKey();
+    const ui = makeCollectionUi(() => null);
+    const acting = ui.runCollectionAction("works", "tidy").then((result) => {
+      if (result.ok && typeof result.data.prompt === "string") ui.startChat(result.data.prompt, "");
+    });
+    await leave();
+    prompts[0]?.("/works tidy up");
+    await acting;
+    await flushPromises();
+    ready[0]?.(STARTED_FIRST);
+    await flushPromises();
+    return collectionChatsFor(key).sessions.map((chat) => chat.id);
+  };
+
+  it("is asked for from where it was pressed", async () => {
+    const filed = await act(async () => {
+      await go("/terminals");
+      await enlarge(1);
+    });
+    expect(place()).toBe("terminals");
+    expect(onScreen()).toBe(CHOSEN);
+    expect(filed).toEqual([STARTED_FIRST]);
+  });
+
+  it("shows its chat to a user who stays", async () => {
+    expect(await act(async () => undefined)).toEqual([STARTED_FIRST]);
+    expect(onScreen()).toBe(STARTED_FIRST);
+  });
+});
+
 describe("a collection's pane", () => {
   const filed = (id: string) => ({ id, agent: "claude", draft: false }) as const;
   const inCollection = async (): Promise<string> => {
@@ -245,5 +417,23 @@ describe("a collection's pane", () => {
     const finish = await start(collection);
     await finish();
     expect(collectionChatsFor(key).activeId).toBe(STARTED_FIRST);
+  });
+
+  it("turns to the new chat when the one it was on has ended meanwhile", async () => {
+    const key = await inCollection();
+    const finish = await start(collection);
+    forgetEndedChat(FIRST);
+    expect(collectionChatsFor(key).activeId).toBe(CHOSEN);
+    await finish();
+    expect(collectionChatsFor(key).activeId).toBe(STARTED_FIRST);
+  });
+
+  it("stays on the chat it shows when the grid has no room for the new one", async () => {
+    storeGrid(sessionsOf(MAX_TERMINALS), 0);
+    const key = await inCollection();
+    const finish = await start(collection);
+    await finish();
+    expect(collectionChatsFor(key).activeId).toBe(FIRST);
+    expect(collectionChatsFor(key).sessions.map((chat) => chat.id)).toEqual([FIRST, CHOSEN]);
   });
 });

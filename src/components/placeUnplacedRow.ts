@@ -9,6 +9,9 @@ export type UnplacedRow = Record<string, unknown> & { id: string };
 
 const isUnplacedRow = (row: unknown): row is UnplacedRow => isRecord(row) && typeof row.id === "string" && row.id !== "";
 
+/** The push for a session just started, the one moment it can come to be without a cell. */
+export const isSessionCreated = (data: unknown): boolean => isRecord(data) && data.event === "created";
+
 export async function unplacedRows(): Promise<UnplacedRow[]> {
   const res = await fetchWithTimeout("/api/sessions/unplaced");
   if (!res.ok) return [];

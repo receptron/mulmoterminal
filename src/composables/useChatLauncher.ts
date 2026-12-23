@@ -23,8 +23,8 @@ import { activeCollectionProjectId } from "./collectionSurface";
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { placeSpawnedChat, type SpawnedChatRequest } from "./useSpawnedChat";
 import { currentCollectionChatKey, currentCollectionSlug } from "./useCollectionBrowse";
-import { collectionChatsFor, dropCollectionChat, holdCollectionChat } from "./collectionChatSessions";
-import { onScreenNow, stillOnScreen, type OnScreen } from "./onScreen";
+import { activateCollectionChat, dropCollectionChat, holdCollectionChat, tabChoices } from "./collectionChatSessions";
+import { noteShown, onScreenNow, stillOnScreen, type OnScreen } from "./onScreen";
 import { seedCollectionCanvas } from "./seedCollectionCanvas";
 import { holdChatDraft } from "./chatDrafts";
 import { officeMode } from "./officeMode";
@@ -80,27 +80,28 @@ export interface SpawnedChat {
  *  cell, and a tab pointing at a cell that does not exist is worse than no tab.
  *
  *  Where the user has gone to another conversation or screen since they asked, it is placed without being shown. */
-function placeChat(request: SpawnedChatRequest, { filingKey, screen, tab }: AskedFrom): void {
-  if (filingKey) holdCollectionChat(filingKey, request, { show: tab === shownTab(filingKey) });
+function placeChat(request: SpawnedChatRequest, { filingKey, screen, tabChoice }: AskedFrom): void {
+  if (filingKey) holdCollectionChat(filingKey, request, { show: false });
   const here = stillOnScreen(screen);
   const placed = placeSpawnedChat(here ? request : { ...request, aside: true }, { reveal: here && !filingKey });
-  if (!placed && filingKey) dropCollectionChat(filingKey, request.id);
+  if (placed && here) noteShown();
+  if (!filingKey) return;
+  if (!placed) dropCollectionChat(filingKey, request.id);
+  else if (tabChoice === tabChoices(filingKey)) activateCollectionChat(filingKey, request.id);
 }
 
 /** Where the user was when they asked for a chat. */
-interface AskedFrom {
+export interface AskedFrom {
   /** The collection it is filed under, if it was asked for from one. */
   filingKey: string | null;
   screen: OnScreen;
-  /** The chat that collection's pane was showing. */
-  tab: string | null;
+  /** How often a chat had been chosen in that collection's pane. */
+  tabChoice: number;
 }
 
-const shownTab = (filingKey: string | null): string | null => collectionChatsFor(filingKey).activeId;
-
-const askedFromHere = (): AskedFrom => {
+export const askedFromHere = (): AskedFrom => {
   const filingKey = currentCollectionChatKey();
-  return { filingKey, screen: onScreenNow(), tab: shownTab(filingKey) };
+  return { filingKey, screen: onScreenNow(), tabChoice: tabChoices(filingKey) };
 };
 
 /** Which collection a chat is ABOUT, for the mark its cell wears (#2020).
@@ -143,6 +144,7 @@ interface SpawnAsk {
   /** Ask the host to type nothing and leave the draft with this page. */
   draftInChat: boolean;
   project: string | null | undefined;
+  hidden: boolean;
 }
 
 /** What the host started. `id` is absent when it answered without one. */
@@ -174,6 +176,8 @@ async function spawnChat(ask: SpawnAsk): Promise<SpawnAnswer | null> {
           agent: ask.agent,
           project: ask.project === undefined ? activeCollectionProjectId() : ask.project,
           collection: chatCollectionSlug(ask.message),
+          // This page shows it. The grid's own search for sessions without a cell may find it first, and must not.
+          ...(ask.hidden ? {} : { reveal: false }),
         }),
       },
       SLOW_COMMAND_TIMEOUT_MS,
@@ -198,19 +202,20 @@ async function spawnChat(ask: SpawnAsk): Promise<SpawnAnswer | null> {
 
 export async function startCollectionChat(
   prompt: string,
-  opts: { hidden?: boolean; draft?: boolean; project?: string | null } = {},
+  opts: { hidden?: boolean; draft?: boolean; project?: string | null; askedFrom?: AskedFrom } = {},
 ): Promise<SpawnedChat | null> {
   const message = prompt.trim();
   if (!message) return null;
   // Where this was asked from, read now rather than after the spawn: the request below is awaited,
-  // and moving to another collection meanwhile must not file the chat where you landed.
-  const askedFrom = askedFromHere();
+  // and moving to another collection meanwhile must not file the chat where you landed. A caller that waited before this
+  // says where it was asked from.
+  const askedFrom = opts.askedFrom ?? askedFromHere();
   const agent = launchAgent.value;
   // codex has no editable-draft path (it auto-runs the seed), so a draft only applies to claude.
   const draft = agent === "claude" && opts.draft === true;
   // The office shows the chat this starts as a chat, over the terminal a draft is typed into. So
   // the draft is asked to be left with this page, which puts it in the chat's message box.
-  const spawned = await spawnChat({ message, agent, draft, draftInChat: draft && officeMode.value, project: opts.project });
+  const spawned = await spawnChat({ message, agent, draft, draftInChat: draft && officeMode.value, project: opts.project, hidden: opts.hidden === true });
   if (!spawned) return null;
   const chatId = spawned.id;
   const keptHere = spawned.keptHere;

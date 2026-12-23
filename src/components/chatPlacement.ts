@@ -17,7 +17,7 @@ function reopenInPlace(state: GridState, here: Cell, cwd: string | null): GridSt
   return reopenCell(state, here.uid, cwd);
 }
 
-const AT_THE_END = -1; // no cell has this uid
+export const AT_THE_END = -1; // no cell has this uid
 
 /** The grid with a cell for the chat, or null when it is full. A new cell, and one opened again, takes `state.nextUid`.
  *  One placed `aside` leaves the enlarged cell and the page. `spawnCwd` is where the server spawns a chat; the cell adopts what the terminal reports anyway. */
