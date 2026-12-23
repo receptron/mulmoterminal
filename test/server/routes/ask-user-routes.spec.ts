@@ -44,8 +44,8 @@ beforeEach(() => {
   app.use(express.json());
   const deps = {
     asked,
-    takesAnswers: () => !shell,
-    typingInto: (session: string) => typingInto({ sendChat, blocked: async () => false, recipient: () => (live ? terminal : null) }, session),
+    takesAnswers: async () => !shell,
+    typingInto: (session: string) => typingInto({ sendChat, blocked: async () => false, writes: () => 0, recipient: () => (live ? terminal : null) }, session),
     publish: (channel: string, data: unknown) => published.push([channel, data]),
     isAllowedOrigin: () => originOk,
   };
@@ -90,26 +90,21 @@ describe("answering", () => {
     expect((await answer({ id, ...picked })).body).toEqual({ reason: "gone" });
     expect(sendChat.mock.calls.map(([session, text]) => [session, text])).toEqual([[S, line]]);
   });
-  it("tells the agent when the question is put away", async () => {
-    const id = await ask();
-    expect((await putAway(id)).status).toBe(200);
-    expect(sendChat.mock.calls[0]?.[1]).toContain("without answering");
-    expect(await asked.of(S)).toBeNull();
+  it("puts a question away, terminal or not, and types nothing: that would submit what is in the input box", async () => {
+    for (const attached of [true, false]) {
+      const id = await ask();
+      live = attached;
+      expect((await putAway(id)).status).toBe(200);
+      expect(await asked.of(S)).toBeNull();
+    }
+    expect(sendChat).not.toHaveBeenCalled();
   });
-  it("types nothing over an answer that may still be in the input box when the question is put away", async () => {
+  it("types nothing over the answer to a question that another has replaced, once that one is put away", async () => {
     const id = await ask();
     sendChat.mockRejectedValueOnce(new InputBlockedError("no", true));
     await answer({ id, option: 0 });
-    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id, attempts: 1 }))).status).toBe(200);
+    expect((await putAway(await ask())).status).toBe(200);
     expect(sendChat).toHaveBeenCalledTimes(1);
-    expect(await asked.of(S)).toBeNull();
-  });
-  it("puts away a question whose terminal is gone, with nobody to tell", async () => {
-    const id = await ask();
-    live = false;
-    expect((await putAway(id)).status).toBe(200);
-    expect(await asked.of(S)).toBeNull();
-    expect(sendChat).not.toHaveBeenCalled();
   });
   it.each([
     ["no terminal is attached", () => (live = false), "undelivered"],
@@ -137,7 +132,7 @@ describe("answering", () => {
     await answer({ id: await ask(), option: 0 });
     expect(during).toEqual([false, true]);
   });
-  it.each(["answer", "dismiss"])("holds an %s to the terminal attached when it was asked for, whatever is attached once it is saved", async (kind) => {
+  it("holds an answer to the terminal attached when it was given, whatever is attached once it is saved", async () => {
     const id = await ask();
     const read = asked.of;
     vi.spyOn(asked, "of").mockImplementationOnce(async (session) => {
@@ -149,7 +144,7 @@ describe("answering", () => {
     sendChat.mockImplementation(async (_session, _text, { blocked }) => {
       held.push(await blocked?.());
     });
-    await (kind === "answer" ? answer({ id, option: 0 }) : putAway(id));
+    await answer({ id, option: 0 });
     expect(held).toEqual([true]);
   });
   it("says it was not sent when the questions cannot be read", async () => {

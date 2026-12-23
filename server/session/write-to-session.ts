@@ -75,12 +75,21 @@ export const otherWriteCount = (sessionId: string): number => watched.get(sessio
 const lastWriteAt = new Map<string, number>();
 export const lastWriteMs = (sessionId: string): number | null => lastWriteAt.get(sessionId) ?? null;
 
+// Every write, an answer's keys included, so that a send can see one between its own two.
+const writeCounts = new Map<string, number>();
+export const writeCount = (sessionId: string): number => writeCounts.get(sessionId) ?? 0;
+
+const noteWrite = (sessionId: string): void => {
+  lastWriteAt.set(sessionId, Date.now());
+  writeCounts.set(sessionId, writeCount(sessionId) + 1);
+};
+
 /** Say that something other than an answer has typed here — for a writer that holds its own pty.
  *  The browser's keystroke path does its own write (it already has the entry, and going through a
  *  registry lookup on every keypress would drop input in any window where the two disagree).
  *  It counts only while an answer is listening; the time is kept always. */
 export const noteOtherWrite = (sessionId: string): void => {
-  lastWriteAt.set(sessionId, Date.now());
+  noteWrite(sessionId);
   const seen = watched.get(sessionId);
   if (seen !== undefined) watched.set(sessionId, seen + 1);
 };
@@ -144,6 +153,7 @@ export const noteInput = (sessionId: string, data: string): void => {
 export const forgetUserInputClock = (sessionId: string): void => {
   lastUserInputAt.delete(sessionId);
   lastWriteAt.delete(sessionId);
+  writeCounts.delete(sessionId);
   lastCtrlCAt.delete(sessionId);
 };
 
@@ -157,6 +167,6 @@ export const writeToSession = (sessionId: string, chunk: string): boolean => {
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */
 export const writeAnswerKey = (sessionId: string, chunk: string): boolean => {
-  lastWriteAt.set(sessionId, Date.now());
+  noteWrite(sessionId);
   return write(sessionId, chunk);
 };

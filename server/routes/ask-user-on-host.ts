@@ -3,13 +3,14 @@ import { atStartupScreen } from "../session/agent-startup.js";
 import { askedQuestions } from "../session/asked/asked-on-host.js";
 import { typingInto, type TypeAnswerDeps } from "../session/asked/type-answer.js";
 import { standingDialogs } from "../session/overview/observeSessions.js";
-import { onlyPaneTakesKeys, visibleScreenText } from "../session/permissionPane.js";
+import { agentTakesKeys, visibleScreenText } from "../session/permissionPane.js";
 import { activity, ptys } from "../session/registry.js";
-import { tmuxHasSession } from "../infra/process/tmux.js";
+import { tmuxHasSessionAsync } from "../infra/process/tmux.js";
 import { sendChatToSession } from "../session/session-input.js";
+import { writeCount } from "../session/write-to-session.js";
 
 // In copy-mode tmux takes the keys, and in a terminal the user has split they may go to a shell; the write succeeds in both.
-const reachesAgent = (session: string): boolean => !ptys.get(session)?.tmux || onlyPaneTakesKeys(session);
+const reachesAgent = (session: string): boolean => !ptys.get(session)?.tmux || agentTakesKeys(session);
 
 /** How an answer reaches a session of this server: as the chat types a message. */
 export const typingOnHost = (
@@ -18,6 +19,7 @@ export const typingOnHost = (
   takesKeys: (session: string) => boolean = reachesAgent,
 ): TypeAnswerDeps => ({
   sendChat,
+  writes: writeCount,
   recipient(session) {
     const entry = ptys.get(session);
     return entry && entry.agent !== "shell" ? entry : null;
@@ -28,9 +30,10 @@ export const typingOnHost = (
 
 /** An agent runs there. One a restart left in tmux has no terminal here yet, and is known by its turns, which are also
  *  remembered of a session that has ended. */
-export const takesAnswersOnHost = (session: string, isHeld: (session: string) => boolean = tmuxHasSession): boolean => {
-  const entry = ptys.get(session);
-  return entry ? entry.agent !== "shell" : activity.has(session) && isHeld(session);
+export const takesAnswersOnHost = async (session: string, isHeld: (session: string) => Promise<boolean> = tmuxHasSessionAsync): Promise<boolean> => {
+  const held = ptys.has(session) || (activity.has(session) && (await isHeld(session)));
+  // Looked up after the wait: a terminal may have been attached meanwhile.
+  return held && ptys.get(session)?.agent !== "shell";
 };
 
 /** askUser's routes on this server's own sessions (#4229). */

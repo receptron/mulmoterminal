@@ -1,6 +1,6 @@
 // The askUser tool, and the user's answer to it (#4229).
 import type { Express, Request, Response } from "express";
-import { ASKED_CHANNEL, askAnswerMessage, askDismissedMessage, parseAskRequest, readAskAnswer, type AskedQuestion } from "../../common/askUser.js";
+import { ASKED_CHANNEL, askAnswerMessage, parseAskRequest, readAskAnswer, type AskedQuestion } from "../../common/askUser.js";
 import { isRecord } from "../../common/isRecord.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import { SESSION_ID_RE } from "../config/env.js";
@@ -11,7 +11,7 @@ import { requestOriginAllowed, type OriginPredicate } from "./same-origin-guard.
 export interface AskUserRouteDeps {
   asked: AskedQuestions;
   /** MulmoTerminal knows an agent runs there. A shell would run the answer as a command. */
-  takesAnswers: (session: string) => boolean;
+  takesAnswers: (session: string) => Promise<boolean>;
   /** Asked as a request arrives, before anything is awaited: the answer is for the terminal attached then. */
   typingInto: (session: string) => (text: string) => Promise<SendOutcome>;
   publish: (channel: string, data: unknown) => void;
@@ -31,7 +31,7 @@ export function mountAskUserTool(app: Express, { asked, publish, takesAnswers }:
   app.post("/api/plugin/askUser", async (req, res) => {
     const session = sessionIdFromHeader(req.get(SESSION_HEADER));
     if (!session) return res.json({ message: "askUser works only from a MulmoTerminal terminal." });
-    if (!takesAnswers(session)) return res.json({ message: NO_AGENT });
+    if (!(await takesAnswers(session))) return res.json({ message: NO_AGENT });
     const request = parseAskRequest(req.body);
     if (typeof request === "string") return res.json({ message: request });
     try {
@@ -92,14 +92,8 @@ export function mountAskAnswerRoutes(app: Express, deps: AskUserRouteDeps): void
     await settle(res, deps, question, () => type(askAnswerMessage(question, answer)));
   });
   app.post("/api/asked/:sessionId/dismiss", async (req, res) => {
-    const type = deps.typingInto(req.params.sessionId);
     const question = await questionFor(req, res, deps);
-    if (!question) return;
-    // Gone whether or not the agent could be told: its terminal may have ended for good.
-    await settle(res, deps, question, async () => {
-      // The answer may still be in the input box, and this would submit it.
-      if (question.status !== "unknown") await type(askDismissedMessage(question));
-      return "sent";
-    });
+    // Nothing is typed: the agent has finished its turn, and the message would submit whatever is in its input box.
+    if (question) await settle(res, deps, question, async () => "sent");
   });
 }

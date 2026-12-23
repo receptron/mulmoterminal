@@ -32,7 +32,7 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
 | sending | "sending" |
 | delivered | gone |
 | not delivered | the question again, with the reason and the words the user wrote |
-| unknown | the server stopped while sending: "it may have arrived", with the way to the terminal; answering again is allowed and says so |
+| unknown | the server stopped, or the Enter was withheld, while sending: "it may have arrived", with the way to the terminal; answering again is allowed and says so |
 
 - The server owns the state, on disk, one file under `~/.mulmoterminal` for each port, so that two servers sharing a
   home never write over each other's. It is written before the first key is
@@ -46,7 +46,9 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
 - It is typed with the chat's sender: the user asked for this send, and a draft in the box would be submitted
   in front of it. Never into a shell, nor into a terminal that has taken the agent's place meanwhile, nor over a
   dialog the Overview shows as open, nor while tmux keeps the keys (copy-mode) or the user has
-  split the terminal, where they may go to a shell. The terminal is the one attached when
+  split the terminal, where they may go to a shell. A lone pane is known as the agent's by its
+  start command, except on psmux, which has no exit recorder. The Enter is also withheld when anything else was typed
+  after the paste. The terminal is the one attached when
   the answer arrived. All of it is asked right before the paste and again before the Enter.
 - A session with no terminal attached (it survived a restart and no cell has taken it) is "not delivered": the
   card says so and leads to the grid, which attaches a session still waiting for a cell. One that has ended is resumed
@@ -54,8 +56,9 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
 - A question stays unless its session is known to be over: a page says that it is closing it, another session closes
   it, its agent ends by itself, or a Blueprint ends its step. Anything else keeps it, since a question dropped by
   mistake is a decision nobody is asked for, and one kept by mistake can be put away.
-- Putting it away tells the agent that it was unanswered, as `requestCheck` does. Not once an answer may have
-  arrived: that answer may still be in the input box, and the message would submit it.
+- "Known" is tmux answering without the session. While it holds the session or does not answer, the question stays.
+- Putting it away tells the agent nothing. The agent has finished its turn, so none waits, and a message would submit
+  whatever is in its input box, such as an answer that was typed and never sent.
 
 ## The figure
 

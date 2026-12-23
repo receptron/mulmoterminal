@@ -2092,11 +2092,11 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
     slots.terminated.length = 0;
   });
 
-  const mountCloseGrid = async (keymap: unknown = null, expanded: number | null = null) => {
+  const mountCloseGrid = async (keymap: unknown = null, expanded: number | null = null, remoteHost?: string) => {
     localStorage.setItem(
       "grid_v2",
       JSON.stringify({
-        cells: [0, 1, 2].map((i) => ({ uid: i, id: idOf(i), session: uuid(i), cwd: "/w" })),
+        cells: [0, 1, 2].map((i) => ({ uid: i, id: idOf(i), session: uuid(i), cwd: "/w", ...(remoteHost ? { remoteHost } : {}) })),
         expanded,
         page: 0,
         sortMode: "manual",
@@ -2121,6 +2121,17 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
     await flushPromises();
     expect(slots.terminated).toEqual([slotOf(1)]);
     expect(terminatePosts()).toEqual([`/api/session/${uuid(1)}/terminate {"closing":true}`]);
+    w.unmount();
+  });
+
+  it("tells the other host when the cell shows a session of its", async () => {
+    slots.live.add(slotOf(1));
+    const w = await mountCloseGrid(null, null, "box");
+    w.findComponent(CloseGridStub).vm.$emit("close", 1);
+    await flushPromises();
+    const [post] = terminatePosts();
+    expect(post).toContain("box");
+    expect(post).toContain(`${uuid(1)}/terminate {"closing":true}`);
     w.unmount();
   });
 

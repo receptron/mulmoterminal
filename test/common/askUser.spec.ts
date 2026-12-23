@@ -1,6 +1,6 @@
 // The askUser tool's arguments and the message its answer becomes (#4229).
 import { describe, expect, it } from "vitest";
-import { ASK_LIMITS, askAnswerMessage, askDismissedMessage, isAskedQuestion, parseAskRequest, readAskAnswer } from "../../common/askUser";
+import { ASK_LIMITS, askAnswerMessage, isAskedQuestion, parseAskRequest, readAskAnswer } from "../../common/askUser";
 
 const ARGS = {
   decision: " Which side? ",
@@ -83,6 +83,5 @@ describe("an answer", () => {
   it("names the question it answers", () => {
     expect(askAnswerMessage(question, { option: 1 })).toBe('My answer to "Which side?": Right');
     expect(askAnswerMessage(question, { words: " a\nb " })).toBe('My answer to "Which side?", in my own words: a\nb');
-    expect(askDismissedMessage(question)).toContain('"Which side?"');
   });
 });

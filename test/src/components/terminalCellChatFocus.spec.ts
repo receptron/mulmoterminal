@@ -160,4 +160,29 @@ describe("TerminalCell chat focus", () => {
     expect(other.find('[data-testid="chat-view"]').exists()).toBe(false);
     other.unmount();
   });
+
+  it.each([
+    ["may-be-typed", "chat-send-lost", "go ahead"],
+    ["typed-not-sent", "chat-typed-not-sent", ""],
+  ])("shows a send the host refused as %s for what it was", async (reason, shown, left) => {
+    const w = mountCell();
+    await flushPromises();
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await flushPromises();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) =>
+        init?.method === "POST" && url.includes("chat")
+          ? { ok: false, status: 409, json: async () => ({ reason }) }
+          : answers({ working: false, waiting: false, lastPrompt: null, question: null, view: { status: "ok", turns: [], truncated: false }, older: null }),
+      ),
+    );
+    const input = w.get<HTMLTextAreaElement>('[data-testid="chat-input"]');
+    await input.setValue("go ahead");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(w.find(`[data-testid="${shown}"]`).exists()).toBe(true);
+    expect(input.element.value).toBe(left);
+    w.unmount();
+  });
 });

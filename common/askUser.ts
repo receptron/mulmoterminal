@@ -147,7 +147,3 @@ export function askAnswerMessage({ decision, options }: Pick<AskRequest, "decisi
   const chosen = options[answer.option];
   return `My answer to "${decision}": ${chosen?.label ?? ""}`;
 }
-
-/** Typed in when the user puts the question away, so an agent told to wait is not left waiting. */
-export const askDismissedMessage = ({ decision }: Pick<AskRequest, "decision">): string =>
-  `I put the question "${decision}" away without answering it. Do not ask it again unless I bring it up.`;

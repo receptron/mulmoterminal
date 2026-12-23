@@ -2,18 +2,27 @@
 // runs the two probes, this reads them.
 
 /** One display-message for both pane states: a mode (copy-mode takes every key itself) and input
- *  disabled (`select-pane -d`, which drops keys outside any mode); then how many panes there are. */
-export const KEY_ROUTE_PANE_FORMAT = "#{pane_in_mode}|#{pane_input_off}|#{window_panes}|#{session_windows}";
+ *  disabled (`select-pane -d`, which drops keys outside any mode). */
+export const KEY_ROUTE_PANE_FORMAT = "#{pane_in_mode}|#{pane_input_off}";
 /** One list-clients line per client attached to the session. The key table is "root" unless a
  *  prefix (or another table) is pending, which would take the next key as a tmux command. */
 export const KEY_ROUTE_CLIENT_FORMAT = "#{client_pid}|#{client_readonly}|#{client_key_table}";
 const ROOT_KEY_TABLE = "root";
 
+/** How many panes the session has, and whether the one that takes the keys was started by the exit recorder, which is
+ *  given the session's name (tmux-pane-exit.ts). One the user opened was not. */
+export const AGENT_PANE_FORMAT = "#{window_panes}|#{session_windows}|#{m:*#{session_name}*,#{pane_start_command}}";
+
+/** The keys go to the agent's pane, and no other is there to share them. A lone pane may be the user's own shell, left
+ *  when the agent's has ended, so it is known by its command where `isRecorded` says that the agent's names the session. */
+export const isAgentPaneAlone = (stdout: string, isRecorded: boolean): boolean => {
+  const [panes, windows, isRecorder] = stdout.trim().split("|");
+  return panes === "1" && windows === "1" && (!isRecorded || isRecorder === "1");
+};
+
 export interface PaneInput {
   inMode: boolean;
   inputOff: boolean;
-  /** The session has no other pane, so this one runs what the session was started with. */
-  isOnlyPane: boolean;
 }
 
 export interface TmuxClient {
@@ -31,9 +40,9 @@ export interface KeyRoute {
 const DIGITS = /^\d+$/u;
 
 export const parsePaneInput = (stdout: string): PaneInput | null => {
-  const [inMode = "", inputOff = "", panes = "", windows = ""] = stdout.trim().split("|");
+  const [inMode = "", inputOff = ""] = stdout.trim().split("|");
   if (!DIGITS.test(inMode) || !DIGITS.test(inputOff)) return null;
-  return { inMode: Number(inMode) > 0, inputOff: inputOff !== "0", isOnlyPane: panes === "1" && windows === "1" };
+  return { inMode: Number(inMode) > 0, inputOff: inputOff !== "0" };
 };
 
 // A client whose read-only flag is not a plain "0" is counted read-only: a tmux that does not know

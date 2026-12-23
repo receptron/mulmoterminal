@@ -7,11 +7,15 @@ import { fakePtyEntry } from "../../helpers/fakePtyEntry";
 import type { KeyRoute } from "../../../server/infra/process/tmux-key-route";
 
 // fakePtyEntry's pid is 1.
-const OPEN: KeyRoute = { pane: { inMode: false, inputOff: false, isOnlyPane: true }, clients: [{ pid: 1, readonly: false, keyTable: "root" }] };
-const pane = vi.hoisted(() => ({ route: null as KeyRoute | null, styled: "" as string | null, captures: 0 }));
+const OPEN: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: 1, readonly: false, keyTable: "root" }] };
+const pane = vi.hoisted(() => ({ route: null as KeyRoute | null, styled: "" as string | null, captures: 0, alone: true, recorded: [] as boolean[] }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxKeyRouteNow: () => pane.route,
+  tmuxAgentPaneAlone: (_id: string, isRecorded: boolean) => {
+    pane.recorded.push(isRecorded);
+    return pane.alone;
+  },
   tmuxKeyRouteAsync: async () => pane.route,
   tmuxCaptureVisiblePaneAsync: async () => {
     pane.captures += 1;
@@ -19,7 +23,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   },
 }));
 
-const { onlyPaneTakesKeys, paneTakesKeys, permissionScreenText } = await import("../../../server/session/permissionPane");
+const { agentTakesKeys, paneTakesKeys, permissionScreenText } = await import("../../../server/session/permissionPane");
 const { ptys } = await import("../../../server/session/registry");
 const { permissionKeyFor } = await import("../../../server/session/permissionPrompt");
 const BASH_ASK = { toolName: "Bash", toolInput: { command: "touch x", description: "Run it" } };
@@ -30,25 +34,33 @@ const MENU =
 
 afterEach(() => {
   ptys.delete(ID);
-  Object.assign(pane, { route: OPEN, styled: "", captures: 0 });
+  Object.assign(pane, { route: OPEN, styled: "", captures: 0, alone: true, recorded: [] });
 });
 pane.route = OPEN;
 
-describe("onlyPaneTakesKeys", () => {
-  it("is only for a tmux terminal that takes keys and has not been split, and never when tmux cannot say", () => {
-    expect(onlyPaneTakesKeys(ID)).toBe(false);
-    ptys.set(ID, fakePtyEntry({ tmux: true }));
-    expect(onlyPaneTakesKeys(ID)).toBe(true);
+describe("agentTakesKeys", () => {
+  it("is for a terminal that takes keys and whose agent is alone in it, and never when tmux cannot say", () => {
+    expect(agentTakesKeys(ID)).toBe(false);
+    ptys.set(ID, fakePtyEntry({ tmux: true, recordsExit: true }));
+    expect(agentTakesKeys(ID)).toBe(true);
+    pane.alone = false;
+    expect(agentTakesKeys(ID)).toBe(false);
+    pane.alone = true;
     const refused: KeyRoute[] = [
-      { ...OPEN, pane: { inMode: false, inputOff: false, isOnlyPane: false } },
-      { ...OPEN, pane: { inMode: true, inputOff: false, isOnlyPane: true } },
+      { ...OPEN, pane: { inMode: true, inputOff: false } },
       { ...OPEN, pane: null },
       { ...OPEN, clients: null },
     ];
     refused.forEach((route) => {
       pane.route = route;
-      expect(onlyPaneTakesKeys(ID), JSON.stringify(route)).toBe(false);
+      expect(agentTakesKeys(ID), JSON.stringify(route)).toBe(false);
     });
+    expect(pane.recorded).toEqual([true, true]);
+  });
+  it("says whether the agent's own pane can be told from another", () => {
+    ptys.set(ID, fakePtyEntry({ tmux: true }));
+    agentTakesKeys(ID);
+    expect(pane.recorded).toEqual([false]);
   });
 });
 
@@ -84,8 +96,8 @@ describe("permissionScreenText", () => {
     ptys.set(ID, fakePtyEntry({ tmux: true }));
     pane.styled = MENU;
     const unreachable: KeyRoute[] = [
-      { ...OPEN, pane: { inMode: true, inputOff: false, isOnlyPane: true } },
-      { ...OPEN, pane: { inMode: false, inputOff: true, isOnlyPane: true } },
+      { ...OPEN, pane: { inMode: true, inputOff: false } },
+      { ...OPEN, pane: { inMode: false, inputOff: true } },
       { ...OPEN, clients: [{ pid: 1, readonly: true, keyTable: "root" }] },
       { ...OPEN, clients: [{ pid: 1, readonly: false, keyTable: "prefix" }] },
       { ...OPEN, pane: null },
@@ -109,7 +121,7 @@ describe("paneTakesKeys", () => {
     expect(paneTakesKeys(ID)).toBe(false);
     ptys.set(ID, fakePtyEntry({ tmux: true }));
     expect(paneTakesKeys(ID)).toBe(true);
-    pane.route = { ...OPEN, pane: { inMode: false, inputOff: true, isOnlyPane: true } };
+    pane.route = { ...OPEN, pane: { inMode: false, inputOff: true } };
     expect(paneTakesKeys(ID)).toBe(false);
     pane.route = { ...OPEN, clients: null };
     expect(paneTakesKeys(ID)).toBeNull();

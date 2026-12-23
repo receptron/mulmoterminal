@@ -17,6 +17,7 @@ const { ASKED_QUESTIONS_FILE, askedQuestionsFile, askedQuestions } = await impor
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
 const { PORT } = await import("../../../../server/config/env.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
+const { noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
 const { typingInto } = await import("../../../../server/session/asked/type-answer.js");
 const { takesAnswersOnHost, typingOnHost } = await import("../../../../server/routes/ask-user-on-host.js");
 
@@ -102,6 +103,36 @@ describe("typing an answer", () => {
     writes.mockReturnValueOnce(true).mockReturnValueOnce(false);
     expect(await typed()).toBe("unknown");
   });
+  it("withholds the Enter once anything else was typed after its paste, and counts its own paste as none", async () => {
+    const sender = (meanwhile: () => void) =>
+      createTerminalInputSender({
+        writeToSession: (session, chunk) => {
+          noteOtherWrite(session);
+          return writes(session, chunk);
+        },
+        scheduleSubmit: (submit) => {
+          meanwhile();
+          submit();
+        },
+      });
+    const send = (meanwhile: () => void) =>
+      typingInto(
+        typingOnHost(
+          sender(meanwhile),
+          async () => screen,
+          () => true,
+        ),
+        ID,
+      )("left");
+    noteInput(ID, "a draft");
+    expect(await send(() => undefined)).toBe("sent");
+    written = [];
+    expect(await send(() => noteInput(ID, "\u007f"))).toBe("unknown");
+    expect(await send(() => writeAnswerKey(ID, "1"))).toBe("unknown");
+    expect(written).toEqual(["\u001b[200~left\u001b[201~", "\u001b[200~left\u001b[201~"]);
+    // The terminal answering a query of the program's is nobody typing.
+    expect(await send(() => noteInput(ID, "\u001b[?1;2c"))).toBe("sent");
+  });
   it("types nothing where tmux keeps the keys, and does not say it was sent when it began to before the Enter", async () => {
     takesKeys = [false];
     expect(await typed()).toBe("undelivered");
@@ -149,15 +180,19 @@ describe("who may ask", () => {
     ptys.delete(ID);
     activity.delete(ID);
   });
-  it("is an agent attached here or known by its turns, and no shell", () => {
-    expect(takesAnswersOnHost(ID)).toBe(false);
+  it("is an agent attached here or known by its turns, and no shell", async () => {
+    expect(await takesAnswersOnHost(ID)).toBe(false);
     noteDialogHook(ID, { event: "PermissionRequest", at: 1, toolName: "Bash", toolInput: {} });
-    expect(takesAnswersOnHost(ID, () => true)).toBe(true);
+    expect(await takesAnswersOnHost(ID, async () => true)).toBe(true);
     // Its turns are remembered after it has ended, and a call of its may still be on its way.
-    expect(takesAnswersOnHost(ID, () => false)).toBe(false);
-    attach("shell");
-    expect(takesAnswersOnHost(ID)).toBe(false);
+    expect(await takesAnswersOnHost(ID, async () => false)).toBe(false);
+    const shellMeanwhile = async () => {
+      attach("shell");
+      return true;
+    };
+    expect(await takesAnswersOnHost(ID, shellMeanwhile)).toBe(false);
+    expect(await takesAnswersOnHost(ID)).toBe(false);
     attach("codex");
-    expect(takesAnswersOnHost(ID)).toBe(true);
+    expect(await takesAnswersOnHost(ID)).toBe(true);
   });
 });

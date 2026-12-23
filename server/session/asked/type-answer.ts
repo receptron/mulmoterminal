@@ -9,16 +9,25 @@ export interface TypeAnswerDeps {
   /** The agent's terminal as it is attached now, or null when there is none to type into. Never a shell, which would
    *  run the answer. */
   recipient: (session: string) => object | null;
+  /** How often anything has been written there, by whomever. */
+  writes: (session: string) => number;
 }
+
+const OWN_PASTE = 1;
 
 /** Types into the agent's terminal as it is attached at this moment, whatever takes its place before the text is ready.
  *  Only what is known not to have been typed is `undelivered`. */
 export function typingInto(deps: TypeAnswerDeps, session: string): (text: string) => Promise<SendOutcome> {
   const recipient = deps.recipient(session);
-  // Asked right before each write.
-  const blocked = async (): Promise<boolean> => (await deps.blocked(session)) || deps.recipient(session) !== recipient;
   return async (text) => {
     if (recipient === null) return "undelivered";
+    let writesAtPaste: number | null = null;
+    // Asked right before the paste and again before the Enter, which would submit whatever was typed in between.
+    const blocked = async (): Promise<boolean> => {
+      if ((await deps.blocked(session)) || deps.recipient(session) !== recipient) return true;
+      writesAtPaste ??= deps.writes(session);
+      return deps.writes(session) - writesAtPaste > OWN_PASTE;
+    };
     try {
       await deps.sendChat(session, text, { blocked, multiline: true });
       return "sent";

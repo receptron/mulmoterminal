@@ -4,10 +4,13 @@ import { MULMOTERMINAL_HOME, PORT } from "../../config/env.js";
 import { hasErrnoCode, messageOf } from "../../errors.js";
 import { writeFileAtomic } from "../../files/atomic-write.js";
 import { readTextFile } from "../../infra/fs/read-text-file.js";
+import { tmuxAvailable, tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
 import { trackPersistQueue } from "../reaping/persist-drain.js";
 import { closedSessionsHydrated, isSessionClosed } from "../closed-sessions.js";
+import { ptys } from "../registry.js";
 import { createAskedQuestions } from "./asked-questions.js";
 import type { AskedQuestionsFile } from "./asked-store.js";
+import { createQuestionForgetter } from "./forget-question.js";
 
 function textOf(file: string): string | null {
   try {
@@ -43,10 +46,13 @@ const onDisk = askedQuestionsFile(ASKED_QUESTIONS_FILE);
 
 /** This server's questions to the user (#4229). */
 export const askedQuestions = createAskedQuestions({ ...onDisk, read: () => closedSessionsHydrated.then(onDisk.read) }, isSessionClosed);
-trackPersistQueue(() => askedQuestions.idle());
 
-/** For a session known to be over. Any other keeps its question, which the user can put away: one that is dropped is a
- *  decision nobody is asked for. */
-export function forgetQuestionOf(session: string): void {
-  askedQuestions.forget(session).catch((err: unknown) => console.warn(`[asked] could not drop the question of ${session}: ${messageOf(err)}`));
-}
+const forgetter = createQuestionForgetter({
+  forget: askedQuestions.forget,
+  // Without tmux a session is its terminal here.
+  heldSessionIds: async () => (tmuxAvailable() ? tmuxHeldSessionIdsAsync() : []),
+  isAttached: (session) => ptys.has(session),
+});
+export const forgetQuestionOf = forgetter.forget;
+
+trackPersistQueue(() => forgetter.idle().then(askedQuestions.idle));

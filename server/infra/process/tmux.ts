@@ -16,7 +16,15 @@ import os from "node:os";
 import { HOME_SCOPE_SUFFIX, PORT, SESSION_ID_RE } from "../../config/env.js";
 import { isLauncherEnvVar } from "./pty-env.js";
 import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.js";
-import { KEY_ROUTE_CLIENT_FORMAT, KEY_ROUTE_PANE_FORMAT, parseClients, parsePaneInput, type KeyRoute } from "./tmux-key-route.js";
+import {
+  AGENT_PANE_FORMAT,
+  isAgentPaneAlone,
+  KEY_ROUTE_CLIENT_FORMAT,
+  KEY_ROUTE_PANE_FORMAT,
+  parseClients,
+  parsePaneInput,
+  type KeyRoute,
+} from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
 import {
   isAtLeast,
@@ -744,6 +752,12 @@ const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
 
 /** The key route right now, synchronously and time-bounded: for the check beside a write. */
 export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
+
+/** Whether the keys go to the agent's own pane alone. False when tmux does not say. Judged beside a write, as the route is. */
+export const tmuxAgentPaneAlone = (id: string, isRecorded: boolean): boolean => {
+  const pane = tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), AGENT_PANE_FORMAT]);
+  return pane.status === 0 && isAgentPaneAlone(pane.stdout, isRecorded);
+};
 
 /** The key route without blocking the server: for reads that can wait. */
 export const tmuxKeyRouteAsync = async (id: string): Promise<KeyRoute> => {
