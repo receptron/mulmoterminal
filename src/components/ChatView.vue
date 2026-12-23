@@ -18,8 +18,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MarkdownProse from "./MarkdownProse.vue";
 import QuestionPane from "./QuestionPane.vue";
-import OmittedToolRows from "./OmittedToolRows.vue";
-import { groupTurnRows, isInterruption, isInterruptionBlock, isOmissionBlock, toolBlockLabel } from "./transcriptBlocks";
+import ChatToolBlock from "./ChatToolBlock.vue";
+import CutHere from "./CutHere.vue";
+import { groupTurnRows, isInterruption, isInterruptionBlock } from "./transcriptBlocks";
 import type { TranscriptTurn, TranscriptView } from "../../common/transcriptView";
 import { CHAT_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../common/askQuestion";
 import type { AttentionStatus } from "./attentionStatus";
@@ -677,38 +678,29 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
               data-testid="chat-user"
               class="ml-auto flex max-w-[85%] flex-col gap-2 whitespace-pre-wrap break-words rounded-lg border border-accent/40 bg-subtle px-3 py-2 leading-[1.55] select-text"
             >
-              <p v-for="(row, rowIndex) in block.rows" :key="rowIndex" class="m-0">{{ row.text }}</p>
+              <template v-for="(row, rowIndex) in block.rows" :key="rowIndex">
+                <p class="m-0">{{ row.text }}</p>
+                <CutHere v-if="row.clipped" />
+              </template>
             </div>
             <div v-else-if="block.kind === 'assistant'" data-testid="chat-assistant" class="min-w-0">
-              <MarkdownProse v-for="(row, rowIndex) in block.rows" :key="rowIndex" :markdown="row.text" class="text-[13px] leading-[1.6]" />
+              <template v-for="(row, rowIndex) in block.rows" :key="rowIndex">
+                <MarkdownProse :markdown="row.text" class="text-[13px] leading-[1.6]" />
+                <CutHere v-if="row.clipped" />
+              </template>
             </div>
             <!-- An `unknown` block is deliberately not drawn, unlike in the conversation pane. Read
                  from live sessions, what arrives as one is Claude Code's own bookkeeping, and in
                  a chat it reads as everything being said twice. The conversation pane still shows them, for whoever is
-                 looking for what could not be read. -->
-            <div v-else-if="block.kind === 'tool'" class="min-w-0 text-[11px] text-dim">
-              <OmittedToolRows v-if="isOmissionBlock(block)" :block="block" />
-              <button
-                v-else
-                type="button"
-                data-testid="chat-tool-toggle"
-                class="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] text-dim hover:text-fg"
-                :aria-expanded="openTools.has(blockKey(turnKey, block.id))"
-                @click="toggleTools(blockKey(turnKey, block.id))"
-              >
-                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{
-                  openTools.has(blockKey(turnKey, block.id)) ? "expand_more" : "chevron_right"
-                }}</span>
-                <span class="min-w-0 flex-1 truncate">{{ toolBlockLabel(block) }}</span>
-              </button>
-              <template v-if="openTools.has(blockKey(turnKey, block.id))">
-                <pre
-                  v-for="(row, rowIndex) in block.rows"
-                  :key="rowIndex"
-                  class="m-0 mt-1 overflow-x-auto whitespace-pre font-mono text-[11px] leading-[1.45]"
-                  >{{ row.text }}</pre>
-              </template>
-            </div>
+                 looking for what could not be read. A cut that lands on one is still marked: what
+                 was said after it is missing. -->
+            <ChatToolBlock
+              v-else-if="block.kind === 'tool'"
+              :block="block"
+              :open="openTools.has(blockKey(turnKey, block.id))"
+              @toggle="toggleTools(blockKey(turnKey, block.id))"
+            />
+            <CutHere v-else-if="block.rows.some((row) => row.clipped)" />
           </template>
         </template>
         <div

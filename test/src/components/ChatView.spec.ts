@@ -307,6 +307,48 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  // `unknown` is not drawn, but a cut landing on one still means what follows it is missing.
+  it.each(["user", "assistant", "unknown"])("marks a clipped %s row where it was cut (#4250)", async (kind) => {
+    const rows = (clipped: boolean) => [
+      { kind: "user", text: "go" },
+      { kind: "assistant", text: "before" },
+      { kind, text: "head of it", ...(clipped ? { clipped } : {}) },
+      { kind: "tool", text: "Bash", call: true },
+      { kind: "assistant", text: "the end" },
+    ];
+    const read = async (clipped: boolean) => {
+      stubFetch(() => page([turn(...rows(clipped))]));
+      const w = mountChat();
+      await flushPromises();
+      const text = w.text();
+      w.unmount();
+      return text;
+    };
+    const marked = await read(true);
+    expect(marked.split("cut here")).toHaveLength(2);
+    expect(marked.indexOf("before")).toBeLessThan(marked.indexOf("cut here"));
+    expect(marked.indexOf("cut here")).toBeLessThan(marked.indexOf("Bash"));
+    expect(await read(false)).not.toContain("cut here");
+  });
+
+  it("marks a clipped tool result once its block is open, after that result and not the next (#4250)", async () => {
+    const rows = [
+      { kind: "user", text: "go" },
+      { kind: "tool", text: "Bash", call: true },
+      { kind: "tool", text: "head of the output", clipped: true },
+      { kind: "tool", text: "Read", call: true },
+      { kind: "tool", text: "all of it" },
+    ];
+    stubFetch(() => page([turn(...rows)]));
+    const w = mountChat();
+    await flushPromises();
+    expect(w.find('[data-testid="cut-here"]').exists()).toBe(false);
+    await w.get('[data-testid="chat-tool-toggle"]').trigger("click");
+    const body = w.findAll('pre, [data-testid="cut-here"]').map((n) => n.text());
+    expect(body).toEqual(["Bash", "head of the output", "…cut here", "Read", "all of it"]);
+    w.unmount();
+  });
+
   it("says how many tool rows were left out, apart from the tools that follow (#4249)", async () => {
     const rows = [
       { kind: "user", text: "go" },

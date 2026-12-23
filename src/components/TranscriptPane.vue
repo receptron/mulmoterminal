@@ -11,6 +11,7 @@
 // be worse at the one job it has. The header carries a reload for when you want the newest again.
 import { computed, nextTick, ref, watch } from "vue";
 import MarkdownProse from "./MarkdownProse.vue";
+import CutHere from "./CutHere.vue";
 import OmittedToolRows from "./OmittedToolRows.vue";
 import { groupTurnRows, isOmissionBlock, toolBlockLabel, type TranscriptBlock } from "./transcriptBlocks";
 import type { TranscriptRow, TranscriptRowKind, TranscriptTurn, TranscriptView } from "../../common/transcriptView";
@@ -475,7 +476,7 @@ const label = toolBlockLabel;
                   <p v-else data-testid="transcript-text" class="m-0 whitespace-pre-wrap break-words text-[12px] italic leading-[1.5] text-dim">
                     {{ row.text }}
                   </p>
-                  <p v-if="row.clipped" :key="`clip-${rowIndex}`" class="m-0 text-[11px] text-dim">{{ t("transcriptPane.cutHere") }}</p>
+                  <CutHere v-if="row.clipped" />
                 </template>
               </template>
             </div>
