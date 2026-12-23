@@ -136,6 +136,12 @@ describe("a newest turn too big to send (#4249)", () => {
     expect(rows[1]?.text).toBe("the final reply");
   });
 
+  it("shares the room evenly when the prompt and the reply are both enormous", () => {
+    const rows = rowsOf([userRecord("p".repeat(TRANSCRIPT_MAX_BYTES * 2)), say("z".repeat(TRANSCRIPT_MAX_BYTES * 2))]);
+    expect(rows.map((row) => row.clipped)).toEqual([true, true]);
+    rows.forEach((row) => expect(row.text.length / TRANSCRIPT_MAX_BYTES).toBeCloseTo(0.5, 2));
+  });
+
   it("does not let an enormous final reply take the room of what led to it", () => {
     const rows = rowsOf([userRecord("go"), say("a".repeat(100_000)), say("z".repeat(TRANSCRIPT_MAX_BYTES * 2))]);
     expect(rows[1]).toEqual({ kind: "assistant", text: "a".repeat(100_000) });
