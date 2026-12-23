@@ -160,6 +160,32 @@ describe("AskedCard", () => {
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
   });
 
+  it("does not hold a refusal against an answer that another page gave while its own was on its way", async () => {
+    const wrapper = await shown(question("q-meanwhile"));
+    const answering = deferred<Response>();
+    reply = () => answering.promise;
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    served = listing(question("q-meanwhile", { status: "undelivered", attempts: 1 }));
+    await refreshOverview();
+    answering.resolve(refused("unsaved")());
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("not typed in");
+  });
+
+  it.each([
+    ["asked-option", "answer"],
+    ["asked-put-away", "dismiss"],
+  ])("sends nothing else while %s is on its way, a list from before included", async (control, act) => {
+    const wrapper = await shown(question("q-one"));
+    await wrapper.get("[data-testid=asked-words]").setValue("The middle");
+    reply = () => new Promise<never>(() => undefined);
+    await wrapper.get(`[data-testid=${control}]`).trigger("click");
+    await refreshOverview();
+    await flushPromises();
+    for (const other of ["asked-option", "asked-send-words", "asked-put-away"]) await wrapper.get(`[data-testid=${other}]`).trigger("click");
+    expect(posts.map(({ url }) => url)).toEqual([`/api/asked/s1/${act}`]);
+  });
+
   it("does not hold an old refusal of its own against what the server says of a later answer", async () => {
     const wrapper = await shown(question("q-old"));
     reply = refused("unsaved");
@@ -205,6 +231,15 @@ describe("AskedCard", () => {
     Array.from({ length: 21 }, (_, i) => askedDrafts.set(`q-other-${i}`, "x"));
     await refreshOverview();
     expect([askedDrafts.has("q-listed-draft"), askedDrafts.has("q-other-0"), askedDrafts.has("q-other-1")]).toEqual([true, false, true]);
+    askedDrafts.clear();
+  });
+  it("counts what is written while the list is being read", async () => {
+    await shown(question("q-listed"));
+    Array.from({ length: 20 }, (_, i) => askedDrafts.set(`q-before-${i}`, "x"));
+    const reading = refreshOverview();
+    askedDrafts.set("q-meanwhile", "x");
+    await reading;
+    expect([askedDrafts.has("q-before-0"), askedDrafts.has("q-before-1"), askedDrafts.has("q-meanwhile")]).toEqual([false, true, true]);
     askedDrafts.clear();
   });
   it.each(["asked-option", "asked-send-words", "asked-put-away"])("drops the draft once the question is settled with %s, and not before", async (control) => {

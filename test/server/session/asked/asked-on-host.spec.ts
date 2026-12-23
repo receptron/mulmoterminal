@@ -354,13 +354,17 @@ describe("typing an answer", () => {
       expect(await typed()).toBe("undelivered");
       expect(written).toEqual([]);
     });
-    it.each(RECIPIENTS)("right after its Enter, %s leaves it unknown whether it arrived", async (_what, change) => {
-      writes.mockImplementation((_session, chunk) => {
-        if (chunk === "\r") change();
-        return written.push(chunk) > 0;
-      });
-      expect(await typed()).toBe("unknown");
-      expect(written).toHaveLength(2);
+    it.each(RECIPIENTS)("right after its Enter, or a little later, %s leaves it unknown whether it arrived", async (_what, change) => {
+      for (const soon of [(act: () => unknown) => act(), (act: () => unknown) => setTimeout(act, 20)]) {
+        attach("claude");
+        written = [];
+        writes.mockImplementation((_session, chunk) => {
+          if (chunk === "\r") soon(change);
+          return written.push(chunk) > 0;
+        });
+        expect(await typed()).toBe("unknown");
+        expect(written).toHaveLength(2);
+      }
     });
     // What is typed before the paste is emptied out by the sender. After it, the Enter would submit both.
     it.each(MOMENTS.map(([when, at, outcome]) => [when, at, outcome === "unknown" ? "unknown" : "sent"] as const))(

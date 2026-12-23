@@ -30,6 +30,26 @@ it("keeps it while tmux holds the session or does not say, and when a new termin
   expect(await forgottenWhen(async () => [], true)).toEqual([]);
 });
 
+it.each([
+  [false, true, []],
+  [true, false, [S]],
+])("goes by whether a terminal is attached once tmux has answered: %s, then %s", async (before, after, expected) => {
+  let attached = before;
+  const forgotten: string[] = [];
+  const forgetter = createQuestionForgetter({
+    forget: async (session) => void forgotten.push(session),
+    heldSessionIds: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      attached = after;
+      return [];
+    },
+    isAttached: () => attached,
+  });
+  forgetter.forget(S);
+  await forgetter.idle();
+  expect(forgotten).toEqual(expected);
+});
+
 it("is idle once every one asked for is done, a slow first one included", async () => {
   const answers: (() => void)[] = [];
   const slow = new Promise<readonly string[]>((resolve) => answers.push(() => resolve([])));
@@ -47,6 +67,25 @@ it("is idle once every one asked for is done, a slow first one included", async 
   answers.forEach((answer) => answer());
   await idle;
   expect(done).toEqual(["quick", "slow", "idle"]);
+});
+
+it("goes by which sessions are recorded as closed once it knows which have a question", async () => {
+  const closed = new Set(["a"]);
+  const forgotten: string[] = [];
+  const forgetter = createQuestionForgetter({
+    forget: async (session) => void forgotten.push(session),
+    heldSessionIds: async () => [],
+    isAttached: () => false,
+  });
+  const sessions = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    closed.delete("a");
+    closed.add("b");
+    return ["a", "b"];
+  };
+  await forgetter.forgetClosed(sessions, (session) => closed.has(session));
+  await forgetter.idle();
+  expect(forgotten).toEqual(["b"]);
 });
 
 it("looks again, at the start, at the sessions recorded as closed, and drops only what tmux answers without", async () => {
