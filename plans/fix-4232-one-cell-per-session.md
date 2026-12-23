@@ -31,3 +31,6 @@ since the load has not connected yet, and one whose terminal has stopped is not 
 - The empty cell whose form was used stays.
 - Cells a stored layout already has twice stay, and opening a document in office mode can still place a second cell when
   another one took the conversation while it asked the server. Both were so before.
+- A remote cell on the page turned to shows its terminal once the list of hosts has answered, which is asked for when the
+  first remote cell of the page load appears. It then takes the keyboard from the terminal gone to. Every jump and page
+  turn does that, so the hold belongs there.
