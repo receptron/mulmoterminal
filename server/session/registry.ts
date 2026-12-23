@@ -1106,8 +1106,8 @@ export function resetSessionToolGroups(sessionId: string): void {
 // so a grid ordered by it comes back in the order it had. `waiting` matters because
 // Claude won't re-fire Notification while already sitting at a prompt; `working` because a
 // turn usually outlives the ~1s restart and its later Stop hook self-corrects a stale flag
-// (the only stale case is a turn that finished DURING the restart window — corrected on the
-// user's next turn). Read paths await hydration (see /api/activity, /api/session) so a
+// (one that finished DURING the restart window is corrected when its session is attached again:
+// activity/finished-while-down.ts). Read paths await hydration (see /api/activity, /api/session) so a
 // reconnect re-fetch can't race it back to idle. Mirrors the dev-terminal-sessions pattern.
 const ACTIVITY_STATE_FILE = path.join(MULMOTERMINAL_HOME, "activity-state.json");
 export const activityStateHydrated: Promise<void> = (async () => {

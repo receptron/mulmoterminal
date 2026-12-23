@@ -64,4 +64,15 @@ describe("a codex approval", () => {
     await vi.waitFor(() => expect(openDialogsOf(ID)).toEqual([]), { timeout: 5000 });
     expect(setWorking).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["ends the working a restart restored", "turn_aborted", 15, [[ID, false, "Stop"]]],
+    ["ends it for a turn that finished too", "task_complete", 15, [[ID, false, "Stop"]]],
+    ["leaves one set since that end", "task_complete", 25, []],
+  ])("%s", async (_name, end, setAtSecond, calls) => {
+    activity.set(ID, { ...activity.get(ID), working: true, at: Date.parse(`2026-01-01T00:00:${String(setAtSecond)}.000Z`) });
+    const setWorking = track(rollout(row("task_started", "05"), row(end, "20")), true);
+    await vi.waitFor(() => expect(openDialogsOf(ID)).toEqual([]), { timeout: 5000 });
+    expect(setWorking.mock.calls).toEqual(calls);
+  });
 });

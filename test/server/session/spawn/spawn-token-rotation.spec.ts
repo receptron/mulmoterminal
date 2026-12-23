@@ -22,6 +22,8 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
 vi.mock("../../../../server/agents/claude/claude-help-probe.js", () => ({ refuseUnsupportedPermissionMode: vi.fn() }));
 vi.mock("../../../../server/session/spawn/agents/claude-fullscreen-env.js", () => ({ claudeRendererEnv: () => ({}) }));
 vi.mock("../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
+const settled = vi.fn();
+vi.mock("../../../../server/session/activity/finished-while-down.js", () => ({ settleFinishedClaudeTurn: (...of: unknown[]) => settled(...of) }));
 vi.mock("../../../../server/session/registry.js", () => ({
   knownSessions: new Map(),
   launchChoices: new Map(),
@@ -98,6 +100,16 @@ let nextId = 0;
 const freshId = () => `22222222-3333-4444-8555-${String(++nextId).padStart(12, "0")}`;
 const spawn = (id: string, options: Record<string, unknown> = {}) =>
   createClaudeSpawner(deps).spawnClaudePty(id, null, null, { cwd: process.cwd(), attachGuiMcp: false, ...options });
+
+it("looks for a turn that ended while no server listened only on a session it attached to", () => {
+  settled.mockClear();
+  spawn(freshId());
+  expect(settled).not.toHaveBeenCalled();
+  reattach = true;
+  const id = freshId();
+  spawn(id);
+  expect(settled.mock.calls).toEqual([[id, process.cwd(), deps]]);
+});
 
 beforeEach(() => {
   reattach = false;

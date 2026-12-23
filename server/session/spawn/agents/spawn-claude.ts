@@ -54,6 +54,7 @@ import { effectiveChoice } from "../launch-choice.js";
 import { customAgentLaunch } from "./custom-agent-command.js";
 import type { CustomAgent } from "../../../../common/customAgents.js";
 import { settleOnNewProcess } from "../../activity/completion-hooks.js";
+import { settleFinishedClaudeTurn } from "../../activity/finished-while-down.js";
 import { messageOf } from "../../../errors.js";
 
 /** The claude spawn, as the modules that are HANDED one see it. They take it as a dep rather than
@@ -307,6 +308,13 @@ function handedGroupsJson(
   return directoryGroupsMcpConfigJson({ sessionId, port: PORT, groups, alwaysOnOnly: restrictedTo === null ? alwaysOnOnly : [] });
 }
 
+/** What the turn before this spawn left. A scheduled run still waiting under this id has lost its process, and a new
+ *  one must not report for it; the process attached to can have finished its turn while no server listened. */
+function settleEarlierTurn(sessionId: string, cwd: string, reattached: boolean, deps: SpawnDeps): void {
+  if (reattached) settleFinishedClaudeTurn(sessionId, cwd, deps);
+  else void settleOnNewProcess(sessionId).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+}
+
 export function createClaudeSpawner(deps: SpawnDeps) {
   // Spawn a fresh claude PTY for this session, register it, and wire its output /
   // exit back to the browser socket. `ws` may be null for a session spawned without
@@ -360,10 +368,9 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // spawn has to take it with it — a session that never starts never reaches reap(),
     // where the cleanup normally happens (#579).
     const { entry, spawnedAtMs, reattached } = withSettingsCleanup(sessionId, spawnEntry);
-    // A scheduled run still waiting under this id has lost its process, and the new one must not
-    // report for it. Decided by what the spawn DID (the probe above can be outdated by now), and
-    // before control returns to the event loop, so no Stop from the new process can come first.
-    if (!reattached) void settleOnNewProcess(sessionId).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+    // Decided by what the spawn DID (the probe above can be outdated by now), and before control
+    // returns to the event loop, so no Stop from the new process can come first.
+    settleEarlierTurn(sessionId, cwd, reattached, deps);
     announceCredential(sessionId, entry.ws);
 
     // A NEW claude process gets whatever the user's MCP config says NOW, so anything this id

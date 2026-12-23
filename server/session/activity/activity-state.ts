@@ -2,8 +2,8 @@
 // registry.ts). Split out so the snapshot/restore rules are unit-testable. BOTH `working` and
 // `waiting` (blocked/done) are persisted so a server restart (e.g. a --watch hot reload)
 // doesn't drop a live session to idle. A restored `working` self-corrects: the session's
-// next Stop hook clears it (the only stale case is a turn that finished during the restart
-// window, whose Stop was lost — corrected on the user's next turn). An idle session is kept
+// next Stop hook clears it, and where the turn finished while no server listened, the agent's own
+// record does when the session is attached again (finished-while-down.ts: claude and codex). An idle session is kept
 // for its change time alone, so a grid ordered by that time comes back in the same order.
 
 import { isRecord } from "../../../common/isRecord.js";

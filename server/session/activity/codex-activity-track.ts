@@ -9,6 +9,7 @@ import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
 import { noteDialogHook } from "./dialog-record.js";
+import { noteFinishedTurn } from "./finished-while-down.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
 import { messageOf } from "../../errors.js";
@@ -88,6 +89,10 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   }
 }
 
+// It ended before this server looked, so only what is still shown of it is corrected.
+const noteSkippedEnd = (sessionId: string, boundary: CodexTurnBoundary, atMs: number | null, deps: CodexActivityTrackDeps): void =>
+  atMs === null ? noteBoundaryForDialogs(sessionId, boundary, atMs) : noteFinishedTurn(sessionId, atMs, deps);
+
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a
 // resumed rollout's history — replaying it would flag the cell from turns that finished
 // days ago. `restoreOpenTurn` is the reattach exception to that skip: a turn the file
@@ -102,7 +107,7 @@ export function trackCodexActivity(
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
-    onSkippedEnd: (boundary, atMs) => noteBoundaryForDialogs(sessionId, boundary, atMs),
+    onSkippedEnd: (boundary, atMs) => noteSkippedEnd(sessionId, boundary, atMs, deps),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,
