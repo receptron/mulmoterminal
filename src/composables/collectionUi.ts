@@ -52,6 +52,7 @@ import {
 } from "./useCollectionBrowse";
 import PinToggle from "../components/PinToggle.vue";
 import { startCollectionChat } from "./useChatLauncher";
+import { notePress } from "./onScreen";
 import { createPressedFor } from "./pressedFor";
 import { i18n } from "../i18n";
 import { pluginLocaleFor } from "../utils/pluginLocale";
@@ -132,7 +133,11 @@ const PROJECT_INDEPENDENT: Pick<
   routeSlug: () => activeCollectionNavSurface()?.routeSlug() ?? browseRouteSlug(),
   routeSelectedId: () => activeCollectionNavSurface()?.routeSelectedId() ?? browseRouteSelectedId(),
   isFeedRoute: () => activeCollectionNavSurface()?.isFeedRoute() ?? browseIsFeedRoute(),
-  setSelectedId: (itemId) => (activeCollectionNavSurface() ?? { setSelectedId: browseSetSelectedId }).setSelectedId(itemId),
+  // A custom view reports the record chosen in its frame through this too.
+  setSelectedId: (itemId) => {
+    notePress();
+    (activeCollectionNavSurface() ?? { setSelectedId: browseSetSelectedId }).setSelectedId(itemId);
+  },
   gotoIndex: (kind) => (activeCollectionNavSurface() ?? { gotoIndex: browseGotoIndex }).gotoIndex(kind),
   gotoDetail: (kind, slug) => (activeCollectionNavSurface() ?? { gotoDetail: browseGotoDetail }).gotoDetail(kind, slug),
   navigateToRecord: (targetSlug, recordId) =>

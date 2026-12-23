@@ -357,7 +357,8 @@ describe("a chat the grid finds without a cell before its answer has come", () =
     expect(onScreen()).toBe(FIRST);
     await finish();
     expect(onScreen()).toBe(STARTED_FIRST);
-    expect(canvases).toHaveLength(1);
+    expect(canvases.map(({ uid }) => uid)).toEqual([grid().props("expandedUid")]);
+    expect(canvases[0]?.wanted()).toBe(true);
     expect(cells()).toHaveLength(3);
   });
 
@@ -407,7 +408,7 @@ describe("a collections pane beside the enlarged cell", () => {
       routeSlug: () => at.slug,
       routeSelectedId: () => at.record,
       isFeedRoute: () => at.feed,
-      setSelectedId: () => undefined,
+      setSelectedId: (record) => (at.record = record ?? undefined),
       gotoIndex: () => undefined,
       gotoDetail: () => undefined,
       navigateToRecord: () => undefined,
@@ -431,6 +432,19 @@ describe("a collections pane beside the enlarged cell", () => {
     await finish();
     expect(onScreen()).toBe(FIRST);
   });
+});
+
+it("counts a record that a custom view's frame reports, where the press is not heard", async () => {
+  await show("/terminals");
+  await router.push("/collections/works");
+  const key = currentCollectionChatKey();
+  const ui = makeCollectionUi(() => null);
+  ui.setSelectedId("r1");
+  const finish = await start(collection);
+  ui.setSelectedId("r2");
+  await finish();
+  expect(onScreen()).toBe(FIRST);
+  expect(collectionChatsFor(key).sessions.map((chat) => chat.id)).toEqual([STARTED_FIRST]);
 });
 
 describe("a canvas still waiting for a file to be saved", () => {

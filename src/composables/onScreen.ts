@@ -38,7 +38,8 @@ function viewNow(): string {
   return JSON.stringify([isGridScreen(name) ? name : fullPath, cells, openCollection(), filingKey, tabChoices(filingKey)]);
 }
 
-function notePress(): void {
+/** The user is about to do something. What a frame reports to the page is told here: its presses are not heard. */
+export function notePress(): void {
   if (unpressed.size === 0) return;
   const view = viewNow();
   unpressed.forEach((seen) => (seen.atPress = view));

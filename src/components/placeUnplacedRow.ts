@@ -9,6 +9,9 @@ export type UnplacedRow = Record<string, unknown> & { id: string };
 
 const isUnplacedRow = (row: unknown): row is UnplacedRow => isRecord(row) && typeof row.id === "string" && row.id !== "";
 
+/** The row's cell is not to be shown, nor take the keyboard. */
+export const isQuiet = (row: UnplacedRow): boolean => row.reveal === false;
+
 /** The push for a session just started, the one moment it can come to be without a cell. */
 export const isSessionCreated = (data: unknown): boolean => isRecord(data) && data.event === "created";
 
@@ -28,6 +31,6 @@ export function placeUnplacedRow(state: GridState, afterUid: number, row: Unplac
   const placed = insertFor(row.reveal)(state, afterUid, cell);
   // insertCellAfter gives the new cell `state.nextUid`; a full grid adds none, so holds nothing.
   const added = placed.cells.find((candidate) => candidate.uid === state.nextUid);
-  if (row.reveal === false && added) holdFocusOnNextAttach(cellSlotKey(added.id));
+  if (isQuiet(row) && added) holdFocusOnNextAttach(cellSlotKey(added.id));
   return placed;
 }

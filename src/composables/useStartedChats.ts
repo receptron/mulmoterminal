@@ -3,7 +3,7 @@
 import { nextTick, type Ref } from "vue";
 import { jumpTo, zoomedUid, type GridState } from "../components/gridTabs";
 import { AT_THE_END } from "../components/chatPlacement";
-import { placeUnplacedRow, type UnplacedRow } from "../components/placeUnplacedRow";
+import { isQuiet, placeUnplacedRow, type UnplacedRow } from "../components/placeUnplacedRow";
 import { router } from "../router";
 import { isGridScreen } from "./officeMode";
 import { onScreenNow, stillOnScreen } from "./onScreen";
@@ -22,12 +22,14 @@ export function useStartedChats(
 ) {
   let notShown: number[] = [];
   const inGrid = (uid: number): boolean => state.value.cells.some((cell) => cell.uid === uid);
-  /** The grid with a cell for a session the sweep found, or the same grid when it is full. */
-  const place = (row: UnplacedRow, fallbackCwd: string | null): GridState => {
+  /** Gives a session the sweep found a cell. False when the grid is full. */
+  const place = (row: UnplacedRow, fallbackCwd: string | null): boolean => {
     const placed = placeUnplacedRow(state.value, AT_THE_END, row, fallbackCwd);
+    if (placed === state.value) return false;
     // One another window started is never asked for here: it is forgotten with its cell.
-    if (placed !== state.value && row.reveal === false) notShown = [...notShown.filter(inGrid), state.value.nextUid];
-    return placed;
+    if (isQuiet(row)) notShown = [...notShown.filter(inGrid), state.value.nextUid];
+    state.value = placed;
+    return true;
   };
   /** Shows the cell `uid` the sweep gave this chat, unless it is to stay aside. False when the cell is not the sweep's. */
   const show = (uid: number, { aside, behind }: SpawnedChatRequest): boolean => {

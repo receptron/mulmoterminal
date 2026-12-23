@@ -9,6 +9,7 @@ import { PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mayConnect } from "../../../src/components/remoteHostStatus";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 import { paletteTerminals } from "../../../src/composables/commandPalette";
 import { placeSpawnedChat } from "../../../src/composables/useSpawnedChat";
 import { gridSessionJump } from "../../../src/composables/gridSessionJump";
@@ -17,8 +18,16 @@ import { configuredRemoteHosts, resetConfiguredRemoteHosts, useRemoteHostStatus 
 import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { REMOTE_HOST_IDS_ROUTE } from "../../../common/remoteHosts";
 
+/** Has the grid look for sessions without a cell. */
+const { sweeps } = vi.hoisted(() => ({ sweeps: new Set<() => void>() }));
 vi.mock("../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+  usePubSub: () => ({
+    subscribe: () => () => {},
+    onReconnect: (sweep: () => void) => {
+      sweeps.add(sweep);
+      return () => sweeps.delete(sweep);
+    },
+  }),
 }));
 vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -44,7 +53,7 @@ const Terminal = defineComponent({
   props: { cell: { type: Object as () => Cell, required: true } },
   setup({ cell }) {
     const input = ref<HTMLElement | null>(null);
-    onMounted(() => input.value && attachMayTakeFocus(input.value) && input.value.focus());
+    onMounted(() => input.value && !takeAttachFocusHold(cellSlotKey(cell.id)) && attachMayTakeFocus(input.value) && input.value.focus());
     return () => h("textarea", { ref: input, class: "xterm-helper-textarea", "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
   },
 });
@@ -76,6 +85,7 @@ const GridView = (await import("../../../src/components/GridView.vue")).default;
 
 let answerHosts = (): void => undefined;
 let hostsReadable = true;
+let unplaced: object[] = [];
 let wrapper: VueWrapper | null = null;
 const open = async (
   remotes: number[],
@@ -114,6 +124,7 @@ const goToRemote = async (): Promise<void> => {
 
 beforeEach(async () => {
   hostsReadable = true;
+  unplaced = [];
   localStorage.clear();
   resetConfiguredRemoteHosts();
   await router.replace("/terminals");
@@ -122,6 +133,7 @@ beforeEach(async () => {
     // Every directory here ranks first; a remote cell has no rank on this machine.
     if (String(url).includes("/api/dir-config")) return Response.json({ orderPriority: 1 });
     if (String(url).includes("/api/config")) return Response.json({ cwd: "/w/0" });
+    if (String(url).includes("/api/sessions/unplaced")) return Response.json({ sessions: unplaced });
     if (!String(url).includes(REMOTE_HOST_IDS_ROUTE)) return Response.json({});
     await answered;
     if (!hostsReadable) return new Response("", { status: 500 });
@@ -473,5 +485,37 @@ describe("a remote terminal that the keyboard is meant for", () => {
     await turnPage(grid);
     await hostsAnswer();
     expect([REMOTE_BEFORE, LOCAL, REMOTE_AFTER]).toContain(typingIn());
+  });
+});
+
+describe("a session found without a cell", () => {
+  const sweep = async (...rows: object[]): Promise<void> => {
+    unplaced = rows;
+    sweeps.forEach((look) => look());
+    await flushPromises();
+  };
+  // In a folder whose rank is known, so it is sorted as it comes.
+  const quiet = { id: sessionOf(30), agent: "claude", cwd: "/w/0", reveal: false };
+
+  it("leaves the keyboard where it is when it moves another terminal onto a sorted page", async () => {
+    const grid = await open([FIRST - 1, FIRST], FIRST + 1, null, {}, "priority");
+    await hostsAnswer();
+    await turnPage(grid);
+    expect(typingIn()).toBe(FIRST);
+    await sweep(quiet);
+    expect(
+      grid
+        .findComponent(Grid)
+        .props("cells")
+        .map((cell) => cell.uid),
+    ).toEqual([FIRST - 1, FIRST]);
+    expect(document.querySelector(`[data-terminal="${FIRST - 1}"]`)).not.toBeNull();
+    expect(typingIn()).toBe(FIRST);
+  });
+
+  it("gives it to one that is to be shown, beside one that is not", async () => {
+    await open([], 2);
+    await sweep({ ...quiet, id: sessionOf(31), reveal: true }, quiet);
+    expect(typingIn()).toBe(2);
   });
 });
