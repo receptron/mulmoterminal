@@ -15,9 +15,15 @@ import type { LibraryConversation } from "../../../common/library";
 import GridView from "../../../src/components/GridView.vue";
 import SkillEvalPanel from "../../../src/components/SkillEvalPanel.vue";
 
-vi.mock("../../../src/composables/usePubSub", () => {
+const { closes } = vi.hoisted(() => ({ closes: new Set<(data: unknown) => void>() }));
+vi.mock("../../../src/composables/usePubSub", async () => {
+  const { CELL_CLOSE_CHANNEL } = await import("../../../common/cellCloseChannel");
   const nothing = () => () => undefined;
-  return { usePubSub: () => ({ subscribe: nothing, onReconnect: nothing, onConnect: nothing }) };
+  const subscribe = (channel: string, heard: (data: unknown) => void) => {
+    if (channel === CELL_CLOSE_CHANNEL) closes.add(heard);
+    return () => closes.delete(heard);
+  };
+  return { usePubSub: () => ({ subscribe, onReconnect: nothing, onConnect: nothing }) };
 });
 
 const FIRST = "11111111-1111-4111-8111-111111111111";
@@ -34,7 +40,7 @@ const mayType = new Map<string, boolean>();
 let wrapper: VueWrapper;
 let panel: VueWrapper | null = null;
 
-type Shown = { uid: number; id: string; session: string | null };
+type Shown = { uid: number; id: string; session: string | null; cwd: string | null; opened?: boolean };
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array<Shown>, required: true }, expandedUid: { type: Number, default: null } },
@@ -219,7 +225,10 @@ describe("an issue started from the board", () => {
   it("does not count as shown: a chat asked for before it still comes on screen", async () => {
     await show("/github/board");
     const finishHelp = await start(() => startCollectionChat("/mulmoterminal-help"));
-    const finish = await start(fromBoard);
+    const finish = await start(() => {
+      press();
+      return fromBoard();
+    });
     await finish();
     await finishHelp({ jsonData: { chatId: HELP } });
     expect(place()).toBe("terminals");
@@ -256,15 +265,38 @@ describe("an issue whose session is there already", () => {
     await choose();
     await finish(resumed);
     expect(onScreen()).toBe(STARTED);
+    expect(mayType.get(STARTED)).toBe(false);
   });
 
-  it("leaves the page of tiles", async () => {
+  describe("on tiles, off the page shown", () => {
     const page = Array.from({ length: 9 }, (_, n) => `0000000${n}-0000-4000-8000-000000000000`);
-    await show("/github", { expanded: null, sessions: page });
-    const finish = await start(issue);
-    await goTo("/terminals");
-    await finish(resumed);
-    expect(sessions()).toEqual(page);
+    const opened = async (stored: string[]) => {
+      await show("/github", { expanded: null, sessions: stored });
+      const finish = await start(issue);
+      await goTo("/terminals");
+      await finish(resumed);
+      expect(sessions()).toEqual(page);
+    };
+    const turnPage = async () => {
+      wrapper.findComponent({ name: "GridPageTabs" }).vm.$emit("switch", 1);
+      await flushPromises();
+    };
+
+    it.each([
+      ["a new cell", page],
+      ["the cell it has", [...page, STARTED]],
+    ])("waits to be opened in %s", async (_which, stored) => {
+      await opened(stored);
+      await turnPage();
+      expect(grid().props("cells")).toEqual([expect.objectContaining({ session: STARTED, cwd: WORKTREE, opened: true })]);
+    });
+
+    it("goes when it is closed elsewhere before that", async () => {
+      await opened(page);
+      closes.forEach((heard) => heard({ sessionId: STARTED }));
+      await turnPage();
+      expect(sessions()).not.toContain(STARTED);
+    });
   });
 
   it("is shown to a user who stays", async () => {

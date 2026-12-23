@@ -27,15 +27,20 @@ function openCollection(): unknown {
   return pane ? [pane.isFeedRoute(), pane.routeSlug(), pane.routeSelectedId()] : browseRouteSelectedId();
 }
 
+/** What the grid shows. The page only of the tiles: it is not on screen behind an enlarged cell. Nothing while another screen
+ *  covers it: a session placed behind that one changes the grid, which is not the user going elsewhere. */
+function gridShows(name: unknown): unknown {
+  const grid = officeGrid()?.state.value;
+  if (!isGridScreen(name)) return null;
+  return grid?.expanded === null ? { page: grid.page } : { expanded: grid?.expanded };
+}
+
 /** All the user can have gone to: the address, what the grid shows, the open collection, and the chat picked in a collection's
- *  pane. The page only of the tiles: it is not on screen behind an enlarged cell. A grid's own query is a link into it,
- *  dropped once followed. */
+ *  pane. A grid's own query is a link into it, dropped once followed. */
 function viewNow(): string {
   const { name, fullPath } = router.currentRoute.value;
   const filingKey = currentCollectionChatKey();
-  const grid = officeGrid()?.state.value;
-  const cells = grid?.expanded === null ? { page: grid.page } : { expanded: grid?.expanded };
-  return JSON.stringify([isGridScreen(name) ? name : fullPath, cells, openCollection(), filingKey, tabChoices(filingKey)]);
+  return JSON.stringify([isGridScreen(name) ? name : fullPath, gridShows(name), openCollection(), filingKey, tabChoices(filingKey)]);
 }
 
 /** The user is about to do something. What a frame reports to the page is told here: its presses are not heard. */

@@ -19,7 +19,7 @@ function reopenInPlace(state: GridState, here: Cell, cwd: string | null): GridSt
 
 /** `next`, with the enlarged cell and the page of `state`. A cell opened again where it was enlarged stays so. */
 const leavingTheView = (state: GridState, next: GridState, here: Cell): GridState =>
-  next === state || state.expanded === here.uid ? next : { ...next, page: state.page, expanded: state.expanded };
+  state.expanded === here.uid ? next : { ...next, page: state.page, expanded: state.expanded };
 
 export const AT_THE_END = -1; // no cell has this uid
 
