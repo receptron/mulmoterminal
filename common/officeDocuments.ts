@@ -47,6 +47,17 @@ export interface OfficeVersionRow {
 }
 
 export const OFFICE_DOCUMENTS_ROUTE = "/api/office/documents";
+
+/** The answer to opening a document in a conversation. */
+export interface OfficeOpenAnswer {
+  ok: true;
+  /** When its card was put in the conversation's pane, ms since the epoch. No two answers have the same, so they tell which card was put there last. */
+  shownAt: number;
+}
+
+/** When the card of an open was shown. A server from before it said so leaves it to `now_ms`, the time of its answer. */
+export const shownAtOf = (answer: unknown, now_ms: number): number => (isRecord(answer) && typeof answer.shownAt === "number" ? answer.shownAt : now_ms);
+
 /** Where the browser says which sessions it shows in office mode. */
 export const OFFICE_SESSIONS_ROUTE = "/api/office/sessions";
 

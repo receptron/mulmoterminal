@@ -38,6 +38,7 @@ Entries here are folded into the next release's heading when it ships.
 - In office mode, an example chosen over the list of collections started after all when the user left the list and came back before it had begun (#4268).
 - Resuming a session that had a cell on a page not shown yet, or one whose terminal had stopped, could add a second cell for it, and the two took the session from each other (#4232). The grid now goes to the cell the session has, on this machine or on a remote host, and opens it again when it is not connected.
 - A terminal or chat behind the GitHub board, or another full-screen view, could take the keyboard, so keys went to a session not on screen (#4240). Nothing in the grid can hold the keyboard while a view covers it, and it goes back to where it was when the view closes.
+- In office mode, the tab of a conversation in which two documents were opened close together could be named after the one shown first (#4269).
 - A remote cell's terminal, which appears once the list of remote hosts has loaded, could take the keyboard from the terminal the user was in by then, so the next keys went to the remote one (#4239). It now takes the keyboard only when nothing on screen is being typed in.
 
 ## mulmoterminal@17.5.2 — 2026-12-22

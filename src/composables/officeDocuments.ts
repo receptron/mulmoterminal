@@ -6,6 +6,7 @@ import {
   officeConversationsOf,
   officeDocumentRows,
   officeVersionRows,
+  shownAtOf,
   type OfficeConversations,
   type OfficeDocumentRow,
   type OfficeVersionRow,
@@ -144,14 +145,22 @@ async function newConversation(grid: Bound, dir: string): Promise<string | null>
   return sessionWhenKnown(grid.state, placed.expanded);
 }
 
-async function post(path: string, body: unknown): Promise<boolean> {
+async function post(path: string, body: unknown): Promise<Response | null> {
   try {
     const res = await fetchWithTimeout(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return res.ok;
+    return res.ok ? res : null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+/** When the server showed the document, or null when its answer could not be read. The time of this browser is not used then:
+ *  its clock may be ahead of the server's, and the next document opened would seem to be the earlier one. */
+const readShownAt = (res: Response): Promise<number | null> =>
+  res.json().then(
+    (answer: unknown) => shownAtOf(answer, Date.now()),
+    () => null,
+  );
 
 /** `dropped`: the user left before the document was opened in a conversation. */
 export type OpenOutcome = "opened" | "shown" | "full" | "failed" | "dropped";
@@ -295,8 +304,8 @@ export function useOfficeDocuments() {
     if (!grid || !dir) return "failed";
     const openIn = async (session: string): Promise<boolean> => {
       const opened = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
-      if (opened) noteOpenedIn(session, doc.id);
-      return opened;
+      if (opened) noteOpenedIn(session, doc.id, await readShownAt(opened));
+      return opened !== null;
     };
     const stopped = stoppedWhen(grid, dir, wanted);
     const about = await conversationsAbout(doc);
@@ -340,7 +349,7 @@ export function useOfficeDocuments() {
 
   /** Write version `n` back to the document's file. The list is read again, so the row shows the change. */
   async function restore(doc: OfficeDocumentRow, n: number): Promise<boolean> {
-    const restored = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/versions/${n}/restore`, {});
+    const restored = (await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/versions/${n}/restore`, {})) !== null;
     if (restored) await load();
     return restored;
   }
