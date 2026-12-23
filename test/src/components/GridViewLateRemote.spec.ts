@@ -497,12 +497,16 @@ describe("a session found without a cell", () => {
   // In a folder whose rank is known, so it is sorted as it comes.
   const quiet = { id: sessionOf(30), agent: "claude", cwd: "/w/0", reveal: false };
 
-  it("leaves the keyboard where it is when it moves another terminal onto a sorted page", async () => {
+  const here = { ...quiet, id: sessionOf(0), reveal: true };
+  it.each([
+    ["alone", [quiet]],
+    ["beside one to be shown that has its cell already", [here, quiet]],
+  ])("leaves the keyboard where it is when it moves another terminal onto a sorted page: %s", async (_how, rows) => {
     const grid = await open([FIRST - 1, FIRST], FIRST + 1, null, {}, "priority");
     await hostsAnswer();
     await turnPage(grid);
     expect(typingIn()).toBe(FIRST);
-    await sweep(quiet);
+    await sweep(...rows);
     expect(
       grid
         .findComponent(Grid)

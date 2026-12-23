@@ -3,6 +3,7 @@
 import { nextTick, type Ref } from "vue";
 import { jumpTo, zoomedUid, type GridState } from "../components/gridTabs";
 import { AT_THE_END } from "../components/chatPlacement";
+import { localCellOf } from "../components/localSessionCell";
 import { isQuiet, placeUnplacedRow, type UnplacedRow } from "../components/placeUnplacedRow";
 import { router } from "../router";
 import { isGridScreen } from "./officeMode";
@@ -31,6 +32,21 @@ export function useStartedChats(
     state.value = placed;
     return true;
   };
+  /** Gives each session the sweep found a cell, but those `closed` since. Whether all it placed are to stay quiet; null when
+   *  it placed none. */
+  const placeAll = (rows: readonly UnplacedRow[], closed: ReadonlySet<string>, fallbackCwd: string | null): "quiet" | "shown" | null => {
+    const added: UnplacedRow[] = [];
+    for (const row of rows) {
+      // Already here: the server clears the mark when a cell attaches, but this tab may still be holding a cell whose attach
+      // has not landed yet, and adopting twice would give one session two cells fighting over the same socket.
+      if (localCellOf(state.value.cells, row.id) || closed.has(row.id)) continue;
+      // A full grid takes no more. The rest keep their mark, which only an attach clears, so the next load with room has them.
+      if (!place(row, fallbackCwd)) break;
+      added.push(row);
+    }
+    if (added.length === 0) return null;
+    return added.every(isQuiet) ? "quiet" : "shown";
+  };
   /** Shows the cell `uid` the sweep gave this chat, unless it is to stay aside. False when the cell is not the sweep's. */
   const show = (uid: number, { aside, behind }: SpawnedChatRequest): boolean => {
     if (!notShown.includes(uid)) return false;
@@ -50,5 +66,5 @@ export function useStartedChats(
       return grid.value?.openCanvasFor(uid, true, () => zoomedUid(state.value) === enlarged && stillOnScreen(seen));
     });
   };
-  return { place, show, thenCanvas };
+  return { placeAll, show, thenCanvas };
 }

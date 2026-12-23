@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
-import { isQuiet, isSessionCreated, placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
+import { isSessionCreated, placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
 import { reapSessionOnServer } from "../composables/restartSession";
@@ -729,19 +729,8 @@ async function adoptUnplacedSessions(): Promise<void> {
   try {
     const rows = await unplacedRows();
     if (askedAt !== linksFollowed) return;
-    const before = state.value;
-    for (const row of rows) {
-      // Already here: the server clears the mark when a cell attaches, but this tab may still be
-      // holding a cell whose attach has not landed yet — and adopting twice would give one session
-      // two cells fighting over the same socket.
-      if (localCellOf(state.value.cells, row.id) || closedMeanwhile.has(row.id)) continue;
-      // A full grid drops the cell and hands the state straight back. Nothing to fall back to
-      // here — this session has been waiting, and it can keep waiting: the mark is only cleared
-      // by an attach, so the next load with room adopts it.
-      if (!startedChats.place(row, defaultCwd.value)) break;
-    }
-    // On sorted tiles they move others onto the page.
-    if (state.value !== before && rows.every(isQuiet)) keepKeyboardInFront();
+    // On sorted tiles a quiet one moves others onto the page.
+    if (startedChats.placeAll(rows, closedMeanwhile, defaultCwd.value) === "quiet") keepKeyboardInFront();
   } catch {
     // Best effort: a grid that cannot ask still works, and the sessions stay marked for next time.
   } finally {
