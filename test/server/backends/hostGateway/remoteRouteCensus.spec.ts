@@ -68,6 +68,12 @@ describe("the remote route census", () => {
     expect(forwarded.filter((route) => !live.has(route) && !mounted.some((mountedRoute) => servedBy(route, mountedRoute)))).toEqual([]);
   });
 
+  it("mounts a tool the server answers itself before the packages' catch-all, which would take it", () => {
+    const tools = mounted.filter((route) => /^POST \/api\/plugin\/[^/]+$/.test(route));
+    expect(tools).toContain("POST /api/plugin/askUser");
+    expect(tools.at(-1)).toBe(shapeOf("POST /api/plugin/:toolName"));
+  });
+
   it("decides each route once", () => {
     const all = [...forwarded, ...never, ...undecided];
     expect(all.filter((route, i) => all.indexOf(route) !== i)).toEqual([]);

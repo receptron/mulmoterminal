@@ -1,0 +1,111 @@
+// @vitest-environment node
+// The questions on this server's own disk and terminals (#4229).
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTerminalInputSender } from "../../../../server/backends/remoteHost/terminalInput.js";
+
+vi.mock("../../../../server/session/registry.js", async (original) => ({
+  ...(await original<typeof import("../../../../server/session/registry.js")>()),
+  persistActivityState: () => undefined,
+}));
+
+const { activity, ptys } = await import("../../../../server/session/registry.js");
+const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
+const { askedQuestionsFile } = await import("../../../../server/session/asked/asked-on-host.js");
+const { typeAnswer } = await import("../../../../server/session/asked/type-answer.js");
+const { takesAnswersOnHost, typingOnHost } = await import("../../../../server/routes/ask-user-on-host.js");
+
+type Entry = NonNullable<ReturnType<typeof ptys.get>>;
+const isEntry = (value: unknown): value is Entry => typeof value === "object" && value !== null;
+const ID = "11111111-2222-4333-8444-5555555555cc";
+const attach = (agent: string): void => {
+  const entry: unknown = { agent, cwd: "/w", active: false };
+  if (isEntry(entry)) ptys.set(ID, entry);
+};
+
+describe("the file", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "asked-"));
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it("reads what it wrote, and nothing where there is none", async () => {
+    const file = askedQuestionsFile(path.join(dir, "asked.json"));
+    expect(await file.read()).toBeNull();
+    await file.write([]);
+    expect(await file.read()).toEqual([]);
+  });
+  it("sets aside one that is no JSON, with what is in it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await writeFile(path.join(dir, "asked.json"), "[{ half");
+    expect(await askedQuestionsFile(path.join(dir, "asked.json")).read()).toBeNull();
+    const [aside, ...others] = await readdir(dir);
+    expect([aside?.startsWith("asked.json.unreadable-"), others]).toEqual([true, []]);
+    expect(await readFile(path.join(dir, aside ?? ""), "utf8")).toBe("[{ half");
+  });
+});
+
+describe("typing an answer", () => {
+  let written: string[];
+  let screen: string;
+  const writes = vi.fn<(session: string, chunk: string) => boolean>();
+  const typed = () => {
+    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    return typeAnswer(
+      typingOnHost(sender, async () => screen),
+      ID,
+      "one\ntwo",
+    );
+  };
+  beforeEach(() => {
+    written = [];
+    screen = "❯ 1. Yes\n  2. No";
+    writes.mockReset().mockImplementation((_session, chunk) => written.push(chunk) > 0);
+    attach("claude");
+  });
+  afterEach(() => {
+    ptys.delete(ID);
+    activity.delete(ID);
+  });
+
+  it("pastes the lines and submits them", async () => {
+    expect(await typed()).toBe("sent");
+    expect(written).toEqual(["\u001b[200~one\ntwo\u001b[201~", "\r"]);
+  });
+  it("does not say it was sent when the terminal went before its Enter", async () => {
+    writes.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    expect(await typed()).toBe("unknown");
+  });
+  it("types nothing over a permission prompt, whatever other call has ended since", async () => {
+    noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } });
+    noteDialogHook(ID, { event: "PostToolUse", at: Date.now(), toolName: "Read", toolInput: {}, toolUseId: "other" });
+    expect(await typed()).toBe("undelivered");
+    expect(written).toEqual([]);
+  });
+  it("types nothing into a shell, or where nothing is attached", async () => {
+    attach("shell");
+    expect(await typed()).toBe("undelivered");
+    ptys.delete(ID);
+    expect(await typed()).toBe("undelivered");
+    expect(written).toEqual([]);
+  });
+});
+
+describe("who may ask", () => {
+  afterEach(() => {
+    ptys.delete(ID);
+    activity.delete(ID);
+  });
+  it("is an agent attached here or known by its turns, and no shell", () => {
+    expect(takesAnswersOnHost(ID)).toBe(false);
+    noteDialogHook(ID, { event: "PermissionRequest", at: 1, toolName: "Bash", toolInput: {} });
+    expect(takesAnswersOnHost(ID)).toBe(true);
+    attach("shell");
+    expect(takesAnswersOnHost(ID)).toBe(false);
+    attach("codex");
+    expect(takesAnswersOnHost(ID)).toBe(true);
+  });
+});

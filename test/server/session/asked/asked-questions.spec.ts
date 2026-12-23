@@ -33,6 +33,14 @@ function disk(): AskedQuestionsFile & { saved: () => unknown; failNext: () => vo
     failNext: () => (failing = true),
   };
 }
+const seen = (id: string, attempts = 0) => ({ session: "s1", id, attempts });
+const deferred = () => {
+  let resolve = (): void => undefined;
+  const promise = new Promise<null>((done) => {
+    resolve = () => done(null);
+  });
+  return { promise, resolve: () => resolve() };
+};
 const sent = async (): Promise<SendOutcome> => "sent";
 
 describe("the questions put to the user", () => {
@@ -40,8 +48,8 @@ describe("the questions put to the user", () => {
     const file = disk();
     const { id } = await createAskedQuestions(file, undefined, () => 7).ask("s1", REQUEST);
     const restarted = createAskedQuestions(file);
-    expect(await restarted.all()).toEqual([{ ...REQUEST, id, session: "s1", askedAtMs: 7, status: "open" }]);
-    expect(await restarted.settle("s1", id, sent)).toBe("sent");
+    expect(await restarted.all()).toEqual([{ ...REQUEST, id, session: "s1", askedAtMs: 7, status: "open", attempts: 0 }]);
+    expect(await restarted.settle(seen(id), sent)).toBe("sent");
     expect(await createAskedQuestions(file).all()).toEqual([]);
   });
 
@@ -49,8 +57,8 @@ describe("the questions put to the user", () => {
     const asked = createAskedQuestions(disk());
     const { id } = await asked.ask("s1", REQUEST);
     const send = vi.fn(sent);
-    expect((await Promise.all([asked.settle("s1", id, send), asked.settle("s1", id, send)])).sort()).toEqual(["sending", "sent"]);
-    expect(await asked.settle("s1", id, send)).toBe("gone");
+    expect((await Promise.all([asked.settle(seen(id), send), asked.settle(seen(id), send)])).sort()).toEqual(["sending", "sent"]);
+    expect(await asked.settle(seen(id), send)).toBe("gone");
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -59,7 +67,7 @@ describe("the questions put to the user", () => {
     const asked = createAskedQuestions(file);
     const { id } = await asked.ask("s1", REQUEST);
     let restartedSees: unknown;
-    await asked.settle("s1", id, async () => {
+    await asked.settle(seen(id), async () => {
       restartedSees = (await createAskedQuestions(file).of("s1"))?.status;
       return "sent";
     });
@@ -72,7 +80,7 @@ describe("the questions put to the user", () => {
     const { id } = await asked.ask("s1", REQUEST);
     file.failNext();
     const send = vi.fn(sent);
-    expect(await asked.settle("s1", id, send)).toBe("unsaved");
+    expect(await asked.settle(seen(id), send)).toBe("unsaved");
     expect(send).not.toHaveBeenCalled();
     expect((await asked.of("s1"))?.status).toBe("open");
   });
@@ -81,7 +89,7 @@ describe("the questions put to the user", () => {
     const file = disk();
     const asked = createAskedQuestions(file);
     const { id } = await asked.ask("s1", REQUEST);
-    await asked.settle("s1", id, async () => {
+    await asked.settle(seen(id), async () => {
       file.failNext();
       return "sent";
     });
@@ -95,21 +103,73 @@ describe("the questions put to the user", () => {
   ])("keeps the question, answerable again, when the answer was %s", async (_name, send, status) => {
     const asked = createAskedQuestions(disk());
     const { id } = await asked.ask("s1", REQUEST);
-    await asked.settle("s1", id, send);
+    await asked.settle(seen(id), send);
     expect((await asked.of("s1"))?.status).toBe(status);
-    expect(await asked.settle("s1", id, sent)).toBe("sent");
+    expect(await asked.settle(seen(id, 1), sent)).toBe("sent");
+  });
+
+  it("types nothing for an answer given before the last one was tried, however slow the disk was", async () => {
+    const file = disk();
+    const held = deferred();
+    const saving = deferred();
+    let gate: Promise<null> | null = null;
+    const write: AskedQuestionsFile["write"] = async (questions) => {
+      if (gate) saving.resolve();
+      await gate;
+      await file.write(questions);
+    };
+    const asked = createAskedQuestions({ ...file, write });
+    const { id } = await asked.ask("s1", REQUEST);
+    const first = asked.settle(seen(id), async () => {
+      gate = held.promise;
+      return "unknown";
+    });
+    await saving.promise;
+    const send = vi.fn(sent);
+    const second = asked.settle(seen(id), send);
+    held.resolve();
+    expect(await Promise.all([first, second])).toEqual(["unknown", "sending"]);
+    expect(send).not.toHaveBeenCalled();
+    expect(await asked.settle(seen(id, 1), send)).toBe("sent");
+  });
+
+  it("types nothing for a question another has just replaced", async () => {
+    const asked = createAskedQuestions(disk());
+    const { id } = await asked.ask("s1", REQUEST);
+    const send = vi.fn(sent);
+    const replaced = asked.ask("s1", REQUEST);
+    expect(await asked.settle(seen(id), send)).toBe("gone");
+    expect(send).not.toHaveBeenCalled();
+    expect((await asked.of("s1"))?.id).toBe((await replaced).id);
+  });
+
+  it("still says that an earlier answer may have arrived when a later one did not", async () => {
+    const asked = createAskedQuestions(disk());
+    const { id } = await asked.ask("s1", REQUEST);
+    await asked.settle(seen(id), async () => "unknown");
+    expect(await asked.settle(seen(id, 1), async () => "undelivered")).toBe("unknown");
+    expect(await asked.of("s1")).toMatchObject({ status: "unknown", attempts: 2 });
+  });
+
+  it("drops the question of a session that is closed, for good", async () => {
+    const file = disk();
+    const asked = createAskedQuestions(file);
+    await asked.ask("s1", REQUEST);
+    await asked.forget("s1");
+    expect(await asked.of("s1")).toBeNull();
+    expect(await createAskedQuestions(file).all()).toEqual([]);
   });
 
   it("puts a new question in the place of the session's last, which an answer to the old one leaves alone", async () => {
     const asked = createAskedQuestions(disk());
     const first = await asked.ask("s1", REQUEST);
     let second = "";
-    await asked.settle("s1", first.id, async () => {
+    await asked.settle(seen(first.id), async () => {
       second = (await asked.ask("s1", { ...REQUEST, decision: "Which colour?" })).id;
       return "sent";
     });
     expect((await asked.of("s1"))?.id).toBe(second);
-    expect(await asked.settle("s1", first.id, sent)).toBe("gone");
+    expect(await asked.settle(seen(first.id), sent)).toBe("gone");
   });
 
   it("does not say a question was asked that could not be saved", async () => {
@@ -128,10 +188,19 @@ describe("the questions put to the user", () => {
     expect((await createAskedQuestions(file, (session) => session === "s1").all()).map(({ session }) => session)).toEqual(["s2"]);
   });
 
-  it("starts with none when what was saved cannot be read, and leaves out what is not a question", async () => {
-    const broken = { ...disk(), read: async () => Promise.reject(new Error("bad json")) };
-    expect(await createAskedQuestions(broken).all()).toEqual([]);
-    const odd = { ...disk(), read: async () => [{ session: "s1" }, null, 3] };
-    expect(await createAskedQuestions(odd).all()).toEqual([]);
+  it("writes nothing over questions it could not read, and finds them once it can", async () => {
+    const file = disk();
+    const { id } = await createAskedQuestions(file).ask("s1", REQUEST);
+    let broken = true;
+    const read = async (): Promise<unknown> => (broken ? Promise.reject(new Error("busy")) : file.read());
+    const asked = createAskedQuestions({ ...file, read });
+    await expect(asked.all()).rejects.toThrow("busy");
+    await expect(asked.ask("s2", REQUEST)).rejects.toThrow("busy");
+    broken = false;
+    expect((await asked.all()).map((question) => question.id)).toEqual([id]);
+  });
+
+  it("leaves out what is not a question", async () => {
+    expect(await createAskedQuestions({ ...disk(), read: async () => [{ session: "s1" }, null, 3] }).all()).toEqual([]);
   });
 });

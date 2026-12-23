@@ -155,7 +155,7 @@ const guardedTypeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, 
   const submit = deps.submitSequence?.(sessionId) ?? "\r";
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
   if (await blocked()) throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
-  deps.writeToSession(sessionId, submit);
+  if (!deps.writeToSession(sessionId, submit)) throw new Error(`session ${sessionId} ended before its Enter; the line was not submitted`);
 };
 
 // Types lines into sessions, one at a time per session.

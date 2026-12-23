@@ -38,6 +38,8 @@ export interface AskedQuestion extends AskRequest {
   session: string;
   askedAtMs: number;
   status: AskStatus;
+  /** How many answers have been tried. An answer names the number its user saw, and is refused once another was tried. */
+  attempts: number;
 }
 
 /** Why an answer did not go: it was not typed, it may have been, the question is not the open one, another is being
@@ -54,13 +56,18 @@ export const ASK_LIMITS = { decision: 300, background: 3000, label: 120, consequ
 
 type Limited = keyof typeof ASK_LIMITS;
 
+const trimmed = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+// As the terminal takes it, so that two labels which differ on the screen still differ in the answer typed back.
+const oneLine = (value: unknown): string => (typeof value === "string" ? sanitizeTerminalLines(value).replace(/\s+/g, " ").trim() : "");
+const TYPED_BACK: ReadonlySet<Limited> = new Set<Limited>(["decision", "label"]);
+const textOf = (name: Limited, value: unknown): string => (TYPED_BACK.has(name) ? oneLine(value) : trimmed(value));
+
 // Refused rather than cut: a person would decide from half a sentence without knowing it.
 function textProblem(name: Limited, value: unknown): string | null {
-  if (typeof value !== "string" || value.trim() === "") return `askUser needs a non-empty \`${name}\`.`;
-  return value.trim().length > ASK_LIMITS[name] ? `askUser: \`${name}\` is longer than ${ASK_LIMITS[name]} characters. Say it more briefly.` : null;
+  const text = textOf(name, value);
+  if (text === "") return `askUser needs a non-empty \`${name}\`.`;
+  return text.length > ASK_LIMITS[name] ? `askUser: \`${name}\` is longer than ${ASK_LIMITS[name]} characters. Say it more briefly.` : null;
 }
-
-const trimmed = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
 function optionsProblem(options: unknown): string | null {
   if (!isUnknownArray(options) || options.length < MIN_ASK_OPTIONS || options.length > MAX_ASK_OPTIONS) {
@@ -71,7 +78,7 @@ function optionsProblem(options: unknown): string | null {
       ? (textProblem("label", option.label) ?? textProblem("consequence", option.consequence))
       : "Every askUser option is { label, consequence }.",
   );
-  const labels = options.map((option) => (isRecord(option) ? trimmed(option.label) : ""));
+  const labels = options.map((option) => (isRecord(option) ? oneLine(option.label) : ""));
   return problem.find((text) => text !== null) ?? (new Set(labels).size < labels.length ? "askUser: two options have the same label." : null);
 }
 
@@ -82,7 +89,7 @@ function figureProblem(figure: unknown): string | null {
 }
 
 const optionsOf = (options: unknown): AskOption[] =>
-  isUnknownArray(options) ? options.filter(isRecord).map(({ label, consequence }) => ({ label: trimmed(label), consequence: trimmed(consequence) })) : [];
+  isUnknownArray(options) ? options.filter(isRecord).map(({ label, consequence }) => ({ label: oneLine(label), consequence: trimmed(consequence) })) : [];
 
 const figureOf = (figure: unknown): AskFigure | null => (isRecord(figure) ? { mermaid: trimmed(figure.mermaid), caption: trimmed(figure.caption) } : null);
 
@@ -97,10 +104,10 @@ export function parseAskRequest(raw: unknown): AskRequest | string {
     figureProblem(raw.figure);
   if (problem !== null) return problem;
   const options = optionsOf(raw.options);
-  const recommended = options.findIndex(({ label }) => label === trimmed(raw.recommended));
+  const recommended = options.findIndex(({ label }) => label === oneLine(raw.recommended));
   if (recommended < 0) return "askUser: `recommended` must be the label of one of the options.";
   return {
-    decision: trimmed(raw.decision),
+    decision: oneLine(raw.decision),
     background: trimmed(raw.background),
     options,
     recommended,
@@ -118,7 +125,8 @@ const hasQuestionTexts = (value: Record<string, unknown>): boolean =>
 
 /** One question off the disk or the wire. */
 export function isAskedQuestion(value: unknown): value is AskedQuestion {
-  if (!isRecord(value) || !hasQuestionTexts(value) || !isStatus(value.status) || !Number.isFinite(value.askedAtMs)) return false;
+  if (!isRecord(value) || !hasQuestionTexts(value) || !isStatus(value.status)) return false;
+  if (!Number.isFinite(value.askedAtMs) || !Number.isInteger(value.attempts)) return false;
   const { options, recommended } = value;
   if (!isUnknownArray(options) || options.length < MIN_ASK_OPTIONS || !options.every(isOption)) return false;
   return typeof recommended === "number" && options[recommended] !== undefined && (value.figure === null || isFigure(value.figure));
@@ -128,7 +136,8 @@ export function isAskedQuestion(value: unknown): value is AskedQuestion {
 export function readAskAnswer(body: unknown, question: Pick<AskRequest, "options">): AskAnswer | null {
   if (!isRecord(body)) return null;
   const { option, words } = body;
-  if (typeof words === "string") return option === undefined && sanitizeTerminalLines(words) !== "" && words.length <= ASK_LIMITS.words ? { words } : null;
+  if (option !== undefined && words !== undefined) return null;
+  if (typeof words === "string") return sanitizeTerminalLines(words) !== "" && words.length <= ASK_LIMITS.words ? { words } : null;
   return typeof option === "number" && question.options[option] !== undefined ? { option } : null;
 }
 

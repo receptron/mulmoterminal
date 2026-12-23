@@ -14,7 +14,7 @@ const ARGS = {
 };
 const parsed = parseAskRequest(ARGS);
 if (typeof parsed === "string") throw new Error(parsed);
-const question = { ...parsed, id: "q1", session: "s1", askedAtMs: 1, status: "open" as const };
+const question = { ...parsed, id: "q1", session: "s1", askedAtMs: 1, status: "open" as const, attempts: 0 };
 
 describe("the arguments", () => {
   it("are read with the recommendation found among the options", () => {
@@ -26,12 +26,25 @@ describe("the arguments", () => {
   it.each([
     ["no object", null, "takes"],
     ["no decision", { ...ARGS, decision: " " }, "`decision`"],
+    ["a decision nothing of which can be typed", { ...ARGS, decision: "\u0007" }, "`decision`"],
     ["no background", { ...ARGS, background: undefined }, "`background`"],
     ["one option", { ...ARGS, options: ARGS.options.slice(0, 1) }, "options"],
     ["too many options", { ...ARGS, options: Array.from({ length: 7 }, (_, i) => ({ label: `${i}`, consequence: "x" })) }, "options"],
     ["an option that leads nowhere", { ...ARGS, options: [ARGS.options[0], { label: "Right" }] }, "`consequence`"],
     ["an option that is text", { ...ARGS, options: ["Left", "Right"] }, "{ label, consequence }"],
     ["two options of one label", { ...ARGS, options: [ARGS.options[0], { label: "Left ", consequence: "x" }] }, "same label"],
+    ["two labels the terminal cannot tell apart", { ...ARGS, options: [ARGS.options[0], { label: "Le\u0007ft", consequence: "x" }] }, "same label"],
+    [
+      "two labels that look the same",
+      {
+        ...ARGS,
+        options: [
+          { label: "To  the left", consequence: "x" },
+          { label: "To the\nleft", consequence: "y" },
+        ],
+      },
+      "same label",
+    ],
     ["a recommendation that is no option", { ...ARGS, recommended: "Top" }, "`recommended`"],
     ["no reason", { ...ARGS, reason: "" }, "`reason`"],
     ["a figure without words", { ...ARGS, figure: { mermaid: "graph LR" } }, "`caption`"],
@@ -44,7 +57,7 @@ describe("the arguments", () => {
 describe("a saved question", () => {
   it("is known by all of its parts", () => {
     expect(isAskedQuestion(JSON.parse(JSON.stringify(question)))).toBe(true);
-    [{ status: "new" }, { recommended: 2 }, { options: [] }, { id: "" }, { askedAtMs: null }, { figure: undefined }].forEach((part) =>
+    [{ status: "new" }, { recommended: 2 }, { options: [] }, { id: "" }, { askedAtMs: null }, { attempts: undefined }, { figure: undefined }].forEach((part) =>
       expect(isAskedQuestion({ ...question, ...part })).toBe(false),
     );
   });
@@ -62,6 +75,8 @@ describe("an answer", () => {
       { option: 0.5 },
       { words: " \u0007" },
       { option: 0, words: "x" },
+      { option: 0, words: 42 },
+      { option: 0, words: null },
       { words: "x".repeat(ASK_LIMITS.words + 1) },
     ].forEach((body) => expect(readAskAnswer(body, question)).toBeNull());
   });

@@ -8,15 +8,20 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 /** What the user has written for each question and not sent. Outside the card, which goes when they look at the terminal. */
 export const askedDrafts = reactive(new Map<string, string>());
 
-type Asked = Pick<AskedQuestion, "session" | "id">;
+/** Drops the drafts of questions that are gone, answered here or elsewhere. */
+export function keepDraftsOf(open: ReadonlySet<string>): void {
+  [...askedDrafts.keys()].filter((id) => !open.has(id)).forEach((id) => askedDrafts.delete(id));
+}
+
+type Asked = Pick<AskedQuestion, "session" | "id" | "attempts">;
 
 // No reply says nothing of whether it was typed.
-async function post({ session, id }: Asked, act: "answer" | "dismiss", answer: AskAnswer | Record<string, never>): Promise<AskFailure | null> {
+async function post({ session, id, attempts }: Asked, act: "answer" | "dismiss", answer: AskAnswer | Record<string, never>): Promise<AskFailure | null> {
   try {
     const res = await fetchWithTimeout(`/api/asked/${encodeURIComponent(session)}/${act}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, ...answer }),
+      body: JSON.stringify({ id, attempts, ...answer }),
     });
     if (res.ok) return null;
     const body: unknown = await jsonBody(res);

@@ -25,6 +25,7 @@ let asked: AskedQuestions;
 let call: ReturnType<typeof routeCall>;
 let published: unknown[];
 let live: boolean;
+let terminal: object;
 let originOk: boolean;
 let saves: boolean;
 let shell: boolean;
@@ -32,6 +33,7 @@ const sendChat = vi.fn<TypeAnswerDeps["sendChat"]>();
 
 beforeEach(() => {
   published = [];
+  terminal = {};
   [live, originOk, saves, shell] = [true, true, true, false];
   sendChat.mockReset().mockResolvedValue(undefined);
   const write = async () => {
@@ -43,7 +45,7 @@ beforeEach(() => {
   const deps = {
     asked,
     takesAnswers: () => !shell,
-    type: (session: string, text: string) => typeAnswer({ sendChat, blocked: async () => false, isLive: () => live }, session, text),
+    type: (session: string, text: string) => typeAnswer({ sendChat, blocked: async () => false, recipient: () => (live ? terminal : null) }, session, text),
     publish: (channel: string, data: unknown) => published.push([channel, data]),
     isAllowedOrigin: () => originOk,
   };
@@ -56,7 +58,8 @@ const ask = async (): Promise<string> => {
   await call("/api/plugin/askUser", jsonPost(ARGS, HEADER));
   return (await asked.of(S))?.id ?? "";
 };
-const answer = (body: object) => call(`/api/asked/${S}/answer`, jsonPost(body));
+const answer = (body: object) => call(`/api/asked/${S}/answer`, jsonPost({ attempts: 0, ...body }));
+const putAway = (id: string) => call(`/api/asked/${S}/dismiss`, jsonPost({ id, attempts: 0 }));
 
 describe("asking", () => {
   it("keeps the question for the session that called, tells the screens, and tells the agent to stop", async () => {
@@ -89,14 +92,14 @@ describe("answering", () => {
   });
   it("tells the agent when the question is put away", async () => {
     const id = await ask();
-    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id }))).status).toBe(200);
+    expect((await putAway(id)).status).toBe(200);
     expect(sendChat.mock.calls[0]?.[1]).toContain("without answering");
     expect(await asked.of(S)).toBeNull();
   });
   it("puts away a question whose terminal is gone, with nobody to tell", async () => {
     const id = await ask();
     live = false;
-    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id }))).status).toBe(200);
+    expect((await putAway(id)).status).toBe(200);
     expect(await asked.of(S)).toBeNull();
     expect(sendChat).not.toHaveBeenCalled();
   });
@@ -112,14 +115,34 @@ describe("answering", () => {
     expect([res.status, res.body]).toEqual([409, { reason }]);
     expect((await asked.of(S))?.status).toBe(reason);
   });
+  it("keeps the line breaks of the answer, and stops when another terminal takes the place of the agent's", async () => {
+    const id = await ask();
+    await answer({ id, option: 0 });
+    const options = sendChat.mock.calls[0]?.[2];
+    expect(options?.multiline).toBe(true);
+    const during: (boolean | undefined)[] = [];
+    sendChat.mockImplementation(async (_session, _text, { blocked }) => {
+      during.push(await blocked?.());
+      terminal = {};
+      during.push(await blocked?.());
+    });
+    await answer({ id: await ask(), option: 0 });
+    expect(during).toEqual([false, true]);
+  });
+  it("says it was not sent when the questions cannot be read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(asked, "of").mockRejectedValue(new Error("busy"));
+    expect((await answer({ id: "q", option: 0 })).body).toEqual({ reason: "unsaved" });
+  });
   it("types nothing for another question's id, no choice, another site, or a session that is none", async () => {
     const id = await ask();
     expect((await answer({ id: "other", option: 0 })).status).toBe(409);
     expect((await answer({ id })).status).toBe(400);
-    expect((await call("/api/asked/nope/answer", jsonPost({ id, option: 0 }))).status).toBe(400);
+    expect((await call("/api/asked/nope/answer", jsonPost({ id, attempts: 0, option: 0 }))).status).toBe(400);
+    expect((await answer({ id, option: 0, attempts: undefined })).status).toBe(400);
     originOk = false;
     expect((await answer({ id, option: 0 })).status).toBe(403);
-    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id }))).status).toBe(403);
+    expect((await putAway(id)).status).toBe(403);
     expect(sendChat).not.toHaveBeenCalled();
   });
 });

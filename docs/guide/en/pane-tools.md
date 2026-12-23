@@ -35,8 +35,8 @@ These tools belong to the **Canvas** tool group (`render`), the same group as th
 documents and charts in the Canvas. Whoever already has the Canvas tools has these as well:
 
 - **In the workspace**, a Claude, Codex or Copilot cell has every GUI tool already. Nothing to do.
-- **In a project directory**, switch on **Canvas** in the launcher's MCP toggles before you start the
-  session. The toggle registers the directory, so it reaches the **next** session started there, not one
+- **In a project directory**, a Claude or Codex cell has them already. For another agent, switch on
+  **Canvas** in the launcher's MCP toggles before you start the session. The toggle registers the directory, so it reaches the **next** session started there, not one
   that is already running.
 - **Antigravity, Grok, Muse and Cursor** get GUI tools only when **Canvas** is switched on in the
   launcher's MCP toggles, in the workspace too. See [Which coding agent](agents.html#gui-tools).
@@ -117,7 +117,8 @@ The question appears on the **Overview**, the screen that gathers what every pro
 to answer. Press the choice you want, or write your own words and press **Answer with this**. Your answer
 is typed into the agent's terminal as your next message, and the question goes away.
 
-- **Put this question away** closes it without an answer. The agent is told, if its terminal is running.
+- **Put this question away** closes it without an answer. The agent is told, if its terminal is
+  running and nothing else is open in it.
 - **The terminal is not running, or has another question open:** the answer is not typed in. The question
   stays, and so do the words you wrote. Open the terminal, then answer again.
 - **MulmoTerminal stopped while sending:** the question says that your answer may have arrived. Look at the

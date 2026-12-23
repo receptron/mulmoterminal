@@ -19,7 +19,7 @@ import { mountRemoteBytesRoutes } from "../backends/hostGateway/remoteBytesRoute
 import { mountFilesBrowseRoutes } from "../files/files-browse.js";
 import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../infra/process/tmux-routes.js";
 import { announceCellClose } from "../session/cell-close-announce.js";
-import { rememberSessionClosed } from "../session/closed-sessions.js";
+import { closeWithItsQuestion } from "../session/asked/asked-on-host.js";
 import { mountSwitchTokenRoutes } from "../infra/http/switch-token-routes.js";
 import { clearSwitchedToken, pinSwitchedToken } from "../session/credentials/token-switch-pins.js";
 import { sessionToken } from "../session/credentials/token-sessions.js";
@@ -839,7 +839,7 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     killTmux: tmuxKillSession,
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
-    rememberClosed: rememberSessionClosed,
+    rememberClosed: closeWithItsQuestion,
     announceCellClose,
     heldSessionIds: tmuxHeldSessionIdsAsync,
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
@@ -890,10 +890,10 @@ function mountProcessesPageRoutes(app: Express, deps: AppRouteDeps): void {
 // showInPane / requestCheck (#3022) and askUser (#4229): host tools, before the /api/plugin/:toolName catch-all.
 function mountPaneAndAskTools(app: Express, deps: AppRouteDeps): void {
   mountPaneToolRoutes(app, { publish: (channel, data) => deps.publish(channel, data) });
-  mountAskUserTool(app, askUserDeps(deps, openQuestionIn(deps)));
+  mountAskUserTool(app, askUserDeps(deps));
 }
 
 function mountOverview(app: Express, deps: AppRouteDeps): void {
   mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session));
-  mountAskAnswerRoutes(app, askUserDeps(deps, openQuestionIn(deps)));
+  mountAskAnswerRoutes(app, askUserDeps(deps));
 }

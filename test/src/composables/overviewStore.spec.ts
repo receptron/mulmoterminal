@@ -70,7 +70,7 @@ describe("refreshOverview", () => {
 });
 
 describe("useOverviewFeed", () => {
-  it.each(["sessions", "ask-question"])("reads again shortly after %s moves, once for a burst", async (channel) => {
+  it.each(["sessions", "ask-question", "asked"])("reads again shortly after %s moves, once for a burst", async (channel) => {
     vi.useFakeTimers();
     mountFeed();
     await answerNext("mounted");

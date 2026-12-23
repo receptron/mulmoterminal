@@ -7,6 +7,8 @@ import type { Overview } from "../../../../common/overview";
 const draw = vi.hoisted(() => vi.fn());
 vi.mock("../../../../src/components/overview/drawFigure", () => ({ drawFigure: draw }));
 
+const { askedDrafts } = await import("../../../../src/composables/askedAnswer");
+const { refreshOverview } = await import("../../../../src/composables/overviewStore");
 const OverviewPane = (await import("../../../../src/components/overview/OverviewPane.vue")).default;
 
 const question = (id: string, over: Partial<AskedQuestion> = {}): AskedQuestion => ({
@@ -14,6 +16,7 @@ const question = (id: string, over: Partial<AskedQuestion> = {}): AskedQuestion 
   session: "s1",
   askedAtMs: 1,
   status: "open",
+  attempts: 0,
   decision: "Which side?",
   background: "The <b>button</b> is new.",
   options: [
@@ -74,7 +77,7 @@ describe("AskedCard", () => {
     const right = wrapper.findAll("[data-testid=asked-option]")[1];
     await Promise.all([right?.trigger("click"), right?.trigger("click")]);
     await flushPromises();
-    expect(posts).toEqual([{ url: "/api/asked/s1/answer", body: { id: "q-once", option: 1 } }]);
+    expect(posts).toEqual([{ url: "/api/asked/s1/answer", body: { id: "q-once", attempts: 0, option: 1 } }]);
     expect(wrapper.find("[data-testid=asked-decision]").exists()).toBe(false);
   });
 
@@ -82,10 +85,10 @@ describe("AskedCard", () => {
     const wrapper = await shown(question("q-words"));
     await wrapper.get("[data-testid=asked-words]").setValue("The middle");
     reply = refused("undelivered");
-    served = listing(question("q-words", { status: "undelivered" }));
+    served = listing(question("q-words", { status: "undelivered", attempts: 1 }));
     await wrapper.get("[data-testid=asked-send-words]").trigger("click");
     await flushPromises();
-    expect(posts[0]?.body).toEqual({ id: "q-words", words: "The middle" });
+    expect(posts[0]?.body).toEqual({ id: "q-words", attempts: 0, words: "The middle" });
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("was not typed in");
     wrapper.unmount();
     const again = await shown(question("q-words", { status: "undelivered" }));
@@ -107,21 +110,65 @@ describe("AskedCard", () => {
   it("offers no answer while one is being sent from another page", async () => {
     const wrapper = await shown(question("q-sending", { status: "sending" }));
     expect(wrapper.get("[data-testid=asked-progress]").text()).toContain("Sending");
-    expect(wrapper.find("[data-testid=asked-option]").exists()).toBe(false);
-    expect(wrapper.find("[data-testid=asked-put-away]").exists()).toBe(false);
+    for (const control of ["asked-option", "asked-send-words", "asked-put-away"]) {
+      const button = wrapper.get(`[data-testid=${control}]`);
+      expect(button.attributes("aria-disabled")).toBe("true");
+      await button.trigger("click");
+    }
+    expect(posts).toEqual([]);
+  });
+
+  it("believes the server once it has seen a later answer than this page's", async () => {
+    const wrapper = await shown(question("q-later"));
+    reply = refused("unsaved");
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("could not be saved");
+    served = listing(question("q-later", { status: "unknown", attempts: 1 }));
+    await refreshOverview();
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
+  });
+
+  it("forgets the draft of a question that went without it", async () => {
+    const wrapper = await shown(question("q-draft"));
+    await wrapper.get("[data-testid=asked-words]").setValue("The middle");
+    served = listing(question("q-next"));
+    await refreshOverview();
+    expect([...askedDrafts.keys()]).toEqual([]);
+  });
+
+  it("keeps the keyboard's place on a refusal, and gives it to the list when the card goes", async () => {
+    served = listing(question("q-focus"));
+    const wrapper = mount(OverviewPane, { attachTo: document.body });
+    await flushPromises();
+    const option = wrapper.get<HTMLButtonElement>("[data-testid=asked-option]");
+    option.element.focus();
+    reply = refused("undelivered");
+    await option.trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(option.element);
+    reply = () => new Response("{}");
+    served = listing();
+    await option.trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.get("h2").element);
+    wrapper.unmount();
   });
 
   it("puts the question away", async () => {
     const wrapper = await shown(question("q-away"));
     await wrapper.get("[data-testid=asked-put-away]").trigger("click");
     await flushPromises();
-    expect(posts).toEqual([{ url: "/api/asked/s1/dismiss", body: { id: "q-away" } }]);
+    expect(posts).toEqual([{ url: "/api/asked/s1/dismiss", body: { id: "q-away", attempts: 0 } }]);
     expect(wrapper.get("[data-testid=asked-progress]").text()).toContain("Put away");
   });
 
   it("shows the figure as an image over its caption, and the caption alone when it cannot be drawn", async () => {
     const figure = { mermaid: "graph LR; A-->B", caption: "A leads to B" };
-    expect((await shown(question("q-plain", { figure }))).find("[data-testid=asked-figure]").exists()).toBe(false);
+    const plain = await shown(question("q-plain", { figure }));
+    expect(plain.find("[data-testid=asked-figure]").exists()).toBe(false);
+    expect(plain.text()).toContain("A leads to B");
     draw.mockResolvedValue({ src: "data:image/svg+xml,x", width: 30, height: 20 });
     const wrapper = await shown(question("q-figure", { figure }));
     expect(wrapper.get("[data-testid=asked-figure]").attributes()).toMatchObject({ src: "data:image/svg+xml,x", width: "30", height: "20" });

@@ -15,33 +15,43 @@ const wordsId = useId();
 
 type Phase = "asking" | "sending" | "sent" | "putAway";
 const phase = ref<Phase>("asking");
-const failure = ref<AskFailure | null>(null);
+// With the attempts it was about: once the server has seen another, what it says counts.
+const failure = ref<{ reason: AskFailure; attempts: number } | null>(null);
 const figure = shallowRef<Figure | null>(null);
 
 const words = computed({
   get: () => askedDrafts.get(props.asked.id) ?? "",
   set: (text) => askedDrafts.set(props.asked.id, text),
 });
-// What this page saw, or else what the server says became of an answer sent before.
-const problem = computed<AskFailure | null>(
-  () => failure.value ?? (props.asked.status === "undelivered" || props.asked.status === "unknown" ? props.asked.status : null),
-);
+const problem = computed<AskFailure | null>(() => {
+  const { status, attempts } = props.asked;
+  if (failure.value?.attempts === attempts) return failure.value.reason;
+  return status === "undelivered" || status === "unknown" ? status : null;
+});
 const progress = computed(() => {
   if (phase.value === "sent") return t("overview.sent");
   if (phase.value === "putAway") return t("overview.asked.putAwayDone");
   return phase.value === "sending" || props.asked.status === "sending" ? t("overview.sending") : null;
 });
 
+// The controls stay where they are meanwhile: one that is taken away, or disabled, takes the keyboard's place with it.
+const isBusy = computed(() => progress.value !== null);
+
 async function send(post: () => Promise<AskFailure | null>, done: Phase): Promise<void> {
-  if (progress.value !== null) return;
+  if (isBusy.value) return;
+  const { attempts } = props.asked;
   phase.value = "sending";
-  failure.value = await post();
-  phase.value = failure.value === null ? done : "asking";
-  if (failure.value === null) askedDrafts.delete(props.asked.id);
+  const reason = await post();
+  failure.value = reason && { reason, attempts };
+  phase.value = reason === null ? done : "asking";
+  if (reason === null) askedDrafts.delete(props.asked.id);
   await refreshOverview();
 }
 
 const answer = (given: AskAnswer): Promise<void> => send(() => answerAsked(props.asked, given), "sent");
+const sendWords = async (): Promise<void> => {
+  if (words.value.trim() !== "") await answer({ words: words.value });
+};
 const putAway = (): Promise<void> => send(() => putAwayAsked(props.asked), "putAway");
 
 onMounted(async () => {
@@ -66,47 +76,48 @@ onMounted(async () => {
       <figcaption class="text-[13px] whitespace-pre-wrap text-secondary">{{ asked.figure.caption }}</figcaption>
     </figure>
     <p v-if="progress" class="m-0 text-[14px] text-secondary" role="status" data-testid="asked-progress">{{ progress }}</p>
-    <template v-else>
-      <p v-if="problem" class="m-0 text-[13px] text-err-text" role="alert" data-testid="asked-problem">{{ t(`overview.asked.failure.${problem}`) }}</p>
-      <button
-        v-for="(option, index) in asked.options"
-        :key="index"
-        type="button"
-        data-testid="asked-option"
-        class="flex cursor-pointer flex-col gap-0.5 rounded-md border bg-base px-3 py-2 text-left text-[14px] text-fg hover:bg-hover"
-        :class="index === asked.recommended ? 'border-accent' : 'border-border'"
-        @click="answer({ option: index })"
-      >
-        <span class="flex flex-wrap items-baseline gap-x-2">
-          <span class="font-medium">{{ option.label }}</span>
-          <span v-if="index === asked.recommended" class="text-[12px] text-accent">{{ t("overview.asked.recommended") }}</span>
-        </span>
-        <span class="text-[13px] whitespace-pre-wrap text-secondary">{{ option.consequence }}</span>
-        <span v-if="index === asked.recommended" class="text-[13px] whitespace-pre-wrap text-dim">{{ t("overview.asked.why") }}: {{ asked.reason }}</span>
-      </button>
-      <label class="mt-1 text-[12px] text-dim" :for="wordsId">{{ t("questionPane.ownWords") }}</label>
-      <textarea
-        :id="wordsId"
-        v-model="words"
-        rows="2"
-        :maxlength="ASK_LIMITS.words"
-        data-testid="asked-words"
-        class="w-full resize-y rounded-md border border-border bg-elevated px-2 py-1.5 text-[13px] text-fg"
-      />
-      <button
-        type="button"
-        data-testid="asked-send-words"
-        :disabled="words.trim() === ''"
-        class="cursor-pointer self-start rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover disabled:cursor-not-allowed disabled:text-dim"
-        @click="answer({ words })"
-      >
-        {{ t("questionPane.sendWords") }}
-      </button>
-    </template>
-    <template v-if="!progress" #actions>
+    <p v-else-if="problem" class="m-0 text-[13px] text-err-text" role="alert" data-testid="asked-problem">{{ t(`overview.asked.failure.${problem}`) }}</p>
+    <button
+      v-for="(option, index) in asked.options"
+      :key="index"
+      type="button"
+      data-testid="asked-option"
+      :aria-disabled="isBusy"
+      class="flex cursor-pointer flex-col gap-0.5 rounded-md border bg-base px-3 py-2 text-left text-[14px] text-fg hover:bg-hover aria-disabled:cursor-default aria-disabled:opacity-60"
+      :class="index === asked.recommended ? 'border-accent' : 'border-border'"
+      @click="answer({ option: index })"
+    >
+      <span class="flex flex-wrap items-baseline gap-x-2">
+        <span class="font-medium">{{ option.label }}</span>
+        <span v-if="index === asked.recommended" class="text-[12px] text-accent">{{ t("overview.asked.recommended") }}</span>
+      </span>
+      <span class="text-[13px] whitespace-pre-wrap text-secondary">{{ option.consequence }}</span>
+      <span v-if="index === asked.recommended" class="text-[13px] whitespace-pre-wrap text-dim">{{ t("overview.asked.why") }}: {{ asked.reason }}</span>
+    </button>
+    <label class="mt-1 text-[12px] text-dim" :for="wordsId">{{ t("questionPane.ownWords") }}</label>
+    <textarea
+      :id="wordsId"
+      v-model="words"
+      rows="2"
+      :maxlength="ASK_LIMITS.words"
+      :readonly="isBusy"
+      data-testid="asked-words"
+      class="w-full resize-y rounded-md border border-border bg-elevated px-2 py-1.5 text-[13px] text-fg"
+    />
+    <button
+      type="button"
+      data-testid="asked-send-words"
+      :aria-disabled="isBusy || words.trim() === ''"
+      class="cursor-pointer self-start rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:text-dim"
+      @click="sendWords"
+    >
+      {{ t("questionPane.sendWords") }}
+    </button>
+    <template #actions>
       <button
         type="button"
         data-testid="asked-put-away"
+        :aria-disabled="isBusy"
         class="cursor-pointer rounded-md border-0 bg-transparent px-3 py-1.5 text-[13px] text-dim hover:text-fg"
         @click="putAway"
       >

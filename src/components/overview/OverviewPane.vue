@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // What needs the user first, then one line per project (#4225).
-import { computed } from "vue";
+import { computed, nextTick, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import AskedCard from "./AskedCard.vue";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
@@ -22,6 +22,19 @@ function projectText(project: OverviewProject): string {
   return parts.length > 0 ? parts.join(t("overview.separator")) : t("overview.projectIdle");
 }
 
+// A card that goes takes the focus with it, which would send the keyboard back to the top of the page.
+const list = useTemplateRef("list");
+const listTitle = useTemplateRef("listTitle");
+watch(
+  waiting,
+  async () => {
+    if (!list.value?.contains(document.activeElement)) return;
+    await nextTick();
+    if (document.activeElement === document.body) listTitle.value?.focus();
+  },
+  { flush: "pre" },
+);
+
 whileOverlayVisible(() => void refreshOverview());
 </script>
 
@@ -31,8 +44,8 @@ whileOverlayVisible(() => void refreshOverview());
       <p v-if="overviewFailed" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-failed">{{ t("overview.loadFailed") }}</p>
       <p v-if="!overview && !overviewFailed" class="m-0 text-[13px] text-dim">{{ t("overview.loading") }}</p>
       <template v-if="overview">
-        <section class="flex flex-col gap-3">
-          <h2 class="m-0 text-[16px] font-[650] text-fg">
+        <section ref="list" class="flex flex-col gap-3">
+          <h2 ref="listTitle" tabindex="-1" class="m-0 text-[16px] font-[650] text-fg">
             {{ waiting.length > 0 ? t("overview.waitingTitle", { count: waiting.length }) : t("overview.nothingWaiting") }}
           </h2>
           <template v-for="item in waiting" :key="item.asked?.id ?? `${item.session}-${item.question?.toolUseId ?? ''}`">

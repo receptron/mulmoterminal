@@ -7,9 +7,9 @@ export interface Figure {
   height: number;
 }
 
-// Labels as text, since an image draws no HTML. A font every machine has, since it loads none, and a label measured
+// A font every machine has, since it loads none, and a label measured
 // in another would be cut off. Last, so that it wins over what the source sets.
-const AS_IMAGE = `%%{init: ${JSON.stringify({ theme: "default", htmlLabels: false, flowchart: { htmlLabels: false }, fontFamily: "sans-serif", themeVariables: { fontFamily: "sans-serif" } })}}%%`;
+const AS_IMAGE = `%%{init: ${JSON.stringify({ theme: "default", fontFamily: "sans-serif", themeVariables: { fontFamily: "sans-serif" } })}}%%`;
 
 let drawn = 0;
 
@@ -27,8 +27,9 @@ export function svgSize(svg: string): { width: number; height: number } | null {
 /** Null when it cannot be drawn. */
 export async function drawFigure(source: string): Promise<Figure | null> {
   try {
-    const { default: mermaid } = await import("mermaid");
-    // The same as the Canvas's Markdown view, which shares this one Mermaid.
+    const { createMermaid } = await import("mermaid");
+    // One of its own: the Canvas's Markdown view uses the shared one, and sets it up in its own way.
+    const mermaid = createMermaid();
     mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
     const text = `${source}\n${AS_IMAGE}`;
     if (!(await mermaid.parse(text, { suppressErrors: true }))) return null;

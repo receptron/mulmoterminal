@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), parse: vi.fn(), render: vi.fn() }));
-vi.mock("mermaid", () => ({ default: mermaid }));
+vi.mock("mermaid", () => ({ createMermaid: () => mermaid }));
 const { drawFigure, svgSize } = await import("../../../../src/components/overview/drawFigure");
 
 const SVG = '<svg width="100%" viewBox="-8 -8 120.4 60"><text>a # & é</text></svg>';
@@ -18,11 +18,11 @@ describe("drawFigure", () => {
     expect(figure).toMatchObject({ width: 121, height: 60 });
     expect(decodeURIComponent(figure?.src.split(",")[1] ?? "")).toBe(SVG);
   });
-  it("asks for strict and for labels as text, after whatever the source sets", async () => {
-    await drawFigure('%%{init: {"htmlLabels": true}}%%\ngraph LR; A-->B');
+  it("asks for strict and for a font it can measure, after whatever the source sets", async () => {
+    await drawFigure('%%{init: {"fontFamily": "Nowhere"}}%%\ngraph LR; A-->B');
     expect(mermaid.initialize).toHaveBeenCalledWith({ startOnLoad: false, securityLevel: "strict" });
     const text = String(mermaid.render.mock.calls[0]?.[1]);
-    expect(text.lastIndexOf('"htmlLabels":false')).toBeGreaterThan(text.indexOf('"htmlLabels": true'));
+    expect(text.lastIndexOf('"fontFamily":"sans-serif"')).toBeGreaterThan(text.indexOf("Nowhere"));
   });
   it("draws nothing of a source it cannot read, or when the drawing fails or has no size", async () => {
     mermaid.parse.mockResolvedValueOnce(false);

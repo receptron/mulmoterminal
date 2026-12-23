@@ -10,23 +10,44 @@ export type Send = (question: AskedQuestion) => Promise<SendOutcome>;
 /** Why nothing was typed at all. */
 export type AnswerRefusal = Exclude<AskFailure, SendOutcome>;
 
+/** The question as the user saw it when they answered. */
+export type SeenQuestion = Pick<AskedQuestion, "session" | "id" | "attempts">;
+
 export interface AskedQuestions {
   /** Takes the place of the session's last question. */
   ask: (session: string, request: AskRequest) => Promise<AskedQuestion>;
   of: (session: string) => Promise<AskedQuestion | null>;
   all: () => Promise<AskedQuestion[]>;
-  /** Runs `send` for the question if it is still open, and records how it ended. */
-  settle: (session: string, id: string, send: Send) => Promise<SendOutcome | AnswerRefusal>;
+  /** Runs `send` if the question still stands as it was seen, and records how it ended. */
+  settle: (seen: SeenQuestion, send: Send) => Promise<SendOutcome | AnswerRefusal>;
+  /** The session was closed: there is nobody left to answer. */
+  forget: (session: string) => Promise<void>;
 }
+
+// The only way to a send. An answer given before the last one was tried is for a question that looked different: its
+// user has not seen that the last may have arrived.
+const claim =
+  ({ session, id, attempts }: SeenQuestion) =>
+  (questions: Questions): AskedQuestion | AnswerRefusal => {
+    const question = questions.get(session);
+    if (question?.id !== id) return "gone";
+    if (question.status === "sending" || question.attempts !== attempts) return "sending";
+    questions.set(session, { ...question, status: "sending", attempts: attempts + 1 });
+    return question;
+  };
 
 // Nothing when another question has taken its place meanwhile.
 const become =
-  (question: AskedQuestion, status: AskStatus | "answered") =>
+  ({ session, id }: SeenQuestion, status: AskStatus | "answered") =>
   (questions: Questions): void => {
-    if (questions.get(question.session)?.id !== question.id) return;
-    if (status === "answered") questions.delete(question.session);
-    else questions.set(question.session, { ...question, status });
+    const question = questions.get(session);
+    if (question?.id !== id) return;
+    if (status === "answered") questions.delete(session);
+    else questions.set(session, { ...question, status });
   };
+
+// An earlier answer that may have arrived still may, though this one did not.
+const outcomeAfter = (before: AskStatus, outcome: SendOutcome): SendOutcome => (before === "unknown" && outcome === "undelivered" ? "unknown" : outcome);
 
 export function createAskedQuestions(
   file: AskedQuestionsFile,
@@ -34,36 +55,26 @@ export function createAskedQuestions(
   now: () => number = Date.now,
 ): AskedQuestions {
   const store = createAskedStore(file, isClosed);
-  // Taken in memory at once, so that a second answer finds the first however slow the disk is.
-  const sending = new Set<string>();
-
-  // Saved as being sent before a key is typed: a server that stops in between reads back that the answer may have
-  // gone, and never offers the question as unanswered.
-  async function sendAndRecord(question: AskedQuestion, send: Send): Promise<SendOutcome | AnswerRefusal> {
-    try {
-      await store.change(become(question, "sending"));
-    } catch {
-      return "unsaved";
-    }
-    const outcome = await send(question).catch((): SendOutcome => "unknown");
-    await store.record(become(question, outcome === "sent" ? "answered" : outcome));
-    return outcome;
-  }
-
   return {
     async ask(session, request) {
-      const question: AskedQuestion = { ...request, id: randomUUID(), session, askedAtMs: now(), status: "open" };
+      const question: AskedQuestion = { ...request, id: randomUUID(), session, askedAtMs: now(), status: "open", attempts: 0 };
       await store.change((questions) => questions.set(session, question));
       return question;
     },
     of: async (session) => (await store.current()).get(session) ?? null,
     all: async () => [...(await store.current()).values()],
-    async settle(session, id, send) {
-      const question = (await store.current()).get(session);
-      if (question?.id !== id) return "gone";
-      if (sending.has(id)) return "sending";
-      sending.add(id);
-      return sendAndRecord(question, send).finally(() => sending.delete(id));
+    // Saved as being sent before a key is typed: a server that stops in between reads back that the answer may have
+    // gone, and never offers the question as unanswered.
+    async settle(seen, send) {
+      const question = await store.change(claim(seen)).catch((): AnswerRefusal => "unsaved");
+      if (typeof question === "string") return question;
+      const outcome = outcomeAfter(question.status, await send(question).catch((): SendOutcome => "unknown"));
+      await store.record(become(seen, outcome === "sent" ? "answered" : outcome));
+      return outcome;
     },
+    forget: (session) =>
+      store.record((questions) => {
+        questions.delete(session);
+      }),
   };
 }

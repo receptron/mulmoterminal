@@ -45,9 +45,13 @@ const isWaiting = (value: unknown): value is OverviewWaiting =>
 const isProject = (value: unknown): value is OverviewProject =>
   isRecord(value) && typeof value.key === "string" && typeof value.name === "string" && isCount(value.working) && isCount(value.waiting) && isCount(value.idle);
 
+// A server from before askUser serves its rows without `asked`.
+const withAsked = (row: unknown): unknown => (isRecord(row) && row.asked === undefined ? { ...row, asked: null } : row);
+
 /** Null when the body is not one whole overview: a row dropped quietly would be a question nobody sees. */
 export function readOverviewBody(body: unknown): Overview | null {
   if (!isRecord(body) || !isUnknownArray(body.waiting) || !isUnknownArray(body.projects)) return null;
-  const { waiting, projects } = body;
+  const { projects } = body;
+  const waiting = body.waiting.map(withAsked);
   return waiting.every(isWaiting) && projects.every(isProject) ? { waiting: waiting.filter(isWaiting), projects: projects.filter(isProject) } : null;
 }

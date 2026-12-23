@@ -36,9 +36,15 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
 
 - The server owns the state, on disk, one file under `~/.mulmoterminal`. It is written before the first key is
   typed, so a stop in the middle reads back as unknown and is never sent again by itself.
-- An answer names the question's id. A second answer, from another tab or a double click, is refused.
+- An answer names the question's id and how many answers had been tried when its user saw it. The server takes it
+  only while both still hold, in the same step that saves it as being sent. So a second answer, from another tab or a
+  double click, is refused, and so is one given before its user could see that the last may have arrived.
+- Once an answer may have arrived, the question says so until it is answered or put away, though a later one did not.
+- Questions that cannot be read now are not written over: nothing is asked or listed until they can. A file that is
+  no JSON is set aside.
 - It is typed with the chat's sender: the user asked for this send, and a draft in the box would be submitted
-  in front of it.
+  in front of it. Never into a shell, nor into a terminal that has taken the agent's place meanwhile, nor over a
+  dialog the Overview shows as open.
 - A session with no terminal attached (it survived a restart and no cell has taken it) is "not delivered": the
   card says so and leads to the terminal, which attaches it.
 - The question goes when the user closes the session, or puts the question away; the agent is then told it was

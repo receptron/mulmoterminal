@@ -241,6 +241,7 @@ describe("the repository", () => {
       reason: "First",
       figure: null,
       askedAtMs: 5,
+      attempts: 0,
       status: "open" as const,
     };
     const seen = await observeSessions({ callsOf: async () => [], screenOf, asked: async () => [asked] });

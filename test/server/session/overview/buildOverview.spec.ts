@@ -113,6 +113,7 @@ describe("readOverviewBody", () => {
       figure: null,
       askedAtMs: 5,
       status: "open" as const,
+      attempts: 0,
     };
     const built = buildOverview([seen({ asked, blocked: true, waitingSinceMs: 9 }), seen({ session: "s2", blocked: true, waitingSinceMs: 7 })]);
     expect(built.waiting.map((row) => [row.session, row.asked?.id ?? null])).toEqual([
@@ -123,6 +124,9 @@ describe("readOverviewBody", () => {
     expect(built.projects[0]).toMatchObject({ waiting: 2, idle: 0 });
     expect(buildOverview([seen({ asked })]).projects[0]).toMatchObject({ waiting: 1, idle: 0 });
     expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
+    const older = { ...built.waiting[1], asked: undefined };
+    expect(readOverviewBody({ ...built, waiting: [older] })?.waiting[0]?.asked).toBeNull();
+    expect(readOverviewBody({ ...built, waiting: [{ ...older, asked: {} }] })).toBeNull();
     expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[0], session: "s2" }] })).toBeNull();
   });
 });

@@ -103,6 +103,12 @@ async function dismissedDialogs(session: string, screenOf: SessionReads["screenO
   return new Set(inQuestion.filter((dialog) => isGone(screen, dialog)));
 }
 
+/** The dialogs the session is stopped on now. */
+export async function standingDialogs(session: string, screenOf: SessionReads["screenOf"]): Promise<OpenDialog[]> {
+  const dismissed = await dismissedDialogs(session, screenOf);
+  return openDialogsOf(session).filter((dialog) => !dismissed.has(dialog));
+}
+
 /** The question on screen as its call recorded it. Another call than the dialog's is an older question. */
 function questionOf(session: string, dialogs: readonly OpenDialog[], calls: readonly RecordedCall[]): AskQuestionEvent | null {
   const recorded = openQuestionOf(calls, session);
