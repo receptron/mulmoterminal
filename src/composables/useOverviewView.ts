@@ -7,11 +7,12 @@ export function overviewViewOpen(): void {
   void router.push({ name: "overview", state: overlayOriginState() });
 }
 
-export function overviewViewClose(): void {
-  void router.push(overlayReturnPath());
+/** Settles once the screen has changed, or has refused to. */
+export async function overviewViewClose(): Promise<void> {
+  await router.push(overlayReturnPath());
 }
 
-export function useOverviewView(): { isOpen: ComputedRef<boolean>; close: () => void } {
+export function useOverviewView(): { isOpen: ComputedRef<boolean>; close: () => Promise<void> } {
   return {
     isOpen: computed(() => router.currentRoute.value.name === "overview"),
     close: overviewViewClose,

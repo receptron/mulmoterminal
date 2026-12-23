@@ -8,20 +8,26 @@ const OverviewOverlay = (await import("../../../../src/components/overview/Overv
 beforeEach(() => vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ waiting: [], projects: [] }))));
 afterEach(() => vi.unstubAllGlobals());
 
-it("takes the keyboard when it opens, and gives it back when it is dismissed", async () => {
-  const terminal = document.createElement("textarea");
-  document.body.append(terminal);
+it.each([
+  ["Escape", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
+  ["its close button", () => document.querySelector<HTMLElement>("header button")?.click()],
+])("takes the keyboard when it opens, and gives it back to the terminal when dismissed by %s", async (_by, dismiss) => {
+  const under = document.createElement("div");
+  under.className = "xterm";
+  const terminal = under.appendChild(document.createElement("textarea"));
+  document.body.append(under);
   await router.push("/terminals");
   const wrapper = mount(OverviewOverlay, { global: { plugins: [router] }, attachTo: document.body });
   terminal.focus();
   await router.push("/overview");
   await flushPromises();
-  expect(wrapper.element.ownerDocument.activeElement?.textContent).toBe("Overview");
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(document.activeElement?.textContent).toBe("Overview");
+  dismiss();
   await flushPromises();
+  expect(router.currentRoute.value.name).toBe("terminals");
   expect(document.activeElement).toBe(terminal);
   wrapper.unmount();
-  terminal.remove();
+  under.remove();
 });
 
 it("gives the keyboard back to what had it when a terminal under it takes it late", async () => {

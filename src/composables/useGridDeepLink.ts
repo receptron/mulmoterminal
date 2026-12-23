@@ -50,10 +50,18 @@ function usePageTurns() {
   return { record, turnedByLink: (): boolean => turned };
 }
 
+const focusedFrame = (): HTMLIFrameElement | null => (document.activeElement instanceof HTMLIFrameElement ? document.activeElement : null);
+
+// A preview's input is not heard here, so its taking the keyboard stands for it.
+function untilFrameUsed(): () => boolean {
+  const before = focusedFrame();
+  return () => focusedFrame() === null || focusedFrame() === before;
+}
+
 export interface LinkedCells {
   /** A link is being followed: it goes before whatever else would bring a cell to the front. */
   followed: () => void;
-  /** Gives a session the server started its cell, if it has none. In front only while still `wanted`. */
+  /** Gives a session the server started its cell, if it has none, unless the link is no longer `wanted`. */
   place: (session: string, wanted: () => boolean) => Promise<void>;
 }
 
@@ -95,8 +103,8 @@ export function useGridDeepLink(
   const follows = async (link: GridDeepLink): Promise<void> => {
     links.followed();
     if (goToLinked(link)) return showMissed(false);
-    const at = moves;
-    const wanted = (): boolean => at === moves;
+    const [at, noFrameUsed] = [moves, untilFrameUsed()];
+    const wanted = (): boolean => at === moves && noFrameUsed();
     if (link.valid && link.host === null && link.session !== null) await links.place(link.session, wanted);
     if (wanted()) showMissed(!goToLinked(link));
   };

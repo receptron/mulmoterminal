@@ -15,7 +15,7 @@ const uuid = (n: number, digit: string): string =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
 const COUNT = PAGE_SIZE + 2;
 const sessionOf = (uid: number): string => uuid(uid, "a");
-const layout = (expanded: number | null): string =>
+const layout = (expanded: number | null, sortMode = "manual"): string =>
   JSON.stringify({
     cells: Array.from({ length: COUNT }, (_, uid) => ({
       uid,
@@ -27,7 +27,7 @@ const layout = (expanded: number | null): string =>
     expanded,
     page: 0,
     nextUid: COUNT,
-    sortMode: "manual",
+    sortMode,
   });
 
 const GridStub = { name: "TerminalGrid", props: ["cells", "expandedUid"], template: '<div class="grid-stub" />' };
@@ -35,8 +35,8 @@ const GridView = (await import("../../../src/components/GridView.vue")).default;
 const GridDeepLinkNotice = (await import("../../../src/components/GridDeepLinkNotice.vue")).default;
 
 let wrapper: VueWrapper | null = null;
-const open = async (url: string, expanded: number | null = null) => {
-  localStorage.setItem("grid_v2", layout(expanded));
+const open = async (url: string, expanded: number | null = null, sortMode = "manual") => {
+  localStorage.setItem("grid_v2", layout(expanded, sortMode));
   await router.push(url);
   wrapper = mount(GridView, { global: { stubs: { TerminalGrid: GridStub, AppToolbar: true, SettingsModal: true } } });
   await flushPromises();
@@ -185,8 +185,63 @@ describe("a link to a session the server started, which no cell holds", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     await answerAll(answer);
     expect(enlarged()).toBe(sessionOf(0));
-    expect(shownCells()).toHaveLength(COUNT + 1);
+    expect(shownCells()).toHaveLength(COUNT);
     expect(gridDeepLinkMissed.value).toBe(false);
+  });
+
+  it("places nothing for a link another link has replaced, whose cell is here", async () => {
+    await open("/terminals", 0);
+    const answer = serveLater([started(1, true)]);
+    await router.push(`/terminals?session=${uuid(1, "b")}`);
+    await flushPromises();
+    await router.push(`/terminals?session=${sessionOf(3)}`);
+    await answerAll(answer);
+    expect(enlarged()).toBe(sessionOf(3));
+    expect(shownCells()).toHaveLength(COUNT);
+  });
+
+  it("leaves the tiles of a sorted page as they are for a user who has done something since", async () => {
+    await open("/terminals", null, "priority");
+    const before = shownCells().map(({ session }) => session);
+    const answer = serveLater([started(1, true)]);
+    await router.push(`/terminals?session=${uuid(1, "b")}`);
+    await flushPromises();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    await answerAll(answer);
+    expect(shownCells().map(({ session }) => session)).toEqual(before);
+  });
+
+  it("leaves a user alone who has gone into a preview since, whose input this window never hears", async () => {
+    await open("/terminals", 0);
+    const preview = document.body.appendChild(document.createElement("iframe"));
+    preview.tabIndex = 0;
+    try {
+      const answer = serveLater([started(1, true)]);
+      await router.push(`/terminals?session=${uuid(1, "b")}`);
+      await flushPromises();
+      preview.focus();
+      expect(document.activeElement).toBe(preview);
+      await answerAll(answer);
+      expect(enlarged()).toBe(sessionOf(0));
+      expect(shownCells()).toHaveLength(COUNT);
+    } finally {
+      preview.remove();
+    }
+  });
+
+  it("still follows a link that came while a preview had the keyboard", async () => {
+    await open("/terminals", 0);
+    const preview = document.body.appendChild(document.createElement("iframe"));
+    preview.tabIndex = 0;
+    preview.focus();
+    try {
+      serve([started(1, true)]);
+      await router.push(`/terminals?session=${uuid(1, "b")}`);
+      await flushPromises();
+      expect(enlarged()).toBe(uuid(1, "b"));
+    } finally {
+      preview.remove();
+    }
   });
 
   it("does not come back for a user who left while it was being asked for", async () => {

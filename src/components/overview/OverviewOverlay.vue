@@ -35,11 +35,13 @@ function keepKeyboard({ target, relatedTarget }: FocusEvent): void {
 onMounted(() => document.addEventListener("focusin", keepKeyboard));
 onBeforeUnmount(() => document.removeEventListener("focusin", keepKeyboard));
 
-function dismiss(): void {
-  close();
+// Only once this is closed: until then `keepKeyboard` takes the keyboard back from a terminal.
+async function dismiss(): Promise<void> {
+  await close();
+  if (isOpen.value) return;
   if (focusedBefore instanceof HTMLElement && focusedBefore.isConnected) focusedBefore.focus();
 }
-useEscapeToClose(isOpen, dismiss);
+useEscapeToClose(isOpen, () => void dismiss());
 </script>
 
 <template>

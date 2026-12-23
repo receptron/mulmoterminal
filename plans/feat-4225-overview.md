@@ -19,7 +19,7 @@
   another tmux client are not seen; an activity file written by the previous version carries no dialogs, so one
   open across that single upgrade restart is listed only from the next one on.
 - **The way to a terminal is the grid's own link** (`/terminals?session=`), which now first gives a cell to that
-  session if it has none. It places no other: their cells come with the next visit or the next new session, and says so when this grid cannot show it. Any input meanwhile cancels the jump.
+  session if it has none. It places no other: their cells come with the next visit or the next new session, and says so when this grid cannot show it. Any input meanwhile cancels the jump, and then no cell is placed at all.
 - **Sessions that outlived a restart are included** while tmux still holds them. What was typed into their
   dialog is not known, reattached or not, so their question is shown and answered in the terminal.
 - **A tmux that cannot be asked is a failed read**, never an empty list.

@@ -193,6 +193,14 @@ describe("OverviewPane", () => {
     }
   });
 
+  it("tells two sessions of one name apart, in the card and in its way to the terminal", async () => {
+    served = { waiting: ["aaaaaaaa-1", "bbbbbbbb-1"].map((id) => ({ ...asking(id), question: null })), projects: [] };
+    const wrapper = await shown();
+    const labels = wrapper.findAll("[data-testid=overview-open-terminal]").map((button) => button.attributes("aria-label"));
+    expect(new Set(labels).size).toBe(2);
+    expect(wrapper.findAll("[data-testid=overview-waiting]")[1]?.text()).toContain("bbbbbbbb");
+  });
+
   it("shows each project's state", async () => {
     served = {
       waiting: [],

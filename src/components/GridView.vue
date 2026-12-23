@@ -757,13 +757,13 @@ async function adoptUnplacedSessions(): Promise<void> {
   }
 }
 let linkedCloses: Set<string> | null = null;
-/** Gives the session a link names its cell, and no other session one. In front only while still `wanted`. */
+/** Gives the session a link names its cell, and no other session one. Nothing at all once it is not `wanted`: a cell
+ *  added late moves a sorted page under the user. The session keeps its mark, for the next visit or push. */
 async function placeLinkedSession(session: string, wanted: () => boolean): Promise<void> {
   const closedMeanwhile = (linkedCloses = new Set());
   const row = (await unplacedRows().catch(() => [])).find(({ id }) => id === session);
-  // Another link since has the closes now, so this one can no longer tell.
-  if (!row || linkedCloses !== closedMeanwhile || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
-  state.value = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, reveal: wanted() }, defaultCwd.value);
+  if (!row || !wanted() || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
+  state.value = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, reveal: true }, defaultCwd.value);
 }
 // Driven by the ACTUAL route, not by activation. Since #1193 the grid stays mounted underneath a
 // full-screen overlay, so opening PRs or the collection browser and coming back no longer

@@ -3,13 +3,14 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
+import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
 import { overview, overviewFailed, refreshOverview } from "../../composables/overviewStore";
 import type { OverviewProject } from "../../../common/overview";
 
 const { t } = useI18n();
 
-const waiting = computed(() => overview.value?.waiting ?? []);
+const waiting = computed(() => withDistinctTitles(overview.value?.waiting ?? []));
 const projects = computed(() => overview.value?.projects ?? []);
 
 function projectText(project: OverviewProject): string {
