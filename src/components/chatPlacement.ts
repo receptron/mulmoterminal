@@ -10,16 +10,20 @@ import { isRemovingWorktree } from "./worktreeRemovals";
 /** The grid with the session of `here` opened again in its place, or as it is when the cell keeps its terminal: it is
  *  connected to the session, or being taken down with its worktree. One still connecting by itself is opened too: it
  *  goes on with the session, which the server refuses once it is closed. */
-function reopenInPlace(state: GridState, here: Cell, cwd: string | null): GridState {
+function reopenInPlace(state: GridState, here: Cell, cwd: string | null, open = openedByUser): GridState {
   const slot = cellSlotKey(here.id);
   if (isRemovingWorktree(slot) || slotHoldsSession(slot)) return state;
   release(slot);
-  return reopenCell(state, here.uid, cwd);
+  return reopenCell(state, here.uid, cwd, open);
 }
 
 /** `next`, with the enlarged cell and the page of `state`. A cell opened again where it was enlarged stays so. */
 const leavingTheView = (state: GridState, next: GridState, here: Cell): GridState =>
   state.expanded === here.uid ? next : { ...next, page: state.page, expanded: state.expanded };
+
+/** For a cell whose terminal starts only when the user goes to it. It is not opening the session then: a close since wins,
+ *  and an earlier one the server took back when it found the session. */
+const openedAside = (cell: NewCell): NewCell => ({ ...openedNow(cell), opened: false });
 
 export const AT_THE_END = -1; // no cell has this uid
 
@@ -29,12 +33,13 @@ export function withChat(state: GridState, { id, agent, resumedIn, aside }: Spaw
   const here = localCellOf(state.cells, id);
   if (here) {
     if (resumedIn === undefined) return state;
-    const reopenedHere = reopenInPlace(state, here, resumedIn);
-    return aside ? leavingTheView(state, reopenedHere, here) : reopenedHere;
+    if (!aside) return reopenInPlace(state, here, resumedIn);
+    return leavingTheView(state, reopenInPlace(state, here, resumedIn, openedAside), here);
   }
   const cell = sessionCell(id, resumedIn ?? spawnCwd, agent);
   const insert = aside ? insertCellUnrevealed : insertCellAfter;
-  const next = insert(state, AT_THE_END, resumedIn === undefined ? cell : openedByUser(cell));
+  const open = aside ? openedAside : openedByUser;
+  const next = insert(state, AT_THE_END, resumedIn === undefined ? cell : open(cell));
   return next === state ? null : next;
 }
 

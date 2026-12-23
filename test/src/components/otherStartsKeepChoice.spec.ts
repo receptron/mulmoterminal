@@ -282,17 +282,19 @@ describe("an issue whose session is there already", () => {
       await flushPromises();
     };
 
-    it.each([
+    const cells: [string, string[]][] = [
       ["a new cell", page],
       ["the cell it has", [...page, STARTED]],
-    ])("waits to be opened in %s", async (_which, stored) => {
+    ];
+    // Not as one being opened: its terminal starts later, and a close since then wins whether or not this page heard of it.
+    it.each(cells)("waits in %s to go on with its session", async (_which, stored) => {
       await opened(stored);
       await turnPage();
-      expect(grid().props("cells")).toEqual([expect.objectContaining({ session: STARTED, cwd: WORKTREE, opened: true })]);
+      expect(grid().props("cells")).toEqual([expect.objectContaining({ session: STARTED, cwd: WORKTREE, opened: false, openedAt: expect.any(Number) })]);
     });
 
-    it("goes when it is closed elsewhere before that", async () => {
-      await opened(page);
+    it.each(cells)("goes from %s when it is closed elsewhere before that", async (_which, stored) => {
+      await opened(stored);
       closes.forEach((heard) => heard({ sessionId: STARTED }));
       await turnPage();
       expect(sessions()).not.toContain(STARTED);

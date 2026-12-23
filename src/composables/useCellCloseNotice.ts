@@ -9,9 +9,6 @@ import { release, slotLive, takeAttachFocusHold } from "./useTerminalConnections
 import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { useWaitingHolds } from "./useSortReorderFocus";
 
-/** The user opened the session in this cell, and its terminal has begun to. One not yet shown has not, so a close goes first. */
-const isOpening = (cell: Cell): boolean => cell.opened === true && slotLive(cellSlotKey(cell.id));
-
 type CloseNoticeGrid = {
   state: Ref<GridState>;
   /** Every cell in the grid's order, and the ones mounted now: each of those hears its own exit frame. */
@@ -85,8 +82,8 @@ export function useCellCloseNotice(
     if (!isCellCloseEvent(data)) return;
     heard(data.sessionId);
     const shownUids = new Set(grid.shown.value.map((cell) => cell.uid));
-    const unheard = cellsLeftByClose(cells(), data.sessionId, () => false, isOpening).filter((cell) => !shownUids.has(cell.uid));
-    const now = new Set(cellsLeftByClose(droppableNow(), data.sessionId, (cell) => slotLive(cellSlotKey(cell.id)), isOpening).map((cell) => cell.uid));
+    const unheard = cellsLeftByClose(cells(), data.sessionId, () => false).filter((cell) => !shownUids.has(cell.uid));
+    const now = new Set(cellsLeftByClose(droppableNow(), data.sessionId, (cell) => slotLive(cellSlotKey(cell.id))).map((cell) => cell.uid));
     unheard.filter((cell) => now.has(cell.uid)).forEach(dropNow);
     const marked = unheard.filter((cell) => !now.has(cell.uid));
     // A slot paged away saw its exit with no view; kept, it would show that ended terminal to a session placed again.

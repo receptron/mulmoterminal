@@ -17,8 +17,9 @@ conversation, the new cell replaced it.
   leaves out what the grid shows while another screen covers it.
 - An issue whose session is there already is opened again rather than started. Placed aside, it leaves the enlarged cell and the page,
   also when it is opened again in the cell it has. Where that cell is the enlarged one, it stays enlarged.
-- On the tiles that cell can be on a page not shown, where its terminal starts only once the user turns to it. A close that comes
-  before that now takes the cell away; it used to be passed over as older than the opening.
+- On the tiles that cell can be on a page not shown, where its terminal starts only once the user turns to it. It is placed as a
+  cell that goes on with its session, not as one opening it, so a close that comes before that wins even when the page did not hear
+  of it. An earlier close is taken back by the server when it finds the session (`issue-work-routes.ts`).
 
 ## Not needed
 

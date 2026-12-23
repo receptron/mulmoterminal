@@ -2,10 +2,10 @@ import type { Cell } from "./gridTabs";
 import { isRemoteHost } from "./remoteCell";
 
 /** Only cells with no connection: a connected cell keeps the exit-frame handling it had. A remote
- *  host's ids belong to another server, and a cell `opening` the session for the user is newer than the
- *  close. */
-export function cellsLeftByClose(cells: readonly Cell[], sessionId: string, connected: (cell: Cell) => boolean, opening: (cell: Cell) => boolean): Cell[] {
-  return cells.filter((cell) => cell.session === sessionId && !opening(cell) && !isRemoteHost(cell.remoteHost) && !connected(cell));
+ *  host's ids belong to another server, and a cell the user has just opened the session in is newer
+ *  than the close. */
+export function cellsLeftByClose(cells: readonly Cell[], sessionId: string, connected: (cell: Cell) => boolean): Cell[] {
+  return cells.filter((cell) => cell.session === sessionId && !cell.opened && !isRemoteHost(cell.remoteHost) && !connected(cell));
 }
 
 /** The cells after the last one on screen. In the stored order, removing one of these moves no shown
