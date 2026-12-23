@@ -147,11 +147,11 @@ export const openedByUser = (cell: NewCell): NewCell => (cell.session === null ?
 
 /** The cell `uid` opened again by the user, for its session as found in `cwd`. A new uid and id, so that it starts over
  *  with a terminal of its own; its place and its other settings stay. It is enlarged when a cell is, as a new one is. */
-export function reopenCell(state: GridState, uid: number, cwd: string | null): GridState {
+export function reopenCell(state: GridState, uid: number, cwd: string | null, open: (cell: NewCell) => NewCell = openedByUser): GridState {
   const reopened = state.nextUid;
   return {
     ...state,
-    cells: state.cells.map((cell) => (cell.uid === uid ? { ...cell, ...openedByUser({ ...cell, cwd }), uid: reopened, id: newCellId() } : cell)),
+    cells: state.cells.map((cell) => (cell.uid === uid ? { ...cell, ...open({ ...cell, cwd }), uid: reopened, id: newCellId() } : cell)),
     nextUid: reopened + 1,
     expanded: zoomedUid(state) !== null ? reopened : state.expanded,
   };
