@@ -464,6 +464,7 @@ describe("loadAppConfig / saveAppConfig", () => {
     keymap: {},
     copyOnSelect: false,
     fileLinkOpensPane: true,
+    conversationPaneCoversTerminal: false,
     cellSendButton: true,
     decisionDigest: false,
     questionPaneEnabled: false,
@@ -530,6 +531,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       keymap: { "zoom-next": "PageDown" }, // a bound shortcut must survive the round-trip too
       copyOnSelect: true,
       fileLinkOpensPane: false, // opt-out, so only `false` proves it persisted rather than defaulted
+      conversationPaneCoversTerminal: true,
       cellSendButton: false,
       decisionDigest: true, // opt-in, so only `true` proves it persisted rather than defaulted
       questionPaneEnabled: false,
@@ -627,6 +629,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       tmuxPrefix: "none",
       copyOnSelect: false,
       fileLinkOpensPane: true,
+      conversationPaneCoversTerminal: false,
       cellSendButton: true,
       decisionDigest: false,
       questionPaneEnabled: false,
@@ -765,6 +768,7 @@ describe("#741 corrupt config is not silently wiped by a partial update", () => 
     keymap: {},
     copyOnSelect: false,
     fileLinkOpensPane: true,
+    conversationPaneCoversTerminal: false,
     cellSendButton: true,
     decisionDigest: false,
     questionPaneEnabled: false,
@@ -871,6 +875,7 @@ describe("mergeConfigUpdate", () => {
     keymap: {},
     copyOnSelect: false,
     fileLinkOpensPane: true,
+    conversationPaneCoversTerminal: false,
     cellSendButton: true,
     decisionDigest: false,
     questionPaneEnabled: false,
@@ -929,6 +934,9 @@ describe("mergeConfigUpdate", () => {
   it("applies terminalSubmit from the body (sanitized) and keeps it when omitted", () => {
     expect(mergeConfigUpdate(baseConfig(), { copyOnSelect: true }).copyOnSelect).toBe(true);
     expect(mergeConfigUpdate(baseConfig({ copyOnSelect: true }), { chips: ["git"] }).copyOnSelect).toBe(true);
+    expect(mergeConfigUpdate(baseConfig(), { conversationPaneCoversTerminal: true }).conversationPaneCoversTerminal).toBe(true);
+    expect(mergeConfigUpdate(baseConfig(), { conversationPaneCoversTerminal: "true" }).conversationPaneCoversTerminal).toBe(false);
+    expect(mergeConfigUpdate(baseConfig({ conversationPaneCoversTerminal: true }), { chips: ["git"] }).conversationPaneCoversTerminal).toBe(true);
     expect(mergeConfigUpdate(baseConfig(), { fileLinkOpensPane: false }).fileLinkOpensPane).toBe(false);
     expect(mergeConfigUpdate(baseConfig({ fileLinkOpensPane: false }), { chips: ["git"] }).fileLinkOpensPane).toBe(false);
     expect(mergeConfigUpdate(baseConfig(), { cellSendButton: false }).cellSendButton).toBe(false);

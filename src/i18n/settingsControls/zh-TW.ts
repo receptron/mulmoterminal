@@ -17,6 +17,11 @@ export const settingsControlsZhTW = {
     hint: "在終端機輸出中點選的檔案路徑，即使沒有放大終端機，也會在該終端機旁邊的 Files 窗格中開啟。關閉後，除非該終端機旁邊已經開啟窗格，否則會在瀏覽器的新分頁（或 Files 檢視）中開啟。",
     field: "在終端機旁邊的窗格中開啟點選的檔案路徑",
   },
+  conversationPaneCoversTerminal: {
+    title: "對話窗格覆蓋終端機",
+    hint: "開啟對話窗格時，會覆蓋已放大的終端機。關閉後，它會在終端機旁邊開啟，可以邊看邊輸入。無論哪種方式，都可以用窗格的放大按鈕切換。",
+    field: "開啟對話窗格時覆蓋終端機",
+  },
   defaultAgent: {
     title: "預設代理",
     hint: "新儲存格的啟動表單中，在你自行選擇之前預先選取的代理；MulmoTerminal 啟動時也會檢查它是否已安裝。",

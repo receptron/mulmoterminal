@@ -58,7 +58,7 @@ description: MulmoTerminal の設定方法。設定モーダル、プロジェ�
 > | **`/mulmoterminal-dirs`** | プロジェクトの色・グリッドとランチャでの位置・名前バッジ・ターミナルの文字サイズ。実際に開いているディレクトリから始め、既にある設定を読んで、まだ設定の無いディレクトリにも同じやり方で付けます（設定 → **見た目を設定する…** でも起動します） |
 > | **`/mulmoterminal-theme`** | 自分の[配色](#custom-themes)を作ります。設定画面のテーマの一覧に並びます（設定 → **テーマを作る…**） |
 > | **`/mulmoterminal-header`** | [ヘッダーのボタンとチップ](#header)。グローバルでもプロジェクトごとでも。セル自身の[送るボタン](#cell-send-button)（`cellSendButton`）も |
-> | **`/mulmoterminal-keys`** | [`keymap`](#keymap)・[`copyOnSelect`](#copy-on-select)・[`fileLinkOpensPane`](#file-link-opens-pane)・[`terminalSubmit`](#terminal-submit)（「Shift+Enter で改行ではなく送信されてしまう」の対処）・[`questionPaneEnabled`](#question-pane)（設定 → **ショートカットを設定する…**） |
+> | **`/mulmoterminal-keys`** | [`keymap`](#keymap)・[`copyOnSelect`](#copy-on-select)・[`fileLinkOpensPane`](#file-link-opens-pane)・[`conversationPaneCoversTerminal`](#conversation-pane-covers-terminal)・[`terminalSubmit`](#terminal-submit)（「Shift+Enter で改行ではなく送信されてしまう」の対処）・[`questionPaneEnabled`](#question-pane)（設定 → **ショートカットを設定する…**） |
 > | **`/mulmoterminal-model`** | [`providers`](#providers)、プロジェクトごとのモデル、[`customAgents`](#custom-agents)、[`accounts`](#accounts) |
 > | **`/mulmoterminal-notify`** | [どの瞬間に鳴らす・通知するか](#sounds)と、それぞれ何を鳴らすか（設定 → **通知を設定する…**） |
 >
@@ -128,7 +128,7 @@ git で手元に取得したものならその横に `commit a1b2c3d` も出ま�
 | **ディレクトリ設定** | 各ディレクトリの `.mulmoterminal.json` が**実際に何をしているか**。行を開くと、効いている値（色は見本付き）・**どのファイルから来たか**・**検証で捨てられたキー**・**このアプリが読まないキー**が出ます。下の **ここで変える** で、名前・色・状態の色・テーマ・配色・フォント・優先順・モデル・終わりの要約・追加のディレクトリ・アイコン・背景・音・ヘッダーのボタン / チップ / コマンドを変えられます（→ [プロジェクトごとの設定](#per-dir)）。**設定を説明してもらう…** で `mulmoterminal-config` スキルが同じものを読み、理由を説明して直します（→ [設定が効かないとき](#dir-settings-preview)） |
 | **起動コマンド** | グリッドのセルで、エージェントのほかに起動できるコマンド（`{ label, command }`）。ふつうのシェルは登録しなくても、ランチャの **Shell** で `$SHELL` が開きます |
 | **ヘッダーのボタンとチップ** | グローバル設定のヘッダーのボタンとチップを、ここで編集します。追加・編集・削除、ボタンをフォルダにまとめる操作のほか、状態ごとの色、ヘッダーの状態の色づけ、[各ターミナルの送るボタン](#cell-send-button)（`cellSendButton`、既定はオン）もここです。**ヘッダーのボタンを設定する…** で `mulmoterminal-header` スキルを起動します（→ [ヘッダーのカスタマイズ](#header)） |
-| **ターミナルのキー** | [選ぶだけでコピー](#copy-on-select)（`copyOnSelect`、既定はオフ）、[クリックしたパスをペインに開く](#file-link-opens-pane)（`fileLinkOpensPane`、既定はオン）、[質問ペイン](#question-pane)（`questionPaneEnabled`）、Claude が**送信**として読むキー（[Enter — 送信と改行](#terminal-submit)、`terminalSubmit`）、[tmux のプレフィックスキー](#tmux-prefix)（`tmuxPrefix`、既定は無効） |
+| **ターミナルのキー** | [選ぶだけでコピー](#copy-on-select)（`copyOnSelect`、既定はオフ）、[クリックしたパスをペインに開く](#file-link-opens-pane)（`fileLinkOpensPane`、既定はオン）、[会話ペインでターミナルを覆う](#conversation-pane-covers-terminal)（`conversationPaneCoversTerminal`、既定はオフ）、[質問ペイン](#question-pane)（`questionPaneEnabled`）、Claude が**送信**として読むキー（[Enter — 送信と改行](#terminal-submit)、`terminalSubmit`）、[tmux のプレフィックスキー](#tmux-prefix)（`tmuxPrefix`、既定は無効） |
 | **キーボードショートカット** | すべての動作と `send` の行を、割り当ての有無にかかわらず並べた一覧です（ここでは変えられません）。**最初はすべて 未設定** です。**おすすめのキー** の欄で、このマシン向けの入門セットを一度に入れられます（まだキーの無い動作と、使われていないキーにだけ入ります）。ほかは **ショートカットを設定する…** で `mulmoterminal-keys` スキルが `keymap` に書きます（→ [キーボードショートカット](#keymap)） |
 | **音声入力** | 音声入力で**話す言語**（ブラウザの言語 / 発話ごとに自動で判定 / 固定）。文字起こしのできるマシンでだけ出ます |
 | **モデルとバックエンド** | 新しいセルを始める **既定のエージェント**、セッションを動かせるバックエンドと、それぞれが今 **使用可** か、自分のやり方で Claude Code を起動する[カスタムエージェント](#custom-agents)、[2 つ目以降の契約](#accounts)。どの一覧も、ここで追加と削除ができます。**バックエンドを追加する…** で `mulmoterminal-model` スキルを起動します（→ [別のモデルで動かす](providers.html)） |
@@ -1249,6 +1249,22 @@ PuTTY や iTerm2 が昔からそうなっている挙動で、Windows Terminal �
 **設定 → ターミナルのキー** にチェックボックスがあり、こちらは即座に反映されます。ファイルを手で書いた
 場合は、[`copyOnSelect`](#copy-on-select) と同じく設定画面の **設定ファイルを読み直す** を押してください。
 
+## 会話ペインをターミナルを覆って開く（`conversationPaneCoversTerminal`） {#conversation-pane-covers-terminal}
+
+会話ペイン（セルのヘッダーの**履歴**メニュー）は、**拡大中のターミナルの横**に開きます。過去のやり取りを
+確認したり、コマンドをコピーしたり、整った表を見たりしながら入力できます。ペインの拡大ボタンを押すと、
+閉じるまで全幅になります。
+
+この設定をオンにすると、毎回ターミナルを覆って開きます。**既定はオフ** です。オンのときは、拡大ボタンで
+ターミナルの横に戻せます。
+
+```json
+{ "conversationPaneCoversTerminal": true }
+```
+
+**設定 → ターミナルのキー** にチェックボックスがあり、次にペインを開いたときから効きます。ファイルを手で
+書いた場合は、[`copyOnSelect`](#copy-on-select) と同じく設定画面の **設定ファイルを読み直す** を押してください。
+
 ## サイドペインから答える（`questionPaneEnabled`） {#question-pane}
 
 Claude のセッションが何かを尋ねて止まったとき —— 普段は矢印キーで答える `AskUserQuestion` の
@@ -2227,6 +2243,7 @@ posted by MulmoTerminal
 | `keymap` | ユーザ定義のキーボードショートカット。**既定は空——何も割り当てられていない**（→ [キーボードショートカット](#keymap)） |
 | `copyOnSelect` | マウスで選択し終えた時点で、キーを押さずにクリップボードへ入れる。**既定オフ**（→ [選択したらコピー](#copy-on-select)） |
 | `fileLinkOpensPane` | ターミナルに出たファイルパスをクリックしたとき、そのセルの横の Files ペインに開く（タイル表示でも）。**既定オン**。`false` でタイル表示のクリックを以前の行き先に戻す（→ [クリックしたパスをペインに開く](#file-link-opens-pane)） |
+| `conversationPaneCoversTerminal` | 会話ペインを、拡大中のターミナルの横ではなく、ターミナルを覆って開く。**既定オフ**（→ [会話ペインをターミナルを覆って開く](#conversation-pane-covers-terminal)） |
 | `questionPaneEnabled` | Claude のセッションの質問を、拡大したターミナルの横のペインにボタンとして出す。**既定オフ**（→ [サイドペインから答える](#question-pane)） |
 | `prWorkdirFooter` | 作成した PR の本文末尾に `work in <クローン名>` を書く（→ [この PR はどのクローンの作業か](#pr-workdir-footer)）。**既定オン**、`false` で無効 |
 | `appendSystemPrompt` | 返信の最後に「何を頼まれたか / できたこと / できていないこと」のまとめを書かせる（→ [返信の最後のまとめを切る](#append-system-prompt)）。**既定オン**、`false` で無効。`.mulmoterminal.json` の指定が優先 |

@@ -99,7 +99,7 @@ More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.h
 More: [Conversations](conversation.html)
 
 ### Reading a conversation
-- The conversation pane shows a session's exchange as Markdown, back to the start; a link to a file in a reply opens as that path clicked in the terminal would
+- The conversation pane shows a session's exchange as Markdown beside the terminal (or over it, a setting), back to the start; a link to a file in a reply opens as that path clicked in the terminal would
 - The prompts pane lists the prompts you sent, newest first
 - The activity timeline lists tool calls
 - Answer Claude's multiple-choice questions (AskUserQuestion) with buttons
