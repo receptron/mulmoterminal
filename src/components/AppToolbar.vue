@@ -42,6 +42,8 @@ import { libraryViewOpen } from "../composables/useLibraryView";
 import { processesViewOpen } from "../composables/useProcessesView";
 import { usageViewOpen } from "../composables/useUsageView";
 import { automationsViewOpen } from "../composables/useAutomationsView";
+import { overviewViewOpen, useOverviewView } from "../composables/useOverviewView";
+import { overview, useOverviewFeed } from "../composables/overviewStore";
 import { useSoundEnabled } from "../composables/useSoundEnabled";
 import { audioBlocked } from "../composables/audioUnlockState";
 import { soundButtonState } from "./soundButtonState";
@@ -90,6 +92,12 @@ const pinActive = (pin: Shortcut): boolean => browseView.value.mode === "detail"
 const { isOpen: accountingOpen } = useAccountingView();
 const { isOpen: wikiOpen } = useWikiBrowse();
 const { isOpen: prsOpen } = useGithubView();
+const { isOpen: overviewOpen } = useOverviewView();
+useOverviewFeed();
+const waitingCount = computed(() => overview.value?.waiting.length ?? 0);
+const overviewTitle = computed(() =>
+  waitingCount.value > 0 ? `${t("overview.title")} (${t("overview.waitingTitle", { count: waitingCount.value })})` : t("overview.title"),
+);
 const { enabled: soundEnabled, toggle: toggleSound } = useSoundEnabled();
 const soundButton = computed(() => soundButtonState(soundEnabled.value, audioBlocked.value));
 const soundLabel = computed(() => t(soundButton.value.labelKey));
@@ -241,6 +249,17 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
         :aria-label="t('tips.toolbar.switchView')"
       >
         <LauncherButton icon="grid_view" :title="t('tips.toolbar.gridTitle')" :label="t('tips.toolbar.gridLabel')" :active="onGridRoute" @click="showGrid" />
+        <!-- What needs the user, over every project (#4225), with how many are waiting. -->
+        <span class="relative inline-flex flex-none">
+          <LauncherButton icon="inbox" :title="overviewTitle" :label="overviewTitle" :active="overviewOpen" @click="overviewViewOpen" />
+          <span
+            v-if="waitingCount"
+            data-testid="overview-badge"
+            class="pointer-events-none absolute right-px top-px box-border h-[14px] min-w-[14px] rounded-[7px] bg-amber px-[3px] font-sans text-[9px] font-bold leading-[14px] text-black"
+            aria-hidden="true"
+            >{{ waitingCount > 99 ? "99+" : waitingCount }}</span
+          >
+        </span>
         <!-- The way IN to the workspace's own data, beside the views it is a peer of — the content
              surfaces used to be reachable only from the single view (#886), which left them with
              no door at all once that view goes. One button here rather than four: the rest appear

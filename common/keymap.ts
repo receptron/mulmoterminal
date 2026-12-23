@@ -71,6 +71,7 @@ export const KEYMAP_ACTIONS = [
   "screen-processes",
   "screen-usage",
   "screen-automations",
+  "screen-overview",
   "screen-toggle",
   "settings-open",
   "sound-toggle",

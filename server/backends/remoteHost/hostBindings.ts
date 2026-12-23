@@ -47,7 +47,7 @@ export interface RemoteHostDeps {
 const spawnChat = (spawnClaudePty: SpawnClaudePty, message: string) => {
   const sessionId = randomUUID();
   spawnClaudePty(sessionId, null, null, { initialPrompt: message });
-  markUnplacedSession(sessionId);
+  markUnplacedSession(sessionId, "claude", true, ptys.get(sessionId)?.cwd);
   return { chatId: sessionId };
 };
 
@@ -59,7 +59,7 @@ const spawnChat = (spawnClaudePty: SpawnClaudePty, message: string) => {
 const spawnIssueSeed = async (spawnIssueSession: SpawnIssueSession, agent: TerminalAgent, cwd: string, seed: string, run: boolean): Promise<SpawnedSession> => {
   // The phone offers no account; its issue sessions run on the default login.
   const spawned = await spawnIssueSession(agent, cwd, seed, run, null);
-  markUnplacedSession(spawned.sessionId, spawned.agent);
+  markUnplacedSession(spawned.sessionId, spawned.agent, true, cwd);
   return spawned;
 };
 

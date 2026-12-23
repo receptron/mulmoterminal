@@ -2,6 +2,7 @@ import { launchMcpGroupsJa } from "./launchMcpGroups/ja";
 import type { Messages } from "./messages";
 import { usageViewJa } from "./usageView/ja";
 import { automationsViewJa } from "./automationsView/ja";
+import { overviewJa } from "./overview/ja";
 import { blueprintsJa } from "./blueprints/ja";
 import { tipsJa } from "./tips/ja";
 import { commandPaletteJa } from "./commandPalette/ja";
@@ -601,6 +602,7 @@ export const ja: Messages = {
   },
   usageView: usageViewJa,
   ...automationsViewJa,
+  ...overviewJa,
   rowMenu: rowMenuJa,
   fileOutline: {
     button: "見出し",

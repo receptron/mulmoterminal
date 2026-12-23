@@ -36,7 +36,7 @@ vi.mock("node:fs", async (importOriginal) => {
 
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
 const { runCompletionHook } = await import("../../../server/session/activity/completion-hooks.js");
-const { isFailedWorker, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { isFailedWorker, sessionCwd, unplacedSessionRows } = await import("../../../server/session/registry.js");
 const { mountSessionRoutes } = await import("../../../server/routes/session-routes.js");
 
 const app = express();
@@ -68,6 +68,7 @@ describe("what a spawn leaves waiting for a cell", () => {
   it("marks a visible chat as unplaced", async () => {
     const id = await spawn(false);
     expect(unplacedSessionRows().map((r) => r.id)).toContain(id);
+    expect(sessionCwd(id)).toBeTruthy();
   });
 
   it("does NOT mark a hidden worker", async () => {

@@ -10,6 +10,11 @@ import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { lastHookEvent, lastPrompts, openQuestions, ptys } from "../../../server/session/registry";
 
 const promptRead = vi.hoisted(() => ({ release: (): void => undefined }));
+// The real one writes the user's own activity file.
+vi.mock("../../../server/session/registry.js", async (original) => ({
+  ...(await original<typeof import("../../../server/session/registry.js")>()),
+  persistActivityState: () => undefined,
+}));
 vi.mock("../../../server/session/session-reads.js", () => ({
   // The UserPromptSubmit header hook awaits this read; the spec decides when it returns.
   latestUserPrompt: vi.fn(

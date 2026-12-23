@@ -59,6 +59,7 @@ export const shortcutActionsEn = {
   screenProcesses: "Go to Processes",
   screenUsage: "Go to Usage",
   screenAutomations: "Go to Automations",
+  screenOverview: "Go to Overview",
   screenToggle: "Go back and forth between the last screen and where it was opened from",
   settingsOpen: "Open Settings",
   soundToggle: "Turn the notification sound on / off",

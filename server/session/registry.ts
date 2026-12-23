@@ -351,9 +351,11 @@ const placedSessions = new Set<string>();
 
 /** Note that the server spawned a VISIBLE session nobody has a cell for yet. The agent travels
  *  with the id for the same reason it does everywhere else: the cell has to reconnect on the right
- *  endpoint, and by the time this is read the running process may be gone. */
-export function markUnplacedSession(id: string, agent: UnplacedKind = "claude", reveal = true): void {
+ *  endpoint, and by the time this is read the running process may be gone. So is its directory (`cwd`),
+ *  which a cell would otherwise be the first to record. */
+export function markUnplacedSession(id: string, agent: UnplacedKind = "claude", reveal = true, cwd?: string): void {
   if (!isValidSessionId(id) || unplacedSessions.has(id)) return;
+  if (cwd) rememberSessionCwd(id, cwd);
   const mark = { agent, reveal };
   unplacedSessions.set(id, mark);
   appendUnplacedSession(id, mark);

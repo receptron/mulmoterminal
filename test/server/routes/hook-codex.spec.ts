@@ -8,6 +8,11 @@ import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { lastHookEvent, ptys } from "../../../server/session/registry";
 
+// The real one writes the user's own activity file.
+vi.mock("../../../server/session/registry.js", async (original) => ({
+  ...(await original<typeof import("../../../server/session/registry.js")>()),
+  persistActivityState: () => undefined,
+}));
 vi.mock("../../../server/session/session-reads.js", () => ({
   latestUserPrompt: vi.fn(async () => null),
   sessionLastTurn: vi.fn(async () => ({ prompt: null, reply: null })),

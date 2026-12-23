@@ -6,6 +6,7 @@ import type { WebSocket } from "ws";
 import type { WorkerStatus } from "../../common/workerStatus.js";
 import type { SessionAgent } from "../../common/sessionAgent.js";
 import type { OutputRelay } from "./pty/output-relay.js";
+import type { OpenDialog } from "./activity/open-dialogs.js";
 import type { TerminalModeTracker } from "./pty/terminal-mode-tracker.js";
 
 export interface Activity {
@@ -15,6 +16,8 @@ export interface Activity {
   at?: number;
   // How many background tasks the last turn left running (#3977). Absent reads as none.
   background?: number;
+  // The dialogs it is stopped on (activity/open-dialogs.ts). Absent when none.
+  dialogs?: readonly OpenDialog[];
 }
 
 // A live PTY and its (possibly detached) browser socket.

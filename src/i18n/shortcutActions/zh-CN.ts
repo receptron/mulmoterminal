@@ -59,6 +59,7 @@ export const shortcutActionsZhCN = {
   screenProcesses: "前往进程",
   screenUsage: "前往用量",
   screenAutomations: "前往自动化",
+  screenOverview: "前往总览",
   screenToggle: "在上一个画面和打开它的原画面之间来回切换",
   settingsOpen: "打开设置",
   soundToggle: "开启 / 关闭通知音",

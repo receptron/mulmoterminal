@@ -1,9 +1,20 @@
 import { insertFor, unplacedCell, type GridState } from "./gridTabs";
 import { cellSlotKey } from "./cellSlotKey";
+import { isRecord } from "../../common/isRecord";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { holdFocusOnNextAttach } from "../composables/useTerminalConnections";
 
 /** A row of /api/sessions/unplaced, as far as placing it goes. */
 export type UnplacedRow = Record<string, unknown> & { id: string };
+
+const isUnplacedRow = (row: unknown): row is UnplacedRow => isRecord(row) && typeof row.id === "string" && row.id !== "";
+
+export async function unplacedRows(): Promise<UnplacedRow[]> {
+  const res = await fetchWithTimeout("/api/sessions/unplaced");
+  if (!res.ok) return [];
+  const body: unknown = await res.json();
+  return isRecord(body) && Array.isArray(body.sessions) ? body.sessions.filter(isUnplacedRow) : [];
+}
 
 // A cell placed with `reveal: false` (#4046) still mounts: the enlarged views park every cell live,
 // and a tiled page renders its own, then or later when a sort reorders the page. Attaching a terminal

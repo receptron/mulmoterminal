@@ -11,6 +11,7 @@ import {
   queryWithoutDeepLink,
   startFollowing,
   type FollowedCell,
+  type GridDeepLink,
 } from "../components/gridDeepLink";
 import type { Cell, GridState } from "../components/gridTabs";
 import { cellClosing } from "./useCellCloseNotice";
@@ -49,37 +50,76 @@ function usePageTurns() {
   return { record, turnedByLink: (): boolean => turned };
 }
 
+const focusedFrame = (): HTMLIFrameElement | null => (document.activeElement instanceof HTMLIFrameElement ? document.activeElement : null);
+
+// A preview's input is not heard here, so its taking the keyboard stands for it.
+function untilFrameUsed(): () => boolean {
+  const before = focusedFrame();
+  return () => focusedFrame() === null || focusedFrame() === before;
+}
+
+export interface LinkedCells {
+  /** A link is being followed: it goes before whatever else would bring a cell to the front. */
+  followed: () => void;
+  /** Gives a session the server started its cell, if it has none, unless the link is no longer `wanted`. */
+  place: (session: string, wanted: () => boolean) => Promise<void>;
+}
+
 /** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell.
  *  Returns whether a page change was following's own, for the grid's sort-focus guard. */
-export function useGridDeepLink(state: Ref<GridState>, order: () => readonly number[], jumpToTerminal: (uid: number) => void) {
+export function useGridDeepLink(
+  state: Ref<GridState>,
+  order: () => readonly number[],
+  jumpToTerminal: (uid: number) => void,
+  links: LinkedCells = { followed: () => undefined, place: async () => undefined },
+) {
   // A cell the server has closed stays in the grid until it would be shown, then goes before it renders: not a match.
   const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid && !cellClosing(uid)));
   const showMissed = useMissedNotice();
   let follow: FollowedCell | null = null;
   const pageTurns = usePageTurns();
+  // Counts what makes a jump still waiting for its answer unwanted: another link, a screen over the grid, and
+  // anything the user does, since the jump takes the keyboard.
+  let moves = 0;
   const stopFollowing = (): void => {
     follow = null;
+    moves += 1;
   };
   onMounted(() => INPUT_EVENTS.forEach((type) => window.addEventListener(type, stopFollowing, true)));
-  onBeforeUnmount(() => INPUT_EVENTS.forEach((type) => window.removeEventListener(type, stopFollowing, true)));
+  onBeforeUnmount(() => {
+    stopFollowing();
+    INPUT_EVENTS.forEach((type) => window.removeEventListener(type, stopFollowing, true));
+  });
   const goTo = (uid: number): void => {
     jumpToTerminal(uid);
     follow = startFollowing(uid, state.value);
   };
+  const goToLinked = (link: GridDeepLink): boolean => {
+    const uid = deepLinkTarget(link, ordered());
+    if (uid !== null) goTo(uid);
+    return uid !== null;
+  };
+  // At once when the cell is here, else once the linked session has been given one.
+  const follows = async (link: GridDeepLink): Promise<void> => {
+    links.followed();
+    if (goToLinked(link)) return showMissed(false);
+    const [at, noFrameUsed] = [moves, untilFrameUsed()];
+    const wanted = (): boolean => at === moves && noFrameUsed();
+    if (link.valid && link.host === null && link.session !== null) await links.place(link.session, wanted);
+    if (wanted()) showMissed(!goToLinked(link));
+  };
   const onRoute = (route: RouteLocationNormalizedLoaded): void => {
     if (route.name !== "terminals") {
       // Another screen is over the grid, and the view beneath one does not change while it is open.
-      follow = null;
+      stopFollowing();
       return showMissed(false);
     }
     const link = gridDeepLinkOf(route.query);
     if (link === null) return;
-    follow = null;
+    stopFollowing();
     // Replaced, not pushed: the link is one-shot, and Back must not land on it to jump again.
     void router.replace({ name: "terminals", query: queryWithoutDeepLink(route.query), hash: route.hash });
-    const uid = deepLinkTarget(link, ordered());
-    showMissed(uid === null);
-    if (uid !== null) goTo(uid);
+    void follows(link);
   };
   // Post-flush: leaving the office restores the grid's own view in a pre-flush watcher, which would undo the jump.
   watch(() => router.currentRoute.value, onRoute, { immediate: true, flush: "post" });

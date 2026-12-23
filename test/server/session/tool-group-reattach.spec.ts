@@ -39,6 +39,7 @@ vi.mock("../../../server/session/pty/pty-spawn.js", () => ({
   },
 }));
 
+vi.mock("../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
 vi.mock("../../../server/session/registry.js", () => ({
   knownSessions: new Map(),
   launchChoices: new Map(),

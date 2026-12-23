@@ -48,6 +48,20 @@ describe("answerQuestion", () => {
     forgetAnsweredQuestion("w2");
   });
 
+  it("types nothing into a dialog that has closed, though its call is still recorded as running", async () => {
+    const d = { ...deps([CALL("t1", "running")]), stillOpen: () => false };
+    expect(await answerQuestion(d, { sessionId: "w3", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).not.toHaveBeenCalled();
+  });
+
+  it("stops where it is when the dialog closes between two keys", async () => {
+    const open = deps([CALL("t1", "running")]);
+    const d = { ...open, stillOpen: () => open.write.mock.calls.length === 0 };
+    expect(await answerQuestion(d, { sessionId: "w4", toolUseId: "t1", picks: [[1]] })).toEqual({ ok: false, reason: "partial" });
+    expect(open.write).toHaveBeenCalledTimes(1);
+    forgetAnsweredQuestion("w4");
+  });
+
   it("refuses when the typing watch belongs to another dialog", async () => {
     const d = { ...deps([CALL("t1", "running")]), watchedDialog: () => "permission-dialog" };
     expect(await answerQuestion(d, { sessionId: "w1", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });

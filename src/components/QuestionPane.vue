@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import type { AnswerFailure, AskQuestionEvent } from "../../common/askQuestion";
 import { useI18n } from "vue-i18n";
 
@@ -10,9 +10,6 @@ const { t } = useI18n();
 // This pane does NOT replace the dialog: the terminal is still showing it, and answering there
 // still works. Picking here types arrow keys and Enter into that same dialog, so whichever end
 // answers first wins and neither has to know about the other.
-//
-// Its tips and aria-labels come from `tips.panes` (#2408); the visible words are still English, as
-// in every pane — the app moves surface by surface (#1566).
 const props = defineProps<{
   // Null when the session has no question up: the pane shows its empty state rather than unmounting,
   // so a question answered in the terminal leaves an explanation behind instead of a vanished pane.
@@ -26,15 +23,10 @@ const props = defineProps<{
   // takes that panel's width and has no expand / close of its own, which would act on a slot it is
   // not in.
   embedded?: boolean;
+  // On a screen with no terminal beside it (the Overview, #4225): no heading of its own, and nothing
+  // about the keys it presses there.
+  plain?: boolean;
 }>();
-
-// `closed` never reaches here: the pane simply goes, because the question is genuinely answered.
-const FAILURE_TEXT: Record<AnswerFailure, string> = {
-  closed: "That question is no longer the one on screen — it was answered or cancelled elsewhere.",
-  "bad-picks": "Those choices did not fit the question. It may have changed — try again.",
-  unwritable: "This terminal cannot be typed into from here. It outlived a server restart, so answer in the terminal itself.",
-  partial: "Part of the answer reached the dialog before it was interrupted, so where it stands is no longer known from here. Finish it in the terminal.",
-};
 
 const emit = defineEmits<{ answer: [picks: number[][]]; say: [text: string]; close: []; toggleExpand: [] }>();
 
@@ -63,7 +55,10 @@ const picks = ref<number[][]>([]);
 // None of the options fits. The dialog's own `Type something` row IS a text field, so these words
 // go there and come back as the answer (#1693) — the same act as pressing a button, in the user's
 // own words.
-const other = ref("");
+// Kept by the parent when it binds it: what is typed then outlives this pane.
+const other = defineModel<string>("words", { default: "" });
+// Several of these are on one screen in the Overview, so the field cannot have a fixed id.
+const otherId = useId();
 
 function sayOther(): void {
   const text = other.value.trim();
@@ -74,9 +69,12 @@ watch(
   () => props.event?.toolUseId,
   () => {
     picks.value = questions.value.map(() => []);
-    other.value = "";
   },
   { immediate: true },
+);
+watch(
+  () => props.event?.toolUseId,
+  () => (other.value = ""),
 );
 
 // A lone single-select question is the common shape, and there the option button IS the answer —
@@ -110,8 +108,8 @@ function choose(qi: number, oi: number): void {
 
 <template>
   <section class="flex flex-col bg-deep" :class="embedded ? 'w-full rounded-md border border-border' : 'h-full w-[340px] shrink-0 border-l border-border'">
-    <div class="flex items-center justify-between bg-panel px-4 py-2 font-sans text-[14px] text-fg">
-      <span class="font-semibold">Question</span>
+    <div v-if="!plain" class="flex items-center justify-between bg-panel px-4 py-2 font-sans text-[14px] text-fg">
+      <span class="font-semibold">{{ t("questionPane.title") }}</span>
       <!-- Expand then close, in that order, as the Canvas and Tools headers have them: the panes
            share one slot, so the same control must sit in the same place in all of them. -->
       <div v-if="!embedded" class="flex items-center gap-1">
@@ -140,11 +138,11 @@ function choose(qi: number, oi: number): void {
     </div>
 
     <div class="flex-1 overflow-y-auto px-4 py-3 font-sans text-[13px] text-fg">
-      <p v-if="!event" class="text-dim">Nothing is being asked right now. The pane opens by itself when this session asks something.</p>
+      <p v-if="!event" class="text-dim">{{ t("questionPane.empty") }}</p>
 
       <template v-else>
         <p v-if="failure" data-testid="question-failure" class="mb-3 rounded border border-border bg-panel px-3 py-2 text-[12px]" role="alert">
-          {{ FAILURE_TEXT[failure] }}
+          {{ t(`questionPane.failure.${failure}`) }}
         </p>
 
         <div v-for="(question, qi) in answerable ? questions : []" :key="`${event.toolUseId}-${qi}`" class="mb-4">
@@ -175,20 +173,20 @@ function choose(qi: number, oi: number): void {
           :disabled="!canSubmit"
           @click="submit"
         >
-          Send
+          {{ t("questionPane.send") }}
         </button>
 
         <!-- None of the options fits. Declining is what the dialog itself offers here, so this says
              so rather than pretending the text goes into the question. -->
         <div v-if="canUseWords" class="mt-3 border-t border-border pt-3">
-          <label class="mb-1 block text-[12px] text-dim" for="question-other">Answer in your own words</label>
+          <label class="mb-1 block text-[12px] text-dim" :for="otherId">{{ t("questionPane.ownWords") }}</label>
           <textarea
-            id="question-other"
+            :id="otherId"
             v-model="other"
             data-testid="question-other"
             rows="2"
             class="w-full resize-y rounded border border-border bg-elevated px-2 py-1.5 text-[13px] text-fg"
-            placeholder="Answer in your own words"
+            :placeholder="t('questionPane.ownWords')"
             @keydown.enter.meta.prevent="sayOther"
           />
           <button
@@ -198,14 +196,14 @@ function choose(qi: number, oi: number): void {
             :disabled="other.trim().length === 0"
             @click="sayOther"
           >
-            Answer with this
+            {{ t("questionPane.sendWords") }}
           </button>
-          <p class="mt-1 text-[12px] text-dim">Typed into the question's own “Type something” field, so it comes back as your answer.</p>
+          <p v-if="!plain" class="mt-1 text-[12px] text-dim">{{ t("questionPane.ownWordsNote") }}</p>
         </div>
 
         <!-- Said plainly because it is the one thing about this pane that surprises people: the
              terminal dialog never went away, and answering it there is still the faster path. -->
-        <p v-if="answerable" class="mt-3 text-[12px] text-dim">Answering here presses the keys in the terminal. You can still answer the dialog directly.</p>
+        <p v-if="answerable && !plain" class="mt-3 text-[12px] text-dim">{{ t("questionPane.keysNote") }}</p>
       </template>
     </div>
   </section>

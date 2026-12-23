@@ -196,6 +196,25 @@ describe("ChatView, waiting on a dialog", () => {
     w.unmount();
   });
 
+  it("goes on saying why an answer was refused, for as long as the host offers that question", async () => {
+    const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (isAnswerUrl(url)) return Promise.resolve(new Response(JSON.stringify({ ok: false, reason: "unwritable" }), { status: 409 }));
+        return Promise.resolve(answers(String(url).includes("/api/question/") ? { question, dialogPending: true } : page([])));
+      }),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    await w.get('[data-testid="question-option"]').trigger("click");
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await flushPromises();
+    expect(w.get('[data-testid="question-failure"]').text()).toContain("answer in the terminal");
+    w.unmount();
+  });
+
   it("does not put the buttons back for an answer that failed after the session moved on", async () => {
     const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] };
     const held: { fail?: () => void } = {};

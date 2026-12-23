@@ -13,6 +13,12 @@ import type { PushKind } from "../../../common/pushKinds.js";
 // outcome of a scheduled run reads the difference (a finished turn carries no error field to read).
 export type CodexTurnBoundary = "started" | "completed" | "aborted";
 
+export interface TimedTurnBoundary {
+  boundary: CodexTurnBoundary;
+  /** When codex wrote it, or null when its row carries no readable time. */
+  atMs: number | null;
+}
+
 // codex boundaries are routed through the SAME effect table as claude's hooks, so what a
 // turn boundary does to the working / attention flags is defined once rather than per
 // agent. The rollout records nothing while an approval dialog is up, so there is no
@@ -40,11 +46,12 @@ export function takeCompleteLines(pending: string, chunk: string): { lines: stri
 
 // The `event_msg` payload type of a line, or null for anything else. A `turn_context` row
 // carries a turn_id but no payload.type, so matching on the payload alone would misread it.
-function eventType(line: string): string | null {
+function eventOf(line: string): { type: string; atMs: number | null } | null {
   try {
     const doc: unknown = JSON.parse(line);
     if (!isRecord(doc) || doc.type !== "event_msg" || !isRecord(doc.payload)) return null;
-    return typeof doc.payload.type === "string" ? doc.payload.type : null;
+    const atMs = typeof doc.timestamp === "string" ? Date.parse(doc.timestamp) : Number.NaN;
+    return typeof doc.payload.type === "string" ? { type: doc.payload.type, atMs: Number.isNaN(atMs) ? null : atMs } : null;
   } catch {
     return null; // a row that isn't JSON — codex writes none, but a torn file could
   }
@@ -63,14 +70,16 @@ const TURN_END_BOUNDARY: ReadonlyMap<string, CodexTurnBoundary> = new Map([
 
 // The turn boundaries in these lines, oldest first. A turn that both starts and finishes
 // within one poll yields both, in order, so no transition is collapsed away.
-export function turnBoundaries(lines: string[]): CodexTurnBoundary[] {
+export function timedTurnBoundaries(lines: string[]): TimedTurnBoundary[] {
   return lines.flatMap((line) => {
-    const type = eventType(line);
-    if (type === "task_started") return ["started" as const];
-    const end = type === null ? undefined : TURN_END_BOUNDARY.get(type);
-    return end === undefined ? [] : [end];
+    const event = eventOf(line);
+    if (event === null) return [];
+    const boundary = event.type === "task_started" ? "started" : TURN_END_BOUNDARY.get(event.type);
+    return boundary === undefined ? [] : [{ boundary, atMs: event.atMs }];
   });
 }
+
+export const turnBoundaries = (lines: string[]): CodexTurnBoundary[] => timedTurnBoundaries(lines).map(({ boundary }) => boundary);
 
 // What a boundary does: the flag changes, and whether the phone should hear about it.
 // Both come from claude's tables so the two agents cannot drift apart — a codex turn that

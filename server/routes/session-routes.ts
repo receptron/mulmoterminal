@@ -24,6 +24,8 @@ import {
   failedWorkersHydrated,
   unplacedSessionsHydrated,
   placedSessionsHydrated,
+  devTerminalCwdsHydrated,
+  rememberedSessionDir,
   unplacedSessionRows,
   ptys,
   devTerminalSessions,
@@ -729,7 +731,7 @@ export function mountSessionRoutes(app: Express, deps: SessionRouteDeps): void {
   // and a spec pins that, since "it happens not to be marked" and "it cannot be marked" read the
   // same until someone adds a caller.
   app.get("/api/sessions/unplaced", async (_req, res) => {
-    await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated]);
+    await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated, devTerminalCwdsHydrated]);
     const sessions = unplacedSessionRows().map(({ id, agent, reveal }) => {
       const entry = ptys.get(id);
       // A session whose PTY is gone (the server restarted, tmux ended) is still worth adopting —
@@ -737,7 +739,7 @@ export function mountSessionRoutes(app: Express, deps: SessionRouteDeps): void {
       // exactly that case: a codex session adopted as claude reconnects on the wrong endpoint, and
       // the entry that would have said so is what is missing (Codex, PR #1189). The live entry
       // still wins when there is one — it is the process actually running.
-      return { id, agent: entry?.agent ?? agent, cwd: entry?.cwd ?? null, reveal };
+      return { id, agent: entry?.agent ?? agent, cwd: entry?.cwd ?? rememberedSessionDir(id), reveal };
     });
     res.json({ sessions });
   });
