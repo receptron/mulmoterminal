@@ -112,6 +112,44 @@ describe("useOfficeCollectionsGuide", () => {
     expect(guide.full.value).toBe(true);
   });
 
+  describe("when the user leaves the list while an example is starting", () => {
+    const startAndLeave = async () => {
+      const onList = ref(true);
+      const guide = useOfficeCollectionsGuide(() => onList.value);
+      let answer: (outcome: string) => void = vi.fn();
+      startOfficeRequest.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const starting = guide.start("Make a collection.");
+      const wanted = (): boolean | undefined => startOfficeRequest.mock.calls[0]?.[1]();
+      expect(wanted()).toBe(true);
+      onList.value = false;
+      await flushPromises();
+      expect(wanted()).toBe(false);
+      return { onList, guide, wanted, finish: (outcome: string) => (answer(outcome), starting) };
+    };
+
+    it("does not want it again on coming back", async () => {
+      const { onList, wanted } = await startAndLeave();
+      onList.value = true;
+      await flushPromises();
+      expect(wanted()).toBe(false);
+    });
+
+    it("starts another one on coming back, which the end of the first does not touch", async () => {
+      const { onList, guide, finish } = await startAndLeave();
+      onList.value = true;
+      await flushPromises();
+      expect(guide.busy.value).toBe(false);
+      startOfficeRequest.mockReturnValueOnce(new Promise(() => undefined));
+      void guide.start("Make another one.");
+      expect(startOfficeRequest.mock.calls[1]?.[0]).toBe("Make another one.");
+      expect(startOfficeRequest.mock.calls[1]?.[1]()).toBe(true);
+      await finish("full");
+      expect(guide.busy.value).toBe(true);
+      expect(guide.full.value).toBe(false);
+      expect(push).not.toHaveBeenCalled();
+    });
+  });
+
   it("goes nowhere when the request was dropped", async () => {
     startOfficeRequest.mockResolvedValue("dropped");
     const guide = useOfficeCollectionsGuide(() => true);

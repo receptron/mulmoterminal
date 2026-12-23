@@ -43,6 +43,7 @@ let listedDocuments: OfficeDocumentRow[];
 let documentsFail: boolean;
 /** Whether the server refuses to open a document in a conversation. */
 let openFails: boolean;
+let openAnswer: object; // what the server says besides that an open went well
 
 function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
@@ -81,6 +82,7 @@ beforeEach(() => {
   listedDocuments = [doc()];
   documentsFail = false;
   openFails = false;
+  openAnswer = {};
   forgetOpenedIn();
   resetChatDrafts();
   vi.stubGlobal(
@@ -90,7 +92,7 @@ beforeEach(() => {
       if (init?.method === "POST") {
         posts.push({ url, body: JSON.parse(String(init.body)) });
         if (openFails && url.endsWith("/open")) return new Response("no", { status: 500 });
-        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+        return new Response(JSON.stringify({ ok: true, ...openAnswer }), { status: 200, headers: { "content-type": "application/json" } });
       }
       if (url.includes("/occupancy")) await occupancyGate;
       if (heldRequest && url.includes(heldRequest.url)) await heldRequest.until;
@@ -127,6 +129,14 @@ describe("opening a document", () => {
     openFails = true;
     expect(await documents.open(doc(["s2"]))).toBe("failed");
     expect(officeOpenedIn().get("s2")).toBeUndefined();
+  });
+
+  it.each([{}, { shownAt: "42" }])("notes the time of the answer when the server does not say: %o", async (answer) => {
+    openAnswer = answer;
+    const before = Date.now();
+    const { documents } = setup([cell(1, "s1")], 1);
+    await documents.open(doc(["s1"]));
+    expect(officeOpenedIn().get("s1")?.get("d1")).toBeGreaterThanOrEqual(before);
   });
 
   // A Codex cell in the workspace can present a document too; office mode has no chat for it.
