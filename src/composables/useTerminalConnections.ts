@@ -48,7 +48,7 @@ import { initialFitGate, reportOnScreen, requestFit, type FitGate } from "./term
 import { createPtySizeSender, type PtySizeSender } from "./ptyWidthSettle";
 import type { CanvasAddon } from "@xterm/addon-canvas";
 import "@xterm/xterm/css/xterm.css";
-import { connWsUrl, type ConnTargetUrlInput } from "../components/wsUrl";
+import { connWsUrl, type ConfiguredLauncher, type ConnTargetUrlInput } from "../components/wsUrl";
 import { isRemoteHost } from "../components/remoteCell";
 import { connectionWillReturn, reconnectDelayMs, shouldReconnect } from "./reconnectPolicy";
 import type { RunCommand } from "../components/runCommand";
@@ -81,10 +81,10 @@ export interface ConnTarget extends Pick<ConnTargetUrlInput, "agent" | "launch" 
   cwd: string | null;
   devTerminal: boolean;
   command: RunCommand | null;
-  // A configured launcher (shell/codex/command) by index, or the OS default shell
+  // A configured launcher (shell/codex/command), or the OS default shell
   // (`{ shell: true }`, the header "new terminal" button). Unlike `command` this is a
   // PERSISTENT session — it reconnects on drop and reattaches by session id, like a Claude cell.
-  launcher: { index: number } | { shell: true } | null;
+  launcher: ConfiguredLauncher | { shell: true } | null;
   // The user opens `sessionId` now; absent for a view that goes on with one it had.
   opened?: boolean;
 }

@@ -13,6 +13,19 @@ export function parseIndexParam(raw: string | null): number {
   return raw !== null && /^\d+$/.test(raw) ? Number(raw) : NaN;
 }
 
+/** What a launch endpoint is asked to start: a configured launcher, or the OS default shell. */
+export interface LaunchRequest {
+  index: number;
+  label: string | null;
+  shell: boolean;
+}
+
+export const parseLaunchRequest = (params: URLSearchParams): LaunchRequest => ({
+  index: parseIndexParam(params.get("launcher")),
+  label: params.get("label"),
+  shell: params.get("shell") === "1",
+});
+
 // The agent a request selects, normalized. Only an exact match chooses a non-default agent;
 // everything else — including "CODEX", "", null, an array, or a missing param — falls back to
 // claude, the default backend. Case-sensitive on purpose: the query value comes straight from a

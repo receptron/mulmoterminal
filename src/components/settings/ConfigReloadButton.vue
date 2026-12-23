@@ -3,12 +3,14 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { wholeListSavesSettled, wholeListSavesWentWell } from "../../composables/wholeListSaver";
 import { reloadConfigFile, type ConfigReloadOutcome } from "../../composables/configReload";
+import { useConfigRefresh } from "../../composables/configRefresh";
 import { reloadPage } from "../../utils/reloadPage";
 
 // Reads ~/.mulmoterminal/config.json again after a hand-edit, or one an agent made with its own
 // tools (#2627). What the server adopted reaches this page by reloading it: every screen then reads
 // the config the one way it always does, rather than a second path that could miss one.
 const { t } = useI18n();
+const refreshConfig = useConfigRefresh();
 const busy = ref(false);
 const refusal = ref<Extract<ConfigReloadOutcome, { ok: false }> | null>(null);
 
@@ -19,9 +21,13 @@ async function reloadOnceSaved(): Promise<void> {
   if (!(await wholeListSavesWentWell())) return;
   const outcome = await reloadConfigFile();
   refusal.value = outcome.ok ? null : outcome;
-  if (!outcome.ok) return;
-  await wholeListSavesSettled();
-  reloadPage();
+  if (outcome.ok) {
+    await wholeListSavesSettled();
+    reloadPage();
+  }
+  // The page may still be here: the browser asks before leaving a running terminal, and an answer that
+  // was lost may have been a yes.
+  await refreshConfig();
 }
 
 async function reload() {

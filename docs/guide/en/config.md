@@ -83,7 +83,8 @@ That row is what to quote in a bug report.
 
 Below it, **Reload config file** reads `~/.mulmoterminal/config.json` again — after you edited it by
 hand, or an agent did with its own tools — and reloads the page to show it, **without restarting**
-MulmoTerminal. If the file does not parse, or its `keymap` has an entry that would stop MulmoTerminal
+MulmoTerminal. If the browser asks before leaving a running terminal and you stay, the page takes the
+new settings without being reloaded. If the file does not parse, or its `keymap` has an entry that would stop MulmoTerminal
 from starting, nothing is reloaded: the running settings stay, and the button says why. A provider
 key lives in the environment, so that one still needs a restart.
 

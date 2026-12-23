@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import {
   shellInvocation,
-  launcherAt,
+  launcherFor,
   defaultShellPath,
   defaultShellTarget,
   launchInvocation,
@@ -137,40 +137,54 @@ describe("launchTargetLabel", () => {
 // The browser sends only an index; the configured list IS the allowlist. Anything that is
 // not a real position must resolve to null rather than to undefined, which would spawn a
 // launcher with no command.
-describe("launcherAt", () => {
+describe("launcherFor", () => {
   const list = [
     { label: "shell", command: "$SHELL" },
     { label: "codex", command: "codex" },
     { label: "top", command: "top" },
   ];
 
-  it("returns the entry at a valid index", () => {
-    expect(launcherAt(list, 1)).toEqual({ label: "codex", command: "codex" });
+  // The page's list can be older than the server's, so the position is not believed over the label.
+  it.each([
+    [1, "codex", "codex"],
+    [0, "top", "top"],
+    [99, "shell", "$SHELL"],
+    [NaN, "shell", "$SHELL"],
+  ])("finds the entry by its label, whatever the index: %s %s", (index, label, command) => {
+    expect(launcherFor(list, index, label)).toEqual({ label, command });
+  });
+
+  it.each(["gone", "", "Codex"])("resolves nothing for a label that is not configured: %j", (label) => {
+    expect(launcherFor(list, 1, label)).toBeNull();
+  });
+
+  it("without a label, returns the entry at a valid index", () => {
+    expect(launcherFor(list, 1, null)).toEqual({ label: "codex", command: "codex" });
   });
 
   it("accepts the first and last positions", () => {
-    expect(launcherAt(list, 0)).toBe(list[0]);
-    expect(launcherAt(list, 2)).toBe(list[2]);
+    expect(launcherFor(list, 0, null)).toBe(list[0]);
+    expect(launcherFor(list, 2, null)).toBe(list[2]);
   });
 
   it("rejects one past either end", () => {
-    expect(launcherAt(list, -1)).toBeNull();
-    expect(launcherAt(list, 3)).toBeNull();
+    expect(launcherFor(list, -1, null)).toBeNull();
+    expect(launcherFor(list, 3, null)).toBeNull();
   });
 
   it("rejects a wildly out-of-range index", () => {
-    expect(launcherAt(list, 9999)).toBeNull();
-    expect(launcherAt(list, -9999)).toBeNull();
+    expect(launcherFor(list, 9999, null)).toBeNull();
+    expect(launcherFor(list, -9999, null)).toBeNull();
   });
 
   it("rejects a non-integer index", () => {
-    expect(launcherAt(list, 1.5)).toBeNull();
-    expect(launcherAt(list, NaN)).toBeNull();
-    expect(launcherAt(list, Infinity)).toBeNull();
-    expect(launcherAt(list, -Infinity)).toBeNull();
+    expect(launcherFor(list, 1.5, null)).toBeNull();
+    expect(launcherFor(list, NaN, null)).toBeNull();
+    expect(launcherFor(list, Infinity, null)).toBeNull();
+    expect(launcherFor(list, -Infinity, null)).toBeNull();
   });
 
   it("resolves nothing when no launcher is configured", () => {
-    expect(launcherAt([], 0)).toBeNull();
+    expect(launcherFor([], 0, null)).toBeNull();
   });
 });
