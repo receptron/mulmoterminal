@@ -23,7 +23,6 @@ import {
   setCellAgent,
   setCellParked,
   closeCell,
-  toggleExpand,
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
@@ -386,7 +385,7 @@ function dropCell(closing: GridState["cells"][number]): void {
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
 // which changes what is zoomed without touching the page.
-const onToggleExpand = (uid: number) => (state.value = toggleExpand(state.value, uid, orderUids.value));
+const onToggleExpand = jumps.toggleEnlarged;
 // Through the grid, so the enlargement is marked as the pane's and is given back when the pane closes.
 function enlargeForPane(uid: number): void {
   if (gridRef.value) gridRef.value.enlargeForPane(uid);

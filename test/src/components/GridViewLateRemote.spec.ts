@@ -51,7 +51,11 @@ const Tile = defineComponent({
   props: { cell: { type: Object as () => Cell, required: true } },
   setup({ cell }) {
     const status = useRemoteHostStatus(cell.remoteHost);
-    return () => h("div", { "data-uid": cell.uid }, mayConnect(status.value) ? [h(Terminal, { cell })] : []);
+    return () =>
+      h("div", { "data-uid": cell.uid }, [
+        h("button", { "data-goes-to-cell": "", "data-enlarge": cell.uid }),
+        ...(mayConnect(status.value) ? [h(Terminal, { cell })] : []),
+      ]);
   },
 });
 const Grid = defineComponent({
@@ -251,6 +255,25 @@ describe("a remote terminal that arrives after the user went to another", () => 
     expect(typingIn()).toBe(0);
   });
 
+  // Enter on it is still to come, and must not go to the terminal that arrives.
+  it("leaves it on a page's tab that only has focus", async () => {
+    const grid = await open([1], FIRST + 1);
+    const tab = grid.findAll<HTMLElement>('nav[aria-label="Grid tabs"] button')[1];
+    tab?.element.focus();
+    await hostsAnswer();
+    expect(document.activeElement).toBe(tab?.element);
+  });
+
+  it("leaves it on the enlarge button of another cell when one was enlarged before", async () => {
+    const grid = await open([1, 2], 3);
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 1);
+    await flushPromises();
+    const button = document.querySelector<HTMLElement>('[data-enlarge="2"]');
+    button?.focus();
+    await hostsAnswer();
+    expect(document.activeElement).toBe(button);
+  });
+
   it("leaves it with the terminal it is in when a remote one beside it was gone to", async () => {
     await open([1], 3);
     document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
@@ -303,6 +326,15 @@ describe("a remote terminal that the keyboard is meant for", () => {
     await flushPromises();
     await hostsAnswer();
     expect(typingIn()).toBe(REMOTE_BEFORE);
+  });
+
+  it("takes it from the button that enlarged it", async () => {
+    const grid = await open([1], 3);
+    document.querySelector<HTMLElement>('[data-enlarge="1"]')?.focus();
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 1);
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(1);
   });
 
   it.each([

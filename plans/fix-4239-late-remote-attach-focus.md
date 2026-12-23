@@ -11,9 +11,11 @@ before it (`lateRemoteFocus.ts`), from what has the keyboard at that moment:
 - when the user can be typing in it, no late terminal takes it;
 - when nothing has it, the enlarged cell takes it, else the one last gone to, else any of them as before.
 
-Everything that has the keyboard counts as in use but two: the terminal of a cell behind the enlarged one, when the roster
-hides it (the filmstrip shows it), and the control a waiting cell is gone to with, marked
-`data-goes-to-cell`: a page's tab, that cell's enlarge button or its roster row.
+Everything that has the keyboard counts as in use but the terminal of a cell behind the enlarged one, when the roster hides
+it (the filmstrip shows it).
+
+A page's tab, a cell's enlarge button and a roster row (`data-goes-to-cell`) let the keyboard go when they are used to go to
+a waiting cell. One that only has focus keeps it: Enter on it may be next.
 
 The launch panel gives focus back to what opened it when it closes. After a remote launch it does not: the new terminal
 may still wait, and would find the keyboard in use.
@@ -25,7 +27,7 @@ Without that the keyboard would be in a neighbour the user did not choose, and s
 
 Going to a waiting remote cell on the same page, with a key, leaves the keyboard in the terminal it is in. It is visibly
 there, and a click moves it. The same goes for a cell picked while a full-screen view covers the grid, when focus returns to the
-terminal it came from. `sortEntrantFocus.ts` made the same choice for a sort (#4097).
+terminal it came from, and for a shortcut used while a toolbar button has focus. `sortEntrantFocus.ts` made the same choice for a sort (#4097).
 
 ## Why not what the user asked for
 

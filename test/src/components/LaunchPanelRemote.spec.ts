@@ -84,21 +84,19 @@ describe("focus when the panel closes over a remote launch", () => {
     w.find<HTMLElement>('[data-testid="remote-launch"] [data-testid="cell-dir-input"]').element.focus();
     return { w, opener };
   };
-  const start = (w: VueWrapper): void => {
-    w.findComponent({ name: "RemoteLaunchForm" }).vm.$emit("start", { host: "lx", dir: "/srv/app", agent: "claude" });
-  };
+  const launch = (w: VueWrapper, how: string): void => w.findComponent({ name: "RemoteLaunchForm" }).vm.$emit(how, {});
 
-  it("does not go back to the opener", async () => {
+  it.each(["start", "resume"])("does not go back to the opener: %s", async (how) => {
     const { w, opener } = await openedFrom();
-    start(w);
+    launch(w, how);
     w.unmount();
     expect(document.activeElement).toBe(document.body);
     opener.remove();
   });
 
-  it("goes back to it when the launch placed nothing and the panel is closed later", async () => {
+  it.each(["start", "resume"])("goes back to it when the launch placed nothing and the panel is closed later: %s", async (how) => {
     const { w, opener } = await openedFrom();
-    start(w);
+    launch(w, how);
     await flushPromises();
     w.unmount();
     expect(document.activeElement).toBe(opener);

@@ -17,20 +17,11 @@ type Keyboard = {
   othersOffScreen: boolean;
 };
 
-// On the page tabs, a cell's enlarge button and the roster rows. Named one by one: a tile has panels full of other buttons.
-const GOES_TO_CELL = "[data-goes-to-cell]";
-
-/** Whether `active` is the control a waiting cell is gone to with. */
-const wentWith = (active: Element, late: readonly number[]): boolean => {
-  const tile = tileUidOf(active);
-  return active.matches(GOES_TO_CELL) && (tile === null || late.includes(tile));
-};
-
 /** Whether the user can be using what has the keyboard. Everything is taken to be in use but the terminal of a cell behind
- *  the enlarged one, and the control a waiting cell was gone to with. */
-export function keyboardInUse(late: readonly number[], { active, zoomedUid, othersOffScreen }: Keyboard): boolean {
+ *  the enlarged one. */
+export function keyboardInUse({ active, zoomedUid, othersOffScreen }: Keyboard): boolean {
   if (active === null || active === document.body) return false;
-  if (!active.matches(TERMINAL_INPUT)) return !wentWith(active, late);
+  if (!active.matches(TERMINAL_INPUT)) return true;
   const tile = tileUidOf(active);
   return !othersOffScreen || zoomedUid === null || tile === null || tile === zoomedUid;
 }
@@ -38,13 +29,24 @@ export function keyboardInUse(late: readonly number[], { active, zoomedUid, othe
 /** Of the terminals arriving late, the ones that must leave the keyboard where it is. `wentTo` only says which of them has it
  *  when it is free, so one that is out of date takes it from nobody. */
 export function heldLateArrivals(late: readonly number[], keyboard: Keyboard, wentTo: number | null): readonly number[] {
-  if (keyboardInUse(late, keyboard)) return late;
+  if (keyboardInUse(keyboard)) return late;
   const wanted = keyboard.zoomedUid ?? wentTo;
   if (wanted !== null && late.includes(wanted)) return late.filter((uid) => uid !== wanted);
   return keyboard.zoomedUid === null ? [] : late;
 }
 
 const statusOf = (host: string): RemoteHostStatus => remoteHostStatus(host, configuredRemoteHosts().value);
+
+// On the page tabs, a cell's enlarge button and the roster rows.
+const GOES_TO_CELL = "[data-goes-to-cell]";
+
+/** The control just used to go to `cells` lets the keyboard go when one of them waits, for the terminal it was used for.
+ *  Called when it is used: one that only has focus may be used next. `tile` is the cell it belongs to, null for a page's. */
+export function letGoOfControl(cells: readonly Cell[], tile: number | null): void {
+  const { activeElement } = document;
+  if (!(activeElement instanceof HTMLElement) || !activeElement.matches(GOES_TO_CELL) || tileUidOf(activeElement) !== tile) return;
+  if (cells.some((cell) => cell.remoteHost && statusOf(cell.remoteHost) === "pending")) activeElement.blur();
+}
 
 /** The cell last gone to. While it waits for its host, the terminals of the page it turns to leave the keyboard for it. */
 export function useWentTo(cells: () => readonly Cell[]) {

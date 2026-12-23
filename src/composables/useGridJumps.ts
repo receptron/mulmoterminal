@@ -5,9 +5,9 @@
 import { useCellSlotNumbers } from "./cellSlotNumbers";
 import { slotKeyOfUid } from "../components/cellSlotKey";
 import { nextTick, type Ref } from "vue";
-import { jumpTo, moveFocus, moveFocusUid, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
+import { jumpTo, moveFocus, moveFocusUid, toggleExpand, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
 import * as conn from "./useTerminalConnections";
-import { useWentTo } from "./lateRemoteFocus";
+import { letGoOfControl, useWentTo } from "./lateRemoteFocus";
 import { useGridSessionJump } from "./gridSessionJump";
 import { useGridDeepLink, type LinkedCells } from "./useGridDeepLink";
 
@@ -32,6 +32,11 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
     if (zoomedUid(state.value) === null && state.value.page !== pageBefore) focusedCellUid.value = null;
     focusSoon(uid);
   };
+  const toggleEnlarged = (uid: number): void => {
+    state.value = toggleExpand(state.value, uid, order());
+    const toggled = state.value.cells.filter((cell) => cell.uid === uid);
+    letGoOfControl(toggled, uid);
+  };
   // The same move by session id, for the screens that know a session and not a cell (#3172).
   useGridSessionJump(state, jumpToTerminal);
   // And by host and session, from a link into the grid (#4123).
@@ -40,5 +45,5 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   // The terminal a command acts on (#2465): the enlarged one, else the one holding the cursor.
   const currentUid = (): number | null => zoomedUid(state.value) ?? focusedCellUid.value;
   const currentCell = (): Cell | null => state.value.cells.find((cell) => cell.uid === currentUid()) ?? null;
-  return { focusSoon, moveGridFocus, jumpToTerminal, currentUid, currentCell, pageTurnedByLink, wentTo, goingTo };
+  return { focusSoon, moveGridFocus, jumpToTerminal, toggleEnlarged, currentUid, currentCell, pageTurnedByLink, wentTo, goingTo };
 }
