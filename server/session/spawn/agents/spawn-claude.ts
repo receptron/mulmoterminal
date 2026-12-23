@@ -356,8 +356,8 @@ const placedArguments = (sessionId: string, texts: SessionTexts, tag: string | n
   appendedPrompt: texts.appendedPrompt === null ? null : appendedPromptArgument(sessionId, texts.appendedPrompt, process.platform, tag),
 });
 
-/** Place the arguments, then `start` with them. First of all that a spawn does, so one that cannot write its files has
- *  recorded nothing. One that expects to attach writes files of its own (newAttachTag). The files hold a token, so a
+/** Place the arguments, then `start` with them. Before what is recorded about the process, so one that cannot write its
+ *  files changed none of it. One that expects to attach writes files of its own (newAttachTag). The files hold a token, so a
  *  spawn that throws takes the ones it wrote with it: a session that never starts never reaches reap() (#579). */
 function withPlacedArguments<T>(sessionId: string, texts: SessionTexts, reattaching: boolean, start: (placed: ReturnType<typeof placedArguments>) => T): T {
   const tag = reattaching ? newAttachTag() : null;
@@ -433,12 +433,13 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // survives it is an over-reported group on a session that lost it — the next genuinely new
     // process clears that, whereas the reverse mistake could not be undone at all.
     //
-    // The all-tools claim rides the SAME probe rather than taking its own: asking twice would widen
-    // exactly the window this is placed here to keep narrow. It is passed the answer instead of
+    // Asked once more when the files are written, which takes time as well: the first answer only names them.
+    //
+    // The all-tools claim rides that SAME probe rather than taking its own. It is passed the answer instead of
     // asking, and decides for itself what a reattach means for each direction (see claimFullGuiMcp).
     function spawnEntry(): StartedAgentPty {
       const reattaching = ptyWouldReattach(sessionId, true);
-      return withPlacedArguments(sessionId, texts, reattaching, (placed) => startOrAttach(reattaching, placed));
+      return withPlacedArguments(sessionId, texts, reattaching, (placed) => startOrAttach(reattaching && ptyWouldReattach(sessionId, true), placed));
     }
 
     function startOrAttach(reattaching: boolean, placed: ReturnType<typeof placedArguments>): StartedAgentPty {

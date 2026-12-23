@@ -313,7 +313,7 @@ describe("pruneOrphanSettings", () => {
   // The guard that keeps this from clearing out a directory that is ours but not only ours —
   // including a name that is a session id in a shape we never write. Widening the parser by
   // crossing extensions with suffixes would have swept `<id>.txt`, which nothing here produces.
-  it.each([["notes.txt"], ["README.json"], [`${DEAD}.txt`], [`${DEAD}-prompt.json`], [`${DEAD}-other.txt`]])(
+  it.each([["notes.txt"], ["README.json"], [`${DEAD}.txt`], [`${DEAD}-prompt.json`], [`${DEAD}-other.txt`], [`${DEAD}.deadbeef-seed.txt`]])(
     "leaves %s alone — not a name a session writes",
     (name) => {
       const dir = tmpDir();

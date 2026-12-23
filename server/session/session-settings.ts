@@ -10,7 +10,7 @@
 // reaches the session identically on the host, under tmux — where a pane inherits the
 // tmux SERVER's environment, not the spawning client's — and inside a container.
 import { randomBytes } from "node:crypto";
-import { writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { writeFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { escapeBatchArgument } from "../infra/process/cmd-escape.js";
@@ -30,6 +30,11 @@ const SETTINGS_DIR = path.join(os.homedir(), ".mulmoterminal", "settings");
 // rule did to the prompt file (#1516). Add the kind here when you add the writer.
 const FILE_ENDINGS = [".json", "-mcp.json", "-prompt.txt", "-seed.txt"] as const;
 type FileEnding = (typeof FILE_ENDINGS)[number];
+// Only a Claude spawn can attach, and it has no seed.
+const TAGGED_ENDINGS: readonly FileEnding[] = [".json", "-mcp.json", "-prompt.txt"];
+
+// A directory of one of these names is not ours, so it stays.
+const dropFile = (file: string): boolean => removeQuietly(file, (target) => rmSync(target, { force: true }));
 
 // The files a spawn that expects to ATTACH writes are named by a tag of its own. The running agent was started with
 // the plain names, maybe by another server on this home whose port is in them, so those stay as they are; and an agent
@@ -163,16 +168,17 @@ export function withSettingsCleanup<T>(sessionId: string, spawn: () => T, tag: s
     return spawn();
   } catch (err) {
     if (tag === null) cleanupSessionSettings(sessionId);
-    else [settingsFile, mcpConfigFile, appendedPromptFile, seedPromptFile].forEach((file) => removeQuietly(file(sessionId, tag)));
+    else TAGGED_ENDINGS.forEach((ending) => dropFile(fileOf(ending)(sessionId, tag)));
     throw err;
   }
 }
 
 // Drop a session's files, those of each attach included. Safe to call for sessions that never wrote one.
 export function cleanupSessionSettings(sessionId: string): void {
+  FILE_ENDINGS.forEach((ending) => dropFile(fileOf(ending)(sessionId)));
   settingsFileNames(SETTINGS_DIR)
-    .filter((name) => FILE_ENDINGS.some((ending) => name.endsWith(ending) && ownerOf(name, ending) === sessionId))
-    .forEach((name) => removeQuietly(path.join(SETTINGS_DIR, name)));
+    .filter((name) => TAGGED_ENDINGS.some((ending) => name.endsWith(ending) && ownerOf(name, ending) === sessionId))
+    .forEach((name) => dropFile(path.join(SETTINGS_DIR, name)));
 }
 
 function settingsFileNames(dir: string): string[] {
@@ -211,7 +217,7 @@ export function pruneOrphanSettings(liveIds: ReadonlySet<string>, dir: string = 
     if (id === null || liveIds.has(id)) continue;
     const file = path.join(dir, name);
     if (writtenBefore !== null && !isOlderThan(file, writtenBefore)) continue;
-    if (removeQuietly(file)) dropped.push(name);
+    if (dropFile(file)) dropped.push(name);
   }
   return dropped;
 }
@@ -226,7 +232,10 @@ function isOlderThan(file: string, cutoff: number): boolean {
   }
 }
 
-const ownerOf = (name: string, ending: FileEnding): string => name.slice(0, -ending.length).replace(TAG_RE, "");
+function ownerOf(name: string, ending: FileEnding): string {
+  const stem = name.slice(0, -ending.length);
+  return TAGGED_ENDINGS.includes(ending) ? stem.replace(TAG_RE, "") : stem;
+}
 
 function sessionIdFromFileName(name: string): string | null {
   // First ending whose remainder is a session id wins: `<id>-mcp.json` also ends in `.json`, and

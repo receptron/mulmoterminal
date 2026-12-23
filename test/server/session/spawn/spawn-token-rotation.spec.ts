@@ -4,7 +4,7 @@
 // token-choice.spec.ts and the eligibility rule session-credential.spec.ts; this pins the spawn
 // path that connects them — including that a reattach never re-chooses.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CLAUDE_CWD } from "../../../../server/config/env.js";
@@ -13,6 +13,8 @@ import type { TokenAssignment } from "../../../../server/agents/token/token-assi
 
 let reattach = false;
 let attachFails = false;
+/** The agent is seen by this many probes, and has ended for the next. */
+let seenBy = Number.POSITIVE_INFINITY;
 let probes = 0;
 let spawnedArgs: string[] = [];
 let spawnedOptions: { unset?: readonly string[]; env?: Record<string, string> } = {};
@@ -25,7 +27,7 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
   },
   ptyWouldReattach: () => {
     probes += 1;
-    return reattach;
+    return reattach && probes <= seenBy;
   },
 }));
 vi.mock("../../../../server/agents/claude/claude-help-probe.js", () => ({ refuseUnsupportedPermissionMode: vi.fn() }));
@@ -121,6 +123,7 @@ const spawn = (id: string, options: Record<string, unknown> = {}) =>
 beforeEach(() => {
   reattach = false;
   attachFails = false;
+  seenBy = Number.POSITIVE_INFINITY;
   appendPrompt = null;
   rotationEnabled = true;
   probes = 0;
@@ -192,13 +195,29 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
 
   it("records nothing for a process whose files could not be written", () => {
     const id = freshId();
-    mkdirSync(path.join(os.homedir(), ".mulmoterminal", "settings", `${id}.json`), { recursive: true });
+    const occupied = path.join(os.homedir(), ".mulmoterminal", "settings", `${id}.json`);
+    mkdirSync(occupied, { recursive: true });
+    writeFileSync(path.join(occupied, "theirs"), "");
     vi.mocked(resetSessionToolGroups).mockClear();
     spawnedArgs = [];
     expect(() => spawn(id)).toThrow(/EISDIR/);
     expect(recorded.has(id)).toBe(false);
     expect(resetSessionToolGroups).not.toHaveBeenCalled();
     expect(spawnedArgs).toEqual([]);
+    expect(existsSync(path.join(occupied, "theirs"))).toBe(true);
+    rmSync(occupied, { recursive: true });
+  });
+
+  it("records a new process where the agent ended while the files were written, which it reads", () => {
+    const id = freshId();
+    vi.mocked(resetSessionToolGroups).mockClear();
+    recorded.set(id, "a");
+    reattach = true;
+    // Once for the credential, once to name the files.
+    seenBy = 2;
+    spawn(id);
+    expect(resetSessionToolGroups).toHaveBeenCalledWith(id);
+    expect(spawnedArgs[spawnedArgs.indexOf("--settings") + 1]).toMatch(/\.[0-9a-f]{8}\.json$/);
   });
 
   it("never rotates a custom agent", () => {
