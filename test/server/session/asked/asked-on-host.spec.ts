@@ -35,11 +35,12 @@ const { activity, ptys } = await import("../../../../server/session/registry.js"
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
 const { askedQuestionsFileName, askedQuestionsFile, askedQuestions, forgetQuestionOf, forgetQuestionsOfClosed } =
   await import("../../../../server/session/asked/asked-on-host.js");
+const { createAskedQuestions } = await import("../../../../server/session/asked/asked-questions.js");
 const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { rememberSessionClosed } = await import("../../../../server/session/closed-sessions.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
-const { noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
+const { forgetUserInputClock, noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
 const { typingInto } = await import("../../../../server/session/asked/type-answer.js");
 const { takesAnswersOnHost, typingOnHost } = await import("../../../../server/routes/ask-user-on-host.js");
 
@@ -50,6 +51,18 @@ const OPEN = { pid: process.pid, _writable: true };
 const attach = (agent: string, term: object = OPEN): void => {
   const entry: unknown = { agent, cwd: "/w", active: false, term };
   if (isEntry(entry)) ptys.set(ID, entry);
+};
+
+const REQUEST = {
+  decision: "Which?",
+  background: "x",
+  options: [
+    { label: "Left", consequence: "x" },
+    { label: "Right", consequence: "y" },
+  ],
+  recommended: 0,
+  reason: "x",
+  figure: null,
 };
 
 describe("the file", () => {
@@ -77,6 +90,14 @@ describe("the file", () => {
     await file.write([]);
     expect(await file.read()).toEqual([]);
   });
+  it("gives a new server the questions of the last, whole", async () => {
+    const start = () => createAskedQuestions(askedQuestionsFile(path.join(dir, "asked.json")));
+    const last = start();
+    const request = { ...REQUEST, decision: "どちら? \u{1F600}", figure: { mermaid: "graph LR; A-->B", caption: "A, then B" } };
+    const question = await last.ask(ID, request);
+    await last.settle({ session: ID, id: question?.id ?? "", attempts: 0 }, async () => "undelivered");
+    expect(await start().all()).toEqual([{ ...question, ...request, status: "undelivered", attempts: 1 }]);
+  });
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("does not take one it cannot reach for none", async () => {
     await writeFile(path.join(dir, "asked.json"), "[]");
     await chmod(dir, 0o000);
@@ -97,13 +118,17 @@ describe("typing an answer", () => {
   let written: string[];
   let screen: string;
   let takesKeys: boolean[];
+  let whileReadingScreen: (() => void)[];
   const writes = vi.fn<(session: string, chunk: string) => boolean>();
   const typed = () => {
     const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
     return typingInto(
       typingOnHost(
         sender,
-        async () => screen,
+        async () => {
+          whileReadingScreen.shift()?.();
+          return screen;
+        },
         () => takesKeys.shift() ?? true,
       ),
       ID,
@@ -112,6 +137,7 @@ describe("typing an answer", () => {
   beforeEach(() => {
     written = [];
     takesKeys = [];
+    whileReadingScreen = [];
     screen = "❯ 1. Yes\n  2. No";
     writes.mockReset().mockImplementation((_session, chunk) => written.push(chunk) > 0);
     attach("claude");
@@ -119,6 +145,7 @@ describe("typing an answer", () => {
   afterEach(async () => {
     ptys.delete(ID);
     activity.delete(ID);
+    forgetUserInputClock(ID);
     await forgetClearedTranscript(ID);
   });
 
@@ -255,6 +282,53 @@ describe("typing an answer", () => {
     expect(await typed()).toBe("undelivered");
     expect(written).toEqual([]);
   });
+  describe("beside a dialog", () => {
+    const question = () => noteDialogHook(ID, { event: "PreToolUse", at: Date.now(), toolName: "AskUserQuestion", toolInput: {}, toolUseId: "q1" });
+    const permission = () => noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } });
+    // What only the screen can tell: one of its keys was typed, and no hook says what became of it.
+    const touchedPermission = () => {
+      permission();
+      noteOtherWrite(ID);
+    };
+    const nothing = () => undefined;
+
+    it.each([
+      ["a question", question],
+      ["a permission prompt", permission],
+      ["one that was touched and still shows", touchedPermission],
+    ])("types nothing over %s, and withholds the Enter from one that opens after the paste", async (_what, open) => {
+      open();
+      expect(await typed()).toBe("undelivered");
+      expect(written).toEqual([]);
+      activity.delete(ID);
+      writes.mockImplementation((_session, chunk) => {
+        if (chunk !== "\r") open();
+        return written.push(chunk) > 0;
+      });
+      expect(await typed()).toBe("unknown");
+      expect(written).toEqual(["\u001b[200~one\ntwo\u001b[201~"]);
+    });
+    it("types once the screen shows that a permission prompt is gone", async () => {
+      touchedPermission();
+      screen = "❯ ";
+      expect(await typed()).toBe("sent");
+    });
+    it.each([
+      ["a question", question],
+      ["a permission prompt", permission],
+    ])("sees %s that opens while the screen is read for an older one that is gone", async (_what, open) => {
+      touchedPermission();
+      screen = "❯ ";
+      whileReadingScreen = [open];
+      expect(await typed()).toBe("undelivered");
+      expect(written).toEqual([]);
+      activity.delete(ID);
+      touchedPermission();
+      whileReadingScreen = [nothing, open];
+      expect(await typed()).toBe("unknown");
+      expect(written).toEqual(["\u001b[200~one\ntwo\u001b[201~"]);
+    });
+  });
   it("types nothing into a shell, or where nothing is attached", async () => {
     attach("shell");
     expect(await typed()).toBe("undelivered");
@@ -288,17 +362,6 @@ describe("who may ask", () => {
   });
 });
 
-const REQUEST = {
-  decision: "Which?",
-  background: "x",
-  options: [
-    { label: "Left", consequence: "x" },
-    { label: "Right", consequence: "y" },
-  ],
-  recommended: 0,
-  reason: "x",
-  figure: null,
-};
 it("drops at the start those of the sessions recorded as closed, one out of sight included, and saves the rest under this server's address", async () => {
   const [closed, hidden, open] = ["a", "b", "c"].map((digit) => ID.slice(0, -2) + digit.repeat(2));
   for (const session of [closed, hidden, open]) await askedQuestions.ask(session ?? "", REQUEST);

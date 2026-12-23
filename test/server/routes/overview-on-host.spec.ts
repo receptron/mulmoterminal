@@ -44,6 +44,7 @@ const { mountHookRoute } = await import("../../../server/routes/hook-routes.js")
 const S = "11111111-2222-4333-8444-5555555555dd";
 const [FORK, OTHER] = ["22222222-3333-4444-8555-666666666666", "33333333-4444-4555-8666-777777777777"];
 const option = (label: string) => ({ label, consequence: "…" });
+const FIGURE = { mermaid: "graph LR; A-->B", caption: "A, then B" };
 const ARGS = { decision: "Which side?", background: "…", options: [option("Left"), option("Right")], recommended: "Left", reason: "…" };
 
 afterAll(async () => {
@@ -84,9 +85,11 @@ function serve() {
 
 it("lists what an agent has asked, until it is put away", async () => {
   const call = serve();
-  expect((await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }))).body.message).toContain("on the user's Overview");
+  expect((await call("/api/plugin/askUser", jsonPost({ ...ARGS, figure: FIGURE }, { "x-mulmoterminal-session": S }))).body.message).toContain(
+    "on the user's Overview",
+  );
   const { waiting } = (await call("/api/overview")).body;
-  expect(waiting).toMatchObject([{ asked: { session: S, decision: "Which side?", status: "open" } }]);
+  expect(waiting).toMatchObject([{ asked: { session: S, decision: "Which side?", figure: FIGURE, status: "open" } }]);
   const [{ asked }] = Array.isArray(waiting) ? waiting : [];
   expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id: asked.id, attempts: 0 }))).status).toBe(200);
   expect((await call("/api/overview")).body.waiting).toEqual([]);
