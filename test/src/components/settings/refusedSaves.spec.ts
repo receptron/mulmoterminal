@@ -11,11 +11,12 @@ import { useAppConfig } from "../../../../src/composables/useAppConfig";
 import { NOTIFY_KINDS } from "../../../../common/notifyKinds";
 import { postConfigField } from "../../../../src/composables/postConfigField";
 
-const server = vi.hoisted(() => ({ ok: false }));
+const server = vi.hoisted(() => ({ ok: false, hold: [] as Promise<void>[] }));
 // Answers a macrotask later, as a real request does: the control has been redrawn by then.
 vi.mock("../../../../src/composables/postConfigField", () => ({
   postConfigField: vi.fn(async (_field: string, value: unknown) => {
     await new Promise((resolve) => setTimeout(resolve, 0));
+    await server.hold.shift();
     return server.ok ? { ok: true, value } : { ok: false };
   }),
 }));
@@ -125,6 +126,37 @@ describe.each(["push", "sounds"])("the %s pane, when the save is refused", (tab)
     const { pushKinds, soundKinds } = useAppConfig();
     expect(saves.mock.lastCall?.[1]).toEqual(tab === "push" ? pushKinds.value : soundKinds.value);
     w.unmount();
+  });
+
+  it("builds on every edit so far when reopened while a save is under way", async () => {
+    server.ok = true;
+    let release = () => {};
+    server.hold = [Promise.resolve(), new Promise<void>((resolve) => (release = resolve))];
+    const { w, inPane } = await openPane();
+    const before = inPane()
+      .slice(-2)
+      .map((box) => box.element.checked);
+    await inPane().at(-2)?.setValue(!before[0]);
+    await inPane().at(-1)?.setValue(!before[1]);
+    await settled();
+    w.unmount();
+
+    const reopened = await openPane();
+    const { pushKinds, soundKinds } = useAppConfig();
+    const stored = tab === "push" ? pushKinds : soundKinds;
+    expect(stored.value).toEqual(saves.mock.calls[0]?.[1]);
+    const shown = () =>
+      reopened
+        .inPane()
+        .slice(-2)
+        .map((box) => box.element.checked);
+    expect(shown()).toEqual(before.map((checked) => !checked));
+    await reopened.inPane().at(-1)?.setValue(before[1]);
+    release();
+    await settled();
+    expect(shown()).toEqual([!before[0], before[1]]);
+    expect(stored.value).toEqual(saves.mock.lastCall?.[1]);
+    reopened.w.unmount();
   });
 
   it("keeps every box where it was put once the save is taken", async () => {

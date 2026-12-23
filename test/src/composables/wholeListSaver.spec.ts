@@ -17,10 +17,11 @@ const answer = async (index: number, reply: Answer) => {
   server.answers[index](reply);
   await flushPromises();
 };
+const taken = (value: unknown): Answer => ({ ok: true, value });
+const REFUSED: Answer = { ok: false };
 const setup = (initial: string[]) => {
   const stored = ref(initial);
-  const save = createWholeListSaver<string[]>("kinds", stored, readStrings, (list) => [...list]);
-  return { stored, save };
+  return { stored, ...createWholeListSaver<string[]>("kinds", stored, readStrings) };
 };
 
 beforeEach(() => {
@@ -29,24 +30,26 @@ beforeEach(() => {
 });
 
 describe("createWholeListSaver", () => {
-  it("stores what the server echoed, and says it was taken", async () => {
-    const { stored, save } = setup(["a"]);
+  it("shows the edit at once, and stores what the server echoed", async () => {
+    const { stored, edited, save } = setup(["a"]);
     const saved = save(["a", "b"]);
     await flushPromises();
-    await answer(0, { ok: true, value: ["b", 7] });
+    expect(edited.value).toEqual(["a", "b"]);
+    expect(stored.value).toEqual(["a"]);
+    await answer(0, taken(["b", 7]));
     expect(await saved).toBe(true);
     expect(stored.value).toEqual(["b"]);
+    expect(edited.value).toEqual(["b"]);
   });
 
-  it("hands out the stored value as a new object when refused", async () => {
-    const { stored, save } = setup(["a"]);
-    const before = stored.value;
+  it("goes back to the stored value when refused", async () => {
+    const { stored, edited, save } = setup(["a"]);
     const saved = save([]);
     await flushPromises();
-    await answer(0, { ok: false });
+    await answer(0, REFUSED);
     expect(await saved).toBe(false);
     expect(stored.value).toEqual(["a"]);
-    expect(stored.value).not.toBe(before);
+    expect(edited.value).toEqual(["a"]);
   });
 
   it("sends the next save only once the one before has answered", async () => {
@@ -55,45 +58,37 @@ describe("createWholeListSaver", () => {
     void save([]);
     await flushPromises();
     expect(server.sent).toEqual([["b"]]);
-    await answer(0, { ok: true, value: ["b"] });
+    await answer(0, taken(["b"]));
     expect(server.sent).toEqual([["b"], []]);
   });
 
   it.each([
-    ["refused then taken", false, true, []],
-    ["taken then refused", true, false, ["b"]],
-    ["both refused", false, false, ["a", "b"]],
-    ["both taken", true, true, []],
-  ])("leaves the stored value alone until the last answer: %s", async (_name, firstOk, secondOk, expected) => {
-    const { stored, save } = setup(["a", "b"]);
-    const before = stored.value;
-    void save(["b"]);
-    void save([]);
+    { name: "refused then taken", first: REFUSED, between: ["a", "b"], second: taken([]), end: [] },
+    { name: "taken then refused", first: taken(["b"]), between: ["b"], second: REFUSED, end: ["b"] },
+    { name: "both refused", first: REFUSED, between: ["a", "b"], second: REFUSED, end: ["a", "b"] },
+    { name: "both taken", first: taken(["b"]), between: ["b"], second: taken([]), end: [] },
+  ])("stores each answer as it comes, and shows the last edit until all have: $name", async ({ first, between, second, end }) => {
+    const { stored, edited, save } = setup(["a", "b"]);
+    const firstSaved = save(["b"]);
+    const secondSaved = save([]);
     await flushPromises();
-    await answer(0, firstOk ? { ok: true, value: ["b"] } : { ok: false });
-    expect(stored.value).toBe(before);
-    await answer(1, secondOk ? { ok: true, value: [] } : { ok: false });
-    expect(stored.value).toEqual(expected);
+    await answer(0, first);
+    expect(await firstSaved).toBe(first.ok);
+    expect(stored.value).toEqual(between);
+    expect(edited.value).toEqual([]);
+    await answer(1, second);
+    expect(await secondSaved).toBe(second.ok);
+    expect(stored.value).toEqual(end);
+    expect(edited.value).toEqual(end);
   });
 
-  it("goes back to a value read from the config while the refused save was under way", async () => {
-    const { stored, save } = setup(["a"]);
+  it("keeps showing the edit when the config is read while its save is under way", async () => {
+    const { stored, edited, save } = setup(["a"]);
     void save([]);
     await flushPromises();
     stored.value = ["c"];
-    await answer(0, { ok: false });
-    expect(stored.value).toEqual(["c"]);
-  });
-
-  it("does not carry a taken value into a later refusal", async () => {
-    const { stored, save } = setup(["a"]);
-    void save(["b"]);
-    await flushPromises();
-    await answer(0, { ok: true, value: ["b"] });
-    stored.value = ["c"];
-    void save([]);
-    await flushPromises();
-    await answer(1, { ok: false });
-    expect(stored.value).toEqual(["c"]);
+    expect(edited.value).toEqual([]);
+    await answer(0, REFUSED);
+    expect(edited.value).toEqual(["c"]);
   });
 });

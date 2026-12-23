@@ -667,27 +667,16 @@ async function setPaletteFavorite(key: string, favorite: boolean): Promise<boole
   }
 }
 // Persist which kinds of push to send (partial update).
-const savePushKinds = createWholeListSaver<PushKind[]>(
-  "pushKinds",
-  pushKinds,
-  (echo) => (Array.isArray(echo) ? echo.filter(isPushKind) : []),
-  (kinds) => [...kinds],
+const { save: savePushKinds, edited: editedPushKinds } = createWholeListSaver("pushKinds", pushKinds, (echo) =>
+  Array.isArray(echo) ? echo.filter(isPushKind) : [],
 );
 // Persist which moments beep (partial update).
-const saveSoundKinds = createWholeListSaver<NotifyKind[]>(
-  "soundKinds",
-  soundKinds,
-  (echo) => (Array.isArray(echo) ? echo.filter(isNotifyKind) : []),
-  (kinds) => [...kinds],
+const { save: saveSoundKinds, edited: editedSoundKinds } = createWholeListSaver("soundKinds", soundKinds, (echo) =>
+  Array.isArray(echo) ? echo.filter(isNotifyKind) : [],
 );
 // Persist the per-kind sounds (partial update). The whole map goes each time — the server
 // merges by FIELD, not by key, so sending one kind would drop the others.
-const saveSounds = createWholeListSaver<SoundMap>(
-  "sounds",
-  sounds,
-  (echo) => (isRecord(echo) ? readSoundMap(echo) : {}),
-  (map) => ({ ...map }),
-);
+const { save: saveSounds, edited: editedSounds } = createWholeListSaver("sounds", sounds, (echo) => (isRecord(echo) ? readSoundMap(echo) : {}));
 // Persist the phone quick commands (partial update).
 async function saveQuickCommands(next: QuickCommand[]): Promise<boolean> {
   const r = await postConfigField("quickCommands", next);
@@ -704,7 +693,7 @@ async function saveUserMcpServers(next: UserMcpServer[]): Promise<boolean> {
 // The notification-sound settings, as one object: every part is a module-level singleton or
 // saver already, and listing all six in the return below is what pushed useAppConfig past its
 // line budget without saying anything a reader needed.
-const soundSettings = { soundFile, soundKinds, sounds, saveSound, saveSoundKinds, saveSounds };
+const soundSettings = { soundFile, soundKinds, sounds, editedSoundKinds, editedSounds, saveSound, saveSoundKinds, saveSounds };
 
 /** What one config read has to reach that is not module-level state: the per-call refs and the
  *  preset manager's version coordination. Passed in rather than closed over so the read itself can
@@ -953,6 +942,7 @@ export function useAppConfig() {
     ...soundSettings,
     pushEnabled,
     pushKinds,
+    editedPushKinds,
     saving,
     error,
     loadConfig,
