@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { describe, it, expect, afterEach } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { describe, it, expect, afterEach, onTestFinished } from "vitest";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import {
   newAttachTag,
   settingsArgument,
   mcpConfigArgument,
+  withOwnFiles,
   withSettingsCleanup,
   pruneOrphanSettings,
   appendedPromptArgument,
@@ -152,7 +153,7 @@ describe("the Windows reason for a file", () => {
     expect([SESSION, `${SESSION}.${first}`, `${SESSION}.${second}`].flatMap(textsOf).every((text) => text === null)).toBe(true);
   });
 
-  it("takes only its own files when an attach fails", () => {
+  it("takes only the files it wrote itself when a spawn fails", () => {
     const [earlier, failed] = [newAttachTag(), newAttachTag()];
     writeAll("running", null);
     writeAll("earlier", earlier);
@@ -160,10 +161,21 @@ describe("the Windows reason for a file", () => {
       writeAll("failed", failed);
       throw new Error("no attach");
     };
-    expect(() => withSettingsCleanup(SESSION, attach, failed)).toThrow("no attach");
+    expect(() => withOwnFiles(attach)).toThrow("no attach");
     expect(textsOf(SESSION)).toEqual(["running", "running", "running"]);
     expect(textsOf(`${SESSION}.${earlier}`)).toEqual(["earlier", "earlier", "earlier"]);
     expect(textsOf(`${SESSION}.${failed}`)).toEqual([null, null, null]);
+  });
+
+  it("takes nothing of another's when its first write fails", () => {
+    const starting = newAttachTag();
+    writeAll("starting", starting);
+    mcpConfigArgument(SESSION, "running", "win32");
+    mkdirSync(fileFor(SESSION));
+    onTestFinished(() => rmSync(fileFor(SESSION), { recursive: true }));
+    expect(() => withOwnFiles(() => writeAll("failed", null))).toThrow(/EISDIR/);
+    expect(textsOf(`${SESSION}.${starting}`)).toEqual(["starting", "starting", "starting"]);
+    expect(readFileSync(mcpFileFor(SESSION), "utf8")).toBe("running");
   });
 
   it("passes --mcp-config inline off Windows", () => {

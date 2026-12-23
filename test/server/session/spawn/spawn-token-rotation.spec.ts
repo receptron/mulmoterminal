@@ -4,7 +4,7 @@
 // token-choice.spec.ts and the eligibility rule session-credential.spec.ts; this pins the spawn
 // path that connects them — including that a reattach never re-chooses.
 import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from "vitest";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CLAUDE_CWD } from "../../../../server/config/env.js";
@@ -13,9 +13,11 @@ import type { TokenAssignment } from "../../../../server/agents/token/token-assi
 
 let reattach = false;
 let attachFails = false;
-/** From this probe on the answer is the other one: the agent has ended, or another server has started it. */
-let turnsAt = Number.POSITIVE_INFINITY;
-const isRunning = () => (probes >= turnsAt ? !reattach : reattach);
+/** Once this session has a file the answer is the other one: the agent has ended, or another server has started it. */
+let turnsWithFilesOf: string | null = null;
+const SETTINGS_DIR = path.join(os.homedir(), ".mulmoterminal", "settings");
+const hasFiles = (id: string) => existsSync(SETTINGS_DIR) && readdirSync(SETTINGS_DIR).some((name) => name.startsWith(id));
+const isRunning = () => (turnsWithFilesOf !== null && hasFiles(turnsWithFilesOf) ? !reattach : reattach);
 let probes = 0;
 let spawnedArgs: string[] = [];
 let spawnedOptions: { unset?: readonly string[]; env?: Record<string, string> } = {};
@@ -44,7 +46,7 @@ vi.mock("../../../../server/session/registry.js", () => ({
   ptys: new Map(),
   hookedSessions: new Set(),
   resetSessionToolGroups: vi.fn(),
-  claimFullGuiMcp: () => true,
+  claimFullGuiMcp: vi.fn(() => true),
 }));
 vi.mock("../../../../server/session/session-reads.js", () => ({ sessionExistsOnDisk: () => false }));
 
@@ -70,7 +72,7 @@ vi.mock("../../../../server/config/config-routes.js", () => ({
   getTokenRotation: () => ({ enabled: rotationEnabled, includeDefaultLogin: true, tokens: [] }),
 }));
 
-const { resetSessionToolGroups } = await import("../../../../server/session/registry.js");
+const { claimFullGuiMcp, resetSessionToolGroups } = await import("../../../../server/session/registry.js");
 const { createClaudeSpawner } = await import("../../../../server/session/spawn/agents/spawn-claude.js");
 
 const fresh: TokenAssignment = { tokenId: "b", env: { CLAUDE_CODE_OAUTH_TOKEN: "secret-b" }, unset: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"] };
@@ -115,6 +117,9 @@ const deps = {
 const realPlatform = process.platform;
 const onPlatform = (platform: NodeJS.Platform) => Object.defineProperty(process, "platform", { value: platform });
 
+/** What the claim on the GUI tools was told: whether the process is one that runs already. */
+const claimedAsReattach = () => vi.mocked(claimFullGuiMcp).mock.lastCall?.[3];
+
 let nextId = 0;
 const idOf = (count: number) => `22222222-3333-4444-8555-${String(count).padStart(12, "0")}`;
 const freshId = () => idOf(++nextId);
@@ -124,7 +129,7 @@ const spawn = (id: string, options: Record<string, unknown> = {}) =>
 beforeEach(() => {
   reattach = false;
   attachFails = false;
-  turnsAt = Number.POSITIVE_INFINITY;
+  turnsWithFilesOf = null;
   appendPrompt = null;
   rotationEnabled = true;
   probes = 0;
@@ -196,7 +201,7 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
 
   it("records nothing for a process whose files could not be written", () => {
     const id = freshId();
-    const occupied = path.join(os.homedir(), ".mulmoterminal", "settings", `${id}.json`);
+    const occupied = path.join(SETTINGS_DIR, `${id}.json`);
     mkdirSync(path.dirname(occupied), { recursive: true });
     mkdirSync(occupied);
     onTestFinished(() => rmSync(occupied, { recursive: true }));
@@ -215,20 +220,21 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     vi.mocked(resetSessionToolGroups).mockClear();
     recorded.set(id, "a");
     reattach = true;
-    // Once for the credential, once to name the files, and then for what is recorded.
-    turnsAt = 3;
+    turnsWithFilesOf = id;
     spawn(id);
     expect(resetSessionToolGroups).toHaveBeenCalledWith(id);
+    expect(claimedAsReattach()).toBe(false);
     expect(spawnedArgs[spawnedArgs.indexOf("--settings") + 1]).toMatch(/\.[0-9a-f]{8}\.json$/);
   });
 
   it("records nothing where another server started the agent while the files were written", () => {
     const id = freshId();
     vi.mocked(resetSessionToolGroups).mockClear();
-    turnsAt = 3;
+    turnsWithFilesOf = id;
     spawn(id);
     expect(resetSessionToolGroups).not.toHaveBeenCalled();
     expect(recorded.has(id)).toBe(false);
+    expect(claimedAsReattach()).toBe(true);
   });
 
   it("never rotates a custom agent", () => {

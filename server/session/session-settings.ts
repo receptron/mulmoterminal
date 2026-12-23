@@ -58,8 +58,13 @@ export const newAttachTag = (): string => randomBytes(TAG_BYTES).toString("hex")
 // metacharacters, which removes that layer rather than escaping through it (#813).
 const mustUseFile = (secret: boolean, platform: NodeJS.Platform): boolean => secret || platform === "win32";
 
+// What the spawn now running has written (withOwnFiles). A spawn is synchronous, so there is one at a time.
+let writtenHere: string[] = [];
+
 function writePrivate(file: string, json: string): string {
   mkdirSync(SETTINGS_DIR, { recursive: true, mode: 0o700 });
+  // Before the write, which can leave a part of the file.
+  writtenHere.push(file);
   writeFileSync(file, json, { encoding: "utf8", mode: 0o600 });
   return file;
 }
@@ -162,13 +167,23 @@ export function seedPromptArgument(sessionId: string, prompt: string, platform: 
 // Run a spawn, taking the session's settings file with it if the spawn throws. A session
 // that never starts never reaches reap(), where the cleanup normally happens — so without
 // this a failed spawn leaves a token-bearing file behind (#579).
-// One that expected to attach (`tag`) takes only what it wrote: the agent it did not reach still has its own.
-export function withSettingsCleanup<T>(sessionId: string, spawn: () => T, tag: string | null = null): T {
+export function withSettingsCleanup<T>(sessionId: string, spawn: () => T): T {
   try {
     return spawn();
   } catch (err) {
-    if (tag === null) cleanupSessionSettings(sessionId);
-    else TAGGED_ENDINGS.forEach((ending) => dropFile(fileOf(ending)(sessionId, tag)));
+    cleanupSessionSettings(sessionId);
+    throw err;
+  }
+}
+
+/** The same for a spawn that writes its files itself: it takes those and no other, since the session may have files of
+ *  an agent that runs, or of one that another server is starting. */
+export function withOwnFiles<T>(spawn: () => T): T {
+  writtenHere = [];
+  try {
+    return spawn();
+  } catch (err) {
+    writtenHere.forEach(dropFile);
     throw err;
   }
 }

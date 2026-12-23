@@ -47,7 +47,7 @@ import { workdirFooter } from "../../../git/pr-footer.js";
 import { getProviders } from "../../../config/config-routes.js";
 import { claudeRendererEnv } from "./claude-fullscreen-env.js";
 import { requireResolution, resolveProvider, type DirModelChoice } from "../setup/provider-env.js";
-import { settingsArgument, mcpConfigArgument, appendedPromptArgument, newAttachTag, withSettingsCleanup } from "../../session-settings.js";
+import { settingsArgument, mcpConfigArgument, appendedPromptArgument, newAttachTag, withOwnFiles } from "../../session-settings.js";
 import { ensureDropsDir } from "../../session-drops.js";
 import { markDropsRootTrusted } from "../../drops-trust.js";
 import { effectiveChoice } from "../launch-choice.js";
@@ -361,7 +361,7 @@ const placedArguments = (sessionId: string, texts: SessionTexts, tag: string | n
  *  spawn that throws takes the ones it wrote with it: a session that never starts never reaches reap() (#579). */
 function withPlacedArguments<T>(sessionId: string, texts: SessionTexts, reattaching: boolean, start: (placed: ReturnType<typeof placedArguments>) => T): T {
   const tag = reattaching ? newAttachTag() : null;
-  return withSettingsCleanup(sessionId, () => start(placedArguments(sessionId, texts, tag)), tag);
+  return withOwnFiles(() => start(placedArguments(sessionId, texts, tag)));
 }
 
 export function createClaudeSpawner(deps: SpawnDeps) {
