@@ -3,6 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { h, type VNode } from "vue";
 import TerminalGrid from "../../../src/components/TerminalGrid.vue";
 import type { Cell } from "../../../src/components/gridTabs.js";
+import { setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { claimCollectionTerminal, releaseCollectionTerminal } from "../../../src/composables/collectionTerminalClaim";
 
 // The Canvas or the Tools pane taken full-width. Two things are pinned here.
@@ -123,6 +124,7 @@ const clickExpand = async (w: Grid, name: PaneName = "GuiPanel") => {
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   localStorage.clear();
+  setConversationPaneCoversTerminal(false);
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({ ok: true, json: async () => ({ groups: ["render"], tools: [] }) })),
@@ -277,25 +279,36 @@ describe("the takeover is not remembered", () => {
     expect(pane(w).props("expanded")).toBe(false);
   });
 
-  // THE CONVERSATION IS THE EXCEPTION (#2112). Every other pane arrives as a split row because a
-  // takeover nobody asked for hides the thing they were working in; this one's whole subject is
-  // reading, and 340px beside a terminal is the problem it was built to fix.
-  it("hands the row to the conversation the moment it opens", async () => {
+  it("opens the conversation beside the terminal, and over it once expanded", async () => {
     const w = mountGrid();
     await open(w, "TranscriptPane");
+    expect(pane(w, "TranscriptPane").props("expanded")).toBe(false);
+    expect(pane(w, "TranscriptPane").attributes("style")).toContain("flex: 0 0 480px");
+    await clickExpand(w, "TranscriptPane");
     expect(pane(w, "TranscriptPane").props("expanded")).toBe(true);
     expect(w.find(".zoom-row").classes()).toContain("pane-full");
   });
 
-  it("still lets the conversation be put back beside the terminal", async () => {
+  it("hands the row to the conversation as it opens when the config asks for that", async () => {
+    setConversationPaneCoversTerminal(true);
     const w = mountGrid();
     await open(w, "TranscriptPane");
+    expect(pane(w, "TranscriptPane").props("expanded")).toBe(true);
+    expect(w.find(".zoom-row").classes()).toContain("pane-full");
     await clickExpand(w, "TranscriptPane");
     expect(pane(w, "TranscriptPane").props("expanded")).toBe(false);
     expect(w.find(".zoom-row").classes()).not.toContain("pane-full");
   });
 
+  it("covers the terminal with no other pane when the config asks for the conversation", async () => {
+    setConversationPaneCoversTerminal(true);
+    const w = mountGrid();
+    await open(w);
+    expect(pane(w).props("expanded")).toBe(false);
+  });
+
   it("does not hand the row to the pane opened AFTER the conversation", async () => {
+    setConversationPaneCoversTerminal(true);
     const w = mountGrid();
     await open(w, "TranscriptPane");
     w.findComponent({ name: "TerminalCell" }).vm.$emit("toggle-tools");
@@ -359,11 +372,12 @@ describe("the conversation asked for from inside the terminal", () => {
     await flushPromises();
   };
 
-  it("opens the conversation over the terminal", async () => {
+  it.each([false, true])("opens the conversation as the config says (over the terminal: %s)", async (covers) => {
+    setConversationPaneCoversTerminal(covers);
     const w = mountGrid();
     await askFromTerminal(w);
     expect(pane(w, "TranscriptPane").exists()).toBe(true);
-    expect(pane(w, "TranscriptPane").props("expanded")).toBe(true);
+    expect(pane(w, "TranscriptPane").props("expanded")).toBe(covers);
   });
 
   // The pane is a snapshot, so asking again reads it again from the newest turn — opening it does not.

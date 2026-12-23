@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-keys
-description: Bind keyboard shortcuts and fix keyboard/clipboard behaviour in MulmoTerminal. **Writes `keymap`** — Settings → Keyboard shortcuts also sets or clears ONE action's key by pressing it (single keystrokes; a two-key sequence and the `send` list are still written here), and its Recommended keys block adds this platform's starter set. **Explains `copyOnSelect`, `questionPaneEnabled`, `terminalSubmit` and `tmuxPrefix`**, which have their own Settings controls under Terminal keys — point the user at those, and write the key yourself only when they have no browser to hand. Covers zooming a cell, jumping to whichever agent is waiting for you, opening and closing terminals, copy/paste, sending raw bytes to the terminal so a key the shell understands can be reached from a key your keyboard has (Cmd+Right for end-of-line), copying by selecting with no key pressed, and the Enter-vs-newline binding. Use when the user wants a shortcut or hotkey, wants to switch cells or reach a waiting agent without the mouse, wants selecting text to copy it, or reports that Shift+Enter submits their prompt instead of adding a line, that Enter drops to a new line instead of sending, that Ctrl+C stopped interrupting, that a shortcut does nothing, or that on a Mac Cmd+Left / Cmd+Right / Cmd+Delete behave as though the Cmd were ignored — moving or deleting one character, the same as the unmodified key.
+description: Bind keyboard shortcuts and fix keyboard/clipboard behaviour in MulmoTerminal. **Writes `keymap`** — Settings → Keyboard shortcuts also sets or clears ONE action's key by pressing it (single keystrokes; a two-key sequence and the `send` list are still written here), and its Recommended keys block adds this platform's starter set. **Explains `copyOnSelect`, `conversationPaneCoversTerminal`, `questionPaneEnabled`, `terminalSubmit` and `tmuxPrefix`**, which have their own Settings controls under Terminal keys — point the user at those, and write the key yourself only when they have no browser to hand. Covers zooming a cell, jumping to whichever agent is waiting for you, opening and closing terminals, copy/paste, sending raw bytes to the terminal so a key the shell understands can be reached from a key your keyboard has (Cmd+Right for end-of-line), copying by selecting with no key pressed, and the Enter-vs-newline binding. Use when the user wants a shortcut or hotkey, wants to switch cells or reach a waiting agent without the mouse, wants selecting text to copy it, or reports that Shift+Enter submits their prompt instead of adding a line, that Enter drops to a new line instead of sending, that Ctrl+C stopped interrupting, that a shortcut does nothing, or that on a Mac Cmd+Left / Cmd+Right / Cmd+Delete behave as though the Cmd were ignored — moving or deleting one character, the same as the unmodified key.
 ---
 
 # Keyboard, shortcuts and clipboard
@@ -47,6 +47,7 @@ below belongs to one of them:
 | nothing specific, or arrived via **Set up shortcuts…** | this section |
 | "selecting text doesn't copy" | [`copyOnSelect`](#copyonselect--copy-just-by-selecting) |
 | "clicking a path opens a pane / rearranges the grid", "I want clicked files in a new tab again" | [`fileLinkOpensPane`](#filelinkopenspane--a-clicked-path-opens-the-pane-beside-its-cell) |
+| "the conversation pane covers my terminal", "open the conversation full width" | [`conversationPaneCoversTerminal`](#conversationpanecoversterminal--where-the-conversation-pane-opens) |
 | anything about the question pane | [`questionPaneEnabled`](#questionpaneenabled--answer-a-question-from-a-side-pane) |
 | "Shift+Enter submits", "Enter makes a newline" | [`terminalSubmit`](#terminalsubmit--enter-vs-newline) |
 | "Ctrl+B does nothing / needs two presses", "the next key after Ctrl+B is eaten" | [`tmuxPrefix`](#tmuxprefix--the-tmux-prefix-key) |
@@ -457,6 +458,21 @@ way the cell menu's **Files** does. **On unless written `false`.**
   new tab, in the Files view, copy the path), whatever this is set to.
 - **Settings → Terminal keys has a checkbox for it**, applied immediately. Point at that when the
   user only wants it flipped; write the key when they are setting up a machine without a browser.
+
+## `conversationPaneCoversTerminal` — where the conversation pane opens
+
+The conversation pane opens **beside the enlarged terminal**, to be read while typing. Written `true`,
+it opens over the terminal instead. **Off unless written.**
+
+```json
+{ "conversationPaneCoversTerminal": true }
+```
+
+- The pane's **expand button** switches between the two for as long as the pane is open, whatever this
+  is set to. It is not remembered; this setting is what decides the next opening.
+- It is about the conversation pane only. The **Chat** view is drawn over the terminal by design.
+- **Settings → Terminal keys has a checkbox for it.** Point at that when the user only wants it
+  flipped; write the key when they are setting up a machine without a browser.
 
 ## `questionPaneEnabled` — answer a question from a side pane
 

@@ -17,6 +17,10 @@ export const settingsControlsEn = {
     hint: "a file path clicked in a terminal's output opens beside that terminal, in the Files pane, even while nothing is enlarged. Off, the click goes to a new browser tab (or the Files view) unless a pane is already open beside that terminal.",
     field: "Open a clicked file path in the pane beside its terminal",
   },
+  conversationPaneCoversTerminal: {
+    title: "Conversation pane covers the terminal",
+    hint: "opening a session's conversation covers the enlarged terminal. Off, it opens beside the terminal, so you can type while you read. The pane's expand button switches between the two either way.",
+  },
   defaultAgent: {
     title: "Default agent",
     hint: "What a new cell's launch form starts on until you pick something there, and the agent MulmoTerminal checks is installed when it starts.",

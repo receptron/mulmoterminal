@@ -71,6 +71,7 @@ import {
 } from "./splitterWidth";
 import { setFilesPaneOpener, tryOpenInPane } from "../composables/filesPaneOpener";
 import { isFileLinkOpensPaneEnabled } from "../composables/fileLinkOpensPane";
+import { arrivesOverTerminal } from "../composables/conversationPaneCover";
 import type { FileLocation } from "../../common/filePathLocation";
 import { paneCanShowClick, paneRootedHere, paneToOpenBeside } from "./paneClickTarget";
 import { onToolGroupsAnnounced } from "../composables/useToolGroupsAnnounce";
@@ -482,19 +483,13 @@ function setRightPane(pane: RightPane | null, uid: number | null): void {
   if (retriesMove) retryRefusedMove();
   persistPane(uid, next.stack);
   // Every arrival at a pane is a split row. See paneExpanded: the takeover is asked for, never
-  // inherited — including by the same pane reopened later.
-  //
-  // THE CONVERSATION IS THE EXCEPTION, and it is the one pane where the takeover IS the request:
-  // its whole subject is reading, and a conversation read 340px wide beside the terminal is the
-  // problem it was built to fix — which holds as much for one shown again by closing the pane that
-  // covered it. The others stay as they were — a canvas or a file tree appearing
-  // over the terminal is the surprise that rule exists to prevent. Either way the expand button
-  // puts it back, and unzooming still ends it.
+  // inherited — including by the same pane reopened later. The conversation is the one pane whose
+  // takeover can be asked for ahead of time, in the config (#4244).
   //
   // Only when this is the pane on screen: a button pressed on a tiled cell has not changed what
   // the user is looking at, and collapsing THAT pane out of full width would be a second cell's
   // button rearranging the one in front of them.
-  if (paneUid.value === uid) paneExpanded.value = shown === "transcript";
+  if (paneUid.value === uid) paneExpanded.value = arrivesOverTerminal(shown);
   // Leaving files drops the directory it was on, so coming back re-roots to whichever cell the pane
   // is on THEN rather than resuming a directory the user has since walked away from.
   if (leavingFiles) [paneCwd.value, paneHost.value] = [null, null];
@@ -648,7 +643,7 @@ async function openPaneFor(uid: number, pane: RightPane, stillWanted: () => bool
   else if (props.expandedUid !== uid) {
     // The pane is decided before the zoom gets there, so its takeover waits for the move to apply —
     // that flush and no later one, or a refused move would hand it to an unrelated zoom.
-    conversationAskedOnArrival = pane === "transcript" ? uid : null;
+    conversationAskedOnArrival = arrivesOverTerminal(pane) ? uid : null;
     emit("toggle-expand", uid);
     void nextTick(() => (conversationAskedOnArrival = null));
   }

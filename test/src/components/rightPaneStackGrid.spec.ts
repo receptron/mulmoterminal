@@ -3,6 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { h, type VNode } from "vue";
 import TerminalGrid from "../../../src/components/TerminalGrid.vue";
 import type { Cell } from "../../../src/components/gridTabs.js";
+import { setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { ASK_QUESTION_CHANNEL } from "../../../common/askQuestion";
 
 // The right pane's panes STACK (#3213): closing the one on screen shows the one it covered, a
@@ -117,6 +118,8 @@ const remembered = () => JSON.parse(localStorage.getItem("pane_open_by_session")
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   localStorage.clear();
+  // On, so that every "beside the terminal" below is the rule under test and not the setting.
+  setConversationPaneCoversTerminal(true);
   flush.mockReset().mockResolvedValue(undefined);
   vi.stubGlobal(
     "fetch",
@@ -396,6 +399,23 @@ describe("stacked right panes", () => {
     const w = await askOnTheOtherCell("toggle-transcript");
     expect(shown(w)).toBe("TranscriptPane");
     expect(full(w)).toBe(true);
+  });
+
+  it("opens a conversation asked for on another cell beside the terminal unless the config covers it", async () => {
+    setConversationPaneCoversTerminal(false);
+    const w = await askOnTheOtherCell("toggle-transcript");
+    expect(shown(w)).toBe("TranscriptPane");
+    expect(full(w)).toBe(false);
+  });
+
+  it("shows a conversation again beside the terminal when the pane over it closes, unless the config covers it", async () => {
+    setConversationPaneCoversTerminal(false);
+    const w = mountGrid();
+    await open(w, "TranscriptPane");
+    await open(w, "ToolsPane");
+    await closeShown(w);
+    expect(shown(w)).toBe("TranscriptPane");
+    expect(full(w)).toBe(false);
   });
 
   it("does not hand the takeover of a refused move to a later zoom", async () => {
