@@ -46,23 +46,26 @@ onMounted(() => {
   void load();
 });
 
+// False once the user leaves the documents, another conversation being chosen from the bar for example: what is
+// still being asked for from here must not take the screen then.
+let shown = true;
+onUnmounted(() => {
+  shown = false;
+});
+
 async function choose(doc: OfficeDocumentRow): Promise<void> {
   if (busy.value !== null) return;
   busy.value = doc.id;
   problem.value = null;
-  const outcome = await open(doc);
+  const outcome = await open(doc, () => shown);
   busy.value = null;
   if (outcome === "full" || outcome === "failed") problem.value = t(PROBLEM_KEY[outcome]);
-  else emit("close");
+  else if (outcome !== "dropped" && shown) emit("close");
 }
 
 // Something new is asked for in a conversation nothing has been said in: the one on screen when it
 // is unused, else a new one. With no room for another, the one on screen is where it is asked.
 // Dropped when the user leaves the documents before the list of conversations has been read.
-let shown = true;
-onUnmounted(() => {
-  shown = false;
-});
 async function makeNew(): Promise<void> {
   if (busy.value !== null) return;
   busy.value = "";

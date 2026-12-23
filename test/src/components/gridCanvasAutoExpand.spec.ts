@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { router } from "../../../src/router";
+import { OPENED_BY_USER } from "../../../common/officeDocuments";
 
 // An agent draws while the grid is TILED — nothing enlarged. The cell enlarges itself and the
 // Canvas opens beside it, because a thumbnail has nowhere to show a document and the only other
@@ -133,6 +134,19 @@ describe("the grid enlarging a cell that drew while nothing was enlarged", () =>
     w.unmount();
   });
 
+  // Opened in the office, whose user can be back at the tiles by the time it arrives (#4256).
+  it("leaves the tiles alone for a document the user opened", async () => {
+    storeGrid(null);
+    const w = await mountGrid();
+
+    pubsub.push(`session:${S2}`, { ...drew, ...OPENED_BY_USER });
+    await flushPromises();
+
+    expect(opened).toEqual([]);
+    expect(w.findComponent(CanvasGridStub).props("expandedUid")).toBeNull();
+    w.unmount();
+  });
+
   // manageCollection / google publish on the same channel and render no card. Enlarging for one
   // would take over the screen to show whatever was already in the pane.
   it("ignores a result no plugin renders", async () => {
@@ -181,6 +195,10 @@ describe("the grid enlarging a cell that drew while nothing was enlarged", () =>
     const w = await mountGrid();
 
     pubsub.push(`session:${S1}`, drew);
+    await flushPromises();
+    expect(opened).toEqual([]);
+
+    pubsub.push(`remote:lx:session:${S1}`, { ...drew, ...OPENED_BY_USER });
     await flushPromises();
     expect(opened).toEqual([]);
 
