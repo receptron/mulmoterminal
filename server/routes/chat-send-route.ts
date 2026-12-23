@@ -8,7 +8,7 @@
 // the same reason (session/agent-startup.ts).
 //
 // Never forwarded to a remote host: the chat view is not offered on a remote cell.
-import type { Express, Response } from "express";
+import type { Express } from "express";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
 import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_MAY_BE_TYPED, CHAT_TYPED_NOT_SENT } from "../../common/chatSend.js";
 import { isRecord } from "../../common/isRecord.js";
@@ -17,7 +17,7 @@ import { sanitizeTerminalLines } from "../../common/terminalLines.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { messageOf } from "../errors.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
-import { admitTypedText } from "./typedTextRequest.js";
+import { admitTypedText, hangUpOf } from "./typedTextRequest.js";
 
 export interface ChatSendRouteDeps {
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
@@ -51,13 +51,6 @@ export function readChatSendRequest(sessionId: string, body: unknown): ChatSendR
   return { ok: true, sessionId, text };
 }
 
-// Whether the caller hung up: "close" also ends a response that was written.
-function hangUpOf(res: Response): () => boolean {
-  let isClosed = false;
-  res.on("close", () => (isClosed = !res.writableEnded));
-  return () => isClosed;
-}
-
 // Stop. Typed by the host rather than over the browser's terminal socket, so that it and the sends
 // around it reach the PTY in the order they were made (common/chatSend.ts `chatInterruptPath`).
 function mountChatInterruptRoute(app: Express, deps: ChatSendRouteDeps): void {
@@ -75,21 +68,16 @@ export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void 
   app.post("/api/terminal/:sessionId/chat", async (req, res) => {
     const request = admitTypedText(req, res, deps.isAllowedOrigin, () => readChatSendRequest(req.params.sessionId, req.body));
     if (!request) return;
-    // The question lookup may read the disk, so it goes FIRST and the permission state is read after
-    // it, synchronously, as the last thing before the sender writes: a permission hook that arrives
-    // while the lookup is out is then seen, rather than missed by a check made before the wait.
     const isGivenUp = hangUpOf(res);
-    let isTyped = false;
+    // The question lookup may read the disk, so it goes FIRST and the permission state is read after
+    // it: a permission hook that arrives while the lookup is out is then seen, rather than missed by a
+    // check made before the wait. The sender itself asks for any other dialog after this.
     const blocked = async (): Promise<boolean> => {
-      // Whoever sent it was told to look before sending again. Once it is in the box, its Enter still belongs to it.
-      if (isGivenUp() && !isTyped) return true;
       const question = await deps.openQuestion(request.sessionId);
-      const isBlocked = question !== null || deps.permissionPending(request.sessionId) || deps.atStartupScreen(request.sessionId);
-      isTyped ||= !isBlocked;
-      return isBlocked;
+      return question !== null || deps.permissionPending(request.sessionId) || deps.atStartupScreen(request.sessionId);
     };
     try {
-      await deps.sendChat(request.sessionId, request.text, { blocked, multiline: true });
+      await deps.sendChat(request.sessionId, request.text, { blocked, isGivenUp, multiline: true });
       res.json({ ok: true });
     } catch (err) {
       if (err instanceof InputBlockedError) {

@@ -52,7 +52,7 @@ export const forgetAnsweredQuestion = (sessionId: string): void => {
 export interface AnswerQuestionDeps {
   /** The session's recorded tool calls — what openQuestionOf reads the live dialog out of. */
   callsOf: (sessionId: string) => Promise<readonly RecordedCall[]>;
-  /** Write to the session's live PTY. False when this process holds none. */
+  /** Types into the session, and says whether that is certain. */
   write: (sessionId: string, chunk: string) => WriteOutcome;
   /** How many times anything ELSE has typed into this session — see write-to-session.ts. */
   otherWriteCount: (sessionId: string) => number;

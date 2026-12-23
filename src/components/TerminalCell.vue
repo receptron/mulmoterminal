@@ -1424,14 +1424,14 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
   if (id === null) return "failed";
   try {
     const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-    const outcome = res.ok ? "sent" : chatSendRefusal(await res.json().catch(() => null));
+    const outcome = res.ok ? "sent" : chatSendRefusal(await res.json());
     // The view that sent it empties its own box, but this cell can be mounted anew while the send
     // is out (the collection pane taking it or giving it back), and Vue drops what a view that has
     // gone tells its parent. So the session's text is emptied from here, which still runs.
     if (outcome === "sent" || outcome === "typed") dropSentChatDraft(id, text);
     return outcome;
   } catch {
-    // The host may have typed it, or do so yet.
+    // No answer, or one cut short: the host may have typed it.
     return "lost";
   }
 }

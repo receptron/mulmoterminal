@@ -115,9 +115,10 @@ onUnmounted(() => {
   questionRequest++;
 });
 
+// The host says why it refused. Without that it may have been typed.
 const replyFailure = async (res: Response): Promise<string> => {
   const body = await jsonBody(res);
-  return isRecord(body) && typeof body.error === "string" ? body.error : t("githubBoard.reply.failed");
+  return isRecord(body) && typeof body.error === "string" ? body.error : t("githubBoard.reply.lost");
 };
 
 const canSend = computed(() => replyPermitted({ dialog: dialog.value, sending: sending.value, answering: answering.value, text: text.value }));
@@ -144,7 +145,7 @@ async function send(): Promise<void> {
       if (mounted) replyError.value = failure;
     }
   } catch {
-    if (mounted) replyError.value = t("githubBoard.reply.failed");
+    if (mounted) replyError.value = t("githubBoard.reply.lost");
   } finally {
     sending.value = false;
   }
@@ -172,7 +173,8 @@ const answer = (picks: number[][]): Promise<void> =>
     const reason = await postAnswer(event.sessionId, event.toolUseId, picks);
     if (!mounted) return;
     recordFailure(event.toolUseId, reason);
-    if (reason && reason !== "closed") question.value = event;
+    // The next question may have been read meanwhile.
+    if (reason && reason !== "closed") question.value ??= event;
   });
 
 const say = (words: string): Promise<void> =>
@@ -180,7 +182,7 @@ const say = (words: string): Promise<void> =>
     const reason = await postWords(event.sessionId, event.toolUseId, words);
     if (!mounted) return;
     recordFailure(event.toolUseId, reason);
-    if (reason) return;
+    if (reason || question.value?.toolUseId !== event.toolUseId) return;
     question.value = null;
     dialog.value = "unknown";
   });

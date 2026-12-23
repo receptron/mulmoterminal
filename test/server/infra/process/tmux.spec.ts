@@ -623,6 +623,15 @@ describe("parseTmuxSessionActivity", () => {
     );
   });
 
+  it("takes the later of a client's keys and what the host typed by name", () => {
+    expect(parseTmuxSessionActivity("mt-a 200 100\nmt-b 100 200\n")).toEqual(
+      new Map([
+        ["a", 200],
+        ["b", 200],
+      ]),
+    );
+  });
+
   it("ignores sessions outside our prefix — the user's own tmux is not ours to list", () => {
     expect(parseTmuxSessionActivity("work 1700000000\nmt-a 1700000001\n")).toEqual(new Map([["a", 1700000001]]));
   });

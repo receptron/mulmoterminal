@@ -86,7 +86,9 @@ The same run of tmux that types makes sure that the pane is not the agent's, so 
 - tmux moves a session's own time of use only for a client's keys, and a session unused for days is ended. So a write by name
   leaves its time on the session (`@mulmoterminal_typed`), which outlives this server, and the later of the two counts.
 - A chat message or an answer that nothing came back for may have been typed: the browser says to look, not that it was not
-  sent. A message whose sender hung up while it waited its turn is not typed any more.
+  sent. So does one whose answer was cut short, and a reply from the board. A message or a reply whose sender hung up is not typed
+  any more; one already in the box gets its Enter.
+- What comes back late for an answer is applied to its own question only: the next one may be on the screen by then.
 - psmux stays as it was: whether it writes to a named pane was never tried.
 
 ## Tests

@@ -42,6 +42,16 @@ describe("an answer that nothing came back for", () => {
     expect(await send()).toBe("partial");
   });
 
+  it.each<[string, () => Promise<Response>, string]>([
+    ["the way to a remote host gave up", async () => Response.json({ error: "lx did not answer" }, { status: 502 }), "partial"],
+    ["the answer was cut short", async () => new Response('{"ok":fal', { status: 409 }), "partial"],
+    ["the host refused it", async () => Response.json({ ok: false, reason: "closed" }, { status: 409 }), "closed"],
+    ["the request was not taken", async () => Response.json({ error: "invalid sessionId" }, { status: 400 }), "unwritable"],
+  ])("tells what may have been typed from what was not: %s", async (_what, make, failure) => {
+    answer(make);
+    expect(await postAnswer("s", "q", [[0]])).toBe(failure);
+  });
+
   it("is waited for longer than a question is, since it is typed key by key", async () => {
     vi.useFakeTimers();
     vi.stubGlobal(

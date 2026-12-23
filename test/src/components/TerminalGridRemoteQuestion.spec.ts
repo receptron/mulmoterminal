@@ -136,3 +136,48 @@ describe("a remote cell's AskUserQuestion dialog", () => {
     expect(requested.filter((r) => r.url.endsWith("/answer")).map((r) => r.url)).toEqual([`/api/question/${SESSION}/answer`]);
   });
 });
+
+describe("an answer whose result comes late", () => {
+  const NEXT = { ...DIALOG, toolUseId: "tu-2" };
+  const lateAnswer = async (how: "answer" | "say", reason: string | null, before: (grid: ReturnType<typeof mountEnlarged>) => void) => {
+    const grid = mountEnlarged(undefined);
+    await flushPromises();
+    handlers.get("ask-question")?.(DIALOG);
+    await flushPromises();
+    let release = (): void => undefined;
+    const others = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (...call) => {
+      if (!String(call[0]).endsWith("/answer")) return others ? others(...call) : Response.json({});
+      await new Promise<void>((resolve) => (release = resolve));
+      return reason ? Response.json({ ok: false, reason }, { status: 409 }) : Response.json({ ok: true });
+    });
+    questionPane(grid).vm.$emit(how, how === "say" ? "neither" : [[1]]);
+    await flushPromises();
+    before(grid);
+    await flushPromises();
+    release();
+    await flushPromises();
+    return questionPane(grid);
+  };
+
+  it.each([
+    ["answer", null],
+    ["answer", "partial"],
+    ["say", null],
+    ["say", "partial"],
+  ] as const)("leaves the next question up and answerable: %s, %s", async (how, reason) => {
+    const pane = await lateAnswer(how, reason, () => handlers.get("ask-question")?.(NEXT));
+    expect(pane.exists()).toBe(true);
+    expect(pane.props()).toMatchObject({ event: { toolUseId: "tu-2" }, failure: null });
+  });
+
+  it.each(["answer", "say"] as const)("is told over its own question while that is the one asked: %s", async (how) => {
+    openOnHost = DIALOG;
+    const pane = await lateAnswer(how, "partial", () => undefined);
+    expect(pane.props()).toMatchObject({ event: { toolUseId: "tu-1" }, failure: "partial" });
+  });
+
+  it("takes its question down when it was the one asked", async () => {
+    expect((await lateAnswer("say", null, () => undefined)).exists()).toBe(false);
+  });
+});

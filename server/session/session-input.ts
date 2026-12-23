@@ -16,12 +16,11 @@
 // whether its box is empty, so there is no check to make — only the choice between merging with a
 // forgotten draft and destroying a live one, and merging is the one that loses nothing.
 //
-// ORDERING. Each sender keeps its own per-session chain, so a line from here and a line from the
+// ORDERING. The senders below share one per-session chain; the phone has its own, so a line from here and a line from the
 // phone can in principle interleave as paste-paste-Enter-Enter on one PTY. It needs both within
 // ~150ms of each other on the same session; the watch path additionally requires the user to have
 // been silent for fifteen seconds, which is most of what would produce the phone's write. Left as
-// it is rather than made global, because a shared chain broke the sender's own specs — see
-// terminalInput.spec.ts, where senders are built per test.
+// it is for now.
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
 import { ctrlCWouldExit, writeCount, writeForHost, writeToAgentPane } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";

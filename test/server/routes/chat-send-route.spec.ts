@@ -72,8 +72,12 @@ describe("a message whose sender hung up", () => {
     expect(await typedAfterHangUp(0)).toEqual([]);
   });
 
+  it("is not typed when it hangs up while the checks before it are out", async () => {
+    expect(await typedAfterHangUp(1)).toEqual([]);
+  });
+
   it("gets its Enter once it is in the box", async () => {
-    expect(await typedAfterHangUp(1)).toEqual([expect.stringContaining("hi"), "\r"]);
+    expect(await typedAfterHangUp(2)).toEqual([expect.stringContaining("hi"), "\r"]);
   });
 });
 

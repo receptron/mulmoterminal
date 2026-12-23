@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import type { AskQuestionEvent } from "../../../common/askQuestion";
 import type { BoardCell } from "../../../common/githubBoard";
+import QuestionPane from "../../../src/components/QuestionPane.vue";
 import { setQuestionPaneEnabled } from "../../../src/composables/questionPane";
 
 const GithubBoardCellReply = (await import("../../../src/components/GithubBoardCellReply.vue")).default;
@@ -128,6 +129,20 @@ describe("GithubBoardCellReply", () => {
     await flushPromises();
     expect(w.get('[data-testid="board-cell-reply-error"]').text()).toBe("no live terminal");
     expect((input.element as HTMLInputElement).value).toBe("hello");
+  });
+
+  it.each([
+    ["nothing came back", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["its answer was cut short", async () => new Response('{"err', { status: 409 })],
+  ])("keeps the text and says to look first when %s", async (_what, respond) => {
+    const w = mount(GithubBoardCellReply, { props: { cell: cell() } });
+    vi.stubGlobal("fetch", vi.fn(respond));
+    const input = w.get<HTMLInputElement>('[data-testid="board-cell-reply-input"]');
+    await input.setValue("hello");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(w.get('[data-testid="board-cell-reply-error"]').text()).toContain("before you send it again");
+    expect(input.element.value).toBe("hello");
   });
 
   it("does not ask for the question dialog while the question pane is off", async () => {
@@ -280,6 +295,32 @@ describe("a failed answer", () => {
         .findAll("button")
         .some((button) => button.text().includes("Right")),
     ).toBe(true);
+  });
+});
+
+describe("an answer that comes back after the next question was read", () => {
+  it.each([
+    ["picks", [[0]], 409],
+    ["words", "neither", 200],
+  ])("leaves that question up: %s", async (_how, answered, status) => {
+    setQuestionPaneEnabled(true);
+    answerStatus = status;
+    const w = mount(GithubBoardCellReply, { props: { cell: cell({ waiting: true }) } });
+    await flushPromises();
+    const others = vi.mocked(fetch).getMockImplementation();
+    let release = (): void => undefined;
+    vi.mocked(fetch).mockImplementation(async (...call) => {
+      if (String(call[0]).endsWith("/answer")) await new Promise<void>((resolve) => (release = resolve));
+      return others ? others(...call) : new Response("{}");
+    });
+    w.getComponent(QuestionPane).vm.$emit(typeof answered === "string" ? "say" : "answer", answered);
+    await flushPromises();
+    currentQuestion = { ...question, toolUseId: "tool-2" };
+    await w.get('[data-testid="board-cell-screen-load"]').trigger("click");
+    await flushPromises();
+    release();
+    await flushPromises();
+    expect(w.getComponent(QuestionPane).props()).toMatchObject({ event: { toolUseId: "tool-2" }, failure: null });
   });
 });
 

@@ -138,6 +138,9 @@ export interface SendOptions {
    *  the input box unsubmitted. The board's reply passes "a question dialog is open" (#3185), since a
    *  dialog can open between a check made earlier and the write. */
   blocked?: () => Promise<boolean>;
+  /** Whoever asked for this send has gone, and was told to look before sending again. Asked right before
+   *  the paste with no wait in between: true types nothing. Text already in the box still gets its Enter. */
+  isGivenUp?: () => boolean;
   /** Keep the text's line breaks (sanitizeTerminalLines) instead of folding it to one line. */
   multiline?: boolean;
 }
@@ -164,8 +167,15 @@ const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): Pasted
 // A Claude session's pasted line ends with submittableLine's space, so no completion menu is
 // holding the submit byte(s). The space rides INSIDE the paste, where the TUI takes it as text:
 // sent after the terminator it would be a keystroke, which an open menu is exactly what reads.
-const typeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, safe: string, isBlocked: () => Promise<boolean>): Promise<void> => {
+const typeAndSubmit = async (
+  deps: TerminalInputDeps,
+  sessionId: string,
+  safe: string,
+  isBlocked: () => Promise<boolean>,
+  isGivenUp: () => boolean,
+): Promise<void> => {
   if (await isBlocked()) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
+  if (isGivenUp()) throw new Error(`session ${sessionId}: whoever asked for this send has gone, so nothing was typed`);
   const pasted = paste(deps, sessionId, safe);
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
   if (await isBlocked()) {
@@ -215,7 +225,7 @@ export const createTerminalInputSender = (deps: TerminalInputDeps) => {
     }
     // The dialog last: the send's own check may read the disk, and one can open meanwhile.
     const isBlocked = async (): Promise<boolean> => (await options.blocked?.()) === true || (await deps.dialogOpen?.(sessionId)) === true;
-    await queueOnSession(chains, sessionId, () => typeAndSubmit(deps, sessionId, safe, isBlocked));
+    await queueOnSession(chains, sessionId, () => typeAndSubmit(deps, sessionId, safe, isBlocked, options.isGivenUp ?? (() => false)));
     return { sent: true };
   };
 };

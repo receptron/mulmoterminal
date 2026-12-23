@@ -238,6 +238,8 @@ describe("TerminalCell chat focus", () => {
     ["may-be-typed", "chat-send-lost", "go ahead"],
     ["typed-not-sent", "chat-typed-not-sent", ""],
     ["dialog-open", "chat-blocked", "go ahead"],
+    [null, "chat-send-failed", "go ahead"],
+    ["its answer was cut short", "chat-send-lost", "go ahead"],
   ])("shows a send the host refused as %s for what it was", async (reason, shown, left) => {
     const w = mountCell();
     await flushPromises();
@@ -247,7 +249,7 @@ describe("TerminalCell chat focus", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) =>
         init?.method === "POST" && url.includes("chat")
-          ? { ok: false, status: 409, json: async () => ({ reason }) }
+          ? { ok: false, status: 409, json: reason === "its answer was cut short" ? () => Promise.reject(new TypeError("cut")) : async () => ({ reason }) }
           : answers({ working: false, waiting: false, lastPrompt: null, question: null, view: { status: "ok", turns: [], truncated: false }, older: null }),
       ),
     );
