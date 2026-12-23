@@ -8,7 +8,8 @@ import { prWorkdirFooter, savePrWorkdirFooter } from "../../composables/prWorkdi
 import { normalizeGitlabHost } from "../../../common/gitlabHosts";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
-import { canAddGitlabHost } from "../settingsValidators";
+import { canAddGitlabHost, gitlabHostLimit } from "../settingsValidators";
+import ListLimitNote from "./ListLimitNote.vue";
 import SettingsListRow from "./SettingsListRow.vue";
 import { SETTINGS_LIST } from "./sectionClasses";
 import { saveSwitch } from "./saveSwitch";
@@ -31,12 +32,13 @@ const { items: hosts, replace } = useSavedListMirror<string>(
 );
 
 const newHost = ref("");
+const limit = computed(() => gitlabHostLimit(hosts.value));
 const newHostValid = computed(() => canAddGitlabHost(newHost.value, hosts.value));
 function addHost() {
   const host = normalizeGitlabHost(newHost.value);
   // Normalized before it is stored, not just before it is judged: the server would normalize it
   // anyway, and the list must show what was actually saved.
-  if (!host || hosts.value.includes(host)) return;
+  if (!host || !newHostValid.value) return;
   replace([...hosts.value, host]);
   newHost.value = "";
 }
@@ -85,15 +87,18 @@ function removeHost(host: string) {
       <span class="flex-auto font-mono text-[12px] text-secondary">{{ h }}</span>
     </SettingsListRow>
   </ul>
-  <div class="mb-3 flex items-center gap-2">
-    <SettingsField
-      v-model="newHost"
-      class="flex-auto font-mono"
-      placeholder="gitlab.example.com"
-      :aria-label="t('settings.github.gitlabField')"
-      spellcheck="false"
-      @keydown.enter="addHost"
-    />
-    <SettingsButton :disabled="!newHostValid" @click="addHost">{{ t("settings.common.add") }}</SettingsButton>
+  <div class="mb-3">
+    <div class="flex items-center gap-2">
+      <SettingsField
+        v-model="newHost"
+        class="flex-auto font-mono"
+        placeholder="gitlab.example.com"
+        :aria-label="t('settings.github.gitlabField')"
+        spellcheck="false"
+        @keydown.enter="addHost"
+      />
+      <SettingsButton :disabled="!newHostValid" @click="addHost">{{ t("settings.common.add") }}</SettingsButton>
+    </div>
+    <ListLimitNote :limit="limit" />
   </div>
 </template>

@@ -1,14 +1,16 @@
 // @vitest-environment node
-import { describe, it, expect, afterEach } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { describe, it, expect, afterEach, onTestFinished } from "vitest";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { tmpdir } from "node:os";
 
 import {
   cleanupSessionSettings,
+  newAttachTag,
   settingsArgument,
   mcpConfigArgument,
+  withOwnFiles,
   withSettingsCleanup,
   pruneOrphanSettings,
   appendedPromptArgument,
@@ -18,7 +20,7 @@ import { hookSettingsJson } from "../../../server/session/spawn/setup/hook-setti
 import { buildClaudeArgs } from "../../../server/agents/claude/claude-args.js";
 import { appendedSystemPrompt } from "../../../server/agents/appended-prompt.js";
 
-const SESSION = "settings-spec-session";
+const SESSION = "5e771465-0000-4000-8000-000000000001";
 const fileFor = (id: string) => path.join(os.homedir(), ".mulmoterminal", "settings", `${id}.json`);
 const mcpFileFor = (id: string) => path.join(os.homedir(), ".mulmoterminal", "settings", `${id}-mcp.json`);
 const promptFileFor = (id: string) => path.join(os.homedir(), ".mulmoterminal", "settings", `${id}-prompt.txt`);
@@ -128,6 +130,72 @@ describe("the Windows reason for a file", () => {
     expect(mcp).not.toBe(settings);
     expect(readFileSync(settings, "utf8")).toBe(json);
     expect(readFileSync(mcp, "utf8")).toBe('{"mcpServers":{}}');
+  });
+
+  const writeAll = (text: string, tag: string | null) => {
+    settingsArgument(SESSION, text, false, "win32", tag);
+    mcpConfigArgument(SESSION, text, "win32", tag);
+    appendedPromptArgument(SESSION, text, "win32", tag);
+  };
+  const filesOf = (name: string) => [fileFor, mcpFileFor, promptFileFor].map((file) => file(name));
+  const textsOf = (name: string) => filesOf(name).map((file) => (existsSync(file) ? readFileSync(file, "utf8") : null));
+
+  it("writes files of its own for a spawn that expects to attach, and a session's end takes them all", () => {
+    const [first, second] = [newAttachTag(), newAttachTag()];
+    writeAll("running", null);
+    writeAll("first", first);
+    writeAll("second", second);
+    expect(settingsArgument(SESSION, "first", true, "darwin", first)).toBe(fileFor(`${SESSION}.${first}`));
+    expect(textsOf(SESSION)).toEqual(["running", "running", "running"]);
+    expect(textsOf(`${SESSION}.${first}`)).toEqual(["first", "first", "first"]);
+    expect(textsOf(`${SESSION}.${second}`)).toEqual(["second", "second", "second"]);
+    cleanupSessionSettings(SESSION);
+    expect([SESSION, `${SESSION}.${first}`, `${SESSION}.${second}`].flatMap(textsOf).every((text) => text === null)).toBe(true);
+  });
+
+  it("takes only the files it wrote itself when a spawn fails", () => {
+    const [earlier, failed] = [newAttachTag(), newAttachTag()];
+    writeAll("running", null);
+    writeAll("earlier", earlier);
+    const attach = () => {
+      writeAll("failed", failed);
+      throw new Error("no attach");
+    };
+    expect(() => withOwnFiles(attach)).toThrow("no attach");
+    expect(textsOf(SESSION)).toEqual(["running", "running", "running"]);
+    expect(textsOf(`${SESSION}.${earlier}`)).toEqual(["earlier", "earlier", "earlier"]);
+    expect(textsOf(`${SESSION}.${failed}`)).toEqual([null, null, null]);
+  });
+
+  it("takes nothing of another's when its first write fails", () => {
+    const starting = newAttachTag();
+    writeAll("starting", starting);
+    mcpConfigArgument(SESSION, "running", "win32");
+    mkdirSync(fileFor(SESSION));
+    onTestFinished(() => rmSync(fileFor(SESSION), { recursive: true }));
+    expect(() => withOwnFiles(() => writeAll("failed", null))).toThrow(/EISDIR/);
+    expect(textsOf(`${SESSION}.${starting}`)).toEqual(["starting", "starting", "starting"]);
+    expect(readFileSync(mcpFileFor(SESSION), "utf8")).toBe("running");
+  });
+
+  it.skipIf(process.getuid?.() === 0)("leaves a file it could not open, as it was", () => {
+    settingsArgument(SESSION, "theirs", true);
+    chmodSync(fileFor(SESSION), 0o400);
+    expect(() => withOwnFiles(() => settingsArgument(SESSION, "failed", true))).toThrow(/EACCES|EPERM/);
+    expect(readFileSync(fileFor(SESSION), "utf8")).toBe("theirs");
+  });
+
+  it("counts only what was written inside it", () => {
+    const [before, failed] = [newAttachTag(), newAttachTag()];
+    writeAll("before", before);
+    withOwnFiles(() => writeAll("before", null));
+    const fail = () => {
+      writeAll("failed", failed);
+      throw new Error("no start");
+    };
+    expect(() => withOwnFiles(fail)).toThrow("no start");
+    expect([...textsOf(`${SESSION}.${before}`), ...textsOf(SESSION)]).toEqual(Array(6).fill("before"));
+    expect(textsOf(`${SESSION}.${failed}`)).toEqual([null, null, null]);
   });
 
   it("passes --mcp-config inline off Windows", () => {
@@ -252,6 +320,15 @@ describe("pruneOrphanSettings", () => {
     expect(existsSync(path.join(dir, `${DEAD}-prompt.txt`))).toBe(false);
   });
 
+  it("reads the session from an attach's file name too", () => {
+    const dir = tmpDir();
+    const names = ["0a1b2c3d.json", "0a1b2c3d-mcp.json", "0a1b2c3d-prompt.txt"];
+    names.forEach((name) => [ALIVE, DEAD].forEach((id) => write(dir, `${id}.${name}`)));
+    write(dir, `${DEAD}.not-a-tag.json`);
+    expect(pruneOrphanSettings(new Set([ALIVE]), dir).sort()).toEqual(names.map((name) => `${DEAD}.${name}`).sort());
+    expect(existsSync(path.join(dir, `${DEAD}.not-a-tag.json`))).toBe(true);
+  });
+
   // The whole point of the liveIds argument: a tmux-backed session is still running with the
   // settings it was started with, so taking its file away is the one thing this must not do.
   it("keeps the files of a session that survived", () => {
@@ -268,7 +345,7 @@ describe("pruneOrphanSettings", () => {
   // The guard that keeps this from clearing out a directory that is ours but not only ours —
   // including a name that is a session id in a shape we never write. Widening the parser by
   // crossing extensions with suffixes would have swept `<id>.txt`, which nothing here produces.
-  it.each([["notes.txt"], ["README.json"], [`${DEAD}.txt`], [`${DEAD}-prompt.json`], [`${DEAD}-other.txt`]])(
+  it.each([["notes.txt"], ["README.json"], [`${DEAD}.txt`], [`${DEAD}-prompt.json`], [`${DEAD}-other.txt`], [`${DEAD}.deadbeef-seed.txt`]])(
     "leaves %s alone — not a name a session writes",
     (name) => {
       const dir = tmpDir();

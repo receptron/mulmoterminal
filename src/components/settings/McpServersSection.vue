@@ -4,8 +4,9 @@ import { computed, ref } from "vue";
 import { useSavedListMirror } from "../../composables/useSavedListMirror";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
-import { canAddMcpServer } from "../settingsValidators";
+import { canAddMcpServer, mcpServerLimit } from "../settingsValidators";
 import type { UserMcpServer } from "../userMcp";
+import ListLimitNote from "./ListLimitNote.vue";
 import SettingsListRow from "./SettingsListRow.vue";
 import { SETTINGS_LIST } from "./sectionClasses";
 
@@ -22,6 +23,7 @@ const { items: mcpServers, replace } = useSavedListMirror<UserMcpServer>(
 
 const newMcpId = ref("");
 const newMcpUrl = ref("");
+const limit = computed(() => mcpServerLimit(mcpServers.value));
 const newMcpValid = computed(() => canAddMcpServer(newMcpId.value, newMcpUrl.value, mcpServers.value));
 function addMcpServer() {
   if (!newMcpValid.value) return;
@@ -69,4 +71,5 @@ function removeMcpServer(id: string) {
     />
     <SettingsButton :disabled="!newMcpValid" @click="addMcpServer">{{ t("settings.common.add") }}</SettingsButton>
   </div>
+  <ListLimitNote :limit="limit" />
 </template>

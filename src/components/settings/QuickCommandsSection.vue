@@ -4,7 +4,8 @@ import { computed, ref } from "vue";
 import { useSavedListMirror } from "../../composables/useSavedListMirror";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
-import { canAddQuickCommand } from "../settingsValidators";
+import { canAddQuickCommand, quickCommandLimit } from "../settingsValidators";
+import ListLimitNote from "./ListLimitNote.vue";
 import SettingsListRow from "./SettingsListRow.vue";
 import { SETTINGS_LIST } from "./sectionClasses";
 import type { QuickCommand } from "../../../common/quickCommands";
@@ -25,6 +26,7 @@ const { items: quickCommandList, replace } = useSavedListMirror<QuickCommand>(
 const newQuickLabel = ref("");
 const newQuickText = ref("");
 const newQuickAgents = ref<SessionAgent[]>([]);
+const limit = computed(() => quickCommandLimit(newQuickLabel.value, newQuickText.value, quickCommandList.value));
 const newQuickValid = computed(() => canAddQuickCommand(newQuickLabel.value, newQuickText.value, quickCommandList.value));
 
 function toggleNewQuickAgent(agent: SessionAgent) {
@@ -83,6 +85,7 @@ const agentScopeLabel = (command: QuickCommand): string => (command.agents?.leng
     />
     <SettingsButton :disabled="!newQuickValid" @click="addQuickCommand">{{ t("settings.common.add") }}</SettingsButton>
   </div>
+  <ListLimitNote :limit="limit" />
   <div class="mt-1.5 flex items-center gap-3">
     <span class="text-[11px] text-muted">{{ t("settings.quickCommands.offerTo") }}</span>
     <label v-for="agent in SESSION_AGENTS" :key="agent" class="flex cursor-pointer items-center gap-1 text-[11px] text-dim">
