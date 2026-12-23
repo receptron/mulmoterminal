@@ -3,7 +3,7 @@
 // Which spawns take a rotation token, and what a reattach writes (#2919, #4243). The choice itself is
 // token-choice.spec.ts and the eligibility rule session-credential.spec.ts; this pins the spawn
 // path that connects them — including that a reattach never re-chooses.
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from "vitest";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,8 +13,9 @@ import type { TokenAssignment } from "../../../../server/agents/token/token-assi
 
 let reattach = false;
 let attachFails = false;
-/** The agent is seen by this many probes, and has ended for the next. */
-let seenBy = Number.POSITIVE_INFINITY;
+/** From this probe on the answer is the other one: the agent has ended, or another server has started it. */
+let turnsAt = Number.POSITIVE_INFINITY;
+const isRunning = () => (probes >= turnsAt ? !reattach : reattach);
 let probes = 0;
 let spawnedArgs: string[] = [];
 let spawnedOptions: { unset?: readonly string[]; env?: Record<string, string> } = {};
@@ -23,11 +24,11 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
     spawnedOptions = options;
     spawnedArgs = args;
     if (attachFails) throw new Error("no attach");
-    return { term: { pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() }, tmux: true, reattached: reattach };
+    return { term: { pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() }, tmux: true, reattached: isRunning() };
   },
   ptyWouldReattach: () => {
     probes += 1;
-    return reattach && probes <= seenBy;
+    return isRunning();
   },
 }));
 vi.mock("../../../../server/agents/claude/claude-help-probe.js", () => ({ refuseUnsupportedPermissionMode: vi.fn() }));
@@ -123,7 +124,7 @@ const spawn = (id: string, options: Record<string, unknown> = {}) =>
 beforeEach(() => {
   reattach = false;
   attachFails = false;
-  seenBy = Number.POSITIVE_INFINITY;
+  turnsAt = Number.POSITIVE_INFINITY;
   appendPrompt = null;
   rotationEnabled = true;
   probes = 0;
@@ -196,7 +197,9 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
   it("records nothing for a process whose files could not be written", () => {
     const id = freshId();
     const occupied = path.join(os.homedir(), ".mulmoterminal", "settings", `${id}.json`);
-    mkdirSync(occupied, { recursive: true });
+    mkdirSync(path.dirname(occupied), { recursive: true });
+    mkdirSync(occupied);
+    onTestFinished(() => rmSync(occupied, { recursive: true }));
     writeFileSync(path.join(occupied, "theirs"), "");
     vi.mocked(resetSessionToolGroups).mockClear();
     spawnedArgs = [];
@@ -205,7 +208,6 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     expect(resetSessionToolGroups).not.toHaveBeenCalled();
     expect(spawnedArgs).toEqual([]);
     expect(existsSync(path.join(occupied, "theirs"))).toBe(true);
-    rmSync(occupied, { recursive: true });
   });
 
   it("records a new process where the agent ended while the files were written, which it reads", () => {
@@ -213,11 +215,20 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     vi.mocked(resetSessionToolGroups).mockClear();
     recorded.set(id, "a");
     reattach = true;
-    // Once for the credential, once to name the files.
-    seenBy = 2;
+    // Once for the credential, once to name the files, and then for what is recorded.
+    turnsAt = 3;
     spawn(id);
     expect(resetSessionToolGroups).toHaveBeenCalledWith(id);
     expect(spawnedArgs[spawnedArgs.indexOf("--settings") + 1]).toMatch(/\.[0-9a-f]{8}\.json$/);
+  });
+
+  it("records nothing where another server started the agent while the files were written", () => {
+    const id = freshId();
+    vi.mocked(resetSessionToolGroups).mockClear();
+    turnsAt = 3;
+    spawn(id);
+    expect(resetSessionToolGroups).not.toHaveBeenCalled();
+    expect(recorded.has(id)).toBe(false);
   });
 
   it("never rotates a custom agent", () => {
@@ -228,12 +239,12 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     expect(recorded.get(id)).toBeNull();
   });
 
-  it("with rotation off, asks nothing extra and records the process as not rotated", () => {
+  it("with rotation off, asks only to name the files and for the record, and records the process as not rotated", () => {
     rotationEnabled = false;
     const id = freshId();
     spawn(id);
     expect(assignToken).not.toHaveBeenCalled();
-    expect(probes).toBe(1);
+    expect(probes).toBe(2);
     expect(recorded.get(id)).toBeNull();
   });
 });

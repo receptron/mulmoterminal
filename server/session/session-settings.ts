@@ -36,8 +36,8 @@ const TAGGED_ENDINGS: readonly FileEnding[] = [".json", "-mcp.json", "-prompt.tx
 // A directory of one of these names is not ours, so it stays.
 const dropFile = (file: string): boolean => removeQuietly(file, (target) => rmSync(target, { force: true }));
 
-// The files a spawn that expects to ATTACH writes are named by a tag of its own. The running agent was started with
-// the plain names, maybe by another server on this home whose port is in them, so those stay as they are; and an agent
+// The files a spawn that expects to ATTACH writes are named by a tag of its own. The running agent has files of
+// its own, maybe from another server on this home whose port is in them, so those stay as they are; and an agent
 // that ends before the attach is replaced by one that reads what this spawn wrote.
 const fileOf =
   (ending: FileEnding) =>

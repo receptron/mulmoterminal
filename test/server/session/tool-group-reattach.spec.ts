@@ -54,8 +54,8 @@ vi.mock("../../../server/session/registry.js", () => ({
   hookedSessions: new Set(),
   resetSessionToolGroups: (id: string) => resetSessionToolGroups(id),
   // Answered, not exercised: this spec is about the reattach PROBE and its ordering. What the claim
-  // records is pinned in full-gui-claim.spec.ts. It shares this function's single probe rather than
-  // taking its own — which is the invariant the ordering test below exists for, and which a second
+  // records is pinned in full-gui-claim.spec.ts. It shares this function's last probe rather than
+  // taking its own — which is the invariant the ordering test below exists for, and which another
   // `ptyWouldReattach` call inside the claim would break.
   claimFullGuiMcp: () => true,
   // Reached only by a spawn that throws, which releases the claim it took.
@@ -145,7 +145,8 @@ describe("spawnClaudePty and the tool-group reset", () => {
     probed = () => order.push("probe");
     spawned = () => order.push("spawn");
     spawn({ cwd: process.cwd(), attachGuiMcp: false });
-    expect(order).toEqual(["probe", "reset", "spawn"]);
+    // The first only names the files that are written between the two.
+    expect(order).toEqual(["probe", "probe", "reset", "spawn"]);
   });
 });
 

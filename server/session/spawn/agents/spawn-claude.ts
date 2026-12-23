@@ -176,7 +176,7 @@ function sessionCredentialFor(
   const onAccount = boundAccount("claude", sessionId) !== undefined;
   // A reattach starts nothing, but its settings are still built, for a session that ends before the spawn: they
   // have to name the token the running process was started with, never a fresh choice.
-  // Asked only with rotation on, so the spawn's own reattach probe (spawnEntry) stays the only one
+  // Asked only with rotation on, so the spawn's own reattach probes (spawnEntry) stay the only ones
   // otherwise. A session ending between the two starts on its recorded token, which is still true.
   const assign = (): TokenAssignment | null => {
     if (!getTokenRotation().enabled) return null;
@@ -433,13 +433,13 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // survives it is an over-reported group on a session that lost it — the next genuinely new
     // process clears that, whereas the reverse mistake could not be undone at all.
     //
-    // Asked once more when the files are written, which takes time as well: the first answer only names them.
+    // Asked once more when the files are written, which takes time as well: the first answer only names them, and by the
+    // second the agent may have ended or another server may have started it.
     //
     // The all-tools claim rides that SAME probe rather than taking its own. It is passed the answer instead of
     // asking, and decides for itself what a reattach means for each direction (see claimFullGuiMcp).
     function spawnEntry(): StartedAgentPty {
-      const reattaching = ptyWouldReattach(sessionId, true);
-      return withPlacedArguments(sessionId, texts, reattaching, (placed) => startOrAttach(reattaching && ptyWouldReattach(sessionId, true), placed));
+      return withPlacedArguments(sessionId, texts, ptyWouldReattach(sessionId, true), (placed) => startOrAttach(ptyWouldReattach(sessionId, true), placed));
     }
 
     function startOrAttach(reattaching: boolean, placed: ReturnType<typeof placedArguments>): StartedAgentPty {

@@ -9,7 +9,7 @@ export interface FullGuiClaimRequest {
   sessionId: string;
   attachGuiMcp: boolean;
   cwd: string | undefined;
-  /** The caller's own reattach probe, taken once and shared — see spawn-claude.ts. */
+  /** The caller's own last reattach probe, shared — see spawn-claude.ts. */
   wouldReattach: boolean;
   agent: SessionAgent;
   /** Limited to some GUI tool groups at spawn (#3033): never carries the all-tools url, wherever it
