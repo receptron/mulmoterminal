@@ -14,7 +14,9 @@ import {
   holdCollectionChat,
   resetCollectionChats,
 } from "../../../src/composables/collectionChatSessions";
-import { currentCollectionChatKey } from "../../../src/composables/useCollectionBrowse";
+import { popCollectionSurface, pushCollectionSurface, type CollectionSurface } from "../../../src/composables/collectionSurface";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { browseSetSelectedId, currentCollectionChatKey } from "../../../src/composables/useCollectionBrowse";
 import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { makeCollectionUi } from "../../../src/composables/collectionUi";
 import { openHelpChat } from "../../../src/components/helpChat";
@@ -30,6 +32,12 @@ vi.mock("../../../src/composables/usePubSub", () => {
   };
   return { usePubSub: () => ({ subscribe, onReconnect: nothing, onConnect: nothing }) };
 });
+/** The terminals told to take the keyboard, by slot. */
+const { typedIn } = vi.hoisted(() => ({ typedIn: [] as string[] }));
+vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  focus: (slot: string) => typedIn.push(slot),
+}));
 const push = async (channel: string, data: unknown): Promise<void> => {
   [...(channels.get(channel) ?? [])].forEach((heard) => heard(data));
   await flushPromises();
@@ -46,12 +54,13 @@ const canvases: { uid: number; wanted: () => boolean }[] = [];
 let unplaced: object[];
 /** The host's answers to a collection's action. */
 let prompts: ((prompt: string) => void)[];
-/** The config, held back when set. */
+/** The config, and the card put in a new chat's canvas, held back when set. */
 let configured: Promise<void>;
+let seeded: Promise<void>;
 /** The cells that came on screen, and whether a terminal in them may take the keyboard. */
 const mayType = new Map<string, boolean>();
 
-type Shown = { uid: number; session: string | null };
+type Shown = { uid: number; id: string; session: string | null };
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array<Shown>, required: true }, expandedUid: { type: Number, default: null } },
@@ -72,6 +81,7 @@ const answerFor = async (url: string): Promise<unknown> => {
   if (url.includes("spawnBackgroundChat")) return { jsonData: { chatId: await new Promise<string>((resolve) => ready.push(resolve)) } };
   if (url.includes("/actions/")) return { prompt: await new Promise<string>((resolve) => prompts.push(resolve)) };
   if (url.includes("/api/config")) await configured;
+  if (url.includes("/api/agent/toolResult")) await seeded;
   if (url.includes("/api/config")) return { cwd: "/w", home: "/w", cwdPresets: [], launchers: [] };
   if (url.includes("unplaced")) return { sessions: unplaced };
   return { sessions: [FIRST, CHOSEN].map((id) => ({ id, title: id, mtime: 1 })), cwd: "/w", collections: [{ slug: "works" }] };
@@ -142,6 +152,8 @@ beforeEach(() => {
   prompts = [];
   unplaced = [];
   configured = Promise.resolve();
+  seeded = Promise.resolve();
+  typedIn.length = 0;
   channels.clear();
   canvases.length = 0;
   mayType.clear();
@@ -349,6 +361,17 @@ describe("a chat the grid finds without a cell before its answer has come", () =
     expect(cells()).toHaveLength(3);
   });
 
+  it("takes the keyboard on the tiles only then", async () => {
+    storeGrid([FIRST, CHOSEN], null);
+    await show("/terminals");
+    const finish = await start(openHelpChat);
+    await found();
+    expect(typedIn).toEqual([]);
+    await finish();
+    const cell = cells().find(({ session }) => session === STARTED_FIRST);
+    expect(typedIn).toEqual([cellSlotKey(cell?.id ?? "")]);
+  });
+
   it("is not shown over what was chosen", async () => {
     await show("/terminals");
     const finish = await start(collection);
@@ -357,6 +380,56 @@ describe("a chat the grid finds without a cell before its answer has come", () =
     await finish();
     expect(onScreen()).toBe(CHOSEN);
     expect(canvases).toEqual([]);
+  });
+});
+
+it("leaves a conversation chosen while the card is put in the new chat's canvas", async () => {
+  let seed = (): void => undefined;
+  seeded = new Promise((resolve) => (seed = resolve));
+  await show("/terminals");
+  const finish = await start(collection);
+  const finished = finish();
+  await flushPromises();
+  await enlarge(1);
+  seed();
+  await finished;
+  expect(cells().map((cell) => cell.session)).toContain(STARTED_FIRST);
+  expect(onScreen()).toBe(CHOSEN);
+  expect(mayType.get(STARTED_FIRST)).toBe(false);
+  expect(canvases).toEqual([]);
+});
+
+describe("a collections pane beside the enlarged cell", () => {
+  const at = { feed: false, slug: "works", record: undefined as string | undefined };
+  const surface: CollectionSurface = {
+    projectId: null,
+    nav: {
+      routeSlug: () => at.slug,
+      routeSelectedId: () => at.record,
+      isFeedRoute: () => at.feed,
+      setSelectedId: () => undefined,
+      gotoIndex: () => undefined,
+      gotoDetail: () => undefined,
+      navigateToRecord: () => undefined,
+    },
+  };
+  beforeEach(() => {
+    Object.assign(at, { feed: false, slug: "works", record: undefined });
+    pushCollectionSurface(surface);
+  });
+  afterEach(() => popCollectionSurface(surface));
+
+  it.each([
+    ["collection", { slug: "other" }],
+    ["feed", { feed: true }],
+    ["record", { record: "r1" }],
+  ])("stays when the user opens another %s in it", async (_what, opened) => {
+    await show("/terminals");
+    const finish = await start(openHelpChat);
+    press();
+    Object.assign(at, opened);
+    await finish();
+    expect(onScreen()).toBe(FIRST);
   });
 });
 
@@ -439,6 +512,17 @@ describe.each([
     expect(askedBody()).toMatchObject({ project: "a", collection: "works" });
   });
 
+  it("has its card looked up in the project it was pressed in", async () => {
+    await act(async () => {
+      project = "b";
+    });
+    const lists = vi
+      .mocked(fetch)
+      .mock.calls.map(([url]) => String(url))
+      .filter((url) => url.includes("/api/collections/list"));
+    expect(lists).toEqual(["/api/collections/list?project=a"]);
+  });
+
   it("shows its chat to a user who stays", async () => {
     expect(await act(async () => undefined)).toEqual([STARTED_FIRST]);
     expect(onScreen()).toBe(STARTED_FIRST);
@@ -492,5 +576,43 @@ describe("a collection's pane", () => {
     await finish();
     expect(collectionChatsFor(key).activeId).toBe(FIRST);
     expect(collectionChatsFor(key).sessions.map((chat) => chat.id)).toEqual([FIRST, CHOSEN]);
+  });
+
+  it("stays on its chat beside a record opened meanwhile", async () => {
+    const key = await inCollection();
+    const finish = await start(collection);
+    press();
+    browseSetSelectedId("r1");
+    await finish();
+    expect(collectionChatsFor(key).activeId).toBe(FIRST);
+    expect(onScreen()).toBe(FIRST);
+  });
+
+  it("has the new chat waiting for a user who left it", async () => {
+    const key = await inCollection();
+    const finish = await start(collection);
+    await go("/github/board");
+    await finish();
+    expect(collectionChatsFor(key).activeId).toBe(STARTED_FIRST);
+  });
+
+  it("has the chat turned to waiting for a user who left it after that", async () => {
+    const key = await inCollection();
+    const finish = await start(collection);
+    press();
+    activateCollectionChat(key, CHOSEN);
+    await go("/github/board");
+    await finish();
+    expect(collectionChatsFor(key).activeId).toBe(CHOSEN);
+  });
+
+  it("keeps the grid behind it from the canvas once another chat is turned to", async () => {
+    const key = await inCollection();
+    const finish = await start(collection);
+    await finish();
+    press();
+    expect(canvases[0]?.wanted()).toBe(true);
+    activateCollectionChat(key, CHOSEN);
+    expect(canvases[0]?.wanted()).toBe(false);
   });
 });

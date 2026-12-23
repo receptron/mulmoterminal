@@ -9,17 +9,17 @@
 // the open record on any path change — so route-derived state is already gone by the time a spawn
 // resolves. The prompt travels with the chat.
 import { parseCollectionSlashSeed, makeSyntheticCollectionResult } from "../../common/collectionSeed";
-import { withActiveProject } from "./collectionProject";
+import { withProject } from "./collectionProject";
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
-/** Does `slug` name a real collection? Asked before seeding so a NON-collection slash command
+/** Does `slug` name a real collection of the project? Asked before seeding so a NON-collection slash command
  *  (`/deep-research`, a typo) does not flash a "collection not found" card. A failed request
  *  answers no: the agent still presents the collection a moment later, so the cost of skipping is
  *  a slower first paint, while the cost of guessing wrong is a visible error. */
-async function isKnownCollection(slug: string): Promise<boolean> {
+async function isKnownCollection(slug: string, project: string | null): Promise<boolean> {
   try {
-    const res = await fetchWithTimeout(withActiveProject("/api/collections/list"));
+    const res = await fetchWithTimeout(withProject("/api/collections/list", project));
     if (!res.ok) return false;
     const body: unknown = await res.json();
     const collections = isRecord(body) && Array.isArray(body.collections) ? body.collections : [];
@@ -30,7 +30,7 @@ async function isKnownCollection(slug: string): Promise<boolean> {
 }
 
 /**
- * Seed `sessionId`'s Canvas with the collection `prompt` addresses, if it addresses one.
+ * Seed `sessionId`'s Canvas with the collection of `project` that `prompt` addresses, if it addresses one.
  *
  * No-op for every other kind of chat, and that is the point of parsing the prompt rather than
  * branching per caller: a feed's seed is prose, and the collections index, the new-collection
@@ -43,10 +43,10 @@ async function isKnownCollection(slug: string): Promise<boolean> {
  * A failure costs the head start and nothing else — the agent presents the collection itself a
  * moment later — so it is logged and reported as "not seeded" rather than surfaced.
  */
-export async function seedCollectionCanvas(sessionId: string, prompt: string): Promise<boolean> {
+export async function seedCollectionCanvas(sessionId: string, prompt: string, project: string | null): Promise<boolean> {
   const seed = parseCollectionSlashSeed(prompt);
   if (!seed) return false;
-  if (!(await isKnownCollection(seed.slug))) return false;
+  if (!(await isKnownCollection(seed.slug, project))) return false;
   // The race where the agent's real card beats this one is settled SERVER-side, in
   // storeToolResult: it holds the list both writers append to, so it is the only place that can
   // compare them without a check-then-act gap. MulmoClaude asks its own session first because its

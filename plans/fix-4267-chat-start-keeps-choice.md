@@ -9,8 +9,8 @@ chat took the screen, whatever the user had gone to in between: another conversa
 
 `onScreen.ts` notes the screen as the user first presses something after asking, and compares it once the chat is ready.
 
-- The screen is its address, down to the conversation, report or record in it, and what the grid shows: the enlarged cell, or the
-  page of the tiles.
+- The screen is its address, what the grid shows (the enlarged cell, or the page of the tiles), the collection and the record open in
+  a pane or in the browser, and the chat picked in a collection's pane. `viewNow` is the one list of these.
 - It also changes by itself: the office picks a conversation once the config has loaded, a drawing enlarges its cell, a page closes
   up. So what it became before the first press is not a choice. A click with no press, as assistive tools send, and the browser's
   back button count as presses.
@@ -24,7 +24,7 @@ A collection's action asks the host for its prompt before it starts its chat, an
 
 - The chat is placed `aside`: it gets its cell, and the enlarged cell, the page, the screen and the keyboard stay. Its canvas is not
   opened.
-- A collection's pane keeps the chat the user turned to in it. The grid behind it stays too. A tab that took over
+- A collection's pane keeps the chat the user turned to in it, and the one beside a record they opened. The grid behind it stays too. A tab that took over
   from one that ended is not a choice.
 
 ## Who shows the chat
@@ -38,6 +38,8 @@ another cell has been enlarged, by then.
 
 ## Left out
 
+- Picking something inside a screen (a row in the Library, a card on the GitHub board, a record the collection's own table opens) is
+  not seen as going elsewhere. Each screen keeps that to itself.
 - Help that is ready before the config has loaded can lose the office to the conversation the office picks then. That was so before.
 - Start on an issue and the skill evaluation's draft place their chats themselves, and still show them when they are ready.
 - On the tiled grid, moving to another tile of the same page is not seen as going elsewhere.

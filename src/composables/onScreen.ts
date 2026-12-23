@@ -5,6 +5,9 @@
 // enlarges its cell, a page closes up after a cell ends. So a change alone is not a choice, and counts only after the user
 // has pressed something.
 import { router } from "../router";
+import { tabChoices } from "./collectionChatSessions";
+import { activeCollectionNavSurface } from "./collectionSurface";
+import { browseRouteSelectedId, currentCollectionChatKey } from "./useCollectionBrowse";
 import { officeGrid } from "./officeChats";
 import { isGridScreen } from "./officeMode";
 
@@ -17,13 +20,22 @@ export interface OnScreen {
 let shown = 0;
 const unpressed = new Set<OnScreen>();
 
-/** The screen, down to the conversation, report or record it names, and what the grid shows. The page only of the tiles: it
- *  is not on screen behind an enlarged cell. A grid's own query is a link into it, dropped once followed. */
+/** The collection or feed open on screen and the record open in it, neither of which need be in the address: a pane beside a
+ *  cell has no address, and a record never has. */
+function openCollection(): unknown {
+  const pane = activeCollectionNavSurface();
+  return pane ? [pane.isFeedRoute(), pane.routeSlug(), pane.routeSelectedId()] : browseRouteSelectedId();
+}
+
+/** All the user can have gone to: the address, what the grid shows, the open collection, and the chat picked in a collection's
+ *  pane. The page only of the tiles: it is not on screen behind an enlarged cell. A grid's own query is a link into it,
+ *  dropped once followed. */
 function viewNow(): string {
   const { name, fullPath } = router.currentRoute.value;
+  const filingKey = currentCollectionChatKey();
   const grid = officeGrid()?.state.value;
   const cells = grid?.expanded === null ? { page: grid.page } : { expanded: grid?.expanded };
-  return JSON.stringify([isGridScreen(name) ? name : fullPath, cells]);
+  return JSON.stringify([isGridScreen(name) ? name : fullPath, cells, openCollection(), filingKey, tabChoices(filingKey)]);
 }
 
 function notePress(): void {

@@ -82,13 +82,14 @@ export interface SpawnedChat {
  *  Where the user has gone to another conversation or screen since they asked, it is placed without being shown. */
 function placeChat(request: SpawnedChatRequest, { filingKey, screen, tabChoice }: AskedFrom): void {
   if (filingKey) holdCollectionChat(filingKey, request, { show: false });
-  const tabKept = tabChoice === tabChoices(filingKey);
-  const here = stillOnScreen(screen) && tabKept;
+  const here = stillOnScreen(screen);
   const placed = placeSpawnedChat(here ? request : { ...request, aside: true }, { reveal: here && !filingKey });
   if (placed && here) noteShown();
   if (!filingKey) return;
+  // In a pane the user has left, it is waiting for them. In the one they are at, it leaves them what they opened.
+  const mayTurnTab = tabChoice === tabChoices(filingKey) && (here || currentCollectionChatKey() !== filingKey);
   if (!placed) dropCollectionChat(filingKey, request.id);
-  else if (tabKept) activateCollectionChat(filingKey, request.id);
+  else if (mayTurnTab) activateCollectionChat(filingKey, request.id);
 }
 
 /** Where the user was when they asked for a chat. */
@@ -144,7 +145,7 @@ interface SpawnAsk {
   draft: boolean;
   /** Ask the host to type nothing and leave the draft with this page. */
   draftInChat: boolean;
-  project: string | null | undefined;
+  project: string | null;
   /** The collection whose action it is, when the caller knows. */
   collection: string | undefined;
   hidden: boolean;
@@ -168,16 +169,13 @@ async function spawnChat(ask: SpawnAsk): Promise<SpawnAnswer | null> {
         // The chat runs where the collection it was started from lives. Without this a starter
         // or action pressed in a project's Collections pane seeds a prompt full of that project's
         // paths and then opens a terminal standing in the workspace.
-        // The CALLER's project when it has one — a chat started from a card belongs to the
-        // project that card was made in, not to whatever surface is on screen when the button is
-        // pressed. Only the ambient answer is a default, for every caller that is the surface.
         body: JSON.stringify({
           message: ask.message,
           draft: ask.draft,
           // Sent only when asked for, so what the terminals send is what it always was.
           ...(ask.draftInChat ? { draftInChat: true } : {}),
           agent: ask.agent,
-          project: ask.project === undefined ? activeCollectionProjectId() : ask.project,
+          project: ask.project,
           collection: chatCollectionSlug(ask.message, ask.collection),
           // This page shows it. The grid's own search for sessions without a cell may find it first, and must not.
           ...(ask.hidden ? {} : { reveal: false }),
@@ -213,6 +211,9 @@ export async function startCollectionChat(
   // and moving to another collection meanwhile must not file the chat where you landed. A caller that waited before this
   // says where it was asked from.
   const askedFrom = opts.askedFrom ?? askedFromHere();
+  // The CALLER's project when it has one — a chat started from a card belongs to the project that card was made in, not to
+  // whatever surface is on screen when the button is pressed. Read once: the canvas is seeded after the spawn.
+  const project = opts.project === undefined ? activeCollectionProjectId() : opts.project;
   const agent = launchAgent.value;
   // codex has no editable-draft path (it auto-runs the seed), so a draft only applies to claude.
   const draft = agent === "claude" && opts.draft === true;
@@ -223,7 +224,7 @@ export async function startCollectionChat(
     agent,
     draft,
     draftInChat: draft && officeMode.value,
-    project: opts.project,
+    project,
     collection: opts.collection,
     hidden: opts.hidden === true,
   });
@@ -240,7 +241,7 @@ export async function startCollectionChat(
     // rather than rearranging itself under the user a moment later. Both are local requests
     // against a session that already exists. Seeded here for the SAME reason placement is —
     // every collection entry point passes through this one function.
-    const canvas = await seedCollectionCanvas(chatId, message);
+    const canvas = await seedCollectionCanvas(chatId, message, project);
     const request = { id: chatId, agent, draft, canvas };
     placeChat(request, askedFrom);
   }
