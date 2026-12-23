@@ -6,7 +6,7 @@ import TranscriptPane from "../../../src/components/TranscriptPane.vue";
 // BACKWARDS through it — so the two things worth pinning are that a page is asked for with the
 // cursor the last one answered with, and that prepending it does not move the reader.
 
-const turn = (at: string, ...rows: { kind: string; text: string; clipped?: boolean; call?: boolean }[]) => ({ at, rows });
+const turn = (at: string, ...rows: { kind: string; text: string; clipped?: boolean; call?: boolean; omitted?: number }[]) => ({ at, rows });
 
 const page = (turns: unknown[], older: string | null, status = "ok") => ({ view: { status, turns, truncated: false }, older });
 
@@ -382,6 +382,21 @@ describe("TranscriptPane", () => {
 
     expect(w.findAll('[data-testid="transcript-turn"]')).toHaveLength(2); // the page landed above
     expect(w.findAll('[data-testid="transcript-tool"]')).toHaveLength(2); // and the frame is still open
+  });
+
+  it("says how many tool rows were left out, in the open and apart from the tools that follow (#4249)", async () => {
+    const rows = [
+      { kind: "user", text: "go" },
+      { kind: "tool", text: "[earlier tool rows left out: 312]", omitted: 312 },
+      { kind: "tool", text: "Bash", call: true },
+      { kind: "assistant", text: "done" },
+    ];
+    vi.stubGlobal("fetch", mockFetch(page([turn("2026-09-17T01:00:00.000Z", ...rows)], null)));
+    const w = mountPane();
+    await flushPromises();
+    expect(w.get('[data-testid="tools-omitted"]').text()).toContain("312");
+    expect(w.findAll('[data-testid="transcript-tool-label"]').map((n) => n.text())).toEqual(["Bash"]);
+    w.unmount();
   });
 
   it("marks a clipped row where it was cut", async () => {

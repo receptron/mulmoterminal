@@ -4,6 +4,7 @@ export const transcriptPaneKo = {
     loadingOlder: "이전 대화 불러오는 중…",
     scrollOlder: "위로 스크롤하면 이전 대화를 볼 수 있습니다.",
     cutHere: "…여기서 잘림",
+    toolsOmitted: "이 턴은 너무 길어 이전 도구 기록 {count}줄을 생략했습니다.",
     speakers: { agent: "에이전트", you: "나", tools: "도구", unreadable: "읽을 수 없는 블록" },
     empty: {
       failed: "이 세션의 대화를 읽지 못했습니다.",
