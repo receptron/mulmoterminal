@@ -10,7 +10,7 @@ const pressed = vi.fn();
 const [rows, isShown, isPushed] = [ref(["a", "b"]), ref(true), ref(false)];
 const List = defineComponent(() => {
   const area = useTemplateRef<HTMLElement>("area");
-  const { onPointerdown, onPointerup, onPointercancel, onClick } = useSettledClicks(area, () => isPushed.value);
+  const { onPointerdown, onPointerup, onClick } = useSettledClicks(area, () => isPushed.value);
   return () =>
     isShown.value
       ? h(
@@ -19,7 +19,7 @@ const List = defineComponent(() => {
             ref: "area",
             onPointerdownCapture: onPointerdown,
             onPointerupCapture: onPointerup,
-            onPointercancelCapture: onPointercancel,
+
             onClickCapture: onClick,
           },
           [h("button", { onClick: pressed }), ...rows.value.map((row, index) => h("p", { key: index }, [row]))],
@@ -157,13 +157,53 @@ it("takes the press let go last for a click that does not say which pointer made
   expect(press(movedAt + SETTLE_MS + 101)).toBe(true);
 });
 
-it("forgets a press that was taken away", async () => {
+it("forgets the presses of a type once its first goes down again, and those of no other", async () => {
   rows.value = ["b"];
   await nextTick();
   const movedAt = performance.now();
-  pointer("pointerdown", movedAt + 1);
-  pointer("pointercancel", movedAt + 2);
-  expect(pointer("click", movedAt + SETTLE_MS).defaultPrevented).toBe(false);
+  const primary = (pointerType: string, pointerId: number, at: number) => {
+    const event = new PointerEvent("pointerdown", { bubbles: true, isPrimary: true, pointerType, pointerId });
+    Object.defineProperty(event, "timeStamp", { value: at });
+    list.get("button").element.dispatchEvent(event);
+  };
+  primary("mouse", 1, movedAt + 1);
+  primary("touch", 2, movedAt + 1);
+  primary("touch", 3, movedAt + 2);
+  expect([1, 2, 3].map((id) => pointer("click", movedAt + SETTLE_MS, id).defaultPrevented)).toEqual([true, false, true]);
+});
+
+it("starts the wait again with every change", async () => {
+  rows.value = ["b"];
+  await nextTick();
+  vi.advanceTimersByTime(SETTLE_MS - 100);
+  resized.get(list.element)?.();
+  vi.advanceTimersByTime(100);
+  expect(press()).toBe(false);
+  rows.value = ["c"];
+  await nextTick();
+  vi.advanceTimersByTime(SETTLE_MS - 1);
+  expect(press()).toBe(false);
+  vi.advanceTimersByTime(1);
+  expect(press()).toBe(true);
+});
+
+it("goes by when the button went down though the list changes while it is held", async () => {
+  const held = (id: number) => {
+    pointer("pointerdown", performance.now(), id);
+    vi.advanceTimersByTime(10);
+    rows.value = [`${id}`];
+  };
+  held(1);
+  await nextTick();
+  vi.advanceTimersByTime(SETTLE_MS);
+  pointer("pointerup", performance.now(), 1);
+  expect(pointer("click", performance.now(), 1).defaultPrevented).toBe(true);
+  held(2);
+  await nextTick();
+  vi.advanceTimersByTime(SETTLE_MS);
+  pointer("pointerup", performance.now(), 2);
+  expect(press()).toBe(false);
+  expect(press()).toBe(true);
 });
 
 it("always counts the keyboard's", async () => {

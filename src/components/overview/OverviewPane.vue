@@ -53,7 +53,6 @@ whileOverlayVisible(() => void refreshOverview());
           class="flex flex-col gap-3"
           @pointerdown.capture="settled.onPointerdown"
           @pointerup.capture="settled.onPointerup"
-          @pointercancel.capture="settled.onPointercancel"
           @click.capture="settled.onClick"
         >
           <h2 ref="listTitle" tabindex="-1" class="m-0 text-[16px] font-[650] text-fg">

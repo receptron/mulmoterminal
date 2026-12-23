@@ -1,13 +1,12 @@
 // Presses on a list whose rows come and go by themselves.
 import { onBeforeUnmount, watch, type Ref } from "vue";
 
-/** Longer than the second press of a double-click takes to follow the first. */
+/** How long the list has to have been still. */
 export const SETTLE_MS = 500;
 
 export interface SettledClicks {
   onPointerdown: (event: PointerEvent) => void;
   onPointerup: (event: PointerEvent) => void;
-  onPointercancel: (event: PointerEvent) => void;
   onClick: (event: MouseEvent) => void;
 }
 
@@ -17,7 +16,7 @@ export interface SettledClicks {
  *  wherever that is, so its presses always count. */
 export function useSettledClicks(area: Readonly<Ref<HTMLElement | null>>, above: () => unknown): SettledClicks {
   let changedAtMs = -SETTLE_MS;
-  const pressedAtMs = new Map<number, number>();
+  const presses = new Map<number, { atMs: number; pointerType: string }>();
   let releasedPressAtMs: number | undefined;
   const noteChange = (): void => {
     changedAtMs = performance.now();
@@ -45,9 +44,9 @@ export function useSettledClicks(area: Readonly<Ref<HTMLElement | null>>, above:
   // one let go last, which its click follows at once.
   const takePress = (click: MouseEvent): number => {
     if ("pointerId" in click) {
-      const atMs = pressedAtMs.get(Number(click.pointerId));
-      pressedAtMs.delete(Number(click.pointerId));
-      return atMs ?? click.timeStamp;
+      const press = presses.get(Number(click.pointerId));
+      presses.delete(Number(click.pointerId));
+      return press?.atMs ?? click.timeStamp;
     }
     const atMs = releasedPressAtMs;
     releasedPressAtMs = undefined;
@@ -55,13 +54,16 @@ export function useSettledClicks(area: Readonly<Ref<HTMLElement | null>>, above:
   };
   return {
     onPointerdown: (event) => {
-      pressedAtMs.set(event.pointerId, event.timeStamp);
+      // The first of its type goes down only while no other of that type is: what is left of them led to no click.
+      if (event.isPrimary) {
+        presses.forEach(({ pointerType }, id) => {
+          if (pointerType === event.pointerType) presses.delete(id);
+        });
+      }
+      presses.set(event.pointerId, { atMs: event.timeStamp, pointerType: event.pointerType });
     },
     onPointerup: (event) => {
-      releasedPressAtMs = pressedAtMs.get(event.pointerId);
-    },
-    onPointercancel: (event) => {
-      pressedAtMs.delete(event.pointerId);
+      releasedPressAtMs = presses.get(event.pointerId)?.atMs;
     },
     onClick: (event) => {
       if (event.detail === 0 || takePress(event) - changedAtMs >= SETTLE_MS) return;

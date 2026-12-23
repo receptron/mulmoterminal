@@ -67,7 +67,7 @@ const shown = async (asked: AskedQuestion) => {
   return wrapper;
 };
 
-const pointerAt = async (element: Element, type: "pointerdown" | "pointerup" | "pointercancel" | "click", detail = 1) => {
+const pointerAt = async (element: Element, type: "pointerdown" | "pointerup" | "click", detail = 1) => {
   // Vue passes on no event of the millisecond in which its listener was added.
   await new Promise((resolve) => setTimeout(resolve, 5));
   const event = new PointerEvent(type, { bubbles: true, cancelable: true, detail });
@@ -536,19 +536,6 @@ describe("AskedCard", () => {
     expect(posts).toEqual([]);
     await pointerAt(option(), "pointerdown");
     await pointerAt(option(), "click");
-    expect(posts).toHaveLength(1);
-    wrapper.unmount();
-    vi.useRealTimers();
-  });
-
-  it("does not hold a scroll by touch, begun as the list appeared, against a later press", async () => {
-    vi.useFakeTimers({ toFake: ["performance"] });
-    const wrapper = await shown(question("q-scrolled"));
-    const option = wrapper.get("[data-testid=asked-option]").element;
-    await pointerAt(option, "pointerdown");
-    await pointerAt(option, "pointercancel");
-    vi.advanceTimersByTime(500);
-    await pressAt(option, 1);
     expect(posts).toHaveLength(1);
     wrapper.unmount();
     vi.useRealTimers();
