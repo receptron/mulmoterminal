@@ -1037,7 +1037,7 @@ function clearCell() {
 const restarting = ref(false);
 const RESTART_FAILED_EN = "Couldn't end the old session, so nothing was restarted — try again, or close the cell.";
 async function restart(): Promise<void> {
-  await restartWith((id) => reapSessionOnServer(id, props.remoteHost ?? null));
+  await restartWith((id) => reapSessionOnServer(id, props.remoteHost ?? null, true));
 }
 
 // Move the session to the subscription picked on the account mark (#2950): the restart, with the

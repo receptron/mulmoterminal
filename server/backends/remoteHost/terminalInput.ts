@@ -132,6 +132,13 @@ export class InputBlockedError extends Error {
   }
 }
 
+/** The terminal went between the paste and the Enter: the line may sit in the input box of a session that lives on. */
+export class SubmitLostError extends Error {
+  constructor(sessionId: string) {
+    super(`session ${sessionId} lost its terminal before the Enter: the text may be in its input box, so look there before you send it again`);
+  }
+}
+
 /** What a single send may ask of the sender. */
 export interface SendOptions {
   /** Asked right before the paste and again right before the Enter, inside this session's chain.
@@ -155,7 +162,7 @@ const guardedTypeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, 
   const submit = deps.submitSequence?.(sessionId) ?? "\r";
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
   if (await blocked()) throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
-  if (!deps.writeToSession(sessionId, submit)) throw new Error(`session ${sessionId} ended before its Enter; the line was not submitted`);
+  if (!deps.writeToSession(sessionId, submit)) throw new SubmitLostError(sessionId);
 };
 
 // Types lines into sessions, one at a time per session.

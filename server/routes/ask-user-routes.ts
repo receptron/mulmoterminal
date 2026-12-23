@@ -12,7 +12,8 @@ export interface AskUserRouteDeps {
   asked: AskedQuestions;
   /** MulmoTerminal knows an agent runs there. A shell would run the answer as a command. */
   takesAnswers: (session: string) => boolean;
-  type: (session: string, text: string) => Promise<SendOutcome>;
+  /** Asked as a request arrives, before anything is awaited: the answer is for the terminal attached then. */
+  typingInto: (session: string) => (text: string) => Promise<SendOutcome>;
   publish: (channel: string, data: unknown) => void;
   isAllowedOrigin: OriginPredicate;
 }
@@ -83,18 +84,20 @@ async function settle(res: Response, { asked, publish }: AskUserRouteDeps, seen:
 
 export function mountAskAnswerRoutes(app: Express, deps: AskUserRouteDeps): void {
   app.post("/api/asked/:sessionId/answer", async (req, res) => {
+    const type = deps.typingInto(req.params.sessionId);
     const question = await questionFor(req, res, deps);
     if (!question) return;
     const answer = readAskAnswer(req.body, question);
     if (!answer) return res.status(HTTP_BAD_REQUEST).json({ error: "one option or the user's own words are required" });
-    await settle(res, deps, question, () => deps.type(question.session, askAnswerMessage(question, answer)));
+    await settle(res, deps, question, () => type(askAnswerMessage(question, answer)));
   });
   app.post("/api/asked/:sessionId/dismiss", async (req, res) => {
+    const type = deps.typingInto(req.params.sessionId);
     const question = await questionFor(req, res, deps);
     if (!question) return;
     // Gone whether or not the agent could be told: its terminal may have ended for good.
     await settle(res, deps, question, async () => {
-      await deps.type(question.session, askDismissedMessage(question));
+      await type(askDismissedMessage(question));
       return "sent";
     });
   });

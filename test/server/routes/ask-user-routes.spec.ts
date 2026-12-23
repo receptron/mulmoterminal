@@ -5,7 +5,7 @@ import express from "express";
 import { InputBlockedError } from "../../../server/backends/remoteHost/terminalInput";
 import { mountAskAnswerRoutes, mountAskUserTool } from "../../../server/routes/ask-user-routes";
 import { createAskedQuestions, type AskedQuestions } from "../../../server/session/asked/asked-questions";
-import { typeAnswer, type TypeAnswerDeps } from "../../../server/session/asked/type-answer";
+import { typingInto, type TypeAnswerDeps } from "../../../server/session/asked/type-answer";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 
 const S = "11111111-2222-4333-8444-555555555555";
@@ -45,7 +45,7 @@ beforeEach(() => {
   const deps = {
     asked,
     takesAnswers: () => !shell,
-    type: (session: string, text: string) => typeAnswer({ sendChat, blocked: async () => false, recipient: () => (live ? terminal : null) }, session, text),
+    typingInto: (session: string) => typingInto({ sendChat, blocked: async () => false, recipient: () => (live ? terminal : null) }, session),
     publish: (channel: string, data: unknown) => published.push([channel, data]),
     isAllowedOrigin: () => originOk,
   };
@@ -128,6 +128,21 @@ describe("answering", () => {
     });
     await answer({ id: await ask(), option: 0 });
     expect(during).toEqual([false, true]);
+  });
+  it.each(["answer", "dismiss"])("holds an %s to the terminal attached when it was asked for, whatever is attached once it is saved", async (kind) => {
+    const id = await ask();
+    const read = asked.of;
+    vi.spyOn(asked, "of").mockImplementationOnce(async (session) => {
+      const question = await read(session);
+      terminal = {};
+      return question;
+    });
+    const held: (boolean | undefined)[] = [];
+    sendChat.mockImplementation(async (_session, _text, { blocked }) => {
+      held.push(await blocked?.());
+    });
+    await (kind === "answer" ? answer({ id, option: 0 }) : putAway(id));
+    expect(held).toEqual([true]);
   });
   it("says it was not sent when the questions cannot be read", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);

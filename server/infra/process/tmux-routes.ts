@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { requestOriginAllowed } from "../../routes/same-origin-guard.js";
+import { isRecord } from "../../../common/isRecord.js";
 import type { SurvivingSession } from "../../../common/survivingSessions.js";
 import { announceOnceTmuxLacks } from "../../session/cell-close-announce.js";
 import type { ReapSweepResult } from "../../session/reaping/reap-idle-sessions.js";
@@ -20,6 +21,8 @@ export interface TmuxRouteDeps {
   markPlaced: (id: string) => void;
   // Remember the close, for a cell that connects without having heard of it (#4216).
   rememberClosed: (id: string) => void;
+  /** Drops what the session has asked the user (askUser). */
+  forgetQuestion: (id: string) => void;
   // Tell every grid the cell goes, for a cell with no socket to hear the exit frame (#4073).
   announceCellClose: (id: string) => void;
   // Asked without blocking the event loop; null when tmux could not answer.
@@ -38,12 +41,17 @@ export interface TmuxRouteDeps {
 
 type EndSessionDeps = Pick<
   TmuxRouteDeps,
-  "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "rememberClosed" | "announceCellClose" | "heldSessionIds"
+  "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "rememberClosed" | "forgetQuestion" | "announceCellClose" | "heldSessionIds"
 >;
 
-/** End a session, and close its cell too when `closeCell`; true once no tmux session is left.
+/** `close` closes the cell from here. `end` is for a caller that closes it, or has none; `restart` for one that starts
+ *  the session again. */
+export type SessionEnd = "close" | "end" | "restart";
+
+/** End a session, and close its cell too on `close`; true once no tmux session is left.
  *  `announced` settles once the close has been published, or it was decided not to publish it. */
-export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: boolean): { ended: boolean; announced: Promise<void> } {
+export function endTmuxSession(deps: EndSessionDeps, id: string, how: SessionEnd): { ended: boolean; announced: Promise<void> } {
+  const closeCell = how === "close";
   if (closeCell) deps.requestCellClose(id);
   deps.reapSession(id); // live entry → kills pty + tmux + cleanup
   if (deps.hasTmux(id)) deps.killTmux(id); // orphan (e.g. post-restart) → kill directly
@@ -51,6 +59,7 @@ export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: bool
   const ended = !deps.hasTmux(id);
   // In this same turn: the reap has published the sessions, and a cell can connect before the announcement is out.
   if (closeCell && ended) deps.rememberClosed(id);
+  if (how !== "restart" && ended) deps.forgetQuestion(id);
   // tmux still holding the id after the kill outranks any later answer, a failed list included.
   return { ended, announced: closeCell && ended ? announceOnceTmuxLacks(id, deps.heldSessionIds, deps.announceCellClose) : Promise.resolve() };
 }
@@ -71,16 +80,22 @@ export function mountTmuxRoutes(app: Express, deps: TmuxRouteDeps): void {
   // that cell must stay. With it (#3067), the entry is marked BEFORE the reap, because the reap kills
   // the pty and the pty's exit is what sends the cell its frame. Either way the session is marked
   // placed, so a session nobody had open is never adopted later (#3055).
-  const endSession = (closeCell: boolean) => (req: Request<{ id: string }>, res: Response) => {
+  const endSession = (howOf: (body: unknown) => SessionEnd) => (req: Request<{ id: string }>, res: Response) => {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
     const id = req.params.id;
     if (!deps.isValidSessionId(id)) return res.status(400).json({ error: "invalid session id" });
-    return res.json({ ok: true, ended: endTmuxSession(deps, id, closeCell).ended });
+    return res.json({ ok: true, ended: endTmuxSession(deps, id, howOf(req.body)).ended });
   };
-  app.post("/api/session/:id/terminate", endSession(false));
+  app.post(
+    "/api/session/:id/terminate",
+    endSession((body) => (isRecord(body) && body.restarting === true ? "restart" : "end")),
+  );
   // End a session AND close the cell showing it (#3067) — the counterpart of spawnBackgroundChat for
   // an agent that replaces its worker at each milestone.
-  app.post("/api/session/:id/close", endSession(true));
+  app.post(
+    "/api/session/:id/close",
+    endSession(() => "close"),
+  );
 
   // Every session that outlived the server, for the Settings list (#1478). A GET, and read-only:
   // what it shows is what the other two routes act on, which is why it is mounted beside them.

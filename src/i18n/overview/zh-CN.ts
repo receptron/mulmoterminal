@@ -16,7 +16,7 @@ export const overviewZhCN = {
     terminalOnly: "它停在只能在终端中回答的确认上（多数是权限确认）。",
     answerInTerminal: "这个问题需要在终端中回答。",
     openTerminal: "打开终端",
-    notInGrid: "它的终端还不在网格中。打开网格后，有空位就会加入。",
+    notInGrid: "它的终端还不在网格中。打开网格后，有空位就会加入。如果没有加入，请在空单元格的恢复列表中选择该会话。",
     sending: "正在发送回答…",
     sent: "已回答，工作继续进行。",
     yourWords: "你写的内容：",
@@ -26,7 +26,7 @@ export const overviewZhCN = {
       putAway: "收起这个问题",
       putAwayDone: "已收起。",
       failure: {
-        undelivered: "你的回答还没有送达。终端没有运行，或者那里正打开着另一个问题。请先打开终端，再回答一次。",
+        undelivered: "你的回答还没有送达。终端没有运行、停留在向上滚动的位置，或者那里正打开着另一个问题。请先打开终端，再回答一次。",
         unknown: "你的回答可能已经送达，但无法确定。请先查看终端：再次回答可能会重复发送。",
         gone: "这个问题已经结束。",
         sending: "正在发送对这个问题的回答。",

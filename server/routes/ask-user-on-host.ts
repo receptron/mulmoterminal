@@ -1,16 +1,20 @@
 import type { AskUserRouteDeps } from "./ask-user-routes.js";
 import { atStartupScreen } from "../session/agent-startup.js";
 import { askedQuestions } from "../session/asked/asked-on-host.js";
-import { typeAnswer, type TypeAnswerDeps } from "../session/asked/type-answer.js";
+import { typingInto, type TypeAnswerDeps } from "../session/asked/type-answer.js";
 import { standingDialogs } from "../session/overview/observeSessions.js";
-import { visibleScreenText } from "../session/permissionPane.js";
+import { paneTakesKeys, visibleScreenText } from "../session/permissionPane.js";
 import { activity, ptys } from "../session/registry.js";
 import { sendChatToSession } from "../session/session-input.js";
+
+// In copy-mode, or with our client switched to another session, tmux takes the keys and the write still succeeds.
+const reachesAgent = (session: string): boolean => !ptys.get(session)?.tmux || paneTakesKeys(session) === true;
 
 /** How an answer reaches a session of this server: as the chat types a message. */
 export const typingOnHost = (
   sendChat: TypeAnswerDeps["sendChat"] = sendChatToSession,
   screenOf: (session: string) => Promise<string | null> = visibleScreenText,
+  takesKeys: (session: string) => boolean = reachesAgent,
 ): TypeAnswerDeps => ({
   sendChat,
   recipient(session) {
@@ -18,7 +22,7 @@ export const typingOnHost = (
     return entry && entry.agent !== "shell" ? entry : null;
   },
   // The dialogs as the Overview shows them, so it never says that one waits while an answer is typed into it.
-  blocked: async (session) => (await standingDialogs(session, screenOf)).length > 0 || atStartupScreen(session),
+  blocked: async (session) => (await standingDialogs(session, screenOf)).length > 0 || atStartupScreen(session) || !takesKeys(session),
 });
 
 /** An agent runs there. One a restart left in tmux has no terminal here yet, and is known by its turns. */
@@ -30,5 +34,5 @@ export const takesAnswersOnHost = (session: string): boolean => {
 /** askUser's routes on this server's own sessions (#4229). */
 export function askUserDeps({ publish, isAllowedOrigin }: Pick<AskUserRouteDeps, "publish" | "isAllowedOrigin">): AskUserRouteDeps {
   const typing = typingOnHost();
-  return { asked: askedQuestions, takesAnswers: takesAnswersOnHost, type: (session, text) => typeAnswer(typing, session, text), publish, isAllowedOrigin };
+  return { asked: askedQuestions, takesAnswers: takesAnswersOnHost, typingInto: (session) => typingInto(typing, session), publish, isAllowedOrigin };
 }

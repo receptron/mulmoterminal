@@ -130,6 +130,14 @@ describe("AskedCard", () => {
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
   });
 
+  it("keeps saying that an answer may have arrived when a later one could not be saved", async () => {
+    const wrapper = await shown(question("q-both", { status: "unknown", attempts: 1 }));
+    reply = refused("unsaved");
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
+  });
+
   it("forgets the draft of a question that went without it", async () => {
     const wrapper = await shown(question("q-draft"));
     await wrapper.get("[data-testid=asked-words]").setValue("The middle");

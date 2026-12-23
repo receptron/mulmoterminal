@@ -19,7 +19,8 @@ import { mountRemoteBytesRoutes } from "../backends/hostGateway/remoteBytesRoute
 import { mountFilesBrowseRoutes } from "../files/files-browse.js";
 import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../infra/process/tmux-routes.js";
 import { announceCellClose } from "../session/cell-close-announce.js";
-import { closeWithItsQuestion } from "../session/asked/asked-on-host.js";
+import { forgetQuestionOf } from "../session/asked/asked-on-host.js";
+import { rememberSessionClosed } from "../session/closed-sessions.js";
 import { mountSwitchTokenRoutes } from "../infra/http/switch-token-routes.js";
 import { clearSwitchedToken, pinSwitchedToken } from "../session/credentials/token-switch-pins.js";
 import { sessionToken } from "../session/credentials/token-sessions.js";
@@ -344,7 +345,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
-  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, true).ended;
+  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, "close").ended;
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
     ...ask,
@@ -839,7 +840,8 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     killTmux: tmuxKillSession,
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
-    rememberClosed: closeWithItsQuestion,
+    rememberClosed: rememberSessionClosed,
+    forgetQuestion: forgetQuestionOf,
     announceCellClose,
     heldSessionIds: tmuxHeldSessionIdsAsync,
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),

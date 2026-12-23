@@ -163,6 +163,20 @@ describe("a permission prompt opening during a lookup, through the real sender",
   });
 });
 
+describe("a terminal that goes before the Enter", () => {
+  it("is told as a message typed and not sent", async () => {
+    const answers = [true, false];
+    const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? false, scheduleSubmit: (submit) => submit() });
+    sendChat.mockImplementation(sender);
+    const res = await post(mounted(), { text: "yes" });
+    expect([res.status, res.body]).toEqual([409, { error: expect.stringContaining("may be in its input box"), reason: CHAT_TYPED_NOT_SENT }]);
+  });
+  it("is told as a plain failure when it was gone before anything was typed", async () => {
+    sendChat.mockImplementation(createTerminalInputSender({ writeToSession: () => false, scheduleSubmit: (submit) => submit() }));
+    expect((await post(mounted(), { text: "yes" })).body).not.toHaveProperty("reason");
+  });
+});
+
 describe("readChatSendRequest", () => {
   it("takes a message up to the limit and refuses one past it", () => {
     expect(readChatSendRequest(SESSION, { text: "a".repeat(CHAT_MAX_CHARS) }).ok).toBe(true);

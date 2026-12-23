@@ -46,10 +46,16 @@ export async function restartSession(sessionId: string | null, steps: RestartSte
  *  running any more" — not the 2xx, which only says the request was accepted (CodeRabbit on #1920).
  *  Strictly `=== true`: an unreadable body parses to `{}`, and jsonBody's own warning is that a
  *  caller recording success must not take that for an answer. Unconfirmed here costs a retry; a
- *  false confirmation costs a restart that silently did not happen. */
-export async function reapSessionOnServer(sessionId: string, host: string | null = null): Promise<boolean> {
+ *  false confirmation costs a restart that silently did not happen.
+ *
+ *  `restarting` keeps what the session has asked the user, which goes with a session that ends. */
+export async function reapSessionOnServer(sessionId: string, host: string | null = null, restarting = false): Promise<boolean> {
   try {
-    const res = await fetchWithTimeout(sessionWritePath(host, sessionId, "terminate"), { method: "POST" });
+    const res = await fetchWithTimeout(sessionWritePath(host, sessionId, "terminate"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ restarting }),
+    });
     if (!res.ok) {
       console.warn(`[restart] terminate ${sessionId} answered HTTP ${res.status}`);
       return false;

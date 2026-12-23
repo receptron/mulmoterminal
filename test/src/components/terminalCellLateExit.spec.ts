@@ -95,6 +95,9 @@ describe("a cell that hears its session ended", () => {
     await flushPromises();
     expect(liveAtClose).toEqual([false]);
     expect(askedToEnd()).toEqual([`/api/session/${SESSION}/terminate`, JSON.stringify({ type: "terminate" })]);
+    // Not a restart: what the session asked the user goes with it.
+    const ended = fetched.mock.calls.find(([url]) => String(url).endsWith("/terminate"));
+    expect(ended?.[1]?.body).toBe(JSON.stringify({ restarting: false }));
     w.unmount();
   });
 });

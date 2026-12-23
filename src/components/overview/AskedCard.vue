@@ -25,8 +25,10 @@ const words = computed({
 });
 const problem = computed<AskFailure | null>(() => {
   const { status, attempts } = props.asked;
+  // Until it is answered or put away: a try that failed since takes nothing back.
+  if (status === "unknown") return status;
   if (failure.value?.attempts === attempts) return failure.value.reason;
-  return status === "undelivered" || status === "unknown" ? status : null;
+  return status === "undelivered" ? status : null;
 });
 const progress = computed(() => {
   if (phase.value === "sent") return t("overview.sent");

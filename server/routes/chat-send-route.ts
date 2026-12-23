@@ -12,9 +12,10 @@ import type { Express } from "express";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
 import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT } from "../../common/chatSend.js";
 import { isRecord } from "../../common/isRecord.js";
-import { InputBlockedError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
+import { InputBlockedError, SubmitLostError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { sanitizeTerminalLines } from "../../common/terminalLines.js";
 import { SESSION_ID_RE } from "../config/env.js";
+import { messageOf } from "../errors.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
 import { admitTypedText } from "./typedTextRequest.js";
 
@@ -88,7 +89,7 @@ export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void 
               .json({ error: "a dialog opened before the message was submitted — it is in the terminal's input box", reason: CHAT_TYPED_NOT_SENT })
           : res.status(HTTP_CONFLICT).json({ error: "the session is waiting on a dialog — answer it first", reason: CHAT_DIALOG_OPEN });
       }
-      res.status(HTTP_CONFLICT).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(HTTP_CONFLICT).json({ error: messageOf(err), ...(err instanceof SubmitLostError ? { reason: CHAT_TYPED_NOT_SENT } : {}) });
     }
   });
 }

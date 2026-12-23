@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The questions on this server's own disk and terminals (#4229).
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,8 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
 const { askedQuestionsFile } = await import("../../../../server/session/asked/asked-on-host.js");
-const { typeAnswer } = await import("../../../../server/session/asked/type-answer.js");
+const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
+const { typingInto } = await import("../../../../server/session/asked/type-answer.js");
 const { takesAnswersOnHost, typingOnHost } = await import("../../../../server/routes/ask-user-on-host.js");
 
 type Entry = NonNullable<ReturnType<typeof ptys.get>>;
@@ -38,6 +39,12 @@ describe("the file", () => {
     await file.write([]);
     expect(await file.read()).toEqual([]);
   });
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("does not take one it cannot reach for none", async () => {
+    await writeFile(path.join(dir, "asked.json"), "[]");
+    await chmod(dir, 0o000);
+    await expect(askedQuestionsFile(path.join(dir, "asked.json")).read()).rejects.toThrow("EACCES");
+    await chmod(dir, 0o700);
+  });
   it("sets aside one that is no JSON, with what is in it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     await writeFile(path.join(dir, "asked.json"), "[{ half");
@@ -51,17 +58,22 @@ describe("the file", () => {
 describe("typing an answer", () => {
   let written: string[];
   let screen: string;
+  let takesKeys: boolean[];
   const writes = vi.fn<(session: string, chunk: string) => boolean>();
   const typed = () => {
     const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
-    return typeAnswer(
-      typingOnHost(sender, async () => screen),
+    return typingInto(
+      typingOnHost(
+        sender,
+        async () => screen,
+        () => takesKeys.shift() ?? true,
+      ),
       ID,
-      "one\ntwo",
-    );
+    )("one\ntwo");
   };
   beforeEach(() => {
     written = [];
+    takesKeys = [];
     screen = "❯ 1. Yes\n  2. No";
     writes.mockReset().mockImplementation((_session, chunk) => written.push(chunk) > 0);
     attach("claude");
@@ -78,6 +90,33 @@ describe("typing an answer", () => {
   it("does not say it was sent when the terminal went before its Enter", async () => {
     writes.mockReturnValueOnce(true).mockReturnValueOnce(false);
     expect(await typed()).toBe("unknown");
+  });
+  it("types nothing where tmux keeps the keys, and does not say it was sent when it began to before the Enter", async () => {
+    takesKeys = [false];
+    expect(await typed()).toBe("undelivered");
+    expect(written).toEqual([]);
+    takesKeys = [true, false];
+    expect(await typed()).toBe("unknown");
+    expect(written).toHaveLength(1);
+  });
+  it("takes a tmux terminal that cannot be asked for one that keeps the keys", async () => {
+    const entry: unknown = { agent: "claude", cwd: "/w", active: false, tmux: true, term: { pid: -1 } };
+    if (isEntry(entry)) ptys.set(ID, entry);
+    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    expect(
+      await typingInto(
+        typingOnHost(sender, async () => ""),
+        ID,
+      )("hello"),
+    ).toBe("undelivered");
+    expect(written).toEqual([]);
+  });
+  it("types nothing into the agent's startup screen", async () => {
+    screen = "";
+    noteAgentStarted(ID, "claude", false);
+    expect(await typed()).toBe("undelivered");
+    forgetAgentStartup(ID);
+    expect(await typed()).toBe("sent");
   });
   it("types nothing over a permission prompt, whatever other call has ended since", async () => {
     noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } });
