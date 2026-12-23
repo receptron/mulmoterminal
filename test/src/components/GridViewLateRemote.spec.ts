@@ -1,0 +1,187 @@
+// A remote cell's terminal mounts only once the list of hosts has answered (#4239). Through the grid the app mounts and
+// with real focus: when the user has gone to a terminal by then, the late one leaves the keyboard there.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, onMounted, ref } from "vue";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { router } from "../../../src/router";
+import { PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { mayConnect } from "../../../src/components/remoteHostStatus";
+import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { paletteTerminals } from "../../../src/composables/commandPalette";
+import { gridSessionJump } from "../../../src/composables/gridSessionJump";
+import { openCellAt, openTerminalAt } from "../../../src/composables/useNewTerminal";
+import { resetConfiguredRemoteHosts, useRemoteHostStatus } from "../../../src/composables/configuredRemoteHosts";
+import { REMOTE_HOST_IDS_ROUTE } from "../../../common/remoteHosts";
+
+vi.mock("../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+}));
+vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  focus: (key: string) => document.querySelector<HTMLElement>(`[data-slot="${key}"]`)?.focus(),
+}));
+
+const HOST = "far";
+const FIRST = PAGE_SIZE;
+const [REMOTE_BEFORE, LOCAL, REMOTE_AFTER] = [FIRST, FIRST + 1, FIRST + 2];
+const uuid = (n: number, digit: string): string =>
+  `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
+const sessionOf = (uid: number): string => uuid(uid, "a");
+const cellOf = (uid: number, remote: boolean): Cell => ({
+  uid,
+  id: uuid(uid, "c"),
+  session: sessionOf(uid),
+  cwd: `/w/${uid}`,
+  ...(remote ? { remoteHost: HOST } : {}),
+});
+
+// The terminal: it focuses itself as it attaches unless told not to, the line attach() runs.
+const Terminal = defineComponent({
+  props: { cell: { type: Object as () => Cell, required: true } },
+  setup({ cell }) {
+    const input = ref<HTMLElement | null>(null);
+    onMounted(() => input.value && attachMayTakeFocus(input.value) && input.value.focus());
+    return () => h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
+  },
+});
+const Tile = defineComponent({
+  props: { cell: { type: Object as () => Cell, required: true } },
+  setup({ cell }) {
+    const status = useRemoteHostStatus(cell.remoteHost);
+    return () => h("div", { "data-uid": cell.uid }, mayConnect(status.value) ? [h(Terminal, { cell })] : []);
+  },
+});
+const Grid = defineComponent({
+  name: "TerminalGrid",
+  props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
+  emits: ["toggle-expand", "cwd"],
+  setup: (props) => () =>
+    h(
+      "div",
+      props.cells.map((cell) => h(Tile, { key: cell.uid, cell })),
+    ),
+});
+const GridView = (await import("../../../src/components/GridView.vue")).default;
+
+let answerHosts = (): void => undefined;
+let wrapper: VueWrapper | null = null;
+const open = async (remotes: number[], count = FIRST + 3): Promise<VueWrapper> => {
+  const cells = Array.from({ length: count }, (_, uid) => cellOf(uid, remotes.includes(uid)));
+  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 0, nextUid: count, sortMode: "manual" }));
+  wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
+  await flushPromises();
+  return wrapper;
+};
+const typingIn = (): number | null => {
+  const uid = document.activeElement?.getAttribute("data-terminal");
+  return uid ? Number(uid) : null;
+};
+const hostsAnswer = async (): Promise<void> => {
+  answerHosts();
+  await flushPromises();
+};
+const turnPage = async (grid: VueWrapper): Promise<void> => {
+  await grid.findAll('nav[aria-label="Grid tabs"] button')[1]?.trigger("click");
+  await flushPromises();
+};
+
+beforeEach(async () => {
+  localStorage.clear();
+  resetConfiguredRemoteHosts();
+  await router.replace("/terminals");
+  const answered = new Promise<void>((resolve) => (answerHosts = resolve));
+  globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+    if (!String(url).includes(REMOTE_HOST_IDS_ROUTE)) return Response.json({});
+    await answered;
+    return Response.json({ ids: [HOST] });
+  });
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+});
+
+describe("a remote terminal that arrives after the user went to another", () => {
+  it.each([
+    ["the palette", () => paletteTerminals.value?.goTo(LOCAL)],
+    ["a session jump", () => gridSessionJump.value?.goTo(sessionOf(LOCAL))],
+    ["a link", () => router.push(`/terminals?session=${sessionOf(LOCAL)}`)],
+  ])("leaves the keyboard there: %s", async (_how, go) => {
+    await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    await go();
+    await flushPromises();
+    expect(typingIn()).toBe(LOCAL);
+    await hostsAnswer();
+    expect(document.querySelectorAll("[data-terminal]")).toHaveLength(3);
+    expect(typingIn()).toBe(LOCAL);
+  });
+
+  it("leaves it with the terminal a page turned by hand gave it to", async () => {
+    const grid = await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    await turnPage(grid);
+    expect(typingIn()).toBe(LOCAL);
+    await hostsAnswer();
+    expect(typingIn()).toBe(LOCAL);
+  });
+
+  it("leaves it with the enlarged terminal, though every cell comes with it", async () => {
+    const grid = await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 0);
+    await flushPromises();
+    document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
+    await hostsAnswer();
+    expect(typingIn()).toBe(0);
+  });
+
+  it("leaves it with a terminal opened on that page", async () => {
+    await open([REMOTE_BEFORE], FIRST + 1);
+    openTerminalAt("/w/new", null);
+    await flushPromises();
+    const opened = typingIn();
+    expect(opened).toBeGreaterThan(REMOTE_BEFORE);
+    await hostsAnswer();
+    expect(typingIn()).toBe(opened);
+  });
+});
+
+describe("a remote terminal that the keyboard is meant for", () => {
+  it.each([REMOTE_BEFORE, REMOTE_AFTER])("takes it when it is the one gone to (%i)", async (uid) => {
+    await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    paletteTerminals.value?.goTo(uid);
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(uid);
+  });
+
+  it("takes it when it comes on screen enlarged", async () => {
+    const grid = await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    grid.findComponent(Grid).vm.$emit("toggle-expand", REMOTE_BEFORE);
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(REMOTE_BEFORE);
+  });
+
+  it.each([
+    ["when it was just opened", () => undefined],
+    ["also after another cell changed meanwhile", (grid: VueWrapper) => grid.findComponent(Grid).vm.$emit("cwd", FIRST, "/w/moved")],
+  ])("takes it %s", async (_when, meanwhile) => {
+    const grid = await open([], FIRST + 1);
+    openCellAt({ session: null, cwd: "/w/new", remoteHost: HOST }, null);
+    await flushPromises();
+    expect(typingIn()).toBe(FIRST);
+    meanwhile(grid);
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBeGreaterThan(FIRST);
+  });
+
+  it("takes it from the page's own button when the page has nothing else", async () => {
+    const grid = await open([REMOTE_BEFORE, LOCAL, REMOTE_AFTER]);
+    const button = grid.findAll<HTMLElement>('nav[aria-label="Grid tabs"] button')[1];
+    button?.element.focus();
+    await turnPage(grid);
+    await hostsAnswer();
+    expect([REMOTE_BEFORE, LOCAL, REMOTE_AFTER]).toContain(typingIn());
+  });
+});

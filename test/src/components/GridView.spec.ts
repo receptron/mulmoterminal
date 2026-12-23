@@ -274,7 +274,7 @@ describe("GridView sort-reorder focus wiring (#4072)", () => {
     expect(zoomedUid.value).toBe(only.uid);
     expect(listMode.value).toBe(true);
     // A page a followed link turns is the sort's (#4123): the guard is asked the link's own question.
-    expect(sortReorderFocus.args[0][5]).toBe(linkPageTurns.at(-1));
+    expect(sortReorderFocus.args[0][5]?.pageTurnedByLink).toBe(linkPageTurns.at(-1));
     await w.findComponent(ViewToggleToolbarStub).trigger("click");
     expect(listMode.value).toBe(false);
     w.unmount();

@@ -39,7 +39,7 @@ const mountGrid = (sortGuardHearsTheLink: boolean): void => {
       };
       const { pageTurnedByLink } = useGridDeepLink(state, () => order.value, jump);
       const displayCells = computed(() => shown.value.map((uid) => cells[uid]));
-      useSortReorderFocus(state, displayCells, ref(null), ref(null), ref(false), sortGuardHearsTheLink ? pageTurnedByLink : undefined);
+      useSortReorderFocus(state, displayCells, ref(null), ref(null), ref(false), sortGuardHearsTheLink ? { pageTurnedByLink } : {});
       return () =>
         h(
           "div",
