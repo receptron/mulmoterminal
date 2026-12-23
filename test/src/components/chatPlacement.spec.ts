@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { whileRemovingWorktree } from "../../../src/components/worktreeRemovals";
 import { withCell, withChat, withRestoredCell } from "../../../src/components/chatPlacement";
 import { MAX_TERMINALS, type Cell, type GridState, type NewCell } from "../../../src/components/gridTabs";
 
@@ -68,6 +70,15 @@ describe("withCell", () => {
   it("goes to the cell a session has in a full grid, and has no place for another", () => {
     expect(withCell(full({ session: SESSION }), 0, asked())).toMatchObject({ uid: MAX_TERMINALS });
     expect(withCell(full(), 0, asked())).toBeNull();
+  });
+
+  it("has no place for a session whose cell is being removed with its worktree", async () => {
+    const grid = gridOf([cellOf(0, { session: SESSION })]);
+    await whileRemovingWorktree(cellSlotKey("cell-0"), async () => {
+      expect(withCell(grid, 0, asked())).toBeNull();
+      expect(withRestoredCell(grid, 0, asked())).toBeNull();
+    });
+    expect(withCell(grid, 0, asked())).not.toBeNull();
   });
 
   it("leaves the cell as it is for one restored from a stored layout", () => {

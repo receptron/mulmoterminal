@@ -424,15 +424,17 @@ let offNewTerminal: (() => void) | null = null;
 // cell mounts only on the page the grid shows. insertCellAfter can only page by the manual index
 // — ordering needs the live status and the directory priorities, which only this component has.
 // Every caller that places a cell someone is waiting on goes through here for that reason.
-// Answers whether the cell was actually placed. `insertCellAfter` returns the state UNCHANGED at
+// Answers the uid of the cell shown, or null when none was placed. `insertCellAfter` returns the state UNCHANGED at
 // the cap, so a caller that assumes success closes a form over a launch that never happened — the
 // cap can be reached by another terminal between opening the panel and pressing Start, which is
 // why checking it once at open time is not enough.
-function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
+function placeCell(afterUid: number, cell: NewCell, restored = false): number | null {
   const placed = (restored ? withRestoredCell : withCell)(state.value, afterUid, cell);
-  if (placed?.grid === state.value) jumps.jumpToTerminal(placed.uid);
-  else if (placed) showCell(placed.grid, placed.uid);
-  return placed !== null;
+  if (!placed) return null;
+  showCell(placed.grid, placed.uid);
+  // Every terminal of the page it turns to takes the keyboard as it mounts, and the last to mount is any of them.
+  if (cell.session !== null) jumps.jumpToTerminal(placed.uid);
+  return placed.uid;
 }
 /** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
 function showCell(next: GridState, uid: number): void {
@@ -443,12 +445,8 @@ const openNewTerminal = ({ cwd, afterSlotKey, agent, cell, restored }: NewTermin
   const after = afterSlotKey === null ? null : uidOfSlotKey(state.value.cells, afterSlotKey);
   placeCell(after ?? NO_ORIGIN_UID, cell ?? cellForAgent(cwd, agent), restored);
 };
-const detachNewTerminal = () => {
-  offNewTerminal?.();
-  offNewTerminal = null;
-};
 onMounted(() => (offNewTerminal = registerNewTerminalHandler(openNewTerminal)));
-onBeforeUnmount(detachNewTerminal);
+onBeforeUnmount(() => offNewTerminal?.());
 
 // Server config: the default workspace dir + the auto-recorded dir presets + sound.
 const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, customAgents, accounts, loadConfig, recordPreset, removePreset, ...config } =
@@ -625,8 +623,10 @@ const placeFromPanel = (cell: NewCell | null) => {
   const empty = state.value.cells.find((c) => !isOccupied(c));
   // Nothing placed: the grid filled up while the form was open. Leave the panel exactly as the user
   // left it rather than closing over work that produced no terminal.
-  if (!placeCell(launchPanelOrigin.value ?? NO_ORIGIN_UID, cell)) return;
-  if (empty) state.value = closeCell(state.value, empty.uid);
+  const uid = placeCell(launchPanelOrigin.value ?? NO_ORIGIN_UID, cell);
+  if (uid === null) return;
+  // Shown again: the cells after the empty one move up, and the one placed can move to the page before.
+  if (empty) showCell(closeCell(state.value, empty.uid), uid);
   closeLaunchPanel();
 };
 // `dir` stays NULL when there is none: `""` is falsy, so an autoStart cell built from it passes

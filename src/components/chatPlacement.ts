@@ -42,20 +42,25 @@ const added = (state: GridState, afterUid: number, cell: NewCell): Placed | null
   return grid === state ? null : { grid, uid: state.nextUid };
 };
 
+const goingWithItsWorktree = (cell: Cell): boolean => isRemovingWorktree(cellSlotKey(cell.id));
+
 const reopened = (state: GridState, here: Cell, cwd: string | null): Placed => {
   const grid = reopenInPlace(state, here, cwd);
   return { grid, uid: grid === state ? here.uid : state.nextUid };
 };
 
-/** The grid with `cell` after `afterUid`, and the cell to show in it; null when it is full. A session has one cell, so
- *  one that has a cell here goes on in that: two take the session from each other. */
+/** The grid with `cell` after `afterUid`, and the cell to show in it. A session has one cell, so one that has a cell here
+ *  goes on in that: two take the session from each other. Null when there is no room, or when the cell it has is being
+ *  removed with its worktree: showing that one would connect it again. */
 export function withCell(state: GridState, afterUid: number, cell: NewCell): Placed | null {
   const here = cellSharing(state.cells, cell);
-  return here ? reopened(state, here, cell.cwd) : added(state, afterUid, openedByUser(cell));
+  if (!here) return added(state, afterUid, openedByUser(cell));
+  return goingWithItsWorktree(here) ? null : reopened(state, here, cell.cwd);
 }
 
 /** The same for a cell of a stored layout, which is not the user opening its session: one here is left as it is. */
 export function withRestoredCell(state: GridState, afterUid: number, cell: NewCell): Placed | null {
   const here = cellSharing(state.cells, cell);
-  return here ? { grid: state, uid: here.uid } : added(state, afterUid, openedNow(cell));
+  if (!here) return added(state, afterUid, openedNow(cell));
+  return goingWithItsWorktree(here) ? null : { grid: state, uid: here.uid };
 }

@@ -13,8 +13,12 @@ since the load has not connected yet, and one whose terminal has stopped is not 
 - `withCell` (`chatPlacement.ts`) decides where a cell is placed, for the launch panel, the command palette and the
   Library, and `withRestoredCell` for a restored layout. All pass through `placeCell`. When a cell has the same session on
   the same host, that cell is shown and none is added. The same id on another host is another session.
-- The cell shown is left as it is when the server has given it its session, or its worktree is being removed. Any other is
-  opened again in its place (`reopenInPlace`), as Start on an issue does.
+- The cell shown is left as it is when the server has given it its session. Any other is opened again in its place
+  (`reopenInPlace`), as Start on an issue does, and gets the keyboard: every terminal of the page takes it as it mounts.
+- A cell being removed with its worktree is not shown, since mounting it would connect it again. Nothing is placed, and
+  the launch panel stays open.
+- The launch panel drops an empty cell the grid still has, which can move the placed one to the page before, so its page
+  is shown after that.
 - A restored cell is not the user opening its session, so there the cell is only shown.
 - The full-grid check comes after: a session that has a cell needs no room.
 - The launch form inside an empty cell resumes in that cell, without `placeCell`. It hands over a session another cell has.
@@ -25,3 +29,5 @@ since the load has not connected yet, and one whose terminal has stopped is not 
 - An agent other than Claude names its conversations by another id than the one its terminal runs under. The row carries
   the running id only while it runs, so a stopped one of those is not recognised as the cell's.
 - The empty cell whose form was used stays.
+- Cells a stored layout already has twice stay, and opening a document in office mode can still place a second cell when
+  another one took the conversation while it asked the server. Both were so before.
