@@ -5,6 +5,7 @@ import { uidOfSlotKey } from "../components/cellSlotKey";
 import { onBeforeUnmount, onMounted, shallowRef, type Ref } from "vue";
 import type { LocationQueryRaw } from "vue-router";
 import { router } from "../router";
+import { goToGrid } from "./gridCover";
 import { gridShownAtChoice } from "./officeMode";
 import type { GridState } from "../components/gridTabs";
 import { localCellOf } from "../components/localSessionCell";
@@ -22,7 +23,7 @@ const uidOf = (state: GridState, session: string): number | null => localCellOf(
 
 const showGrid = (query: LocationQueryRaw = {}): void => {
   gridShownAtChoice();
-  void router.push({ path: "/terminals", query });
+  void goToGrid({ path: "/terminals", query });
 };
 
 /** Go to a session's terminal by the grid's own link, which first gives a cell to a session that has none

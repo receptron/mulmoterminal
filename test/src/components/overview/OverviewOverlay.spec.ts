@@ -1,4 +1,4 @@
-// The keyboard follows the Overview (#4225): a key meant for it must not reach the terminal it covers.
+// The keyboard follows the Overview (#4225). A terminal under it is the grid's to hold back (useInertWhileCovered.spec.ts).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { router } from "../../../../src/router";
@@ -11,43 +11,18 @@ afterEach(() => vi.unstubAllGlobals());
 it.each([
   ["Escape", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
   ["its close button", () => document.querySelector<HTMLElement>("header button")?.click()],
-])("takes the keyboard when it opens, and gives it back to the terminal when dismissed by %s", async (_by, dismiss) => {
-  const under = document.createElement("div");
-  under.className = "xterm";
-  const terminal = under.appendChild(document.createElement("textarea"));
-  document.body.append(under);
+])("takes the keyboard when it opens, and gives it back to what had it when dismissed by %s", async (_by, dismiss) => {
+  const button = document.body.appendChild(document.createElement("button"));
   await router.push("/terminals");
   const wrapper = mount(OverviewOverlay, { global: { plugins: [router] }, attachTo: document.body });
-  terminal.focus();
+  button.focus();
   await router.push("/overview");
   await flushPromises();
   expect(document.activeElement?.textContent).toBe("Overview");
   dismiss();
   await flushPromises();
   expect(router.currentRoute.value.name).toBe("terminals");
-  expect(document.activeElement).toBe(terminal);
+  expect(document.activeElement).toBe(button);
   wrapper.unmount();
-  under.remove();
-});
-
-it("gives the keyboard back to what had it when a terminal under it takes it late", async () => {
-  const under = document.createElement("div");
-  under.className = "xterm";
-  const terminal = under.appendChild(document.createElement("textarea"));
-  const field = document.createElement("input");
-  document.body.append(under, field);
-  await router.push("/overview");
-  const wrapper = mount(OverviewOverlay, { global: { plugins: [router] }, attachTo: document.body });
-  await flushPromises();
-  terminal.focus();
-  expect(document.activeElement?.textContent).toBe("Overview");
-  field.focus();
-  terminal.focus();
-  expect(document.activeElement).toBe(field);
-  await router.push("/terminals");
-  await flushPromises();
-  terminal.focus();
-  expect(document.activeElement).toBe(terminal);
-  wrapper.unmount();
-  [under, field].forEach((element) => element.remove());
+  button.remove();
 });
