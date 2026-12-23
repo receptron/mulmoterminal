@@ -670,7 +670,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
         <p v-if="headKey" data-testid="chat-head" class="m-0 text-center text-[11px] text-dim">{{ t(headKey) }}</p>
         <slot v-if="startOffered" name="start" :started-at="startedAt" :empty="empty" :focus-input="() => nextTick(() => input?.focus())" />
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
-          <template v-for="(block, blockIndex) in groupTurnRows(turn.rows, isInterruption)" :key="blockKey(turnKey, blockIndex)">
+          <template v-for="block in groupTurnRows(turn.rows, isInterruption)" :key="blockKey(turnKey, block.id)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>
             <div
               v-else-if="block.kind === 'user'"
@@ -693,15 +693,15 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
                 type="button"
                 data-testid="chat-tool-toggle"
                 class="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] text-dim hover:text-fg"
-                :aria-expanded="openTools.has(blockKey(turnKey, blockIndex))"
-                @click="toggleTools(blockKey(turnKey, blockIndex))"
+                :aria-expanded="openTools.has(blockKey(turnKey, block.id))"
+                @click="toggleTools(blockKey(turnKey, block.id))"
               >
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{
-                  openTools.has(blockKey(turnKey, blockIndex)) ? "expand_more" : "chevron_right"
+                  openTools.has(blockKey(turnKey, block.id)) ? "expand_more" : "chevron_right"
                 }}</span>
                 <span class="min-w-0 flex-1 truncate">{{ toolBlockLabel(block) }}</span>
               </button>
-              <template v-if="openTools.has(blockKey(turnKey, blockIndex))">
+              <template v-if="openTools.has(blockKey(turnKey, block.id))">
                 <pre
                   v-for="(row, rowIndex) in block.rows"
                   :key="rowIndex"

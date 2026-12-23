@@ -10,6 +10,10 @@
 import type { TranscriptRow, TranscriptRowKind } from "../../common/transcriptView";
 
 export interface TranscriptBlock {
+  /** Names the block within its turn across reads. Not its position: the host leaves out the oldest
+   *  tool rows of a turn that outgrows one reply (#4249), which moves every block after them. What
+   *  was said is kept, so a run of tools is named by how many such rows come before it. */
+  id: string;
   kind: TranscriptRowKind;
   rows: TranscriptRow[];
   /** What RAN, for a tool block the reader has collapsed — the call rows' own text, in order.
@@ -29,28 +33,33 @@ export const isInterruption = (row: TranscriptRow | undefined): boolean => row?.
 /** The interruption is a fact about the turn, not something the user said. */
 export const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== "assistant" && block.kind !== "tool" && block.rows.some(isInterruption);
 
+/** The first line of a call row — the tool's name and, for codex and cursor, the head of its
+ *  arguments. One LINE, because the label sits in a collapsed header: the argument head can carry a
+ *  newline, and a two-line label pushes the rest of the conversation down to say nothing new. */
+const callsOf = (row: TranscriptRow): string[] => (row.call === true ? [row.text.split("\n")[0] ?? ""] : []);
+
+const blockIdOf = (row: TranscriptRow, saidBefore: number): string => {
+  if (isOmission(row)) return "omitted";
+  return `${row.kind === "tool" ? "tool" : "said"}:${saidBefore}`;
+};
+
 /** Consecutive rows of one kind, in order. Never merges across a gap: `user, assistant, user` is
  *  three frames, because that is three things being said. A row `standsAlone` says is a block of its own. */
 export function groupTurnRows(rows: readonly TranscriptRow[], standsAlone: (row: TranscriptRow) => boolean = () => false): TranscriptBlock[] {
   const alone = (row: TranscriptRow): boolean => isOmission(row) || standsAlone(row);
-  return rows.reduce<TranscriptBlock[]>((blocks, row, index) => {
-    const last = blocks[blocks.length - 1];
+  const blocks: TranscriptBlock[] = [];
+  let said = 0;
+  rows.forEach((row, index) => {
+    const last = blocks.at(-1);
     const previous = rows[index - 1];
-    const joins = last?.kind === row.kind && !alone(row) && (previous === undefined || !alone(previous));
-    const block = joins ? last : null;
-    if (block === null) blocks.push({ kind: row.kind, rows: [row], calls: callsOf([row]) });
-    else {
-      block.rows.push(row);
-      block.calls = callsOf(block.rows);
-    }
-    return blocks;
-  }, []);
+    if (last?.kind === row.kind && !alone(row) && (previous === undefined || !alone(previous))) {
+      last.rows.push(row);
+      last.calls.push(...callsOf(row));
+    } else blocks.push({ id: blockIdOf(row, said), kind: row.kind, rows: [row], calls: callsOf(row) });
+    if (row.kind !== "tool") said += 1;
+  });
+  return blocks;
 }
-
-/** The first line of each call row — the tool's name and, for codex and cursor, the head of its
- *  arguments. One LINE, because the label sits in a collapsed header: the argument head can carry a
- *  newline, and a two-line label pushes the rest of the conversation down to say nothing new. */
-const callsOf = (rows: readonly TranscriptRow[]): string[] => rows.filter((row) => row.call === true).map((row) => row.text.split("\n")[0] ?? "");
 
 /** What a collapsed tool block says on its one line.
  *

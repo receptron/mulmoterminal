@@ -21,6 +21,11 @@ one on. The line budget does not help, since the newest turn is never evicted.
 - When what was said is too big by itself, it is cut from the start as before, but up to half the
   budget is held back for the last reply.
 
+- Wherever speech is cut, a `clipped` row says so and the row counting the left-out tools stays.
+- Leaving out old rows moves every block after them, so the chat names an opened run of tools by how
+  much was said before it, not by its position. A clipped user row no longer retires a pending message:
+  what is left of it may be all of another message.
+
 ## Alternatives
 
 - Only reserving room for the last reply: smaller, but everything between is still lost.
@@ -29,3 +34,6 @@ one on. The line budget does not help, since the newest turn is never evicted.
 ## Left out
 
 The left-out rows cannot be opened from the pane.
+
+A relay mark saved before the upgrade for such a turn no longer matches, since the turn's last reply is
+now there. That relay sends the latest exchange only and says the mark was not found; the next is normal.

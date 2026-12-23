@@ -451,11 +451,10 @@ function dropOldestTools(rows: readonly TranscriptRow[], budget: number): readon
   const tools = rows.flatMap((row, index) => (row.kind === "tool" ? [index] : []));
   const excess = rowsBytes(rows) - budget;
   if (excess <= 0 || tools.length === 0) return rows;
-  const toFree = excess + rowBytes(omittedRow(tools.length));
   const { dropped } = tools.reduce<{ dropped: Set<number>; freed: number }>(
     (state, index) => {
       const row = rows[index];
-      if (state.freed >= toFree || !row) return state;
+      if (!row || state.freed >= excess + rowBytes(omittedRow(state.dropped.size))) return state;
       return { dropped: state.dropped.add(index), freed: state.freed + rowBytes(row) };
     },
     { dropped: new Set(), freed: 0 },
@@ -473,27 +472,27 @@ function clipSpeech(rows: readonly TranscriptRow[], budget: number): readonly Tr
   const reply = rows.findLastIndex((row) => row.kind === "assistant");
   if (reply <= 0) return clipRows(rows, budget);
   const ending = rows.slice(reply);
-  const forEnding = Math.min(rowsBytes(ending), Math.floor(budget / 2));
-  // clipRows marks a cut with a row even when no room is left for one, so that row is held back too.
-  const opening = clipRows(rows.slice(0, reply), budget - forEnding - EMPTY_ROW_BYTES);
+  const opening = clipRows(rows.slice(0, reply), budget - Math.min(rowsBytes(ending), Math.floor(budget / 2)));
   return [...opening, ...clipRows(ending, budget - rowsBytes(opening))];
 }
 
-function clipRows(rows: readonly TranscriptRow[], budget: number): TranscriptRow[] {
-  const kept: TranscriptRow[] = [];
-  let remaining = budget;
-  rows.forEach((row) => {
-    if (remaining <= 0) return;
+// Whole rows from the start, then the row the budget runs out inside, cut and marked. Two things are
+// paid for before any of them: the row that carries the cut, so that none is ever left out unsaid,
+// and the mark for left-out tool rows, which stays whole wherever the cut lands.
+function clipRows(rows: readonly TranscriptRow[], budget: number): readonly TranscriptRow[] {
+  if (rowsBytes(rows) <= budget) return rows;
+  const isMark = (row: TranscriptRow): boolean => row.omitted !== undefined;
+  let remaining = budget - EMPTY_ROW_BYTES - rowsBytes(rows.filter(isMark));
+  let cut = false;
+  return rows.flatMap((row) => {
+    if (isMark(row)) return [row];
+    if (cut) return [];
     const size = rowBytes(row);
-    if (size <= remaining) {
-      kept.push(row);
-      remaining -= size;
-      return;
-    }
-    kept.push({ ...row, text: clipToEncodedBytes(row.text, remaining - ROW_OVERHEAD_BYTES), clipped: true });
-    remaining = 0;
+    cut = size > remaining;
+    if (cut) return [{ ...row, text: clipToEncodedBytes(row.text, remaining), clipped: true }];
+    remaining -= size;
+    return [row];
   });
-  return kept;
 }
 
 // The newest turns that fit, stopped at the first that does not — the same rule the screen path's

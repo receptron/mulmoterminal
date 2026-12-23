@@ -322,6 +322,42 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("keeps the opened tools open, and only them, when older ones are left out on the next read (#4249)", async () => {
+    const tool = (text: string) => ({ kind: "tool", text });
+    const said = (text: string) => ({ kind: "assistant", text });
+    const reads = [
+      [{ kind: "user", text: "go" }, tool("old"), said("one"), tool("kept"), said("two"), tool("other")],
+      [
+        { kind: "user", text: "go" },
+        { kind: "tool", text: "[1 earlier tool rows left out]", omitted: 1 },
+        said("one"),
+        tool("kept"),
+        said("two"),
+        tool("other"),
+      ],
+      [{ kind: "user", text: "go" }, { kind: "tool", text: "[2 earlier tool rows left out]", omitted: 2 }, said("one"), said("two"), tool("other")],
+    ];
+    let read = 0;
+    stubFetch(() => page([turn(...(reads[read] ?? []))]));
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    await w.findAll('[data-testid="chat-tool-toggle"]')[1]?.trigger("click");
+    const opened = () => w.findAll("pre").map((n) => n.text());
+    expect(opened()).toEqual(["kept"]);
+    read = 1;
+    await w.setProps({ status: "done" });
+    await flushPromises();
+    expect(w.find('[data-testid="tools-omitted"]').exists()).toBe(true);
+    expect(opened()).toEqual(["kept"]);
+    read = 2;
+    await w.setProps({ status: "working" });
+    await w.setProps({ status: "done" });
+    await flushPromises();
+    expect(w.get('[data-testid="tools-omitted"]').text()).toContain("2");
+    expect(opened()).toEqual([]);
+    w.unmount();
+  });
+
   it("draws an interruption on its own line, without hiding the prompt it followed", async () => {
     stubFetch(() => page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user for tool use]", interruption: true })]));
     const w = mountChat({ status: "working" });
