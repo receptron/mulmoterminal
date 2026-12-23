@@ -7,13 +7,13 @@ import { standingDialogs } from "../session/overview/observeSessions.js";
 import { agentTakesKeys, visibleScreenText } from "../session/permissionPane.js";
 import { isTerminalOpen } from "../session/pty/terminal-open.js";
 import { activity, ptys } from "../session/registry.js";
-import { isConversationCurrent } from "../session/transcript/cleared-transcripts.js";
-import { tmuxHasSessionAsync } from "../infra/process/tmux.js";
+import { tmuxHasSessionAsync, tmuxStartedHere } from "../infra/process/tmux.js";
 import { sendChatToSession } from "../session/session-input.js";
 import { writeCount } from "../session/write-to-session.js";
 
 // In copy-mode tmux takes the keys, and in a terminal the user has split they may go to a shell; the write succeeds in both.
-const reachesAgent = (session: string): boolean => !ptys.get(session)?.tmux || agentTakesKeys(session);
+// An agent another server started tells that one of its dialogs and conversations, and nothing here would know of them.
+const reachesAgent = (session: string): boolean => !ptys.get(session)?.tmux || (tmuxStartedHere(session) && agentTakesKeys(session));
 
 /** How an answer reaches a session of this server: as the chat types a message. */
 export const typingOnHost = (
@@ -30,8 +30,7 @@ export const typingOnHost = (
     return entry && entry.agent !== "shell" && isTerminalOpen(entry.term) ? entry : null;
   },
   // The dialogs as the Overview shows them, so it never says that one waits while an answer is typed into it.
-  blocked: async (session) =>
-    (await standingDialogs(session, screenOf)).length > 0 || atStartupScreen(session) || !(await isConversationCurrent(session)) || !takesKeys(session),
+  blocked: async (session) => (await standingDialogs(session, screenOf)).length > 0 || atStartupScreen(session) || !takesKeys(session),
 });
 
 /** An agent runs there. One a restart left in tmux has no terminal here yet, and is known by its turns, which are also

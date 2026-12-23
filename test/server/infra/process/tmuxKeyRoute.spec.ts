@@ -2,6 +2,7 @@
 // Whether a key through our tmux client reaches the pane (#4027): the probes at the process boundary,
 // and the rule that reads them. Every state tmux does not report plainly counts as "cannot say".
 import { describe, expect, it, vi } from "vitest";
+import { PORT } from "../../../../server/config/env";
 import { isAgentPaneAlone, keysReachPane, parseClients, parsePaneInput } from "../../../../server/infra/process/tmux-key-route";
 
 // Each probe answers something different, so a probe wired to the wrong parser cannot pass.
@@ -9,6 +10,7 @@ const STDOUT: Record<string, string> = {
   "display-message": "0|1\n",
   "list-clients": "41|0|root\n42|1|prefix\n",
   "capture-pane": "captured pane\n",
+  "show-environment": "",
 };
 const answer = (args: string[]) => ({ status: 0, stdout: STDOUT[args.find((arg) => arg in STDOUT) ?? ""] ?? "", stderr: "" });
 const spawned = vi.hoisted(() => ({ sync: [] as { args: string[]; timeoutMs: number | undefined }[], async: [] as string[][] }));
@@ -24,7 +26,8 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   },
 }));
 
-const { tmuxAgentPaneAlone, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } = await import("../../../../server/infra/process/tmux");
+const { tmuxAgentPaneAlone, tmuxStartedHere, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
+  await import("../../../../server/infra/process/tmux");
 const ID = "11111111-2222-4333-8444-555555555555";
 
 // Each probe must name the exact pane or session: `=mt-<id>:` is the pane, `=mt-<id>` the session.
@@ -68,6 +71,20 @@ describe("tmuxAgentPaneAlone", () => {
     expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([
       ["display-message", "-p", "-t", PANE_TARGET, "#{window_panes}|#{session_windows}|#{m:*#{session_name}*,#{pane_start_command}}"],
     ]);
+    expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
+  });
+});
+
+describe("tmuxStartedHere", () => {
+  it("is for a session that carries this server's own port, asked in a short bound", () => {
+    spawned.sync = [];
+    const own = String(PORT);
+    const said = [`MULMOTERMINAL_PORT=${own}\n`, `MULMOTERMINAL_PORT=${own}1\n`, "-MULMOTERMINAL_PORT\n", ""].map((stdout) => {
+      STDOUT["show-environment"] = stdout;
+      return tmuxStartedHere(ID);
+    });
+    expect(said).toEqual([true, false, false, false]);
+    expect(spawned.sync.map(({ args }) => probeOf(args))[0]).toEqual(["show-environment", "-t", SESSION_TARGET, "MULMOTERMINAL_PORT"]);
     expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
   });
 });

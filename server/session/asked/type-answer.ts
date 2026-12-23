@@ -4,7 +4,7 @@ import type { SendOutcome } from "./asked-questions.js";
 export interface TypeAnswerDeps {
   /** The chat's sender: where it may, it empties the input box first, since a draft there would go with the answer. */
   sendChat: (session: string, text: string, options: SendOptions) => Promise<unknown>;
-  /** Keys would not reach the agent's input box now: a dialog is open, tmux keeps them, or another conversation may be there. */
+  /** Keys would not reach the agent's input box now: a dialog is open or may be, or tmux keeps them. */
   blocked: (session: string) => Promise<boolean>;
   /** The agent's terminal as it is attached and open now, or null when there is none to type into. Never a shell, which would
    *  run the answer. */

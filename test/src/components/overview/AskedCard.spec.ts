@@ -159,10 +159,27 @@ describe("AskedCard", () => {
     const again = await shown(question("q-draft"));
     expect(again.get<HTMLTextAreaElement>("[data-testid=asked-words]").element.value).toBe("The middle");
     Array.from({ length: 20 }, (_, i) => askedDrafts.set(`q-later-${i}`, "x"));
+    await again.get("[data-testid=asked-words]").setValue("The very middle");
     served = listing(question("q-next"));
     await refreshOverview();
-    expect([askedDrafts.has("q-draft"), askedDrafts.size]).toEqual([false, 20]);
+    expect([askedDrafts.has("q-draft"), askedDrafts.has("q-later-0"), askedDrafts.size]).toEqual([true, false, 20]);
+    await again.get("[data-testid=asked-words]").setValue("x");
+    expect(askedDrafts.has("q-next")).toBe(true);
+    await again.get("[data-testid=asked-words]").setValue("");
+    expect(askedDrafts.has("q-next")).toBe(false);
     askedDrafts.clear();
+  });
+  it.each(["asked-option", "asked-send-words", "asked-put-away"])("drops the draft once the question is settled with %s, and not before", async (control) => {
+    const wrapper = await shown(question("q-settled"));
+    await wrapper.get("[data-testid=asked-words]").setValue("The middle");
+    reply = refused("undelivered");
+    await wrapper.get(`[data-testid=${control}]`).trigger("click");
+    await flushPromises();
+    expect(askedDrafts.has("q-settled")).toBe(true);
+    reply = () => new Response("{}");
+    await wrapper.get(`[data-testid=${control}]`).trigger("click");
+    await flushPromises();
+    expect(askedDrafts.has("q-settled")).toBe(false);
   });
 
   it("keeps the keyboard's place on a refusal, and gives it to the list when the card goes", async () => {

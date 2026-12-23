@@ -4,7 +4,7 @@ import { computed, onMounted, ref, shallowRef, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { ASK_LIMITS, type AskAnswer, type AskedQuestion, type AskFailure } from "../../../common/askUser";
 import type { OverviewWaiting } from "../../../common/overview";
-import { answerAsked, askedDrafts, putAwayAsked } from "../../composables/askedAnswer";
+import { answerAsked, askedDrafts, keepDraft, putAwayAsked } from "../../composables/askedAnswer";
 import { refreshOverview } from "../../composables/overviewStore";
 import { drawFigure, type Figure } from "./drawFigure";
 import OverviewCard from "./OverviewCard.vue";
@@ -24,7 +24,7 @@ const figure = shallowRef<Figure | null>(null);
 
 const words = computed({
   get: () => askedDrafts.get(props.asked.id) ?? "",
-  set: (text) => askedDrafts.set(props.asked.id, text),
+  set: (text) => keepDraft(props.asked.id, text),
 });
 const problem = computed<AskFailure | null>(() => {
   const { status, attempts } = props.asked;

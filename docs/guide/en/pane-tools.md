@@ -124,6 +124,7 @@ is typed into the agent's terminal as your next message, and the question goes a
   does not add it, resume the session from an empty cell ([Resuming a conversation](agents.html#resume)).
 - **MulmoTerminal stopped, the terminal closed, or something else was typed in its cell, while sending:** the question
   says that your answer may have arrived. Look at the terminal, then press the button that lets you answer again.
+- If another MulmoTerminal, on another port, has started the session again since, answer in its terminal and put the question away here.
 - If you resumed the session from an empty cell and the question still cannot be answered here, answer in that
   terminal and put the question away.
 - After `/clear` or `/resume` in Claude Code its question is no longer shown: the terminal is in another conversation.

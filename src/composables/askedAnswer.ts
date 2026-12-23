@@ -8,6 +8,12 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 /** What the user has written for each question and not sent. Outside the card, which goes when they look at the terminal. */
 export const askedDrafts = reactive(new Map<string, string>());
 
+/** The last one written becomes the newest. */
+export function keepDraft(id: string, text: string): void {
+  askedDrafts.delete(id);
+  if (text !== "") askedDrafts.set(id, text);
+}
+
 const MAX_UNLISTED_DRAFTS = 20;
 
 /** Drops the oldest drafts of questions not on the list. The newest are kept: a question is off it while its terminal is in

@@ -753,6 +753,15 @@ const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
 /** The key route right now, synchronously and time-bounded: for the check beside a write. */
 export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
 
+const SERVER_PORT_ENV = "MULMOTERMINAL_PORT";
+
+/** Whether this server started what runs there, so that its hooks come here. The session keeps the port it was started
+ *  with: `new-session -A` applies `-e` only when it creates one. False when tmux does not say. */
+export const tmuxStartedHere = (id: string): boolean => {
+  const port = tmuxQuick(["show-environment", "-t", tmuxSessionTarget(id), SERVER_PORT_ENV]);
+  return port.status === 0 && parseTmuxEnvironment(port.stdout).get(SERVER_PORT_ENV) === ownBindPort();
+};
+
 /** Whether the keys go to the agent's own pane alone. False when tmux does not say. Judged beside a write, as the route is. */
 export const tmuxAgentPaneAlone = (id: string, isRecorded: boolean): boolean => {
   const pane = tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), AGENT_PANE_FORMAT]);

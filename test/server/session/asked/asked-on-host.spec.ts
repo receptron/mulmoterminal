@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The questions on this server's own disk and terminals (#4229).
 import { mkdtempSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,11 +14,16 @@ vi.mock("../../../../server/config/env.js", async (original) => {
   return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir };
 });
 const OPEN_ROUTE: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] };
-const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[] } => ({ route: { pane: null, clients: null }, alone: [] }));
+const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[]; startedHere: boolean[] } => ({
+  route: { pane: null, clients: null },
+  alone: [],
+  startedHere: [],
+}));
 vi.mock("../../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxKeyRouteNow: () => pane.route,
   tmuxAgentPaneAlone: () => pane.alone.shift() ?? true,
+  tmuxStartedHere: () => pane.startedHere.shift() ?? true,
 }));
 vi.mock("../../../../server/session/registry.js", async (original) => ({
   ...(await original<typeof import("../../../../server/session/registry.js")>()),
@@ -114,47 +119,24 @@ describe("typing an answer", () => {
     await forgetClearedTranscript(ID);
   });
 
-  // As another server sharing the home writes it when it hears of the change.
-  const markElsewhere = async (text: string) => {
-    await mkdir(path.join(home.dir, "cleared-transcripts"), { recursive: true });
-    await writeFile(path.join(home.dir, "cleared-transcripts", `${ID}.json`), text);
-  };
-  it("types nothing once another server was told of another conversation, or when it cannot tell", async () => {
-    const mark = JSON.stringify({ cwd: "/w", size: 1, at: 9 });
-    await markElsewhere(mark);
-    expect(await typed()).toBe("undelivered");
-    await markElsewhere("{ half");
-    expect(await typed()).toBe("undelivered");
-    expect(written).toEqual([]);
-    await forgetClearedTranscript(ID);
-    const sender = createTerminalInputSender({
-      writeToSession: writes,
-      scheduleSubmit: (submit) => void markElsewhere(mark).then(submit),
-    });
-    const host = typingOnHost(
-      sender,
-      async () => screen,
-      () => true,
-    );
-    expect(await typingInto(host, ID)("left")).toBe("unknown");
-    expect(written).toHaveLength(1);
-  });
-  it("types into a tmux terminal only while the agent is alone in it", async () => {
+  it("types into a tmux terminal only while the agent is alone in it and reports to this server", async () => {
     const entry: unknown = { agent: "claude", cwd: "/w", active: false, tmux: true, term: OPEN };
     if (isEntry(entry)) ptys.set(ID, entry);
     pane.route = OPEN_ROUTE;
     const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
-    const send = (...alone: boolean[]) => {
-      pane.alone = alone;
+    const send = (alone: boolean[] = [], startedHere: boolean[] = []) => {
+      Object.assign(pane, { alone, startedHere });
       return typingInto(
         typingOnHost(sender, async () => ""),
         ID,
       )("left");
     };
-    expect(await send(false)).toBe("undelivered");
+    expect(await send([false])).toBe("undelivered");
+    expect(await send([], [false])).toBe("undelivered");
     expect(written).toEqual([]);
-    expect(await send(true, false)).toBe("unknown");
-    expect(written).toHaveLength(1);
+    expect(await send([true, false])).toBe("unknown");
+    expect(await send([], [true, false])).toBe("unknown");
+    expect(written).toHaveLength(2);
     expect(await send()).toBe("sent");
     pane.route = { pane: null, clients: null };
   });
