@@ -10,7 +10,11 @@ import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 
 const home = vi.hoisted(() => ({ dir: "" }));
-const pane = vi.hoisted((): { written: [string, string][]; takes: (chunk: string) => boolean } => ({ written: [], takes: () => true }));
+const pane = vi.hoisted((): { written: [string, string][]; takes: (chunk: string) => boolean; isPsmux: boolean } => ({
+  written: [],
+  takes: () => true,
+  isPsmux: false,
+}));
 vi.mock("../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "overview-"));
   return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir };
@@ -20,6 +24,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   tmuxAvailable: () => false,
   tmuxHeldSessionIdsAsync: async () => [],
   tmuxClearStartupMark: async () => undefined,
+  tmuxIsPsmux: () => pane.isPsmux,
   tmuxStartedHere: () => true,
   tmuxKeyRouteNow: () => ({ pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] }),
   tmuxAgentPaneAlone: () => true,
@@ -113,6 +118,20 @@ it("types into the agent's own pane where there is tmux, and nothing into its cl
   expect(pane.written[0]?.[1]).toContain('My answer to "Which side?": Right');
   expect(pane.written[1]?.[1]).toBe("\r");
   expect(client).not.toHaveBeenCalled();
+});
+
+it("types through the client on psmux, whose panes no recorder tells", async () => {
+  const call = serve();
+  const client: string[] = [];
+  [pane.written, pane.isPsmux] = [[], true];
+  ptys.set(S, fakePtyEntry({ tmux: true, term: { ...fakePty(), pid: process.pid, write: (chunk: string) => client.push(chunk) } }));
+  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  const asked = await askedQuestions.of(S);
+  expect((await call(`/api/asked/${S}/answer`, jsonPost({ id: asked?.id, attempts: 0, option: 1 }))).status).toBe(200);
+  pane.isPsmux = false;
+  expect(client[0]).toContain('My answer to "Which side?": Right');
+  expect(client.slice(1)).toEqual(["\r"]);
+  expect(pane.written).toEqual([]);
 });
 
 it.each([

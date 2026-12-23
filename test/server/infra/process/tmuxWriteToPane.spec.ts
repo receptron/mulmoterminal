@@ -47,6 +47,7 @@ describe("tmuxWriteToPane, by what tmux answers", () => {
     [{ stdout: "" }, { status: 1, stdout: "written\n" }, { status: null }].forEach((said) => {
       answers(said);
       expect(tmuxWriteToPane(ID, TEXT)).toBe(false);
+      expect(verbs()).toEqual(["load-buffer", "delete-buffer"]);
     });
   });
   it("tries once more without the flag that an older tmux refuses, and after no other failure, which may have written", () => {

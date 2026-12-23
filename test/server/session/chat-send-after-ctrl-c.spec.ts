@@ -15,7 +15,8 @@ const host = vi.hoisted(() => ({
 vi.mock("../../../server/session/registry.js", () => host);
 vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => undefined }));
 
-const { hostMayClearBox, interruptChatSession, sendChatToSession } = await import("../../../server/session/session-input.js");
+const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSession, sendToSession } =
+  await import("../../../server/session/session-input.js");
 const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeToSession } = await import("../../../server/session/write-to-session.js");
 const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
@@ -90,6 +91,33 @@ describe("the chat's clear after a Ctrl-C", () => {
     forgetUserInputClock(id);
     await send(id);
     expect(written[0]?.startsWith(CTRL_C)).toBe(true);
+  });
+});
+
+describe("an answer, beside what else the host types", () => {
+  const senders = { answer: sendAnswerToSession, chat: sendChatToSession, board: sendToSession };
+  it.each([
+    ["answer", "chat"],
+    ["chat", "answer"],
+    ["answer", "board"],
+    ["board", "answer"],
+  ] as const)("submits the %s before it types the %s", async (first, second) => {
+    const { id, written } = idleClaude();
+    const sends = [first, second].map((name) => senders[name](id, `the ${name}`, { multiline: true }));
+    await vi.advanceTimersByTimeAsync(2 * SUBMIT_DELAY_MS);
+    await Promise.all(sends);
+    expect(written).toEqual([expect.stringContaining(`the ${first}`), "\r", expect.stringContaining(`the ${second}`), "\r"]);
+    forgetUserInputClock(id);
+  });
+
+  it("empties the box once for the turn it starts, as the chat's does", async () => {
+    const { id, written } = idleClaude();
+    const answer = sendAnswerToSession(id, "Right", { multiline: true });
+    await vi.advanceTimersByTimeAsync(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS + 1);
+    await answer;
+    await send(id);
+    expect(written.map((chunk) => chunk.startsWith(CTRL_C))).toEqual([true, false, false, false]);
+    forgetUserInputClock(id);
   });
 });
 
