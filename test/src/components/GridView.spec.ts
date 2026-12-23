@@ -1973,6 +1973,123 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     });
   });
 
+  // #4232: two cells for one session take it from each other. A cell on a page not shown since the load has not
+  // connected, so the launch forms offer its session as one nobody has.
+  describe("a session resumed that has a cell in this grid", () => {
+    const resumeFromPanel = async (w: Awaited<ReturnType<typeof mountCells>>["w"], event: string, value: object) => {
+      w.findComponent(ToolbarStub).vm.$emit("add-terminal");
+      await flushPromises();
+      w.findComponent({ name: "LaunchPanel" }).vm.$emit(event, value);
+      await flushPromises();
+    };
+    const storedCells = (): PlacedCell[] => JSON.parse(localStorage.getItem("grid_v2") ?? "{}").cells;
+    const storeBehind = (cell: object) => {
+      const others = Array.from({ length: 9 }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
+      localStorage.setItem("grid_v2", JSON.stringify({ cells: [...others, { ...stored, uid: 9, ...cell }], expanded: null, page: 0, sortMode: "manual" }));
+    };
+    const local = { event: "resume", cell: {}, value: { id: SPAWNED, cwd: WORKTREE, agent: "claude" } };
+    const remote = { event: "resume-remote", cell: { remoteHost: "lx" }, value: { host: "lx", id: SPAWNED, cwd: WORKTREE, agent: "claude" } };
+
+    it.each([
+      { name: "this machine's, not connected", ...local, terminal: "none" as const, reopened: true },
+      { name: "a remote host's, not connected", ...remote, terminal: "none" as const, reopened: true },
+      { name: "this machine's, connected", ...local, terminal: "with its session" as const, reopened: false },
+      { name: "a remote host's, connected", ...remote, terminal: "with its session" as const, reopened: false },
+    ])("goes to that cell and closes the panel: $name", async ({ event, cell, value, terminal, reopened }) => {
+      storeBehind(cell);
+      withTerminal(stored.id, terminal);
+      const { w, cells: onScreen } = await mountCells();
+      await resumeFromPanel(w, event, value);
+      expect(onScreen()).toHaveLength(1);
+      expect(onScreen()[0]).toMatchObject({ session: SPAWNED, ...cell, ...(reopened ? { cwd: WORKTREE, opened: true } : { id: stored.id, cwd: "/w" }) });
+      expect(storedCells().filter((c) => c.session === SPAWNED)).toHaveLength(1);
+      expect(w.findComponent({ name: "LaunchPanel" }).exists()).toBe(false);
+      forgetTerminal(stored.id);
+      w.unmount();
+    });
+
+    it.each([
+      { name: "a remote host's, resumed on this machine", ...local, cell: { remoteHost: "lx" } },
+      { name: "this machine's, resumed on a remote host", ...remote, cell: {} },
+      { name: "one remote host's, resumed on another", ...remote, cell: { remoteHost: "other" } },
+    ])("adds a cell when the one here is $name", async ({ event, cell, value }) => {
+      storeBehind(cell);
+      const { w } = await mountCells();
+      await resumeFromPanel(w, event, value);
+      expect(storedCells().filter((c) => c.session === SPAWNED)).toHaveLength(2);
+      w.unmount();
+    });
+
+    // Each terminal of the page takes the keyboard as it mounts, so the one asked for has to be given it.
+    it.each<Terminal>(["none", "with its session"])("gives that cell the keyboard, its terminal being: %s", async (terminal) => {
+      storeBehind({});
+      const layout = JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
+      layout.cells.push({ uid: 10, id: idOf(10), session: uuid(110), cwd: "/w" });
+      localStorage.setItem("grid_v2", JSON.stringify(layout));
+      withTerminal(stored.id, terminal);
+      const { w, cells: onScreen } = await mountCells();
+      focused.length = 0;
+      await resumeFromPanel(w, local.event, local.value);
+      expect(onScreen()).toHaveLength(2);
+      expect(focused.at(-1)).toBe(cellSlotKey(onScreen()[0]?.id ?? ""));
+      forgetTerminal(stored.id);
+      w.unmount();
+    });
+
+    // Dropping the empty cell before it moves it up to the page before.
+    it("shows that cell when the empty cell the panel drops was before it", async () => {
+      const others = Array.from({ length: 8 }, (_, i) => ({ session: `before-${i}`, cwd: "/w" }));
+      const after = Array.from({ length: 9 }, (_, i) => ({ session: `after-${i}`, cwd: "/w" }));
+      const { w, cells: onScreen } = await mountCells();
+      const { restoreCell } = await import("../../../src/composables/useNewTerminal");
+      expect(onScreen()).toMatchObject([{ session: null }]);
+      [...others, { session: SPAWNED, cwd: "/w" }, ...after].forEach((cell) => restoreCell(cell));
+      await flushPromises();
+      expect(storedCells()[9]).toMatchObject({ session: SPAWNED });
+      await resumeFromPanel(w, local.event, local.value);
+      expect(storedCells().some((c) => c.session === null)).toBe(false);
+      expect(onScreen().some((c) => c.session === SPAWNED && c.opened)).toBe(true);
+      w.unmount();
+    });
+
+    it("neither shows nor connects that cell while its worktree is being removed", async () => {
+      storeBehind({});
+      const { w, cells: onScreen } = await mountCells();
+      let settle = () => {};
+      const removal = whileRemovingWorktree(cellSlotKey(stored.id), () => new Promise<void>((done) => (settle = done)));
+      await resumeFromPanel(w, local.event, local.value);
+      expect(onScreen().some((c) => c.session === SPAWNED)).toBe(false);
+      expect(storedCells().filter((c) => c.session === SPAWNED)).toMatchObject([{ id: stored.id }]);
+      settle();
+      await removal;
+      w.unmount();
+    });
+
+    it("shows that cell as it is for one restored from a stored layout", async () => {
+      storeBehind({});
+      const { w, cells: onScreen } = await mountCells();
+      const { restoreCell } = await import("../../../src/composables/useNewTerminal");
+      restoreCell({ session: SPAWNED, cwd: WORKTREE });
+      await flushPromises();
+      expect(onScreen()).toMatchObject([{ id: stored.id, session: SPAWNED, cwd: "/w" }]);
+      expect(onScreen()[0]).not.toHaveProperty("opened");
+      w.unmount();
+    });
+
+    it("enlarges that cell in a grid that has one enlarged", async () => {
+      storeBehind({});
+      localStorage.setItem("grid_v2", JSON.stringify({ ...JSON.parse(localStorage.getItem("grid_v2") ?? "{}"), expanded: 0 }));
+      withTerminal(stored.id, "with its session");
+      const { w } = await mountCells();
+      focused.length = 0;
+      await resumeFromPanel(w, local.event, local.value);
+      expect(focused.at(-1)).toBe(cellSlotKey(stored.id));
+      expect(paletteTerminals.value?.currentSlotKey()).toBe(cellSlotKey(stored.id));
+      forgetTerminal(stored.id);
+      w.unmount();
+    });
+  });
+
   it("shows the page a sort puts a conversation resumed from the launch panel on", async () => {
     const others = Array.from({ length: 9 }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
     localStorage.setItem("grid_v2", JSON.stringify({ cells: others, expanded: null, page: 0, sortMode: "auto" }));
