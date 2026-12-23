@@ -1,6 +1,8 @@
 // Which dialogs a session is stopped on (#4225): opened by the hook that announces one, ended only by what
 // ends that one. An agent stopped on a dialog runs nothing else, so each agent of a session (the main one,
-// its subagents) has at most one. Kept with the activity record, so a restart does not lose it. Pure.
+// its subagents) has at most one, but for a permission request and a form of calls made side by side: nothing
+// reports that the request was granted, so it stays until its call ends. Kept with the activity record, so a
+// restart does not lose it. Pure.
 import { createHash } from "node:crypto";
 import { ASK_QUESTION_TOOL } from "../../../common/askQuestion.js";
 import { isRecord } from "../../../common/isRecord.js";
@@ -45,6 +47,12 @@ const digestOf = ({ toolName, toolInput }: DialogHook): string =>
     .update(JSON.stringify([toolName, toolInput ?? null]))
     .digest("hex");
 
+const MCP_TOOL = "mcp__";
+
+/** Whether both can be on record for one agent. */
+const standsBeside = (dialog: OpenDialog, opened: OpenDialog): boolean =>
+  (dialog.kind === "permission" && opened.kind === "form") || (dialog.kind === "form" && opened.kind === "permission");
+
 const ownedBy = (agentId: string | undefined): { agentId?: string } => (agentId ? { agentId } : {});
 
 function openedBy(open: readonly OpenDialog[], hook: DialogHook): OpenDialog | null {
@@ -59,7 +67,7 @@ function openedBy(open: readonly OpenDialog[], hook: DialogHook): OpenDialog | n
   // MCP server asks for, that can be any agent's.
   const isForm = hook.notificationType === ELICITATION;
   const saysWhose = Boolean(agentId) || isForm;
-  const known = saysWhose ? open.some((dialog) => dialog.agentId === (agentId || undefined)) : open.length > 0;
+  const known = saysWhose ? open.some((dialog) => dialog.agentId === (agentId || undefined) && !(isForm && dialog.kind === "permission")) : open.length > 0;
   return notified && !toolName && !known ? { kind: isForm ? "form" : "permission", at, ...ownedBy(agentId) } : null;
 }
 
@@ -72,7 +80,9 @@ function endedBy(dialog: OpenDialog, hook: DialogHook): boolean {
   if (dialog.agentId !== (hook.agentId || undefined) || hook.event === PERMISSION_REQUEST_EVENT) return false;
   if (hook.event === "Notification") return dialog.kind === "form" && ENDS_ELICITATION.has(hook.notificationType);
   if (dialog.kind === "question") return ENDS_TURN.has(hook.event) || (ENDS_CALL.has(hook.event) && hook.toolUseId === dialog.toolUseId);
-  // Calls run side by side: another one finishing says nothing about the one that waits.
+  // Calls run side by side: another one finishing says nothing about the one that waits. A form names no call,
+  // but only an MCP tool's asks for one.
+  if (dialog.kind === "form" && ENDS_CALL.has(hook.event)) return hook.toolName?.startsWith(MCP_TOOL) === true;
   return !ENDS_CALL.has(hook.event) || dialog.call === undefined || dialog.call === digestOf(hook);
 }
 
@@ -81,7 +91,7 @@ export function nextOpenDialogs(open: readonly OpenDialog[], hook: DialogHook): 
   // A process other than the cell's own agent posts these too (conversation-hook.ts).
   if (!speaksForConversation(hook.event, hook.source)) return open;
   const opened = openedBy(open, hook);
-  if (opened) return [...open.filter((dialog) => dialog.agentId !== opened.agentId), opened];
+  if (opened) return [...open.filter((dialog) => dialog.agentId !== opened.agentId || standsBeside(dialog, opened)), opened];
   const left = open.filter((dialog) => !endedBy(dialog, hook));
   if (left.length === open.length) return open;
   return left.length === 0 ? NONE : left;
