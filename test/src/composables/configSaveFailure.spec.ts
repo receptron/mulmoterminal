@@ -98,6 +98,13 @@ describe("postConfigField", () => {
     expect(reason()).toEqual(expected);
   });
 
+  it("drops the explanation when a later single value is saved, even as the server adjusted it", async () => {
+    answers.push(busy, json(200, { cockpitLines: 9 }));
+    await postConfigField("pushEnabled", true);
+    await postConfigField("cockpitLines", 99);
+    expect(reason()).toBeNull();
+  });
+
   it("takes an explicit null as the saved value", async () => {
     answers.push(json(200, { soundFile: null }));
     expect(await postConfigField("soundFile", null)).toEqual({ ok: true, value: null });
@@ -255,6 +262,19 @@ describe("two edits of a mirrored list sent before either answer", () => {
     add("o/b");
     await answerIn(first, releases);
     expect(reason()).toMatchObject({ kind: "busy" });
+  });
+
+  it("keeps the explanation when a list sent after it comes back without the refused edit", async () => {
+    answers.push(busy, kept("o/b"), kept("o/a", "o/b", "o/c"));
+    const { add } = openMirror();
+    add("o/a");
+    await sends[0];
+    add("o/b");
+    expect(await sends[1]).toBe(true);
+    expect(reason()).toMatchObject({ kind: "busy" });
+    add("o/c");
+    await sends[2];
+    expect(reason()).toBeNull();
   });
 
   it.each([0, 1] as const)("explains the refused one when Settings was reopened without it (answer %i first)", async (first) => {

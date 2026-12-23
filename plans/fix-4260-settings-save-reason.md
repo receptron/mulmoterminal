@@ -14,7 +14,8 @@ The server answers a refused `POST /api/config` with a sentence, and `postConfig
   editable copy of a whole list) does settle it, because it holds the refused edit too, in whichever
   order the two answers arrive. A copy started over, by reopening Settings or by a saved value coming
   down, is a new draft: it may lack the edit. Nor
-  does a save settle anything when the server kept less than it was sent, as it does past a list's cap.
+  does a draft's save settle anything, whenever it was asked for, unless the server kept it as sent:
+  past a list's cap it drops entries.
 - A failure that arrives after Settings was closed is shown the next time it opens.
 - Only the server's own refusal is called "not saved". A lost connection, a timeout and an answer that
   is not the server's (a proxy, or a 200 without the field) may follow a save that landed, so their texts say it is not confirmed.

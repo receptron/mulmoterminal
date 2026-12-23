@@ -55,8 +55,9 @@ export async function postConfigField(
     if (!res.ok) return fail(reasonOfRefusal(res.status, body));
     // The server always echoes the field, so an answer without it is not the server's.
     if (!isRecord(body) || !Object.hasOwn(body, field)) return fail({ kind: "unclear", status: res.status });
-    // A list the server shortened may lack the draft's earlier edits, so it settles none of them.
-    if (explain) noteConfigSaved(sameJson(body[field], value) ? request : { ...request, draft: null });
+    // A draft the server shortened may lack a refused edit, so only one kept as sent settles anything.
+    const keptAsSent = draft === null || sameJson(body[field], value);
+    if (explain && keptAsSent) noteConfigSaved(request);
     return { ok: true, value: body[field] };
   } catch (err) {
     return fail(reasonOfThrow(err, answeredStatus));
