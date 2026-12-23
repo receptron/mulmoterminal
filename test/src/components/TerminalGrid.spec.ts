@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import { h, nextTick, type VNode } from "vue";
 import TerminalGrid, { type CockpitRow } from "../../../src/components/TerminalGrid.vue";
@@ -7,6 +7,7 @@ import type { Cell } from "../../../src/components/gridTabs.js";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import { setCockpitLines } from "../../../src/composables/cockpitLines";
 import { setCockpitCompact } from "../../../src/composables/cockpitCompact";
+import { setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { connView } from "../../../src/composables/useTerminalConnections";
 import { oneFile } from "./filesPaneFixture";
 import type { FilesPaneState } from "../../../src/components/filesPaneState";
@@ -1253,6 +1254,8 @@ describe("file pane beside the enlarged cell", () => {
 
     // Only beside an enlarged terminal: covering every tile is not a view of the grid any more.
     it("never takes the full width, even for the conversation", async () => {
+      setConversationPaneCoversTerminal(true);
+      onTestFinished(() => setConversationPaneCoversTerminal(false));
       const w = mountCockpit(tiles(), null, []);
       await press(w, 0, "toggle-transcript");
       expect(w.find(".zoom-main").element.parentElement?.className).not.toContain("pane-full");

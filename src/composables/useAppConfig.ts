@@ -27,6 +27,7 @@ import { setActiveKeymap } from "./activeKeymap";
 import { setCockpitLines } from "./cockpitLines";
 import { setCockpitCompact } from "./cockpitCompact";
 import { setHeaderStatusDefaults } from "./headerStatusColors";
+import { setConversationPaneCoversTerminal } from "./conversationPaneCover";
 import { setCopyOnSelect } from "./copyOnSelect";
 import { setFileLinkOpensPane } from "./fileLinkOpensPane";
 import { setCellSendButton } from "./cellSendButton";
@@ -527,6 +528,7 @@ function applyGlobalSettings(c: Record<string, unknown>, pinsMark: number, jobsM
   setCopyOnSelect(c.copyOnSelect);
   setQuestionPaneEnabled(c.questionPaneEnabled);
   setFileLinkOpensPane(c.fileLinkOpensPane);
+  setConversationPaneCoversTerminal(c.conversationPaneCoversTerminal);
   setCellSendButton(c.cellSendButton);
   // Whether a cell may comment on the issue it is working on (#979). Off unless opted in.
   setIssueWorkComments(c.issueWorkComments);

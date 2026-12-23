@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { copyOnSelect, saveCopyOnSelect } from "../../composables/copyOnSelect";
+import { conversationPaneCoversTerminal, saveConversationPaneCoversTerminal } from "../../composables/conversationPaneCover";
 import { fileLinkOpensPane, saveFileLinkOpensPane } from "../../composables/fileLinkOpensPane";
 import { questionPaneEnabled, saveQuestionPaneEnabled } from "../../composables/questionPane";
 import { terminalSubmitMode, saveTerminalSubmitMode } from "../../composables/terminalSubmitMode";
@@ -20,6 +21,12 @@ function onCopyOnSelectToggle(e: Event) {
 
 function onFileLinkOpensPaneToggle(e: Event) {
   if (e.target instanceof HTMLInputElement) void saveFileLinkOpensPane(e.target.checked);
+}
+
+async function onConversationPaneCoversToggle(e: Event) {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  if (!(await saveConversationPaneCoversTerminal(input.checked))) input.checked = conversationPaneCoversTerminal.value;
 }
 
 function onQuestionPaneToggle(e: Event) {
@@ -60,6 +67,19 @@ function onTmuxPrefixChange(e: Event) {
     />
     <span class="text-[12px]">
       <strong>{{ t("settingsControls.fileLinkOpensPane.title") }}</strong> — {{ t("settingsControls.fileLinkOpensPane.hint") }}
+    </span>
+  </label>
+
+  <label class="mt-1.5 flex cursor-pointer items-start gap-2">
+    <input
+      type="checkbox"
+      class="mt-1 cursor-pointer"
+      :checked="conversationPaneCoversTerminal"
+      :aria-label="t('settingsControls.conversationPaneCoversTerminal.title')"
+      @change="onConversationPaneCoversToggle"
+    />
+    <span class="text-[12px]">
+      <strong>{{ t("settingsControls.conversationPaneCoversTerminal.title") }}</strong> — {{ t("settingsControls.conversationPaneCoversTerminal.hint") }}
     </span>
   </label>
 
