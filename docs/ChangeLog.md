@@ -22,7 +22,7 @@ Entries here are folded into the next release's heading when it ships.
 ### Fixes
 
 - The office chat did not say when a message, a reply or a tool result it showed had been shortened (#4250). It now ends in the same "cut here" mark as in the conversation pane and the Library.
-- Settings did not say why a setting could not be saved (#4260). A line at the bottom now does, in the language of Settings, with what to do about it: `config.json` cannot be read, another process is writing it, it cannot be written, or the server does not answer.
+- Settings did not say why a setting could not be saved (#4260). A line at the bottom now does, in the language of Settings, with what to do about it: `config.json` cannot be read, locked or written, or the server's answer did not arrive.
 - A checkbox or a choice in Settings kept showing the new value when the server refused to save it (#4253). It goes back to the setting in force, in Terminal keys, GitHub, Sessions, Notification sounds and Web Push. In the last two, a refused change was also sent along with the next one.
 - The end of a very long turn, its final reply included, was missing from the conversation pane, the Library, the office chat and the phone when the turn was too big to send whole (#4249). The oldest tool rows of that turn are now left out instead, with a line saying how many. If what was said is too long by itself it is still cut, with up to half the room held for the final reply.
 - The conversation pane stopped at a large image Claude had read, showing its base64 and leaving out everything after it, the final reply included (#4245). An image in a tool result is now shown as `[image]`, and one tool result is cut by size as well as by lines.

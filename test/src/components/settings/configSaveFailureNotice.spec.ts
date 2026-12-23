@@ -2,6 +2,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import AppSettingsModal from "../../../../src/components/AppSettingsModal.vue";
+import { settingsControlsEn as en } from "../../../../src/i18n/settingsControls/en";
+import { settingsControlsJa as ja } from "../../../../src/i18n/settingsControls/ja";
+import { settingsControlsKo as ko } from "../../../../src/i18n/settingsControls/ko";
+import { settingsControlsZhCN as zhCN } from "../../../../src/i18n/settingsControls/zh-CN";
+import { settingsControlsZhTW as zhTW } from "../../../../src/i18n/settingsControls/zh-TW";
 import { i18n } from "../../../../src/i18n";
 import { forgetConfigSaveFailure, noteConfigSaveFailed, type ConfigSaveReason } from "../../../../src/composables/configSaveFailure";
 
@@ -53,38 +58,49 @@ describe.each(["terminalKeys", "push", "sounds", "botJobs"])("a control in the %
 
 it("is gone once Settings was closed, but one that arrives after closing is shown on the next opening", async () => {
   const first = await openTab("push");
-  noteConfigSaveFailed({ kind: "unreachable" });
+  noteConfigSaveFailed("usageGauge", { kind: "unreachable" });
   await flushPromises();
   expect(first.find(NOTICE).exists()).toBe(true);
   first.unmount();
   const second = await openTab("push");
   expect(second.find(NOTICE).exists()).toBe(false);
   second.unmount();
-  noteConfigSaveFailed({ kind: "noAnswer" });
+  noteConfigSaveFailed("usageGauge", { kind: "noAnswer" });
   expect((await openTab("push")).find(NOTICE).exists()).toBe(true);
 });
 
-const REASONS: ConfigSaveReason[] = [
-  { kind: "unreadable", backup: null },
-  { kind: "unreadable", backup: "copy-name" },
-  { kind: "busy", backup: null },
-  { kind: "notWritten", backup: null },
-  { kind: "unreachable" },
-  { kind: "noAnswer" },
-  { kind: "other", detail: "odd {answer} @x | y" },
-];
+it("puts up a new alert when the same reason comes twice, so that it is announced again", async () => {
+  const w = await openTab("push");
+  noteConfigSaveFailed("usageGauge", { kind: "unreachable" });
+  await flushPromises();
+  const first = w.get(NOTICE).element;
+  noteConfigSaveFailed("usageGauge", { kind: "unreachable" });
+  await flushPromises();
+  expect(w.get(NOTICE).element).not.toBe(first);
+});
 
-it.each(["en", "ja", "ko", "zh-CN", "zh-TW"] as const)("says each reason differently in %s", async (locale) => {
+const REASONS: [ConfigSaveReason, string, string[]][] = [
+  [{ kind: "unreadable", backup: null }, "unreadable", []],
+  [{ kind: "unreadable", backup: "copy-name" }, "unreadableBackup", ["copy-name"]],
+  [{ kind: "busy", backup: null }, "busy", []],
+  [{ kind: "notWritten", backup: null }, "notWritten", []],
+  [{ kind: "unreachable" }, "unreachable", []],
+  [{ kind: "noAnswer" }, "noAnswer", []],
+  [{ kind: "rejected", detail: "odd {answer} @x | y" }, "rejected", ["odd {answer} @x | y"]],
+  [{ kind: "unclear", status: 502 }, "unclear", ["502"]],
+];
+const BUNDLES = { en, ja, ko, "zh-CN": zhCN, "zh-TW": zhTW };
+
+it.each(["en", "ja", "ko", "zh-CN", "zh-TW"] as const)("says each reason in its own words in %s", async (locale) => {
   i18n.global.locale.value = locale;
   const w = await openTab("push");
-  const texts: string[] = [];
-  for (const reason of REASONS) {
-    noteConfigSaveFailed(reason);
+  const texts = new Map(Object.entries(BUNDLES[locale].configSave));
+  expect([...texts.keys()].sort()).toEqual(REASONS.map(([, key]) => key).sort());
+  for (const [reason, key, said] of REASONS) {
+    noteConfigSaveFailed("usageGauge", reason);
     await flushPromises();
-    texts.push(w.get(NOTICE).text());
+    const expected = said.reduce((text, value) => text.replace(/\{\w+\}/, () => value), texts.get(key) ?? "");
+    expect(w.get(NOTICE).text(), key).toBe(expected);
   }
-  expect(new Set(texts).size).toBe(REASONS.length);
-  expect(texts.join()).not.toContain("settingsControls");
-  expect(texts[1]).toContain("copy-name");
-  expect(texts.at(-1)).toContain("odd {answer} @x | y");
+  expect(new Set(texts.values()).size).toBe(REASONS.length);
 });

@@ -6,7 +6,8 @@ import { configSaveFailure, forgetConfigSaveFailure, type ConfigSaveReason } fro
 const { t } = useI18n();
 
 function sentence(reason: ConfigSaveReason): string {
-  if (reason.kind === "other") return t("settingsControls.configSave.other", { detail: reason.detail });
+  if (reason.kind === "rejected") return t("settingsControls.configSave.rejected", { detail: reason.detail });
+  if (reason.kind === "unclear") return t("settingsControls.configSave.unclear", { status: reason.status });
   if (reason.kind === "unreadable" && reason.backup) return t("settingsControls.configSave.unreadableBackup", { backup: reason.backup });
   return t(`settingsControls.configSave.${reason.kind}`);
 }

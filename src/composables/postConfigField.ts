@@ -5,6 +5,8 @@ import { configSaveMark, noteConfigSaved, noteConfigSaveFailed, reasonOfRefusal,
 interface SaveOptions {
   /** For a save that waited its turn: the `configSaveMark()` of when the user asked for it. */
   askedAt?: number;
+  /** The value holds every earlier edit of this field, refused ones included. */
+  cumulative?: boolean;
   /** False for a save made outside Settings, whose failure Settings has no business explaining. */
   explain?: boolean;
 }
@@ -25,9 +27,9 @@ interface SaveOptions {
 export async function postConfigField(
   field: string,
   value: unknown,
-  { askedAt = configSaveMark(), explain = true }: SaveOptions = {},
+  { askedAt = configSaveMark(), cumulative = false, explain = true }: SaveOptions = {},
 ): Promise<{ ok: true; value: unknown } | { ok: false }> {
-  let accepted = false;
+  let acceptedStatus: number | null = null;
   try {
     const res = await fetchWithTimeout("/api/config", {
       method: "POST",
@@ -36,15 +38,15 @@ export async function postConfigField(
     });
     if (!res.ok) {
       const refusal: unknown = await res.json().catch(() => null);
-      if (explain) noteConfigSaveFailed(reasonOfRefusal(res.status, refusal));
+      if (explain) noteConfigSaveFailed(field, reasonOfRefusal(res.status, refusal));
       return { ok: false };
     }
-    accepted = true;
+    acceptedStatus = res.status;
     const body: unknown = await res.json();
-    if (explain) noteConfigSaved(askedAt);
+    if (explain) noteConfigSaved(askedAt, cumulative ? field : null);
     return { ok: true, value: isRecord(body) ? body[field] : undefined };
   } catch (err) {
-    if (explain) noteConfigSaveFailed(reasonOfThrow(err, accepted));
+    if (explain) noteConfigSaveFailed(field, reasonOfThrow(err, acceptedStatus));
     return { ok: false };
   }
 }

@@ -35,31 +35,31 @@ describe("reasonOfRefusal", () => {
   it.each([
     [{ error: "prRepos must be an array" }, "prRepos must be an array"],
     [{ error: "x", code: "toString" }, "x"],
-    [{ error: "", code: 3 }, "HTTP 400"],
-    [{ error: { a: 1 } }, "HTTP 400"],
-    [null, "HTTP 400"],
-    ["text", "HTTP 400"],
-    [[], "HTTP 400"],
   ])("passes on what else it said: %j", (body, detail) => {
-    expect(reasonOfRefusal(400, body)).toEqual({ kind: "other", detail });
+    expect(reasonOfRefusal(400, body)).toEqual({ kind: "rejected", detail });
+  });
+
+  it.each([[{ error: "", code: 3 }], [{ error: { a: 1 } }], [null], ["text"], [[]]])("claims nothing about an answer that is not the server's: %j", (body) => {
+    expect(reasonOfRefusal(502, body)).toEqual({ kind: "unclear", status: 502 });
   });
 });
 
 describe("reasonOfThrow", () => {
   it("does not claim the setting was not saved when no answer came", () => {
-    expect(reasonOfThrow(requestTimeoutError(8000), false)).toEqual({ kind: "noAnswer" });
-    expect(reasonOfThrow(new SyntaxError("Unexpected end"), true)).toEqual({ kind: "noAnswer" });
-    expect(reasonOfThrow(new TypeError("Failed to fetch"), false)).toEqual({ kind: "unreachable" });
+    expect(reasonOfThrow(requestTimeoutError(8000), null)).toEqual({ kind: "noAnswer" });
+    expect(reasonOfThrow(requestTimeoutError(8000), 200)).toEqual({ kind: "noAnswer" });
+    expect(reasonOfThrow(new SyntaxError("Unexpected end"), 200)).toEqual({ kind: "unclear", status: 200 });
+    expect(reasonOfThrow(new TypeError("Failed to fetch"), null)).toEqual({ kind: "unreachable" });
   });
 });
 
 describe("postConfigField", () => {
   it.each([
     ["a refusal", busy, { kind: "busy", backup: null }],
-    ["a refusal that is not JSON", async () => new Response("<html>", { status: 502 }), { kind: "other", detail: "HTTP 502" }],
+    ["a refusal that is not JSON", async () => new Response("<html>", { status: 502 }), { kind: "unclear", status: 502 }],
     ["a dead server", throws(new TypeError("Failed to fetch")), { kind: "unreachable" }],
     ["a timeout", throws(requestTimeoutError(8000)), { kind: "noAnswer" }],
-    ["a success it cannot read", async () => new Response("{", { status: 200 }), { kind: "noAnswer" }],
+    ["a success it cannot read", async () => new Response("{", { status: 200 }), { kind: "unclear", status: 200 }],
   ])("explains %s", async (_name, answer, expected) => {
     answers.push(answer);
     expect(await postConfigField("usageGauge", true)).toEqual({ ok: false });
@@ -112,4 +112,34 @@ it("neither explains nor clears for the clone remembered outside Settings", asyn
   await postConfigField("usageGauge", true);
   expect(await useAppConfig().saveRepoDir("o/r", "/w")).toBe(true);
   expect(reason()).toMatchObject({ kind: "busy" });
+});
+
+describe("a whole list queued behind another save of it", () => {
+  const queued = async (first: () => Promise<Response>, between?: () => Promise<Response>) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    answers.push(async () => {
+      await held;
+      return first();
+    });
+    const { saveSoundKinds } = useAppConfig();
+    const both = [saveSoundKinds(["finished"]), saveSoundKinds([])];
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (between) {
+      answers.push(between);
+      await postConfigField("pushEnabled", true);
+    }
+    release();
+    return Promise.all(both);
+  };
+
+  it("leaves why another setting was refused in between", async () => {
+    expect(await queued(json(200, {}), busy)).toEqual([true, true]);
+    expect(configSaveFailure.value).toMatchObject({ field: "pushEnabled", reason: { kind: "busy" } });
+  });
+
+  it("settles the refusal of the edit it carries", async () => {
+    expect(await queued(busy)).toEqual([false, true]);
+    expect(reason()).toBeNull();
+  });
 });

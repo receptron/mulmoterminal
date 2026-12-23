@@ -176,13 +176,16 @@ export const settingsControlsEn = {
   },
   // Why a setting was not saved, under every Settings section.
   configSave: {
-    unreadable: "Not saved: config.json could not be read, so it was not overwritten. Fix the file or remove it, then change the setting again.",
+    unreadable:
+      "Not saved: config.json could not be read, so it was not overwritten. Check the file's permissions and its syntax, then change the setting again. No copy could be made, so do not delete the file.",
     unreadableBackup:
       "Not saved: config.json could not be read, so it was not overwritten. A copy was kept as {backup}. Fix the file or remove it, then change the setting again.",
-    busy: "Not saved: another process is writing config.json. Wait a moment, then change the setting again.",
+    busy: "Not saved: could not get a turn to write config.json. Wait a moment, then change the setting again.",
     notWritten: "Not saved: config.json could not be written. Check the free disk space and that the file and its folder are writable.",
-    unreachable: "Not saved: the connection to the MulmoTerminal server failed. Check that it is still running, then change the setting again.",
-    noAnswer: "No answer came from the server, so the setting may or may not have been saved. Reload the page to see which.",
-    other: "Not saved. The server answered: {detail}",
+    unreachable:
+      "Could not confirm that the setting was saved: the connection to the MulmoTerminal server failed. Check that it is still running, then reload the page to see the setting.",
+    noAnswer: "Could not confirm that the setting was saved: the server did not answer in time. Reload the page to see the setting.",
+    rejected: "Not saved. The server answered: {detail}",
+    unclear: "Could not confirm that the setting was saved: unexpected answer (HTTP {status}). Reload the page to see the setting.",
   },
 };

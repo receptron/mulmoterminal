@@ -170,12 +170,13 @@ export const settingsControlsZhCN = {
     confirmRemove: "要从台账中移除 {name} 吗？其软件包文件和已保存的数据会保留，MulmoClaude 也将不再加载它。",
   },
   configSave: {
-    unreadable: "未保存。无法读取 config.json，因此没有覆盖它。请修复或删除该文件，然后重新更改设置。",
+    unreadable: "未保存。无法读取 config.json，因此没有覆盖它。请检查该文件的权限和格式，然后重新更改设置。未能创建副本，请不要删除该文件。",
     unreadableBackup: "未保存。无法读取 config.json，因此没有覆盖它。副本已保留为 {backup}。请修复或删除该文件，然后重新更改设置。",
-    busy: "未保存。另一个进程正在写入 config.json。请稍候，然后重新更改设置。",
+    busy: "未保存。未能获得写入 config.json 的机会。请稍候，然后重新更改设置。",
     notWritten: "未保存。无法写入 config.json。请检查磁盘剩余空间，以及该文件和所在文件夹是否可写。",
-    unreachable: "未保存。无法与 MulmoTerminal 服务器通信。请确认它仍在运行，然后重新更改设置。",
-    noAnswer: "服务器没有响应，无法确定设置是否已保存。请重新加载页面确认。",
-    other: "未保存。服务器的回复：{detail}",
+    unreachable: "无法确认设置是否已保存。与 MulmoTerminal 服务器的通信失败。请确认它仍在运行，然后重新加载页面查看设置。",
+    noAnswer: "无法确认设置是否已保存。服务器未在规定时间内响应。请重新加载页面查看设置。",
+    rejected: "未保存。服务器的回复：{detail}",
+    unclear: "无法确认设置是否已保存。收到意外的回复（HTTP {status}）。请重新加载页面查看设置。",
   },
 };

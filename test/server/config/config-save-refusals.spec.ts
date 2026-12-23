@@ -13,6 +13,7 @@ await warmUnderScratchHome(() => import("../../../server/config/config-routes.js
 const dirs: string[] = [];
 afterEach(() => {
   vi.doUnmock("../../../server/config/config-lock.js");
+  vi.doUnmock("../../../server/config/app-config.js");
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -52,7 +53,21 @@ describe.each(ROUTES)("POST %s", (route, body) => {
     expect(existsSync(path.join(dir, ".mulmoterminal", String(res.body.backup)))).toBe(true);
   });
 
-  it("says another process is writing", async () => {
+  it("does not suggest removing the file when no copy could be made", async () => {
+    const { call, file } = await mountWith("{ broken", () =>
+      vi.doMock("../../../server/config/app-config.js", async (original) => ({
+        ...(await original<typeof import("../../../server/config/app-config.js")>()),
+        backupCorruptConfig: () => null,
+      })),
+    );
+    const res = await call(route, jsonPost(body));
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: "unreadable", backup: null, error: expect.stringContaining("permissions") });
+    expect(res.body.error).not.toContain("remove");
+    expect(readFileSync(file, "utf8")).toBe("{ broken");
+  });
+
+  it("says the config could not be locked", async () => {
     const { call, file } = await mountWith("{}", () =>
       vi.doMock("../../../server/config/config-lock.js", async (original) => {
         const real = await original<typeof import("../../../server/config/config-lock.js")>();
@@ -73,7 +88,6 @@ describe.each(ROUTES)("POST %s", (route, body) => {
       })),
     );
     const res = await call(route, jsonPost(body));
-    vi.doUnmock("../../../server/config/app-config.js");
     expect(res.status).toBe(500);
     expect(res.body).toMatchObject({ code: "notWritten", error: "failed to persist config" });
   });

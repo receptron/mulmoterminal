@@ -364,8 +364,10 @@ const refuseNotWritten = (res: Response) => refuseSave(res, 500, "notWritten", "
 function refuseUnreadable(res: Response, file: string) {
   const copy = backupCorruptConfig(file);
   const backup = copy ? path.basename(copy) : null;
-  const backupNote = backup ? ` (backed up to ${backup})` : "";
-  return refuseSave(res, 409, "unreadable", `config.json is unreadable and was NOT overwritten${backupNote}. Fix or remove it, then retry.`, { backup });
+  // Without a copy, removing the file could lose the only one: an unreadable config may be a valid
+  // one that lacks read permission.
+  const advice = backup ? ` (backed up to ${backup}). Fix or remove it, then retry.` : ". Check its permissions and syntax, then retry.";
+  return refuseSave(res, 409, "unreadable", `config.json is unreadable and was NOT overwritten${advice}`, { backup });
 }
 
 /** Answer a write that never happened.
@@ -482,7 +484,7 @@ function mountPruneMissingPresetsRoute(app: Express, onCwdPresetsChanged?: CwdPr
  *  and without the backup copy a write makes, since nothing is about to be written. */
 function pruneUnderLock(res: Response, onCwdPresetsChanged?: CwdPresetsChanged) {
   const loaded = loadAppConfigResult(CONFIG_FILE);
-  if (loaded.status === "corrupt") return res.status(409).json({ error: "config.json is unreadable. Fix or remove it, then retry." });
+  if (loaded.status === "corrupt") return res.status(409).json({ error: "config.json is unreadable. Check its permissions and syntax, then retry." });
   const onDisk = loaded.status === "ok" ? loaded.config.cwdPresets : [];
   const decision = decidePrune(
     onDisk.map((preset) => preset.path),
