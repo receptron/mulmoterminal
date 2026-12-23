@@ -135,7 +135,6 @@ export const settingsControlsEn = {
     python: "Python",
     pythonHint: "the interpreter jobs run with. Usually a virtual environment with your GPU packages, e.g. ~/venvs/gpu/bin/python; ~/ is your home.",
     save: "Save",
-    saveFailed: "Could not save the setting.",
     tokens: "Bot tokens",
     tokensHint: "what a bot sends to prove it may submit jobs to this machine. Revoke one the moment it may have leaked.",
     notConnected: "Connect to the mobile remote (Connect in the toolbar) to create a token: a token belongs to this machine's connection.",
@@ -174,5 +173,16 @@ export const settingsControlsEn = {
     restart:
       "A running MulmoTerminal picks the change up in a moment, for cells started after that, and a Claude Code agent already running and this page are told too. Other agents already running see it once restarted.",
     confirmRemove: "Remove {name} from the ledger? Its package file and saved data are left in place, and MulmoClaude stops loading it too.",
+  },
+  // Why a setting was not saved, under every Settings section.
+  configSave: {
+    unreadable: "Not saved: config.json could not be read, so it was not overwritten. Fix the file or remove it, then change the setting again.",
+    unreadableBackup:
+      "Not saved: config.json could not be read, so it was not overwritten. A copy was kept as {backup}. Fix the file or remove it, then change the setting again.",
+    busy: "Not saved: another process is writing config.json. Wait a moment, then change the setting again.",
+    notWritten: "Not saved: config.json could not be written. Check the free disk space and that the file and its folder are writable.",
+    unreachable: "Not saved: the connection to the MulmoTerminal server failed. Check that it is still running, then change the setting again.",
+    noAnswer: "No answer came from the server, so the setting may or may not have been saved. Reload the page to see which.",
+    other: "Not saved. The server answered: {detail}",
   },
 };

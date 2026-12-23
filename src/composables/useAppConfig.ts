@@ -627,7 +627,7 @@ const readRepoDirs = (raw: Record<string, unknown>): Record<string, string> => {
 // replacing it: this is called with one repo's answer, and a whole-map write would drop every
 // other repo's choice.
 async function saveRepoDir(repo: string, dir: string): Promise<boolean> {
-  const r = await postConfigField("repoDirs", { ...repoDirs.value, [repo]: dir });
+  const r = await postConfigField("repoDirs", { ...repoDirs.value, [repo]: dir }, { explain: false });
   if (r.ok) repoDirs.value = isRecord(r.value) ? readRepoDirs(r.value) : repoDirs.value;
   return r.ok;
 }

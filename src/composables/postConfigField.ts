@@ -1,5 +1,13 @@
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { configSaveMark, noteConfigSaved, noteConfigSaveFailed, reasonOfRefusal, reasonOfThrow } from "./configSaveFailure";
+
+interface SaveOptions {
+  /** For a save that waited its turn: the `configSaveMark()` of when the user asked for it. */
+  askedAt?: number;
+  /** False for a save made outside Settings, whose failure Settings has no business explaining. */
+  explain?: boolean;
+}
 
 // POST a single config field as a partial update; the server keeps the other fields, so this
 // never clobbers them. Returns the server's echoed value for that field (or `{ ok: false }` on
@@ -12,17 +20,31 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 //
 // `unknown`, not a caller-named `T`: this is the server's echo, and a type argument would let each
 // caller DECLARE the shape it wanted rather than check it.
-export async function postConfigField(field: string, value: unknown): Promise<{ ok: true; value: unknown } | { ok: false }> {
+//
+// Why a save failed goes to `configSaveFailure`, which Settings shows, not back to the caller.
+export async function postConfigField(
+  field: string,
+  value: unknown,
+  { askedAt = configSaveMark(), explain = true }: SaveOptions = {},
+): Promise<{ ok: true; value: unknown } | { ok: false }> {
+  let accepted = false;
   try {
     const res = await fetchWithTimeout("/api/config", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ [field]: value }),
     });
-    if (!res.ok) return { ok: false };
+    if (!res.ok) {
+      const refusal: unknown = await res.json().catch(() => null);
+      if (explain) noteConfigSaveFailed(reasonOfRefusal(res.status, refusal));
+      return { ok: false };
+    }
+    accepted = true;
     const body: unknown = await res.json();
+    if (explain) noteConfigSaved(askedAt);
     return { ok: true, value: isRecord(body) ? body[field] : undefined };
-  } catch {
+  } catch (err) {
+    if (explain) noteConfigSaveFailed(reasonOfThrow(err, accepted));
     return { ok: false };
   }
 }

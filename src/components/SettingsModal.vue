@@ -20,6 +20,7 @@ import { launchAgent } from "../composables/useChatLauncher";
 import SettingsButton from "./SettingsButton.vue";
 import AppVersionLine from "./settings/AppVersionLine.vue";
 import ConfigReloadButton from "./settings/ConfigReloadButton.vue";
+import ConfigSaveFailureNotice from "./settings/ConfigSaveFailureNotice.vue";
 import ThemeSection from "./settings/ThemeSection.vue";
 import TerminalFontSizeSection from "./settings/TerminalFontSizeSection.vue";
 import TerminalFontFamilySection from "./settings/TerminalFontFamilySection.vue";
@@ -460,6 +461,7 @@ useModalKeyboard({
         <SkillLaunchConfirm :agent="launchAgent" @confirm="startPendingSkill" @cancel="dismissConfirm" />
       </div>
 
+      <ConfigSaveFailureNotice />
       <div class="flex items-center gap-2 border-t border-border px-4 py-3">
         <span class="flex-1" />
         <SettingsButton primary @click="emit('close')">{{ t("settings.close") }}</SettingsButton>

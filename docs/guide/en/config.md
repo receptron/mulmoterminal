@@ -105,6 +105,10 @@ first. Settings, the status words on the grid and the roster, and every button's
 screen-reader label are translated. Other parts of the app may still be in English; the line under
 the picker says so.
 
+When a setting cannot be saved, the control goes back to the value in force and a line at the bottom
+of Settings says why and what to do, for example that `config.json` could not be read and was not
+overwritten.
+
 - **Appearance** — Language, Theme, Terminal font, Terminal font size, Terminal scroll speed, Waiting rows, Grid header read-outs, Toolbar pins
 - **Projects** — Directory appearance, Directory settings
 - **Header & launch** — Launch commands, Header buttons and chips

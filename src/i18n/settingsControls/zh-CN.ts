@@ -131,7 +131,6 @@ export const settingsControlsZhCN = {
     python: "Python",
     pythonHint: "运行任务的解释器。通常是装有 GPU 包的虚拟环境，例如 ~/venvs/gpu/bin/python；~/ 表示主目录。",
     save: "保存",
-    saveFailed: "无法保存设置。",
     tokens: "机器人令牌",
     tokensHint: "机器人用来证明可以向本机提交任务的凭据。一旦可能泄露，请立即撤销。",
     notConnected: "要创建令牌，请先连接移动遥控（工具栏中的 Connect）：令牌属于本机的连接。",
@@ -169,5 +168,14 @@ export const settingsControlsZhCN = {
     restart:
       "正在运行的 MulmoTerminal 会在稍候应用更改，应用之后打开的单元即可使用，已在运行的 Claude Code 和本页面也会收到通知。其他已在运行的代理重启后才能看到更改。",
     confirmRemove: "要从台账中移除 {name} 吗？其软件包文件和已保存的数据会保留，MulmoClaude 也将不再加载它。",
+  },
+  configSave: {
+    unreadable: "未保存。无法读取 config.json，因此没有覆盖它。请修复或删除该文件，然后重新更改设置。",
+    unreadableBackup: "未保存。无法读取 config.json，因此没有覆盖它。副本已保留为 {backup}。请修复或删除该文件，然后重新更改设置。",
+    busy: "未保存。另一个进程正在写入 config.json。请稍候，然后重新更改设置。",
+    notWritten: "未保存。无法写入 config.json。请检查磁盘剩余空间，以及该文件和所在文件夹是否可写。",
+    unreachable: "未保存。无法与 MulmoTerminal 服务器通信。请确认它仍在运行，然后重新更改设置。",
+    noAnswer: "服务器没有响应，无法确定设置是否已保存。请重新加载页面确认。",
+    other: "未保存。服务器的回复：{detail}",
   },
 };

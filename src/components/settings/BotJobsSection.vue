@@ -25,9 +25,9 @@ const error = ref<string | null>(null);
 async function save(next: { enabled: boolean; python: string }): Promise<void> {
   if (saving.value) return;
   saving.value = true;
-  const ok = await saveBotJobs(next);
+  await saveBotJobs(next);
   saving.value = false;
-  error.value = ok ? null : t("settingsControls.botJobs.saveFailed");
+  error.value = null;
 }
 
 async function onToggle(event: Event): Promise<void> {
