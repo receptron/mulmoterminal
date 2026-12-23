@@ -14,6 +14,7 @@ import {
 } from "../../composables/systemTasks";
 import SettingsStepper from "./SettingsStepper.vue";
 import { remoteServer, saveRemoteServer } from "../../composables/remoteServer";
+import { saveSwitch } from "./saveSwitch";
 
 // What a spawned session carries, and what runs on its own in the background. All three are
 // global config keys the server acts on — this browser only shows and writes them.
@@ -21,36 +22,17 @@ const { t } = useI18n();
 
 const WORKLOG_STEP_HOURS = 1;
 
-function onAppendToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveAppendSystemPrompt(e.target.checked);
-}
-function onDigestToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveDecisionDigest(e.target.checked);
-}
-function onWorklogToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveWorklogEnabled(e.target.checked);
-}
+const onAppendToggle = (e: Event) => saveSwitch(e, saveAppendSystemPrompt, appendSystemPrompt);
+const onDigestToggle = (e: Event) => saveSwitch(e, saveDecisionDigest, decisionDigest);
+const onWorklogToggle = (e: Event) => saveSwitch(e, saveWorklogEnabled, worklogEnabled);
 function nudgeInterval(delta: number) {
   void saveWorklogIntervalHours(worklogIntervalHours.value + delta);
 }
-function onFeedRefreshToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveFeedRefreshEnabled(e.target.checked);
-}
-function onCalendarSyncToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveCalendarSyncEnabled(e.target.checked);
-}
-// A refused save leaves the refresh running, so the box goes back to say so.
-async function onRepoInsightsToggle(e: Event) {
-  if (!(e.target instanceof HTMLInputElement)) return;
-  const input = e.target;
-  if (!(await saveRepoInsightsRefreshEnabled(input.checked))) input.checked = repoInsightsRefreshEnabled.value;
-}
-// Experimental (#2669). A refused save leaves the flag where it was, so the box goes back with it.
-async function onRemoteServerToggle(e: Event) {
-  if (!(e.target instanceof HTMLInputElement)) return;
-  const input = e.target;
-  if (!(await saveRemoteServer(input.checked))) input.checked = remoteServer.value;
-}
+const onFeedRefreshToggle = (e: Event) => saveSwitch(e, saveFeedRefreshEnabled, feedRefreshEnabled);
+const onCalendarSyncToggle = (e: Event) => saveSwitch(e, saveCalendarSyncEnabled, calendarSyncEnabled);
+const onRepoInsightsToggle = (e: Event) => saveSwitch(e, saveRepoInsightsRefreshEnabled, repoInsightsRefreshEnabled);
+// Experimental (#2669).
+const onRemoteServerToggle = (e: Event) => saveSwitch(e, saveRemoteServer, remoteServer);
 </script>
 
 <template>

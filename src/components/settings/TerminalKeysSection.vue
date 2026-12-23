@@ -8,6 +8,7 @@ import { terminalSubmitMode, saveTerminalSubmitMode } from "../../composables/te
 import { TERMINAL_SUBMIT_MODES, isTerminalSubmitMode } from "../../../common/terminalSubmit";
 import { tmuxPrefix, saveTmuxPrefix } from "../../composables/tmuxPrefix";
 import { TMUX_PREFIX_LABEL_KEYS, isTmuxPrefix, tmuxPrefixChoicesFor } from "../../../common/tmuxPrefix";
+import { saveSwitch } from "./saveSwitch";
 
 // The key-behaviour settings that are a single value each, so they get a control here rather
 // than the skill the keymap needs. The keymap itself stays read-only in KeyboardShortcutsSection:
@@ -15,30 +16,25 @@ import { TMUX_PREFIX_LABEL_KEYS, isTmuxPrefix, tmuxPrefixChoicesFor } from "../.
 // user's agent, not a toggle.
 const { t } = useI18n();
 
-function onCopyOnSelectToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveCopyOnSelect(e.target.checked);
+const onCopyOnSelectToggle = (e: Event) => saveSwitch(e, saveCopyOnSelect, copyOnSelect);
+
+const onFileLinkOpensPaneToggle = (e: Event) => saveSwitch(e, saveFileLinkOpensPane, fileLinkOpensPane);
+
+const onConversationPaneCoversToggle = (e: Event) => saveSwitch(e, saveConversationPaneCoversTerminal, conversationPaneCoversTerminal);
+
+const onQuestionPaneToggle = (e: Event) => saveSwitch(e, saveQuestionPaneEnabled, questionPaneEnabled);
+
+// A refused save puts the choice back, as saveSwitch does for the boxes.
+async function onSubmitModeChange(e: Event) {
+  const select = e.target;
+  if (!(select instanceof HTMLSelectElement) || !isTerminalSubmitMode(select.value)) return;
+  if (!(await saveTerminalSubmitMode(select.value))) select.value = terminalSubmitMode.value;
 }
 
-function onFileLinkOpensPaneToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveFileLinkOpensPane(e.target.checked);
-}
-
-async function onConversationPaneCoversToggle(e: Event) {
-  const input = e.target;
-  if (!(input instanceof HTMLInputElement)) return;
-  if (!(await saveConversationPaneCoversTerminal(input.checked))) input.checked = conversationPaneCoversTerminal.value;
-}
-
-function onQuestionPaneToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveQuestionPaneEnabled(e.target.checked);
-}
-
-function onSubmitModeChange(e: Event) {
-  if (e.target instanceof HTMLSelectElement && isTerminalSubmitMode(e.target.value)) void saveTerminalSubmitMode(e.target.value);
-}
-
-function onTmuxPrefixChange(e: Event) {
-  if (e.target instanceof HTMLSelectElement && isTmuxPrefix(e.target.value)) void saveTmuxPrefix(e.target.value);
+async function onTmuxPrefixChange(e: Event) {
+  const select = e.target;
+  if (!(select instanceof HTMLSelectElement) || !isTmuxPrefix(select.value)) return;
+  if (!(await saveTmuxPrefix(select.value))) select.value = tmuxPrefix.value;
 }
 </script>
 
