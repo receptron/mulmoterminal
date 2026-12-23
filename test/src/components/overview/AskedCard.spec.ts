@@ -183,6 +183,14 @@ describe("AskedCard", () => {
     expect(wrapper.get("[data-testid=asked-progress]").text()).toContain("Put away");
   });
 
+  it("says that it could not be put away, and nothing of an answer that nobody gave", async () => {
+    const wrapper = await shown(question("q-kept"));
+    reply = refused("unknown");
+    await wrapper.get("[data-testid=asked-put-away]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toBe("This question could not be put away. Try again.");
+  });
+
   it("shows the figure as an image over its caption, and the caption alone when it cannot be drawn", async () => {
     const figure = { mermaid: "graph LR; A-->B", caption: "A leads to B" };
     const plain = await shown(question("q-plain", { figure }));

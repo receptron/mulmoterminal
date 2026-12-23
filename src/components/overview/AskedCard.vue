@@ -16,14 +16,15 @@ const wordsId = useId();
 type Phase = "asking" | "sending" | "sent" | "putAway";
 const phase = ref<Phase>("asking");
 // With the attempts it was about: once the server has seen another, what it says counts.
-const failure = ref<{ reason: AskFailure; attempts: number } | null>(null);
+type Failure = AskFailure | "notPutAway";
+const failure = ref<{ reason: Failure; attempts: number } | null>(null);
 const figure = shallowRef<Figure | null>(null);
 
 const words = computed({
   get: () => askedDrafts.get(props.asked.id) ?? "",
   set: (text) => askedDrafts.set(props.asked.id, text),
 });
-const problem = computed<AskFailure | null>(() => {
+const problem = computed<Failure | null>(() => {
   const { status, attempts } = props.asked;
   // Until it is answered or put away: a try that failed since takes nothing back.
   if (status === "unknown") return status;
@@ -39,7 +40,7 @@ const progress = computed(() => {
 // The controls stay where they are meanwhile: one that is taken away, or disabled, takes the keyboard's place with it.
 const isBusy = computed(() => progress.value !== null);
 
-async function send(post: () => Promise<AskFailure | null>, done: Phase): Promise<void> {
+async function send(post: () => Promise<Failure | null>, done: Phase): Promise<void> {
   if (isBusy.value) return;
   const { attempts } = props.asked;
   phase.value = "sending";
@@ -54,7 +55,7 @@ const answer = (given: AskAnswer): Promise<void> => send(() => answerAsked(props
 const sendWords = async (): Promise<void> => {
   if (words.value.trim() !== "") await answer({ words: words.value });
 };
-const putAway = (): Promise<void> => send(() => putAwayAsked(props.asked), "putAway");
+const putAway = (): Promise<void> => send(async () => ((await putAwayAsked(props.asked)) === null ? null : "notPutAway"), "putAway");
 
 onMounted(async () => {
   if (props.asked.figure) figure.value = await drawFigure(props.asked.figure.mermaid);

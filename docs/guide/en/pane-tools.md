@@ -122,11 +122,11 @@ is typed into the agent's terminal as your next message, and the question goes a
 - **The terminal is not running, is scrolled back or split, or has another question open:** the answer is not typed
   in. The question stays, and so do the words you wrote. Open the terminal, then answer again. If the grid
   does not add it, resume the session from an empty cell ([Resuming a conversation](agents.html#resume)).
-- **MulmoTerminal stopped, or something else was typed there, while sending:** the question says that your answer may have arrived. Look at the
-  terminal before you answer again.
+- **MulmoTerminal stopped, the terminal closed, or something else was typed in its cell, while sending:** the question
+  says that your answer may have arrived. Look at the terminal before you answer again.
 - An agent has one question at a time. A new one replaces the last.
 - Questions stay over a restart of MulmoTerminal, or of the agent, until you answer them, put them away or
-  close the cell. MulmoTerminals on different ports each list their own.
+  close the cell. MulmoTerminals on different ports or addresses each list their own.
 - A shell cell cannot use it, whatever you run in it.
 
 ## When the agent's cell is not the one on screen

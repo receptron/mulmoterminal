@@ -1,10 +1,10 @@
 import path from "node:path";
 import { rename } from "node:fs/promises";
-import { MULMOTERMINAL_HOME, PORT } from "../../config/env.js";
+import { BIND_HOST, DEFAULT_BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../../config/env.js";
 import { hasErrnoCode, messageOf } from "../../errors.js";
 import { writeFileAtomic } from "../../files/atomic-write.js";
 import { readTextFile } from "../../infra/fs/read-text-file.js";
-import { tmuxAvailable, tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
+import { tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
 import { trackPersistQueue } from "../reaping/persist-drain.js";
 import { closedSessionsHydrated, isSessionClosed } from "../closed-sessions.js";
 import { ptys } from "../registry.js";
@@ -39,20 +39,24 @@ export const askedQuestionsFile = (file: string): AskedQuestionsFile => ({
   write: (questions) => writeFileAtomic(file, JSON.stringify(questions, null, 2)),
 });
 
-// By port: servers can share a home, and each rewrites the whole of its file. Two cannot share a port, and an agent asks
-// the server it was started by.
-export const ASKED_QUESTIONS_FILE = path.join(MULMOTERMINAL_HOME, `asked-questions-${PORT}.json`);
-const onDisk = askedQuestionsFile(ASKED_QUESTIONS_FILE);
+// By address: servers can share a home, and each rewrites the whole of its file. Two cannot listen on one address, and an
+// agent asks the server it was started by.
+export function askedQuestionsFileName(host: string, port: string | number): string {
+  const suffix = host === DEFAULT_BIND_HOST ? "" : `-${host.replace(/[^\w.-]/g, "_")}`;
+  return `asked-questions-${port}${suffix}.json`;
+}
 
 /** This server's questions to the user (#4229). */
-export const askedQuestions = createAskedQuestions({ ...onDisk, read: () => closedSessionsHydrated.then(onDisk.read) }, isSessionClosed);
+export const askedQuestions = createAskedQuestions(askedQuestionsFile(path.join(MULMOTERMINAL_HOME, askedQuestionsFileName(BIND_HOST, PORT))));
 
 const forgetter = createQuestionForgetter({
   forget: askedQuestions.forget,
-  // Without tmux a session is its terminal here.
-  heldSessionIds: async () => (tmuxAvailable() ? tmuxHeldSessionIdsAsync() : []),
+  heldSessionIds: tmuxHeldIfInstalled,
   isAttached: (session) => ptys.has(session),
 });
 export const forgetQuestionOf = forgetter.forget;
+
+/** Once at the start, for the closes that could not be confirmed, or were cut short, before this server stopped. */
+export const forgetQuestionsOfClosed = (): Promise<void> => closedSessionsHydrated.then(() => forgetter.forgetClosed(askedQuestions.all, isSessionClosed));
 
 trackPersistQueue(() => forgetter.idle().then(askedQuestions.idle));

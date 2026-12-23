@@ -31,6 +31,7 @@ export const overviewZhCN = {
         gone: "这个问题已经结束。",
         sending: "正在发送对这个问题的回答。",
         unsaved: "无法在这台机器上保存你的回答，因此没有发送。请重试。",
+        notPutAway: "无法收起这个问题。请重试。",
       },
     },
   },

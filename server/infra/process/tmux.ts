@@ -979,6 +979,15 @@ export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
   return tmuxSessionIdsFrom(await tmuxAsync(["list-sessions", "-F", "#{session_name}"]));
 }
 
+const TMUX_NOT_INSTALLED = /^spawn tmux ENOENT/;
+
+/** The same answer, where no tmux installed is none held: a session there is only its terminal. A tmux that is installed
+ *  and did not answer is still null, whatever `tmuxAvailable` made of it at the start. */
+export async function tmuxHeldIfInstalled(): Promise<string[] | null> {
+  const result = await tmuxAsync(["list-sessions", "-F", "#{session_name}"]);
+  return TMUX_NOT_INSTALLED.test(result.stderr) ? [] : tmuxSessionIdsFrom(result);
+}
+
 // Ids of sessions that survived (e.g. across a crash), for startup visibility. An unreadable tmux
 // reads as none here on purpose: this one only decides what to MENTION at boot.
 export function tmuxListSessionIds(): string[] {

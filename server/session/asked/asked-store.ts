@@ -23,17 +23,16 @@ export interface AskedStore {
   idle: () => Promise<void>;
 }
 
-/** The saved questions as a new process finds them: a send that was under way ended unseen, and a session closed
- *  since has nobody to answer. */
-export function restoredQuestions(saved: unknown, isClosed: (session: string) => boolean): Questions {
-  const questions = isUnknownArray(saved) ? saved.filter(isAskedQuestion).filter(({ session }) => !isClosed(session)) : [];
+/** The saved questions as a new process finds them: a send that was under way ended unseen. */
+export function restoredQuestions(saved: unknown): Questions {
+  const questions = isUnknownArray(saved) ? saved.filter(isAskedQuestion) : [];
   return new Map(questions.map((question) => [question.session, question.status === "sending" ? { ...question, status: "unknown" as const } : question]));
 }
 
 const isSame = (before: Questions, after: Questions): boolean =>
   before.size === after.size && [...after].every(([session, question]) => before.get(session) === question);
 
-export function createAskedStore(file: AskedQuestionsFile, isClosed: (session: string) => boolean): AskedStore {
+export function createAskedStore(file: AskedQuestionsFile): AskedStore {
   let questions: Questions | null = null;
   let last: Promise<unknown> = Promise.resolve();
   const inOrder = <T>(step: () => Promise<T>): Promise<T> => {
@@ -43,7 +42,7 @@ export function createAskedStore(file: AskedQuestionsFile, isClosed: (session: s
   };
   // Read again after a failure, and nothing is written until it was read: what is on the disk would be lost.
   const loaded = async (): Promise<Questions> => {
-    const known = questions ?? restoredQuestions(await file.read(), isClosed);
+    const known = questions ?? restoredQuestions(await file.read());
     questions = known;
     return known;
   };

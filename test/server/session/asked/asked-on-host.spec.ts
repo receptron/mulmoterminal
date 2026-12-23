@@ -13,9 +13,8 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { ASKED_QUESTIONS_FILE, askedQuestionsFile, askedQuestions } = await import("../../../../server/session/asked/asked-on-host.js");
+const { askedQuestionsFileName, askedQuestionsFile, askedQuestions } = await import("../../../../server/session/asked/asked-on-host.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
-const { PORT } = await import("../../../../server/config/env.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 const { noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
 const { typingInto } = await import("../../../../server/session/asked/type-answer.js");
@@ -24,8 +23,9 @@ const { takesAnswersOnHost, typingOnHost } = await import("../../../../server/ro
 type Entry = NonNullable<ReturnType<typeof ptys.get>>;
 const isEntry = (value: unknown): value is Entry => typeof value === "object" && value !== null;
 const ID = "11111111-2222-4333-8444-5555555555cc";
-const attach = (agent: string): void => {
-  const entry: unknown = { agent, cwd: "/w", active: false };
+const OPEN = { pid: process.pid, _writable: true };
+const attach = (agent: string, term: object = OPEN): void => {
+  const entry: unknown = { agent, cwd: "/w", active: false, term };
   if (isEntry(entry)) ptys.set(ID, entry);
 };
 
@@ -36,8 +36,11 @@ describe("the file", () => {
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
-  it("is one for each port, since servers can share a home", () => {
-    expect(path.basename(ASKED_QUESTIONS_FILE)).toBe(`asked-questions-${PORT}.json`);
+  it("is one for each address, since servers can share a home, and one that any system can name", () => {
+    const names = ["127.0.0.1", "::1", "0.0.0.0"].flatMap((host) => [askedQuestionsFileName(host, 34567), askedQuestionsFileName(host, 34568)]);
+    expect(names[0]).toBe("asked-questions-34567.json");
+    expect(new Set(names).size).toBe(names.length);
+    names.forEach((name) => expect(name).toMatch(/^[\w.-]+$/));
   });
   it("is waited for when the server stops", async () => {
     const idle = vi.spyOn(askedQuestions, "idle");
@@ -133,6 +136,16 @@ describe("typing an answer", () => {
     // The terminal answering a query of the program's is nobody typing.
     expect(await send(() => noteInput(ID, "\u001b[?1;2c"))).toBe("sent");
   });
+  it("does not say it was sent when the terminal had closed by its Enter, whose failure is reported to nobody", async () => {
+    const closing = { ...OPEN };
+    attach("claude", closing);
+    writes.mockImplementation((_session, chunk) => {
+      if (chunk === "\r") closing._writable = false;
+      return true;
+    });
+    expect(await typed()).toBe("unknown");
+    expect(await typed()).toBe("undelivered");
+  });
   it("types nothing where tmux keeps the keys, and does not say it was sent when it began to before the Enter", async () => {
     takesKeys = [false];
     expect(await typed()).toBe("undelivered");
@@ -142,7 +155,7 @@ describe("typing an answer", () => {
     expect(written).toHaveLength(1);
   });
   it("takes a tmux terminal that cannot be asked for one that keeps the keys", async () => {
-    const entry: unknown = { agent: "claude", cwd: "/w", active: false, tmux: true, term: { pid: -1 } };
+    const entry: unknown = { agent: "claude", cwd: "/w", active: false, tmux: true, term: OPEN };
     if (isEntry(entry)) ptys.set(ID, entry);
     const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
     expect(

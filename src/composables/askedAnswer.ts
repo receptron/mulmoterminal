@@ -31,6 +31,6 @@ async function post({ session, id, attempts }: Asked, act: "answer" | "dismiss",
   }
 }
 
-/** Null when the answer was typed in. */
+/** Null when the answer was typed in, or the question is put away. */
 export const answerAsked = (asked: Asked, answer: AskAnswer): Promise<AskFailure | null> => post(asked, "answer", answer);
 export const putAwayAsked = (asked: Asked): Promise<AskFailure | null> => post(asked, "dismiss", {});

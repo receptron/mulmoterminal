@@ -31,6 +31,7 @@ export const overviewZhTW = {
         gone: "這個問題已經結束。",
         sending: "正在傳送對這個問題的回答。",
         unsaved: "無法在這台機器上儲存你的回答，因此沒有傳送。請再試一次。",
+        notPutAway: "無法收起這個問題。請再試一次。",
       },
     },
   },

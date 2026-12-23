@@ -6,10 +6,12 @@ export interface TypeAnswerDeps {
   sendChat: (session: string, text: string, options: SendOptions) => Promise<unknown>;
   /** Keys would not reach the agent's input box now: a dialog is open, or tmux keeps them. */
   blocked: (session: string) => Promise<boolean>;
-  /** The agent's terminal as it is attached now, or null when there is none to type into. Never a shell, which would
+  /** The agent's terminal as it is attached and open now, or null when there is none to type into. Never a shell, which would
    *  run the answer. */
   recipient: (session: string) => object | null;
-  /** How often anything has been written there, by whomever. */
+  /** Resolves once a write made before it would have failed. */
+  written: () => Promise<void>;
+  /** How often anything has been written there through this server. */
   writes: (session: string) => number;
 }
 
@@ -30,7 +32,8 @@ export function typingInto(deps: TypeAnswerDeps, session: string): (text: string
     };
     try {
       await deps.sendChat(session, text, { blocked, multiline: true });
-      return "sent";
+      await deps.written();
+      return deps.recipient(session) === recipient ? "sent" : "unknown";
     } catch (err) {
       return err instanceof InputBlockedError && !err.afterPaste ? "undelivered" : "unknown";
     }

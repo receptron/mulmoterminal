@@ -33,6 +33,7 @@ export const overviewEn = {
         gone: "This question is no longer open.",
         sending: "An answer to this question is being sent already.",
         unsaved: "Your answer could not be saved on this machine, so it was not sent. Try again.",
+        notPutAway: "This question could not be put away. Try again.",
       },
     },
   },

@@ -45,7 +45,8 @@ beforeEach(() => {
   const deps = {
     asked,
     takesAnswers: async () => !shell,
-    typingInto: (session: string) => typingInto({ sendChat, blocked: async () => false, writes: () => 0, recipient: () => (live ? terminal : null) }, session),
+    typingInto: (session: string) =>
+      typingInto({ sendChat, blocked: async () => false, writes: () => 0, written: async () => undefined, recipient: () => (live ? terminal : null) }, session),
     publish: (channel: string, data: unknown) => published.push([channel, data]),
     isAllowedOrigin: () => originOk,
   };
@@ -98,6 +99,12 @@ describe("answering", () => {
       expect(await asked.of(S)).toBeNull();
     }
     expect(sendChat).not.toHaveBeenCalled();
+  });
+  it("says so when a question cannot be put away, and leaves it as it was", async () => {
+    const id = await ask();
+    saves = false;
+    expect((await putAway(id)).body).toEqual({ reason: "unsaved" });
+    expect(await asked.of(S)).toMatchObject({ id, status: "open", attempts: 0 });
   });
   it("types nothing over the answer to a question that another has replaced, once that one is put away", async () => {
     const id = await ask();

@@ -1,0 +1,30 @@
+// @vitest-environment node
+import { expect, it, vi } from "vitest";
+import type { Captured } from "../../../../server/infra/process/spawnCapture.js";
+
+const reply = vi.hoisted(() => ({ now: { status: 0, stdout: "", stderr: "" } as Captured }));
+vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  spawnCaptureAsync: async () => reply.now,
+}));
+const { tmuxHeldIfInstalled } = await import("../../../../server/infra/process/tmux.js");
+const { spawnCaptureAsync } = await vi.importActual<typeof import("../../../../server/infra/process/spawnCapture.js")>(
+  "../../../../server/infra/process/spawnCapture.js",
+);
+
+const ID = "11111111-2222-4333-8444-555555555555";
+const heldWhen = (answer: Captured): Promise<string[] | null> => {
+  reply.now = answer;
+  return tmuxHeldIfInstalled();
+};
+
+it("lists what tmux holds, and says nothing for a tmux that did not answer", async () => {
+  expect(await heldWhen({ status: 0, stdout: `mt-${ID}\n`, stderr: "" })).toEqual([ID]);
+  expect(await heldWhen({ status: 1, stdout: "", stderr: "protocol version mismatch" })).toBeNull();
+  expect(await heldWhen({ status: 1, stdout: "", stderr: "spawn tmux EACCES" })).toBeNull();
+});
+
+it("holds none where tmux is not installed, in the words of the real spawn", async () => {
+  const missing = await spawnCaptureAsync("no-such-tmux-here", []);
+  expect(await heldWhen({ ...missing, stderr: missing.stderr.replace("no-such-tmux-here", "tmux") })).toEqual([]);
+});

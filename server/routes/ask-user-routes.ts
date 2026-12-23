@@ -1,6 +1,6 @@
 // The askUser tool, and the user's answer to it (#4229).
 import type { Express, Request, Response } from "express";
-import { ASKED_CHANNEL, askAnswerMessage, parseAskRequest, readAskAnswer, type AskedQuestion } from "../../common/askUser.js";
+import { ASKED_CHANNEL, askAnswerMessage, parseAskRequest, readAskAnswer, type AskedQuestion, type AskFailure } from "../../common/askUser.js";
 import { isRecord } from "../../common/isRecord.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import { SESSION_ID_RE } from "../config/env.js";
@@ -75,11 +75,15 @@ async function questionFor(req: Request, res: Response, deps: AskUserRouteDeps):
   }
 }
 
-async function settle(res: Response, { asked, publish }: AskUserRouteDeps, seen: SeenQuestion, send: Send): Promise<void> {
-  const outcome = await asked.settle(seen, send);
-  publish(ASKED_CHANNEL, { session: seen.session });
-  if (outcome === "sent") res.json({ ok: true });
-  else res.status(HTTP_CONFLICT).json({ reason: outcome });
+function done(res: Response, { publish }: AskUserRouteDeps, session: string, failure: AskFailure | null): void {
+  publish(ASKED_CHANNEL, { session });
+  if (failure === null) res.json({ ok: true });
+  else res.status(HTTP_CONFLICT).json({ reason: failure });
+}
+
+async function settle(res: Response, deps: AskUserRouteDeps, seen: SeenQuestion, send: Send): Promise<void> {
+  const outcome = await deps.asked.settle(seen, send);
+  done(res, deps, seen.session, outcome === "sent" ? null : outcome);
 }
 
 export function mountAskAnswerRoutes(app: Express, deps: AskUserRouteDeps): void {
@@ -94,6 +98,6 @@ export function mountAskAnswerRoutes(app: Express, deps: AskUserRouteDeps): void
   app.post("/api/asked/:sessionId/dismiss", async (req, res) => {
     const question = await questionFor(req, res, deps);
     // Nothing is typed: the agent has finished its turn, and the message would submit whatever is in its input box.
-    if (question) await settle(res, deps, question, async () => "sent");
+    if (question) done(res, deps, question.session, await deps.asked.putAway(question));
   });
 }

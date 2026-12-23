@@ -53,6 +53,7 @@ import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
+import { forgetQuestionsOfClosed } from "./session/asked/asked-on-host.js";
 import { activityStateHydrated, lastHookEvent, ptys, quietSessionsHydrated } from "./session/registry.js";
 import { waitingOnPermission } from "./routes/issueSessionWatch.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
@@ -580,6 +581,8 @@ server.listen(Number(PORT), BIND_HOST, () => {
   onListening({ server, loopbackServers, browserHostnames });
   // A gateway's way in, when this server is someone's remote host (#3620).
   startTokenPort(APP_CONFIG_FILE, Number(PORT), BIND_HOST);
+  // Only now is the address, and so the file, known to be this server's.
+  void forgetQuestionsOfClosed();
 });
 
 installShutdownHandlers();

@@ -46,7 +46,7 @@ const sent = async (): Promise<SendOutcome> => "sent";
 describe("the questions put to the user", () => {
   it("keeps one over a restart, and drops it once its answer has gone", async () => {
     const file = disk();
-    const { id } = await createAskedQuestions(file, undefined, () => 7).ask("s1", REQUEST);
+    const { id } = await createAskedQuestions(file, () => 7).ask("s1", REQUEST);
     const restarted = createAskedQuestions(file);
     expect(await restarted.all()).toEqual([{ ...REQUEST, id, session: "s1", askedAtMs: 7, status: "open", attempts: 0 }]);
     expect(await restarted.settle(seen(id), sent)).toBe("sent");
@@ -191,12 +191,22 @@ describe("the questions put to the user", () => {
     expect(await asked.all()).toEqual([]);
   });
 
-  it("does not bring back the question of a session closed since", async () => {
+  it("puts away the question that was seen, and only as it was seen", async () => {
     const file = disk();
     const asked = createAskedQuestions(file);
-    await asked.ask("s1", REQUEST);
-    await asked.ask("s2", REQUEST);
-    expect((await createAskedQuestions(file, (session) => session === "s1").all()).map(({ session }) => session)).toEqual(["s2"]);
+    const { id } = await asked.ask("s1", REQUEST);
+    expect(await asked.putAway(seen("other"))).toBe("gone");
+    let during: unknown;
+    await asked.settle(seen(id), async () => {
+      during = await asked.putAway(seen(id, 1));
+      return "unknown";
+    });
+    expect([during, await asked.putAway(seen(id))]).toEqual(["sending", "sending"]);
+    file.failNext();
+    expect(await asked.putAway(seen(id, 1))).toBe("unsaved");
+    expect((await asked.of("s1"))?.status).toBe("unknown");
+    expect(await asked.putAway(seen(id, 1))).toBeNull();
+    expect(await createAskedQuestions(file).all()).toEqual([]);
   });
 
   it("writes nothing over questions it could not read, and finds them once it can", async () => {

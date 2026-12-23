@@ -68,7 +68,8 @@ export const PORT = ARGV_PORT ?? ENV_PORT ?? 34567;
 // origin set is empty, and the accepted origins are exactly what they were before #956. Only an
 // operator who named a specific address (or listed origins) sees any of it change — and what
 // changes for them is the result they were reaching for by naming it.
-export const BIND_HOST = process.env.MULMOTERMINAL_HOST || "127.0.0.1";
+export const DEFAULT_BIND_HOST = "127.0.0.1";
+export const BIND_HOST = process.env.MULMOTERMINAL_HOST || DEFAULT_BIND_HOST;
 
 // The workspace used as the PTY cwd and as the root for persisted session state. index.ts
 // creates it at boot before anything spawns into it.
