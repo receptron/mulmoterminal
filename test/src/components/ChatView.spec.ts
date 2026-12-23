@@ -12,6 +12,10 @@ import { turn, page, answers, stubFetch, mountChat, restoreChatMocks, useChatClo
 beforeEach(useChatClock);
 afterEach(restoreChatMocks);
 
+/** Every piece of text drawn, in order: nothing drawn in the wrong place or by mistake is missed. */
+const textsIn = (node: Node): string[] =>
+  node.nodeType === Node.TEXT_NODE ? [node.textContent?.trim() ?? ""].filter(Boolean) : [...node.childNodes].flatMap(textsIn);
+
 describe("ChatView", () => {
   it("sends on Enter, keeps a new line on Shift+Enter, and leaves an IME's Enter alone", async () => {
     stubFetch(() => page([]));
@@ -311,7 +315,7 @@ describe("ChatView", () => {
   // words of an interruption are not drawn either: the chat says "Stopped".
   it.each([
     ["user", { kind: "user", text: "head" }, ["head", "…cut here"]],
-    ["empty user", { kind: "user", text: "" }, ["", "…cut here"]],
+    ["empty user", { kind: "user", text: "" }, ["…cut here"]],
     ["assistant", { kind: "assistant", text: "head" }, ["head", "…cut here"]],
     ["unknown", { kind: "unknown", text: "head" }, ["…cut here"]],
     ["interruption", { kind: "user", text: "[Request inter", interruption: true }, ["Stopped", "…cut here"]],
@@ -321,18 +325,18 @@ describe("ChatView", () => {
         { kind: "user", text: "go" },
         { kind: "assistant", text: "before" },
         { ...row, clipped },
-        { kind: "tool", text: "Bash", call: true },
+        { kind: "user", text: "[Request interrupted by user]", interruption: true },
+        { kind: "assistant", text: "after" },
       ];
       stubFetch(() => page([turn(...rows)]));
       const w = mountChat();
       await flushPromises();
-      const drawn = w.findAll('[data-testid="chat-user"] > p, .md-prose, [data-testid="chat-stopped"], [data-testid="cut-here"]');
-      const text = drawn.map((n) => n.text());
+      const drawn = textsIn(w.get('[data-testid="chat-scroll"]').element);
       w.unmount();
-      return text;
+      return drawn;
     };
-    expect(await read(true)).toEqual(["go", "before", ...expected]);
-    expect(await read(false)).toEqual(["go", "before", ...expected.slice(0, -1)]);
+    expect(await read(true)).toEqual(["go", "before", ...expected, "Stopped", "after"]);
+    expect(await read(false)).toEqual(["go", "before", ...expected.slice(0, -1), "Stopped", "after"]);
   });
 
   it("marks a clipped tool result once its block is open, after that result and not the next (#4250)", async () => {
