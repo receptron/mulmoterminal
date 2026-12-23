@@ -1,4 +1,5 @@
 import { isRecord } from "../../common/isRecord";
+import { sameJson } from "../../common/sameJson";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import {
   configSaveTicket,
@@ -54,7 +55,8 @@ export async function postConfigField(
     if (!res.ok) return fail(reasonOfRefusal(res.status, body));
     // The server always echoes the field, so an answer without it is not the server's.
     if (!isRecord(body) || !Object.hasOwn(body, field)) return fail({ kind: "unclear", status: res.status });
-    if (explain) noteConfigSaved(request);
+    // A list the server shortened may lack the draft's earlier edits, so it settles none of them.
+    if (explain) noteConfigSaved(sameJson(body[field], value) ? request : { ...request, draft: null });
     return { ok: true, value: body[field] };
   } catch (err) {
     return fail(reasonOfThrow(err, answeredStatus));

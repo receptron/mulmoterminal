@@ -447,7 +447,7 @@ function createPresetManager(presets: Ref<CwdPreset[]>, saving: Ref<boolean>, er
    *  A failed call leaves the list exactly as it was: the directory is simply not recorded, and
    *  the next launch tries again. An adopted answer counts as a local write (`version++`) so a GET
    *  already in flight cannot re-adopt the pre-change list over it (#164). Only an ADOPTED one: a
-   *  failed call wrote nothing, and bumping anyway made the config read's retry discard the good
+   *  failed call brought no list, and bumping anyway made the config read's retry discard the good
    *  list it brought, leaving the launcher empty. */
   const mutateOneOnServer: MutateOneOnServer = async (url, body, adoptExtra) => {
     try {

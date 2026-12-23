@@ -216,7 +216,7 @@ describe("two edits of a mirrored list sent before either answer", () => {
     });
     return release;
   };
-  const taken = json(200, { prRepos: [] });
+  const kept = (...repos: string[]) => json(200, { prRepos: repos });
   const sentLists = () => vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).prRepos);
   const answerIn = async (first: 0 | 1, releases: (() => void)[]) => {
     for (const which of [first, 1 - first]) {
@@ -230,7 +230,7 @@ describe("two edits of a mirrored list sent before either answer", () => {
   });
 
   it.each([0, 1] as const)("settles the refused one when the other holds it too (answer %i first)", async (first) => {
-    const releases = [hold(busy), hold(taken)];
+    const releases = [hold(busy), hold(kept("o/a", "o/b"))];
     const { add } = openMirror();
     add("o/a");
     add("o/b");
@@ -240,7 +240,16 @@ describe("two edits of a mirrored list sent before either answer", () => {
   });
 
   it.each([0, 1] as const)("explains the later one when only the earlier is saved (answer %i first)", async (first) => {
-    const releases = [hold(taken), hold(busy)];
+    const releases = [hold(kept("o/a")), hold(busy)];
+    const { add } = openMirror();
+    add("o/a");
+    add("o/b");
+    await answerIn(first, releases);
+    expect(reason()).toMatchObject({ kind: "busy" });
+  });
+
+  it.each([0, 1] as const)("explains the refused one when the server dropped it from the other (answer %i first)", async (first) => {
+    const releases = [hold(busy), hold(kept("o/b"))];
     const { add } = openMirror();
     add("o/a");
     add("o/b");
@@ -249,7 +258,7 @@ describe("two edits of a mirrored list sent before either answer", () => {
   });
 
   it.each([0, 1] as const)("explains the refused one when Settings was reopened without it (answer %i first)", async (first) => {
-    const releases = [hold(busy), hold(taken)];
+    const releases = [hold(busy), hold(kept("o/b"))];
     const before = openMirror();
     before.add("o/a");
     before.close();
@@ -260,7 +269,7 @@ describe("two edits of a mirrored list sent before either answer", () => {
   });
 
   it.each([0, 1] as const)("explains the refused one when a saved value replaced the copy that had it (answer %i first)", async (first) => {
-    const releases = [hold(busy), hold(taken)];
+    const releases = [hold(busy), hold(kept("o/c", "o/b"))];
     const { add } = openMirror();
     add("o/a");
     saved.value = ["o/c"];

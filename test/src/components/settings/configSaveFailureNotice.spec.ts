@@ -82,18 +82,21 @@ it("puts up a new alert when the same reason comes twice, so that it is announce
 
 // Through the real sections: the draft has to survive every event between the list and its save.
 it.each([
-  ["prRepos", "settings-pane-prRepos", "octocat/Hello-World"],
-  ["github", "settings-pane-github", "gitlab.example.com"],
-] as const)("marks a save of the %s list with its draft", async (tab, pane, entry) => {
+  ["prRepos", ["octocat/Hello-World"]],
+  ["github", ["gitlab.example.com"]],
+  ["launchers", ["Dev", "yarn dev"]],
+  ["quickCommands", ["Go", "go on"]],
+  ["mcp", ["tools", "http://localhost:9000/mcp"]],
+] as const)("marks a save of the %s list with its draft", async (tab, entries) => {
   const w = await openTab(tab);
-  const input = w
-    .get(`[data-testid="${pane}"]`)
+  const fields = w
+    .get(`[data-testid="settings-pane-${tab}"]`)
     .findAll("input")
     .filter((field) => field.attributes("type") !== "checkbox")
-    .at(-1);
+    .slice(-entries.length);
   server.refusal = { error: "x", code: "unreadable", backup: null };
-  await input?.setValue(entry);
-  await input?.trigger("keydown", { key: "Enter" });
+  await Promise.all(fields.map((field, index) => field.setValue(entries[index])));
+  await fields.at(-1)?.trigger("keydown", { key: "Enter" });
   await flushPromises();
   expect(configSaveFailure.value?.request).toMatchObject({ draft: { takenUpTo: 0 } });
 });
