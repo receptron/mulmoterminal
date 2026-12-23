@@ -77,7 +77,7 @@ describe("ConfigReloadButton", () => {
   });
 
   // The reason a save was refused is on this page only, so reloading it would hide it.
-  const refuse = () => noteConfigSaveFailed({ askedAt: configSaveTicket(), draft: null }, { kind: "busy" });
+  const refuse = () => noteConfigSaveFailed({ askedAt: configSaveTicket(), draft: null }, { kind: "busy", backup: null });
   const button = () => mount(ConfigReloadButton, { global: { plugins: [i18n] } });
   const click = async (wrapper: ReturnType<typeof button>) => {
     await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
