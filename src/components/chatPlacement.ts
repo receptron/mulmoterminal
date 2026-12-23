@@ -17,13 +17,21 @@ function reopenInPlace(state: GridState, here: Cell, cwd: string | null): GridSt
   return reopenCell(state, here.uid, cwd);
 }
 
+/** `next`, with the enlarged cell and the page of `state`. A cell opened again where it was enlarged stays so. */
+const leavingTheView = (state: GridState, next: GridState, here: Cell): GridState =>
+  next === state || state.expanded === here.uid ? next : { ...next, page: state.page, expanded: state.expanded };
+
 export const AT_THE_END = -1; // no cell has this uid
 
 /** The grid with a cell for the chat, or null when it is full. A new cell, and one opened again, takes `state.nextUid`.
  *  One placed `aside` leaves the enlarged cell and the page. `spawnCwd` is where the server spawns a chat; the cell adopts what the terminal reports anyway. */
 export function withChat(state: GridState, { id, agent, resumedIn, aside }: SpawnedChatRequest, spawnCwd: string | null): GridState | null {
   const here = localCellOf(state.cells, id);
-  if (here) return resumedIn === undefined ? state : reopenInPlace(state, here, resumedIn);
+  if (here) {
+    if (resumedIn === undefined) return state;
+    const reopenedHere = reopenInPlace(state, here, resumedIn);
+    return aside ? leavingTheView(state, reopenedHere, here) : reopenedHere;
+  }
   const cell = sessionCell(id, resumedIn ?? spawnCwd, agent);
   const insert = aside ? insertCellUnrevealed : insertCellAfter;
   const next = insert(state, AT_THE_END, resumedIn === undefined ? cell : openedByUser(cell));

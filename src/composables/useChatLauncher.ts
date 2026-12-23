@@ -21,10 +21,11 @@
 import { ref, watch } from "vue";
 import { activeCollectionProjectId } from "./collectionSurface";
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
-import { placeSpawnedChat, type SpawnedChatRequest } from "./useSpawnedChat";
+import type { SpawnedChatRequest } from "./useSpawnedChat";
+import { placeStartedChat } from "./placeStartedChat";
 import { currentCollectionChatKey, currentCollectionSlug } from "./useCollectionBrowse";
 import { activateCollectionChat, dropCollectionChat, holdCollectionChat, tabChoices } from "./collectionChatSessions";
-import { noteShown, onScreenNow, stillOnScreen, type OnScreen } from "./onScreen";
+import { onScreenNow, stillOnScreen, type OnScreen } from "./onScreen";
 import { seedCollectionCanvas } from "./seedCollectionCanvas";
 import { holdChatDraft } from "./chatDrafts";
 import { officeMode } from "./officeMode";
@@ -83,8 +84,7 @@ export interface SpawnedChat {
 function placeChat(request: SpawnedChatRequest, { filingKey, screen, tabChoice }: AskedFrom): void {
   if (filingKey) holdCollectionChat(filingKey, request, { show: false });
   const here = stillOnScreen(screen);
-  const placed = placeSpawnedChat(here ? request : { ...request, aside: true }, { reveal: here && !filingKey });
-  if (placed && here) noteShown();
+  const placed = placeStartedChat(request, screen, { reveal: !filingKey });
   if (!filingKey) return;
   // In a pane the user has left, it is waiting for them. In the one they are at, it leaves them what they opened.
   const mayTurnTab = tabChoice === tabChoices(filingKey) && (here || currentCollectionChatKey() !== filingKey);
