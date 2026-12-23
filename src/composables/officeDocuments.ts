@@ -121,7 +121,8 @@ function shownIn(grid: Bound, dir: string, cell: Cell): WentBack | null {
 
 /** Go back to the conversation `session`: in the cell it has, else resumed in one of its own. The cell is looked for once the
  *  server has answered, as it can have come meanwhile. Null when that cell is not one office mode shows, when another window
- *  holds the conversation, when who holds it cannot be read, or when the grid is full: a new conversation is the answer to all. */
+ *  holds the conversation, when who holds it cannot be read, or when the grid is full: `open` finds the document another
+ *  conversation. */
 async function wentBackTo(grid: Bound, dir: string, session: string): Promise<WentBack | null> {
   const held = await readSessionOccupancy(session);
   if (grid.workspace.value !== dir) return null;

@@ -17,8 +17,9 @@ connected. Two cells of one session take it from each other.
 
 ## When office mode has no chat for the cell
 
-A cell with a custom agent, or in another directory. The document opens in a new conversation and that cell is left alone. It
-is what already happened for another agent's cell: enlarging it would show a terminal where a chat is promised.
+A cell with a custom agent, or in another directory. That cell is left alone, and the document opens where it does when
+its last conversation cannot be gone back to: another conversation about it on screen, else the one on screen when nothing was
+said in it, else a new one when there is room. It is what already happened for another agent's cell: enlarging it would show a terminal where a chat is promised.
 
 ## Left out
 
