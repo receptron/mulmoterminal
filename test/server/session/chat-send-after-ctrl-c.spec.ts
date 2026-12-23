@@ -101,8 +101,11 @@ describe("the chat's clear after a Ctrl-C", () => {
   });
 });
 
+// As an answer is sent: the sender takes another way where it is told what may block it.
+const answerWith = (id: string, text: string) => sendAnswerToSession(id, text, { blocked: async () => false, multiline: true });
+
 describe("an answer, beside what else the host types", () => {
-  const senders = { answer: sendAnswerToSession, chat: sendChatToSession, board: sendToSession };
+  const senders = { answer: answerWith, chat: (id: string, text: string) => sendChatToSession(id, text, { multiline: true }), board: sendToSession };
   it.each([
     ["answer", "chat"],
     ["chat", "answer"],
@@ -110,7 +113,7 @@ describe("an answer, beside what else the host types", () => {
     ["board", "answer"],
   ] as const)("submits the %s before it types the %s", async (first, second) => {
     const { id, written } = idleClaude();
-    const sends = [first, second].map((name) => senders[name](id, `the ${name}`, { multiline: true }));
+    const sends = [first, second].map((name) => senders[name](id, `the ${name}`));
     await vi.advanceTimersByTimeAsync(2 * SUBMIT_DELAY_MS);
     await Promise.all(sends);
     expect(written).toEqual([expect.stringContaining(`the ${first}`), "\r", expect.stringContaining(`the ${second}`), "\r"]);
@@ -119,7 +122,7 @@ describe("an answer, beside what else the host types", () => {
 
   it("empties the box once for the turn it starts, as the chat's does", async () => {
     const { id, written } = idleClaude();
-    const answer = sendAnswerToSession(id, "Right", { multiline: true });
+    const answer = answerWith(id, "Right");
     await vi.advanceTimersByTimeAsync(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS + 1);
     await answer;
     await send(id);
@@ -131,13 +134,13 @@ describe("an answer, beside what else the host types", () => {
 describe("an answer's own bytes", () => {
   it.each([
     ["claude", "esc-cr", " ", "\x1b\r"],
-    ["claude", "default", " ", "\r"],
+    ["claude", "cr", " ", "\r"],
     ["codex", "esc-cr", "", "\r"],
   ])("for %s with %s end so that its Enter submits", async (agent, submit, ending, enter) => {
     const { id, written } = idleClaude();
     config.submit = submit;
     host.ptys.set(id, { agent, term: { write: (chunk: string) => written.push(chunk) } });
-    const answer = sendAnswerToSession(id, "see @docs", { multiline: true });
+    const answer = answerWith(id, "see @docs");
     await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
     await answer;
     config.submit = undefined;
@@ -149,7 +152,7 @@ describe("an answer's own bytes", () => {
     const { id, written } = idleClaude();
     host.ptys.set(id, { agent: "claude", tmux: true, term: { write: (chunk: string) => written.push(chunk) } });
     pane.write = (chunk) => written.push(chunk) < 0;
-    const answer = expect(sendAnswerToSession(id, "Right", { multiline: true })).rejects.toThrow("no live terminal");
+    const answer = expect(answerWith(id, "Right")).rejects.toThrow("no live terminal");
     const next = send(id);
     await answer;
     expect(hostMayClearBox(id)).toBe(false);
