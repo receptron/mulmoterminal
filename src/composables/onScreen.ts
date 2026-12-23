@@ -1,0 +1,63 @@
+// Whether the user is still where they asked for something that takes a while: what comes of it takes the screen only
+// then (useChatLauncher.ts).
+//
+// The screen also changes by itself: the office picks a conversation once the config has loaded, an agent's drawing
+// enlarges its cell, a page closes up after a cell ends. So a change alone is not a choice, and counts only after the user
+// has pressed something.
+import { router } from "../router";
+import { tabChoices } from "./collectionChatSessions";
+import { activeCollectionNavSurface } from "./collectionSurface";
+import { browseRouteSelectedId, currentCollectionChatKey } from "./useCollectionBrowse";
+import { officeGrid } from "./officeChats";
+import { isGridScreen } from "./officeMode";
+
+export interface OnScreen {
+  shown: number;
+  /** The screen as the user first pressed something since; null until they do. What it became before that, it became by itself. */
+  atPress: string | null;
+}
+
+let shown = 0;
+const unpressed = new Set<OnScreen>();
+
+/** The collection or feed open on screen and the record open in it, neither of which need be in the address: a pane beside a
+ *  cell has no address, and a record never has. */
+function openCollection(): unknown {
+  const pane = activeCollectionNavSurface();
+  return pane ? [pane.isFeedRoute(), pane.routeSlug(), pane.routeSelectedId()] : browseRouteSelectedId();
+}
+
+/** All the user can have gone to: the address, what the grid shows, the open collection, and the chat picked in a collection's
+ *  pane. The page only of the tiles: it is not on screen behind an enlarged cell. A grid's own query is a link into it,
+ *  dropped once followed. */
+function viewNow(): string {
+  const { name, fullPath } = router.currentRoute.value;
+  const filingKey = currentCollectionChatKey();
+  const grid = officeGrid()?.state.value;
+  const cells = grid?.expanded === null ? { page: grid.page } : { expanded: grid?.expanded };
+  return JSON.stringify([isGridScreen(name) ? name : fullPath, cells, openCollection(), filingKey, tabChoices(filingKey)]);
+}
+
+/** The user is about to do something. What a frame reports to the page is told here: its presses are not heard. */
+export function notePress(): void {
+  if (unpressed.size === 0) return;
+  const view = viewNow();
+  unpressed.forEach((seen) => (seen.atPress = view));
+  unpressed.clear();
+}
+// In capture, so before what the press does. A click can come with no press, from assistive tools, and `popstate` is the
+// browser's own back button and swipe.
+["pointerdown", "keydown", "click", "popstate"].forEach((type) => window.addEventListener(type, notePress, { capture: true, passive: true }));
+
+export function onScreenNow(): OnScreen {
+  const seen: OnScreen = { shown, atPress: null };
+  unpressed.add(seen);
+  return seen;
+}
+
+/** Something asked for this way took the screen: what was asked for before that no longer does. */
+export function noteShown(): void {
+  shown += 1;
+}
+
+export const stillOnScreen = (seen: OnScreen): boolean => shown === seen.shown && (seen.atPress === null || viewNow() === seen.atPress);

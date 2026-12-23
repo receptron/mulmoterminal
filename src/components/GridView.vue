@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
-import { placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
+import { isSessionCreated, placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
 import { reapSessionOnServer } from "../composables/restartSession";
@@ -89,6 +89,7 @@ import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
 import { isRecord } from "../../common/isRecord";
+import { useStartedChats } from "../composables/useStartedChats";
 import { mayEnlargeTile } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
@@ -239,9 +240,8 @@ const refreshAllChrome = () => localCwds.value.forEach((cwd) => void seedChrome(
 // A user editing .mulmoterminal.json is announced on the dir-config channel; re-fetch that
 // directory's chrome so an open roster recolours without a reload. The unsubscribe is kept
 // and called on unmount so a remounted grid doesn't stack duplicate handlers.
-const cwdOf = (data: unknown): string | null => (isRecord(data) && typeof data.cwd === "string" ? data.cwd : null);
 const unsubscribeDirConfig = usePubSub().subscribe("dir-config", (data) => {
-  const cwd = cwdOf(data);
+  const cwd = isRecord(data) && typeof data.cwd === "string" ? data.cwd : null;
   if (cwd) {
     invalidateDirConfig(cwd);
     if (localCwds.value.has(cwd)) void seedChrome(cwd);
@@ -662,6 +662,7 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
+const startedChats = useStartedChats(state, () => orderUids.value, jumps, gridRef);
 // Place a chat the server spawned, or a session it found for the user to reopen (`resumedIn`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
@@ -683,9 +684,10 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
     return false;
   }
   // One that is not running connects only when its cell is on screen.
-  if (chat.resumedIn === undefined) state.value = placed;
+  const swept = here !== undefined && chat.resumedIn === undefined && startedChats.show(here.uid, chat);
+  if (chat.resumedIn === undefined) state.value = swept ? state.value : placed;
   else if (placed !== state.value) showCell(placed, uid);
-  if (chat.behind) keepKeyboardInFront();
+  if (chat.behind || chat.aside) keepKeyboardInFront();
   // A collection is already waiting in this session's Canvas. The pane exists only beside an
   // ENLARGED cell, so a card in a tiled one is two gestures away and invisible until both are
   // made — which is how a seeded collection reads as a feature that does nothing. Reuses the
@@ -693,7 +695,7 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   // from here. Deliberately NOT done for an unseeded spawn: taking the screen to show an empty
   // pane is worse than leaving the grid as the user arranged it.
   // After the state renders: the grid has to be showing the cell before it can enlarge it.
-  if (chat.canvas && !here) void nextTick(() => gridRef.value?.openCanvasFor(uid));
+  if (chat.canvas && (!here || swept) && !chat.aside) startedChats.thenCanvas(here?.uid ?? uid);
   return true;
 };
 // Sessions the SERVER spawned that no cell has taken — a scheduled task's chat, one the phone
@@ -727,18 +729,8 @@ async function adoptUnplacedSessions(): Promise<void> {
   try {
     const rows = await unplacedRows();
     if (askedAt !== linksFollowed) return;
-    for (const row of rows) {
-      // Already here: the server clears the mark when a cell attaches, but this tab may still be
-      // holding a cell whose attach has not landed yet — and adopting twice would give one session
-      // two cells fighting over the same socket.
-      if (localCellOf(state.value.cells, row.id) || closedMeanwhile.has(row.id)) continue;
-      const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, row, defaultCwd.value);
-      // A full grid drops the cell and hands the state straight back. Nothing to fall back to
-      // here — this session has been waiting, and it can keep waiting: the mark is only cleared
-      // by an attach, so the next load with room adopts it.
-      if (placed === state.value) break;
-      state.value = placed;
-    }
+    // On sorted tiles a quiet one moves others onto the page.
+    if (startedChats.placeAll(rows, closedMeanwhile, defaultCwd.value) === "quiet") keepKeyboardInFront();
   } catch {
     // Best effort: a grid that cannot ask still works, and the sessions stay marked for next time.
   } finally {
@@ -786,7 +778,6 @@ watch(
 // of them would refetch many times a turn to learn nothing; the spawn is the one moment a session
 // can become unplaced. A create that arrives while the user is elsewhere in the app needs nothing
 // extra — the watcher adopts it on the way back.
-const isSessionCreated = (data: unknown): boolean => isRecord(data) && data.event === "created";
 const { subscribe: subscribeSessions, onReconnect } = usePubSub();
 const unsubscribeSessions = subscribeSessions("sessions", (data) => {
   if (isSessionCreated(data) && onTerminalsRoute()) void adoptUnplacedSessions();
