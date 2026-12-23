@@ -27,7 +27,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
 
 const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSession, sendToSession } =
   await import("../../../server/session/session-input.js");
-const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeToSession } = await import("../../../server/session/write-to-session.js");
+const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeForHost } = await import("../../../server/session/write-to-session.js");
 const { InputBlockedError } = await import("../../../server/backends/remoteHost/terminalInput.js");
 const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
@@ -186,17 +186,16 @@ it("types each send by the writer meant for it: only an answer needs the agent's
   forgetUserInputClock(id);
 });
 
-it.each(["permission", "form"] as const)(
-  "types no message while a %s is on record, whose Enter would answer it, and none over a question's own check",
+it.each(["permission", "form", "question"] as const)(
+  "types no message while a %s is on record, a subagent's too, whose Enter would answer it, and leaves an answer to its own check",
   async (kind) => {
     const { id, written } = idleClaude();
-    const opened = { working: false, dialogs: [{ kind, at: Date.now() }] };
+    const opened = { working: false, dialogs: [{ kind, at: Date.now(), agentId: "helper", toolUseId: "q" }] };
     host.activity.set(id, opened);
     await expect(sendChatToSession(id, "x", {})).rejects.toThrow(InputBlockedError);
     await expect(sendToSession(id, "x")).rejects.toThrow(InputBlockedError);
     expect(written).toEqual([]);
-    host.activity.set(id, { working: false, dialogs: [{ kind: "question", at: Date.now(), toolUseId: "q" }] });
-    const sent = sendToSession(id, "x");
+    const sent = answerWith(id, "x");
     await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
     await sent;
     expect(written).toHaveLength(2);
@@ -298,13 +297,13 @@ describe("the host's own writes start the window too", () => {
   it("counts a Ctrl-C the host wrote", () => {
     const { id } = idleClaude();
     expect(ctrlCWouldExit(id)).toBe(false);
-    expect(writeToSession(id, CTRL_C)).toBe("written");
+    expect(writeForHost(id, CTRL_C)).toBe("written");
     expect(ctrlCWouldExit(id)).toBe(true);
     forgetUserInputClock(id);
   });
 
   it("does not count one that reached no terminal", () => {
-    expect(writeToSession("sess-gone", CTRL_C)).toBe("refused");
+    expect(writeForHost("sess-gone", CTRL_C)).toBe("refused");
     expect(ctrlCWouldExit("sess-gone")).toBe(false);
   });
 

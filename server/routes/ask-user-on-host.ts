@@ -4,7 +4,7 @@ import { atStartupScreen } from "../session/agent-startup.js";
 import { askedQuestions, conversationOf } from "../session/asked/asked-on-host.js";
 import { typingInto, type TypeAnswerDeps } from "../session/asked/type-answer.js";
 import { standingDialogs } from "../session/overview/standingDialogs.js";
-import { agentTakesKeys, visibleScreenText } from "../session/permissionPane.js";
+import { agentTakesKeys, agentScreenText } from "../session/permissionPane.js";
 import { isTerminalOpen } from "../session/pty/terminal-open.js";
 import { activity, ptys } from "../session/registry.js";
 import { tmuxHasSessionAsync, tmuxStartedHere } from "../infra/process/tmux.js";
@@ -18,7 +18,7 @@ const reachesAgent = (session: string): boolean => !ptys.get(session)?.tmux || (
 /** How an answer reaches a session of this server: as the chat types a message. */
 export const typingOnHost = (
   sendChat: TypeAnswerDeps["sendChat"] = sendAnswerToSession,
-  screenOf: (session: string) => Promise<string | null> = visibleScreenText,
+  screenOf: (session: string) => Promise<string | null> = agentScreenText,
   takesKeys: (session: string) => boolean = reachesAgent,
 ): TypeAnswerDeps => ({
   sendChat,

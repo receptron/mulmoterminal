@@ -130,6 +130,16 @@ describe("POST /api/terminal/:sessionId/reply", () => {
     expect(res.payload).toMatchObject({ reason: "question-open" });
   });
 
+  it("says that the reply is in the box, not to be sent again, when a dialog opened before its Enter", async () => {
+    sendReply.mockRejectedValue(new InputBlockedError("blocked", true));
+    const res = makeRes();
+    await routes().post(request(SESSION, { text: "hi" }), res);
+    expect([res.statusCode, res.payload]).toEqual([
+      409,
+      { error: expect.stringMatching(/in its input box, not sent.*do not send it again/), reason: "question-open" },
+    ]);
+  });
+
   it("403s a foreign origin before reading anything", async () => {
     const res = makeRes();
     await routes(false).post(request(SESSION, { text: "rm -rf" }), res);

@@ -71,8 +71,8 @@ export interface TerminalInputDeps {
   // process — a tmux session that outlived a restart is viewable (capture-pane) but
   // not writable from here.
   writeToSession: (sessionId: string, chunk: string) => WriteOutcome;
-  // For a sender that shows the user the pane they are on: writes there. Asked where `writeToSession` typed nothing,
-  // since another pane than the agent's is in front; what is typed there is then the bare text and a CR.
+  // For a sender that shows the user the pane they are on: writes there where it is not the agent's, and refuses otherwise.
+  // Asked where `writeToSession` typed nothing; it is given the bare text and a CR.
   writeToPaneInFront?: ((sessionId: string, chunk: string) => WriteOutcome) | undefined;
   // Whether a permission request or a form is open, which an Enter would answer. Asked with a send's own `blocked`.
   dialogOpen?: ((sessionId: string) => Promise<boolean>) | undefined;

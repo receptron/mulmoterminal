@@ -40,7 +40,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
     if (pane.refuses) return "refused";
     return pane.takes(write[1]) ? "written" : "unsure";
   },
-  tmuxCaptureVisiblePaneAsync: async () => pane.shows,
+  tmuxCaptureAgentScreenAsync: async () => pane.shows,
 }));
 const { activity, ptys } = await import("../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../server/session/activity/dialog-record.js");

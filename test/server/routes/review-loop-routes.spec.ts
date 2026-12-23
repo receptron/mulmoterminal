@@ -235,12 +235,15 @@ describe("a review round", () => {
     expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of/);
   });
 
-  it("runs a round that may have been submitted, once, and counts its reply", async () => {
+  it.each([
+    ["may have been submitted", () => new SubmitLostError(REVIEWER), /Round 1 of.*not certain that it was submitted.*input box/],
+    ["waits for its Enter behind a dialog", () => new InputBlockedError("", true), /Round 1 of.*not submitted yet.*press Enter/],
+  ])("runs a round that %s, once, and counts its reply", async (_what, failure, told) => {
     send.mockImplementationOnce(async () => {
-      throw new SubmitLostError(REVIEWER);
+      throw failure();
     });
     const { requestRoute } = routes();
-    expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of.*not certain that it was submitted.*input box/);
+    expect(await call(requestRoute, req(BODY))).toMatch(told);
     expect(await call(requestRoute, req(BODY))).toMatch(/is still running/);
     await roundsEnded(1);
     expect(send.mock.calls.filter(([session]) => session === REVIEWER)).toHaveLength(1);

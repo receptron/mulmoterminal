@@ -198,7 +198,7 @@ const tmuxSizeSync = createTmuxSizeSync({
 const paneModeWatch = startPaneModeWatch({
   modeOf: (id) => tmuxPaneMode(id),
   entryOf: (id) => ptys.get(id),
-  bracketedPasteOf: (id) => tmuxBracketedPaste(id),
+  bracketedPasteOf: tmuxBracketedPaste,
 });
 
 // playfulEffects: how hard each watched session is working, told to its browser.

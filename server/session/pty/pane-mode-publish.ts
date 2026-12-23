@@ -11,14 +11,15 @@ import type { PaneModeState } from "../../infra/process/tmux-pane-mode.js";
 import type { PaneModeFrame } from "../../../common/paneModeFrame.js";
 
 export interface PaneModeTarget {
+  term: { pid: number };
   ws: FrameSocket | null;
   output?: Pick<OutputRelay, "flush">;
 }
 
 export interface PaneModePublishDeps {
   entryOf: (id: string) => PaneModeTarget | undefined;
-  /** The program's bracketed paste as tmux sees it, or null when tmux cannot say. */
-  bracketedPasteOf: (id: string) => boolean | null;
+  /** The program's bracketed paste as tmux sees it, or null when tmux cannot say or the browser is shown another session. */
+  bracketedPasteOf: (id: string, clientPid: number) => boolean | null;
 }
 
 export function createPaneModePublisher(deps: PaneModePublishDeps) {
@@ -30,7 +31,7 @@ export function createPaneModePublisher(deps: PaneModePublishDeps) {
     entry.output?.flush();
     const frame: PaneModeFrame = { type: "paneMode", inCopyMode, atTop };
     if (!sendFrame(entry.ws, frame) || inCopyMode) return true;
-    const pasteOn = deps.bracketedPasteOf(id);
+    const pasteOn = deps.bracketedPasteOf(id, entry.term.pid);
     if (pasteOn === null) return false;
     sendFrame(entry.ws, { type: "output", data: bracketedPasteSequence(pasteOn) });
     return true;

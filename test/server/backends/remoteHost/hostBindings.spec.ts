@@ -42,7 +42,7 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
 vi.mock("../../../../server/session/write-to-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/session/write-to-session.js")>()),
   writeForHost: (_id: string, chunk: string) => (typed.agentInFront ? (typed.chunks.push(["agent", chunk]), "written") : "refused"),
-  writeToSession: (_id: string, chunk: string) => (typed.chunks.push(["in front", chunk]), "written"),
+  writeBesideAgent: (_id: string, chunk: string) => (typed.agentInFront ? "refused" : (typed.chunks.push(["in front", chunk]), "written")),
 }));
 
 import { createTerminalSessionHandlers } from "../../../../server/backends/remoteHost/handlers/terminalSession.js";

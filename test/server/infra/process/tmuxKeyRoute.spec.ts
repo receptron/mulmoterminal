@@ -3,7 +3,7 @@
 // and the rule that reads them. Every state tmux does not report plainly counts as "cannot say".
 import { describe, expect, it, vi } from "vitest";
 import { PORT } from "../../../../server/config/env";
-import { isAgentPaneAlone, keysReachPane, parseClients, parsePaneInput } from "../../../../server/infra/process/tmux-key-route";
+import { IS_AGENTS_PANE_FORMAT, isAgentPaneAlone, keysReachPane, parseClients, parsePaneInput } from "../../../../server/infra/process/tmux-key-route";
 
 // Each probe answers something different, so a probe wired to the wrong parser cannot pass.
 const STDOUT: Record<string, string> = {
@@ -18,21 +18,33 @@ const answer = (args: string[]) => ({
   stdout: STDOUT[args.find((arg) => arg in STDOUT) ?? ""] ?? "",
   stderr: "",
 });
-const spawned = vi.hoisted(() => ({ sync: [] as { args: string[]; timeoutMs: number | undefined }[], async: [] as string[][] }));
+const spawned = vi.hoisted(() => ({
+  sync: [] as { args: string[]; timeoutMs: number | undefined }[],
+  async: [] as string[][],
+  asyncBounds: [] as (number | undefined)[],
+}));
 vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   spawnCapture: (_file: string, args: string[], options: { timeoutMs?: number } = {}) => {
     spawned.sync.push({ args, timeoutMs: options.timeoutMs });
     return answer(args);
   },
-  spawnCaptureAsync: async (_file: string, args: string[]) => {
+  spawnCaptureAsync: async (_file: string, args: string[], options: { timeoutMs?: number } = {}) => {
     spawned.async.push(args);
+    spawned.asyncBounds.push(options.timeoutMs);
     return answer(args);
   },
 }));
 
-const { tmuxAgentPaneAlone, tmuxBracketedPaste, tmuxStartedHere, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
-  await import("../../../../server/infra/process/tmux");
+const {
+  tmuxAgentPaneAlone,
+  tmuxBracketedPaste,
+  tmuxStartedHere,
+  tmuxCaptureAgentScreenAsync,
+  tmuxCaptureVisiblePaneAsync,
+  tmuxKeyRouteAsync,
+  tmuxKeyRouteNow,
+} = await import("../../../../server/infra/process/tmux");
 const ID = "11111111-2222-4333-8444-555555555555";
 
 // Each probe must name the exact pane or session: `=mt-<id>:` is the pane, `=mt-<id>` the session.
@@ -95,9 +107,39 @@ describe("a probe that failed", () => {
 describe("tmuxBracketedPaste", () => {
   it("is asked in a short bound, since a message's Enter may be waiting", () => {
     spawned.sync = [];
-    tmuxBracketedPaste(ID);
-    expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([["display-message", "-p", "-t", PANE_TARGET, "#{bracket_paste_flag}"]]);
+    tmuxBracketedPaste(ID, 41);
+    expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([CLIENT_PROBE, ["display-message", "-p", "-t", PANE_TARGET, "#{bracket_paste_flag}"]]);
     expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
+  });
+});
+
+describe("tmuxBracketedPaste, for a client on another session", () => {
+  it("says nothing of this one's program, which that client does not show", () => {
+    const pane = STDOUT["display-message"];
+    STDOUT["display-message"] = "1\n";
+    expect([41, 42, 43].map((client) => tmuxBracketedPaste(ID, client))).toEqual([true, true, null]);
+    STDOUT["display-message"] = pane;
+  });
+});
+
+describe("tmuxCaptureAgentScreenAsync", () => {
+  it("is the screen only where the pane is the agent's, asked and captured in one short run", async () => {
+    const pane = STDOUT["display-message"];
+    const read = async (stdout: string) => {
+      STDOUT["display-message"] = stdout;
+      return tmuxCaptureAgentScreenAsync(ID);
+    };
+    Object.assign(spawned, { async: [], asyncBounds: [] });
+    expect(await read("1\n❯ 1. Yes\n  2. No\n")).toBe("❯ 1. Yes\n  2. No\n");
+    expect(spawned.async.map(probeOf)).toEqual([
+      ["display-message", "-p", "-t", PANE_TARGET, IS_AGENTS_PANE_FORMAT, ";", "capture-pane", "-p", "-e", "-t", PANE_TARGET],
+    ]);
+    expect(spawned.asyncBounds.every((bound) => bound !== undefined && bound <= 1000)).toBe(true);
+    expect([await read("0\n$ \n"), await read("")]).toEqual([null, null]);
+    status = 1;
+    expect(await read("1\n❯ ")).toBeNull();
+    status = 0;
+    STDOUT["display-message"] = pane;
   });
 });
 

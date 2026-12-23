@@ -21,6 +21,8 @@ import {
   AGENT_PANE_FORMAT,
   AGENT_PANE_OPEN_FORMAT,
   AGENT_READS_FORMAT,
+  BESIDE_AGENT_READS_FORMAT,
+  IS_AGENTS_PANE_FORMAT,
   isAgentPaneAlone,
   KEY_ROUTE_CLIENT_FORMAT,
   KEY_ROUTE_PANE_FORMAT,
@@ -58,7 +60,8 @@ const SESSION_PREFIX = "mt-";
 const CONF_FILE = path.join(os.homedir(), ".mulmoterminal", "tmux.conf");
 
 const tmux = (args: string[]) => spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args]);
-const tmuxAsync = (args: string[]) => spawnCaptureAsync("tmux", ["-L", SERVER_SOCKET, ...args]);
+const tmuxAsync = (args: string[], timeoutMs?: number) =>
+  spawnCaptureAsync("tmux", ["-L", SERVER_SOCKET, ...args], timeoutMs === undefined ? {} : { timeoutMs });
 
 let cachedAvailable: boolean | null = null;
 let cachedPsmux = false;
@@ -661,7 +664,8 @@ export function tmuxTerminalModes(id: string): number[] {
  *  the variable renders it empty. Unlike tmuxTerminalModes, "unknown" is kept apart from "off": the
  *  caller corrects the browser, and reading "cannot say" as "off" would turn paste protection off.
  *  Bounded: it is asked between a message and its Enter. */
-export function tmuxBracketedPaste(id: string): boolean | null {
+export function tmuxBracketedPaste(id: string, clientPid: number): boolean | null {
+  if (!tmuxIsPsmux() && !clientShows(id, clientPid)) return null;
   const r = tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{bracket_paste_flag}"]);
   return r.status === 0 ? parseTmuxFlag(r.stdout) : null;
 }
@@ -761,6 +765,12 @@ const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
 /** The key route right now, synchronously and time-bounded: for the check beside a write. */
 export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
 
+/** Whether our client is on this session: it can be switched to another, and what its browser is told is then about that one. */
+const clientShows = (id: string, clientPid: number): boolean => {
+  const clients = tmuxQuick(clientProbe(id));
+  return clients.status === 0 && parseClients(clients.stdout).some(({ pid }) => pid === clientPid);
+};
+
 const SERVER_PORT_ENV = "MULMOTERMINAL_PORT";
 
 /** Whether this server started what runs there, so that its hooks come here. The session keeps the port it was started
@@ -783,9 +793,22 @@ export const tmuxKeyRouteAsync = async (id: string): Promise<KeyRoute> => {
 };
 
 /** The visible pane (no history) with its styling, without blocking the server. */
-export const tmuxCaptureVisiblePaneAsync = async (id: string): Promise<string | null> => {
-  const r = await tmuxAsync(["capture-pane", "-p", "-e", "-t", tmuxPaneTarget(id)]);
+export const tmuxCaptureVisiblePaneAsync = async (id: string, timeoutMs?: number): Promise<string | null> => {
+  const r = await tmuxAsync(["capture-pane", "-p", "-e", "-t", tmuxPaneTarget(id)], timeoutMs);
   return r.status === 0 ? r.stdout : null;
+};
+
+const AGENT_SCREEN_TIMEOUT_MS = 1000;
+
+/** As above, only while that pane is the agent's, judged in the run that captures: a shell's screen says nothing of the
+ *  agent's dialogs. Bounded, for a send that waits on it. psmux cannot be asked whose pane it is. */
+export const tmuxCaptureAgentScreenAsync = async (id: string): Promise<string | null> => {
+  if (tmuxIsPsmux()) return tmuxCaptureVisiblePaneAsync(id, AGENT_SCREEN_TIMEOUT_MS);
+  const isAgents = ["display-message", "-p", "-t", tmuxPaneTarget(id), IS_AGENTS_PANE_FORMAT];
+  const capture = ["capture-pane", "-p", "-e", "-t", tmuxPaneTarget(id)];
+  const r = await tmuxAsync([...isAgents, ";", ...capture], AGENT_SCREEN_TIMEOUT_MS);
+  const [said, ...rows] = r.stdout.split("\n");
+  return r.status === 0 && said === "1" ? rows.join("\n") : null;
 };
 
 // Leave copy-mode without writing a byte to the program: `-X cancel` is a copy-mode command, not a
@@ -1019,6 +1042,9 @@ export const tmuxWriteToPane = (id: string, chunk: string): WriteOutcome => type
 
 /** Types to the agent, whatever covers its pane; not into another that the user is on beside it. */
 export const tmuxTypeToAgent = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, AGENT_READS_FORMAT);
+
+/** Types into the current pane where it is NOT the agent's. */
+export const tmuxTypeBesideAgent = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, BESIDE_AGENT_READS_FORMAT);
 
 /** Types into the session's current pane, whatever covers it. */
 export const tmuxTypeIntoSession = (id: string, chunk: string): WriteOutcome => typeByName(id, chunk, PANE_READS_FORMAT);

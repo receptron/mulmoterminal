@@ -26,7 +26,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   spawnCapture: (_file: string, args: string[], { input, timeoutMs }: { input?: string; timeoutMs?: number } = {}) => tmux.answer({ args, input, timeoutMs }),
 }));
 const { spawnCapture: run } = await vi.importActual<{ spawnCapture: typeof spawnCapture }>("../../../../server/infra/process/spawnCapture");
-const { tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
+const { tmuxTypeBesideAgent, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const DOWN = "\u001b[B";
@@ -50,7 +50,9 @@ describe("typing by name, by what tmux answers", () => {
   const flags = () => runs.map(({ args }) => /paste-buffer (-S )?-r -d/.exec(args.at(-2) ?? "")?.[0]);
   const loaded = () => (runs[0]?.args ?? []).flatMap((arg, at, args) => (["set-buffer", "load-buffer"].includes(arg) ? [args[at + 2]] : []));
 
-  const chunks = [`\u0003${TEXT}`, DOWN, "x"].flatMap((chunk) => [tmuxWriteToPane, tmuxTypeIntoSession, tmuxTypeToAgent].map((write) => ({ chunk, write })));
+  const chunks = [`\u0003${TEXT}`, DOWN, "x"].flatMap((chunk) =>
+    [tmuxWriteToPane, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxTypeBesideAgent].map((write) => ({ chunk, write })),
+  );
   it.each<[Partial<Captured>, WriteOutcome]>([
     [{ stdout: "written\n" }, "written"],
     // Refused is only what says so, or never reached a server.
@@ -247,6 +249,24 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
       typed("mine");
       await both("other", "mine");
       expect(real(["list-buffers"]).stdout).toBe("");
+    });
+    it("types beside the agent only while another pane is the current one, never to the agent's own", async () => {
+      const beside = (...texts: string[]) => texts.map((text) => tmuxTypeBesideAgent(ID, text));
+      const agent = real(["display-message", "-p", "-t", pane, "#{pane_id}"]).stdout.trim();
+      expect(beside("LOST", "\r")).toEqual(["refused", "refused"]);
+      real(["select-pane", "-d", "-t", pane]);
+      expect(beside("LOST")).toEqual(["refused"]);
+      real(["select-pane", "-e", "-t", pane]);
+      real(["split-window", "-t", pane, ...reader("other")]);
+      await isReading("other");
+      expect(beside("ls", "\r")).toEqual(["written", "written"]);
+      await both("other", "ls\r");
+      real(["select-pane", "-d", "-t", pane]);
+      expect(beside("LOST")).toEqual(["refused"]);
+      real(["select-pane", "-e", "-t", pane]);
+      real(["select-pane", "-t", agent]);
+      expect(beside("LOST")).toEqual(["refused"]);
+      expect(received("agent")).toBe("");
     });
     it("says so when nothing reads it: input off, the program ended, no session", async () => {
       const refuses = () => {

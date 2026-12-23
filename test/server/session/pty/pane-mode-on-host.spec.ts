@@ -13,7 +13,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   },
 }));
 const { ptys } = await import("../../../../server/session/registry.js");
-const { setOnTypedByName, writeToSession } = await import("../../../../server/session/write-to-session.js");
+const { setOnTypedByName, writeForHost } = await import("../../../../server/session/write-to-session.js");
 const { startPaneModeWatch } = await import("../../../../server/session/pty/pane-mode-on-host.js");
 
 const ID = "s-pane-mode";
@@ -29,13 +29,13 @@ it("tells the browser that what the host typed closed copy-mode, and gives it it
   ptys.set(ID, fakePtyEntry({ tmux: true }));
   const watch = startPaneModeWatch({
     modeOf: async (): Promise<PaneModeState> => ({ inCopyMode: tmux.inCopyMode, atTop: false }),
-    entryOf: () => ({ ws: { readyState: 1, OPEN: 1, send: (frame: string) => void sent.push(frame), close: () => undefined } }),
+    entryOf: () => ({ term: { pid: 1 }, ws: { readyState: 1, OPEN: 1, send: (frame: string) => void sent.push(frame), close: () => undefined } }),
     bracketedPasteOf: () => true,
   });
   watch.requestFreshCheck(ID);
   await vi.runAllTimersAsync();
   expect(sent.map((frame) => JSON.parse(frame))).toEqual([{ type: "paneMode", inCopyMode: true, atTop: false }]);
-  writeToSession(ID, "x");
+  writeForHost(ID, "x");
   await vi.runAllTimersAsync();
   expect(sent.slice(1).map((frame) => JSON.parse(frame))).toEqual([
     { type: "paneMode", inCopyMode: false, atTop: false },

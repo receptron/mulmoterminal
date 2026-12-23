@@ -12,16 +12,16 @@ const PASTE_OFF = `${ESC}[?2004l`;
 
 function setup(pasteOn: boolean | null, { open = true, queued = "" } = {}) {
   const frames: Array<{ type: string; data?: string; inCopyMode?: boolean; atTop?: boolean }> = [];
-  const asked: string[] = [];
+  const asked: unknown[][] = [];
   const ws = { readyState: open ? 1 : 3, OPEN: 1, send: (data: string) => frames.push(JSON.parse(data)), close: () => undefined };
   // Stands in for the output relay holding a batch its timer has not sent yet.
   const pending = queued ? [queued] : [];
   const output = { flush: () => pending.splice(0).forEach((data) => ws.send(JSON.stringify({ type: "output", data }))) };
-  const entry = { ws, output };
+  const entry = { ws, output, term: { pid: 41 } };
   const publish = createPaneModePublisher({
     entryOf: () => entry,
-    bracketedPasteOf: (id) => {
-      asked.push(id);
+    bracketedPasteOf: (...of) => {
+      asked.push(of);
       return pasteOn;
     },
   });
@@ -30,8 +30,10 @@ function setup(pasteOn: boolean | null, { open = true, queued = "" } = {}) {
 
 describe("createPaneModePublisher", () => {
   it("turns bracketed paste back on when the pane leaves copy-mode with it on", () => {
-    const { publish, frames } = setup(true);
+    const { publish, frames, asked } = setup(true);
     publish("s-1", { inCopyMode: false, atTop: false });
+    // The browser's own client, which may be on another session.
+    expect(asked).toEqual([["s-1", 41]]);
     expect(frames).toEqual([
       { type: "paneMode", inCopyMode: false, atTop: false },
       { type: "output", data: PASTE_ON },

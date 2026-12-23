@@ -1,5 +1,5 @@
 // Whether a dialog that no hook has ended is nevertheless gone from the screen (#4225). Claude Code reports
-// neither a denial nor an Esc on a permission request, and nothing that happened while no server was
+// neither a denial nor an Esc, and nothing that happened while no server was
 // listening. Only a screen that was read and shows no menu says so; anything doubtful leaves it open. Pure.
 import type { OpenDialog } from "../activity/open-dialogs.js";
 
@@ -36,10 +36,10 @@ function showsMenu(screen: string): boolean {
 }
 
 /** Whether the screen has a say. One nobody touched since this server heard it open is open. A dialog only a
- *  Notification announced has no screen measured, and its agent's next event ends it. */
+ *  Notification announced has no screen measured: it stays until a hook ends it. */
 export function screenDecides(dialog: OpenDialog, { hostStartedMs, lastWriteMs }: DialogClock): boolean {
-  if (dialog.at < hostStartedMs) return dialog.kind === "question" || dialog.call !== undefined;
-  return dialog.call !== undefined && lastWriteMs !== null && lastWriteMs >= dialog.at;
+  if (dialog.kind !== "question" && dialog.call === undefined) return false;
+  return dialog.at < hostStartedMs || (lastWriteMs !== null && lastWriteMs >= dialog.at);
 }
 
 /** Null when the screen cannot tell. */

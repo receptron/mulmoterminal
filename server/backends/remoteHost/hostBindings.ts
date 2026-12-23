@@ -16,7 +16,7 @@ import type { SpawnIssueSession } from "../../session/spawn/issue-session-spawn.
 import type { SpawnedSession } from "../../git/issue-work.js";
 import { sessionTranscriptView } from "../../session/transcript/transcript-view-read.js";
 import { listPastSessions, pastTranscriptPage } from "../../session/list/past-sessions.js";
-import { writeForHost, writeToSession } from "../../session/write-to-session.js";
+import { writeBesideAgent, writeForHost } from "../../session/write-to-session.js";
 import { hostMayClearBox } from "../../session/session-input.js";
 import { answerPermissionOnHost, answerQuestionOnHost, openPermissionOnHost } from "../../session/answerQuestionOnHost.js";
 import type { SpawnClaudePty } from "../../session/spawn/agents/spawn-claude.js";
@@ -130,7 +130,7 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     readPastTranscript: async (sessionId, pastSessionId, before) => pastTranscriptPage(await knownCwdOf(sessionId), pastSessionId, before),
     // The phone shows the pane the user is on and types there; what only the agent understands goes to the agent alone.
     writeToSession: writeForHost,
-    writeToPaneInFront: writeToSession,
+    writeToPaneInFront: writeBesideAgent,
     // The same two functions the browser's pane reaches through /api/question (#1685): one place
     // decides whether a dialog is still open, and one place decides which bytes reach the PTY.
     // DELIBERATELY not gated on `questionPaneEnabled`, unlike the browser's /api/question. That

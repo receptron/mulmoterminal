@@ -29,7 +29,7 @@ import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession 
 import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
 import { inputBoxFreeAfter } from "./input-box-free.js";
-import { visibleScreenText } from "./permissionPane.js";
+import { agentScreenText } from "./permissionPane.js";
 import { standingDialogs } from "./overview/standingDialogs.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 
@@ -62,8 +62,8 @@ const hostWrite = notingPastes(writeForHost, chatClear);
 const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
 const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
 
-// A question is left to each sender's own check: one the user escaped in the terminal stays on the record.
-const dialogOpen = async (sessionId: string): Promise<boolean> => (await standingDialogs(sessionId, visibleScreenText)).some(({ kind }) => kind !== "question");
+// Any dialog of the session's, a subagent's too: the Enter of a message would answer it.
+const dialogOpen = async (sessionId: string): Promise<boolean> => (await standingDialogs(sessionId, agentScreenText)).length > 0;
 
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
  *  Rejects when the session has no live PTY in this process. */
@@ -76,14 +76,14 @@ export const sendToSession = createTerminalInputSender({ chains: hostChains, wri
 const chatSender = {
   chains: hostChains,
   writeToSession: hostWrite,
-  dialogOpen,
   canClearBox: (sessionId: string) => chatClear.mayClear(sessionId),
   submitSequence,
   sessionAgent,
 };
-export const sendChatToSession = createTerminalInputSender(chatSender);
+export const sendChatToSession = createTerminalInputSender({ ...chatSender, dialogOpen });
 
-/** As the chat's, for an answer given where no terminal is in sight: a popup over the pane would get it unseen. */
+/** As the chat's, for an answer given where no terminal is in sight: a popup over the pane would get it unseen.
+ *  Without `dialogOpen`: its own check (type-answer.ts) asks for dialogs first and for the user's typing last, and must stay last. */
 export const sendAnswerToSession = createTerminalInputSender({ ...chatSender, writeToSession: notingPastes(writeToAgentPane, chatClear) });
 
 const ESCAPE = "\x1b";

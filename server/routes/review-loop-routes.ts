@@ -8,7 +8,7 @@
 // assertion. Left unnamed, the reviewer is MulmoTerminal's to start, on the PR's head (#3425).
 import type { Express, Request, Response } from "express";
 import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
-import { InputBlockedError, SubmitLostError } from "../backends/remoteHost/terminalInput.js";
+import { InputBlockedError, mayBeTyped } from "../backends/remoteHost/terminalInput.js";
 import { deliverWhenFree, inputHeld } from "./deliverWhenFree.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { PrReviewState } from "../git/pr-review-state.js";
@@ -178,11 +178,13 @@ async function roundCheck(deps: ReviewLoopRouteDeps, caller: string, request: Na
   return prCheck(deps, caller, request, settings);
 }
 
+const unsubmittedNote = (err: unknown): string =>
+  err instanceof InputBlockedError
+    ? "It is not submitted yet, though: a dialog opened there before the Enter. Ask the user to answer it, and then to press Enter on the request in that reviewer's input box."
+    : "It is not certain that it was submitted, though: if the request is still in that reviewer's input box, ask the user to press Enter there.";
+
 function sendFailure(reviewer: string, err: unknown): string {
-  if (err instanceof InputBlockedError)
-    return err.afterPaste
-      ? `Reviewer session ${reviewer} opened a question dialog or a permission prompt before Enter: the review request is in its input box, not submitted. Answer the dialog there, then call requestReview again.`
-      : `Reviewer session ${reviewer} is waiting on a question dialog or a permission prompt; nothing was sent.`;
+  if (err instanceof InputBlockedError) return `Reviewer session ${reviewer} is waiting on a question dialog or a permission prompt; nothing was sent.`;
   return `Could not send to reviewer session ${reviewer}: ${messageOf(err)}`;
 }
 
@@ -246,9 +248,8 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
   try {
     await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer) });
   } catch (err) {
-    // The reviewer may be at work on it: the round runs, and a second one must not start beside it.
-    if (err instanceof SubmitLostError)
-      return `${launch(deps, loop, checked, sent, readTurn)} It is not certain that it was submitted, though: if the request is still in that reviewer's input box, ask the user to press Enter there.`;
+    // The reviewer may be at work on it, or will be once the user presses Enter: a second request would go in beside it.
+    if (mayBeTyped(err)) return `${launch(deps, loop, checked, sent, readTurn)} ${unsubmittedNote(err)}`;
     loop.running = false;
     return sendFailure(loop.reviewer, err);
   }

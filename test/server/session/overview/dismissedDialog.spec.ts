@@ -15,7 +15,8 @@ describe("screenDecides", () => {
     ["one last typed into before it opened", permission, HERE, 99, false],
     ["one typed into since", permission, HERE, 100, true],
     ["one from before this server started", permission, RESTARTED, null, true],
-    ["a question typed into, whose own hook says when it closes", question, HERE, 150, false],
+    ["a question nobody touched", question, HERE, null, false],
+    ["a question typed into since, which may have been its Esc", question, HERE, 150, true],
     ["a question from before this server started", question, RESTARTED, null, true],
     ["one only a notification announced", announced, RESTARTED, 150, false],
   ])("%s", (_name, dialog, hostStartedMs, lastWriteMs, expected) => {
