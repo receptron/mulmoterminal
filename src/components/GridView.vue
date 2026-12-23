@@ -757,6 +757,7 @@ let linkedCloses: Set<string> | null = null;
 async function placeLinkedSession(session: string, wanted: () => boolean): Promise<void> {
   const closedMeanwhile = (linkedCloses = new Set());
   const row = (await unplacedRows().catch(() => [])).find(({ id }) => id === session);
+  if (linkedCloses === closedMeanwhile) linkedCloses = null;
   if (!row || !wanted() || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
   state.value = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, reveal: true }, defaultCwd.value);
 }

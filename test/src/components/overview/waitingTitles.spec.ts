@@ -10,8 +10,8 @@ it("leaves a title alone that names its session within the project", () => {
 });
 it("adds the session to a title two sessions of a project share, and stands it in for a missing one", () => {
   expect(titles(item("11111111-a", "me/app", "Fix"), item("22222222-a", "me/app", "Fix"), item("33333333-a", "me/app", ""))).toEqual([
-    "Fix (11111111)",
-    "Fix (22222222)",
+    "11111111: Fix",
+    "22222222: Fix",
     "33333333",
   ]);
 });
