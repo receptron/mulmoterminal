@@ -369,6 +369,58 @@ describe("useTerminalConnections — detached-slot state replay", () => {
   });
 });
 
+describe("slotHoldsSession", () => {
+  const KEY = "cell-holds";
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeWebSocket.instances.length = 0;
+    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  });
+  afterEach(() => {
+    conn.release(KEY);
+    vi.useRealTimers();
+  });
+  const lastSocket = () => {
+    const ws = FakeWebSocket.instances.at(-1);
+    if (!ws) throw new Error("no socket created");
+    return ws;
+  };
+  const say = (msg: object) => lastSocket().onmessage?.({ data: JSON.stringify(msg) });
+  const holding = () => {
+    conn.attach(KEY, target("sess-1"), {}, document.createElement("div"));
+    lastSocket().onopen?.();
+    say({ type: "session", id: "sess-1", cwd: "/w" });
+  };
+
+  it("holds once the server has given the session, not when the socket opens", () => {
+    expect(conn.slotHoldsSession(KEY)).toBe(false);
+    conn.attach(KEY, target("sess-1"), {}, document.createElement("div"));
+    lastSocket().onopen?.();
+    expect(conn.slotHoldsSession(KEY)).toBe(false);
+    say({ type: "session", id: "sess-1", cwd: "/w" });
+    expect(conn.slotHoldsSession(KEY)).toBe(true);
+  });
+
+  it("does not hold from a drop until the server gives the session again", () => {
+    holding();
+    lastSocket().onclose?.();
+    expect(conn.slotHoldsSession(KEY)).toBe(false);
+    const dropped = lastSocket();
+    vi.advanceTimersByTime(10_000);
+    expect(lastSocket()).not.toBe(dropped);
+    lastSocket().onopen?.();
+    expect(conn.slotHoldsSession(KEY)).toBe(false);
+    say({ type: "session", id: "sess-1", cwd: "/w" });
+    expect(conn.slotHoldsSession(KEY)).toBe(true);
+  });
+
+  it.each(["superseded", "exit", "closed"])("does not hold once the server has said %s", (type) => {
+    holding();
+    say({ type });
+    expect(conn.slotHoldsSession(KEY)).toBe(false);
+  });
+});
+
 // The load-bearing half of #860/#864, and the half nothing asserted until now: changing the font
 // changes the CELL METRICS, so cols/rows change and the PTY has to be told. Delete the re-fit from
 // setFont and every other test in this repo still passes, while the bug #860 was filed for — a

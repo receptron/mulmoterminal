@@ -407,7 +407,7 @@ vi.mock("../../../src/composables/useGridDeepLink", async (orig) => {
   };
 });
 
-const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
+const slots = vi.hoisted(() => ({ live: new Set<string>(), holding: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
 const focusSuppressed = vi.hoisted(() => [] as number[]);
 vi.mock("../../../src/composables/sortEntrantFocus", async (orig) => {
   const actual = await orig<typeof import("../../../src/composables/sortEntrantFocus")>();
@@ -424,6 +424,7 @@ vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   focus: (key: string) => focused.push(key),
   slotLive: (key: string) => slots.live.has(key),
+  slotHoldsSession: (key: string) => slots.holding.has(key),
   sendAttention: (key: string, waiting: boolean) => attentionSent.push({ key, waiting }),
   release: (key: string) => slots.released.push(key),
   terminate: (key: string) => {
@@ -1769,7 +1770,7 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
-  type PlacedCell = { uid: number; id: string; session: string | null; cwd: string | null; opened?: boolean; openedAt?: number; customAgent?: string };
+  type PlacedCell = { uid: number; id: string; session: string | null; cwd: string | null; opened?: boolean; openedAt?: number; agent?: string };
   const WORKTREE = "/w/.worktrees/issue-7";
   const mountCells = async () => {
     const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: CellsStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
@@ -1780,13 +1781,17 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
   const storeCell = (cell: object) => localStorage.setItem("grid_v2", JSON.stringify({ cells: [cell], expanded: null, page: 0, sortMode: "manual" }));
 
   // A session that ended is found only from its own directory, and goes on only when the user opens it (#4231).
-  it("opens an issue's session in the worktree it was found in", async () => {
+  it.each<{ agent: "claude" | "codex"; stored: string | undefined }>([
+    { agent: "claude", stored: undefined },
+    { agent: "codex", stored: "codex" },
+  ])("opens an issue's $agent session in the worktree it was found in", async ({ agent, stored: kept }) => {
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
     const { w, cells } = await mountCells();
     const before = Date.now();
-    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, resumedIn: WORKTREE });
+    placeSpawnedChat({ id: SPAWNED, agent, draft: false, resumedIn: WORKTREE });
     await flushPromises();
     const placed = cells().find((c) => c.session === SPAWNED);
+    expect(placed?.agent).toBe(kept);
     expect(placed).toMatchObject({ cwd: WORKTREE, opened: true });
     expect(placed?.openedAt).toBeGreaterThanOrEqual(before);
     w.unmount();
@@ -1804,40 +1809,27 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
-  type Terminal = "none" | "connected" | "connecting" | "disconnected";
-  const withTerminal = (cellId: string, status: Terminal) => {
+  type Terminal = "none" | "without its session" | "with its session";
+  const withTerminal = (cellId: string, terminal: Terminal) => {
+    const slot = cellSlotKey(cellId);
     slots.released.length = 0;
-    if (status === "none") return;
-    slots.live.add(cellSlotKey(cellId));
-    connView.set(cellSlotKey(cellId), {
-      status,
-      serverCwd: "/w",
-      inCopyMode: false,
-      copyModeAtTop: false,
-      scrolledUpInApp: false,
-      heatLevel: 0,
-      heatFinales: 0,
-      sessionEnded: false,
-      commandExited: false,
-    });
+    if (terminal !== "none") slots.live.add(slot);
+    if (terminal === "with its session") slots.holding.add(slot);
   };
-  const forgetTerminal = (cellId: string) => {
-    slots.live.delete(cellSlotKey(cellId));
-    connView.delete(cellSlotKey(cellId));
-  };
+  const forgetTerminal = (cellId: string) => [slots.live, slots.holding].forEach((set) => set.delete(cellSlotKey(cellId)));
   const reopen = async (more: { resumedIn?: string } = { resumedIn: WORKTREE }) => {
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
     placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, ...more });
     await flushPromises();
   };
 
-  it.each<{ name: string; more: { resumedIn?: string }; status: Terminal }>([
-    { name: "a chat just started", more: {}, status: "none" },
-    { name: "a chat just started, its terminal stopped", more: {}, status: "disconnected" },
-    { name: "a reopened session whose terminal is connected", more: { resumedIn: WORKTREE }, status: "connected" },
-  ])("leaves the cell already here as it is for $name", async ({ more, status }) => {
+  it.each<{ name: string; more: { resumedIn?: string }; terminal: Terminal }>([
+    { name: "a chat just started", more: {}, terminal: "none" },
+    { name: "a chat just started, its terminal stopped", more: {}, terminal: "without its session" },
+    { name: "a reopened session whose terminal is connected", more: { resumedIn: WORKTREE }, terminal: "with its session" },
+  ])("leaves the cell already here as it is for $name", async ({ more, terminal }) => {
     storeCell(stored);
-    withTerminal(stored.id, status);
+    withTerminal(stored.id, terminal);
     const { w, cells } = await mountCells();
     await reopen(more);
     expect(cells()).toEqual([stored]);
@@ -1846,9 +1838,9 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
-  it.each<Terminal>(["none", "disconnected", "connecting"])("opens the session again in place of a cell whose terminal is: %s", async (status) => {
+  it.each<Terminal>(["none", "without its session"])("opens the session again in place of a cell whose terminal is: %s", async (terminal) => {
     storeCell({ ...stored, agent: "codex", account: "second" });
-    withTerminal(stored.id, status);
+    withTerminal(stored.id, terminal);
     const { w, cells } = await mountCells();
     await reopen();
     expect(cells()).toHaveLength(1);
@@ -1888,6 +1880,22 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     expect(onScreen().some((c) => c.session === SPAWNED)).toBe(false);
     await reopen();
     expect(onScreen().map((c) => c.session)).toEqual([SPAWNED]);
+    w.unmount();
+  });
+
+  // Its new number has no status until the grid holds it, and an auto sort puts a waiting session first.
+  it.each([
+    { name: "one already here", here: true },
+    { name: "a new one", here: false },
+  ])("shows the page a sort puts the reopened cell on: $name", async ({ here }) => {
+    const others = Array.from({ length: 9 }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
+    const cells = here ? [...others, { ...stored, uid: 9, session: IDS.blocked }] : others;
+    localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 1, sortMode: "auto" }));
+    const { w, cells: onScreen } = await mountCells();
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    placeSpawnedChat({ id: IDS.blocked, agent: "claude", draft: false, resumedIn: WORKTREE });
+    await flushPromises();
+    expect(onScreen()[0]).toMatchObject({ session: IDS.blocked, opened: true });
     w.unmount();
   });
 

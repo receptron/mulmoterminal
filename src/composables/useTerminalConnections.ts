@@ -133,6 +133,7 @@ interface Conn extends SlotOpening {
   knownCredential: CellCredential | null; // the rotation credential, replayed on (re)attach
   target: ConnTarget;
   handlers: ConnHandlers;
+  holdsSession: boolean; // the server has given this socket its session; one that is only open can still be refused
   sawExit: boolean; // an intentional end (exit/superseded/error) — suppress reconnect
   released: boolean; // torn down — suppress reconnect and stray socket events
   reconnectAttempts: number;
@@ -250,6 +251,7 @@ export const connView = reactive(new Map<string, ConnViewState>());
 function setStatus(c: Conn, s: ConnStatus) {
   const v = connView.get(c.key);
   if (v) v.status = s;
+  if (s !== "connected") c.holdsSession = false;
 }
 
 // Claude Code emits OSC 52 with an EMPTY selection (`ESC ] 52 ; ; <base64>`), which
@@ -443,6 +445,7 @@ function ensure(key: string, target: ConnTarget, font: TerminalFont): Conn {
     knownCredential: null,
     target,
     handlers: {},
+    holdsSession: false,
     sawExit: false,
     released: false,
     reconnectAttempts: 0,
@@ -591,7 +594,7 @@ function connect(c: Conn) {
 // no id yet), plus the effective cwd.
 function applySessionFrame(c: Conn, msg: Record<string, unknown>): void {
   if (typeof msg.id === "string") {
-    Object.assign(c, { knownSessionId: msg.id, opening: null });
+    Object.assign(c, { knownSessionId: msg.id, opening: null, holdsSession: true });
     if (c.handlers.onSession) c.handlers.onSession(msg.id);
     else announceSlotSession(c.key, msg.id, typeof msg.cwd === "string" ? msg.cwd : null);
   }
@@ -863,6 +866,9 @@ export const listSlots = (): SlotInfo[] => [...conns.values()].flatMap((c) => re
  *  own teardown already ran (TerminalCell's close button) has no slot left, and cleaning up again
  *  would re-terminate a session id the state still remembers. */
 export const slotLive = (key: string): boolean => conns.has(key);
+
+/** Whether the slot is connected to its session now. */
+export const slotHoldsSession = (key: string): boolean => conns.get(key)?.holdsSession === true;
 
 // Insert text (a path, or space-joined paths) at the cursor via the normal input
 // channel — no trailing CR, so the user reviews and submits.

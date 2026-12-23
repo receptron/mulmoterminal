@@ -431,8 +431,9 @@ function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
   showCell(placed, uid);
   return true;
 }
-/** `next`, on the page that shows the cell `uid`. */
+/** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
 function showCell(next: GridState, uid: number): void {
+  state.value = next;
   const order = orderOf(next).map((c) => c.uid);
   state.value = revealCell(next, uid, order);
 }
@@ -682,12 +683,11 @@ const placeChat = ({ id, agent, canvas, resumedIn }: SpawnedChatRequest): boolea
   // Judged by identity AFTER the spawn, not by counting before it: the count can cross the cap
   // while the spawn is in flight, and then the answer taken earlier is wrong.
   //
-  // It used to fall back to the single view; with that gone the session simply WAITS. Nothing is lost: the server
-  // clears its unplaced mark only when a cell attaches, so the next load with room adopts it, and
-  // the launcher's resume list shows it meanwhile. Reaching the cap at all now takes 81 terminals
+  // Nothing is lost. A session just spawned waits: the server clears its unplaced mark only when a cell attaches, so the
+  // next load with room adopts it. A reopened one has no such mark, and is started again by hand. Reaching the cap at all now takes 81 terminals
   // opened by hand — hidden workers and scheduled tasks never take a cell.
   if (placed === state.value) {
-    console.warn(`[grid] full (${MAX_TERMINALS} cells) — session ${id} is left waiting for room`);
+    console.warn(`[grid] full (${MAX_TERMINALS} cells) — session ${id} has no cell`);
     return false;
   }
   // One that is not running connects only when its cell is on screen.
