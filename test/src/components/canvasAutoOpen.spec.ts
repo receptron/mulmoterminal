@@ -3,6 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { h, type VNode } from "vue";
 import TerminalGrid from "../../../src/components/TerminalGrid.vue";
 import type { Cell } from "../../../src/components/gridTabs.js";
+import { OPENED_BY_USER } from "../../../common/officeDocuments.js";
 
 // A drawing that lands on the cell you are looking at opens the Canvas by itself: presentDocument
 // IS the agent's answer, and with the pane closed the only trace was a count on a chip.
@@ -111,12 +112,15 @@ beforeEach(() => {
 });
 
 describe("the canvas opening itself when the agent draws", () => {
-  it("opens on the enlarged cell when a result that renders arrives", async () => {
+  it.each([
+    ["an agent drew", drew],
+    ["the user opened", { ...drew, ...OPENED_BY_USER }],
+  ])("opens on the enlarged cell when a result that renders arrives: one %s", async (_name, result) => {
     const w = mountGrid([cell(1, "s1")], 1);
     await flushPromises();
     expect(canvasOpen(w)).toBe(false);
 
-    publish("session:s1", drew);
+    publish("session:s1", result);
     await flushPromises();
     expect(canvasOpen(w)).toBe(true);
     expect(w.findComponent({ name: "GuiPanel" }).props("sessionId")).toBe("s1");
