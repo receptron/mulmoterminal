@@ -10,7 +10,8 @@ import { freshAttempts, type SkillEvalOverview, type SkillEvalRun, type SkillEva
 import { summarizeSkillEval, type SkillEvalSummary } from "../../common/skillEvalSummary";
 import { compareImprovement } from "../../common/skillEvalCompare";
 import { loadSkillEval, startSkillEvalAuthoring, startSkillEvalRun, stopSkillEvalRun } from "../composables/skillEvalApi";
-import { placeSpawnedChat } from "../composables/useSpawnedChat";
+import { placeStartedChat } from "../composables/placeStartedChat";
+import { onScreenNow } from "../composables/onScreen";
 import SkillEvalResult from "./SkillEvalResult.vue";
 import SkillEvalCandidate from "./SkillEvalCandidate.vue";
 import SkillEvalLadder from "./SkillEvalLadder.vue";
@@ -163,13 +164,14 @@ async function onAdopted(): Promise<void> {
 async function draft(): Promise<void> {
   if (drafting.value) return;
   drafting.value = true;
+  const asked = onScreenNow();
   const chatId = await startSkillEvalAuthoring(props.source, props.skill.slug, locale.value).finally(() => (drafting.value = false));
   if (chatId === null) {
     notice.value = t("skillsView.eval.draftFailed");
     return;
   }
   // The skill asks before it writes anything, so the cell runs at once rather than as a draft.
-  placeSpawnedChat({ id: chatId, agent: "claude", draft: false });
+  placeStartedChat({ id: chatId, agent: "claude", draft: false }, asked);
   notice.value = t("skillsView.eval.draftStarted");
 }
 </script>
