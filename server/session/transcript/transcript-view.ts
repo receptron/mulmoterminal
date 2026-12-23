@@ -125,7 +125,8 @@ function resultText(content: unknown): string | null {
  *  cap (transcript-view-codex.ts). One tool result should not be shown at six lines for one agent
  *  and whole for another. */
 export function toolResultRow(text: string): TranscriptRow {
-  const firstLines = text.split("\n").slice(0, TOOL_RESULT_MAX_LINES).join("\n");
+  // Cut before splitting: a result can be megabytes, and a character never encodes to less than a byte.
+  const firstLines = text.slice(0, TOOL_RESULT_MAX_BYTES).split("\n", TOOL_RESULT_MAX_LINES).join("\n");
   const head = clipToEncodedBytes(firstLines, TOOL_RESULT_MAX_BYTES);
   return head === text ? { kind: "tool", text } : { kind: "tool", text: head, clipped: true };
 }
@@ -402,9 +403,7 @@ function nextCharStart(buf: Buffer, at: number): number {
  *  arithmetic from one to the other, so this searches: encoded length grows monotonically with the
  *  prefix, which is exactly what a binary search needs. Every candidate is cut on a character
  *  boundary, so the answer is valid UTF-8 whichever one wins.
- *
- *  It runs only when a single turn is over the cap on its own, which is the pathological case the
- *  4.5 MB record of #1692 makes real. */
+ */
 export function clipToEncodedBytes(text: string, maxBytes: number): string {
   if (maxBytes <= 0) return "";
   if (encodedBytes(text) <= maxBytes) return text;

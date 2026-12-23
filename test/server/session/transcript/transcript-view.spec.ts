@@ -343,7 +343,13 @@ describe("renderRecord", () => {
       expect(renderRecord(toolResultRecord(fits))).toEqual([{ kind: "tool", text: fits }]);
       const [row] = renderRecord(toolResultRecord("画".repeat(TOOL_RESULT_MAX_BYTES)));
       expect(row?.clipped).toBe(true);
-      expect(row?.text).toMatch(/^画+$/u);
+      expect(row?.text).toBe("画".repeat(Math.floor((TOOL_RESULT_MAX_BYTES - JSON.stringify("").length) / Buffer.byteLength("画"))));
+    });
+
+    it("counts what escaping costs in a tool result, where terminal output is full of it", () => {
+      const [row] = renderRecord(toolResultRecord("\u001b".repeat(TOOL_RESULT_MAX_BYTES)));
+      expect(row?.clipped).toBe(true);
+      expect(Buffer.byteLength(JSON.stringify(row?.text), "utf8")).toBeLessThanOrEqual(TOOL_RESULT_MAX_BYTES);
     });
 
     it("makes no row for an array that yields nothing — unlike the empty string, there was no piece", () => {
