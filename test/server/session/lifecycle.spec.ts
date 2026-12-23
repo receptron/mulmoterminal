@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/lifecycle.js";
+import { noteRestoredWorking, restoredWorkingAt } from "../../../server/session/activity/restored-working.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
   antigravityConfirmedConversations,
@@ -16,6 +17,7 @@ import {
   openQuestions,
   permissionAsks,
   aiTitles,
+  activityStateHydrated,
   hiddenSessions,
   knownSessions,
   lastPrompts,
@@ -66,6 +68,7 @@ const clearRegistry = () => {
   clearedTranscripts.clear();
 };
 
+await activityStateHydrated;
 beforeEach(clearRegistry);
 afterEach(() => {
   vi.useRealTimers();
@@ -456,6 +459,32 @@ describe("the reap timer", () => {
     expect(ptys.has(ID)).toBe(true);
     vi.advanceTimersByTime(2_000);
     expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("keeps a detached session whose next turn starts within the grace", () => {
+    vi.useFakeTimers();
+    const lifecycle = createSessionLifecycle(makeDeps());
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: true, at: 1 });
+    lifecycle.setWorking(ID, false, "EndedWhileDown");
+    vi.advanceTimersByTime(20_000);
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+  });
+
+  it("no longer takes a session's working for a restored one once it moved, or the session is gone", () => {
+    const lifecycle = createSessionLifecycle(makeDeps());
+    const restore = () => noteRestoredWorking([{ id: ID, working: true, at: 1 }]);
+    restore();
+    lifecycle.setWaiting(ID, true, "Notification");
+    expect(restoredWorkingAt(ID)).toBe(1);
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    expect(restoredWorkingAt(ID)).toBeNull();
+    restore();
+    ptys.set(ID, fakeEntry());
+    lifecycle.reap(ID);
+    expect(restoredWorkingAt(ID)).toBeNull();
   });
 
   // A reattach within the window is the whole point: a page reload must not cost the session.

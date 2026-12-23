@@ -46,6 +46,7 @@ import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
 import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
+import { noteTurnHeard } from "./activity/restored-working.js";
 import { sessionRow, shouldRefreshReply } from "./activity/activity-transition.js";
 import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { Activity } from "./types.js";
@@ -210,6 +211,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   deps.forgetPaneMode(id);
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
+  noteTurnHeard(id);
   openQuestions.delete(id);
   permissionAsks.delete(id);
   dropDialogs(id);
@@ -293,7 +295,9 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
 // A no-op when the flag's value did not actually move — flagEffect returns null and every
 // hook calls through here, so an unchanged publish would flood the socket.
 function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, value: boolean, event?: string) {
-  applyFlagEffect(deps, id, flagEffect(activity.get(id), flag, value, event, Date.now()));
+  const effect = flagEffect(activity.get(id), flag, value, event, Date.now());
+  if (flag === "working" && effect.next) noteTurnHeard(id);
+  applyFlagEffect(deps, id, effect);
 }
 
 // Called from inside the activity update, which still has to publish and persist: a pty that exits

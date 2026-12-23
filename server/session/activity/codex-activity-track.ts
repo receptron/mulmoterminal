@@ -7,7 +7,8 @@ import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
-import { lastHookEvent } from "../registry.js";
+import { activityStateHydrated, lastHookEvent } from "../registry.js";
+import { noteTurnHeard } from "./restored-working.js";
 import { noteDialogHook } from "./dialog-record.js";
 import { noteFinishedTurn } from "./finished-while-down.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
@@ -62,6 +63,7 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   const event = HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
   lastHookEvent.set(sessionId, event);
+  noteTurnHeard(sessionId);
   noteBoundaryForDialogs(sessionId, boundary, atMs);
   // BOTH boundaries, and not derived from the effects below: a `setWorking` that does not move the
   // flag publishes nothing, so reading the pane's signal off the activity row loses the prompt that
@@ -90,8 +92,11 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
 }
 
 // It ended before this server looked, so only what is still shown of it is corrected.
-const noteSkippedEnd = (sessionId: string, boundary: CodexTurnBoundary, atMs: number | null, deps: CodexActivityTrackDeps): void =>
-  atMs === null ? noteBoundaryForDialogs(sessionId, boundary, atMs) : noteFinishedTurn(sessionId, atMs, deps);
+async function noteSkippedEnd(sessionId: string, boundary: CodexTurnBoundary, atMs: number | null, deps: CodexActivityTrackDeps): Promise<void> {
+  await activityStateHydrated;
+  if (atMs === null) noteBoundaryForDialogs(sessionId, boundary, atMs);
+  else noteFinishedTurn(sessionId, atMs, deps);
+}
 
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a
 // resumed rollout's history — replaying it would flag the cell from turns that finished
@@ -107,7 +112,7 @@ export function trackCodexActivity(
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
-    onSkippedEnd: (boundary, atMs) => noteSkippedEnd(sessionId, boundary, atMs, deps),
+    onSkippedEnd: (boundary, atMs) => void noteSkippedEnd(sessionId, boundary, atMs, deps),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,

@@ -135,7 +135,12 @@ it("looks for a turn that ended while no server listened only on a session it at
   reattach = true;
   const id = freshId();
   spawn(id);
-  expect(settled.mock.calls).toEqual([[id, process.cwd(), deps]]);
+  const elsewhere = freshId();
+  spawn(elsewhere, { startedIn: "/started/here" });
+  expect(settled.mock.calls).toEqual([
+    [id, process.cwd(), deps],
+    [elsewhere, "/started/here", deps],
+  ]);
 });
 
 beforeEach(() => {

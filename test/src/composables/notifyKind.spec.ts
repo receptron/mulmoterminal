@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { notifyKindOf, type ActivityState } from "../../../src/composables/notifyKind";
+import { ENDED_WHILE_DOWN_EVENT } from "../../../common/endedWhileDown";
 import { MARKED_UNREAD_EVENT } from "../../../common/markedUnread";
 
 // Each field is spread only when given, so the fixture is the frame the server actually
@@ -75,6 +76,14 @@ describe("notifyKindOf", () => {
     expect(notifyKindOf(prev, msg("a", false, false, MARKED_UNREAD_EVENT))).toBeNull();
     notifyKindOf(prev, msg("a", true, false, "UserPromptSubmit"));
     expect(notifyKindOf(prev, msg("a", true, true, "Stop"))).toBe("finished");
+  });
+
+  it("stays silent about a turn that ended while no server listened, and not about the next", () => {
+    const prev = fresh();
+    notifyKindOf(prev, msg("a", true, false, "UserPromptSubmit"));
+    expect(notifyKindOf(prev, msg("a", false, false, ENDED_WHILE_DOWN_EVENT))).toBeNull();
+    notifyKindOf(prev, msg("a", true, false, "UserPromptSubmit"));
+    expect(notifyKindOf(prev, msg("a", false, false, "Stop"))).toBe("finished");
   });
 
   it("is baseline-only on first sight", () => {

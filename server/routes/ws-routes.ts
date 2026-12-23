@@ -56,6 +56,7 @@ import { handleCommandFrame } from "../session/pty/pty-connection.js";
 import { closeWithError } from "../session/ws-frames.js";
 import { settleCredential } from "../session/credentials/credential-announce.js";
 import { sessionExistsOnDisk } from "../session/session-reads.js";
+import { claudeStartedIn } from "../session/session-cwd.js";
 import { clearedTranscripts, transcriptIdOf } from "../session/transcript/cleared-transcripts.js";
 import { canStartLauncher, isContinuingSession, resolveReattachableId, resolveSession, type SessionResolution } from "../session/list/session-resolve.js";
 import type { PtyEntry } from "../session/types.js";
@@ -519,15 +520,16 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
   // resume that arrives while the log is still being read would see an empty map and continue the
   // conversation on plain claude — a different model, mid-thread. Same guard the antigravity
   // conversation map takes, for the same restart case.
-  await customAgentSessionsHydrated;
   // And which GUI tool groups it was limited to (#3033) and the permission mode it was started in
   // (#3334), read by the spawn: a resume that ran ahead of either log would hand a restricted session
   // its directory's whole registration, or bring a Library promotion back out of plan mode.
-  await Promise.all([guiGroupRestrictionsHydrated, sessionPermissionModesHydrated]);
+  await Promise.all([customAgentSessionsHydrated, guiGroupRestrictionsHydrated, sessionPermissionModesHydrated]);
   // The account, before resolving too: resolving asks whether the transcript exists, and a session
   // started on a second login has it in THAT home. A requested session runs wherever its transcript
   // already is; only a newly minted one takes the picked account.
   const { resume, sessionId } = await resolveClaudeWithAccount(requested, url.searchParams, cwd, () => resolveClaudeSession(requested, cwd));
+  // Before it is admitted, which records this request's directory: a reconnect often names none.
+  const startedIn = await claudeStartedIn(sessionId, cwd);
   // Everything from the `live` read to the wiring runs in this id's own turn (#1533): the awaits
   // below are the window in which a competing connect used to double-spawn, and the reap timer
   // used to kill the entry this handler was still holding.
@@ -553,7 +555,7 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
       settleCredential(requested, sessionId, !!settled.entry, ws);
       const entry = settled.entry
         ? deps.reattachPty(settled.entry, ws, sessionId)
-        : deps.spawnClaudePty(sessionId, resume, ws, { cwd, attachGuiMcp, launch, customAgentId, directoryMcpGroups, alwaysOnOnly });
+        : deps.spawnClaudePty(sessionId, resume, ws, { cwd, startedIn, attachGuiMcp, launch, customAgentId, directoryMcpGroups, alwaysOnOnly });
       // Single view (gui) = the attached session IS the actively-viewed pane, so mark it
       // read. A grid dev-terminal cell (gui=0) is only "viewed" once focused/zoomed (the
       // client then sends a `view` frame), so it stays inactive here and can surface

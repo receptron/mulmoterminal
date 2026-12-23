@@ -66,6 +66,8 @@ export interface SpawnClaudeOptions {
   // opens it. Mutually exclusive with `draft`.
   initialPrompt?: string;
   cwd?: string;
+  /** Where a session that may still be running was started, which need not be the `cwd` this attach came with. */
+  startedIn?: string;
   /** NOT a grid cell — the single view, or a chat spawned with no cell of its own yet. It is one
    *  of the two ways a session earns the full GUI MCP; the other is running in the workspace
    *  itself, which is derived from `cwd` rather than passed (see fullGuiMcp below). */
@@ -419,7 +421,7 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     const { entry, spawnedAtMs, reattached } = spawnEntry();
     // Decided by what the spawn DID (the probe above can be outdated by now), and before control
     // returns to the event loop, so no Stop from the new process can come first.
-    settleEarlierTurn(sessionId, cwd, reattached, deps);
+    settleEarlierTurn(sessionId, options.startedIn ?? cwd, reattached, deps);
     announceCredential(sessionId, entry.ws);
 
     // A NEW claude process gets whatever the user's MCP config says NOW, so anything this id

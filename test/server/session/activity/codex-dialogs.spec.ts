@@ -7,8 +7,10 @@ import { takeScratchHome } from "../../../support/scratchHome";
 import { makeTempDir } from "../../../support/tempDir";
 
 const home = takeScratchHome("codex-dialogs-");
-const { activity } = await import("../../../../server/session/registry.js");
+const { activity, activityStateHydrated } = await import("../../../../server/session/registry.js");
+await activityStateHydrated;
 const { noteDialogHook, openDialogsOf } = await import("../../../../server/session/activity/dialog-record.js");
+const { noteRestoredWorking, noteTurnHeard, restoredWorkingAt } = await import("../../../../server/session/activity/restored-working.js");
 const { trackCodexActivity } = await import("../../../../server/session/activity/codex-activity-track.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 afterAll(async () => {
@@ -24,11 +26,13 @@ const row = (type: string, second: string): string => {
 };
 
 let alive = true;
+let others = vi.fn();
 const track = (file: string, startAtEnd: boolean) => {
   const setWorking = vi.fn();
   const nothing = vi.fn();
+  others = nothing;
   const flags = { setWorking, setWaiting: nothing, raiseDialog: nothing, setBackground: nothing, publishPromptSubmitted: nothing };
-  trackCodexActivity(ID, file, { startAtEnd, restoreOpenTurn: startAtEnd }, { ...flags, isActive: () => true, uiPort: "1", isAlive: () => alive });
+  trackCodexActivity(ID, file, { startAtEnd, restoreOpenTurn: startAtEnd }, { ...flags, isActive: () => false, uiPort: "1", isAlive: () => alive });
   return setWorking;
 };
 const rollout = (...rows: string[]): string => {
@@ -43,6 +47,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   alive = false;
+  noteTurnHeard(ID);
   activity.delete(ID);
 });
 
@@ -66,13 +71,33 @@ describe("a codex approval", () => {
   });
 
   it.each([
-    ["ends the working a restart restored", "turn_aborted", 15, [[ID, false, "Stop"]]],
-    ["ends it for a turn that finished too", "task_complete", 15, [[ID, false, "Stop"]]],
+    ["ends the working a restart restored", "turn_aborted", 15, [[ID, false, "EndedWhileDown"]]],
+    ["ends it for a turn that finished too", "task_complete", 15, [[ID, false, "EndedWhileDown"]]],
     ["leaves one set since that end", "task_complete", 25, []],
   ])("%s", async (_name, end, setAtSecond, calls) => {
-    activity.set(ID, { ...activity.get(ID), working: true, at: Date.parse(`2026-01-01T00:00:${String(setAtSecond)}.000Z`) });
+    const at = Date.parse(`2026-01-01T00:00:${String(setAtSecond)}.000Z`);
+    activity.set(ID, { ...activity.get(ID), working: true, at: Date.now() });
+    noteRestoredWorking([{ id: ID, working: true, at }]);
     const setWorking = track(rollout(row("task_started", "05"), row(end, "20")), true);
     await vi.waitFor(() => expect(openDialogsOf(ID)).toEqual([]), { timeout: 5000 });
     expect(setWorking.mock.calls).toEqual(calls);
+    // It is told as history: no unread mark, no prompt, no background count.
+    expect(others).not.toHaveBeenCalled();
+  });
+
+  it("leaves a restored working alone when nothing says when the turn ended", async () => {
+    activity.set(ID, { ...activity.get(ID), working: true, at: APPROVAL_AT });
+    noteRestoredWorking([{ id: ID, working: true, at: APPROVAL_AT }]);
+    const untimed = `${JSON.stringify({ type: "event_msg", payload: { type: "task_complete", turn_id: "t1" } })}\n`;
+    const setWorking = track(rollout(row("task_started", "05"), untimed), true);
+    await vi.waitFor(() => expect(openDialogsOf(ID)).toEqual([]), { timeout: 5000 });
+    expect(setWorking).not.toHaveBeenCalled();
+  });
+
+  it("takes a turn it reports as heard, so that an older end cannot clear it", async () => {
+    noteRestoredWorking([{ id: ID, working: true, at: APPROVAL_AT }]);
+    const setWorking = track(rollout(row("task_started", "05")), true);
+    await vi.waitFor(() => expect(setWorking).toHaveBeenCalled(), { timeout: 5000 });
+    expect(restoredWorkingAt(ID)).toBeNull();
   });
 });

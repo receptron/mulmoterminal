@@ -54,6 +54,7 @@ vi.mock("../../../server/session/registry.js", () => ({
   get devTerminalCwdsHydrated() {
     return cwdLog.hydrated;
   },
+  activityStateHydrated: Promise.resolve(),
   antigravityConversations: new Map(),
   antigravityConversationsHydrated: Promise.resolve(),
   museConversations: new Map(),
@@ -305,6 +306,13 @@ describe("/ws (claude) admission", () => {
     };
     await handleClaudeConnection(makeDeps(), ws as unknown as WebSocket, request());
     expect(spawnClaudePty).not.toHaveBeenCalled();
+  });
+
+  it("says where a surviving session was started, whatever directory the reconnect names", async () => {
+    mocks.tmuxHas = true;
+    mocks.rememberedCwd = "/where-it-was-started";
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    expect(spawnClaudePty).toHaveBeenCalledWith(SID, null, expect.anything(), expect.objectContaining({ cwd: dir, startedIn: "/where-it-was-started" }));
   });
 
   it("spawns for a client that stayed", async () => {

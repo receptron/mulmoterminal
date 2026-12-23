@@ -68,6 +68,8 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
         .split("\n")
         .filter((l) => l.trim()),
     );
+    // The session may have been attached anew meanwhile: what it does now is that watcher's to say.
+    if (!deps.isAlive()) return;
     reportSkipped(deps, whole.at(-1));
   }
   while (deps.isAlive()) {

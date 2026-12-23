@@ -100,6 +100,18 @@ describe("watchCodexActivity", () => {
     expect(h.boundaries).toEqual(["started", "completed"]);
   });
 
+  it("says nothing of the skipped content when the session was attached anew while it was read", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let isAlive = true;
+    const { deps } = harness(started("old") + complete("old"), true, true);
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      isAlive = false;
+      return deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...deps, readSlice, isAlive: () => isAlive, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual([]);
+  });
+
   it("joins a record split across two polls", async () => {
     const whole = complete();
     const h = harness("", false);

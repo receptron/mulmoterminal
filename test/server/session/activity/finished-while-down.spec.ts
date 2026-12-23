@@ -6,8 +6,10 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { takeScratchHome } from "../../../support/scratchHome";
 
 const home = takeScratchHome("finished-while-down-");
-const { activity, lastHookEvent } = await import("../../../../server/session/registry.js");
+const { activity, activityStateHydrated } = await import("../../../../server/session/registry.js");
+await activityStateHydrated;
 const { claudeTranscriptFile } = await import("../../../../server/session/session-home.js");
+const { noteRestoredWorking, noteTurnHeard } = await import("../../../../server/session/activity/restored-working.js");
 const { settleFinishedClaudeTurn } = await import("../../../../server/session/activity/finished-while-down.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 afterAll(async () => {
@@ -31,22 +33,28 @@ const deps = {
     activity.set(id, { ...activity.get(id), background: count, at: END + 60_000 });
   },
 };
-const settle = (records: object[], restored: object = { working: true, at: END - 1000 }) => {
+const settle = (
+  records: object[],
+  restored: { working: boolean; at?: number; [rest: string]: unknown } = { working: true, at: END - 1000 },
+  since: () => void = () => {},
+) => {
   const file = claudeTranscriptFile(CWD, ID);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, records.map((record) => `${JSON.stringify(record)}\n`).join(""));
   activity.set(ID, restored);
+  noteRestoredWorking([{ id: ID, working: restored.working, at: restored.at }]);
+  since();
   settleFinishedClaudeTurn(ID, CWD, deps);
   return calls;
 };
-const OVER = ["working", ID, false, "Stop"];
+const OVER = ["working", ID, false, "EndedWhileDown"];
 
 beforeEach(() => {
   calls.length = 0;
 });
 afterEach(() => {
   activity.delete(ID);
-  lastHookEvent.delete(ID);
+  noteTurnHeard(ID);
   vi.restoreAllMocks();
 });
 
@@ -57,7 +65,7 @@ it("is no longer working, and its dialog is over", () => {
 });
 
 it("is given the agents it left running first, since an idle session with none can be ended", () => {
-  expect(settle([prompt, end({ pendingBackgroundAgentCount: 2 })])).toEqual([["background", ID, 2, "Stop"], OVER]);
+  expect(settle([prompt, end({ pendingBackgroundAgentCount: 2 })])).toEqual([["background", ID, 2, "EndedWhileDown"], OVER]);
 });
 
 it("keeps a count that is known already", () => {
@@ -74,12 +82,20 @@ it.each([
 });
 
 it("is left to its hooks once one was heard", () => {
-  lastHookEvent.set(ID, "UserPromptSubmit");
-  expect(settle([end()])).toEqual([]);
+  expect(settle([end()], undefined, () => noteTurnHeard(ID))).toEqual([]);
+});
+
+it("is corrected though something else about it changed since, which is what the record's own time says", () => {
+  expect(settle([end()], undefined, () => activity.set(ID, { working: true, waiting: false, at: END + 60_000 }))).toEqual([OVER]);
+});
+
+it("is corrected when the file kept no time", () => {
+  expect(settle([end()], { working: true })).toEqual([OVER]);
 });
 
 it("is left as it is when it has no transcript", () => {
   activity.set(ID, { working: true, at: END - 1000 });
+  noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
   settleFinishedClaudeTurn(ID, path.join(home.path, "elsewhere"), deps);
   expect(calls).toEqual([]);
 });

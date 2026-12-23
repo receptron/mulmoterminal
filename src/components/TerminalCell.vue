@@ -17,6 +17,7 @@ import { dismissWorkCommentFailure, visibleWorkCommentFailure } from "../composa
 import { formatCwd } from "./cwdDisplay";
 import { worktreeLabel } from "../../common/worktreePath";
 import { isSameDirPath } from "../../common/dirPathKey";
+import { isTurnEndEvent } from "../../common/endedWhileDown";
 import DirBadge from "./DirBadge.vue";
 import DirIcon from "./DirIcon.vue";
 import CollectionMark from "./CollectionMark.vue";
@@ -1518,7 +1519,7 @@ const gridInFront = computed(() => isGridScreen(router.currentRoute.value.name))
 const chatInFront = computed(() => (props.expanded === true && gridInFront.value) || officePane.value);
 const chatAttended = computed(() => chatShown.value && chatInFront.value && !diffOpen.value && !closeConfirm.value);
 function onChatDisplayed(): void {
-  if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(slotKey.value, false);
+  if (chatAttended.value && status.value === "done" && isTurnEndEvent(activityEvent.value)) sendAttention(slotKey.value, false);
 }
 // The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
 // message half-written before going to answer a prompt there should still be in the box on return.

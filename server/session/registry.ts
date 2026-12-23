@@ -42,6 +42,7 @@ import type { ToolGroup } from "../../common/toolGroups.js";
 import { carriesFullGuiMcp } from "./spawn/setup/mcp-config.js";
 import type { Activity, KnownSession, PtyEntry } from "./types.js";
 import type { PermissionAsk } from "./permissionPrompt.js";
+import { noteRestoredWorking } from "./activity/restored-working.js";
 
 // Per-session "working" state, driven by agent hooks (see /api/hook):
 // UserPromptSubmit => the agent started thinking; Stop => it finished. Claude sends those names;
@@ -1113,13 +1114,15 @@ const ACTIVITY_STATE_FILE = path.join(MULMOTERMINAL_HOME, "activity-state.json")
 export const activityStateHydrated: Promise<void> = (async () => {
   try {
     const parsed: unknown = JSON.parse(await fs.readFile(ACTIVITY_STATE_FILE, "utf8"));
-    for (const { id, ...restored } of parseActivityState(parsed, (x) => SESSION_ID_RE.test(x))) {
+    const sessions = parseActivityState(parsed, (x) => SESSION_ID_RE.test(x));
+    noteRestoredWorking(sessions);
+    for (const { id, ...restored } of sessions) {
       // Don't clobber a live update that already landed while hydration was in flight. `at` is the
       // stamp the file kept, or none: the restart's own time would read as the state's start.
       if (!activity.has(id)) activity.set(id, restored);
     }
   } catch {
-    // no file yet / unreadable => nothing to restore
+    noteRestoredWorking([]); // no file yet / unreadable => nothing to restore
   }
 })();
 
