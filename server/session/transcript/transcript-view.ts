@@ -33,6 +33,10 @@ export const TRANSCRIPT_LINE_BUDGET = 250;
  *  budget on its own. */
 export const TOOL_RESULT_MAX_LINES = 6;
 
+/** The same cap in encoded bytes: a result can be one enormous line (minified JSON, base64), and
+ *  uncapped it spends the whole reply, so `clipTurn` drops every row after it. */
+export const TOOL_RESULT_MAX_BYTES = 4 * 1024;
+
 /** The second bound, and it is not the same bound as the line budget: decision 2 does not cap a
  *  `text` block's LINES at all, and one measured record held 4.5 MB (#1692). The reply is written to
  *  a Firestore command doc, which rejects anything over 1 MiB, so a view inside the line budget could
@@ -89,12 +93,16 @@ const contentBlocks = (content: unknown): unknown[] | null => {
 // opposite case — see resultText.)
 const proseRows = (value: unknown, kind: TranscriptRowKind): TranscriptRow[] => (typeof value === "string" && value !== "" ? [{ kind, text: value }] : []);
 
-// One element of a tool_result's array content. A `text` part contributes its text; anything else is
-// rendered by describeValue, so a shape we have not seen is SHOWN rather than silently skipped —
-// including the circular case, which it answers for instead of throwing.
+const IMAGE_PLACEHOLDER = "[image]";
+
+// One element of a tool_result's array content. A `text` part contributes its text; an image is only
+// named, since its payload is base64; anything else is rendered by describeValue, so a shape we have
+// not seen is SHOWN rather than silently skipped — including the circular case, which it answers for
+// instead of throwing.
 const resultPiece = (part: unknown): string[] => {
   if (part === undefined) return []; // there is no rendering of "absent" worth a line
   if (isRecord(part) && typeof part.text === "string") return [part.text];
+  if (isRecord(part) && part.type === "image") return [IMAGE_PLACEHOLDER];
   return [describeValue(part)];
 };
 
@@ -110,16 +118,17 @@ function resultText(content: unknown): string | null {
   return joined === "" ? null : joined;
 }
 
-/** The first TOOL_RESULT_MAX_LINES of `split("\n")` — a trailing newline's empty element counts, or
- *  a result "capped at 6" would arrive with 7.
+/** The first TOOL_RESULT_MAX_LINES of `split("\n")`, within TOOL_RESULT_MAX_BYTES — a trailing
+ *  newline's empty element counts, or a result "capped at 6" would arrive with 7.
  *
  *  Exported because codex's `function_call_output` is the same kind of thing and deserves the same
  *  cap (transcript-view-codex.ts). One tool result should not be shown at six lines for one agent
  *  and whole for another. */
 export function toolResultRow(text: string): TranscriptRow {
-  const lines = text.split("\n");
-  if (lines.length <= TOOL_RESULT_MAX_LINES) return { kind: "tool", text };
-  return { kind: "tool", text: lines.slice(0, TOOL_RESULT_MAX_LINES).join("\n"), clipped: true };
+  // Cut before splitting: a result can be megabytes, and a character never encodes to less than a byte.
+  const firstLines = text.slice(0, TOOL_RESULT_MAX_BYTES).split("\n", TOOL_RESULT_MAX_LINES).join("\n");
+  const head = clipToEncodedBytes(firstLines, TOOL_RESULT_MAX_BYTES);
+  return head === text ? { kind: "tool", text } : { kind: "tool", text: head, clipped: true };
 }
 
 /** How much of a tool CALL's arguments is shown. Argument fields are unbounded — one measured at
@@ -394,9 +403,7 @@ function nextCharStart(buf: Buffer, at: number): number {
  *  arithmetic from one to the other, so this searches: encoded length grows monotonically with the
  *  prefix, which is exactly what a binary search needs. Every candidate is cut on a character
  *  boundary, so the answer is valid UTF-8 whichever one wins.
- *
- *  It runs only when a single turn is over the cap on its own, which is the pathological case the
- *  4.5 MB record of #1692 makes real. */
+ */
 export function clipToEncodedBytes(text: string, maxBytes: number): string {
   if (maxBytes <= 0) return "";
   if (encodedBytes(text) <= maxBytes) return text;
