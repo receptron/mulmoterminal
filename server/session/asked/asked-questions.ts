@@ -14,11 +14,14 @@ export type AnswerRefusal = Exclude<AskFailure, SendOutcome>;
 export type SeenQuestion = Pick<AskedQuestion, "session" | "id" | "attempts">;
 
 export interface AskedQuestions {
-  /** Takes the place of the session's last question, unless the session has left the `conversation` that asks. */
-  ask: (session: string, request: AskRequest, conversation?: number) => Promise<AskedQuestion>;
+  /** Takes the place of the session's last question. Null, and nothing is kept, once the session has left the `conversation`
+   *  that asks. */
+  ask: (session: string, request: AskRequest, conversation?: number) => Promise<AskedQuestion | null>;
   /** Only of the conversation the session is in: an answer would reach no other. */
   of: (session: string) => Promise<AskedQuestion | null>;
   all: () => Promise<AskedQuestion[]>;
+  /** Every session with a question, whatever conversation it is in. */
+  sessions: () => Promise<string[]>;
   /** Runs `send` if the question still stands as it was seen, and records how it ended. */
   settle: (seen: SeenQuestion, send: Send) => Promise<SendOutcome | AnswerRefusal>;
   /** Drops the question, unanswered, if it still stands as it was seen. */
@@ -83,11 +86,15 @@ export function createAskedQuestions(
   return {
     async ask(session, request, conversation) {
       const question: AskedQuestion = { ...request, id: randomUUID(), session, askedAtMs: now(), status: "open", attempts: 0, conversation };
-      await store.change((questions) => isHere(question) && questions.set(session, question));
-      return question;
+      return store.change((questions) => {
+        if (!isHere(question)) return null;
+        questions.set(session, question);
+        return question;
+      });
     },
     of: async (session) => hereOf(await store.current(), session),
     all: async () => [...(await store.current()).values()].filter(isHere),
+    sessions: async () => [...(await store.current()).keys()],
     // Saved as being sent before a key is typed: a server that stops in between reads back that the answer may have
     // gone, and never offers the question as unanswered.
     async settle(seen, send) {

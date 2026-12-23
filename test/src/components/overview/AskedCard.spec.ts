@@ -150,12 +150,19 @@ describe("AskedCard", () => {
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
   });
 
-  it("forgets the draft of a question that went without it", async () => {
+  it("keeps the draft of a question that is off the list for a while, and forgets the oldest of many", async () => {
     const wrapper = await shown(question("q-draft"));
     await wrapper.get("[data-testid=asked-words]").setValue("The middle");
     served = listing(question("q-next"));
     await refreshOverview();
-    expect([...askedDrafts.keys()]).toEqual([]);
+    wrapper.unmount();
+    const again = await shown(question("q-draft"));
+    expect(again.get<HTMLTextAreaElement>("[data-testid=asked-words]").element.value).toBe("The middle");
+    Array.from({ length: 20 }, (_, i) => askedDrafts.set(`q-later-${i}`, "x"));
+    served = listing(question("q-next"));
+    await refreshOverview();
+    expect([askedDrafts.has("q-draft"), askedDrafts.size]).toEqual([false, 20]);
+    askedDrafts.clear();
   });
 
   it("keeps the keyboard's place on a refusal, and gives it to the list when the card goes", async () => {

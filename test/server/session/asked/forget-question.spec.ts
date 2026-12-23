@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
-import type { AskedQuestion } from "../../../../common/askUser.js";
 import { createQuestionForgetter } from "../../../../server/session/asked/forget-question.js";
 
 const S = "s1";
@@ -58,21 +57,8 @@ it("looks again, at the start, at the sessions recorded as closed, and drops onl
     heldSessionIds: async () => ["closed-but-lives"],
     isAttached: () => false,
   });
-  const asked = (session: string): AskedQuestion => ({
-    session,
-    id: session,
-    decision: "Which?",
-    background: "…",
-    options: [],
-    recommended: 0,
-    reason: "",
-    figure: null,
-    askedAtMs: 1,
-    status: "open",
-    attempts: 0,
-  });
-  const questions = async () => ["closed", "closed-but-lives", "open"].map(asked);
-  await forgetter.forgetClosed(questions, (session) => session !== "open");
+  const sessions = async () => ["closed", "closed-but-lives", "open"];
+  await forgetter.forgetClosed(sessions, (session) => session !== "open");
   await forgetter.idle();
   expect(forgotten).toEqual(["closed"]);
   await expect(

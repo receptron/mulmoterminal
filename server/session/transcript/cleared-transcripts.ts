@@ -229,6 +229,18 @@ export async function forgetClearedTranscript(id: string, dir: string = CLEARED_
   });
 }
 
+/** Whether this server knows the session's current conversation: another server sharing the home may have been told of a
+ *  later one. False too when the marker cannot be read. */
+export const isConversationCurrent = (id: string, dir: string = CLEARED_DIR): Promise<boolean> =>
+  persistInOrder(id, async () => {
+    try {
+      const mark = parseClearedMark(JSON.parse(await fs.readFile(markerFile(dir, id), "utf8")));
+      return mark !== null && mark.at === clearedAtOf(id);
+    } catch (e) {
+      return presenceOfStatError(e) === "absent" && clearedAtOf(id) === undefined;
+    }
+  });
+
 // `.catch` AFTER the parse, not a second argument to `.then`: an onRejected handler passed
 // alongside onFulfilled does not see what onFulfilled threw, so a corrupt file would escape
 // hydration as an unhandled SyntaxError rather than reading as "no mark".

@@ -62,7 +62,8 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
   paste, and before the Enter. Nothing is deleted for it. A fork
   or a restart goes on with the same conversation, and so does going back to the session's first one; going back to a
   later one counts as another, and its question stays hidden. Which one the session is in is the transcript mark's to
-  say: where that could not be written, a restarted server takes the session for being in its first. Other agents do not say so when it happens; there the answer names
+  say: where that could not be written, a restarted server takes the session for being in its first. Another server
+  sharing the home may have been told of a change, so the mark on the disk is compared beside the paste and the Enter. Other agents do not say so when it happens; there the answer names
   its question.
 - "Known" is tmux answering without the session. While it holds the session or does not answer, the question stays,
   and the next start asks again about each session recorded as closed. With no tmux installed, a session is only its

@@ -1,8 +1,8 @@
 // @vitest-environment node
 // One owner for a question and its answer (#4229): an answer goes once, and a stop in the middle is not forgotten.
 import { describe, expect, it, vi } from "vitest";
-import type { AskRequest } from "../../../../common/askUser";
-import { createAskedQuestions, type SendOutcome } from "../../../../server/session/asked/asked-questions";
+import type { AskedQuestion, AskRequest } from "../../../../common/askUser";
+import { createAskedQuestions, type AskedQuestions, type SendOutcome } from "../../../../server/session/asked/asked-questions";
 import type { AskedQuestionsFile } from "../../../../server/session/asked/asked-store";
 
 const REQUEST: AskRequest = {
@@ -33,6 +33,11 @@ function disk(): AskedQuestionsFile & { saved: () => unknown; failNext: () => vo
     failNext: () => (failing = true),
   };
 }
+const ask = async (asked: AskedQuestions, request: AskRequest, conversation?: number): Promise<AskedQuestion> => {
+  const question = await asked.ask("s1", request, conversation);
+  if (question === null) throw new Error("not asked");
+  return question;
+};
 const seen = (id: string, attempts = 0) => ({ session: "s1", id, attempts });
 const deferred = () => {
   let resolve = (): void => undefined;
@@ -46,7 +51,10 @@ const sent = async (): Promise<SendOutcome> => "sent";
 describe("the questions put to the user", () => {
   it("keeps one over a restart, and drops it once its answer has gone", async () => {
     const file = disk();
-    const { id } = await createAskedQuestions(file, undefined, () => 7).ask("s1", REQUEST);
+    const { id } = await ask(
+      createAskedQuestions(file, undefined, () => 7),
+      REQUEST,
+    );
     const restarted = createAskedQuestions(file);
     expect(await restarted.all()).toEqual([{ ...REQUEST, id, session: "s1", askedAtMs: 7, status: "open", attempts: 0 }]);
     expect(await restarted.settle(seen(id), sent)).toBe("sent");
@@ -57,7 +65,7 @@ describe("the questions put to the user", () => {
     const file = disk();
     const held = deferred();
     const asked = createAskedQuestions({ ...file, write: (questions) => held.promise.then(() => file.write(questions)) });
-    const asking = asked.ask("s1", REQUEST);
+    const asking = ask(asked, REQUEST);
     const idle = asked.idle().then(() => file.saved());
     held.resolve();
     expect(await idle).toHaveLength(1);
@@ -66,7 +74,7 @@ describe("the questions put to the user", () => {
 
   it("sends an answer once, whichever of two comes first", async () => {
     const asked = createAskedQuestions(disk());
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     const send = vi.fn(sent);
     expect((await Promise.all([asked.settle(seen(id), send), asked.settle(seen(id), send)])).sort()).toEqual(["sending", "sent"]);
     expect(await asked.settle(seen(id), send)).toBe("gone");
@@ -76,7 +84,7 @@ describe("the questions put to the user", () => {
   it("has the send on disk before a key is typed, and reads a stop in the middle as unknown", async () => {
     const file = disk();
     const asked = createAskedQuestions(file);
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     let restartedSees: unknown;
     await asked.settle(seen(id), async () => {
       restartedSees = (await createAskedQuestions(file).of("s1"))?.status;
@@ -88,7 +96,7 @@ describe("the questions put to the user", () => {
   it("types nothing when that cannot be saved, and leaves the question open", async () => {
     const file = disk();
     const asked = createAskedQuestions(file);
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     file.failNext();
     const send = vi.fn(sent);
     expect(await asked.settle(seen(id), send)).toBe("unsaved");
@@ -99,7 +107,7 @@ describe("the questions put to the user", () => {
   it("does not offer an answered question again when that could not be saved", async () => {
     const file = disk();
     const asked = createAskedQuestions(file);
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     await asked.settle(seen(id), async () => {
       file.failNext();
       return "sent";
@@ -113,7 +121,7 @@ describe("the questions put to the user", () => {
     ["thrown out of the send", async (): Promise<SendOutcome> => Promise.reject(new Error("no")), "unknown"],
   ])("keeps the question, answerable again, when the answer was %s", async (_name, send, status) => {
     const asked = createAskedQuestions(disk());
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     await asked.settle(seen(id), send);
     expect((await asked.of("s1"))?.status).toBe(status);
     expect(await asked.settle(seen(id, 1), sent)).toBe("sent");
@@ -130,7 +138,7 @@ describe("the questions put to the user", () => {
       await file.write(questions);
     };
     const asked = createAskedQuestions({ ...file, write });
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     const first = asked.settle(seen(id), async () => {
       gate = held.promise;
       return "unknown";
@@ -146,9 +154,9 @@ describe("the questions put to the user", () => {
 
   it("types nothing for a question another has just replaced", async () => {
     const asked = createAskedQuestions(disk());
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     const send = vi.fn(sent);
-    const replaced = asked.ask("s1", REQUEST);
+    const replaced = ask(asked, REQUEST);
     expect(await asked.settle(seen(id), send)).toBe("gone");
     expect(send).not.toHaveBeenCalled();
     expect((await asked.of("s1"))?.id).toBe((await replaced).id);
@@ -156,7 +164,7 @@ describe("the questions put to the user", () => {
 
   it("still says that an earlier answer may have arrived when a later one did not", async () => {
     const asked = createAskedQuestions(disk());
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     await asked.settle(seen(id), async () => "unknown");
     expect(await asked.settle(seen(id, 1), async () => "undelivered")).toBe("unknown");
     expect(await asked.of("s1")).toMatchObject({ status: "unknown", attempts: 2 });
@@ -165,7 +173,7 @@ describe("the questions put to the user", () => {
   it("drops the question of a session that is closed, for good", async () => {
     const file = disk();
     const asked = createAskedQuestions(file);
-    await asked.ask("s1", REQUEST);
+    await ask(asked, REQUEST);
     await asked.forget("s1");
     expect(await asked.of("s1")).toBeNull();
     expect(await createAskedQuestions(file).all()).toEqual([]);
@@ -173,10 +181,10 @@ describe("the questions put to the user", () => {
 
   it("puts a new question in the place of the session's last, which an answer to the old one leaves alone", async () => {
     const asked = createAskedQuestions(disk());
-    const first = await asked.ask("s1", REQUEST);
+    const first = await ask(asked, REQUEST);
     let second = "";
     await asked.settle(seen(first.id), async () => {
-      second = (await asked.ask("s1", { ...REQUEST, decision: "Which colour?" })).id;
+      second = (await ask(asked, { ...REQUEST, decision: "Which colour?" })).id;
       return "sent";
     });
     expect((await asked.of("s1"))?.id).toBe(second);
@@ -194,7 +202,7 @@ describe("the questions put to the user", () => {
   it("puts away the question that was seen, and only as it was seen", async () => {
     const file = disk();
     const asked = createAskedQuestions(file);
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     expect(await asked.putAway(seen("other"))).toBe("gone");
     let during: unknown;
     await asked.settle(seen(id), async () => {
@@ -215,7 +223,7 @@ describe("the questions put to the user", () => {
     const start = () => createAskedQuestions(file, () => conversation);
     const asked = start();
     const send = vi.fn(sent);
-    const { id } = await asked.ask("s1", REQUEST);
+    const { id } = await ask(asked, REQUEST);
     conversation = 5;
     for (const one of [asked, start()]) {
       expect([await one.of("s1"), await one.all()]).toEqual([null, []]);
@@ -225,15 +233,18 @@ describe("the questions put to the user", () => {
     conversation = undefined;
     expect((await start().of("s1"))?.id).toBe(id);
     conversation = 5;
-    const later = await asked.ask("s1", REQUEST, 5);
+    const later = await ask(asked, REQUEST, 5);
     // A call of the conversation left, on its way since.
-    await asked.ask("s1", REQUEST, undefined);
+    expect(await asked.ask("s1", REQUEST, undefined)).toBeNull();
+    conversation = 6;
+    expect(await asked.sessions()).toEqual(["s1"]);
+    conversation = 5;
     expect((await start().all()).map((one) => one.id)).toEqual([later.id]);
   });
 
   it("writes nothing over questions it could not read, and finds them once it can", async () => {
     const file = disk();
-    const { id } = await createAskedQuestions(file).ask("s1", REQUEST);
+    const { id } = await ask(createAskedQuestions(file), REQUEST);
     let broken = true;
     const read = async (): Promise<unknown> => (broken ? Promise.reject(new Error("busy")) : file.read());
     const asked = createAskedQuestions({ ...file, read });

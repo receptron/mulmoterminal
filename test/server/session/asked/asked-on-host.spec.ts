@@ -1,11 +1,25 @@
 // @vitest-environment node
 // The questions on this server's own disk and terminals (#4229).
-import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtempSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { KeyRoute } from "../../../../server/infra/process/tmux-key-route.js";
 import { createTerminalInputSender } from "../../../../server/backends/remoteHost/terminalInput.js";
 
+const home = vi.hoisted(() => ({ dir: "" }));
+vi.mock("../../../../server/config/env.js", async (original) => {
+  home.dir = mkdtempSync(path.join(tmpdir(), "asked-home-"));
+  return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir };
+});
+const OPEN_ROUTE: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] };
+const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[] } => ({ route: { pane: null, clients: null }, alone: [] }));
+vi.mock("../../../../server/infra/process/tmux.js", async (original) => ({
+  ...(await original<object>()),
+  tmuxKeyRouteNow: () => pane.route,
+  tmuxAgentPaneAlone: () => pane.alone.shift() ?? true,
+}));
 vi.mock("../../../../server/session/registry.js", async (original) => ({
   ...(await original<typeof import("../../../../server/session/registry.js")>()),
   persistActivityState: () => undefined,
@@ -14,7 +28,7 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
 const { askedQuestionsFileName, askedQuestionsFile, askedQuestions } = await import("../../../../server/session/asked/asked-on-host.js");
-const { markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
+const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 const { noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
@@ -94,11 +108,56 @@ describe("typing an answer", () => {
     writes.mockReset().mockImplementation((_session, chunk) => written.push(chunk) > 0);
     attach("claude");
   });
-  afterEach(() => {
+  afterEach(async () => {
     ptys.delete(ID);
     activity.delete(ID);
+    await forgetClearedTranscript(ID);
   });
 
+  // As another server sharing the home writes it when it hears of the change.
+  const markElsewhere = async (text: string) => {
+    await mkdir(path.join(home.dir, "cleared-transcripts"), { recursive: true });
+    await writeFile(path.join(home.dir, "cleared-transcripts", `${ID}.json`), text);
+  };
+  it("types nothing once another server was told of another conversation, or when it cannot tell", async () => {
+    const mark = JSON.stringify({ cwd: "/w", size: 1, at: 9 });
+    await markElsewhere(mark);
+    expect(await typed()).toBe("undelivered");
+    await markElsewhere("{ half");
+    expect(await typed()).toBe("undelivered");
+    expect(written).toEqual([]);
+    await forgetClearedTranscript(ID);
+    const sender = createTerminalInputSender({
+      writeToSession: writes,
+      scheduleSubmit: (submit) => void markElsewhere(mark).then(submit),
+    });
+    const host = typingOnHost(
+      sender,
+      async () => screen,
+      () => true,
+    );
+    expect(await typingInto(host, ID)("left")).toBe("unknown");
+    expect(written).toHaveLength(1);
+  });
+  it("types into a tmux terminal only while the agent is alone in it", async () => {
+    const entry: unknown = { agent: "claude", cwd: "/w", active: false, tmux: true, term: OPEN };
+    if (isEntry(entry)) ptys.set(ID, entry);
+    pane.route = OPEN_ROUTE;
+    const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
+    const send = (...alone: boolean[]) => {
+      pane.alone = alone;
+      return typingInto(
+        typingOnHost(sender, async () => ""),
+        ID,
+      )("left");
+    };
+    expect(await send(false)).toBe("undelivered");
+    expect(written).toEqual([]);
+    expect(await send(true, false)).toBe("unknown");
+    expect(written).toHaveLength(1);
+    expect(await send()).toBe("sent");
+    pane.route = { pane: null, clients: null };
+  });
   it("pastes the lines and submits them", async () => {
     expect(await typed()).toBe("sent");
     expect(written).toEqual(["\u001b[200~one\ntwo\u001b[201~", "\r"]);
@@ -157,7 +216,7 @@ describe("typing an answer", () => {
     expect(await typed()).toBe("unknown");
   });
   it("types nothing into a conversation that did not ask, and withholds the Enter when it changes after the paste", async () => {
-    const leave = () => void markTranscriptCleared(ID, undefined);
+    const leave = () => void markTranscriptCleared(ID, "/w");
     vi.spyOn(Date, "now").mockReturnValueOnce(1).mockReturnValueOnce(2);
     const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
     const type = typingInto(
@@ -241,3 +300,5 @@ describe("who may ask", () => {
     expect(await takesAnswersOnHost(ID)).toBe(true);
   });
 });
+
+afterAll(() => rm(home.dir, { recursive: true, force: true }));

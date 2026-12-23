@@ -8,9 +8,15 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 /** What the user has written for each question and not sent. Outside the card, which goes when they look at the terminal. */
 export const askedDrafts = reactive(new Map<string, string>());
 
-/** Drops the drafts of questions that are gone, answered here or elsewhere. */
+const MAX_UNLISTED_DRAFTS = 20;
+
+/** Drops the oldest drafts of questions not on the list. The newest are kept: a question is off it while its terminal is in
+ *  another conversation, and comes back. */
 export function keepDraftsOf(open: ReadonlySet<string>): void {
-  [...askedDrafts.keys()].filter((id) => !open.has(id)).forEach((id) => askedDrafts.delete(id));
+  [...askedDrafts.keys()]
+    .filter((id) => !open.has(id))
+    .slice(0, -MAX_UNLISTED_DRAFTS)
+    .forEach((id) => askedDrafts.delete(id));
 }
 
 type Asked = Pick<AskedQuestion, "session" | "id" | "attempts">;

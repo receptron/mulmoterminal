@@ -88,7 +88,8 @@ describe("asking", () => {
   });
   it("asks nothing for a conversation that the terminal left while it was looked at", async () => {
     meanwhile = () => (conversation = 5);
-    await call("/api/plugin/askUser", jsonPost(ARGS, HEADER));
+    expect((await call("/api/plugin/askUser", jsonPost(ARGS, HEADER))).body.message).toContain("has not been asked");
+    expect(published).toEqual([]);
     expect(await asked.all()).toEqual([]);
     conversation = undefined;
     expect(await asked.all()).toEqual([]);

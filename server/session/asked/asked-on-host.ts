@@ -63,6 +63,6 @@ const forgetter = createQuestionForgetter({
 export const forgetQuestionOf = forgetter.forget;
 
 /** Once at the start, for the closes that could not be confirmed, or were cut short, before this server stopped. */
-export const forgetQuestionsOfClosed = (): Promise<void> => closedSessionsHydrated.then(() => forgetter.forgetClosed(askedQuestions.all, isSessionClosed));
+export const forgetQuestionsOfClosed = (): Promise<void> => closedSessionsHydrated.then(() => forgetter.forgetClosed(askedQuestions.sessions, isSessionClosed));
 
 trackPersistQueue(() => forgetter.idle().then(askedQuestions.idle));

@@ -26,6 +26,7 @@ const HTTP_CONFLICT = 409;
 
 const NO_AGENT =
   "askUser cannot be used here: MulmoTerminal knows of no agent in this terminal (a shell is none, whatever runs in it), so an answer cannot be typed in. Ask in your reply instead.";
+const LEFT = "The user has not been asked: this terminal has gone to another conversation meanwhile.";
 const ASKED = "The question is on the user's Overview. Finish your turn now; the answer arrives as their next message.";
 
 /** MUST precede mountAllRoutes' /api/plugin/:toolName catch-all. */
@@ -39,7 +40,7 @@ export function mountAskUserTool(app: Express, { asked, conversationOf, publish,
     const request = parseAskRequest(req.body);
     if (typeof request === "string") return res.json({ message: request });
     try {
-      await asked.ask(session, request, conversation);
+      if (!(await asked.ask(session, request, conversation))) return res.json({ message: LEFT });
     } catch (err) {
       return res.json({ message: `The question could not be saved, so the user has not been asked: ${messageOf(err)}` });
     }

@@ -7,6 +7,7 @@ import { standingDialogs } from "../session/overview/observeSessions.js";
 import { agentTakesKeys, visibleScreenText } from "../session/permissionPane.js";
 import { isTerminalOpen } from "../session/pty/terminal-open.js";
 import { activity, ptys } from "../session/registry.js";
+import { isConversationCurrent } from "../session/transcript/cleared-transcripts.js";
 import { tmuxHasSessionAsync } from "../infra/process/tmux.js";
 import { sendChatToSession } from "../session/session-input.js";
 import { writeCount } from "../session/write-to-session.js";
@@ -29,7 +30,8 @@ export const typingOnHost = (
     return entry && entry.agent !== "shell" && isTerminalOpen(entry.term) ? entry : null;
   },
   // The dialogs as the Overview shows them, so it never says that one waits while an answer is typed into it.
-  blocked: async (session) => (await standingDialogs(session, screenOf)).length > 0 || atStartupScreen(session) || !takesKeys(session),
+  blocked: async (session) =>
+    (await standingDialogs(session, screenOf)).length > 0 || atStartupScreen(session) || !(await isConversationCurrent(session)) || !takesKeys(session),
 });
 
 /** An agent runs there. One a restart left in tmux has no terminal here yet, and is known by its turns, which are also

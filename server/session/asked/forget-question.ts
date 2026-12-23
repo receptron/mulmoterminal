@@ -1,4 +1,3 @@
-import type { AskedQuestion } from "../../../common/askUser.js";
 import { messageOf } from "../../errors.js";
 import { sessionConfirmedGone } from "../cell-close-rules.js";
 
@@ -14,8 +13,8 @@ export interface QuestionForgetter {
   /** For a session said to be over: its question goes once that is confirmed. Any other keeps it, and the user can put
    *  it away. One dropped by mistake is a decision nobody is asked for. */
   forget: (session: string) => void;
-  /** The same for each question whose session is recorded as closed. */
-  forgetClosed: (questions: () => Promise<readonly AskedQuestion[]>, isClosed: (session: string) => boolean) => Promise<void>;
+  /** The same for each of these sessions that is recorded as closed. */
+  forgetClosed: (sessions: () => Promise<readonly string[]>, isClosed: (session: string) => boolean) => Promise<void>;
   idle: () => Promise<void>;
 }
 
@@ -34,9 +33,9 @@ export function createQuestionForgetter(deps: ForgetDeps): QuestionForgetter {
   };
   return {
     forget,
-    async forgetClosed(questions, isClosed) {
+    async forgetClosed(sessions, isClosed) {
       try {
-        (await questions()).filter(({ session }) => isClosed(session)).forEach(({ session }) => forget(session));
+        (await sessions()).filter(isClosed).forEach(forget);
       } catch (err) {
         console.warn(`[asked] could not look for the questions of closed sessions: ${messageOf(err)}`);
       }
