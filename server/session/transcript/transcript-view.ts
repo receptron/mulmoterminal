@@ -34,7 +34,7 @@ export const TRANSCRIPT_LINE_BUDGET = 250;
 export const TOOL_RESULT_MAX_LINES = 6;
 
 /** The same cap in encoded bytes: a result can be one enormous line (minified JSON, base64), and
- *  uncapped it spends the whole reply, so `clipTurn` drops every row after it. */
+ *  uncapped it spends the whole reply, so `clipTurn` leaves out the other tool rows. */
 export const TOOL_RESULT_MAX_BYTES = 4 * 1024;
 
 /** The second bound, and it is not the same bound as the line budget: decision 2 does not cap a
