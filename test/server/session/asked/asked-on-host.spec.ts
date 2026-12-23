@@ -5,6 +5,7 @@ import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DialogHook } from "../../../../server/session/activity/open-dialogs.js";
 import type { KeyRoute } from "../../../../server/infra/process/tmux-key-route.js";
 import { createTerminalInputSender } from "../../../../server/backends/remoteHost/terminalInput.js";
 
@@ -93,7 +94,7 @@ describe("the file", () => {
   it("gives a new server the questions of the last, whole", async () => {
     const start = () => createAskedQuestions(askedQuestionsFile(path.join(dir, "asked.json")));
     const last = start();
-    const request = { ...REQUEST, decision: "どちら? \u{1F600}", figure: { mermaid: "graph LR; A-->B", caption: "A, then B" } };
+    const request = { ...REQUEST, decision: "どちら? \u{20000}", figure: { mermaid: "graph LR; A-->B", caption: "A, then B" } };
     const question = await last.ask(ID, request);
     await last.settle({ session: ID, id: question?.id ?? "", attempts: 0 }, async () => "undelivered");
     expect(await start().all()).toEqual([{ ...question, ...request, status: "undelivered", attempts: 1 }]);
@@ -120,7 +121,7 @@ describe("typing an answer", () => {
   let takesKeys: boolean[];
   let whileReadingScreen: (() => void)[];
   const writes = vi.fn<(session: string, chunk: string) => boolean>();
-  const typed = () => {
+  const answering = () => {
     const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
     return typingInto(
       typingOnHost(
@@ -132,8 +133,9 @@ describe("typing an answer", () => {
         () => takesKeys.shift() ?? true,
       ),
       ID,
-    )("one\ntwo");
+    );
   };
+  const typed = () => answering()("one\ntwo");
   beforeEach(() => {
     written = [];
     takesKeys = [];
@@ -282,51 +284,66 @@ describe("typing an answer", () => {
     expect(await typed()).toBe("undelivered");
     expect(written).toEqual([]);
   });
-  describe("beside a dialog", () => {
-    const question = () => noteDialogHook(ID, { event: "PreToolUse", at: Date.now(), toolName: "AskUserQuestion", toolInput: {}, toolUseId: "q1" });
-    const permission = () => noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } });
-    // What only the screen can tell: one of its keys was typed, and no hook says what became of it.
-    const touchedPermission = () => {
-      permission();
-      noteOtherWrite(ID);
-    };
+  // Everything that can come between, at every moment it can.
+  describe("when it comes between an answer and its Enter", () => {
+    const LATER_MS = 60_000;
+    const dialog = (over: Partial<DialogHook> & Pick<DialogHook, "event">) => noteDialogHook(ID, { at: Date.now() + LATER_MS, ...over });
+    const question = (agentId?: string) => dialog({ event: "PreToolUse", toolName: "AskUserQuestion", toolInput: {}, toolUseId: "q1", agentId });
+    const permission = (agentId?: string) => dialog({ event: "PermissionRequest", toolName: "Bash", toolInput: { command: "ls" }, agentId });
+    const CHANGES: [string, () => unknown][] = [
+      ["a question", () => question()],
+      ["a permission prompt", () => permission()],
+      ["a form", () => dialog({ event: "Notification", notificationType: "elicitation_dialog" })],
+      ["a subagent's question", () => question("sub")],
+      ["a subagent's permission prompt", () => permission("sub")],
+      ["another prompt in place of the older", () => permission("old")],
+      ["the dialogs of two subagents", () => ["one", "two"].forEach((agent) => question(agent))],
+      ["another terminal", () => attach("claude", { ...OPEN })],
+      ["a shell", () => attach("shell")],
+      ["the end of the terminal", () => ptys.delete(ID)],
+      ["another conversation", () => markTranscriptCleared(ID, "/w")],
+      ["a startup screen", () => noteAgentStarted(ID, "claude", false)],
+      ["tmux keeping the keys", () => takesKeys.push(...Array(9).fill(false))],
+    ];
     const nothing = () => undefined;
+    const MOMENTS: [string, (change: () => unknown) => unknown, "undelivered" | "unknown"][] = [
+      ["before it is typed", (change) => change(), "undelivered"],
+      ["while the screen is read for it", (change) => (whileReadingScreen = [change]), "undelivered"],
+      [
+        "once it is pasted",
+        (change) =>
+          writes.mockImplementation((_session, chunk) => {
+            if (chunk !== "\r") change();
+            return written.push(chunk) > 0;
+          }),
+        "unknown",
+      ],
+      ["while the screen is read for its Enter", (change) => (whileReadingScreen = [nothing, change]), "unknown"],
+    ];
+    // A subagent's older dialog is on record and gone from the screen, so the screen is read each time.
+    beforeEach(() => {
+      noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "old" }, agentId: "old" });
+      noteOtherWrite(ID);
+      screen = "❯ ";
+    });
+    afterEach(() => forgetAgentStartup(ID));
 
-    it.each([
-      ["a question", question],
-      ["a permission prompt", permission],
-      ["one that was touched and still shows", touchedPermission],
-    ])("types nothing over %s, and withholds the Enter from one that opens after the paste", async (_what, open) => {
-      open();
-      expect(await typed()).toBe("undelivered");
-      expect(written).toEqual([]);
-      activity.delete(ID);
-      writes.mockImplementation((_session, chunk) => {
-        if (chunk !== "\r") open();
-        return written.push(chunk) > 0;
-      });
-      expect(await typed()).toBe("unknown");
-      expect(written).toEqual(["\u001b[200~one\ntwo\u001b[201~"]);
-    });
-    it("types once the screen shows that a permission prompt is gone", async () => {
-      touchedPermission();
-      screen = "❯ ";
+    it("nothing: it is typed and submitted", async () => {
       expect(await typed()).toBe("sent");
+      expect(written).toHaveLength(2);
     });
-    it.each([
-      ["a question", question],
-      ["a permission prompt", permission],
-    ])("sees %s that opens while the screen is read for an older one that is gone", async (_what, open) => {
-      touchedPermission();
-      screen = "❯ ";
-      whileReadingScreen = [open];
+    it("the older dialog still shows: nothing is typed", async () => {
+      screen = "❯ 1. Yes\n  2. No";
       expect(await typed()).toBe("undelivered");
       expect(written).toEqual([]);
-      activity.delete(ID);
-      touchedPermission();
-      whileReadingScreen = [nothing, open];
-      expect(await typed()).toBe("unknown");
-      expect(written).toEqual(["\u001b[200~one\ntwo\u001b[201~"]);
+    });
+    describe.each(MOMENTS)("%s", (_when, at, outcome) => {
+      it.each(CHANGES)("%s stops it", async (_what, change) => {
+        const type = answering();
+        at(change);
+        expect(await type("left")).toBe(outcome);
+        expect(written).toEqual(outcome === "unknown" ? ["\u001b[200~left\u001b[201~"] : []);
+      });
     });
   });
   it("types nothing into a shell, or where nothing is attached", async () => {

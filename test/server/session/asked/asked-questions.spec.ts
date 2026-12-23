@@ -265,16 +265,22 @@ describe("the questions put to the user", () => {
     expect(await createAskedQuestions(file).all()).toEqual([]);
   });
 
-  it("puts a new question in the place of the session's last, which an answer to the old one leaves alone", async () => {
-    const asked = createAskedQuestions(disk());
+  it.each<SendOutcome>(["sent", "undelivered", "unknown"])("leaves alone the question that took its place while an answer was %s", async (outcome) => {
+    const file = disk();
+    const asked = createAskedQuestions(file);
     const first = await ask(asked, REQUEST);
-    let second = "";
-    await asked.settle(seen(first.id), async () => {
-      second = (await ask(asked, { ...REQUEST, decision: "Which colour?" })).id;
-      return "sent";
-    });
-    expect((await asked.of("s1"))?.id).toBe(second);
+    const placed: AskedQuestion[] = [];
+    expect(
+      await asked.settle(seen(first.id), async () => {
+        placed.push(await ask(asked, { ...REQUEST, decision: "Which colour?" }));
+        return outcome;
+      }),
+    ).toBe(outcome);
+    expect(placed).toMatchObject([{ decision: "Which colour?", status: "open", attempts: 0 }]);
+    expect(await asked.all()).toEqual(placed);
+    expect(await createAskedQuestions(file).all()).toEqual(placed);
     expect(await asked.settle(seen(first.id), sent)).toBe("gone");
+    expect(await asked.settle(seen(placed[0]?.id ?? ""), sent)).toBe("sent");
   });
 
   it("does not say a question was asked that could not be saved", async () => {
