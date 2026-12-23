@@ -5,6 +5,7 @@ import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppre
 import { cellSlotKey } from "../components/cellSlotKey";
 import { holdFocusOnNextAttach } from "./useTerminalConnections";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
+import { useKeyboardChoice, useLateRemoteFocus, type KeyboardChoice } from "./lateRemoteFocus";
 import { configuredRemoteHosts } from "./configuredRemoteHosts";
 import { remoteHostStatus, type RemoteHostStatus } from "../components/remoteHostStatus";
 
@@ -69,12 +70,16 @@ const onSortAloneOf =
     });
   };
 
-// Remote cells still waiting for their host that come on screen with the one the user goes to: each would take the keyboard
-// once its host is known. A cell just added is one the user opened. With nothing else shown there is no keyboard to keep.
-const broughtAlong = (before: ScreenSnapshot, shown: Cell[], picked: (number | null)[]): Cell[] => {
-  const [shownBefore, storedBefore] = [new Set(before.shownIds), new Set(before.storedIds)];
-  const along = shown.filter((c) => !shownBefore.has(c.id) && storedBefore.has(c.id) && !picked.includes(c.uid) && hostStatusOf(c) === "pending");
-  return along.length < shown.length ? along : [];
+// The cell a change of the screen that is not a sort's was for: a remote one just added (a local one takes the keyboard as
+// it mounts), else the one a jump goes to, else the one enlarged or collapsed. Null for a page turned, undefined when the
+// change says nothing of where the user went, such as a cell the server added.
+const cellWanted = (before: ScreenSnapshot, after: ScreenSnapshot, shown: Cell[], goingTo: number | null): number | null | undefined => {
+  const storedBefore = new Set(before.storedIds);
+  const added = shown.filter((c) => !storedBefore.has(c.id) && hostStatusOf(c) === "pending").map((c) => c.uid);
+  const newest = Math.max(goingTo ?? -1, ...added);
+  if (newest >= 0) return newest;
+  if (before.zoomedUid !== after.zoomedUid) return after.zoomedUid ?? before.zoomedUid;
+  return before.page === after.page ? undefined : null;
 };
 
 // For a grid just changed under a screen that stays in front. A remote cell still waiting for its host is held until it
@@ -88,14 +93,13 @@ const keepKeyboardInFrontOf = (state: Ref<GridState>, displayCells: Ref<Cell[]>,
   });
 };
 
-/** What the grid's own moves say of the patch now running: a page turned to follow a linked cell through a sort, and the
- *  cell the keyboard is on its way to. */
-type GridMoves = { pageTurnedByLink?: () => boolean; goingTo?: () => number | null };
+/** What the grid's own moves say: a page turned to follow a linked cell through a sort, and where the user last went. */
+type GridMoves = { pageTurnedByLink?: () => boolean; keyboardChoice?: KeyboardChoice };
 
 /** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
  *  (#4072): a terminal in a cell that patch brings onto the screen does not take focus, a moved element
- *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away. When the user changes it,
- *  a remote terminal that arrives late does not take it from the one they went to (#4239).
+ *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away. A remote
+ *  terminal that arrives late does not take it from where the user has gone since (#4239).
  *  Answers what does the same for a change made under a screen in front of the grid, called right after it. */
 export function useSortReorderFocus(
   state: Ref<GridState>,
@@ -105,16 +109,22 @@ export function useSortReorderFocus(
   listMode: Readonly<Ref<boolean>>,
   jumps: GridMoves = {},
 ): () => void {
-  const holdWaiting = useWaitingHolds(state);
-  const onSortAlone = onSortAloneOf(displayCells, selectedUid, holdWaiting);
+  const { keyboardChoice = useKeyboardChoice() } = jumps;
+  const onSortAlone = onSortAloneOf(displayCells, selectedUid, useWaitingHolds(state));
   const screen = { state, displayCells, zoomedUid, listMode };
   watch(
     () => snapshotOf(screen),
     (after, before) => {
       if (sortAloneChangedScreen(before, after, jumps.pageTurnedByLink?.() ?? false)) onSortAlone(before);
-      else holdWaiting(broughtAlong(before, displayCells.value, [after.zoomedUid, jumps.goingTo?.() ?? null]));
+      else {
+        const goingTo = keyboardChoice.goingTo();
+        const wanted = cellWanted(before, after, displayCells.value, goingTo);
+        if (wanted !== undefined && (goingTo === null || wanted !== goingTo)) keyboardChoice.choose(wanted);
+      }
     },
     { flush: "pre" },
   );
+  // After the watcher above, so a choice made in the patch the list answers in is known.
+  useLateRemoteFocus(displayCells, keyboardChoice);
   return keepKeyboardInFrontOf(state, displayCells, selectedUid);
 }

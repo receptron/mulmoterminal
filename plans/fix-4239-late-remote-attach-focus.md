@@ -1,32 +1,30 @@
 # fix: a remote terminal that arrives late takes the keyboard from the one gone to (#4239)
 
 A remote cell shows no terminal until the list of configured hosts answers (`RemoteHostGate`). When it does, the
-terminal attaches and focuses itself, although the user has gone to another terminal on that page since. #4097 holds such
-a cell when a sort brought it on screen; a change the user made was left out.
+terminal attaches and focuses itself, although the user has gone to another terminal since.
 
-## Fix
+## Rule
 
-`useSortReorderFocus` already sees every change of the screen. When the change is not a sort's, it now holds the waiting
-remote cells the change brought on screen, through the same `useWaitingHolds`. A held terminal takes the keyboard only when
-nothing else has it. Doing it there covers the palette, a link, a session jump, moving the focus across a page, a page tab,
-and enlarging a cell (which brings every cell on screen), with no change in the callers.
+Every waiting terminal on screen mounts in the one patch the answer causes, so who may take the keyboard is decided there
+(`lateRemoteFocus.ts`), from where the keyboard is at that moment:
 
-Not held:
+- the cell the user last went to takes it, if nothing has it or it is still where that move left it;
+- otherwise, when nothing has it, or it is on the button of a page turned to that shows nothing else to type in, any of
+  them does, as before;
+- otherwise none does.
 
-- the cell the user goes to: `useGridJumps` says which, for the patch it causes, and the enlarged cell is one too;
-- a cell just added: the user opened it;
-- the cells of a page that shows nothing else: there is no terminal to keep the keyboard in, and the page button that was
-  pressed would otherwise keep it.
+"Went to" is a jump (`focusSoon` in `useGridJumps`), an enlarged or collapsed cell, a remote cell just added, or a page
+turned, which names no cell. A later one replaces it.
 
-`attach` read its two holds with `&&`, so the second one was left over when both were set, and would refuse a later attach
-the user asked for. Both are now read.
+## Why not marks made earlier
 
-## Left out
+The first version held the cells each change brought on screen, with exceptions for the one gone to. Review found the marks
+and the exceptions going stale: a second jump on the same page, a field used since, a page visited again, a link that opens
+the grid, several cells restored at once. Deciding at the answer needs none of them.
 
-A remote cell already on screen when the user goes to another: the page shown at load, before the list has answered.
-Nothing comes on screen then, so there is no change to act on.
+The holds of a sort (#4097) and of a change under a screen in front (#4235) are unchanged.
 
 ## Tests
 
-`GridViewLateRemote.spec.ts` mounts the grid with real focus and answers the host list only after the wanted terminal has
-the keyboard, for each way there, and the reverse for each cell that is not held.
+`GridViewLateRemote.spec.ts` mounts the grid with real focus and answers the host list late, for each way to a terminal and
+for each remote terminal that is to have the keyboard.

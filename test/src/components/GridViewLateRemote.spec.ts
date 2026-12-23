@@ -10,7 +10,7 @@ import { mayConnect } from "../../../src/components/remoteHostStatus";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { paletteTerminals } from "../../../src/composables/commandPalette";
 import { gridSessionJump } from "../../../src/composables/gridSessionJump";
-import { openCellAt, openTerminalAt } from "../../../src/composables/useNewTerminal";
+import { openCellAt, openTerminalAt, restoreCell } from "../../../src/composables/useNewTerminal";
 import { resetConfiguredRemoteHosts, useRemoteHostStatus } from "../../../src/composables/configuredRemoteHosts";
 import { REMOTE_HOST_IDS_ROUTE } from "../../../common/remoteHosts";
 
@@ -85,6 +85,10 @@ const turnPage = async (grid: VueWrapper): Promise<void> => {
   await grid.findAll('nav[aria-label="Grid tabs"] button')[1]?.trigger("click");
   await flushPromises();
 };
+const goToRemote = async (): Promise<void> => {
+  paletteTerminals.value?.goTo(REMOTE_AFTER);
+  await flushPromises();
+};
 
 beforeEach(async () => {
   localStorage.clear();
@@ -134,6 +138,56 @@ describe("a remote terminal that arrives after the user went to another", () => 
     expect(typingIn()).toBe(0);
   });
 
+  it("leaves it on the page shown at load", async () => {
+    await open([1, 3]);
+    document.querySelector<HTMLElement>('[data-terminal="2"]')?.focus();
+    await hostsAnswer();
+    expect(typingIn()).toBe(2);
+  });
+
+  it("leaves it with the terminal a link opened the grid at", async () => {
+    await router.push(`/terminals?session=${sessionOf(LOCAL)}`);
+    await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    expect(typingIn()).toBe(LOCAL);
+    await hostsAnswer();
+    expect(document.querySelectorAll("[data-terminal]")).toHaveLength(3);
+    expect(typingIn()).toBe(LOCAL);
+  });
+
+  it("leaves it with the last one gone to, after a remote one", async () => {
+    await open([REMOTE_BEFORE, REMOTE_AFTER]);
+    paletteTerminals.value?.goTo(REMOTE_AFTER);
+    await flushPromises();
+    paletteTerminals.value?.goTo(LOCAL);
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(LOCAL);
+  });
+
+  it("leaves it with the last one restored", async () => {
+    await open([], FIRST);
+    restoreCell({ session: sessionOf(20), cwd: "/w/r", remoteHost: HOST });
+    restoreCell({ session: sessionOf(21), cwd: "/w/l" });
+    await flushPromises();
+    const local = typingIn();
+    expect(local).not.toBeNull();
+    await hostsAnswer();
+    expect(typingIn()).toBe(local);
+  });
+
+  it.each([
+    ["one alone on its page", [REMOTE_BEFORE, LOCAL, REMOTE_AFTER], turnPage],
+    ["the one gone to", [REMOTE_BEFORE, REMOTE_AFTER], goToRemote],
+  ])("leaves it in a field used since, though it was for %s", async (_what, remotes, go) => {
+    const grid = await open(remotes);
+    await go(grid);
+    const note = document.querySelector(`[data-uid="${REMOTE_AFTER}"]`)?.appendChild(document.createElement("input"));
+    note?.focus();
+    await hostsAnswer();
+    expect(document.querySelectorAll("[data-terminal]")).toHaveLength(3);
+    expect(document.activeElement).toBe(note);
+  });
+
   it("leaves it with a terminal opened on that page", async () => {
     await open([REMOTE_BEFORE], FIRST + 1);
     openTerminalAt("/w/new", null);
@@ -159,6 +213,27 @@ describe("a remote terminal that the keyboard is meant for", () => {
     grid.findComponent(Grid).vm.$emit("toggle-expand", REMOTE_BEFORE);
     await flushPromises();
     await hostsAnswer();
+    expect(typingIn()).toBe(REMOTE_BEFORE);
+  });
+
+  it("takes it when nothing has it", async () => {
+    await open([1]);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await hostsAnswer();
+    expect(typingIn()).toBe(1);
+  });
+
+  // Enlarging brought it on screen for another cell; that choice is over by the time the list answers.
+  it("takes it on a page turned to after an enlargement ended", async () => {
+    const grid = await open([REMOTE_BEFORE], FIRST + 1);
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 0);
+    await flushPromises();
+    grid.findComponent(Grid).vm.$emit("toggle-expand", 0);
+    await flushPromises();
+    await hostsAnswer();
+    const button = grid.findAll<HTMLElement>('nav[aria-label="Grid tabs"] button')[1];
+    button?.element.focus();
+    await turnPage(grid);
     expect(typingIn()).toBe(REMOTE_BEFORE);
   });
 
