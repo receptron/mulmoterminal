@@ -90,27 +90,27 @@ describe("AskedCard", () => {
     const looks = ["whitespace-pre-wrap", "border-accent"].filter((name) => element.classList.contains(name));
     return [[element.tagName.toLowerCase(), ...attributes, ...looks].join(" "), ...inside];
   };
-  const THREE = ["One", "Two", "Three"].map((label) => ({ label, consequence: `${label} it is` }));
+  const SIX = ["One", "Two", "Three", "Four", "Five", "Six"].map((label) => ({ label, consequence: `${label} it is` }));
 
-  it.each([0, 1, 2])("is the question whole, and sends the option pressed, with option %i recommended", async (recommended) => {
+  it.each([0, 1, 2, 3, 4, 5])("is the question whole, and sends the option pressed, with option %i recommended", async (recommended) => {
     const figure = { mermaid: "graph LR; A-->B", caption: "A leads to B" };
     draw.mockResolvedValue({ src: "data:image/svg+xml,x", width: 30, height: 20 });
-    const optionOutline = ({ label, consequence }: (typeof THREE)[number], index: number) => [
+    const optionOutline = ({ label, consequence }: (typeof SIX)[number], index: number) => [
       `button type=button data-testid=asked-option aria-disabled=false${index === recommended ? " border-accent" : ""}`,
       ["span", ["span", label], ...(index === recommended ? [["span", "Recommended"]] : [])],
       ["span whitespace-pre-wrap", consequence],
       ...(index === recommended ? [["span whitespace-pre-wrap", "Why: It is read last"]] : []),
     ];
-    for (const pressed of [0, 1, 2]) {
+    for (const pressed of SIX.keys()) {
       posts = [];
-      const wrapper = await shown(question(`q-${recommended}-${pressed}`, { session: "s7", options: THREE, recommended, figure, attempts: 2 }));
+      const wrapper = await shown(question(`q-${recommended}-${pressed}`, { session: "s7", options: SIX, recommended, figure, attempts: 2 }));
       expect(outline(wrapper.get("[data-testid=overview-waiting]").element)).toEqual([
         "article data-testid=overview-waiting aria-label=me/app, Add a button",
         ["header", ["span", "me/app"], ["span", "Add a button"]],
         ["h3 data-testid=asked-decision", "Which side?"],
         ["p whitespace-pre-wrap", "The <b>button</b> is new."],
         ["figure", ["img src=data:image/svg+xml,x width=30 height=20 alt= data-testid=asked-figure"], ["figcaption whitespace-pre-wrap", "A leads to B"]],
-        ...THREE.map(optionOutline),
+        ...SIX.map(optionOutline),
         ["label", "Answer in your own words"],
         ["textarea rows=2 maxlength=8000 data-testid=asked-words"],
         ["button type=button data-testid=asked-send-words aria-disabled=true", "Answer with this"],
@@ -119,7 +119,7 @@ describe("AskedCard", () => {
           ["button type=button data-testid=overview-open-terminal aria-label=Open the terminal, me/app, Add a button", "Open the terminal"],
           ["button type=button data-testid=asked-put-away aria-disabled=false", "Put this question away"],
         ],
-        ["p", expect.stringContaining("not in the grid yet")],
+        ["p", expect.stringMatching(/not in the grid yet.*pick the session from the resume list of an empty cell/)],
       ]);
       expect(wrapper.get("label").attributes("for")).toBe(wrapper.get("[data-testid=asked-words]").attributes("id"));
       await wrapper.findAll("[data-testid=asked-option]")[pressed]?.trigger("click");
@@ -150,9 +150,12 @@ describe("AskedCard", () => {
     expect(posts[0]?.body).toEqual({ id: "q-words", attempts: 0, words: "The middle" });
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("was not typed in");
     wrapper.unmount();
-    const again = await shown(question("q-words", { status: "undelivered" }));
+    const again = await shown(question("q-words", { status: "undelivered", attempts: 1 }));
     expect(again.get<HTMLTextAreaElement>("[data-testid=asked-words]").element.value).toBe("The middle");
     expect(again.get("[data-testid=asked-problem]").text()).toContain("was not typed in");
+    await again.get("[data-testid=asked-send-words]").trigger("click");
+    await flushPromises();
+    expect(posts[1]?.body).toEqual({ id: "q-words", attempts: 1, words: "The middle" });
   });
 
   it.each([
@@ -512,6 +515,9 @@ describe("AskedCard", () => {
     const plain = await shown(question("q-plain", { figure }));
     expect(plain.find("[data-testid=asked-figure]").exists()).toBe(false);
     expect(plain.text()).toContain("A leads to B");
+    await plain.get("[data-testid=asked-option]").trigger("click");
+    await flushPromises();
+    expect(posts.map(({ body }) => body)).toEqual([{ id: "q-plain", attempts: 0, option: 0 }]);
     draw.mockResolvedValue({ src: "data:image/svg+xml,x", width: 30, height: 20 });
     const wrapper = await shown(question("q-figure", { figure }));
     expect(draw).toHaveBeenLastCalledWith("graph LR; A-->B");
