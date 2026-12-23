@@ -407,7 +407,7 @@ vi.mock("../../../src/composables/useGridDeepLink", async (orig) => {
   };
 });
 
-const slots = vi.hoisted(() => ({ live: new Set<string>(), connecting: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
+const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
 const focusSuppressed = vi.hoisted(() => [] as number[]);
 vi.mock("../../../src/composables/sortEntrantFocus", async (orig) => {
   const actual = await orig<typeof import("../../../src/composables/sortEntrantFocus")>();
@@ -424,7 +424,6 @@ vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   focus: (key: string) => focused.push(key),
   slotLive: (key: string) => slots.live.has(key),
-  slotGoesOn: (key: string) => slots.connecting.has(key),
   sendAttention: (key: string, waiting: boolean) => attentionSent.push({ key, waiting }),
   release: (key: string) => slots.released.push(key),
   terminate: (key: string) => {
@@ -438,6 +437,7 @@ import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/composables/commandPalette";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
+import { whileRemovingWorktree } from "../../../src/components/worktreeRemovals";
 import { connView, holdFocusOnNextAttach, takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 
 const uuid = (n: number) => `${String(n % 10).repeat(8)}-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
@@ -1804,33 +1804,90 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
-  it.each([
-    { name: "a chat just started", more: {}, connects: false },
-    { name: "a reopened session whose terminal is connected", more: { resumedIn: WORKTREE }, connects: true },
-  ])("leaves the cell already here as it is for $name", async ({ more, connects }) => {
-    storeCell(stored);
-    if (connects) slots.connecting.add(cellSlotKey(stored.id));
+  type Terminal = "none" | "connected" | "connecting" | "disconnected";
+  const withTerminal = (cellId: string, status: Terminal) => {
+    slots.released.length = 0;
+    if (status === "none") return;
+    slots.live.add(cellSlotKey(cellId));
+    connView.set(cellSlotKey(cellId), {
+      status,
+      serverCwd: "/w",
+      inCopyMode: false,
+      copyModeAtTop: false,
+      scrolledUpInApp: false,
+      heatLevel: 0,
+      heatFinales: 0,
+      sessionEnded: false,
+      commandExited: false,
+    });
+  };
+  const forgetTerminal = (cellId: string) => {
+    slots.live.delete(cellSlotKey(cellId));
+    connView.delete(cellSlotKey(cellId));
+  };
+  const reopen = async (more: { resumedIn?: string } = { resumedIn: WORKTREE }) => {
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
-    const { w, cells } = await mountCells();
     placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, ...more });
     await flushPromises();
+  };
+
+  it.each<{ name: string; more: { resumedIn?: string }; status: Terminal }>([
+    { name: "a chat just started", more: {}, status: "none" },
+    { name: "a chat just started, its terminal stopped", more: {}, status: "disconnected" },
+    { name: "a reopened session whose terminal is connected", more: { resumedIn: WORKTREE }, status: "connected" },
+  ])("leaves the cell already here as it is for $name", async ({ more, status }) => {
+    storeCell(stored);
+    withTerminal(stored.id, status);
+    const { w, cells } = await mountCells();
+    await reopen(more);
     expect(cells()).toEqual([stored]);
-    slots.connecting.clear();
+    expect(slots.released).toEqual([]);
+    forgetTerminal(stored.id);
     w.unmount();
   });
 
-  it("opens the session again in place when the cell already here has no terminal that comes back", async () => {
-    storeCell(stored);
-    slots.released.length = 0;
-    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+  it.each<Terminal>(["none", "disconnected", "connecting"])("opens the session again in place of a cell whose terminal is: %s", async (status) => {
+    storeCell({ ...stored, agent: "codex", account: "second" });
+    withTerminal(stored.id, status);
     const { w, cells } = await mountCells();
-    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, resumedIn: WORKTREE });
-    await flushPromises();
+    await reopen();
     expect(cells()).toHaveLength(1);
-    expect(cells()[0]).toMatchObject({ session: SPAWNED, cwd: WORKTREE, opened: true });
+    expect(cells()[0]).toMatchObject({ session: SPAWNED, cwd: WORKTREE, opened: true, agent: "codex", account: "second" });
     expect(cells()[0]?.id).not.toBe(stored.id);
     expect(cells()[0]?.uid).not.toBe(stored.uid);
     expect(slots.released).toEqual([cellSlotKey(stored.id)]);
+    forgetTerminal(stored.id);
+    w.unmount();
+  });
+
+  // Its terminal has ended, but the cell still waits for the answer, and the directory is going.
+  it("leaves a cell alone while its worktree is being removed", async () => {
+    storeCell(stored);
+    withTerminal(stored.id, "none");
+    const { w, cells } = await mountCells();
+    let settle = () => {};
+    const removal = whileRemovingWorktree(cellSlotKey(stored.id), () => new Promise<void>((done) => (settle = done)));
+    await reopen();
+    expect(cells()).toEqual([stored]);
+    settle();
+    await removal;
+    await reopen();
+    expect(cells()[0]).toMatchObject({ opened: true });
+    w.unmount();
+  });
+
+  // A cell connects by being mounted, and a tiled grid mounts the page on screen only.
+  it.each([
+    { name: "one already here", here: true },
+    { name: "a new one", here: false },
+  ])("shows the page of the reopened cell: $name", async ({ here }) => {
+    const others = Array.from({ length: 9 }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
+    const cells = here ? [...others, { ...stored, uid: 9 }] : others;
+    localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 0, sortMode: "manual" }));
+    const { w, cells: onScreen } = await mountCells();
+    expect(onScreen().some((c) => c.session === SPAWNED)).toBe(false);
+    await reopen();
+    expect(onScreen().map((c) => c.session)).toEqual([SPAWNED]);
     w.unmount();
   });
 

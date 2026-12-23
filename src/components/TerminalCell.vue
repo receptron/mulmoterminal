@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { cellSlotKey } from "./cellSlotKey";
+import { whileRemovingWorktree } from "./worktreeRemovals";
 import { ref, computed, nextTick, watch, onMounted, onUnmounted, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import TerminalView from "./Terminal.vue";
@@ -1273,7 +1274,7 @@ async function removeAndClose() {
     teardown();
     return;
   }
-  await runCloseAction(REMOVE_KEY, () => requestRemove(dir));
+  await runCloseAction(REMOVE_KEY, () => whileRemovingWorktree(slotKey.value, () => requestRemove(dir)));
 }
 
 async function requestRemove(dir: string) {

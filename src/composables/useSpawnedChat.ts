@@ -43,9 +43,7 @@ export interface SpawnedChatRequest {
    *  button, cron) says nothing here and gets the grid's ordinary behaviour. */
   canvas?: boolean;
 }
-/** Returns whether the grid actually took it. `false` means the grid was FULL and fell back to
- *  showing the session in the single view — the one case where bringing the grid on screen would
- *  take the user away from where the session just appeared. */
+/** Returns whether the grid actually took it. `false` means the grid was FULL, so the session has no cell. */
 type Handler = (req: SpawnedChatRequest) => boolean;
 
 const queue = createHandlerQueue<SpawnedChatRequest, boolean>();
@@ -77,8 +75,7 @@ export function placeSpawnedChat(req: SpawnedChatRequest, opts: PlaceOptions = {
   // survived one, the queue-and-navigate path did this by accident, and it stopped happening the
   // moment the grid stopped unmounting.
   //
-  // NOT when the grid refused it. A full grid falls back to the single view, and pushing here
-  // would drag the user off the view the session was just shown in (Codex, PR #1193).
+  // NOT when the grid refused it: a full grid shows no cell for it, so there is nothing to go to.
   if (!goingToTheGrid) return false;
   if (opts.reveal === false) return true;
   // The office's documents are not the grid in front either: a chat started there is shown in the

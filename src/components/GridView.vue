@@ -29,7 +29,6 @@ import {
   runScriptInNewCell,
   insertCellAfter,
   openedByUser,
-  reopenCell,
   revealCell,
   shellCell,
   isOccupied,
@@ -95,6 +94,7 @@ import { isDrawnResult } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
+import { reopenInPlace } from "./reopenInPlace";
 import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell";
 
 // The multi-terminal grid view, shown at /terminals. Leaving the grid is just a
@@ -428,9 +428,13 @@ function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
   const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
   const placed = insertCellAfter(state.value, afterUid, restored ? openedNow(cell) : openedByUser(cell));
-  const order = orderOf(placed).map((c) => c.uid);
-  state.value = revealCell(placed, uid, order);
+  showCell(placed, uid);
   return true;
+}
+/** `next`, on the page that shows the cell `uid`. */
+function showCell(next: GridState, uid: number): void {
+  const order = orderOf(next).map((c) => c.uid);
+  state.value = revealCell(next, uid, order);
 }
 const openNewTerminal = ({ cwd, afterSlotKey, agent, cell, restored }: NewTerminalRequest) => {
   const after = afterSlotKey === null ? null : uidOfSlotKey(state.value.cells, afterSlotKey);
@@ -654,14 +658,6 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-// A cell whose terminal is there keeps it. One left without (another tab took it over, or its page was not shown) opens anew.
-function reopenHere(here: GridState["cells"][number], cwd: string): void {
-  const slot = cellSlotKey(here.id);
-  if (conn.slotGoesOn(slot)) return;
-  conn.release(slot);
-  state.value = reopenCell(state.value, here.uid, cwd);
-}
-
 // Place a chat the server spawned, or a session it found for the user to reopen (`resumedIn`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
@@ -673,7 +669,8 @@ const placeChat = ({ id, agent, canvas, resumedIn }: SpawnedChatRequest): boolea
   closeNotice.forget(id);
   const here = localCellOf(state.value.cells, id);
   if (here) {
-    if (resumedIn !== undefined) reopenHere(here, resumedIn);
+    const reopened = resumedIn === undefined ? null : reopenInPlace(state.value, here, resumedIn);
+    if (reopened) showCell(reopened, state.value.nextUid);
     return true;
   }
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
@@ -693,7 +690,9 @@ const placeChat = ({ id, agent, canvas, resumedIn }: SpawnedChatRequest): boolea
     console.warn(`[grid] full (${MAX_TERMINALS} cells) — session ${id} is left waiting for room`);
     return false;
   }
-  state.value = placed;
+  // One that is not running connects only when its cell is on screen.
+  if (resumedIn === undefined) state.value = placed;
+  else showCell(placed, state.value.nextUid);
   // A collection is already waiting in this session's Canvas. The pane exists only beside an
   // ENLARGED cell, so a card in a tiled one is two gestures away and invisible until both are
   // made — which is how a seeded collection reads as a feature that does nothing. Reuses the

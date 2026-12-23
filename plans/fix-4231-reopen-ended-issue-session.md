@@ -14,13 +14,17 @@ is closed and went. A cell already here whose terminal had stopped stayed stoppe
 - The new cell counts as opened by the user (`openedByUser`), as one resumed from the launch form does. That is what lets
   it start a session the server remembers as closed. It is only right together with the directory: without it, the cell
   would start a new session elsewhere.
-- For a cell already here, `slotGoesOn` tells a terminal that is connected or reconnecting, which is left alone, from one
-  that ended, was taken over, or was never connected in this page. The latter is opened again in its place (`reopenCell`)
-  with a new uid and id, so that nothing of the stopped terminal is left in it. Its custom agent and account stay.
+- A cell already here whose terminal is connected is left alone. Any other (it ended, was taken over, waits to reconnect,
+  or was never connected in this page) is opened again in its place (`reopenCell`) with a new uid and id, so that nothing
+  of the old terminal is left in it. Its agent, custom agent and account stay. One that reconnects by itself would go on
+  with the session, which the server refuses once it is closed.
+- A cell removing its worktree has ended its terminal too, and still waits for the answer. It says so
+  (`worktreeRemovals.ts`) and is left alone.
+- The page with the reopened cell is shown, since a cell connects by being mounted.
 
 A chat the server has just started is placed as before.
 
 ## Left out
 
-- When the grid is full, the session waits without a cell, as before.
-- A placed chat's cell can land on a page not on screen when the grid is sorted, as before; it connects when shown.
+- When the grid is full, the session gets no cell, as before. Nothing tries again: Start has to be pressed once there is room.
+- A close from elsewhere within the one request Start makes does not stop the reopening: the user has asked for it.

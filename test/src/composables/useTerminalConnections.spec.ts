@@ -376,44 +376,6 @@ describe("useTerminalConnections — detached-slot state replay", () => {
 //
 // The observable contract is the resize frame on the wire, not a call count, so that is what these
 // assert.
-describe("slotGoesOn", () => {
-  const KEY = "cell-goes-on";
-  beforeEach(() => {
-    vi.useFakeTimers();
-    FakeWebSocket.instances.length = 0;
-    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
-  });
-  afterEach(() => {
-    conn.release(KEY);
-    vi.useRealTimers();
-  });
-  const connected = () => {
-    conn.attach(KEY, target("sess-1"), {}, document.createElement("div"));
-    const ws = FakeWebSocket.instances.at(-1);
-    if (!ws) throw new Error("no socket created");
-    ws.onopen?.();
-    return ws;
-  };
-
-  it("holds for a connected slot, and for one that reconnects by itself", () => {
-    const ws = connected();
-    expect(conn.slotGoesOn(KEY)).toBe(true);
-    ws.onclose?.();
-    expect(conn.slotGoesOn(KEY)).toBe(true);
-  });
-
-  it.each(["superseded", "exit", "closed"])("does not hold once the server has said %s", (type) => {
-    const ws = connected();
-    ws.onmessage?.({ data: JSON.stringify({ type }) });
-    ws.onclose?.();
-    expect(conn.slotGoesOn(KEY)).toBe(false);
-  });
-
-  it("does not hold for a cell that has no slot", () => {
-    expect(conn.slotGoesOn("cell-never-shown")).toBe(false);
-  });
-});
-
 describe("setFont — a font change must reach the PTY, not just the canvas", () => {
   const FONT = { size: 14, family: "'JetBrains Mono', monospace" };
   const resizes = (ws: FakeWebSocket) => ws.sent.filter((m) => JSON.parse(m).type === "resize");

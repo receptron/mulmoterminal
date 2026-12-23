@@ -864,12 +864,6 @@ export const listSlots = (): SlotInfo[] => [...conns.values()].flatMap((c) => re
  *  would re-terminate a session id the state still remembers. */
 export const slotLive = (key: string): boolean => conns.has(key);
 
-/** Whether the slot is connected, or will be again by itself: not one whose session ended or was taken over. */
-export function slotGoesOn(key: string): boolean {
-  const c = conns.get(key);
-  return c !== undefined && connectionWillReturn({ released: c.released, sawExit: c.sawExit, isCommand: !!c.target.command });
-}
-
 // Insert text (a path, or space-joined paths) at the cursor via the normal input
 // channel — no trailing CR, so the user reviews and submits.
 // `focus: false` is for a KEY sent by a control that is not the terminal (the chat view's Stop):
