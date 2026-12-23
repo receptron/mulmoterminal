@@ -28,6 +28,10 @@ let written: string[];
 let about: { open: string | null; closed: string[] } | null;
 /** The sessions another window holds. */
 let heldElsewhere: string[];
+/** Whether asking who holds a session fails. */
+let occupancyFails: boolean;
+/** The ids the server says sessions run under, when not their own. */
+let runningKeys: Record<string, string>;
 /** The cells closed through the grid, which ends their session too. */
 let closedByGrid: number[];
 /** Held back until this settles: what the server says of who holds a session. */
@@ -56,7 +60,7 @@ function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[]
 }
 
 function answerFor(url: string, occupied: string | undefined): unknown {
-  if (occupied) return { id: occupied, attached: heldElsewhere.includes(occupied), runningKey: null };
+  if (occupied) return { id: occupied, attached: heldElsewhere.includes(occupied), runningKey: runningKeys[occupied] ?? null };
   if (url.endsWith("/conversations") && about) return about;
   if (url.includes("/api/office/documents")) return { documents: listedDocuments };
   return { sessions: written.map((id) => ({ id, title: "t", mtime: 1 })), cwd: WORKSPACE };
@@ -67,6 +71,8 @@ beforeEach(() => {
   written = [];
   about = null;
   heldElsewhere = [];
+  runningKeys = {};
+  occupancyFails = false;
   closedByGrid = [];
   occupancyGate = null;
   listedDocuments = [doc()];
@@ -84,6 +90,7 @@ beforeEach(() => {
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
       }
       if (url.includes("/occupancy")) await occupancyGate;
+      if (occupancyFails && url.includes("/occupancy")) return new Response("no", { status: 500 });
       if (documentsFail && url.endsWith("/api/office/documents")) return new Response("no", { status: 500 });
       const occupied = /\/api\/sessions\/occupancy\?id=(.+)$/.exec(url)?.[1];
       const body = answerFor(url, occupied);
@@ -183,6 +190,70 @@ describe("opening a document", () => {
     expect(await documents.open(doc())).toBe("full");
     expect(state.value.cells).toHaveLength(MAX_TERMINALS);
     expect(posts).toEqual([]);
+  });
+});
+
+// Two cells of one session take it from each other (#4241).
+describe("opening a document whose last conversation has a cell", () => {
+  const openWhileAsked = async (here: Cell[], arriving: Cell | null, listed = ["s2"]) => {
+    about = { open: "s2", closed: [] };
+    let answer = (): void => undefined;
+    occupancyGate = new Promise((resolve) => (answer = resolve));
+    const { state, documents } = setup(here, 1, [doc(listed)]);
+    const opening = documents.open(doc(listed));
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/occupancy"))).toBe(true));
+    if (arriving) state.value = { ...state.value, cells: [...state.value.cells, arriving], nextUid: arriving.uid + 1 };
+    answer();
+    return { state, opening };
+  };
+  // The list of documents was read before the conversation was tied to this one, so only the server names it.
+  it.each([
+    ["held, by the cell itself", false],
+    ["unreadable", true],
+  ])("shows it whatever the server says of who holds it: %s", async (_name, unreadable) => {
+    heldElsewhere = ["s2"];
+    occupancyFails = unreadable;
+    const { state, opening } = await openWhileAsked([cell(1, "s1")], cell(2, "s2"), []);
+    expect(await opening).toBe("shown");
+    expect(state.value.expanded).toBe(2);
+    expect(state.value.cells).toHaveLength(2);
+  });
+
+  const cellsOf = (state: { value: GridState }, session: string): number[] =>
+    state.value.cells.filter((each) => each.session === session && !each.remoteHost).map((each) => each.uid);
+
+  it.each([
+    ["free", null],
+    ["held, by the cell itself", "s2"],
+    ["free, and running under another id", null, "k2"],
+  ])("shows the cell that appeared while the server was asked: %s", async (_name, heldBy, key = "s2") => {
+    if (heldBy) heldElsewhere = [heldBy];
+    if (key !== "s2") runningKeys = { s2: key };
+    const { state, opening } = await openWhileAsked([cell(1, "s1")], cell(2, key));
+    expect(await opening).toBe("shown");
+    expect(state.value.expanded).toBe(2);
+    expect(state.value.cells).toHaveLength(2);
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: key } }]);
+  });
+
+  // Not one of the office's own conversations (`isOfficeCell`), so a document does not pick it. The list of chats can.
+  it.each<[string, Partial<Cell>]>([
+    ["a custom agent's", { customAgent: "mine" }],
+    ["one in another directory", { cwd: "/repo" }],
+  ])("starts a new conversation when the cell is not one of the office's own: %s", async (_name, extra) => {
+    written = ["s1"];
+    const { state, opening } = await openWhileAsked([cell(1, "s1"), { ...cell(2, "s2"), ...extra }], null);
+    await vi.waitFor(() => expect(state.value.cells).toHaveLength(3));
+    expect(cellsOf(state, "s2")).toEqual([2]);
+    state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
+    expect(await opening).toBe("opened");
+    expect(posts.map((each) => each.body)).toEqual([{ sessionId: "s-new" }]);
+  });
+
+  it("resumes it beside a remote cell of the same id, which is another conversation", async () => {
+    const { state, opening } = await openWhileAsked([cell(1, "s1"), { ...cell(2, "s2"), remoteHost: "box" }], null);
+    expect(await opening).toBe("opened");
+    expect(cellsOf(state, "s2")).toEqual([state.value.expanded]);
   });
 });
 
@@ -502,6 +573,19 @@ describe("opening a document whose conversation is not on screen", () => {
     answer();
     expect(await opening).toBe("failed");
     expect(posts).toEqual([]);
+    expect(state.value.cells).toHaveLength(1);
+  });
+
+  it("resumes nothing when the workspace changes and the conversation is free", async () => {
+    about = { open: "s-doc", closed: [] };
+    let answer = (): void => undefined;
+    occupancyGate = new Promise((resolve) => (answer = resolve));
+    const { state, documents, workspace } = setup([cell(1, "s1")], 1, [doc(["s-doc"])]);
+    const opening = documents.open(doc(["s-doc"]));
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/occupancy"))).toBe(true));
+    workspace.value = "/home/me/other";
+    answer();
+    expect(await opening).toBe("failed");
     expect(state.value.cells).toHaveLength(1);
   });
 });
