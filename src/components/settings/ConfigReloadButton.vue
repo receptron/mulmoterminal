@@ -1,26 +1,33 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { wholeListSavesSettled, wholeListSavesWentWell } from "../../composables/wholeListSaver";
 import { reloadConfigFile, type ConfigReloadOutcome } from "../../composables/configReload";
+import { reloadPage } from "../../utils/reloadPage";
 
 // Reads ~/.mulmoterminal/config.json again after a hand-edit, or one an agent made with its own
 // tools (#2627). What the server adopted reaches this page by reloading it: every screen then reads
 // the config the one way it always does, rather than a second path that could miss one.
-const emit = defineEmits<{ (e: "reloaded"): void }>();
 const { t } = useI18n();
 const busy = ref(false);
 const refusal = ref<Extract<ConfigReloadOutcome, { ok: false }> | null>(null);
 
+// Saves are waited for before, so the file has them, and after, because reloading the page drops one
+// still waiting its turn. A failed one stops it only before: once the server has read the file, this page
+// is out of date. Not an event for the modal, which may be closed by then.
+async function reloadOnceSaved(): Promise<void> {
+  if (!(await wholeListSavesWentWell())) return;
+  const outcome = await reloadConfigFile();
+  refusal.value = outcome.ok ? null : outcome;
+  if (!outcome.ok) return;
+  await wholeListSavesSettled();
+  reloadPage();
+}
+
 async function reload() {
   busy.value = true;
-  const outcome = await reloadConfigFile();
+  await reloadOnceSaved();
   busy.value = false;
-  if (outcome.ok) {
-    refusal.value = null;
-    emit("reloaded");
-    return;
-  }
-  refusal.value = outcome;
 }
 </script>
 

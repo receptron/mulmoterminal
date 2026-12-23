@@ -1,4 +1,4 @@
-import { shallowRef } from "vue";
+import { computed, shallowRef } from "vue";
 import { CONFIG_SAVE_REFUSAL_STATUS, CONFIG_VALUE_REJECTED_STATUS, isConfigSaveRefusal, type ConfigSaveRefusal } from "../../common/configSaveRefusal";
 import { isRecord } from "../../common/isRecord";
 import { isRequestTimeout } from "../utils/requestTimeout";
@@ -27,6 +27,9 @@ export function reasonOfThrow(err: unknown, status: number | null): ConfigSaveRe
   return status === null ? { kind: "unreachable" } : { kind: "unclear", status };
 }
 
+/** Whether the server may have made the save all the same: the answer that would say so did not arrive. */
+export const mayBeSaved = ({ kind }: ConfigSaveReason): boolean => kind === "unreachable" || kind === "noAnswer" || kind === "unclear";
+
 /** One editable copy of a value that is saved whole. Each save of it holds every edit made to that copy
  *  before, refused ones included, so a later one settles an earlier. A copy started over is a new draft. */
 export interface SaveDraft {
@@ -34,31 +37,19 @@ export interface SaveDraft {
 }
 export const newSaveDraft = (): SaveDraft => ({ takenUpTo: 0 });
 
-let publishing: SaveDraft | null = null;
-export const draftBeingPublished = (): SaveDraft | null => publishing;
-
-/** Marks the saves `publish` starts as the draft's. They start synchronously, however many components
- *  the event passes through on the way. */
-export function publishDraft(draft: SaveDraft, publish: () => void): void {
-  publishing = draft;
-  try {
-    publish();
-  } finally {
-    publishing = null;
-  }
-}
-
 /** One save as the user asked for it. `askedAt` is a `configSaveTicket()` taken at that moment. */
 export interface ConfigSaveRequest {
   askedAt: number;
   draft: SaveDraft | null;
 }
 
-const failure = shallowRef<{ at: number; request: ConfigSaveRequest; reason: ConfigSaveReason } | null>(null);
+// Newest last, and one per draft: a failure of one list says nothing about another's.
+const failures = shallowRef<{ at: number; request: ConfigSaveRequest; reason: ConfigSaveReason }[]>([]);
 let clock = 0;
 
-/** The last save that failed, until a later one is taken. */
-export const configSaveFailure = failure;
+/** The last save that failed and is not settled by a later one. */
+export const configSaveFailure = computed(() => failures.value.at(-1) ?? null);
+export const configSaveFailedSince = (ticket: number): boolean => failures.value.some(({ at }) => at > ticket);
 
 /** Orders requests and failures: a larger one happened later. */
 export const configSaveTicket = (): number => ++clock;
@@ -66,16 +57,18 @@ export const configSaveTicket = (): number => ++clock;
 const settledByDraft = ({ askedAt, draft }: ConfigSaveRequest): boolean => draft !== null && draft.takenUpTo > askedAt;
 
 export function noteConfigSaveFailed(request: ConfigSaveRequest, reason: ConfigSaveReason): void {
-  if (!settledByDraft(request)) failure.value = { at: configSaveTicket(), request, reason };
+  if (settledByDraft(request)) return;
+  const others = failures.value.filter((failure) => failure.request.draft !== request.draft);
+  failures.value = [...others, { at: configSaveTicket(), request, reason }];
 }
 
 /** A save asked for before the failure says nothing about it, so it leaves the explanation up — unless
  *  it is a later one of the same draft. */
 export function noteConfigSaved({ askedAt, draft }: ConfigSaveRequest): void {
   if (draft) draft.takenUpTo = Math.max(draft.takenUpTo, askedAt);
-  if (failure.value && (askedAt > failure.value.at || settledByDraft(failure.value.request))) failure.value = null;
+  failures.value = failures.value.filter(({ at, request }) => askedAt <= at && !settledByDraft(request));
 }
 
 export function forgetConfigSaveFailure(): void {
-  failure.value = null;
+  failures.value = [];
 }
