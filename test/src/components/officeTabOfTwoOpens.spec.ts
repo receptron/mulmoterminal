@@ -6,7 +6,7 @@ import { i18n } from "../../../src/i18n";
 import { router } from "../../../src/router/index";
 import { officeMode } from "../../../src/composables/officeMode";
 import { bindOfficeGrid } from "../../../src/composables/officeChats";
-import { forgetOpenedIn, officeOpenedIn } from "../../../src/composables/officeOpenedIn";
+import { forgetOpenedIn, officeOpenedIn, officeOpens } from "../../../src/composables/officeOpenedIn";
 import type { GridState } from "../../../src/components/gridTabs";
 import OfficeDocuments from "../../../src/components/OfficeDocuments.vue";
 import OfficeDocumentTabs from "../../../src/components/OfficeDocumentTabs.vue";
@@ -84,7 +84,11 @@ it.each([
 it("does not take the browser's clock for an answer that breaks off", async () => {
   await openAndLeave(0);
   await openAndLeave(1);
+  const opens = officeOpens();
   await answer(0, new Response("{", { status: 200 }));
+  // Counted all the same: the list of documents is read again on it.
+  expect(officeOpens()).toBe(opens + 1);
+  expect(officeOpenedIn().get("s1")?.has("first") ?? false).toBe(false);
   await answer(1, Response.json({ ok: true, shownAt: CHANGED_AT + 1 }));
   // Ahead of the server, whose time of day is that of the documents here.
   expect(Date.now()).toBeGreaterThan(CHANGED_AT + 1);
