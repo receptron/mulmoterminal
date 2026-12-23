@@ -1899,6 +1899,18 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
+  it("shows the page a sort puts a conversation resumed from the launch panel on", async () => {
+    const others = Array.from({ length: 9 }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: others, expanded: null, page: 0, sortMode: "auto" }));
+    const { w, cells: onScreen } = await mountCells();
+    w.findComponent(ToolbarStub).vm.$emit("add-terminal");
+    await flushPromises();
+    w.findComponent({ name: "LaunchPanel" }).vm.$emit("resume", { id: IDS.blocked, cwd: "/w", agent: "claude" });
+    await flushPromises();
+    expect(onScreen()[0]).toMatchObject({ session: IDS.blocked, opened: true });
+    w.unmount();
+  });
+
   // The placed chat is this machine's (#4157): a remote cell carrying its id is not the one whose
   // Canvas opens.
   it("opens the Canvas of the placed cell, not a remote cell with the same session", async () => {

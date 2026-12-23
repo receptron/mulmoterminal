@@ -27,6 +27,7 @@ A chat the server has just started is placed as before.
 
 ## Left out
 
+- The server finds an ended conversation of Claude only, by its transcript; of the other agents it finds one that still runs.
 - When the grid is full, the session gets no cell, as before. Nothing tries again: Start has to be pressed once there is room.
 - A sort by directory priority reads the priority of a directory new to the grid from the server, and can move the cell to
   another page after that, as for a cell started from the launch form.
