@@ -81,10 +81,14 @@ The same run of tmux that types makes sure that the pane is not the agent's, so 
   ended gets nothing either. A session from before the recorder (12.1) has to be restarted for these. The phone shows the current
   pane and types there.
 - A message closes history, so the browser is told that the pane left copy-mode (its banner, and its paste marks). When tmux cannot
-  say whether the program asked for the marks, or the browser is shown another session, it is asked again a few times.
+  say whether the program asked for the marks, it is asked again a few times. A browser whose client was switched to another
+  session is told nothing of this one, and is told at the first key after it is back.
 - psmux stays as it was: whether it writes to a named pane was never tried.
 
 ## Tests
 
 On a real tmux with its own absolute socket: the marks, the cursor keys, history shown, split, and each refusal.
 With tmux replaced: each outcome, which writer takes which way, and what each sender makes of it. In the app: a chat message and a dialog's answer with a popup open.
+
+What the checks before a write do not know (keys typed through a client switched to another session, an Enter in a popup over
+the agent's first screen, the dialogs of an agent another server started) is as on `main` and is #4277.

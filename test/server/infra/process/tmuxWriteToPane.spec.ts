@@ -26,6 +26,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   spawnCapture: (_file: string, args: string[], { input, timeoutMs }: { input?: string; timeoutMs?: number } = {}) => tmux.answer({ args, input, timeoutMs }),
 }));
 const { spawnCapture: run } = await vi.importActual<{ spawnCapture: typeof spawnCapture }>("../../../../server/infra/process/spawnCapture");
+const { paneExitWrapped } = await import("../../../../server/infra/process/tmux-pane-exit");
 const { tmuxTypeBesideAgent, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
 
 const ID = "11111111-2222-4333-8444-555555555555";
@@ -119,7 +120,11 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
   const real = (args: string[], input?: string) => run("tmux", ["-S", socket, "-f", "/dev/null", ...args], { env, ...(input === undefined ? {} : { input }) });
   const pane = `=mt-${ID}:`;
   const received = (name: string) => readFileSync(path.join(dir, name), "utf8");
-  const reader = (name: string, ...named: string[]) => ["env", process.execPath, "-e", KEEP_INPUT, path.join(dir, name), ...named];
+  const reader = (name: string, ...given: string[]) => ["env", process.execPath, "-e", KEEP_INPUT, path.join(dir, name), ...given];
+  const recorded = ([file = "", ...args]: string[]) => {
+    const wrapped = paneExitWrapped(`mt-${ID}`, file, args);
+    return [wrapped.file, ...wrapped.args];
+  };
   const isReading = async (name: string) => vi.waitFor(() => expect(existsSync(path.join(dir, name))).toBe(true), WAIT);
   const write = (text: string) => tmuxWriteToPane(ID, text);
 
@@ -130,7 +135,7 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
   beforeEach(async () => {
     real(["kill-session", "-t", `=mt-${ID}`]);
     ["agent", "asking", "other", "another"].forEach((name) => rmSync(path.join(dir, name), { force: true }));
-    real(["new-session", "-d", "-s", `mt-${ID}`, ...reader("agent", `mt-${ID}`)]);
+    real(["new-session", "-d", "-s", `mt-${ID}`, ...recorded(reader("agent"))]);
     await isReading("agent");
   }, 30_000);
   afterAll(() => {
@@ -161,17 +166,17 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
     expect(received("agent")).toBe("KEPT");
   });
   it("writes nothing beside another pane or window", async () => {
-    real(["split-window", "-t", pane, ...reader("other", `mt-${ID}`)]);
+    real(["split-window", "-t", pane, ...recorded(reader("other"))]);
     await isReading("other");
     refusesAll();
     real(["kill-pane", "-a", "-t", pane]);
-    real(["new-window", "-d", "-t", pane, ...reader("other", `mt-${ID}`)]);
+    real(["new-window", "-d", "-t", pane, ...recorded(reader("other"))]);
     refusesAll();
     expect(received("other")).toBe("");
   });
   it("writes nothing to a pane left alone that is not the agent's", async () => {
     const agent = real(["display-message", "-p", "-t", pane, "#{pane_id}"]).stdout.trim();
-    real(["split-window", "-t", pane, ...reader("left")]);
+    real(["split-window", "-t", pane, ...reader("left", `mt-${ID}`)]);
     real(["kill-pane", "-t", agent]);
     await isReading("left");
     refusesAll();
@@ -219,7 +224,7 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
       await both("asking", `q\u001bOB\u0003${TEXT}${TEXT}`);
     });
     it("goes to the pane the user is on in a terminal they have split", async () => {
-      real(["split-window", "-t", pane, ...reader("other")]);
+      real(["split-window", "-t", pane, ...reader("other", `mt-${ID}`)]);
       await isReading("other");
       typed("here");
       await both("other", "here");
@@ -230,7 +235,7 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
       const agent = real(["display-message", "-p", "-t", pane, "#{pane_id}"]).stdout.trim();
       const keys = ["\u0003", TEXT, "\r", DOWN];
       const refused = keys.map(() => "refused");
-      real(["split-window", "-t", pane, ...reader("other")]);
+      real(["split-window", "-t", pane, ...reader("other", `mt-${ID}`)]);
       await isReading("other");
       expect(toAgent(...keys)).toEqual(refused);
       real(["copy-mode", "-t", pane]);
@@ -257,7 +262,7 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
       real(["select-pane", "-d", "-t", pane]);
       expect(beside("LOST")).toEqual(["refused"]);
       real(["select-pane", "-e", "-t", pane]);
-      real(["split-window", "-t", pane, ...reader("other")]);
+      real(["split-window", "-t", pane, ...reader("other", `mt-${ID}`)]);
       await isReading("other");
       expect(beside("ls", "\r")).toEqual(["written", "written"]);
       await both("other", "ls\r");

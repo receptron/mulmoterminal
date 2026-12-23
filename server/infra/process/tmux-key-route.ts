@@ -1,5 +1,6 @@
 // Whether a key written to our tmux client right now reaches the program in the pane. Pure: tmux.ts
 // runs the two probes, this reads them.
+import { EXIT_RECORDER_NAME } from "./tmux-pane-exit.js";
 
 /** One display-message for both pane states: a mode (copy-mode takes every key itself) and input
  *  disabled (`select-pane -d`, which drops keys outside any mode). */
@@ -9,9 +10,9 @@ export const KEY_ROUTE_PANE_FORMAT = "#{pane_in_mode}|#{pane_input_off}";
 export const KEY_ROUTE_CLIENT_FORMAT = "#{client_pid}|#{client_readonly}|#{client_key_table}";
 const ROOT_KEY_TABLE = "root";
 
-/** How many panes the session has, and whether the one that takes the keys was started by the exit recorder, which is
- *  given the session's name (tmux-pane-exit.ts). One the user opened was not. */
-const IS_RECORDER = "#{m:*#{session_name}*,#{pane_start_command}}";
+/** How many panes the session has, and whether the one that takes the keys was started by the exit recorder for this
+ *  session (tmux-pane-exit.ts). One the user opened was not, even with the session's name in its command. */
+const IS_RECORDER = `#{m:*${EXIT_RECORDER_NAME}*#{session_name}*,#{pane_start_command}}`;
 export const AGENT_PANE_FORMAT = `#{window_panes}|#{session_windows}|${IS_RECORDER}`;
 
 const isEqual = (field: string, value: string): string => `#{==:#{${field}},${value}}`;

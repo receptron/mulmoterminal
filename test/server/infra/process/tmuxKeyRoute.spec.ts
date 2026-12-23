@@ -3,6 +3,7 @@
 // and the rule that reads them. Every state tmux does not report plainly counts as "cannot say".
 import { describe, expect, it, vi } from "vitest";
 import { PORT } from "../../../../server/config/env";
+import { EXIT_RECORDER_NAME } from "../../../../server/infra/process/tmux-pane-exit";
 import { IS_AGENTS_PANE_FORMAT, isAgentPaneAlone, keysReachPane, parseClients, parsePaneInput } from "../../../../server/infra/process/tmux-key-route";
 
 // Each probe answers something different, so a probe wired to the wrong parser cannot pass.
@@ -39,6 +40,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
 const {
   tmuxAgentPaneAlone,
   tmuxBracketedPaste,
+  tmuxClientIsElsewhere,
   tmuxStartedHere,
   tmuxCaptureAgentScreenAsync,
   tmuxCaptureVisiblePaneAsync,
@@ -86,7 +88,7 @@ describe("tmuxAgentPaneAlone", () => {
     spawned.sync = [];
     expect(tmuxAgentPaneAlone(ID, true)).toBe(false);
     expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([
-      ["display-message", "-p", "-t", PANE_TARGET, "#{window_panes}|#{session_windows}|#{m:*#{session_name}*,#{pane_start_command}}"],
+      ["display-message", "-p", "-t", PANE_TARGET, `#{window_panes}|#{session_windows}|#{m:*${EXIT_RECORDER_NAME}*#{session_name}*,#{pane_start_command}}`],
     ]);
     expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
   });
@@ -107,18 +109,24 @@ describe("a probe that failed", () => {
 describe("tmuxBracketedPaste", () => {
   it("is asked in a short bound, since a message's Enter may be waiting", () => {
     spawned.sync = [];
-    tmuxBracketedPaste(ID, 41);
-    expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([CLIENT_PROBE, ["display-message", "-p", "-t", PANE_TARGET, "#{bracket_paste_flag}"]]);
+    tmuxBracketedPaste(ID);
+    expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([["display-message", "-p", "-t", PANE_TARGET, "#{bracket_paste_flag}"]]);
     expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
   });
 });
 
-describe("tmuxBracketedPaste, for a client on another session", () => {
-  it("says nothing of this one's program, which that client does not show", () => {
-    const pane = STDOUT["display-message"];
-    STDOUT["display-message"] = "1\n";
-    expect([41, 42, 43].map((client) => tmuxBracketedPaste(ID, client))).toEqual([true, true, null]);
-    STDOUT["display-message"] = pane;
+describe("tmuxClientIsElsewhere", () => {
+  it("is for a client listed under another session, and not for one that is not listed yet", () => {
+    const clients = STDOUT["list-clients"];
+    STDOUT["list-clients"] = `41|mt-${ID}\n42|mt-${ID}0\n43|other\n`;
+    spawned.sync = [];
+    const elsewhere = () => [41, 42, 43, 4].map((client) => tmuxClientIsElsewhere(ID, client));
+    expect(elsewhere()).toEqual([false, true, true, false]);
+    expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
+    status = 1;
+    expect(elsewhere()).toEqual([false, false, false, false]);
+    status = 0;
+    STDOUT["list-clients"] = clients;
   });
 });
 

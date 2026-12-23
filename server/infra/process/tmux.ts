@@ -664,8 +664,7 @@ export function tmuxTerminalModes(id: string): number[] {
  *  the variable renders it empty. Unlike tmuxTerminalModes, "unknown" is kept apart from "off": the
  *  caller corrects the browser, and reading "cannot say" as "off" would turn paste protection off.
  *  Bounded: it is asked between a message and its Enter. */
-export function tmuxBracketedPaste(id: string, clientPid: number): boolean | null {
-  if (!tmuxIsPsmux() && !clientShows(id, clientPid)) return null;
+export function tmuxBracketedPaste(id: string): boolean | null {
   const r = tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{bracket_paste_flag}"]);
   return r.status === 0 ? parseTmuxFlag(r.stdout) : null;
 }
@@ -765,10 +764,13 @@ const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
 /** The key route right now, synchronously and time-bounded: for the check beside a write. */
 export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
 
-/** Whether our client is on this session: it can be switched to another, and what its browser is told is then about that one. */
-const clientShows = (id: string, clientPid: number): boolean => {
-  const clients = tmuxQuick(clientProbe(id));
-  return clients.status === 0 && parseClients(clients.stdout).some(({ pid }) => pid === clientPid);
+/** Whether our client was switched to another session, which its browser then shows. False for one that is not attached
+ *  yet, or when tmux does not say. */
+export const tmuxClientIsElsewhere = (id: string, clientPid: number): boolean => {
+  if (tmuxIsPsmux()) return false;
+  const clients = tmuxQuick(["list-clients", "-F", "#{client_pid}|#{session_name}"]);
+  const ours = clients.stdout.split("\n").find((line) => line.startsWith(`${clientPid}|`));
+  return clients.status === 0 && ours !== undefined && ours.trim() !== `${clientPid}|${tmuxSessionName(id)}`;
 };
 
 const SERVER_PORT_ENV = "MULMOTERMINAL_PORT";

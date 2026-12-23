@@ -7,13 +7,14 @@
 // is ASKED for — and only after input to that pane, the browser's or the host's, because input is
 // the only thing that moves a pane in or out of the mode. Idle sessions cost nothing, however many there are.
 
+import type { PaneModeTold } from "./pane-mode-publish.js";
 import { samePaneModeState, type PaneModeState } from "../../infra/process/tmux-pane-mode.js";
 
 export interface PaneModeWatchDeps {
   /** tmux's answer for the session, or null when it cannot say. */
   modeOf: (id: string) => Promise<PaneModeState | null>;
-  /** Hand the new state to whoever is showing this session. False when part of it could not be told yet. */
-  publish: (id: string, state: PaneModeState) => boolean;
+  /** Hand the new state to whoever is showing this session. */
+  publish: (id: string, state: PaneModeState) => PaneModeTold;
   settleMs?: number;
 }
 
@@ -39,8 +40,11 @@ export function createPaneModeWatch(deps: PaneModeWatchDeps) {
     if (newestTicket.get(id) !== ticket || state === null) return;
     if (samePaneModeState(published.get(id), state)) return;
     published.set(id, state);
-    if (deps.publish(id, state)) retells.delete(id);
-    else tellAgain(id);
+    const told = deps.publish(id, state);
+    if (told === "again") return tellAgain(id);
+    retells.delete(id);
+    // Asked again at the next input: that is when the browser may be back.
+    if (told === "elsewhere") published.delete(id);
   }
 
   function tellAgain(id: string): void {

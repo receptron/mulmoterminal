@@ -14,6 +14,7 @@ import { countLiveSessions } from "./agents/token/token-assignment.js";
 import { enforceKeymap } from "./config/keymap/keymap-check.js";
 import {
   tmuxBracketedPaste,
+  tmuxClientIsElsewhere,
   tmuxCancelCopyMode,
   tmuxPaneMode,
   tmuxPanePidsBySessionAsync,
@@ -199,6 +200,7 @@ const paneModeWatch = startPaneModeWatch({
   modeOf: (id) => tmuxPaneMode(id),
   entryOf: (id) => ptys.get(id),
   bracketedPasteOf: tmuxBracketedPaste,
+  isElsewhere: tmuxClientIsElsewhere,
 });
 
 // playfulEffects: how hard each watched session is working, told to its browser.

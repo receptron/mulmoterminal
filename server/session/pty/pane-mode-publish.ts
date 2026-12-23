@@ -18,22 +18,28 @@ export interface PaneModeTarget {
 
 export interface PaneModePublishDeps {
   entryOf: (id: string) => PaneModeTarget | undefined;
-  /** The program's bracketed paste as tmux sees it, or null when tmux cannot say or the browser is shown another session. */
-  bracketedPasteOf: (id: string, clientPid: number) => boolean | null;
+  /** The program's bracketed paste as tmux sees it, or null when tmux cannot say. */
+  bracketedPasteOf: (id: string) => boolean | null;
+  /** Whether the browser's client was switched to another session: what it shows is then not this one's. */
+  isElsewhere: (id: string, clientPid: number) => boolean;
 }
 
+/** `again`: part of it could not be asked. `elsewhere`: nothing was told, and it is still to be told. */
+export type PaneModeTold = "told" | "again" | "elsewhere";
+
 export function createPaneModePublisher(deps: PaneModePublishDeps) {
-  return (id: string, { inCopyMode, atTop }: PaneModeState): boolean => {
+  return (id: string, { inCopyMode, atTop }: PaneModeState): PaneModeTold => {
     const entry = deps.entryOf(id);
-    if (!entry) return true;
+    if (!entry) return "told";
+    if (deps.isElsewhere(id, entry.term.pid)) return "elsewhere";
     // Queued output goes first: it was written before tmux is asked, and a 2004 set or reset in it
     // landing after our answer would undo it.
     entry.output?.flush();
     const frame: PaneModeFrame = { type: "paneMode", inCopyMode, atTop };
-    if (!sendFrame(entry.ws, frame) || inCopyMode) return true;
-    const pasteOn = deps.bracketedPasteOf(id, entry.term.pid);
-    if (pasteOn === null) return false;
+    if (!sendFrame(entry.ws, frame) || inCopyMode) return "told";
+    const pasteOn = deps.bracketedPasteOf(id);
+    if (pasteOn === null) return "again";
     sendFrame(entry.ws, { type: "output", data: bracketedPasteSequence(pasteOn) });
-    return true;
+    return "told";
   };
 }

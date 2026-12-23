@@ -4,6 +4,7 @@
 // a stale one takes the banner down while keys are still being eaten.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createPaneModeWatch } from "../../../../server/session/pty/pane-mode-watch.js";
+import type { PaneModeTold } from "../../../../server/session/pty/pane-mode-publish.js";
 import type { PaneModeState } from "../../../../server/infra/process/tmux-pane-mode.js";
 
 const A = "11111111-2222-3333-4444-555555555555";
@@ -17,7 +18,7 @@ const stateOf = (answer: boolean | PaneModeState): PaneModeState => (typeof answ
 
 // `answers` is what tmux will say, per probe, so a test can say "in, then out". A probe with a
 // duration lets a newer request overtake it.
-function setup(answers: Answer[], probeMs: (call: number) => number = () => 0, told: () => boolean = () => true) {
+function setup(answers: Answer[], probeMs: (call: number) => number = () => 0, told: () => PaneModeTold = () => "told") {
   const published: Array<[string, boolean]> = [];
   const publishedStates: PaneModeState[] = [];
   const asked: string[] = [];
@@ -124,8 +125,8 @@ describe("createPaneModeWatch", () => {
 
   it("tells it again by itself while part of it could not be told, a few times only", async () => {
     const out = { inCopyMode: false, atTop: false };
-    const answers = [true, false, false, true];
-    const { watch, publishedStates } = setup([{ inCopyMode: true, atTop: false }, out], undefined, () => answers.shift() ?? false);
+    const answers: PaneModeTold[] = ["told", "again", "again", "told"];
+    const { watch, publishedStates } = setup([{ inCopyMode: true, atTop: false }, out], undefined, () => answers.shift() ?? "again");
     watch.requestCheck("a");
     await vi.runAllTimersAsync();
     watch.requestCheck("a");
@@ -140,6 +141,26 @@ describe("createPaneModeWatch", () => {
     watch.requestCheck("a");
     await vi.runAllTimersAsync();
     expect(publishedStates).toHaveLength(4 + 4);
+  });
+
+  it("tells it at the next input after the browser was on another session, however long that was", async () => {
+    const out = { inCopyMode: false, atTop: false };
+    let told: PaneModeTold = "elsewhere";
+    const { watch, publishedStates } = setup([out], undefined, () => told);
+    const typeOnce = async () => {
+      watch.requestCheck(A);
+      await vi.runAllTimersAsync();
+    };
+    await typeOnce();
+    await typeOnce();
+    await typeOnce();
+    await typeOnce();
+    await typeOnce();
+    expect(publishedStates).toHaveLength(5);
+    told = "told";
+    await typeOnce();
+    await typeOnce();
+    expect(publishedStates).toHaveLength(6);
   });
 
   it("keeps sessions apart", async () => {
