@@ -8,8 +8,8 @@
 // Why a separate seam rather than a flag on useNewTerminal: that one carries a cwd to spawn AT,
 // this one carries a session id to ADOPT. The spawn already happened — it is the only way to seed
 // a first turn, since a plain claude cell has no channel to be handed a prompt — so a cell here
-// attaches to a live PTY, which is the same path a reload takes to reattach. The exception is `resumed`: nothing
-// was spawned, and the session may not be running. One that was closed is not started again: its cell goes.
+// attaches to a live PTY, which is the same path a reload takes to reattach. The exception is `resumedIn`: nothing
+// was spawned, and the session may not be running.
 //
 // When the grid isn't mounted (the chat was started from a collection overlay, which renders in
 // the single-view shell), the request is QUEUED and the app switches to /terminals; GridView
@@ -22,7 +22,7 @@ import { createHandlerQueue } from "./handlerQueue";
 import type { TerminalAgent } from "../../common/sessionAgent";
 
 export interface SpawnedChatRequest {
-  /** The session the server spawned, or found (`resumed`). The cell attaches to it. */
+  /** The session the server spawned, or found (`resumedIn`). The cell attaches to it. */
   id: string;
   /** Travels WITH the id: without it the cell reconnects on Claude's endpoint, so a codex
    *  session would attach as claude. */
@@ -30,8 +30,11 @@ export interface SpawnedChatRequest {
   /** The prompt was typed into the input box without an Enter (spawnBackgroundChat draft:true)
    *  and is waiting for the user to review it — not a turn already running. */
   draft: boolean;
-  /** Nothing was spawned: the user reopened a session that was there, so its cell counts as opened now. */
-  resumed?: boolean;
+  /** Nothing was spawned: the user reopens a session that was there, in this directory. It is named because one that
+   *  ended has no terminal to report where it runs, and its conversation is found only from there. */
+  resumedIn?: string;
+  /** Another screen stays in front of the grid and keeps the keyboard. Not so for a chat shown in the collection pane. */
+  behind?: boolean;
   /** A collection card is ALREADY waiting in this session's Canvas, so the cell should arrive
    *  enlarged with the pane open — otherwise the card sits behind two gestures nobody knows to
    *  make.
@@ -42,9 +45,7 @@ export interface SpawnedChatRequest {
    *  button, cron) says nothing here and gets the grid's ordinary behaviour. */
   canvas?: boolean;
 }
-/** Returns whether the grid actually took it. `false` means the grid was FULL and fell back to
- *  showing the session in the single view — the one case where bringing the grid on screen would
- *  take the user away from where the session just appeared. */
+/** Returns whether the grid actually took it. `false` means the grid was FULL, so the session has no cell. */
 type Handler = (req: SpawnedChatRequest) => boolean;
 
 const queue = createHandlerQueue<SpawnedChatRequest, boolean>();
@@ -76,8 +77,7 @@ export function placeSpawnedChat(req: SpawnedChatRequest, opts: PlaceOptions = {
   // survived one, the queue-and-navigate path did this by accident, and it stopped happening the
   // moment the grid stopped unmounting.
   //
-  // NOT when the grid refused it. A full grid falls back to the single view, and pushing here
-  // would drag the user off the view the session was just shown in (Codex, PR #1193).
+  // NOT when the grid refused it: a full grid shows no cell for it, so there is nothing to go to.
   if (!goingToTheGrid) return false;
   if (opts.reveal === false) return true;
   // The office's documents are not the grid in front either: a chat started there is shown in the

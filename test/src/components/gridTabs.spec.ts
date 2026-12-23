@@ -18,6 +18,7 @@ import {
   runCommand,
   runScriptInNewCell,
   openedByUser,
+  reopenCell,
   insertCellAfter,
   insertCellUnrevealed,
   insertFor,
@@ -86,6 +87,32 @@ describe("pagination helpers", () => {
   });
   it("runningCount counts non-null sessions", () => {
     expect(runningCount([cell(0, U(0)), cell(1), cell(2, U(2))])).toBe(2);
+  });
+});
+
+describe("reopenCell", () => {
+  const cell = (uid: number) => ({ uid, id: `id-${uid}`, session: `s-${uid}`, cwd: "/old", customAgent: "wrapped", openedAt: 1 });
+  const state = (expanded: number | null) => ({ cells: [cell(0), cell(1), cell(2)], nextUid: 3, expanded, page: 0, sortMode: "manual" as const });
+
+  it("starts the cell over in its place, opened now, with its other settings", () => {
+    const before = Date.now();
+    const next = reopenCell(state(null), 1, "/w/issue-7");
+    expect(next.cells.map((c) => c.session)).toEqual(["s-0", "s-1", "s-2"]);
+    expect([next.cells[0], next.cells[2]]).toEqual([cell(0), cell(2)]);
+    expect(next.cells[1]).toMatchObject({ uid: 3, cwd: "/w/issue-7", customAgent: "wrapped", opened: true });
+    expect(next.cells[1]?.openedAt).toBeGreaterThanOrEqual(before);
+    expect(isUuid(next.cells[1]?.id ?? "")).toBe(true);
+    expect(next.nextUid).toBe(4);
+  });
+
+  it.each([
+    [1, 3],
+    [2, 3],
+    [null, null],
+    [9, 9], // no cell has it: nothing is enlarged
+  ])("with %s enlarged, enlarges %s, as a new cell would", (expanded, after) => {
+    expect(reopenCell(state(expanded), 1, "/w").expanded).toBe(after);
+    expect(insertCellAfter(state(expanded), 1, { session: "new", cwd: "/w" }).expanded).toBe(after);
   });
 });
 

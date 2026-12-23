@@ -5,6 +5,8 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { computed, defineComponent, h, nextTick, onMounted, ref, watch, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { useSortReorderFocus } from "../../../src/composables/useSortReorderFocus";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { afterBlurUnlessRefocused } from "../../../src/composables/afterBlurUnlessRefocused";
 import { collectionTerminalClaim } from "../../../src/composables/collectionTerminalClaim";
@@ -33,7 +35,7 @@ const TerminalDouble = defineComponent({
   setup(props) {
     const input = ref<HTMLTextAreaElement | null>(null);
     onMounted(() => {
-      if (input.value && attachMayTakeFocus(input.value)) input.value.focus();
+      if (!takeAttachFocusHold(cellSlotKey(props.id)) && input.value && attachMayTakeFocus(input.value)) input.value.focus();
     });
     // The memo editor's handler: a blur counts as leaving only if focus did not come back after the patch.
     const onBlur = (): void => afterBlurUnlessRefocused(input.value, () => leftAfterBlur.push(props.id));
@@ -81,11 +83,12 @@ const page = ref(0);
 const selectedUid = ref<number | null>(null);
 // A focus the same patch makes on purpose, as a retried terminal's connectKey watcher does.
 const focusDuringPatch = ref<string | null>(null);
+let keepKeyboardInFront = (): void => {};
 const Grid = defineComponent({
   setup() {
     const state = computed((): GridState => ({ page: page.value, sortMode: "auto", cells: IDS.map(cell), expanded: null, nextUid: IDS.length }));
     const shown = computed(() => order.value.slice(page.value * PAGE_SIZE, page.value * PAGE_SIZE + PAGE_SIZE).map(cell));
-    useSortReorderFocus(state, shown, selectedUid, zoomed, ref(true));
+    keepKeyboardInFront = useSortReorderFocus(state, shown, selectedUid, zoomed, ref(true));
     watch(order, () => blurDuringPatch.value && document.activeElement instanceof HTMLElement && document.activeElement.blur(), { flush: "pre" });
     watch(order, () => focusDuringPatch.value && focusTile(focusDuringPatch.value), { flush: "pre" });
     return () =>
@@ -497,5 +500,41 @@ describe("useSortReorderFocus", () => {
     const entrant = document.querySelector('[data-id="c"]');
     expect(entrant instanceof HTMLElement && attachMayTakeFocus(entrant)).toBe(true);
     w.unmount();
+  });
+
+  // The page turn stands in for a cell placed on the next page. The button pressed in front is disabled by then, so
+  // nothing has focus.
+  describe("for a change made under a screen in front of the grid", () => {
+    const turnedUnder = async (remote: string | null, reorder: { id: string; order: string[] } | null = null) => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = remote;
+      reorderInSetupOf.value = reorder;
+      selectedUid.value = IDS.indexOf("a");
+      page.value = 1;
+      keepKeyboardInFront();
+      await settle();
+      return w;
+    };
+
+    it("lets no terminal take the keyboard, and drops the selection that left the page", async () => {
+      const w = await turnedUnder(null);
+      expect(document.querySelector('[data-id="c"]')).not.toBeNull();
+      expect(focusedId()).toBeNull();
+      expect(selectedUid.value).toBeNull();
+      w.unmount();
+    });
+
+    it.each([
+      { name: "of the page turned to", remote: "c", reorder: null },
+      { name: "that the same patch moves onto the page", remote: "b", reorder: { id: "c", order: ["a", "c", "b", "d"] } },
+    ])("holds that for a remote terminal that arrives once its host is known: one $name", async ({ remote, reorder }) => {
+      const w = await turnedUnder(remote, reorder);
+      expect(document.querySelector(`[data-id="${remote}"]`)).toBeNull();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(document.querySelector(`[data-id="${remote}"]`)).not.toBeNull();
+      expect(focusedId()).toBeNull();
+      w.unmount();
+    });
   });
 });

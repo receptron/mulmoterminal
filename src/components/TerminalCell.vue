@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { cellSlotKey } from "./cellSlotKey";
+import { whileRemovingWorktree } from "./worktreeRemovals";
 import { ref, computed, nextTick, watch, onMounted, onUnmounted, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import TerminalView from "./Terminal.vue";
@@ -1273,7 +1274,7 @@ async function removeAndClose() {
     teardown();
     return;
   }
-  await runCloseAction(REMOVE_KEY, () => requestRemove(dir));
+  await runCloseAction(REMOVE_KEY, () => whileRemovingWorktree(slotKey.value, () => requestRemove(dir)));
 }
 
 async function requestRemove(dir: string) {
@@ -1364,11 +1365,12 @@ watch(
 // was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
 let leaveChatAfterClear = false;
 const chatToggledOn = ref(false);
-// Not when a closed cell only handed it the place.
-const enlargedByUser = ref(props.expanded === true);
+// Not when a closed cell only handed it the place, nor when it came enlarged under a screen in front of the grid.
+const enlargedByUser = ref(false);
 watch(
   () => props.expanded,
   (expanded) => (enlargedByUser.value = expanded === true && enlargedMayTakeFocus(props.uid)),
+  { immediate: true },
 );
 function setChatMode(on: boolean): void {
   if (!on && clearBoxTimer !== null) {

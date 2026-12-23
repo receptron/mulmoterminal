@@ -19,8 +19,6 @@ export interface GridCellOrder {
   /** Hand-moving is offered when the order has no keys: "manual", and a user order the config no
    *  longer has (it orders as manual until the entry comes back). */
   reorderable: ComputedRef<boolean>;
-  /** `state`'s cells in its own order, for a state not yet on screen. */
-  orderOf: (state: GridState) => Cell[];
 }
 
 export function useGridOrder(state: Ref<GridState>, localCells: Ref<readonly Cell[]>, statusByUid: Readonly<Record<number, AttentionStatus>>): GridCellOrder {
@@ -45,6 +43,5 @@ export function useGridOrder(state: Ref<GridState>, localCells: Ref<readonly Cel
     inBackground,
     orderedCells: computed(() => orderOf(state.value)),
     reorderable: computed(() => orderKeysOf(state.value.sortMode, gridOrders.value).length === 0),
-    orderOf,
   };
 }

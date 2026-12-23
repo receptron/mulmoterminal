@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { isRemovingWorktree } from "../../../src/components/worktreeRemovals";
 import { CELL_CHIP_BTN, CELL_CHIP_ICON } from "../../../src/components/cellChromeClasses";
 import { SUNK_CELL } from "../../../src/components/cellParked";
 import { TOOL_GROUPS } from "../../../common/toolGroups";
@@ -2390,8 +2392,10 @@ describe("TerminalCell", () => {
     await w.find(".cell-close").trigger("click");
     await flushPromises(); // the close() diff refresh releases the button
     const remove = () => w.find('[data-testid="ccx-remove"]');
+    expect(isRemovingWorktree(cellSlotKey("1"))).toBe(false);
     await remove().trigger("click");
     await flushPromises();
+    expect(isRemovingWorktree(cellSlotKey("1"))).toBe(true); // the grid leaves the cell alone meanwhile
     // The dialog hands over to the whole-cell spinner (#1551), so the second click has no button
     // left to land on — the handler's own guard is what the count below is really testing.
     expect(w.find('[data-testid="cell-removing"]').exists()).toBe(true);
@@ -2400,6 +2404,7 @@ describe("TerminalCell", () => {
     expect(removes).toBe(1);
     gate.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
     await flushPromises();
+    expect(isRemovingWorktree(cellSlotKey("1"))).toBe(false);
     expect(w.find('[data-testid="cell-launch"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-removing"]').exists()).toBe(false);
   });
