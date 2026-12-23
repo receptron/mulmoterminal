@@ -9,6 +9,7 @@ import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mayConnect } from "../../../src/components/remoteHostStatus";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { paletteTerminals } from "../../../src/composables/commandPalette";
+import { placeSpawnedChat } from "../../../src/composables/useSpawnedChat";
 import { gridSessionJump } from "../../../src/composables/gridSessionJump";
 import { openCellAt, openTerminalAt, restoreCell } from "../../../src/composables/useNewTerminal";
 import { configuredRemoteHosts, resetConfiguredRemoteHosts, useRemoteHostStatus } from "../../../src/composables/configuredRemoteHosts";
@@ -68,9 +69,15 @@ const GridView = (await import("../../../src/components/GridView.vue")).default;
 let answerHosts = (): void => undefined;
 let hostsReadable = true;
 let wrapper: VueWrapper | null = null;
-const open = async (remotes: number[], count = FIRST + 3, expanded: number | null = null, hostOf: Record<number, string> = {}): Promise<VueWrapper> => {
+const open = async (
+  remotes: number[],
+  count = FIRST + 3,
+  expanded: number | null = null,
+  hostOf: Record<number, string> = {},
+  sortMode = "manual",
+): Promise<VueWrapper> => {
   const cells = Array.from({ length: count }, (_, uid) => cellOf(uid, remotes.includes(uid) ? (hostOf[uid] ?? HOST) : null));
-  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page: 0, nextUid: count, sortMode: "manual" }));
+  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page: 0, nextUid: count, sortMode }));
   wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
   await flushPromises();
   return wrapper;
@@ -99,6 +106,9 @@ beforeEach(async () => {
   await router.replace("/terminals");
   const answered = new Promise<void>((resolve) => (answerHosts = resolve));
   globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+    // Every directory here ranks first; a remote cell has no rank on this machine.
+    if (String(url).includes("/api/dir-config")) return Response.json({ orderPriority: 1 });
+    if (String(url).includes("/api/config")) return Response.json({ cwd: "/w/0" });
     if (!String(url).includes(REMOTE_HOST_IDS_ROUTE)) return Response.json({});
     await answered;
     if (!hostsReadable) return new Response("", { status: 500 });
@@ -227,6 +237,23 @@ describe("a remote terminal that arrives after the user went to another", () => 
     expect(opened).toBeGreaterThan(REMOTE_BEFORE);
     await hostsAnswer();
     expect(typingIn()).toBe(opened);
+  });
+});
+
+// A chat the server started turns the page by where it is inserted, and the sort puts the remote cell there alone.
+describe("a page turned by a cell the server added", () => {
+  it("leaves the keyboard in a field over the grid", async () => {
+    const grid = await open([FIRST - 1], FIRST, null, {}, "priority");
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
+    placeSpawnedChat({ id: sessionOf(30), agent: "claude", draft: false }, { reveal: false });
+    await flushPromises();
+    const shown = grid.findComponent(Grid).props("cells");
+    expect(shown.map((cell) => cell.uid)).toEqual([FIRST - 1]);
+    await hostsAnswer();
+    expect(document.querySelector(`[data-terminal="${FIRST - 1}"]`)).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+    field.remove();
   });
 });
 

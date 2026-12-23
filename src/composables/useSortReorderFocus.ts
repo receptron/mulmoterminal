@@ -72,17 +72,19 @@ const onSortAloneOf =
 
 type GridSnapshot = ScreenSnapshot & { hosts: HostListState | null };
 
+const sameCells = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
+
 // The cell a change of the screen that is not a sort's was for: a remote one just added (a local one takes the keyboard as
-// it mounts), else the one a jump goes to, else the one enlarged or collapsed. Null for a page turned, also
-// out of an enlarged cell. Undefined when the
-// change says nothing of where the user went: a cell the server added, or what a removed cell left enlarged or on screen.
+// it mounts), else the one a jump goes to, else the one enlarged or collapsed. Null for a page turned, also out of an
+// enlarged cell. A page or an enlarged cell that changed along with the cells there are is not read as the user's, although
+// it may be: a cell added by the server or closed by itself changes them too. Undefined then, and nothing is chosen.
 const cellWanted = (before: GridSnapshot, after: GridSnapshot, shown: Cell[], goingTo: number | null): number | null | undefined => {
-  const [storedBefore, storedNow] = [new Set(before.storedIds), new Set(after.storedIds)];
+  const storedBefore = new Set(before.storedIds);
   const waited = after.hosts === "loading" || before.hosts === "loading";
   const added = shown.filter((c) => waited && c.remoteHost && !storedBefore.has(c.id)).map((c) => c.uid);
   const newest = Math.max(goingTo ?? -1, ...added);
   if (newest >= 0) return newest;
-  if (before.storedIds.some((id) => !storedNow.has(id))) return undefined;
+  if (!sameCells(before.storedIds, after.storedIds)) return undefined;
   if (after.zoomedUid !== null && after.zoomedUid !== before.zoomedUid) return after.zoomedUid;
   if (before.zoomedUid !== after.zoomedUid && shown.some((c) => c.uid === before.zoomedUid)) return before.zoomedUid;
   return before.page === after.page ? undefined : null;

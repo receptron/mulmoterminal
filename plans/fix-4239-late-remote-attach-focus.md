@@ -15,8 +15,9 @@ Every waiting terminal on screen mounts in the one patch the answer causes, so w
 - otherwise none does.
 
 "Went to" is a jump (`focusSoon` in `useGridJumps`), an enlarged or collapsed cell, a remote cell just added, or a page
-turned, which names no cell; a cell enlarged at load counts too. A later one replaces it. A key with nowhere to go, and the
-cell or page that the removal of another brings up, are not choices.
+turned, which names no cell; a cell enlarged at load counts too. A later one replaces it. A key with nowhere to go is not one.
+A page or an enlarged cell that changes together with the set of cells is not read as a choice either, even when it was the
+user's: a cell the server adds or closes looks the same, and taking the keyboard wrongly is the worse mistake.
 
 The change of the screen and the answer are read by one watcher, choice first: Vue does not order two watchers of one
 component by where they are registered.
