@@ -29,22 +29,29 @@ let terminal: object;
 let originOk: boolean;
 let saves: boolean;
 let shell: boolean;
+let conversation: number | undefined;
+let meanwhile: () => void;
 const sendChat = vi.fn<TypeAnswerDeps["sendChat"]>();
 
 beforeEach(() => {
   published = [];
   terminal = {};
   [live, originOk, saves, shell] = [true, true, true, false];
+  [conversation, meanwhile] = [undefined, () => undefined];
   sendChat.mockReset().mockResolvedValue(undefined);
   const write = async () => {
     if (!saves) throw new Error("disk full");
   };
-  asked = createAskedQuestions({ read: async () => null, write });
+  asked = createAskedQuestions({ read: async () => null, write }, () => conversation);
   const app = express();
   app.use(express.json());
   const deps = {
     asked,
-    takesAnswers: async () => !shell,
+    conversationOf: () => conversation,
+    takesAnswers: async () => {
+      meanwhile();
+      return !shell;
+    },
     typingInto: (session: string) =>
       typingInto(
         {
@@ -78,6 +85,13 @@ describe("asking", () => {
     expect(res.body.message).toContain("Finish your turn");
     expect(await asked.of(S)).toMatchObject({ decision: "Which side?", recommended: 0, status: "open" });
     expect(published).toEqual([["asked", { session: S }]]);
+  });
+  it("asks nothing for a conversation that the terminal left while it was looked at", async () => {
+    meanwhile = () => (conversation = 5);
+    await call("/api/plugin/askUser", jsonPost(ARGS, HEADER));
+    expect(await asked.all()).toEqual([]);
+    conversation = undefined;
+    expect(await asked.all()).toEqual([]);
   });
   it("says what is wrong instead, and asks nothing: the arguments, no session, a shell, no disk", async () => {
     expect((await call("/api/plugin/askUser", jsonPost({ ...ARGS, reason: "" }, HEADER))).body.message).toContain("`reason`");

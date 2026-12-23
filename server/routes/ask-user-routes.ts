@@ -12,6 +12,8 @@ export interface AskUserRouteDeps {
   asked: AskedQuestions;
   /** MulmoTerminal knows an agent runs there. A shell would run the answer as a command. */
   takesAnswers: (session: string) => Promise<boolean>;
+  /** Which conversation is in the session now. */
+  conversationOf: (session: string) => number | undefined;
   /** Asked as a request arrives, before anything is awaited: the answer is for the terminal attached then. */
   typingInto: (session: string) => (text: string) => Promise<SendOutcome>;
   publish: (channel: string, data: unknown) => void;
@@ -27,15 +29,17 @@ const NO_AGENT =
 const ASKED = "The question is on the user's Overview. Finish your turn now; the answer arrives as their next message.";
 
 /** MUST precede mountAllRoutes' /api/plugin/:toolName catch-all. */
-export function mountAskUserTool(app: Express, { asked, publish, takesAnswers }: AskUserRouteDeps): void {
+export function mountAskUserTool(app: Express, { asked, conversationOf, publish, takesAnswers }: AskUserRouteDeps): void {
   app.post("/api/plugin/askUser", async (req, res) => {
     const session = sessionIdFromHeader(req.get(SESSION_HEADER));
     if (!session) return res.json({ message: "askUser works only from a MulmoTerminal terminal." });
+    // Before anything is awaited: the terminal can go to another conversation meanwhile.
+    const conversation = conversationOf(session);
     if (!(await takesAnswers(session))) return res.json({ message: NO_AGENT });
     const request = parseAskRequest(req.body);
     if (typeof request === "string") return res.json({ message: request });
     try {
-      await asked.ask(session, request);
+      await asked.ask(session, request, conversation);
     } catch (err) {
       return res.json({ message: `The question could not be saved, so the user has not been asked: ${messageOf(err)}` });
     }

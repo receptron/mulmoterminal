@@ -13,8 +13,8 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { askedQuestionsFileName, askedQuestionsFile, askedQuestions, dropQuestionOfLeftConversation } =
-  await import("../../../../server/session/asked/asked-on-host.js");
+const { askedQuestionsFileName, askedQuestionsFile, askedQuestions } = await import("../../../../server/session/asked/asked-on-host.js");
+const { markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 const { noteInput, noteOtherWrite, writeAnswerKey } = await import("../../../../server/session/write-to-session.js");
@@ -157,7 +157,8 @@ describe("typing an answer", () => {
     expect(await typed()).toBe("unknown");
   });
   it("types nothing into a conversation that did not ask, and withholds the Enter when it changes after the paste", async () => {
-    vi.spyOn(askedQuestions, "forget").mockResolvedValue();
+    const leave = () => void markTranscriptCleared(ID, undefined);
+    vi.spyOn(Date, "now").mockReturnValueOnce(1).mockReturnValueOnce(2);
     const sender = createTerminalInputSender({ writeToSession: writes, scheduleSubmit: (submit) => submit() });
     const type = typingInto(
       typingOnHost(
@@ -167,11 +168,11 @@ describe("typing an answer", () => {
       ),
       ID,
     );
-    dropQuestionOfLeftConversation(ID);
+    leave();
     expect(await type("left")).toBe("undelivered");
     expect(written).toEqual([]);
     writes.mockImplementation((_session, chunk) => {
-      dropQuestionOfLeftConversation(ID);
+      leave();
       return written.push(chunk) > 0;
     });
     expect(await typed()).toBe("unknown");

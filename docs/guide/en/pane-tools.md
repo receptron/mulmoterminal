@@ -126,7 +126,7 @@ is typed into the agent's terminal as your next message, and the question goes a
   says that your answer may have arrived. Look at the terminal, then press the button that lets you answer again.
 - If you resumed the session from an empty cell and the question still cannot be answered here, answer in that
   terminal and put the question away.
-- Running `/clear` or `/resume` in Claude Code drops its question: the conversation that asked is no longer there.
+- After `/clear` or `/resume` in Claude Code its question is no longer shown: the terminal is in another conversation.
   Other agents do not report such a change, so put the question away yourself if you leave the conversation that asked.
 - An agent has one question at a time. A new one replaces the last.
 - Questions stay over a restart of MulmoTerminal, or of the agent, until you answer them, put them away or

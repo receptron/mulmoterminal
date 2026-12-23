@@ -46,7 +46,7 @@ const sent = async (): Promise<SendOutcome> => "sent";
 describe("the questions put to the user", () => {
   it("keeps one over a restart, and drops it once its answer has gone", async () => {
     const file = disk();
-    const { id } = await createAskedQuestions(file, () => 7).ask("s1", REQUEST);
+    const { id } = await createAskedQuestions(file, undefined, () => 7).ask("s1", REQUEST);
     const restarted = createAskedQuestions(file);
     expect(await restarted.all()).toEqual([{ ...REQUEST, id, session: "s1", askedAtMs: 7, status: "open", attempts: 0 }]);
     expect(await restarted.settle(seen(id), sent)).toBe("sent");
@@ -207,6 +207,28 @@ describe("the questions put to the user", () => {
     expect((await asked.of("s1"))?.status).toBe("unknown");
     expect(await asked.putAway(seen(id, 1))).toBeNull();
     expect(await createAskedQuestions(file).all()).toEqual([]);
+  });
+
+  it("knows a question only while the session is in the conversation that asked, and over a restart", async () => {
+    const file = disk();
+    let conversation: number | undefined;
+    const start = () => createAskedQuestions(file, () => conversation);
+    const asked = start();
+    const send = vi.fn(sent);
+    const { id } = await asked.ask("s1", REQUEST);
+    conversation = 5;
+    for (const one of [asked, start()]) {
+      expect([await one.of("s1"), await one.all()]).toEqual([null, []]);
+      expect([await one.settle(seen(id), send), await one.putAway(seen(id))]).toEqual(["gone", "gone"]);
+    }
+    expect(send).not.toHaveBeenCalled();
+    conversation = undefined;
+    expect((await start().of("s1"))?.id).toBe(id);
+    conversation = 5;
+    const later = await asked.ask("s1", REQUEST, 5);
+    // A call of the conversation left, on its way since.
+    await asked.ask("s1", REQUEST, undefined);
+    expect((await start().all()).map((one) => one.id)).toEqual([later.id]);
   });
 
   it("writes nothing over questions it could not read, and finds them once it can", async () => {

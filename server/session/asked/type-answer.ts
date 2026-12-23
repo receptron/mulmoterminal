@@ -9,8 +9,8 @@ export interface TypeAnswerDeps {
   /** The agent's terminal as it is attached and open now, or null when there is none to type into. Never a shell, which would
    *  run the answer. */
   recipient: (session: string) => object | null;
-  /** Changes when the agent there goes to another conversation. */
-  conversation: (session: string) => number;
+  /** The conversation the agent there is in. */
+  conversation: (session: string) => number | undefined;
   /** Resolves once a write made before it would have failed. */
   written: () => Promise<void>;
   /** How often anything has been written there through this server. */

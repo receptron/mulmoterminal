@@ -8,6 +8,7 @@ import { tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
 import { trackPersistQueue } from "../reaping/persist-drain.js";
 import { closedSessionsHydrated, isSessionClosed } from "../closed-sessions.js";
 import { ptys } from "../registry.js";
+import { clearedAtOf } from "../transcript/cleared-transcripts.js";
 import { createAskedQuestions } from "./asked-questions.js";
 import type { AskedQuestionsFile } from "./asked-store.js";
 import { createQuestionForgetter } from "./forget-question.js";
@@ -47,8 +48,12 @@ export function askedQuestionsFileName(host: string, port: string | number): str
   return `asked-questions-${port}${suffix}.json`;
 }
 
+/** Which conversation the agent there is in: when it was begun by a `/clear` or a `/resume`, or undefined for the one the
+ *  session began with. A fork or a restart goes on with the same one. Claude Code only; no other agent says in time. */
+export const conversationOf = clearedAtOf;
+
 /** This server's questions to the user (#4229). */
-export const askedQuestions = createAskedQuestions(askedQuestionsFile(path.join(MULMOTERMINAL_HOME, askedQuestionsFileName(BIND_HOST, PORT))));
+export const askedQuestions = createAskedQuestions(askedQuestionsFile(path.join(MULMOTERMINAL_HOME, askedQuestionsFileName(BIND_HOST, PORT))), conversationOf);
 
 const forgetter = createQuestionForgetter({
   forget: askedQuestions.forget,
@@ -56,17 +61,6 @@ const forgetter = createQuestionForgetter({
   isAttached: (session) => ptys.has(session),
 });
 export const forgetQuestionOf = forgetter.forget;
-
-const conversationChanges = new Map<string, number>();
-/** How often the agent there has gone to another conversation, as far as it says so. */
-export const conversationChangesOf = (session: string): number => conversationChanges.get(session) ?? 0;
-
-/** The agent has gone to another conversation (`/clear`, `/resume`), which never asked and would get the answer. An
- *  answer on its way finds the count changed. */
-export function dropQuestionOfLeftConversation(session: string): void {
-  conversationChanges.set(session, conversationChangesOf(session) + 1);
-  askedQuestions.forget(session).catch((err: unknown) => console.warn(`[asked] could not drop the question of a conversation left: ${messageOf(err)}`));
-}
 
 /** Once at the start, for the closes that could not be confirmed, or were cut short, before this server stopped. */
 export const forgetQuestionsOfClosed = (): Promise<void> => closedSessionsHydrated.then(() => forgetter.forgetClosed(askedQuestions.all, isSessionClosed));

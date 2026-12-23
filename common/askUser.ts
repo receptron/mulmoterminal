@@ -40,6 +40,8 @@ export interface AskedQuestion extends AskRequest {
   status: AskStatus;
   /** How many answers have been tried. An answer names the number its user saw, and is refused once another was tried. */
   attempts: number;
+  /** The conversation that asked, among those the session has had. Absent for its first. */
+  conversation?: number | undefined;
 }
 
 /** Why an answer did not go: it was not typed, it may have been, the question is not the open one, another is being
@@ -127,7 +129,8 @@ const hasQuestionTexts = (value: Record<string, unknown>): boolean =>
 export function isAskedQuestion(value: unknown): value is AskedQuestion {
   if (!isRecord(value) || !hasQuestionTexts(value) || !isStatus(value.status)) return false;
   if (!Number.isFinite(value.askedAtMs) || !Number.isInteger(value.attempts)) return false;
-  const { options, recommended } = value;
+  const { options, recommended, conversation } = value;
+  if (conversation !== undefined && typeof conversation !== "number") return false;
   if (!isUnknownArray(options) || options.length < MIN_ASK_OPTIONS || !options.every(isOption)) return false;
   return typeof recommended === "number" && options[recommended] !== undefined && (value.figure === null || isFigure(value.figure));
 }

@@ -24,11 +24,11 @@ const { mountOverviewOnHost } = await import("../../../server/routes/overview-on
 const { askUserDeps } = await import("../../../server/routes/ask-user-on-host.js");
 const { mountAskAnswerRoutes, mountAskUserTool } = await import("../../../server/routes/ask-user-routes.js");
 
+const { clearedTranscripts } = await import("../../../server/session/transcript/cleared-transcripts.js");
 const { mountHookRoute } = await import("../../../server/routes/hook-routes.js");
-const { conversationHooks } = await import("../../../server/routes/conversation-hooks.js");
-const { askedQuestions } = await import("../../../server/session/asked/asked-on-host.js");
 
 const S = "11111111-2222-4333-8444-5555555555dd";
+const [FORK, OTHER] = ["22222222-3333-4444-8555-666666666666", "33333333-4444-4555-8666-777777777777"];
 const option = (label: string) => ({ label, consequence: "…" });
 const ARGS = { decision: "Which side?", background: "…", options: [option("Left"), option("Right")], recommended: "Left", reason: "…" };
 
@@ -63,7 +63,6 @@ function serve() {
     publishPromptSubmitted: nothing,
     publishQuestion: nothing,
     uiPort: "0",
-    ...conversationHooks(),
   });
   ptys.set(S, fakePtyEntry({ agent: "claude" }));
   return routeCall(app);
@@ -79,14 +78,23 @@ it("lists what an agent has asked, until it is put away", async () => {
   expect((await call("/api/overview")).body.waiting).toEqual([]);
 });
 
-it("drops it when the agent goes to another conversation, and not when the same one starts again", async () => {
+it("belongs to the conversation that asked: not to another one, and still to that one over a fork and back", async () => {
   const call = serve();
   const started = (source: string, session_id: string) =>
-    call("/api/hook", jsonPost({ hook_event_name: "SessionStart", source, session_id }, { "x-mt-session": S }));
+    call("/api/hook", jsonPost({ hook_event_name: "SessionStart", source, session_id, cwd: home.dir }, { "x-mt-session": S }));
+  const listed = async () => (await call("/api/overview")).body.waiting;
   await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
   await started("resume", S);
   await started("compact", S);
-  expect(await askedQuestions.of(S)).not.toBeNull();
-  await started("resume", "22222222-3333-4444-8555-666666666666");
-  expect(await askedQuestions.of(S)).toBeNull();
+  await started("fork", FORK);
+  expect(clearedTranscripts.has(S)).toBe(true);
+  expect(await listed()).toHaveLength(1);
+  // What a restart of an agent whose fork is still empty does.
+  await started("resume", S);
+  expect(clearedTranscripts.has(S)).toBe(false);
+  expect(await listed()).toHaveLength(1);
+  await started("resume", OTHER);
+  expect(await listed()).toEqual([]);
+  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  expect(await listed()).toHaveLength(1);
 });

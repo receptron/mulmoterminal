@@ -57,9 +57,16 @@ describe("the arguments", () => {
 describe("a saved question", () => {
   it("is known by all of its parts", () => {
     expect(isAskedQuestion(JSON.parse(JSON.stringify(question)))).toBe(true);
-    [{ status: "new" }, { recommended: 2 }, { options: [] }, { id: "" }, { askedAtMs: null }, { attempts: undefined }, { figure: undefined }].forEach((part) =>
-      expect(isAskedQuestion({ ...question, ...part })).toBe(false),
-    );
+    [
+      { status: "new" },
+      { recommended: 2 },
+      { options: [] },
+      { id: "" },
+      { askedAtMs: null },
+      { attempts: undefined },
+      { figure: undefined },
+      { conversation: "5" },
+    ].forEach((part) => expect(isAskedQuestion({ ...question, ...part })).toBe(false));
   });
 });
 
