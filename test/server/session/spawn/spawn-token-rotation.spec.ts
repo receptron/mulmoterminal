@@ -245,12 +245,13 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     expect(recorded.get(id)).toBeNull();
   });
 
-  it("with rotation off, asks only to name the files and for the record, and records the process as not rotated", () => {
+  it("with rotation off, asks nothing extra and records the process as not rotated", () => {
     rotationEnabled = false;
     const id = freshId();
     spawn(id);
     expect(assignToken).not.toHaveBeenCalled();
-    expect(probes).toBe(2);
+    // On Windows the arguments are files, which are named by one more.
+    expect(probes).toBe(process.platform === "win32" ? 2 : 1);
     expect(recorded.get(id)).toBeNull();
   });
 });

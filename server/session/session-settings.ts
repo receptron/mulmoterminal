@@ -10,7 +10,7 @@
 // reaches the session identically on the host, under tmux — where a pane inherits the
 // tmux SERVER's environment, not the spawning client's — and inside a container.
 import { randomBytes } from "node:crypto";
-import { writeFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { closeSync, writeFileSync, mkdirSync, openSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { escapeBatchArgument } from "../infra/process/cmd-escape.js";
@@ -20,7 +20,7 @@ import { SESSION_ID_RE } from "../config/env.js";
 const SETTINGS_DIR = path.join(os.homedir(), ".mulmoterminal", "settings");
 
 // Every name a session writes here, WHOLE — not a set of extensions crossed with a set of
-// suffixes. `<id>` is always a session id (every caller takes one from randomUUID() or a
+// suffixes. `<id>` is a session id (a session's comes from randomUUID() or a
 // SESSION_ID_RE match), and requiring the exact shape is what keeps this from deleting a file that
 // merely happens to end in `.json` or `.txt`: the directory is ours, but "ours" is not a good
 // enough reason to remove something we did not write. A cross-product would have swept `<id>.txt`,
@@ -30,7 +30,7 @@ const SETTINGS_DIR = path.join(os.homedir(), ".mulmoterminal", "settings");
 // rule did to the prompt file (#1516). Add the kind here when you add the writer.
 const FILE_ENDINGS = [".json", "-mcp.json", "-prompt.txt", "-seed.txt"] as const;
 type FileEnding = (typeof FILE_ENDINGS)[number];
-// Only a Claude spawn can attach, and it has no seed.
+// Only a Claude spawn names its files by a tag, and it has no seed.
 const TAGGED_ENDINGS: readonly FileEnding[] = [".json", "-mcp.json", "-prompt.txt"];
 
 // A directory of one of these names is not ours, so it stays.
@@ -58,14 +58,22 @@ export const newAttachTag = (): string => randomBytes(TAG_BYTES).toString("hex")
 // metacharacters, which removes that layer rather than escaping through it (#813).
 const mustUseFile = (secret: boolean, platform: NodeJS.Platform): boolean => secret || platform === "win32";
 
-// What the spawn now running has written (withOwnFiles). A spawn is synchronous, so there is one at a time.
-let writtenHere: string[] = [];
+/** Whether any of a Claude session's arguments will be a file here. */
+export const argumentsNeedFiles = (secret: boolean, platform: NodeJS.Platform = process.platform): boolean => mustUseFile(secret, platform);
+
+// What the spawn inside withOwnFiles has opened to write; null outside one. A spawn is synchronous.
+let ownFiles: string[] | null = null;
 
 function writePrivate(file: string, json: string): string {
   mkdirSync(SETTINGS_DIR, { recursive: true, mode: 0o700 });
-  // Before the write, which can leave a part of the file.
-  writtenHere.push(file);
-  writeFileSync(file, json, { encoding: "utf8", mode: 0o600 });
+  const fd = openSync(file, "w", 0o600);
+  try {
+    // Opened, so what it held is gone, and a write that fails can leave a part. One that did not open is untouched.
+    ownFiles?.push(file);
+    writeFileSync(fd, json, "utf8");
+  } finally {
+    closeSync(fd);
+  }
   return file;
 }
 
@@ -179,12 +187,16 @@ export function withSettingsCleanup<T>(sessionId: string, spawn: () => T): T {
 /** The same for a spawn that writes its files itself: it takes those and no other, since the session may have files of
  *  an agent that runs, or of one that another server is starting. */
 export function withOwnFiles<T>(spawn: () => T): T {
-  writtenHere = [];
+  const outer = ownFiles;
+  const mine: string[] = [];
+  ownFiles = mine;
   try {
     return spawn();
   } catch (err) {
-    writtenHere.forEach(dropFile);
+    mine.forEach(dropFile);
     throw err;
+  } finally {
+    ownFiles = outer;
   }
 }
 

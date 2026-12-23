@@ -1,5 +1,5 @@
 // The claim-then-spawn sequence every agent that can carry the whole GUI MCP goes through, so a
-// spawn that throws takes its claim with it — the same guarantee withSettingsCleanup gives the
+// spawn that throws takes its claim with it — the same guarantee session-settings.ts gives the
 // session's files (#2848).
 import type { SessionAgent } from "../../../common/sessionAgent.js";
 import { claimFullGuiMcp, releaseAllToolsSession } from "../registry.js";

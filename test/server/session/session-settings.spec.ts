@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, afterEach, onTestFinished } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { tmpdir } from "node:os";
@@ -176,6 +176,26 @@ describe("the Windows reason for a file", () => {
     expect(() => withOwnFiles(() => writeAll("failed", null))).toThrow(/EISDIR/);
     expect(textsOf(`${SESSION}.${starting}`)).toEqual(["starting", "starting", "starting"]);
     expect(readFileSync(mcpFileFor(SESSION), "utf8")).toBe("running");
+  });
+
+  it.skipIf(process.getuid?.() === 0)("leaves a file it could not open, as it was", () => {
+    settingsArgument(SESSION, "theirs", true);
+    chmodSync(fileFor(SESSION), 0o400);
+    expect(() => withOwnFiles(() => settingsArgument(SESSION, "failed", true))).toThrow(/EACCES|EPERM/);
+    expect(readFileSync(fileFor(SESSION), "utf8")).toBe("theirs");
+  });
+
+  it("counts only what was written inside it", () => {
+    const [before, failed] = [newAttachTag(), newAttachTag()];
+    writeAll("before", before);
+    withOwnFiles(() => writeAll("before", null));
+    const fail = () => {
+      writeAll("failed", failed);
+      throw new Error("no start");
+    };
+    expect(() => withOwnFiles(fail)).toThrow("no start");
+    expect([...textsOf(`${SESSION}.${before}`), ...textsOf(SESSION)]).toEqual(Array(6).fill("before"));
+    expect(textsOf(`${SESSION}.${failed}`)).toEqual([null, null, null]);
   });
 
   it("passes --mcp-config inline off Windows", () => {

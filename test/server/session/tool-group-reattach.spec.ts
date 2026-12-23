@@ -11,7 +11,7 @@
 //
 // That is exactly what session-tool-groups.ts persists the log for, and the unconditional reset
 // was undoing it on every server restart.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 
 const ID = "11111111-2222-4333-8444-555555555555";
 
@@ -74,6 +74,7 @@ vi.mock("../../../server/config/config-routes.js", async (importOriginal) => ({
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
 
 const { createClaudeSpawner } = await import("../../../server/session/spawn/agents/spawn-claude.js");
+const { cleanupSessionSettings } = await import("../../../server/session/session-settings.js");
 const { registerCompletionHook, registerClaudeCompletionHook, runCompletionHook, registeredTurnOwnership, unregisterCompletionHook } =
   await import("../../../server/session/activity/completion-hooks.js");
 
@@ -122,6 +123,9 @@ beforeEach(() => {
   spawned = () => {};
 });
 
+// On Windows each spawn here writes files.
+afterEach(() => cleanupSessionSettings(ID));
+
 describe("spawnClaudePty and the tool-group reset", () => {
   it("resets when a new claude process is about to start", () => {
     spawn({ cwd: process.cwd(), attachGuiMcp: false });
@@ -145,8 +149,8 @@ describe("spawnClaudePty and the tool-group reset", () => {
     probed = () => order.push("probe");
     spawned = () => order.push("spawn");
     spawn({ cwd: process.cwd(), attachGuiMcp: false });
-    // The first only names the files that are written between the two.
-    expect(order).toEqual(["probe", "probe", "reset", "spawn"]);
+    // One before them only names the files, where there are any (Windows).
+    expect(order.slice(-3)).toEqual(["probe", "reset", "spawn"]);
   });
 });
 

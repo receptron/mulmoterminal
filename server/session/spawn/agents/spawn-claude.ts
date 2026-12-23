@@ -47,7 +47,7 @@ import { workdirFooter } from "../../../git/pr-footer.js";
 import { getProviders } from "../../../config/config-routes.js";
 import { claudeRendererEnv } from "./claude-fullscreen-env.js";
 import { requireResolution, resolveProvider, type DirModelChoice } from "../setup/provider-env.js";
-import { settingsArgument, mcpConfigArgument, appendedPromptArgument, newAttachTag, withOwnFiles } from "../../session-settings.js";
+import { settingsArgument, mcpConfigArgument, appendedPromptArgument, newAttachTag, argumentsNeedFiles, withOwnFiles } from "../../session-settings.js";
 import { ensureDropsDir } from "../../session-drops.js";
 import { markDropsRootTrusted } from "../../drops-trust.js";
 import { effectiveChoice } from "../launch-choice.js";
@@ -176,7 +176,7 @@ function sessionCredentialFor(
   const onAccount = boundAccount("claude", sessionId) !== undefined;
   // A reattach starts nothing, but its settings are still built, for a session that ends before the spawn: they
   // have to name the token the running process was started with, never a fresh choice.
-  // Asked only with rotation on, so the spawn's own reattach probes (spawnEntry) stay the only ones
+  // Asked only with rotation on, so the spawn's own reattach probes (spawnEntry) are the only ones
   // otherwise. A session ending between the two starts on its recorded token, which is still true.
   const assign = (): TokenAssignment | null => {
     if (!getTokenRotation().enabled) return null;
@@ -359,8 +359,8 @@ const placedArguments = (sessionId: string, texts: SessionTexts, tag: string | n
 /** Place the arguments, then `start` with them. Before what is recorded about the process, so one that cannot write its
  *  files changed none of it. One that expects to attach writes files of its own (newAttachTag). The files hold a token, so a
  *  spawn that throws takes the ones it wrote with it: a session that never starts never reaches reap() (#579). */
-function withPlacedArguments<T>(sessionId: string, texts: SessionTexts, reattaching: boolean, start: (placed: ReturnType<typeof placedArguments>) => T): T {
-  const tag = reattaching ? newAttachTag() : null;
+function withPlacedArguments<T>(sessionId: string, texts: SessionTexts, start: (placed: ReturnType<typeof placedArguments>) => T): T {
+  const tag = argumentsNeedFiles(texts.isSecret) && ptyWouldReattach(sessionId, true) ? newAttachTag() : null;
   return withOwnFiles(() => start(placedArguments(sessionId, texts, tag)));
 }
 
@@ -433,13 +433,13 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // survives it is an over-reported group on a session that lost it — the next genuinely new
     // process clears that, whereas the reverse mistake could not be undone at all.
     //
-    // Asked once more when the files are written, which takes time as well: the first answer only names them, and by the
-    // second the agent may have ended or another server may have started it.
+    // Where files are written, it is asked before them too, only to name them. Writing takes time as well: meanwhile the
+    // agent may have ended or another server may have started it, so what is recorded goes by this answer.
     //
     // The all-tools claim rides that SAME probe rather than taking its own. It is passed the answer instead of
     // asking, and decides for itself what a reattach means for each direction (see claimFullGuiMcp).
     function spawnEntry(): StartedAgentPty {
-      return withPlacedArguments(sessionId, texts, ptyWouldReattach(sessionId, true), (placed) => startOrAttach(ptyWouldReattach(sessionId, true), placed));
+      return withPlacedArguments(sessionId, texts, (placed) => startOrAttach(ptyWouldReattach(sessionId, true), placed));
     }
 
     function startOrAttach(reattaching: boolean, placed: ReturnType<typeof placedArguments>): StartedAgentPty {
