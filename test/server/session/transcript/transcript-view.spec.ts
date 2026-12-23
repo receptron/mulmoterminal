@@ -12,6 +12,7 @@ import { emptyTurnBoundary } from "../../../../server/session/transcript/turn-bo
 import { toJsonObject } from "@mulmoclaude/core/remote-host";
 import { undefinedPaths } from "@mulmoclaude/core/remote-host/server";
 import {
+  TOOL_RESULT_MAX_BYTES,
   TOOL_RESULT_MAX_LINES,
   TRANSCRIPT_LINE_BUDGET,
   TRANSCRIPT_MAX_BYTES,
@@ -47,6 +48,9 @@ const toolResultRecord = (content: unknown, over: Record<string, unknown> = {}) 
   message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_01", content }] },
   ...over,
 });
+
+// What reading an image file puts inside a tool result: the picture itself, as base64.
+const imagePart = (base64Chars: number) => ({ type: "image", source: { type: "base64", media_type: "image/png", data: "A".repeat(base64Chars) } });
 
 // A message typed while Claude is working, in the shape Claude Code writes it.
 const queuedRecord = (prompt: string, over: Record<string, unknown> = {}) => ({
@@ -314,11 +318,38 @@ describe("renderRecord", () => {
       const rows = renderRecord(
         toolResultRecord([
           { type: "text", text: "first" },
-          { type: "image", source: { kind: "b64" } },
+          { type: "resource", uri: "x" },
           { type: "text", text: "third" },
         ]),
       );
-      expect(rows).toEqual([{ kind: "tool", text: `first\n{"type":"image","source":{"kind":"b64"}}\nthird` }]);
+      expect(rows).toEqual([{ kind: "tool", text: `first\n{"type":"resource","uri":"x"}\nthird` }]);
+    });
+
+    it("names an image instead of printing its base64, and keeps the text beside it", () => {
+      expect(renderRecord(toolResultRecord([imagePart(400_000)]))).toEqual([{ kind: "tool", text: "[image]" }]);
+      expect(renderRecord(toolResultRecord([{ type: "text", text: "saved shot.png" }, imagePart(10)]))).toEqual([
+        { kind: "tool", text: "saved shot.png\n[image]" },
+      ]);
+    });
+
+    it("caps a result that is one enormous line, which the line cap alone lets through", () => {
+      const [row] = renderRecord(toolResultRecord("x".repeat(400_000)));
+      expect(row?.clipped).toBe(true);
+      expect(row?.text).toBe("x".repeat(TOOL_RESULT_MAX_BYTES - JSON.stringify("").length));
+    });
+
+    it("leaves a result at exactly the byte cap whole, and cuts a multi-byte one on a character", () => {
+      const fits = "x".repeat(TOOL_RESULT_MAX_BYTES - JSON.stringify("").length);
+      expect(renderRecord(toolResultRecord(fits))).toEqual([{ kind: "tool", text: fits }]);
+      const [row] = renderRecord(toolResultRecord("画".repeat(TOOL_RESULT_MAX_BYTES)));
+      expect(row?.clipped).toBe(true);
+      expect(row?.text).toBe("画".repeat(Math.floor((TOOL_RESULT_MAX_BYTES - JSON.stringify("").length) / Buffer.byteLength("画"))));
+    });
+
+    it("counts what escaping costs in a tool result, where terminal output is full of it", () => {
+      const [row] = renderRecord(toolResultRecord("\u001b".repeat(TOOL_RESULT_MAX_BYTES)));
+      expect(row?.clipped).toBe(true);
+      expect(Buffer.byteLength(JSON.stringify(row?.text), "utf8")).toBeLessThanOrEqual(TOOL_RESULT_MAX_BYTES);
     });
 
     it("makes no row for an array that yields nothing — unlike the empty string, there was no piece", () => {
@@ -362,6 +393,26 @@ describe("foldTranscriptView", () => {
     expect(view.turns).toHaveLength(2);
     expect(view.turns[0]?.rows.map((row) => row.text)).toEqual(["first", "Read", "file contents", "read it"]);
     expect(view.turns[1]?.rows.map((row) => row.text)).toEqual(["second", "done"]);
+  });
+
+  it.each([
+    ["one image over the reply's byte cap", [toolResultRecord([imagePart(400_000)])]],
+    ["several small images that add up past it", Array.from({ length: 6 }, () => toolResultRecord([imagePart(50_000)]))],
+    ["one enormous line of text", [toolResultRecord("x".repeat(400_000))]],
+  ])("keeps the final reply, and the turn before, after %s", (_name, results) => {
+    const view = okView(
+      viewOf([
+        userRecord("earlier"),
+        assistantRecord([{ type: "text", text: "earlier reply" }]),
+        userRecord("check the screen"),
+        assistantRecord([{ type: "tool_use", id: "t", name: "Read" }]),
+        ...results,
+        assistantRecord([{ type: "text", text: "the final reply" }]),
+      ]),
+    );
+    expect(view.turns).toHaveLength(2);
+    expect(view.turns[1]?.rows.at(-1)).toEqual({ kind: "assistant", text: "the final reply" });
+    expect(view.truncated).toBe(false);
   });
 
   it("takes `at` from the BOUNDARY record, not from a later one in the same turn", () => {
@@ -531,11 +582,11 @@ describe("transcriptViewOf", () => {
     });
 
     // The cap has to bound the SERIALIZED reply, not the text inside it. JSON turns one ESC byte
-    // into six, and a tool result is terminal output — so a view measured in raw bytes was six times
+    // into six, and a reply can quote terminal output — so a view measured in raw bytes was six times
     // its nominal size on the wire and blew Firestore's 1 MiB document limit (Codex, PR #1776).
-    it("stays under the cap for ANSI-heavy tool output, where JSON escaping is 6x", () => {
+    it("stays under the cap for an ANSI-heavy reply, where JSON escaping is 6x", () => {
       const ansi = "\u001b[31m".repeat(TRANSCRIPT_MAX_BYTES / 2);
-      const view = okView(viewOf([userRecord("colourful"), toolResultRecord(ansi)]));
+      const view = okView(viewOf([userRecord("colourful"), assistantRecord([{ type: "text", text: ansi }])]));
       expect(Buffer.byteLength(ansi, "utf8")).toBeGreaterThan(TRANSCRIPT_MAX_BYTES); // the raw text alone is over
       expect(viewBytes(view)).toBeLessThan(TRANSCRIPT_MAX_BYTES);
       expect(view.turns[0]?.rows[1]?.clipped).toBe(true);
@@ -555,7 +606,7 @@ describe("transcriptViewOf", () => {
     );
 
     it("stays under the cap when many turns are ANSI-heavy, not just the newest", () => {
-      const noisyTurn = (label: string) => [userRecord(label), toolResultRecord("\u001b[0m".repeat(20 * 1024))];
+      const noisyTurn = (label: string) => [userRecord(label), assistantRecord([{ type: "text", text: "\u001b[0m".repeat(20 * 1024) }])];
       const view = okView(viewOf(["a", "b", "c", "d", "e", "f", "g", "h"].flatMap(noisyTurn)));
       expect(viewBytes(view)).toBeLessThan(TRANSCRIPT_MAX_BYTES);
       expect(view.truncated).toBe(true);
