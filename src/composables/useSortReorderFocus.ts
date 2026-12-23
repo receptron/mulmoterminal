@@ -2,6 +2,8 @@ import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vu
 import type { Cell, GridState } from "../components/gridTabs";
 import { sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
 import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { cellSlotKey } from "../components/cellSlotKey";
+import { holdFocusOnNextAttach } from "./useTerminalConnections";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
 import { configuredRemoteHosts } from "./configuredRemoteHosts";
 import { remoteHostStatus, type RemoteHostStatus } from "../components/remoteHostStatus";
@@ -67,9 +69,21 @@ const onSortAloneOf =
     });
   };
 
+// For a grid just changed under a screen that stays in front. A remote cell still waiting for its host is held until it
+// attaches, whatever has focus by then: the button pressed there may be disabled, which leaves focus on the body.
+// Read after the patch: a closed cell dropped in it moves others onto the page.
+const keepKeyboardInFrontOf = (state: Ref<GridState>, displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>) => (): void => {
+  suppressAttachFocusUntilSettled(state.value.cells.map((c) => c.uid));
+  void nextTick(() => {
+    displayCells.value.filter((c) => hostStatusOf(c) === "pending").forEach((c) => holdFocusOnNextAttach(cellSlotKey(c.id)));
+    if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
+  });
+};
+
 /** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
  *  (#4072): a terminal in a cell that patch brings onto the screen does not take focus, a moved element
- *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away. */
+ *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away.
+ *  Answers what does the same for a change made under a screen in front of the grid, called right after it. */
 export function useSortReorderFocus(
   state: Ref<GridState>,
   displayCells: Ref<Cell[]>,
@@ -77,7 +91,7 @@ export function useSortReorderFocus(
   zoomedUid: Readonly<Ref<number | null>>,
   listMode: Readonly<Ref<boolean>>,
   pageTurnedBySort: () => boolean = () => false,
-): void {
+): () => void {
   const onSortAlone = onSortAloneOf(displayCells, selectedUid, useWaitingHolds(state));
   const screen = { state, displayCells, zoomedUid, listMode };
   watch(
@@ -85,4 +99,5 @@ export function useSortReorderFocus(
     (after, before) => sortAloneChangedScreen(before, after, pageTurnedBySort()) && onSortAlone(before),
     { flush: "pre" },
   );
+  return keepKeyboardInFrontOf(state, displayCells, selectedUid);
 }

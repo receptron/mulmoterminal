@@ -26,6 +26,7 @@ Entries here are folded into the next release's heading when it ships.
 - The server's copy of the layout could still hold a cell that had just left it, when the browser's own copy became unreadable before the copy was sent (#4220).
 - A shell started again on a page not on screen lost its new session from the stored layout when another tab had replaced or closed the old one (#4220).
 - **Restore** opened a cell as it was when the offer was made, not as another tab had left it since (#4220).
+- **Start** on an issue whose worktree holds an ended Claude conversation started a new session in the default directory, or its cell went at once, instead of bringing the conversation back (#4231). The cell is now given the worktree the session was found in and counts as opened by the user. A cell already in the grid whose terminal had stopped is opened again in its place.
 
 ## mulmoterminal@17.5.2 — 2026-12-22
 
