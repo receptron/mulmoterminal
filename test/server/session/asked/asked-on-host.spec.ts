@@ -24,6 +24,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (original) => ({
   tmuxKeyRouteNow: () => pane.route,
   tmuxAgentPaneAlone: () => pane.alone.shift() ?? true,
   tmuxStartedHere: () => pane.startedHere.shift() ?? true,
+  tmuxHeldIfInstalled: async () => [],
 }));
 vi.mock("../../../../server/session/registry.js", async (original) => ({
   ...(await original<typeof import("../../../../server/session/registry.js")>()),
@@ -32,7 +33,7 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { askedQuestionsFileName, askedQuestionsFile, askedQuestions } = await import("../../../../server/session/asked/asked-on-host.js");
+const { askedQuestionsFileName, askedQuestionsFile, askedQuestions, forgetQuestionOf } = await import("../../../../server/session/asked/asked-on-host.js");
 const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
@@ -268,6 +269,8 @@ describe("who may ask", () => {
   });
   it("is an agent attached here or known by its turns, and no shell", async () => {
     expect(await takesAnswersOnHost(ID)).toBe(false);
+    // Held, but no agent has been heard of there: it may be a shell.
+    expect(await takesAnswersOnHost(ID, async () => true)).toBe(false);
     noteDialogHook(ID, { event: "PermissionRequest", at: 1, toolName: "Bash", toolInput: {} });
     expect(await takesAnswersOnHost(ID, async () => true)).toBe(true);
     // Its turns are remembered after it has ended, and a call of its may still be on its way.
@@ -281,6 +284,22 @@ describe("who may ask", () => {
     attach("codex");
     expect(await takesAnswersOnHost(ID)).toBe(true);
   });
+});
+
+it("drops the question of a session that tmux no longer holds, unless a terminal is attached to it again", async () => {
+  const options = [
+    { label: "Left", consequence: "x" },
+    { label: "Right", consequence: "y" },
+  ];
+  await askedQuestions.ask(ID, { decision: "Which?", background: "x", options, recommended: 0, reason: "x", figure: null });
+  attach("claude");
+  forgetQuestionOf(ID);
+  await whenSessionStatePersisted();
+  expect(await askedQuestions.of(ID)).not.toBeNull();
+  ptys.delete(ID);
+  forgetQuestionOf(ID);
+  await whenSessionStatePersisted();
+  expect(await askedQuestions.of(ID)).toBeNull();
 });
 
 afterAll(() => rm(home.dir, { recursive: true, force: true }));

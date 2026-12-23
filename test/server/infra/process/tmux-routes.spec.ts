@@ -84,6 +84,11 @@ describe("what the session has asked the user", () => {
     expect(await asked("terminate", { closing: true })).toEqual([[UUID]]);
     expect(await asked("close")).toEqual([[UUID]]);
   });
+  it("goes without the cell being closed from here when the page says that it closes it", async () => {
+    const deps = baseDeps();
+    await mountAndCapture(deps).terminate({ headers: {}, params: { id: UUID }, body: { closing: true } }, makeRes());
+    expect([deps.requestCellClose, deps.rememberClosed].flatMap((spy) => vi.mocked(spy).mock.calls)).toEqual([]);
+  });
   it("stays over a restart, over a page that does not say, and while the session has not ended", async () => {
     expect(await asked("terminate", { closing: false })).toEqual([]);
     expect(await asked("terminate")).toEqual([]);

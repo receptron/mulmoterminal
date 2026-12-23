@@ -122,6 +122,7 @@ describe("readOverviewBody", () => {
       ["s1", null],
     ]);
     expect(built.projects[0]).toMatchObject({ waiting: 2, idle: 0 });
+    expect(buildOverview([seen({ asked, answerable: false })]).waiting[0]).toMatchObject({ asked, answerable: true });
     expect(buildOverview([seen({ asked })]).projects[0]).toMatchObject({ waiting: 1, idle: 0 });
     expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
     const older = { ...built.waiting[1], asked: undefined };

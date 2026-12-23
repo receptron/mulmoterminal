@@ -17,6 +17,7 @@ vi.mock("../../../server/config/env.js", async (original) => {
 vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxAvailable: () => false,
+  tmuxHeldSessionIdsAsync: async () => [],
   tmuxCaptureVisiblePaneAsync: async () => null,
 }));
 const { ptys } = await import("../../../server/session/registry.js");

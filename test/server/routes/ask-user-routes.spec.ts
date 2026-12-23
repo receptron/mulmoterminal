@@ -116,6 +116,16 @@ describe("answering", () => {
     expect((await answer({ id, ...picked })).body).toEqual({ reason: "gone" });
     expect(sendChat.mock.calls.map(([session, text]) => [session, text])).toEqual([[S, line]]);
   });
+  it("tells the screens when a question has been answered, and when it is put away", async () => {
+    const answered = await ask();
+    published = [];
+    await answer({ id: answered, option: 0 });
+    expect(published).toEqual([["asked", { session: S }]]);
+    const putDown = await ask();
+    published = [];
+    await putAway(putDown);
+    expect(published).toEqual([["asked", { session: S }]]);
+  });
   it("puts a question away, terminal or not, and types nothing: that would submit what is in the input box", async () => {
     for (const attached of [true, false]) {
       const id = await ask();
@@ -141,6 +151,14 @@ describe("answering", () => {
     expect(sendChat).toHaveBeenCalledTimes(1);
     expect((await answer({ id, option: 0, attempts: 1 })).status).toBe(200);
     expect(sendChat).toHaveBeenCalledTimes(2);
+  });
+  it("puts away a question whose answer may have arrived, once its user has seen that", async () => {
+    const id = await ask();
+    sendChat.mockRejectedValueOnce(new InputBlockedError("no", true));
+    await answer({ id, option: 0 });
+    expect((await putAway(id, 1)).status).toBe(200);
+    expect(await asked.of(S)).toBeNull();
+    expect(sendChat).toHaveBeenCalledTimes(1);
   });
   it("types nothing over the answer to a question that another has replaced, once that one is put away", async () => {
     const id = await ask();
@@ -199,6 +217,7 @@ describe("answering", () => {
     const id = await ask();
     expect((await answer({ id: "other", option: 0 })).status).toBe(409);
     expect((await answer({ id })).status).toBe(400);
+    expect((await answer({ id: 7, option: 0 })).status).toBe(400);
     expect((await call("/api/asked/nope/answer", jsonPost({ id, attempts: 0, option: 0 }))).status).toBe(400);
     expect((await answer({ id, option: 0, attempts: undefined })).status).toBe(400);
     originOk = false;

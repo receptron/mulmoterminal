@@ -19,10 +19,13 @@ describe("drawFigure", () => {
     expect(decodeURIComponent(figure?.src.split(",")[1] ?? "")).toBe(SVG);
   });
   it("asks for strict and for a font it can measure, after whatever the source sets", async () => {
-    await drawFigure('%%{init: {"fontFamily": "Nowhere"}}%%\ngraph LR; A-->B');
+    const source = '%%{init: {"fontFamily": "Nowhere"}}%%\ngraph LR; A-->B';
+    await drawFigure(source);
     expect(mermaid.initialize).toHaveBeenCalledWith({ startOnLoad: false, securityLevel: "strict" });
     const text = String(mermaid.render.mock.calls[0]?.[1]);
-    expect(text.lastIndexOf('"fontFamily":"sans-serif"')).toBeGreaterThan(text.indexOf("Nowhere"));
+    expect(text.startsWith(source)).toBe(true);
+    expect(text.slice(source.length)).toContain('"fontFamily":"sans-serif"');
+    expect(mermaid.parse.mock.calls[0]?.[0]).toBe(text);
   });
   it("draws nothing of a source it cannot read, or when the drawing fails or has no size", async () => {
     mermaid.parse.mockResolvedValueOnce(false);

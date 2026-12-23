@@ -1,7 +1,7 @@
 // A question put with askUser, on the Overview (#4229).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import type { AskedQuestion } from "../../../../common/askUser";
+import { ASK_LIMITS, type AskedQuestion } from "../../../../common/askUser";
 import type { Overview } from "../../../../common/overview";
 
 const draw = vi.hoisted(() => vi.fn());
@@ -107,8 +107,16 @@ describe("AskedCard", () => {
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
   });
 
+  it("takes the user's own words in a box with a name, no longer than the server takes", async () => {
+    const wrapper = await shown(question("q-box"));
+    const box = wrapper.get<HTMLTextAreaElement>("[data-testid=asked-words]").element;
+    expect(wrapper.get("label").attributes("for")).toBe(box.id);
+    expect([box.id !== "", box.maxLength, box.readOnly]).toEqual([true, ASK_LIMITS.words, false]);
+  });
+
   it("offers no answer while one is being sent from another page", async () => {
     const wrapper = await shown(question("q-sending", { status: "sending" }));
+    expect(wrapper.get<HTMLTextAreaElement>("[data-testid=asked-words]").element.readOnly).toBe(true);
     expect(wrapper.get("[data-testid=asked-progress]").text()).toContain("Sending");
     for (const control of ["asked-option", "asked-send-words", "asked-put-away"]) {
       const button = wrapper.get(`[data-testid=${control}]`);
@@ -223,6 +231,7 @@ describe("AskedCard", () => {
     reply = () => new Promise<Response>((resolve) => answers.push(resolve));
     await wrapper.get("[data-testid=asked-put-away]").trigger("click");
     expect(wrapper.get("[data-testid=asked-progress]").text()).toBe("Putting it away…");
+    expect(posts).toEqual([{ url: "/api/asked/s1/dismiss", body: { id: "q-doubt", attempts: 1 } }]);
     answers.forEach((give) => give(refused("unsaved")()));
     await flushPromises();
     expect(wrapper.get("[data-testid=asked-not-put-away]").text()).toContain("could not be put away");
@@ -288,6 +297,7 @@ describe("AskedCard", () => {
     expect(plain.text()).toContain("A leads to B");
     draw.mockResolvedValue({ src: "data:image/svg+xml,x", width: 30, height: 20 });
     const wrapper = await shown(question("q-figure", { figure }));
+    expect(draw).toHaveBeenLastCalledWith("graph LR; A-->B");
     expect(wrapper.get("[data-testid=asked-figure]").attributes()).toMatchObject({ src: "data:image/svg+xml,x", width: "30", height: "20" });
     expect(wrapper.text()).toContain("A leads to B");
   });

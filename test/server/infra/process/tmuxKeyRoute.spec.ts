@@ -12,7 +12,8 @@ const STDOUT: Record<string, string> = {
   "capture-pane": "captured pane\n",
   "show-environment": "",
 };
-const answer = (args: string[]) => ({ status: 0, stdout: STDOUT[args.find((arg) => arg in STDOUT) ?? ""] ?? "", stderr: "" });
+let status = 0;
+const answer = (args: string[]) => ({ status, stdout: STDOUT[args.find((arg) => arg in STDOUT) ?? ""] ?? "", stderr: "" });
 const spawned = vi.hoisted(() => ({ sync: [] as { args: string[]; timeoutMs: number | undefined }[], async: [] as string[][] }));
 vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -72,6 +73,18 @@ describe("tmuxAgentPaneAlone", () => {
       ["display-message", "-p", "-t", PANE_TARGET, "#{window_panes}|#{session_windows}|#{m:*#{session_name}*,#{pane_start_command}}"],
     ]);
     expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
+  });
+});
+
+describe("a probe that failed", () => {
+  it("says nothing, whatever it printed", () => {
+    const [pane, env] = [STDOUT["display-message"] ?? "", STDOUT["show-environment"] ?? ""];
+    [STDOUT["display-message"], STDOUT["show-environment"]] = ["1|1|1\n", `MULMOTERMINAL_PORT=${String(PORT)}\n`];
+    expect([tmuxAgentPaneAlone(ID, true), tmuxStartedHere(ID)]).toEqual([true, true]);
+    status = 1;
+    expect([tmuxAgentPaneAlone(ID, true), tmuxStartedHere(ID)]).toEqual([false, false]);
+    status = 0;
+    [STDOUT["display-message"], STDOUT["show-environment"]] = [pane, env];
   });
 });
 
