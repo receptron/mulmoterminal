@@ -281,6 +281,12 @@ export const ko: Messages = {
     common: {
       add: "추가",
       remove: "{name} 제거",
+      limits: {
+        full: "가득 찼습니다 ({max}개까지). 추가하려면 먼저 하나를 지우세요.",
+        label: "레이블이 너무 깁니다 ({max}자까지).",
+        command: "명령이 너무 깁니다 ({max}자까지).",
+        text: "텍스트가 너무 깁니다 ({max}자까지).",
+      },
     },
 
     dirAppearance: {

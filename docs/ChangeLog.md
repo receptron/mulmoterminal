@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- Settings dropped an entry added past a list's limit, and cut a label, command or text that was too long, without a word (#4273): cell launchers, phone quick commands, MCP servers and GitLab hosts. **Add** is now off in both cases, with the limit under the field.
 - The office chat did not say when a message, a reply or a tool result it showed had been shortened (#4250). It now ends in the same "cut here" mark as in the conversation pane and the Library.
 - Settings did not say why a setting could not be saved (#4260). A line at the bottom now does, in the language of Settings, with what to do about it: `config.json` cannot be read, locked or written, or the server's answer did not arrive.
 - A checkbox or a choice in Settings kept showing the new value when the server refused to save it (#4253). It goes back to the setting in force, in Terminal keys, GitHub, Sessions, Notification sounds and Web Push. In the last two, a refused change was also sent along with the next one.

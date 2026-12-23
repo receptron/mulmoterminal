@@ -274,6 +274,12 @@ export const zhCN: Messages = {
     common: {
       add: "添加",
       remove: "移除 {name}",
+      limits: {
+        full: "已满（最多 {max} 项）。请先删除一项再添加。",
+        label: "标签太长（最多 {max} 个字符）。",
+        command: "命令太长（最多 {max} 个字符）。",
+        text: "文本太长（最多 {max} 个字符）。",
+      },
     },
 
     dirAppearance: {
