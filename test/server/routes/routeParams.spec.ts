@@ -6,8 +6,33 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import { routeCall } from "../../helpers/routeCall";
-import { parseIndexParam, normalizeAgent, workspaceForRoute } from "../../../server/routes/routeParams.js";
+import { parseIndexParam, parseLaunchRequest, normalizeAgent, workspaceForRoute } from "../../../server/routes/routeParams.js";
+import { sanitizeLaunchers } from "../../../server/config/app-config.js";
+import { launcherFor } from "../../../server/session/spawn/shell-command.js";
+import { buildLaunchWsUrl } from "../../../src/components/wsUrl.js";
 import { CLAUDE_CWD } from "../../../server/config/env.js";
+
+// Two labels the length cap split inside a character differ only by half of one, which a URL alone
+// turns into the same replacement character.
+describe("a launcher label, from the page's URL to the running config", () => {
+  const start = "x".repeat(39);
+  const launchers = sanitizeLaunchers([
+    { label: `${start}\u{20BB7}`, command: "run-a" },
+    { label: `${start}\u{10400}`, command: "run-b" },
+    { label: 'C & \u{1F600} "quoted" +%', command: "run-c" },
+  ]);
+  const commandFor = (list: typeof launchers, index: number, label: string) => {
+    const url = buildLaunchWsUrl({ host: "h", secure: false, sessionId: null, launcher: { index, label } });
+    const asked = parseLaunchRequest(new URL(url).searchParams);
+    return launcherFor(list, asked.index, asked.label)?.command ?? null;
+  };
+  it("finds each one, wherever it is now", () => {
+    expect(launchers.map(({ label }) => commandFor(launchers, 0, label))).toEqual(["run-a", "run-b", "run-c"]);
+  });
+  it("does not find its look-alike once it is gone", () => {
+    expect(commandFor([launchers[0], launchers[2]], 1, launchers[1].label)).toBeNull();
+  });
+});
 
 describe("parseIndexParam", () => {
   it("parses a non-negative integer", () => {

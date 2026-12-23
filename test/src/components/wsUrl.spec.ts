@@ -72,23 +72,25 @@ describe("buildRunWsUrl", () => {
 
 describe("buildLaunchWsUrl", () => {
   it("targets /ws/launch with the launcher index + reattach session", () => {
-    const url = buildLaunchWsUrl({ host: "h", secure: false, sessionId: "abc", cwd: "/work/proj", launcher: 2 });
+    const url = buildLaunchWsUrl({ host: "h", secure: false, sessionId: "abc", cwd: "/work/proj", launcher: { index: 2, label: "R & D" } });
     const u = new URL(url);
     expect(u.pathname).toBe("/ws/launch");
     expect(u.searchParams.get("launcher")).toBe("2");
+    expect(u.searchParams.get("label")).toBe('"R & D"');
     expect(u.searchParams.get("session")).toBe("abc");
     expect(u.searchParams.get("cwd")).toBe("/work/proj");
   });
 
   it("fresh launch (null id): no session param, still sends the launcher index", () => {
-    const url = buildLaunchWsUrl({ host: "h", secure: false, sessionId: null, launcher: 0 });
+    const url = buildLaunchWsUrl({ host: "h", secure: false, sessionId: null, launcher: { index: 0, label: "zsh" } });
     const q = new URL(url).searchParams;
     expect(q.has("session")).toBe(false);
     expect(q.get("launcher")).toBe("0");
+    expect(q.get("label")).toBe('"zsh"');
   });
 
   it("uses wss when secure", () => {
-    const url = buildLaunchWsUrl({ host: "h", secure: true, sessionId: null, launcher: 1 });
+    const url = buildLaunchWsUrl({ host: "h", secure: true, sessionId: null, launcher: { index: 1, label: "zsh" } });
     expect(url.startsWith("wss://")).toBe(true);
   });
 
@@ -235,7 +237,7 @@ describe("connWsUrl — endpoint precedence", () => {
   });
 
   it("sends a launcher slot to the launch endpoint", () => {
-    expect(pathOf(connWsUrl(target({ launcher: { index: 2 } }), "abc", HOST, false))).toBe("/ws/launch");
+    expect(pathOf(connWsUrl(target({ launcher: { index: 2, label: "zsh" } }), "abc", HOST, false))).toBe("/ws/launch");
   });
 
   it("sends a command slot to the run endpoint", () => {
@@ -257,9 +259,9 @@ describe("connWsUrl — endpoint precedence", () => {
 
   it("distinguishes the OS shell launcher from a configured one", () => {
     const shell = new URL(connWsUrl(target({ launcher: { shell: true } }), "abc", HOST, false)).searchParams;
-    const indexed = new URL(connWsUrl(target({ launcher: { index: 4 } }), "abc", HOST, false)).searchParams;
+    const indexed = new URL(connWsUrl(target({ launcher: { index: 4, label: "zsh" } }), "abc", HOST, false)).searchParams;
     expect([shell.get("shell"), shell.get("launcher")]).toEqual(["1", null]);
-    expect([indexed.get("shell"), indexed.get("launcher")]).toEqual([null, "4"]);
+    expect([indexed.get("shell"), indexed.get("launcher"), indexed.get("label")]).toEqual([null, "4", '"zsh"']);
   });
 
   it("re-resolves a header button server-side, sending its context rather than a command", () => {

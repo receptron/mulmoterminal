@@ -54,6 +54,7 @@ import { setHeaderConfigSummary } from "./headerConfigSummary";
 import { setGlobalHeaderChips } from "./headerChipsConfig";
 import { setGlobalHeaderButtons } from "./headerButtonsConfig";
 import { postConfigField } from "./postConfigField";
+import { configWritesTaken, noteConfigWriteTaken } from "./configWrites";
 import { createWholeListSaver } from "./wholeListSaver";
 import { postEntryChange, type EntryChange } from "./configEntryChange";
 import { isEntryProblem } from "../../common/agentEntries";
@@ -652,6 +653,7 @@ async function setPaletteFavorite(key: string, favorite: boolean): Promise<boole
     });
     if (!res.ok) return false;
     const saved: unknown = await res.json();
+    noteConfigWriteTaken();
     paletteFavorites.value = sanitizePaletteFavorites(isRecord(saved) ? saved.paletteFavorites : undefined);
     return true;
   } catch {
@@ -756,6 +758,7 @@ type ConfigRead = (attempt: ReadAttempt) => Promise<boolean>;
 function createConfigReader({ defaultCwd, snapshotVersion, adoptServerPresets, migrateLegacyRecents, afterRead }: ConfigReaderDeps): ConfigRead {
   return async function readConfig({ signal, stale }: ReadAttempt): Promise<boolean> {
     const version = snapshotVersion();
+    const writesBefore = configWritesTaken();
     // Taken BEFORE the request, like `version` above and for a sibling reason: this answer must not
     // undo a toolbar-pin save that lands while it is in flight (CodeRabbit, PR #1991).
     const pinsMark = toolbarPinsMark();
@@ -775,6 +778,7 @@ function createConfigReader({ defaultCwd, snapshotVersion, adoptServerPresets, m
       // adopting now would put the older config back (Codex on #1771). The abort covers the
       // request itself; this covers a response that had already landed when it fired.
       if (stale()) return true;
+      if (writesBefore !== configWritesTaken()) return await readConfig({ signal, stale });
       if (!isRecord(body)) return true;
       const c = body;
       defaultCwd.value = typeof c.cwd === "string" ? c.cwd : null;

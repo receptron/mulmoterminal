@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { effectScope } from "vue";
 import { currentGitlabHosts, useAppConfig } from "../../../src/composables/useAppConfig";
+import { noteConfigWriteTaken } from "../../../src/composables/configWrites";
 import { arrivesOverTerminal, setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { paletteSearchBox, setPaletteSearchBox } from "../../../src/composables/paletteSearchBox";
 import { globalHeaderStatusColors, globalHeaderStatusTint } from "../../../src/composables/headerStatusColors";
@@ -643,6 +644,25 @@ describe("useAppConfig — loadConfig retries a request that failed", () => {
     await vi.advanceTimersByTimeAsync(120_000);
 
     expect(calls).toHaveLength(1);
+  });
+
+  it("retries when the read made again, because of a save during the first, fails", async () => {
+    const calls: string[] = [];
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (String(url).startsWith("/api/playful-media")) return { ok: true, json: async () => ({}) };
+      calls.push(String(url));
+      if (calls.length === 1) noteConfigWriteTaken();
+      return calls.length === 2
+        ? { ok: false, status: 502 }
+        : { ok: true, json: async () => ({ cwdPresets: [{ label: `read ${calls.length}`, path: "/p" }] }) };
+    }) as unknown as typeof fetch;
+    const { loadConfig, presets } = useAppConfig();
+
+    await loadConfig();
+    expect(presets.value).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(presets.value).toEqual([{ label: "read 3", path: "/p" }]);
   });
 
   // A non-2xx IS retryable, and it is the shape the dev proxy answers with while the backend is

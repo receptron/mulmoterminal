@@ -6,7 +6,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { activeKeymap } from "../composables/activeKeymap";
 import { closeCommandPalette, paletteHost, paletteTerminals } from "../composables/commandPalette";
-import { paletteRows, rowKey, type PaletteRow, type PaletteSources, type PaletteText } from "../composables/commandPaletteRows";
+import { isSameRow, paletteRows, rowKey, type PaletteRow, type PaletteSources, type PaletteText } from "../composables/commandPaletteRows";
 import { SCREEN_OPENERS } from "../composables/paletteScreenOpeners";
 import { SCREEN_LABEL_KEYS, visibleScreens } from "../composables/paletteScreens";
 import { useGatedEntries } from "../composables/useGatedEntries";
@@ -337,8 +337,8 @@ async function runRowAction(index: number): Promise<void> {
   actionsFor.value = null;
   actionError.value = null;
   const key = rowKey(target.row);
-  // By key, not by place: rows that arrive while the panel is open (a Wiki index, PRs) move places.
-  if (action.id === "run") return pick(rows.value.findIndex((row) => rowKey(row) === key));
+  // Not by place: rows that arrive while the panel is open (a Wiki index, PRs) move places.
+  if (action.id === "run") return pick(rows.value.findIndex((row) => isSameRow(row, target.row)));
   if (action.id === "copy-key") return copyRowKey(key);
   if (!(await appConfig.setPaletteFavorite(key, action.id === "favorite-add"))) actionError.value = t("commandPalette.rowActions.saveFailed");
 }

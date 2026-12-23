@@ -3,8 +3,9 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import CommandPalette from "../../../src/components/CommandPalette.vue";
-import { closeCommandPalette, openCommandPalette, paletteOpen, providePaletteHost } from "../../../src/composables/commandPalette";
+import { closeCommandPalette, openCommandPalette, paletteOpen, providePaletteHost, providePaletteTerminals } from "../../../src/composables/commandPalette";
 import { useAppConfig } from "../../../src/composables/useAppConfig";
+import { registerNewTerminalHandler } from "../../../src/composables/useNewTerminal";
 
 vi.mock("../../../src/composables/voiceModelStatus", () => ({ fetchVoiceInputStatus: async () => ({ capable: false }) }));
 vi.mock("../../../src/composables/usePaletteWikiPages", async () => {
@@ -144,6 +145,39 @@ describe("CommandPalette — the second panel", () => {
     }
     await flushPromises();
     expect(actionIds()).toEqual([]);
+    w.unmount();
+  });
+
+  // #4280. The page can read the config again while the panel is up. A launcher's key is its position.
+  it.each([
+    { name: "moved", now: ["Bbb", "Aaa"], started: [{ index: 1, label: "Aaa" }] },
+    { name: "is gone", now: ["Bbb"], started: [] },
+  ])("runs the launcher it names, or none, when that one $name meanwhile", async ({ now, started }) => {
+    const { launchers } = useAppConfig();
+    const named = (labels: string[]) => labels.map((label) => ({ label, command: "x" }));
+    launchers.value = named(["Aaa", "Bbb"]);
+    const cells: unknown[] = [];
+    const offNewTerminal = registerNewTerminalHandler(({ cell }) => void cells.push(cell?.launcher));
+    const withdrawTerminals = providePaletteTerminals({
+      list: () => [],
+      goTo: vi.fn(),
+      currentSlotKey: () => null,
+      launchDirs: () => [],
+      startDir: () => ({ path: "/w", label: "/w" }),
+      full: () => false,
+      promptSource: () => null,
+      openSessionIds: () => [],
+      openKeys: () => [],
+    });
+    const { w } = await openWith("Aaa");
+    await press("Tab");
+    launchers.value = named(now);
+    await flushPromises();
+    await pickAction("run");
+    expect(cells).toEqual(started);
+    withdrawTerminals();
+    offNewTerminal();
+    launchers.value = [];
     w.unmount();
   });
 });
