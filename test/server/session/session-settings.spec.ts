@@ -130,6 +130,18 @@ describe("the Windows reason for a file", () => {
     expect(readFileSync(mcp, "utf8")).toBe('{"mcpServers":{}}');
   });
 
+  it("leaves the files an agent that already runs was started with, and writes only a missing one", () => {
+    const write = (text: string, isRunning: boolean) => {
+      settingsArgument(SESSION, text, false, "win32", isRunning);
+      mcpConfigArgument(SESSION, text, "win32", isRunning);
+      appendedPromptArgument(SESSION, text, "win32", isRunning);
+      return [fileFor, mcpFileFor, promptFileFor].map((file) => readFileSync(file(SESSION), "utf8"));
+    };
+    expect(write("first", true)).toEqual(["first", "first", "first"]);
+    expect(write("other server", true)).toEqual(["first", "first", "first"]);
+    expect(write("new process", false)).toEqual(["new process", "new process", "new process"]);
+  });
+
   it("passes --mcp-config inline off Windows", () => {
     expect(mcpConfigArgument(SESSION, "{}", "darwin")).toBe("{}");
   });

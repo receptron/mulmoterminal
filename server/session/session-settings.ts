@@ -9,7 +9,7 @@
 // The env block is the transport for a reason: Claude Code applies it itself, so it
 // reaches the session identically on the host, under tmux — where a pane inherits the
 // tmux SERVER's environment, not the spawning client's — and inside a container.
-import { writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { escapeBatchArgument } from "../infra/process/cmd-escape.js";
@@ -35,16 +35,20 @@ function writePrivate(file: string, json: string): string {
   return file;
 }
 
+// `isRunning`: the session's agent was started with this file, maybe by another server on this home, whose port is
+// in it. It is then left as it is, and written only where there is none.
+const placeFor = (file: string, text: string, isRunning: boolean): string => (isRunning && existsSync(file) ? file : writePrivate(file, text));
+
 // The settings to pass as `--settings`: the JSON itself when it holds nothing secret and
 // nothing between us and Claude Code would re-parse it, otherwise a private file's path.
-export function settingsArgument(sessionId: string, json: string, secret: boolean, platform: NodeJS.Platform = process.platform): string {
-  return mustUseFile(secret, platform) ? writePrivate(settingsFile(sessionId), json) : json;
+export function settingsArgument(sessionId: string, json: string, secret: boolean, platform: NodeJS.Platform = process.platform, isRunning = false): string {
+  return mustUseFile(secret, platform) ? placeFor(settingsFile(sessionId), json, isRunning) : json;
 }
 
 // The same for `--mcp-config`, which is the other large JSON argument a spawn carries. It
 // holds no secret, so only the Windows reason applies.
-export function mcpConfigArgument(sessionId: string, json: string, platform: NodeJS.Platform = process.platform): string {
-  return mustUseFile(false, platform) ? writePrivate(mcpConfigFile(sessionId), json) : json;
+export function mcpConfigArgument(sessionId: string, json: string, platform: NodeJS.Platform = process.platform, isRunning = false): string {
+  return mustUseFile(false, platform) ? placeFor(mcpConfigFile(sessionId), json, isRunning) : json;
 }
 
 /** Where `--append-system-prompt`'s text travels. Its own type because Claude Code names the two
@@ -60,8 +64,13 @@ export type AppendedPromptArgument = { kind: "inline"; text: string } | { kind: 
 // There is nothing to escape it INTO. Substituting the newlines away would hand the agent a
 // different instruction, which is the exact failure cmd-escape.ts throws to prevent — so the
 // answer is the one already used above: give Claude Code the path and let it read the file.
-export function appendedPromptArgument(sessionId: string, prompt: string, platform: NodeJS.Platform = process.platform): AppendedPromptArgument {
-  return mustUseFile(false, platform) ? { kind: "file", path: writePrivate(appendedPromptFile(sessionId), prompt) } : { kind: "inline", text: prompt };
+export function appendedPromptArgument(
+  sessionId: string,
+  prompt: string,
+  platform: NodeJS.Platform = process.platform,
+  isRunning = false,
+): AppendedPromptArgument {
+  return mustUseFile(false, platform) ? { kind: "file", path: placeFor(appendedPromptFile(sessionId), prompt, isRunning) } : { kind: "inline", text: prompt };
 }
 
 // A seed prompt an agent takes as an ARGUMENT — grok and muse as a positional, antigravity as

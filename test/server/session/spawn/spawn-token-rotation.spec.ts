@@ -1,17 +1,21 @@
 // @vitest-environment node
 //
-// Which spawns take a rotation token, and what a reattach writes (#2919). The choice itself is
+// Which spawns take a rotation token, and what a reattach writes (#2919, #4243). The choice itself is
 // token-choice.spec.ts and the eligibility rule session-credential.spec.ts; this pins the spawn
 // path that connects them — including that a reattach never re-chooses.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { cleanupSessionSettings } from "../../../../server/session/session-settings.js";
 import type { TokenAssignment } from "../../../../server/agents/token/token-assignment.js";
 
 let reattach = false;
 let probes = 0;
+let spawnedArgs: string[] = [];
 let spawnedOptions: { unset?: readonly string[]; env?: Record<string, string> } = {};
 vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
-  ptySpawn: (_id: string, _file: string, _args: string[], _cwd: string, _persistent: boolean, options: typeof spawnedOptions = {}) => {
+  ptySpawn: (_id: string, _file: string, args: string[], _cwd: string, _persistent: boolean, options: typeof spawnedOptions = {}) => {
     spawnedOptions = options;
+    spawnedArgs = args;
     return { term: { pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() }, tmux: true, reattached: reattach };
   },
   ptyWouldReattach: () => {
@@ -95,7 +99,8 @@ const deps = {
 };
 
 let nextId = 0;
-const freshId = () => `22222222-3333-4444-8555-${String(++nextId).padStart(12, "0")}`;
+const idOf = (count: number) => `22222222-3333-4444-8555-${String(count).padStart(12, "0")}`;
+const freshId = () => idOf(++nextId);
 const spawn = (id: string, options: Record<string, unknown> = {}) =>
   createClaudeSpawner(deps).spawnClaudePty(id, null, null, { cwd: process.cwd(), attachGuiMcp: false, ...options });
 
@@ -109,6 +114,8 @@ beforeEach(() => {
   keptAssignment.mockClear();
 });
 
+afterEach(() => cleanupSessionSettings(idOf(nextId)));
+
 describe("spawnClaudePty with token rotation (#2919)", () => {
   it("starts a new process on the chosen token, in the settings env, and records it", () => {
     const id = freshId();
@@ -119,7 +126,7 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     expect(recorded.get(id)).toBe("b");
   });
 
-  it("on a reattach, writes the recorded token and neither re-chooses nor re-records", () => {
+  it("on a reattach, builds on the recorded token and neither re-chooses nor re-records", () => {
     const id = freshId();
     recorded.set(id, "a");
     reattach = true;
@@ -128,6 +135,22 @@ describe("spawnClaudePty with token rotation (#2919)", () => {
     expect(keptAssignment).toHaveBeenCalledWith("a");
     expect(settingsEnv.at(-1)).toEqual(kept.env);
     expect(recorded.get(id)).toBe("a");
+  });
+
+  it("on a reattach, leaves the settings file as the process was started with it", () => {
+    const id = freshId();
+    const start = (port: string) =>
+      createClaudeSpawner({ ...deps, hookSettingsJson: () => port }).spawnClaudePty(id, null, null, { cwd: process.cwd(), attachGuiMcp: false });
+    start("server A");
+    const file = spawnedArgs[spawnedArgs.indexOf("--settings") + 1] ?? "";
+    recorded.set(id, "a");
+    reattach = true;
+    start("server B");
+    expect(spawnedArgs).toContain(file);
+    expect(readFileSync(file, "utf8")).toBe("server A");
+    reattach = false;
+    start("server B");
+    expect(readFileSync(file, "utf8")).toBe("server B");
   });
 
   it("never rotates a custom agent", () => {

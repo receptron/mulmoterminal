@@ -118,9 +118,9 @@ function sessionWorkdirFooter(cwd: string): string | null {
 // The placement happens here, beside the other two arguments a Windows spawn has to send as a
 // path (settingsArgument / mcpConfigArgument): the text is multi-line, and a Windows command line
 // cannot carry a newline at all (#1516).
-function sessionAppendedPrompt(sessionId: string, cwd: string, dirSetting: boolean | null): AppendedPromptArgument | null {
+function sessionAppendedPrompt(sessionId: string, cwd: string, dirSetting: boolean | null, isRunning: boolean): AppendedPromptArgument | null {
   const prompt = appendedSystemPrompt({ dirSetting, globalSetting: getAppendSystemPrompt(), workdirFooter: sessionWorkdirFooter(cwd) });
-  return prompt === null ? null : appendedPromptArgument(sessionId, prompt);
+  return prompt === null ? null : appendedPromptArgument(sessionId, prompt, process.platform, isRunning);
 }
 
 // The sidebar row a session gets before it has a transcript. A session spawned to run something
@@ -176,8 +176,8 @@ function sessionCredentialFor(
   const agentId = resuming ? customAgentSessions.get(sessionId) : customAgentId;
   const runsCustomAgent = agentId !== undefined && getCustomAgents().some((candidate) => candidate.id === agentId);
   const onAccount = boundAccount("claude", sessionId) !== undefined;
-  // A reattach starts nothing, but its settings file is still rewritten: it has to name the token the
-  // running process was started with, never a fresh choice (spawnEntry records only a new process).
+  // A reattach starts nothing, but its settings are still built, for a session that ends before the spawn: they
+  // have to name the token the running process was started with, never a fresh choice.
   // Asked only with rotation on, so the spawn's own reattach probe (spawnEntry) stays the only one
   // otherwise. A session ending between the two starts on its recorded token, which is still true.
   const assign = (): TokenAssignment | null => {
@@ -307,6 +307,54 @@ function handedGroupsJson(
   return directoryGroupsMcpConfigJson({ sessionId, port: PORT, groups, alwaysOnOnly: restrictedTo === null ? alwaysOnOnly : [] });
 }
 
+/** Brand-new (or restarted-idle) session: surface it in the sidebar before it's persisted. */
+function announceNewSession(deps: SpawnDeps, sessionId: string, seed: string | undefined): void {
+  knownSessions.set(sessionId, { createdAt: Date.now(), title: newSessionTitle(seed) });
+  deps.publishSessionCreated(sessionId);
+}
+
+interface RunningClaude {
+  sessionId: string;
+  entry: PtyEntry;
+  cwd: string;
+  spawnedAtMs: number;
+  output: ReturnType<typeof wireBufferedOutput>;
+}
+
+function endClaudePty(deps: SpawnDeps, running: RunningClaude, { exitCode, signal }: { exitCode: number; signal?: number | undefined }): void {
+  const { sessionId, entry, cwd, spawnedAtMs, output } = running;
+  const lifetimeMs = Date.now() - spawnedAtMs;
+  console.log(ptyExitLine({ agent: "claude", exitCode, signal, lifetimeMs, cwd, sessionId }));
+  output.flush(); // a queued batch must not arrive after the exit frame
+  // Clear the dot if it died mid-turn, then tear down everything (deletes
+  // ptys/knownSessions/activity and publishes "closed") so a process that
+  // exits on its own — e.g. a brand-new session that never persisted —
+  // doesn't linger in the sidebar.
+  // Only for the CURRENT pty: a restart's replacement may already hold this id.
+  if (isCurrentPty(sessionId, entry)) deps.setWorking(sessionId, false);
+  // Not always a reap: under tmux this pty is the CLIENT, and one killed from outside leaves
+  // the session running (#1496). reportPtyExit asks tmux which of the two just happened.
+  reportPtyExit(sessionId, entry, { exitCode, signal, lifetimeMs }, deps.reap);
+}
+
+interface SessionTexts {
+  hookSettings: string;
+  /** A provider session's settings carry its token, as a rotated one's do. */
+  isSecret: boolean;
+  mcpJson: string;
+  handedMcpJson: string | null;
+  cwd: string;
+  appendSystemPrompt: boolean | null;
+}
+
+// The arguments that may travel as a file (session-settings.ts). Placed in the spawn, which knows whether the agent
+// already runs: its files are then not written again.
+const placedArguments = (sessionId: string, texts: SessionTexts, isRunning: boolean) => ({
+  settings: settingsArgument(sessionId, texts.hookSettings, texts.isSecret, process.platform, isRunning),
+  mcpConfig: texts.handedMcpJson === null ? texts.mcpJson : mcpConfigArgument(sessionId, texts.handedMcpJson, process.platform, isRunning),
+  appendedPrompt: sessionAppendedPrompt(sessionId, texts.cwd, texts.appendSystemPrompt, isRunning),
+});
+
 export function createClaudeSpawner(deps: SpawnDeps) {
   // Spawn a fresh claude PTY for this session, register it, and wire its output /
   // exit back to the browser socket. `ws` may be null for a session spawned without
@@ -335,28 +383,23 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     const directoryGroupsJson = handedGroupsJson(sessionId, restrictedTo, directoryMcpGroups, alwaysOnOnly);
     // What this session is handed as --mcp-config, if anything: every tool, or the directory's groups.
     const handedMcpJson = fullGuiMcp ? mcpJson : directoryGroupsJson;
-    const mcpConfig = handedMcpJson === null ? mcpJson : mcpConfigArgument(sessionId, handedMcpJson);
-    const args = buildClaudeArgs({
+    const args = {
       model: resolved.model,
       sessionId,
       resume,
       canResume,
-      // A provider session's settings carry its token, as a rotated one's do, so they go to a 0600
-      // file instead of argv — see session-settings.ts.
-      settings: settingsArgument(sessionId, hookSettings, Object.keys(credential.env).length > 0),
       permissionMode,
       attachGuiMcp: fullGuiMcp || directoryGroupsJson !== null,
-      mcpConfig,
       allowedTools: [claudeAllowedTools(deps, fullGuiMcp, restrictedTo), ...(options.extraAllowedTools ?? [])].filter(Boolean).join(","),
       addDirs,
-      appendedPrompt: sessionAppendedPrompt(sessionId, cwd, dir.appendSystemPrompt),
-    });
+    };
+    const texts = { hookSettings, isSecret: Object.keys(credential.env).length > 0, mcpJson, handedMcpJson, cwd, appendSystemPrompt: dir.appendSystemPrompt };
 
     console.log(`[ws] client connected (${canResume ? "resume" : "new"} ${sessionId})`);
 
     // Sandbox → run claude inside a fresh container (no tmux). Otherwise the host path:
     // a live tmux session for this id (survived a restart) reattaches; else create it.
-    // The settings file is already on disk and may hold a provider token, so a failed
+    // The settings file may be on disk by then and hold a provider token, so a failed
     // spawn has to take it with it — a session that never starts never reaches reap(),
     // where the cleanup normally happens (#579).
     const { entry, spawnedAtMs, reattached } = withSettingsCleanup(sessionId, spawnEntry);
@@ -379,8 +422,8 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     //
     // Asked HERE, one statement before the spawn, rather than up with the other decisions: the
     // answer stops being true the moment the tmux session ends, and everything between the two
-    // (the provider resolution, the git probes, the settings file) is time in which it can. The
-    // remaining window is irreducible without tmux reporting which branch `-A` took, and what
+    // (the provider resolution, the git probes) is time in which it can. The remaining window
+    // is irreducible without tmux reporting which branch `-A` took, and what
     // survives it is an over-reported group on a session that lost it — the next genuinely new
     // process clears that, whereas the reverse mistake could not be undone at all.
     //
@@ -397,7 +440,17 @@ export function createClaudeSpawner(deps: SpawnDeps) {
         const program = sessionProgram(deps.claudeBin, sessionId, customAgentId, canResume ? resume : null, credential.unset, permissionMode);
         const spawnEnv = { ...program.spawnEnv, env: { ...program.spawnEnv.env, ...claudeRendererEnv(sessionId, cwd) } };
         // "claude" whatever wrapper started it — see sessionProgram.
-        return startAgentPty({ sessionId, ws, cwd, agent: "claude", file: program.file, args: [...program.prefixArgs, ...args], spawnEnv, note: program.note });
+        const claudeArgs = buildClaudeArgs({ ...args, ...placedArguments(sessionId, texts, reattaching) });
+        return startAgentPty({
+          sessionId,
+          ws,
+          cwd,
+          agent: "claude",
+          file: program.file,
+          args: [...program.prefixArgs, ...claudeArgs],
+          spawnEnv,
+          note: program.note,
+        });
       });
     }
     // Every claude spawn above carries `--settings` with the Pre/PostToolUse hooks, so from here
@@ -405,11 +458,7 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // its GUI calls a second time (mcp/gui-call-history.ts).
     hookedSessions.add(sessionId);
 
-    if (!canResume) {
-      // Brand-new (or restarted-idle) session: surface it in the sidebar before it's persisted.
-      knownSessions.set(sessionId, { createdAt: Date.now(), title: newSessionTitle(initialPrompt ?? draft) });
-      deps.publishSessionCreated(sessionId);
-    }
+    if (!canResume) announceNewSession(deps, sessionId, initialPrompt ?? draft);
 
     // The auto-run prompt / editable draft is typed into the input box once ready (see
     // attachDraftInjection) — its scanner is fed the pty output below. The submit byte(s)
@@ -421,20 +470,7 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // PTY -> browser (buffering a tail for reattach, batching the frames).
     const output = wireBufferedOutput(entry, deps.outputBufferLimit, scanForDraftReady);
 
-    entry.term.onExit(({ exitCode, signal }) => {
-      const lifetimeMs = Date.now() - spawnedAtMs;
-      console.log(ptyExitLine({ agent: "claude", exitCode, signal, lifetimeMs, cwd, sessionId }));
-      output.flush(); // a queued batch must not arrive after the exit frame
-      // Clear the dot if it died mid-turn, then tear down everything (deletes
-      // ptys/knownSessions/activity and publishes "closed") so a process that
-      // exits on its own — e.g. a brand-new session that never persisted —
-      // doesn't linger in the sidebar.
-      // Only for the CURRENT pty: a restart's replacement may already hold this id.
-      if (isCurrentPty(sessionId, entry)) deps.setWorking(sessionId, false);
-      // Not always a reap: under tmux this pty is the CLIENT, and one killed from outside leaves
-      // the session running (#1496). reportPtyExit asks tmux which of the two just happened.
-      reportPtyExit(sessionId, entry, { exitCode, signal, lifetimeMs }, deps.reap);
-    });
+    entry.term.onExit((exit) => endClaudePty(deps, { sessionId, entry, cwd, spawnedAtMs, output }, exit));
 
     return entry;
   }
