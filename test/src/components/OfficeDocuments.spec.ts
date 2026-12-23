@@ -150,6 +150,11 @@ describe("OfficeDocuments", () => {
     expect(wanted?.()).toBe(true);
     w.unmount();
     expect(wanted?.()).toBe(false);
+    // Coming back for another document does not make the first one wanted again.
+    const back = show();
+    await back.findAll('[data-testid="office-document-open"]')[1]?.trigger("click");
+    expect(open.mock.calls[1]?.[0]).toEqual(SALES);
+    expect(wanted?.()).toBe(false);
     opened();
     await flushPromises();
     expect(w.emitted("close")).toBeUndefined();
