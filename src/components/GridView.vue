@@ -32,7 +32,6 @@ import {
   revealCell,
   shellCell,
   isOccupied,
-  sessionCell,
   launchInCell,
   setSortMode,
   moveCell,
@@ -95,7 +94,7 @@ import { isDrawnResult } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
-import { reopenInPlace } from "./reopenInPlace";
+import { withChat } from "./chatPlacement";
 import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell";
 
 // The multi-terminal grid view, shown at /terminals. Leaving the grid is just a
@@ -433,9 +432,7 @@ let offNewTerminal: (() => void) | null = null;
 // why checking it once at open time is not enough.
 function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
-  const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
-  const placed = insertCellAfter(state.value, afterUid, restored ? openedNow(cell) : openedByUser(cell));
-  showCell(placed, uid);
+  showCell(insertCellAfter(state.value, afterUid, restored ? openedNow(cell) : openedByUser(cell)), state.value.nextUid);
   return true;
 }
 /** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
@@ -670,47 +667,33 @@ const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
 // via useChatLauncher's one choke point.
-const placeChat = ({ id, agent, canvas, resumedIn }: SpawnedChatRequest): boolean => {
+const placeChat = (chat: SpawnedChatRequest): boolean => {
+  closeNotice.forget(chat.id);
   // Already adopted — by the unplaced sweep below, or by an earlier request for the same session.
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
-  closeNotice.forget(id);
-  const here = localCellOf(state.value.cells, id);
-  if (here) {
-    const reopened = resumedIn === undefined ? null : reopenInPlace(state.value, here, resumedIn);
-    if (reopened) showCell(reopened, state.value.nextUid);
-    return true;
-  }
-  // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
-  // `cwd`); the cell adopts whatever the PTY reports anyway, when the session has one. sessionCell carries the agent, which
-  // matters because a spawn follows the Agent Picker's choice.
-  const cell = sessionCell(id, resumedIn ?? defaultCwd.value, agent);
-  const placed = insertCellAfter(state.value, NO_ORIGIN_UID, resumedIn === undefined ? cell : openedByUser(cell));
-  // A full grid (MAX_TERMINALS) drops the cell and insertCellAfter hands the state straight back.
-  // Judged by identity AFTER the spawn, not by counting before it: the count can cross the cap
-  // while the spawn is in flight, and then the answer taken earlier is wrong.
-  //
+  const here = localCellOf(state.value.cells, chat.id);
+  const uid = state.value.nextUid;
+  // Judged AFTER the spawn, not by counting before it: the count can cross the cap while the spawn is in flight, and
+  // then the answer taken earlier is wrong.
+  const placed = withChat(state.value, chat, defaultCwd.value);
   // Nothing is lost. A session just spawned waits: the server clears its unplaced mark only when a cell attaches, so the
-  // next load with room adopts it. A reopened one has no such mark, and is started again by hand. Reaching the cap at all now takes 81 terminals
-  // opened by hand — hidden workers and scheduled tasks never take a cell.
-  if (placed === state.value) {
-    console.warn(`[grid] full (${MAX_TERMINALS} cells) — session ${id} has no cell`);
+  // next load with room adopts it. A reopened one has no such mark, and is started again by hand.
+  if (!placed) {
+    console.warn(`[grid] full (${MAX_TERMINALS} cells) — session ${chat.id} has no cell`);
     return false;
   }
   // One that is not running connects only when its cell is on screen.
-  if (resumedIn === undefined) state.value = placed;
-  else showCell(placed, state.value.nextUid);
+  if (chat.resumedIn === undefined) state.value = placed;
+  else if (placed !== state.value) showCell(placed, uid);
   // A collection is already waiting in this session's Canvas. The pane exists only beside an
   // ENLARGED cell, so a card in a tiled one is two gestures away and invisible until both are
   // made — which is how a seeded collection reads as a feature that does nothing. Reuses the
   // grid's own reveal (files-buffer flush included) rather than setting the two pieces of state
   // from here. Deliberately NOT done for an unseeded spawn: taking the screen to show an empty
   // pane is worse than leaving the grid as the user arranged it.
-  if (canvas) {
-    const uid = localCellOf(placed.cells, id)?.uid;
-    // After the state renders: the grid has to be showing the cell before it can enlarge it.
-    if (uid !== undefined) void nextTick(() => gridRef.value?.openCanvasFor(uid));
-  }
+  // After the state renders: the grid has to be showing the cell before it can enlarge it.
+  if (chat.canvas && !here) void nextTick(() => gridRef.value?.openCanvasFor(uid));
   return true;
 };
 // Sessions the SERVER spawned that no cell has taken — a scheduled task's chat, one the phone

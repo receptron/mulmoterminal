@@ -1767,6 +1767,10 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     const placedUid = cells.find((c) => c.session === SPAWNED)?.uid;
     expect(placedUid).toBeDefined();
     expect(opened).toEqual([placedUid]);
+    // Its cell is there already, so the grid stays as the user has arranged it.
+    placeSpawnedChat({ id: SPAWNED, agent: "claude", draft: false, canvas: true });
+    await flushPromises();
+    expect(opened).toEqual([placedUid]);
     w.unmount();
   });
 
