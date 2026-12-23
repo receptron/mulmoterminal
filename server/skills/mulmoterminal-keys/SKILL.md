@@ -468,8 +468,9 @@ it opens over the terminal instead. **Off unless written.**
 { "conversationPaneCoversTerminal": true }
 ```
 
-- The pane's **expand button** switches between the two for as long as the pane is open, whatever this
-  is set to. It is not remembered; this setting is what decides the next opening.
+- The pane's **expand button** switches between the two, whatever this is set to. It is not remembered:
+  this setting decides again each time the pane comes on screen, opened again or uncovered by closing
+  the pane over it.
 - It is about the conversation pane only. The **Chat** view is drawn over the terminal by design.
 - **Settings → Terminal keys has a checkbox for it.** Point at that when the user only wants it
   flipped; write the key when they are setting up a machine without a browser.
