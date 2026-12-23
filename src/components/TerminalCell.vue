@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { cellForPanelResume } from "./launchCell";
+import { openCellAt } from "../composables/useNewTerminal";
 import { cellSlotKey } from "./cellSlotKey";
 import { whileRemovingWorktree } from "./worktreeRemovals";
 import { ref, computed, nextTick, watch, onMounted, onUnmounted, useTemplateRef } from "vue";
@@ -741,6 +743,11 @@ onMounted(() => {
 // any agent, and a resume row, which since #1417 lists the PICKED agent's own conversations rather
 // than always Claude's. Absent (an older caller) leaves the pick alone.
 function resumeSession({ id, cwd: dir, agent: resumeAgent, account }: { id: string; cwd: string | null; agent?: TerminalAgent; account?: string | null }) {
+  // Another cell has it: the grid goes to that one, and this cell stays a launch form.
+  if (id !== sessionId.value && props.openSessionIds?.includes(id)) {
+    openCellAt(cellForPanelResume({ id, cwd: dir, account: account ?? null, ...(resumeAgent ? { agent: resumeAgent } : {}) }), slotKey.value);
+    return;
+  }
   // The login the row was found under — what the server runs it on, whatever the picker said.
   accountId.value = account ?? null;
   if (resumeAgent) {

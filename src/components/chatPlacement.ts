@@ -1,14 +1,16 @@
 import type { SpawnedChatRequest } from "../composables/useSpawnedChat";
 import { release, slotHoldsSession } from "../composables/useTerminalConnections";
 import { cellSlotKey } from "./cellSlotKey";
-import { insertCellAfter, openedByUser, reopenCell, sessionCell, type Cell, type GridState } from "./gridTabs";
+import { openedNow } from "./cellOpening";
+import { insertCellAfter, openedByUser, reopenCell, sessionCell, type Cell, type GridState, type NewCell } from "./gridTabs";
 import { localCellOf } from "./localSessionCell";
+import { activityKeyOf } from "./remoteCell";
 import { isRemovingWorktree } from "./worktreeRemovals";
 
 /** The grid with the session of `here` opened again in its place, or as it is when the cell keeps its terminal: it is
  *  connected to the session, or being taken down with its worktree. One still connecting by itself is opened too: it
  *  goes on with the session, which the server refuses once it is closed. */
-function reopenInPlace(state: GridState, here: Cell, cwd: string): GridState {
+function reopenInPlace(state: GridState, here: Cell, cwd: string | null): GridState {
   const slot = cellSlotKey(here.id);
   if (isRemovingWorktree(slot) || slotHoldsSession(slot)) return state;
   release(slot);
@@ -25,4 +27,40 @@ export function withChat(state: GridState, { id, agent, resumedIn }: SpawnedChat
   const cell = sessionCell(id, resumedIn ?? spawnCwd, agent);
   const next = insertCellAfter(state, AT_THE_END, resumedIn === undefined ? cell : openedByUser(cell));
   return next === state ? null : next;
+}
+
+/** The cell that has the session of `cell`: the same id on the same host. */
+const cellSharing = (cells: readonly Cell[], cell: NewCell): Cell | undefined => {
+  const key = activityKeyOf(cell);
+  return key === null ? undefined : cells.find((candidate) => activityKeyOf(candidate) === key);
+};
+
+type Placed = { grid: GridState; uid: number };
+
+const added = (state: GridState, afterUid: number, cell: NewCell): Placed | null => {
+  const grid = insertCellAfter(state, afterUid, cell);
+  return grid === state ? null : { grid, uid: state.nextUid };
+};
+
+const goingWithItsWorktree = (cell: Cell): boolean => isRemovingWorktree(cellSlotKey(cell.id));
+
+const reopened = (state: GridState, here: Cell, cwd: string | null): Placed => {
+  const grid = reopenInPlace(state, here, cwd);
+  return { grid, uid: grid === state ? here.uid : state.nextUid };
+};
+
+/** The grid with `cell` after `afterUid`, and the cell to show in it. A session has one cell, so one that has a cell here
+ *  goes on in that: two take the session from each other. Null when there is no room, or when the cell it has is being
+ *  removed with its worktree: showing that one would connect it again. */
+export function withCell(state: GridState, afterUid: number, cell: NewCell): Placed | null {
+  const here = cellSharing(state.cells, cell);
+  if (!here) return added(state, afterUid, openedByUser(cell));
+  return goingWithItsWorktree(here) ? null : reopened(state, here, cell.cwd);
+}
+
+/** The same for a cell of a stored layout, which is not the user opening its session: one here is left as it is. */
+export function withRestoredCell(state: GridState, afterUid: number, cell: NewCell): Placed | null {
+  const here = cellSharing(state.cells, cell);
+  if (!here) return added(state, afterUid, openedNow(cell));
+  return goingWithItsWorktree(here) ? null : { grid: state, uid: here.uid };
 }
