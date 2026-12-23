@@ -8,6 +8,7 @@ import {
   mountOfficeDocumentRoutes,
   mountOfficeSaveWatch,
   presentCard,
+  laterEachTime,
 } from "../../../server/routes/office-document-routes.js";
 import { OPENED_BY_USER } from "../../../common/officeDocuments.js";
 import type { OfficeDocuments } from "../../../server/office/documents.js";
@@ -185,6 +186,27 @@ describe("the documents routes", () => {
     expect(stored).toHaveBeenCalledWith(SESSION, result);
     // Told apart from an agent's drawing, which enlarges its cell on the tiled grid.
     expect(publish).toHaveBeenCalledWith(`session:${SESSION}`, { ...stored.mock.calls[0]?.[1], ...OPENED_BY_USER });
+  });
+
+  it("says when each was shown, the one stored last being the later within one millisecond too", async () => {
+    let store = (): void => undefined;
+    const { call, stored } = serve();
+    stored.mockImplementationOnce(() => new Promise((resolve) => (store = () => resolve(true))));
+    const open = (id: string) => call(`/api/office/documents/${id}/open`, jsonPost({ sessionId: SESSION }));
+    const now_ms = Date.now() + 1000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now_ms);
+    const first = open("d1");
+    await vi.waitFor(() => expect(stored).toHaveBeenCalledTimes(1));
+    expect((await open("d2")).body).toEqual({ ok: true, shownAt: now_ms });
+    store();
+    expect((await first).body).toEqual({ ok: true, shownAt: now_ms + 1 });
+    clock.mockRestore();
+  });
+
+  it("gives the time, and never the same or an earlier one", () => {
+    const times = [100, 100, 100, 500, 400];
+    const next = laterEachTime(() => times.shift() ?? 0);
+    expect(Array.from({ length: 5 }, next)).toEqual([100, 101, 102, 500, 501]);
   });
 
   // A document an agent moved is shown again this way, and is the agent's doing.

@@ -243,7 +243,7 @@ describe("OfficeDocumentTabs", () => {
     bindGrid([cell(1, "s1")], 1);
     gates = [];
     const w = await showAt("/office");
-    noteOpenedIn("s1", "a");
+    noteOpenedIn("s1", "a", Date.now());
     await flushPromises();
     expect(gates).toHaveLength(2);
     documents = [doc("a", "New title", ["s1"])];
