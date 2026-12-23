@@ -27,6 +27,9 @@ export function reasonOfThrow(err: unknown, status: number | null): ConfigSaveRe
   return status === null ? { kind: "unreachable" } : { kind: "unclear", status };
 }
 
+/** Whether the server may have made the save all the same: the answer that would say so did not arrive. */
+export const mayBeSaved = ({ kind }: ConfigSaveReason): boolean => kind === "unreachable" || kind === "noAnswer" || kind === "unclear";
+
 /** One editable copy of a value that is saved whole. Each save of it holds every edit made to that copy
  *  before, refused ones included, so a later one settles an earlier. A copy started over is a new draft. */
 export interface SaveDraft {

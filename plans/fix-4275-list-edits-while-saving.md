@@ -13,7 +13,10 @@ answer came. An edit in between was built, and saved, without it.
 
 - A config read that started before a save was taken no longer puts the older list back (`startRead`), for
   every list saved this way. A refused edit goes back to that value, so it has to be the right one.
-- "Reload config file" reloads the page, which would drop a save still waiting its turn. It waits for them.
+- An edit whose answer never came may be on the disk, so it stays on the list until a later save or a
+  config read settles it. Put back, the next edit would be sent without it and take it off the disk.
+- "Reload config file" reloads the page, which would drop a save still waiting its turn. It waits for them, and stays on the page when
+  one of them failed, since the reason is shown on this page only.
 
 What changes besides: a refused edit goes back off the list, with the reason shown, as #4253 did for
 checkboxes. Before, it stayed as if saved until Settings was reopened. What was typed for it has to be

@@ -76,18 +76,19 @@ describe("reasonOfThrow", () => {
 
 describe("postConfigField", () => {
   it.each([
-    ["a refusal", busy, { kind: "busy", backup: null }],
-    ["a refusal that is not JSON", async () => new Response("<html>", { status: 502 }), { kind: "unclear", status: 502 }],
-    ["a dead server", throws(new TypeError("Failed to fetch")), { kind: "unreachable" }],
-    ["a timeout", throws(requestTimeoutError(8000)), { kind: "noAnswer" }],
-    ["a refusal whose body never came", async () => stalled(503), { kind: "noAnswer" }],
-    ["a success whose body never came", async () => stalled(200), { kind: "noAnswer" }],
-    ["a success that is not the config", json(200, null), { kind: "unclear", status: 200 }],
-    ["a success without the field", json(200, { other: true }), { kind: "unclear", status: 200 }],
-    ["a success it cannot read", async () => new Response("{", { status: 200 }), { kind: "unclear", status: 200 }],
-  ])("explains %s", async (_name, answer, expected) => {
+    ["a refusal", busy, { kind: "busy", backup: null }, false],
+    ["a rejected value", json(400, { error: "x" }), { kind: "rejected", detail: "x" }, false],
+    ["a refusal that is not JSON", async () => new Response("<html>", { status: 502 }), { kind: "unclear", status: 502 }, true],
+    ["a dead server", throws(new TypeError("Failed to fetch")), { kind: "unreachable" }, true],
+    ["a timeout", throws(requestTimeoutError(8000)), { kind: "noAnswer" }, true],
+    ["a refusal whose body never came", async () => stalled(503), { kind: "noAnswer" }, true],
+    ["a success whose body never came", async () => stalled(200), { kind: "noAnswer" }, true],
+    ["a success that is not the config", json(200, null), { kind: "unclear", status: 200 }, true],
+    ["a success without the field", json(200, { other: true }), { kind: "unclear", status: 200 }, true],
+    ["a success it cannot read", async () => new Response("{", { status: 200 }), { kind: "unclear", status: 200 }, true],
+  ])("explains %s, and says whether it may be saved all the same", async (_name, answer, expected, mayBeSaved) => {
     answers.push(answer);
-    expect(await postConfigField("usageGauge", true)).toEqual({ ok: false });
+    expect(await postConfigField("usageGauge", true)).toEqual({ ok: false, mayBeSaved });
     expect(reason()).toEqual(expected);
   });
 
@@ -219,6 +220,19 @@ describe("two edits of a settings list made before either answer", () => {
     await flushPromises();
     expect(items.value).toEqual(["o/a"]);
     expect(reason()).toMatchObject({ kind: "busy" });
+  });
+
+  it("keeps one whose answer never came, for the next to be built on", async () => {
+    answers.push(async () => stalled(200), kept("o/a", "o/b"));
+    const { items, add } = openMirror();
+    add("o/a");
+    await flushPromises();
+    expect(items.value).toEqual(["o/a"]);
+    expect(reason()).toMatchObject({ kind: "noAnswer" });
+    add("o/b");
+    await flushPromises();
+    expect(sentLists()).toEqual([["o/a"], ["o/a", "o/b"]]);
+    expect(reason()).toBeNull();
   });
 
   it("explains the refused one when the server dropped it from the other", async () => {

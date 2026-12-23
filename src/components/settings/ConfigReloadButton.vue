@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { configSaveFailure } from "../../composables/configSaveFailure";
 import { wholeListSavesSettled } from "../../composables/wholeListSaver";
 import { reloadConfigFile, type ConfigReloadOutcome } from "../../composables/configReload";
 
@@ -12,19 +13,26 @@ const { t } = useI18n();
 const busy = ref(false);
 const refusal = ref<Extract<ConfigReloadOutcome, { ok: false }> | null>(null);
 
+/** False when one failed since `known`: its reason is on this page only, and has to be seen first. */
+async function savesWentWell(known: typeof configSaveFailure.value): Promise<boolean> {
+  await wholeListSavesSettled();
+  return configSaveFailure.value === null || configSaveFailure.value === known;
+}
+
+// Saves are waited for before, so the file has them, and after, because reloading the page drops one
+// still waiting its turn.
+async function reloadOnceSaved(): Promise<void> {
+  const known = configSaveFailure.value;
+  if (!(await savesWentWell(known))) return;
+  const outcome = await reloadConfigFile();
+  refusal.value = outcome.ok ? null : outcome;
+  if (outcome.ok && (await savesWentWell(known))) emit("reloaded");
+}
+
 async function reload() {
   busy.value = true;
-  // Before, so the file has them; after, because reloading the page drops one still waiting its turn.
-  await wholeListSavesSettled();
-  const outcome = await reloadConfigFile();
-  if (outcome.ok) await wholeListSavesSettled();
+  await reloadOnceSaved();
   busy.value = false;
-  if (outcome.ok) {
-    refusal.value = null;
-    emit("reloaded");
-    return;
-  }
-  refusal.value = outcome;
 }
 </script>
 

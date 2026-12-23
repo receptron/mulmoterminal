@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { flushPromises } from "@vue/test-utils";
 import { createWholeListSaver, wholeListSavesSettled } from "../../../src/composables/wholeListSaver";
 
-type Answer = { ok: true; value: unknown } | { ok: false };
+type Answer = { ok: true; value: unknown } | { ok: false; mayBeSaved?: boolean };
 const server = vi.hoisted(() => ({ sent: [] as unknown[], answers: [] as ((answer: Answer) => void)[] }));
 vi.mock("../../../src/composables/postConfigField", () => ({
   postConfigField: (_field: string, value: unknown) => {
@@ -19,6 +19,7 @@ const answer = async (index: number, reply: Answer) => {
 };
 const taken = (value: unknown): Answer => ({ ok: true, value });
 const REFUSED: Answer = { ok: false };
+const UNCONFIRMED: Answer = { ok: false, mayBeSaved: true };
 const setup = (initial: string[]) => {
   const stored = ref(initial);
   return { stored, ...createWholeListSaver<string[]>("kinds", stored, readStrings) };
@@ -106,5 +107,54 @@ describe("createWholeListSaver", () => {
     expect(settled).not.toHaveBeenCalled();
     await answer(1, taken(["b"]));
     expect(settled).toHaveBeenCalledOnce();
+  });
+
+  describe("after a save that may or may not have landed", () => {
+    const unconfirmed = async () => {
+      const saver = setup([]);
+      void saver.save(["a"]);
+      await flushPromises();
+      await answer(0, UNCONFIRMED);
+      return saver;
+    };
+
+    it("keeps it for the next edit to build on, without storing it", async () => {
+      const { stored, edited } = await unconfirmed();
+      expect(edited.value).toEqual(["a"]);
+      expect(stored.value).toEqual([]);
+    });
+
+    it("goes back to it when the next edit is refused", async () => {
+      const { edited, save } = await unconfirmed();
+      void save(["a", "b"]);
+      await flushPromises();
+      await answer(1, REFUSED);
+      expect(edited.value).toEqual(["a"]);
+    });
+
+    it("follows what the server has once a later save is taken", async () => {
+      const { edited, save } = await unconfirmed();
+      void save(["a", "b"]);
+      await flushPromises();
+      await answer(1, taken(["b"]));
+      expect(edited.value).toEqual(["b"]);
+    });
+
+    it("follows a config read that started after it", async () => {
+      const { edited, startRead } = await unconfirmed();
+      startRead()(["c"]);
+      expect(edited.value).toEqual(["c"]);
+    });
+
+    it("leaves out a config read that started before it", async () => {
+      const { stored, edited, save, startRead } = setup([]);
+      const adopt = startRead();
+      void save(["a"]);
+      await flushPromises();
+      await answer(0, UNCONFIRMED);
+      adopt(["c"]);
+      expect(stored.value).toEqual([]);
+      expect(edited.value).toEqual(["a"]);
+    });
   });
 });

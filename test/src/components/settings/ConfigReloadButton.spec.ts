@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { ref } from "vue";
+import { configSaveTicket, forgetConfigSaveFailure, noteConfigSaveFailed } from "../../../../src/composables/configSaveFailure";
 import { createWholeListSaver } from "../../../../src/composables/wholeListSaver";
 import { i18n } from "../../../../src/i18n";
 
@@ -28,6 +29,7 @@ afterEach(() => {
   order.calls = [];
   order.answers = [];
   order.duringReload = () => {};
+  forgetConfigSaveFailure();
 });
 
 describe("ConfigReloadButton", () => {
@@ -71,6 +73,38 @@ describe("ConfigReloadButton", () => {
     }
     order.answers.at(-1)?.();
     await flushPromises();
+    expect(wrapper.emitted("reloaded")).toHaveLength(1);
+  });
+
+  // The reason a save was refused is on this page only, so reloading it would hide it.
+  const refuse = () => noteConfigSaveFailed({ askedAt: configSaveTicket(), draft: null }, { kind: "busy" });
+  const button = () => mount(ConfigReloadButton, { global: { plugins: [i18n] } });
+  const click = async (wrapper: ReturnType<typeof button>) => {
+    await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
+    await flushPromises();
+  };
+
+  it("does not start when a save it waited for is refused, and does on another click", async () => {
+    const { save } = createWholeListSaver<string[]>("prRepos", ref<string[]>([]), () => []);
+    void save(["a"]);
+    const wrapper = button();
+    await click(wrapper);
+    refuse();
+    order.answers[0]();
+    await flushPromises();
+    expect(order.calls).toEqual(["save a"]);
+    expect(wrapper.emitted("reloaded")).toBeUndefined();
+    await click(wrapper);
+    expect(wrapper.emitted("reloaded")).toHaveLength(1);
+  });
+
+  it("keeps the page when a save is refused during the reload", async () => {
+    order.duringReload = refuse;
+    const wrapper = button();
+    await click(wrapper);
+    expect(wrapper.emitted("reloaded")).toBeUndefined();
+    order.duringReload = () => {};
+    await click(wrapper);
     expect(wrapper.emitted("reloaded")).toHaveLength(1);
   });
 });
