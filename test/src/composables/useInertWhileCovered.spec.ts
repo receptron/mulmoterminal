@@ -1,7 +1,7 @@
 // The grid cannot hold the keyboard while another screen is in front of it (#4240). jsdom does not act on `inert`, so
 // these cover when it is set and where the keyboard goes back to; that it refuses focus is the browser's part.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h, nextTick, ref, vShow, withDirectives } from "vue";
+import { defineComponent, h, nextTick, ref, vShow, watch, withDirectives } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { goToGrid } from "../../../src/composables/gridCover";
@@ -191,6 +191,36 @@ describe("when the grid shows again", () => {
     expect(host?.shadowRoot?.activeElement).toBe(field);
   });
 
+  it("gives it to the cell that had it when that cell has mounted again, unless it is out of sight", async () => {
+    mountGrid();
+    const comeBackRemounted = async (): Promise<Element | null> => {
+      const box = terminal(OTHER)?.parentElement?.appendChild(document.createElement("input"));
+      box?.focus();
+      await visit("/collections");
+      box?.remove();
+      await visit("/terminals");
+      return document.activeElement;
+    };
+    expect(await comeBackRemounted()).toBe(terminal(OTHER));
+    enlargedUid.value = ENLARGED;
+    await flushPromises();
+    expect(await comeBackRemounted()).toBe(document.body);
+  });
+
+  it("counts a cell added in the same patch", async () => {
+    const added = 3;
+    const Parent = defineComponent(() => {
+      watch(router.currentRoute, ({ name }) => name === "office" && (tiles.value = [...tiles.value, added]));
+      return () => h(Grid);
+    });
+    wrapper = mount(Parent, { attachTo: document.body });
+    await visit("/office/documents");
+    mayTakeAtPatch.length = 0;
+    await visit("/office");
+    expect(tiles.value).toContain(added);
+    expect(mayTakeAtPatch).toEqual([[]]);
+  });
+
   it("lets no terminal take it by itself in that patch", async () => {
     mountGrid();
     await visit("/collections");
@@ -234,21 +264,25 @@ describe("goToGrid", () => {
     expect(mayTakeAtPatch.at(-1)).toEqual([ENLARGED]);
   });
 
-  it("lets it when it is the one gone to, and not when another is enlarged", async () => {
+  it("gives it to that cell only after the patch, and only when it is in sight", async () => {
     mountGrid();
     lentUid.value = OTHER;
-    const goToLent = async (): Promise<number[] | undefined> => {
+    const goToLent = async (): Promise<Element | null> => {
       await visit("/collections");
       const back = goToGrid("/terminals");
       terminal(OTHER)?.focus();
+      const stop = router.afterEach(() => terminal(OTHER)?.blur());
       await back;
       await flushPromises();
-      return mayTakeAtPatch.at(-1);
+      stop();
+      expect(mayTakeAtPatch.at(-1)).toEqual([ENLARGED]);
+      return document.activeElement;
     };
-    expect(await goToLent()).toEqual([ENLARGED, OTHER]);
+    expect(await goToLent()).toBe(terminal(OTHER));
     enlargedUid.value = ENLARGED;
+    terminal(OTHER)?.blur();
     await flushPromises();
-    expect(await goToLent()).toEqual([ENLARGED]);
+    expect(await goToLent()).toBe(document.body);
   });
 
   it("gives the keyboard again to the cell gone to when the patch takes it away", async () => {

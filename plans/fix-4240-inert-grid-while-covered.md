@@ -20,7 +20,11 @@ can see. The Overview took the keyboard back from terminals only; the other view
 - When the screen was just closed, that is the only thing that decides: cells that mount or change size in the patch are
   kept from focusing themselves, with the list a sort already uses (`sortEntrantFocus.ts`). When someone went to a cell,
   that cell gets it again if the patch took it away, and only the chat coming back from beside a collection is kept from
-  it: it mounts again, possibly out of sight under an enlarged cell.
+  focusing itself: it mounts again, possibly out of sight under an enlarged cell.
+- The cell that had the keyboard gets it back when it was mounted again meanwhile, unless it is out of sight.
+- `ChatView` takes the keyboard from the terminal under it when it appears, not only when that terminal is focused later:
+  a new session's terminal has it before there is a chat to show.
+- The tiled grid's page buttons are outside the grid's element. They are `inert` by the same rule.
 
 ## Checked against the issue's questions
 

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { flushPromises } from "@vue/test-utils";
+import { h, nextTick, ref } from "vue";
+import { flushPromises, mount } from "@vue/test-utils";
+import ChatView from "../../../src/components/ChatView.vue";
 import { turn, page, answers, stubFetch, mountChat, restoreChatMocks, useChatClock } from "./chatViewHarness";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth pinning is the
@@ -211,6 +213,24 @@ describe("ChatView", () => {
     other.focus();
     expect(document.activeElement).toBe(other);
     w.unmount();
+  });
+
+  // The terminal is mounted first, and a new session's has the keyboard before there is a chat.
+  it.each([
+    [false, '[data-testid="chat-input"]'],
+    [true, ".xterm-helper-textarea"],
+  ])("takes the keyboard from a terminal that already has it, unless it is a peek (peek: %s)", async (peek, holder) => {
+    stubFetch(() => page([]));
+    const chat = { sessionId: "s1", cwd: "/repo", status: "idle" as const, send: async () => "sent" as const, interrupt: async () => true, peek };
+    const shown = ref(false);
+    const cell = mount(() => h("div", [h("textarea", { class: "xterm-helper-textarea" }), shown.value ? h(ChatView, chat) : null]), {
+      attachTo: document.body,
+    });
+    cell.get<HTMLTextAreaElement>(".xterm-helper-textarea").element.focus();
+    shown.value = true;
+    await nextTick();
+    expect(document.activeElement).toBe(cell.get(holder).element);
+    cell.unmount();
   });
 
   it("reads an interrupted turn as stopped, though no hook ever says the turn ended", async () => {

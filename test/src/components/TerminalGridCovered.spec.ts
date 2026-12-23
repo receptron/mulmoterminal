@@ -10,6 +10,8 @@ import { usePaletteTerminals } from "../../../src/composables/usePaletteTerminal
 import { claimCollectionTerminal, releaseCollectionTerminal } from "../../../src/composables/collectionTerminalClaim";
 import { goToGrid } from "../../../src/composables/gridCover";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import * as conn from "../../../src/composables/useTerminalConnections";
 import { rosterRow } from "./rosterRow";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 import { openTerminalAt, registerNewTerminalHandler } from "../../../src/composables/useNewTerminal";
@@ -124,4 +126,28 @@ it.each([
   expect(mayTake).toEqual([false]);
   grid.unmount();
   pane.remove();
+});
+
+it("gives the keyboard to the enlarged cell's own terminal", async () => {
+  const focus = vi.spyOn(conn, "focus").mockImplementation(() => undefined);
+  const cell = cellOf(1, chat.id);
+  const grid = shallowMount(TerminalGrid, {
+    props: {
+      cells: [cell],
+      expandedUid: 1,
+      listRows: [rosterRow(1)],
+      defaultCwd: "/w",
+      presets: [],
+      launchers: [],
+      home: "/w",
+      openSessionIds: [],
+      openCwds: [],
+      listMode: true,
+    },
+  });
+  await router.push("/terminals");
+  await flushPromises();
+  expect(focus).toHaveBeenCalledWith(cellSlotKey(cell.id));
+  focus.mockRestore();
+  grid.unmount();
 });
