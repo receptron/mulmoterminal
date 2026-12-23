@@ -20,7 +20,6 @@ export const settingsControlsZhCN = {
   conversationPaneCoversTerminal: {
     title: "对话面板覆盖终端",
     hint: "打开对话面板时，会覆盖已放大的终端。关闭后，它在终端旁边打开，可以边看边输入。无论哪种方式，都可以用面板的放大按钮切换。",
-    field: "打开对话面板时覆盖终端",
   },
   defaultAgent: {
     title: "默认代理",

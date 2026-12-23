@@ -20,7 +20,6 @@ export const settingsControlsZhTW = {
   conversationPaneCoversTerminal: {
     title: "對話窗格覆蓋終端機",
     hint: "開啟對話窗格時，會覆蓋已放大的終端機。關閉後，它會在終端機旁邊開啟，可以邊看邊輸入。無論哪種方式，都可以用窗格的放大按鈕切換。",
-    field: "開啟對話窗格時覆蓋終端機",
   },
   defaultAgent: {
     title: "預設代理",

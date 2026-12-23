@@ -20,7 +20,6 @@ export const settingsControlsKo = {
   conversationPaneCoversTerminal: {
     title: "대화 패널로 터미널 덮기",
     hint: "대화 패널을 열면 확대한 터미널을 덮어 표시합니다. 끄면 터미널 옆에 열려 읽으면서 입력할 수 있습니다. 어느 쪽이든 패널의 확대 버튼으로 전환할 수 있습니다.",
-    field: "대화 패널을 터미널을 덮어 열기",
   },
   defaultAgent: {
     title: "기본 에이전트",

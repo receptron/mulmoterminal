@@ -3,7 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import TerminalKeysSection from "../../../../src/components/settings/TerminalKeysSection.vue";
 import { arrivesOverTerminal, conversationPaneCoversTerminal, setConversationPaneCoversTerminal } from "../../../../src/composables/conversationPaneCover";
 
-const FIELD = 'input[aria-label="Open the conversation pane over the terminal"]';
+const FIELD = 'input[aria-label="Conversation pane covers the terminal"]';
 
 describe("Terminal keys: where the conversation pane opens", () => {
   afterEach(() => {
@@ -20,6 +20,18 @@ describe("Terminal keys: where the conversation pane opens", () => {
     await flushPromises();
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body ?? "{}")).toEqual({ conversationPaneCoversTerminal: true });
     expect(conversationPaneCoversTerminal.value).toBe(true);
+  });
+
+  it("goes back to the setting in force when the save is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false })),
+    );
+    const box = mount(TerminalKeysSection).get<HTMLInputElement>(FIELD);
+    await box.setValue(true);
+    await flushPromises();
+    expect(box.element.checked).toBe(false);
+    expect(conversationPaneCoversTerminal.value).toBe(false);
   });
 
   it.each([undefined, null, "true", 1, false])("reads %s as beside the terminal", (value) => {

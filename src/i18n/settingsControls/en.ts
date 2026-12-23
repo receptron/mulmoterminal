@@ -20,7 +20,6 @@ export const settingsControlsEn = {
   conversationPaneCoversTerminal: {
     title: "Conversation pane covers the terminal",
     hint: "opening a session's conversation covers the enlarged terminal. Off, it opens beside the terminal, so you can type while you read. The pane's expand button switches between the two either way.",
-    field: "Open the conversation pane over the terminal",
   },
   defaultAgent: {
     title: "Default agent",

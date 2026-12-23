@@ -23,8 +23,10 @@ function onFileLinkOpensPaneToggle(e: Event) {
   if (e.target instanceof HTMLInputElement) void saveFileLinkOpensPane(e.target.checked);
 }
 
-function onConversationPaneCoversToggle(e: Event) {
-  if (e.target instanceof HTMLInputElement) void saveConversationPaneCoversTerminal(e.target.checked);
+async function onConversationPaneCoversToggle(e: Event) {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  if (!(await saveConversationPaneCoversTerminal(input.checked))) input.checked = conversationPaneCoversTerminal.value;
 }
 
 function onQuestionPaneToggle(e: Event) {
@@ -73,7 +75,7 @@ function onTmuxPrefixChange(e: Event) {
       type="checkbox"
       class="mt-1 cursor-pointer"
       :checked="conversationPaneCoversTerminal"
-      :aria-label="t('settingsControls.conversationPaneCoversTerminal.field')"
+      :aria-label="t('settingsControls.conversationPaneCoversTerminal.title')"
       @change="onConversationPaneCoversToggle"
     />
     <span class="text-[12px]">

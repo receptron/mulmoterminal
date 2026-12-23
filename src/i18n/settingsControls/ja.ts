@@ -20,7 +20,6 @@ export const settingsControlsJa = {
   conversationPaneCoversTerminal: {
     title: "会話ペインでターミナルを覆う",
     hint: "会話ペインを開くと、拡大中のターミナルを覆って表示します。オフにするとターミナルの横に開き、読みながら入力できます。どちらの場合も、ペインの拡大ボタンで切り替えられます。",
-    field: "会話ペインをターミナルを覆って開く",
   },
   defaultAgent: {
     title: "既定のエージェント",
