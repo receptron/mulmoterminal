@@ -233,6 +233,17 @@ describe("ChatView", () => {
     cell.unmount();
   });
 
+  it("leaves the keyboard with another cell's terminal", async () => {
+    stubFetch(() => page([]));
+    const neighbour = document.body.appendChild(document.createElement("textarea"));
+    neighbour.className = "xterm-helper-textarea";
+    neighbour.focus();
+    const cell = mountChat();
+    expect(document.activeElement).toBe(neighbour);
+    cell.unmount();
+    neighbour.remove();
+  });
+
   it("reads an interrupted turn as stopped, though no hook ever says the turn ended", async () => {
     stubFetch(() =>
       page([

@@ -13,6 +13,9 @@ interface GridCells {
   focus: (uid: number) => void;
 }
 
+// What someone types to a session in. A note or a search field that closed on losing the keyboard is not followed by it.
+const SESSION_INPUTS = '.xterm-helper-textarea, [data-testid="chat-input"]';
+
 const isShown = (element: Element): boolean => element.getClientRects().length > 0;
 
 // The button that closed the screen can still be the active element, hidden with it.
@@ -47,7 +50,7 @@ function keyboardReturn(cells: GridCells) {
   // By the address: a way back that is refused must not replace what the screen found here.
   const remember = (grid: HTMLElement, loading: boolean): void => {
     held = focusedIn(grid);
-    heldUid = held && tileUidOf(held);
+    heldUid = held?.matches(SESSION_INPUTS) ? tileUidOf(held) : null;
     chosen = null;
     // Loaded under the screen, the enlarged terminal never had its turn: it gets it when the grid shows.
     enlargedBefore = loading ? null : cells.enlargedUid();

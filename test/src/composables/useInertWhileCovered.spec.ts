@@ -191,20 +191,32 @@ describe("when the grid shows again", () => {
     expect(host?.shadowRoot?.activeElement).toBe(field);
   });
 
-  it("gives it to the cell that had it when that cell has mounted again, unless it is out of sight", async () => {
+  const comeBackWithout = async (field: Partial<HTMLElement>, testid = ""): Promise<Element | null> => {
+    const box = Object.assign(document.createElement("input"), field);
+    box.dataset.testid = testid;
+    terminal(OTHER)?.parentElement?.appendChild(box);
+    box.focus();
+    await visit("/collections");
+    box.remove();
+    await visit("/terminals");
+    return document.activeElement;
+  };
+
+  it.each([
+    ["message box", {}, "chat-input"],
+    ["terminal", { className: "xterm-helper-textarea" }, ""],
+  ])("gives it to the cell whose %s had it when that is a new one, unless it is out of sight", async (_what, field, testid) => {
     mountGrid();
-    const comeBackRemounted = async (): Promise<Element | null> => {
-      const box = terminal(OTHER)?.parentElement?.appendChild(document.createElement("input"));
-      box?.focus();
-      await visit("/collections");
-      box?.remove();
-      await visit("/terminals");
-      return document.activeElement;
-    };
-    expect(await comeBackRemounted()).toBe(terminal(OTHER));
+    expect(await comeBackWithout(field, testid)).toBe(terminal(OTHER));
+    terminal(OTHER)?.blur();
     enlargedUid.value = ENLARGED;
     await flushPromises();
-    expect(await comeBackRemounted()).toBe(document.body);
+    expect(await comeBackWithout(field, testid)).toBe(document.body);
+  });
+
+  it("does not give it to a session in place of a note that closed", async () => {
+    mountGrid();
+    expect(await comeBackWithout({}, "cell-memo-input")).toBe(document.body);
   });
 
   it("counts a cell added in the same patch", async () => {
