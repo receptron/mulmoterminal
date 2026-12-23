@@ -307,28 +307,32 @@ describe("ChatView", () => {
     w.unmount();
   });
 
-  // `unknown` is not drawn, but a cut landing on one still means what follows it is missing.
-  it.each(["user", "assistant", "unknown"])("marks a clipped %s row where it was cut (#4250)", async (kind) => {
-    const rows = (clipped: boolean) => [
-      { kind: "user", text: "go" },
-      { kind: "assistant", text: "before" },
-      { kind, text: "head of it", ...(clipped ? { clipped } : {}) },
-      { kind: "tool", text: "Bash", call: true },
-      { kind: "assistant", text: "the end" },
-    ];
+  // `unknown` is not drawn, but a cut landing on one still means what follows it is missing. The
+  // words of an interruption are not drawn either: the chat says "Stopped".
+  it.each([
+    ["user", { kind: "user", text: "head" }, ["head", "…cut here"]],
+    ["empty user", { kind: "user", text: "" }, ["", "…cut here"]],
+    ["assistant", { kind: "assistant", text: "head" }, ["head", "…cut here"]],
+    ["unknown", { kind: "unknown", text: "head" }, ["…cut here"]],
+    ["interruption", { kind: "user", text: "[Request inter", interruption: true }, ["Stopped", "…cut here"]],
+  ])("marks a clipped %s row right where it was cut (#4250)", async (_, row, expected) => {
     const read = async (clipped: boolean) => {
-      stubFetch(() => page([turn(...rows(clipped))]));
+      const rows = [
+        { kind: "user", text: "go" },
+        { kind: "assistant", text: "before" },
+        { ...row, clipped },
+        { kind: "tool", text: "Bash", call: true },
+      ];
+      stubFetch(() => page([turn(...rows)]));
       const w = mountChat();
       await flushPromises();
-      const text = w.text();
+      const drawn = w.findAll('[data-testid="chat-user"] > p, .md-prose, [data-testid="chat-stopped"], [data-testid="cut-here"]');
+      const text = drawn.map((n) => n.text());
       w.unmount();
       return text;
     };
-    const marked = await read(true);
-    expect(marked.split("cut here")).toHaveLength(2);
-    expect(marked.indexOf("before")).toBeLessThan(marked.indexOf("cut here"));
-    expect(marked.indexOf("cut here")).toBeLessThan(marked.indexOf("Bash"));
-    expect(await read(false)).not.toContain("cut here");
+    expect(await read(true)).toEqual(["go", "before", ...expected]);
+    expect(await read(false)).toEqual(["go", "before", ...expected.slice(0, -1)]);
   });
 
   it("marks a clipped tool result once its block is open, after that result and not the next (#4250)", async () => {

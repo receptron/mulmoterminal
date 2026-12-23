@@ -672,7 +672,10 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
         <slot v-if="startOffered" name="start" :started-at="startedAt" :empty="empty" :focus-input="() => nextTick(() => input?.focus())" />
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
           <template v-for="block in groupTurnRows(turn.rows, isInterruption)" :key="blockKey(turnKey, block.id)">
-            <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>
+            <template v-if="isInterruptionBlock(block)">
+              <p data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>
+              <CutHere v-if="block.rows.some((row) => row.clipped)" />
+            </template>
             <div
               v-else-if="block.kind === 'user'"
               data-testid="chat-user"
