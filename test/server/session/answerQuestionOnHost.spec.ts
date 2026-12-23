@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 const write = vi.fn<(sessionId: string, key: string) => boolean>(() => true);
-const typing = vi.hoisted(() => ({ others: 0, generation: 0, dialog: "t1" }));
+const typing = vi.hoisted((): { others: number; generation: number; dialog: string | undefined } => ({ others: 0, generation: 0, dialog: "t1" }));
 vi.mock("../../../server/session/write-to-session.js", () => ({
   writeAnswerKey: (sessionId: string, key: string) => write(sessionId, key),
   otherWriteCount: () => typing.others,
@@ -23,6 +23,10 @@ const pane = vi.hoisted(() => ({ takesKeys: true as boolean | null }));
 vi.mock("../../../server/session/permissionPane.js", () => ({ paneTakesKeys: () => pane.takesKeys }));
 
 const { answerQuestionOnHost } = await import("../../../server/session/answerQuestionOnHost");
+
+const { forgetAnsweredQuestion } = await import("../../../server/session/answerQuestion");
+const { activity } = await import("../../../server/session/registry");
+const OPEN = { dialogs: [{ kind: "question" as const, at: 1, toolUseId: "t1" }] };
 
 const DOWN = "\x1b[B";
 const ENTER = "\r";
@@ -45,9 +49,79 @@ let sessions = 0;
 const answer = async (picks: unknown, multiSelect = false) => {
   write.mockClear();
   sessions += 1;
+  activity.set(`sess${sessions}`, OPEN);
   const result = await answerQuestionOnHost(`sess${sessions}`, "t1", picks, async () => CALLS(multiSelect));
   return { result, keys: write.mock.calls.map((call) => call[1]) };
 };
+
+describe("answerQuestionOnHost for a client whose copy may be old", () => {
+  const live = (picks: unknown, text?: unknown) => answerQuestionOnHost("live", "t1", picks, async () => CALLS(), text, true);
+  const refused = { ok: false, reason: "closed" };
+  beforeEach(() => write.mockClear());
+  afterEach(() => {
+    typing.dialog = "t1";
+    activity.delete("live");
+    forgetAnsweredQuestion("live");
+  });
+
+  it("refuses a question this process did not see open, by picks or by words", async () => {
+    expect(await live([[1]])).toEqual(refused);
+    expect(await live(undefined, "neither")).toEqual(refused);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("stops where it is when the process it was typing into is replaced", async () => {
+    activity.set("live", OPEN);
+    write.mockImplementationOnce(() => activity.delete("live"));
+    expect(await live([[1]])).toEqual({ ok: false, reason: "partial" });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses one nothing has counted the typing of", async () => {
+    activity.set("live", OPEN);
+    typing.dialog = undefined;
+    expect(await live([[1]])).toEqual(refused);
+  });
+
+  it("answers one that is open and watched", async () => {
+    activity.set("live", OPEN);
+    expect(await live([[1]])).toEqual({ ok: true });
+  });
+});
+
+describe("answerQuestionOnHost for every other client", () => {
+  const ask = () => answerQuestionOnHost("shared", "t1", [[1]], async () => CALLS());
+  beforeEach(() => {
+    write.mockClear();
+    typing.dialog = undefined;
+  });
+  afterEach(() => {
+    typing.dialog = "t1";
+    activity.delete("shared");
+    forgetAnsweredQuestion("shared");
+  });
+
+  it("answers a question a restart left open, though nothing is watched", async () => {
+    activity.set("shared", OPEN);
+    expect(await ask()).toEqual({ ok: true });
+  });
+
+  it("refuses one that was never recorded as one for the terminal, since nothing says it was answered", async () => {
+    activity.set("shared", { working: true });
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("calls one closed that left the record, or whose call ended, while it was being read", async () => {
+    activity.set("shared", OPEN);
+    const leaves = async () => {
+      activity.set("shared", { working: true });
+      return CALLS();
+    };
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], leaves)).toEqual({ ok: false, reason: "closed" });
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], async () => [])).toEqual({ ok: false, reason: "closed" });
+  });
+});
 
 describe("answerQuestionOnHost picks", () => {
   it("reads the pane's rows", async () => {

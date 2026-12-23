@@ -23,6 +23,7 @@ import LibraryOverlay from "./components/library/LibraryOverlay.vue";
 import ProcessesOverlay from "./components/processes/ProcessesOverlay.vue";
 import UsageOverlay from "./components/usage/UsageOverlay.vue";
 import AutomationsOverlay from "./components/automations/AutomationsOverlay.vue";
+import OverviewOverlay from "./components/overview/OverviewOverlay.vue";
 import ScreenTabs from "./components/ScreenTabs.vue";
 import OfficeDocumentsPlace from "./components/OfficeDocumentsPlace.vue";
 import FilesOverlay from "./components/FilesOverlay.vue";
@@ -132,6 +133,8 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <UsageOverlay />
   <!-- The scheduler's tasks and how their runs went; opened from the feature menu. -->
   <AutomationsOverlay />
+  <!-- Everything waiting on the user, over every project (#4225). -->
+  <OverviewOverlay />
   <!-- Full-screen file explorer + editor; opened by the toolbar's Files button, or by a terminal
        header's Files button rooted at that terminal's own directory. -->
   <FilesOverlay />

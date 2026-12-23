@@ -47,7 +47,7 @@ const release = (armReapForDetached: (sessionId: string) => void) => (sessionId:
 // both back — a mark for a session that never started would be adopted as a dead cell.
 const startCell = (spawn: SpawnBotJobPty) => (sessionId: string, file: string, args: string[], cwd: string) => {
   pinSession(sessionId);
-  markUnplacedSession(sessionId, "shell");
+  markUnplacedSession(sessionId, "shell", true, cwd);
   try {
     spawn(sessionId, file, args, cwd);
   } catch (err) {

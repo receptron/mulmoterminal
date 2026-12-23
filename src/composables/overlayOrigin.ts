@@ -46,6 +46,7 @@ export const OVERLAY_ROUTES: ReadonlySet<string> = new Set([
   "processes",
   "usage",
   "automations",
+  "overview",
 ]);
 
 /** The route an open overlay should return to. */

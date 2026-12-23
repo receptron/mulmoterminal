@@ -59,6 +59,8 @@ export const routes: RouteRecordRaw[] = [
   { path: "/usage", name: "usage", component: Stub },
   // The scheduler's tasks and their runs, read-only (#4014).
   { path: "/automations", name: "automations", component: Stub },
+  // Everything waiting on the user, over every project (#4225).
+  { path: "/overview", name: "overview", component: Stub },
   // Full-screen file explorer + editor, rooted at a project dir (?cwd=). Opened from a
   // terminal header's Files button.
   { path: "/files", name: "files", component: Stub },

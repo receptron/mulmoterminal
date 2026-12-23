@@ -8,6 +8,7 @@ import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../a
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
+import { noteDialogHook } from "./dialog-record.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
 import { messageOf } from "../../errors.js";
@@ -48,13 +49,19 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
   }
 };
 
+// By when codex wrote it: the approval hook arrives at once and the rollout is polled, so a turn's start can
+// be read after the approval asked in it.
+const noteBoundaryForDialogs = (sessionId: string, boundary: CodexTurnBoundary, atMs: number | null): void =>
+  noteDialogHook(sessionId, { event: HOOK_EVENT_FOR[boundary], at: atMs ?? Date.now() });
+
 /** What one turn boundary does. Exported for its spec: the tail loop around it needs a real file
  *  and a poll interval, and what has actually broken twice is this — which side effects fire on
  *  which boundary — not the tailing. */
-export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps): void {
+export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps, atMs: number | null = null): void {
   const event = HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
   lastHookEvent.set(sessionId, event);
+  noteBoundaryForDialogs(sessionId, boundary, atMs);
   // BOTH boundaries, and not derived from the effects below: a `setWorking` that does not move the
   // flag publishes nothing, so reading the pane's signal off the activity row loses the prompt that
   // starts a turn while one is already open (#1749).
@@ -94,7 +101,8 @@ export function trackCodexActivity(
   watchCodexActivity({
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
-    onBoundary: (boundary) => applyBoundary(sessionId, boundary, deps),
+    onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
+    onSkippedEnd: (boundary, atMs) => noteBoundaryForDialogs(sessionId, boundary, atMs),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,

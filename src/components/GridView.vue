@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
-import { placeUnplacedRow } from "./placeUnplacedRow";
+import { placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
 import { openedNow } from "./cellOpening";
@@ -56,6 +56,7 @@ import { cellsToDisplay } from "./displayCells";
 import { terminalMove, type GridShortcut } from "../composables/gridShortcut";
 import { useGridKeys } from "../composables/useGridKeys";
 import { closeSettings, settingsOpen } from "../composables/settingsOpener";
+import { gridDeepLinkOf } from "./gridDeepLink";
 import { useGridJumps } from "../composables/useGridJumps";
 import { usePaletteTerminals } from "../composables/usePaletteTerminals";
 import { usePaletteGridView } from "../composables/usePaletteGridView";
@@ -142,7 +143,13 @@ const statusCounts = computed(() => countByStatus(state.value.cells, statusForSo
 // That order as bare uids — what every transform taking "the on-screen order" wants. The FULL list,
 // never `displayCells`, which un-zoomed is only the current page.
 const orderUids = computed(() => orderedCells.value.map((c) => c.uid));
-const jumps = useGridJumps(state, focusedCellUid, () => orderUids.value);
+// Links into the grid so far. What a sweep asked for before the last one is not placed: it would put other
+// cells in front of the linked one. Those sessions stay marked, for the next visit or the next push.
+let linksFollowed = 0;
+const jumps = useGridJumps(state, focusedCellUid, () => orderUids.value, {
+  followed: () => (linksFollowed += 1),
+  place: (session, wanted) => nextTick(() => placeLinkedSession(session, wanted)),
+});
 const expandedUid = computed(() => zoomedUid(state.value));
 // The page on screen, the whole list while zoomed, plus whatever the collection pane claimed —
 // a cell that is not rendered cannot be teleported into it (displayCells.ts, #2001).
@@ -709,29 +716,28 @@ let sweepCloses: Set<string> | null = null;
 // cell until a later route change or reload — the exact bug this whole path exists to fix (Codex,
 // this PR). One flag rather than a count: every sweep asks for the whole list, so N deferred
 // triggers and one are the same question.
-let sweepAgain = false;
+// Held as the links followed when it came, or null.
+let sweepAgain: number | null = null;
 async function adoptUnplacedSessions(): Promise<void> {
   // One sweep at a time. The route watcher can fire again before the fetch resolves — leave the
   // grid for an overlay and come straight back — and both runs would read `cells` before either
   // inserted, so both would adopt the same session and give it two cells fighting over one socket.
   // The per-row guard below cannot catch that: it reads state neither call has written yet.
   if (sweepCloses) {
-    sweepAgain = true;
+    sweepAgain = linksFollowed;
     return;
   }
   const closedMeanwhile = (sweepCloses = new Set());
+  const askedAt = linksFollowed;
   try {
-    const res = await fetchWithTimeout("/api/sessions/unplaced");
-    if (!res.ok) return;
-    const body: unknown = await res.json();
-    const rows = isRecord(body) && Array.isArray(body.sessions) ? body.sessions : [];
+    const rows = await unplacedRows();
+    if (askedAt !== linksFollowed) return;
     for (const row of rows) {
-      if (!isRecord(row) || typeof row.id !== "string" || !row.id) continue;
       // Already here: the server clears the mark when a cell attaches, but this tab may still be
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
       if (localCellOf(state.value.cells, row.id) || closedMeanwhile.has(row.id)) continue;
-      const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
+      const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, row, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
       // by an attach, so the next load with room adopts it.
@@ -745,11 +751,19 @@ async function adoptUnplacedSessions(): Promise<void> {
     // Whatever came in while this was in flight, asked now that the state it would have raced is
     // written. Not route-guarded again: the trigger passed that check when it ARRIVED, and the
     // grid stays mounted under an overlay anyway — the cell is simply there when the user returns.
-    if (sweepAgain) {
-      sweepAgain = false;
-      void adoptUnplacedSessions();
-    }
+    const again = sweepAgain === linksFollowed;
+    sweepAgain = null;
+    if (again) void adoptUnplacedSessions();
   }
+}
+let linkedCloses: Set<string> | null = null;
+/** Gives the session a link names its cell, and no other session one. Nothing at all once it is not `wanted`: a cell
+ *  added late moves a sorted page under the user. The session keeps its mark, for the next visit or push. */
+async function placeLinkedSession(session: string, wanted: () => boolean): Promise<void> {
+  const closedMeanwhile = (linkedCloses = new Set());
+  const row = (await unplacedRows().catch(() => [])).find(({ id }) => id === session);
+  if (!row || !wanted() || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
+  state.value = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, reveal: true }, defaultCwd.value);
 }
 // Driven by the ACTUAL route, not by activation. Since #1193 the grid stays mounted underneath a
 // full-screen overlay, so opening PRs or the collection browser and coming back no longer
@@ -759,7 +773,10 @@ async function adoptUnplacedSessions(): Promise<void> {
 watch(
   onTerminalsRoute,
   (onGrid) => {
-    if (onGrid) void adoptUnplacedSessions();
+    // A link brings its one cell to the front, so this arrival places no others.
+    const { name, query } = router.currentRoute.value;
+    const linked = name === "terminals" && gridDeepLinkOf(query) !== null;
+    if (onGrid && !linked) void adoptUnplacedSessions();
   },
   { immediate: true },
 );
@@ -788,7 +805,7 @@ useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn
 const closeNotice = useCellCloseNotice(
   { state, ordered: orderedCells, shown: displayCells, reorderable, answered: gridSaves.answered },
   (cell) => gridSaves.dropForClose(cell, dropCell),
-  (session) => sweepCloses?.add(session),
+  (session) => [sweepCloses, linkedCloses].forEach((closes) => closes?.add(session)),
 );
 onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
 

@@ -146,6 +146,13 @@ describe("reap", () => {
     expect(clearedTranscripts.has(ID)).toBe(true);
   });
 
+  it("keeps the record of an unseen session, but not the dialog that went with its process", () => {
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, waiting: true, event: "Notification", at: 1, dialogs: [{ kind: "permission", at: 1 }] });
+    createSessionLifecycle(makeDeps()).reap(ID);
+    expect(activity.get(ID)).toEqual({ working: false, waiting: true, event: "Notification", at: 1 });
+  });
+
   it("does nothing for a session that was already reaped", () => {
     const deps = makeDeps();
     createSessionLifecycle(deps).reap(ID);

@@ -184,6 +184,10 @@ import type { createTranslationWorker } from "../session/scheduled/translation-w
 import type { createTitleManager } from "../session/list/session-title.js";
 import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
 import { mountProcessRoutes } from "./process-routes.js";
+import { mountOverviewRoute } from "./overview-routes.js";
+import { buildOverview } from "../session/overview/buildOverview.js";
+import { visibleScreenText } from "../session/permissionPane.js";
+import { observeSessions } from "../session/overview/observeSessions.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
 import { mountSpaFallback } from "../infra/http/spa-fallback.js";
@@ -240,8 +244,8 @@ export interface AppRouteDeps extends SessionActivityDeps {
 const DIR_CONFIG_CHANNEL = "dir-config";
 
 // A live AskUserQuestion dialog, offered to the pane (#1679). Gated HERE rather than in the pane:
-// with the switch off no question is published, so a user who has not asked for this feature has
-// their questions leave no trace in the browser. The CLOSE is not gated — see shouldPublishQuestion
+// with the switch off no question is published on this channel. The chat and the Overview read theirs
+// over HTTP whatever the switch says. The CLOSE is not gated — see shouldPublishQuestion
 // for why a switch flipped mid-dialog would otherwise leave live buttons over a closed dialog.
 const publishQuestion = (publish: AppRouteDeps["publish"], event: AskQuestionEvent | AskQuestionDone): void => {
   if (shouldPublishQuestion(event, getQuestionPaneEnabled())) publish(ASK_QUESTION_CHANNEL, event);
@@ -323,7 +327,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     },
     spawn: deps.spawnIssueSession,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
-    markVisible: (session, agent) => markUnplacedSession(session, agent),
+    markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
   });
 }
 
@@ -376,7 +380,7 @@ function mountIssueSessions(
     startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
     spawn: implementerSpawn(deps.spawnIssueSession, worktreeGitRoots),
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
-    markVisible: (session, agent) => markUnplacedSession(session, agent),
+    markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
     now: () => Date.now(),
   });
   startIssueSessionWatch({
@@ -584,6 +588,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   mountSessionFacingRoutes(app, deps);
   mountSwitchToken(app, deps);
   mountProcessesPageRoutes(app, deps);
+  mountOverview(app, deps);
   mountGridLayoutRoutes(app, { file: GRID_LAYOUT_FILE, isAllowedOrigin: deps.isAllowedOrigin, attachedSessionIds });
 }
 
@@ -881,5 +886,12 @@ function mountProcessesPageRoutes(app: Express, deps: AppRouteDeps): void {
     listPanePids: tmuxPanePidsBySessionAsync,
     cwdOf: sessionCwd,
     sendSignal: (pid, signal) => process.kill(pid, signal),
+  });
+}
+
+// The Overview screen (#4225): every session stopped on the user, over every project.
+function mountOverview(app: Express, deps: AppRouteDeps): void {
+  mountOverviewRoute(app, {
+    read: async () => buildOverview(await observeSessions({ callsOf: (session) => deps.toolStores.toolCallsStore.get(session), screenOf: visibleScreenText })),
   });
 }

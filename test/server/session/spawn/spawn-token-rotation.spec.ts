@@ -21,6 +21,7 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
 }));
 vi.mock("../../../../server/agents/claude/claude-help-probe.js", () => ({ refuseUnsupportedPermissionMode: vi.fn() }));
 vi.mock("../../../../server/session/spawn/agents/claude-fullscreen-env.js", () => ({ claudeRendererEnv: () => ({}) }));
+vi.mock("../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
 vi.mock("../../../../server/session/registry.js", () => ({
   knownSessions: new Map(),
   launchChoices: new Map(),

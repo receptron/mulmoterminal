@@ -42,6 +42,7 @@ vi.mock("../../../../../server/agents/muse/muse-mcp.js", async (importOriginal) 
   syncMuseMcpPlugin: () => syncMuseMcpPlugin(),
 }));
 
+vi.mock("../../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
 vi.mock("../../../../../server/session/registry.js", () => ({
   ptys: new Map(),
   claimedMuseSessions: new Set(),

@@ -58,5 +58,7 @@ export function codexHookBody(hookName: string | undefined, payload: unknown): R
     notification_type: "permission_prompt",
     cwd: str(payload.cwd),
     message: askedFor(payload),
+    tool_name: str(payload.tool_name),
+    tool_input: payload.tool_input,
   };
 }

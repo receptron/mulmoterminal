@@ -51,6 +51,18 @@ beforeEach(() => {
 });
 
 describe("unplaced sessions", () => {
+  it("remembers where it runs, for a restart before any cell has attached", async () => {
+    const registry = await freshRegistry();
+    registry.markUnplacedSession(A, "claude", true, "/repo");
+    registry.markUnplacedSession(B, "shell", true, "/jobs");
+    await vi.waitFor(() => expect(loggedTo("dev-terminal-cwds.json")).toContain("/jobs"));
+    readBack = { "dev-terminal-cwds.json": loggedTo("dev-terminal-cwds.json") };
+    const restarted = await freshRegistry();
+    await restarted.devTerminalCwdsHydrated;
+    expect([restarted.sessionCwd(A), restarted.sessionCwd(B)]).toEqual(["/repo", "/jobs"]);
+    expect(restarted.devTerminalSessions.has(A)).toBe(false);
+  });
+
   it("lists a session the server spawned with nobody to place it", async () => {
     const registry = await freshRegistry();
     await Promise.all([registry.unplacedSessionsHydrated, registry.placedSessionsHydrated]);

@@ -70,11 +70,17 @@ export const stopWatchingOtherWrites = (sessionId: string): void => {
 
 export const otherWriteCount = (sessionId: string): number => watched.get(sessionId) ?? 0;
 
+// When anything was last typed here, an answer's own keys included: from then on a dialog may be gone with no
+// hook to say so (overview/dismissedDialog.ts).
+const lastWriteAt = new Map<string, number>();
+export const lastWriteMs = (sessionId: string): number | null => lastWriteAt.get(sessionId) ?? null;
+
 /** Say that something other than an answer has typed here — for a writer that holds its own pty.
  *  The browser's keystroke path does its own write (it already has the entry, and going through a
  *  registry lookup on every keypress would drop input in any window where the two disagree).
- *  A no-op unless an answer is listening, which is the ordinary case. */
+ *  It counts only while an answer is listening; the time is kept always. */
 export const noteOtherWrite = (sessionId: string): void => {
+  lastWriteAt.set(sessionId, Date.now());
   const seen = watched.get(sessionId);
   if (seen !== undefined) watched.set(sessionId, seen + 1);
 };
@@ -137,6 +143,7 @@ export const noteInput = (sessionId: string, data: string): void => {
 /** Teardown for a session that has ended. */
 export const forgetUserInputClock = (sessionId: string): void => {
   lastUserInputAt.delete(sessionId);
+  lastWriteAt.delete(sessionId);
   lastCtrlCAt.delete(sessionId);
 };
 
@@ -149,4 +156,7 @@ export const writeToSession = (sessionId: string, chunk: string): boolean => {
 };
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */
-export const writeAnswerKey = (sessionId: string, chunk: string): boolean => write(sessionId, chunk);
+export const writeAnswerKey = (sessionId: string, chunk: string): boolean => {
+  lastWriteAt.set(sessionId, Date.now());
+  return write(sessionId, chunk);
+};

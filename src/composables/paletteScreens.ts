@@ -19,6 +19,7 @@ export const PALETTE_SCREENS = [
   "processes",
   "usage",
   "automations",
+  "overview",
 ] as const;
 export type PaletteScreen = (typeof PALETTE_SCREENS)[number];
 
@@ -40,6 +41,7 @@ export const SCREEN_ICONS: Record<PaletteScreen, string> = {
   processes: "memory",
   usage: "data_usage",
   automations: "schedule",
+  overview: "inbox",
 };
 
 /** Each screen's name, from the key its own door already uses, so the two cannot drift apart. */
@@ -60,6 +62,7 @@ export const SCREEN_LABEL_KEYS: Record<PaletteScreen, string> = {
   processes: "featureMenu.items.processes.label",
   usage: "featureMenu.items.usage.label",
   automations: "featureMenu.items.automations.label",
+  overview: "overview.title",
 };
 
 const GATED_BY: Partial<Record<PaletteScreen, GatedEntry>> = { prs: "prs", rooms: "rooms", worklog: "worklog" };

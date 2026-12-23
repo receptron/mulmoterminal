@@ -2,6 +2,7 @@ import { launchMcpGroupsZhTW } from "./launchMcpGroups/zh-TW";
 import type { Messages } from "./messages";
 import { usageViewZhTW } from "./usageView/zh-TW";
 import { automationsViewZhTW } from "./automationsView/zh-TW";
+import { overviewZhTW } from "./overview/zh-TW";
 import { blueprintsZhTW } from "./blueprints/zh-TW";
 import { tipsZhTW } from "./tips/zh-TW";
 import { commandPaletteZhTW } from "./commandPalette/zh-TW";
@@ -590,6 +591,7 @@ export const zhTW: Messages = {
   },
   usageView: usageViewZhTW,
   ...automationsViewZhTW,
+  ...overviewZhTW,
   rowMenu: rowMenuZhTW,
   fileOutline: {
     button: "大綱",

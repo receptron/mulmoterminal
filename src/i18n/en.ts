@@ -16,6 +16,7 @@ import { launchMcpGroupsEn } from "./launchMcpGroups/en";
 import { blueprintsEn } from "./blueprints/en";
 import { usageViewEn } from "./usageView/en";
 import { automationsViewEn } from "./automationsView/en";
+import { overviewEn } from "./overview/en";
 import { tipsEn } from "./tips/en";
 import { commandPaletteEn } from "./commandPalette/en";
 import { terminalCopyModeEn } from "./terminalCopyMode/en";
@@ -622,6 +623,7 @@ export const en = {
   },
   usageView: usageViewEn,
   ...automationsViewEn,
+  ...overviewEn,
   rowMenu: rowMenuEn,
   fileOutline: {
     button: "Outline",
