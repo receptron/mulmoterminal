@@ -2,7 +2,7 @@
 // decided at that moment, from where the keyboard is then: a mark made earlier goes stale as the user moves on.
 import { nextTick } from "vue";
 import type { Cell } from "../components/gridTabs";
-import type { ConfiguredHosts } from "../components/remoteHostStatus";
+import { mayConnect, remoteHostStatus, type ConfiguredHosts } from "../components/remoteHostStatus";
 import { configuredRemoteHosts } from "./configuredRemoteHosts";
 import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 
@@ -44,6 +44,8 @@ export const hostListStateFor = (shown: readonly Cell[]): HostListState | null =
 /** Called before the patch that mounts the terminals the answer lets connect; holds, for that patch, those that must not
  *  take the keyboard. */
 export function holdLateArrivals(shown: readonly Cell[], choice: Choice | null, zoomedUid: number | null): void {
-  const late = shown.filter((cell) => cell.remoteHost).map((cell) => cell.uid);
+  const hosts = configuredRemoteHosts().value;
+  // A host that is gone gets a notice, not a terminal.
+  const late = shown.filter((cell) => cell.remoteHost && mayConnect(remoteHostStatus(cell.remoteHost, hosts))).map((cell) => cell.uid);
   suppressAttachFocusUntilSettled(heldLateArrivals(late, choice, zoomedUid, document.activeElement));
 }

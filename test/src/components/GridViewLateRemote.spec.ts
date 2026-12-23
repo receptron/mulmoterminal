@@ -29,12 +29,12 @@ const [REMOTE_BEFORE, LOCAL, REMOTE_AFTER] = [FIRST, FIRST + 1, FIRST + 2];
 const uuid = (n: number, digit: string): string =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
 const sessionOf = (uid: number): string => uuid(uid, "a");
-const cellOf = (uid: number, remote: boolean): Cell => ({
+const cellOf = (uid: number, remoteHost: string | null): Cell => ({
   uid,
   id: uuid(uid, "c"),
   session: sessionOf(uid),
   cwd: `/w/${uid}`,
-  ...(remote ? { remoteHost: HOST } : {}),
+  ...(remoteHost ? { remoteHost } : {}),
 });
 
 // The terminal: it focuses itself as it attaches unless told not to, the line attach() runs.
@@ -68,8 +68,8 @@ const GridView = (await import("../../../src/components/GridView.vue")).default;
 let answerHosts = (): void => undefined;
 let hostsReadable = true;
 let wrapper: VueWrapper | null = null;
-const open = async (remotes: number[], count = FIRST + 3, expanded: number | null = null): Promise<VueWrapper> => {
-  const cells = Array.from({ length: count }, (_, uid) => cellOf(uid, remotes.includes(uid)));
+const open = async (remotes: number[], count = FIRST + 3, expanded: number | null = null, hostOf: Record<number, string> = {}): Promise<VueWrapper> => {
+  const cells = Array.from({ length: count }, (_, uid) => cellOf(uid, remotes.includes(uid) ? (hostOf[uid] ?? HOST) : null));
   localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page: 0, nextUid: count, sortMode: "manual" }));
   wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
   await flushPromises();
@@ -276,6 +276,27 @@ describe("a remote terminal that the keyboard is meant for", () => {
     await flushPromises();
     await hostsAnswer();
     expect(typingIn()).toBe(0);
+  });
+
+  it("takes it when a key turned to its page out of an enlarged terminal", async () => {
+    await open([FIRST], FIRST + 1, 0);
+    setActiveKeymap({ "page-next": "F5" });
+    const button = document.body.appendChild(document.createElement("button"));
+    button.focus();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true }));
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(FIRST);
+    button.remove();
+  });
+
+  it("takes it when nothing has it and the one gone to turns out to have no host", async () => {
+    await open([0, 1], 2, null, { 0: "removed" });
+    paletteTerminals.value?.goTo(0);
+    await flushPromises();
+    await hostsAnswer();
+    expect(document.querySelectorAll("[data-terminal]")).toHaveLength(1);
+    expect(typingIn()).toBe(1);
   });
 
   it("takes it when nothing has it", async () => {
