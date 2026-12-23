@@ -337,6 +337,10 @@ export function sanitizeUserMcpServers(input: unknown): UserMcpServer[] {
   return out;
 }
 
+// A launcher is asked for by its label in a URL, which turns half of a surrogate pair into U+FFFD. Done
+// before the duplicate check, so no two labels become one on the way.
+const withoutHalfCharacters = (label: string): string => label.replace(/\p{Surrogate}/gu, "\uFFFD");
+
 // Keep entries with a non-empty label AND command (trimmed, length-capped), drop
 // duplicate labels, cap the count. Labels are what the UI shows and what a persisted
 // cell resolves back to, so they must be unique.
@@ -347,7 +351,7 @@ export function sanitizeLaunchers(input: unknown): Launcher[] {
   for (const v of input) {
     const parsed = launcherSchema.safeParse(v);
     if (!parsed.success) continue;
-    const label = parsed.data.label.trim().slice(0, LAUNCHER_LABEL_MAX);
+    const label = withoutHalfCharacters(parsed.data.label.trim().slice(0, LAUNCHER_LABEL_MAX));
     const command = parsed.data.command.trim().slice(0, LAUNCHER_COMMAND_MAX);
     if (!label || !command || seen.has(label)) continue;
     seen.add(label);

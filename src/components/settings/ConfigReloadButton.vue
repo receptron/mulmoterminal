@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { wholeListSavesSettled, wholeListSavesWentWell } from "../../composables/wholeListSaver";
-import { reloadConfigFile, type ConfigReloadOutcome } from "../../composables/configReload";
+import { reloadConfigFile, type ConfigReloadRefusal } from "../../composables/configReload";
 import { useConfigRefresh } from "../../composables/configRefresh";
 import { reloadPage } from "../../utils/reloadPage";
 
@@ -12,7 +12,7 @@ import { reloadPage } from "../../utils/reloadPage";
 const { t } = useI18n();
 const refreshConfig = useConfigRefresh();
 const busy = ref(false);
-const refusal = ref<Extract<ConfigReloadOutcome, { ok: false }> | null>(null);
+const refusal = ref<ConfigReloadRefusal | null>(null);
 
 // Saves are waited for before, so the file has them, and after, because reloading the page drops one
 // still waiting its turn. A failed one stops it only before: once the server has read the file, this page
@@ -26,8 +26,9 @@ async function reloadOnceSaved(): Promise<void> {
     reloadPage();
   }
   // The page may still be here: the browser asks before leaving a running terminal, and an answer that
-  // was lost may have been a yes.
-  await refreshConfig();
+  // was lost may have been a yes. Not after a refusal: the read is followed by the check for missing
+  // directories, which has the server take the directory list of the refused file.
+  if (outcome.ok || outcome.unanswered) await refreshConfig();
 }
 
 async function reload() {

@@ -36,19 +36,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each([
-  { name: "the user stays", answer: async () => new Response("{}"), reloads: 1 },
-  { name: "the answer is lost", answer: () => Promise.reject(new TypeError("Failed to fetch")), reloads: 0 },
-])("has the server's list when $name", async ({ answer, reloads }) => {
-  server.answer = answer;
+const reloadConfigFile = async () => {
   const view = mount(GridView, { global: { stubs: { TerminalGrid: true, AppToolbar: true } } });
   await flushPromises();
   expect(useAppConfig().launchers.value).toEqual([A, B]);
   settingsOpen.value = true;
   await flushPromises();
+  vi.mocked(fetch).mockClear();
   await view.get('[data-testid="settings-config-reload"]').trigger("click");
   await flushPromises();
+  view.unmount();
+};
+const asked = (): unknown[] => vi.mocked(fetch).mock.calls.map(([url]) => url);
+
+it.each([
+  { name: "the user stays", answer: async () => new Response("{}"), reloads: 1 },
+  { name: "the answer is lost", answer: () => Promise.reject(new TypeError("Failed to fetch")), reloads: 0 },
+])("has the server's list when $name", async ({ answer, reloads }) => {
+  server.answer = answer;
+  await reloadConfigFile();
   expect(page.reloads).toBe(reloads);
   expect(useAppConfig().launchers.value).toEqual([B]);
-  view.unmount();
+});
+
+// The check for missing directories follows a config read, and has the server take the directory list of
+// the file it has just refused.
+it("asks for nothing more when the server refused the file", async () => {
+  server.answer = async () => new Response(JSON.stringify({ error: "the keymap would stop it", problems: [] }), { status: 409 });
+  await reloadConfigFile();
+  expect(asked().filter((url) => String(url).startsWith("/api/config"))).toEqual(["/api/config/reload"]);
+  expect(page.reloads).toBe(0);
 });

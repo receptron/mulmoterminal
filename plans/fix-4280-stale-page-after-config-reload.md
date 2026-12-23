@@ -6,10 +6,13 @@ the server adopted the file. It then went on with the old lists.
 
 - **A launcher is asked for by its label.** The page sent a position, so with a list that had changed
   the server ran another command. Labels are unique in the config, so the label is looked up and an
-  unknown one refused. This also covers a cell saved in the layout and run again after the list was
+  unknown one refused. Half of a surrogate pair, left by the length cap, is replaced when the config is
+  read, because a URL would replace it on the way. This also covers a cell saved in the layout and run again after the list was
   reordered, which a page reload does not help. The position is still sent, and used only for a page
   that sends no label.
-- **The page reads the config again after asking for the reload**, whatever the answer was. The view
+- **The page reads the config again after asking for the reload**, unless the server refused
+  the file. After a refusal nothing changed, and the check for missing directories that follows a read
+  would have the server take the directory list of the refused file. The view
   that loads the config provides its own loader (`configRefresh.ts`), since only one may load. It runs
   after the page reload is asked for, so an ordinary reload does not wait for it.
 

@@ -86,6 +86,7 @@ describe("buildLaunchWsUrl", () => {
     const q = new URL(url).searchParams;
     expect(q.has("session")).toBe(false);
     expect(q.get("launcher")).toBe("0");
+    expect(q.get("label")).toBe("zsh");
   });
 
   it("uses wss when secure", () => {
