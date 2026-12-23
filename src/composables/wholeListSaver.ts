@@ -1,5 +1,5 @@
 import { computed, shallowRef, type Ref } from "vue";
-import { configSaveMark } from "./configSaveFailure";
+import { configSaveTicket } from "./configSaveFailure";
 import { postConfigField } from "./postConfigField";
 
 // Saves a config field whose every edit sends the WHOLE value. `stored` is what the server has taken,
@@ -14,7 +14,7 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   const edited = computed<T>(() => lastSent.value ?? stored.value);
 
   const save = async (next: T): Promise<boolean> => {
-    const askedAt = configSaveMark();
+    const askedAt = configSaveTicket();
     underWay += 1;
     lastSent.value = next;
     // One at a time, so the server ends on the value sent last.

@@ -1,16 +1,23 @@
 // #4260. Why a config save failed, and how long the explanation stays.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { configSaveFailure, configSaveMark, forgetConfigSaveFailure, reasonOfRefusal, reasonOfThrow } from "../../../src/composables/configSaveFailure";
+import { configSaveFailure, forgetConfigSaveFailure, reasonOfRefusal, reasonOfThrow } from "../../../src/composables/configSaveFailure";
 import { postConfigField } from "../../../src/composables/postConfigField";
 import { promoteToolbarPin } from "../../../src/composables/toolbarPins";
 import { useAppConfig } from "../../../src/composables/useAppConfig";
 import { requestTimeoutError } from "../../../src/utils/requestTimeout";
-import { CONFIG_SAVE_REFUSALS } from "../../../common/configSaveRefusal";
+import { CONFIG_SAVE_REFUSAL_STATUS } from "../../../common/configSaveRefusal";
 
 const answers: (() => Promise<Response>)[] = [];
 const json = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status });
 const throws = (err: unknown) => async () => {
   throw err;
+};
+const stalled = (status: number) => {
+  const res = new Response("", { status });
+  res.json = async () => {
+    throw requestTimeoutError(8000);
+  };
+  return res;
 };
 const busy = json(503, { error: "x", code: "busy" });
 
@@ -19,7 +26,7 @@ beforeEach(() => {
   answers.length = 0;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => (answers.shift() ?? json(200, {}))()),
+    vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => (answers.shift() ?? json(200, JSON.parse(String(init?.body))))()),
   );
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -27,9 +34,10 @@ afterEach(() => vi.unstubAllGlobals());
 const reason = () => configSaveFailure.value?.reason ?? null;
 
 describe("reasonOfRefusal", () => {
-  it.each(CONFIG_SAVE_REFUSALS)("takes the server's word %s", (code) => {
-    expect(reasonOfRefusal(500, { error: "x", code })).toEqual({ kind: code, backup: null });
-    expect(reasonOfRefusal(409, { code, backup: "config.json.bak" })).toEqual({ kind: code, backup: "config.json.bak" });
+  it.each(Object.entries(CONFIG_SAVE_REFUSAL_STATUS))("takes the server's word %s, with its own status only", (code, status) => {
+    expect(reasonOfRefusal(status, { error: "x", code })).toEqual({ kind: code, backup: null });
+    expect(reasonOfRefusal(504, { error: "x", code })).toEqual({ kind: "unclear", status: 504 });
+    expect(reasonOfRefusal(status, { code, backup: "config.json.bak" })).toEqual({ kind: code, backup: "config.json.bak" });
   });
 
   it.each([
@@ -39,8 +47,18 @@ describe("reasonOfRefusal", () => {
     expect(reasonOfRefusal(400, body)).toEqual({ kind: "rejected", detail });
   });
 
-  it.each([[{ error: "", code: 3 }], [{ error: { a: 1 } }], [null], ["text"], [[]]])("claims nothing about an answer that is not the server's: %j", (body) => {
-    expect(reasonOfRefusal(502, body)).toEqual({ kind: "unclear", status: 502 });
+  it.each([[{ error: "", code: 3 }], [{ error: { a: 1 } }], [null], ["text"], [[]], [{ error: "upstream timeout" }]])(
+    "claims nothing about an answer that is not the server's: %j",
+    (body) => {
+      expect(reasonOfRefusal(502, body)).toEqual({ kind: "unclear", status: 502 });
+    },
+  );
+});
+
+it("does not repeat the advice of an older server to remove a file it kept no copy of", () => {
+  expect(reasonOfRefusal(409, { error: "config.json is unreadable and was NOT overwritten. Fix or remove it, then retry." })).toEqual({
+    kind: "unclear",
+    status: 409,
   });
 });
 
@@ -59,11 +77,20 @@ describe("postConfigField", () => {
     ["a refusal that is not JSON", async () => new Response("<html>", { status: 502 }), { kind: "unclear", status: 502 }],
     ["a dead server", throws(new TypeError("Failed to fetch")), { kind: "unreachable" }],
     ["a timeout", throws(requestTimeoutError(8000)), { kind: "noAnswer" }],
+    ["a refusal whose body never came", async () => stalled(503), { kind: "noAnswer" }],
+    ["a success whose body never came", async () => stalled(200), { kind: "noAnswer" }],
+    ["a success that is not the config", json(200, null), { kind: "unclear", status: 200 }],
+    ["a success without the field", json(200, { other: true }), { kind: "unclear", status: 200 }],
     ["a success it cannot read", async () => new Response("{", { status: 200 }), { kind: "unclear", status: 200 }],
   ])("explains %s", async (_name, answer, expected) => {
     answers.push(answer);
     expect(await postConfigField("usageGauge", true)).toEqual({ ok: false });
     expect(reason()).toEqual(expected);
+  });
+
+  it("takes an explicit null as the saved value", async () => {
+    answers.push(json(200, { soundFile: null }));
+    expect(await postConfigField("soundFile", null)).toEqual({ ok: true, value: null });
   });
 
   it("drops the explanation once a later save is taken", async () => {
@@ -78,7 +105,7 @@ describe("postConfigField", () => {
     const held = new Promise<void>((resolve) => (release = resolve));
     answers.push(async () => {
       await held;
-      return json(200, {})();
+      return json(200, { showLoadAverage: true })();
     }, busy);
     const first = postConfigField("showLoadAverage", true);
     await postConfigField("usageGauge", true);
@@ -93,7 +120,6 @@ describe("postConfigField", () => {
     const first = configSaveFailure.value?.at;
     await postConfigField("usageGauge", true);
     expect(configSaveFailure.value?.at).not.toBe(first);
-    expect(configSaveMark()).toBe(configSaveFailure.value?.at);
   });
 });
 
@@ -134,12 +160,50 @@ describe("a whole list queued behind another save of it", () => {
   };
 
   it("leaves why another setting was refused in between", async () => {
-    expect(await queued(json(200, {}), busy)).toEqual([true, true]);
-    expect(configSaveFailure.value).toMatchObject({ field: "pushEnabled", reason: { kind: "busy" } });
+    expect(await queued(json(200, { soundKinds: [] }), busy)).toEqual([true, true]);
+    expect(configSaveFailure.value).toMatchObject({ request: { field: "pushEnabled" }, reason: { kind: "busy" } });
   });
 
   it("settles the refusal of the edit it carries", async () => {
     expect(await queued(busy)).toEqual([false, true]);
     expect(reason()).toBeNull();
+  });
+});
+
+describe("two edits of a list sent before either answer", () => {
+  const { savePrRepos, saveGitlabHosts, saveLaunchers, saveQuickCommands, saveUserMcpServers } = useAppConfig();
+  const lists: [string, () => Promise<boolean>][] = [
+    ["prRepos", () => savePrRepos([])],
+    ["gitlabHosts", () => saveGitlabHosts([])],
+    ["launchers", () => saveLaunchers([])],
+    ["quickCommands", () => saveQuickCommands([])],
+    ["userMcpServers", () => saveUserMcpServers([])],
+  ];
+  const answerIn = async (save: () => Promise<boolean>, field: string, refused: 0 | 1, firstToAnswer: 0 | 1) => {
+    const release: (() => void)[] = [];
+    [0, 1].forEach((which) => {
+      const held = new Promise<void>((resolve) => (release[which] = resolve));
+      answers.push(async () => {
+        await held;
+        return (which === refused ? busy : json(200, { [field]: [] }))();
+      });
+    });
+    const saves = [save(), save()];
+    release[firstToAnswer]?.();
+    await saves[firstToAnswer];
+    release[1 - firstToAnswer]?.();
+    expect(await Promise.all(saves)).toEqual([refused !== 0, refused !== 1]);
+  };
+
+  describe.each(lists)("%s", (field, save) => {
+    it.each([0, 1] as const)("says nothing when the later one, which holds both, is saved (answer %i first)", async (first) => {
+      await answerIn(save, field, 0, first);
+      expect(reason()).toBeNull();
+    });
+
+    it.each([0, 1] as const)("explains the later one when only the earlier is saved (answer %i first)", async (first) => {
+      await answerIn(save, field, 1, first);
+      expect(reason()).toMatchObject({ kind: "busy" });
+    });
   });
 });

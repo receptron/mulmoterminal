@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { existsSync, statSync } from "node:fs";
 import type { Express, Request, Response } from "express";
-import type { ConfigSaveRefusal } from "../../common/configSaveRefusal.js";
+import { CONFIG_SAVE_REFUSAL_STATUS, CONFIG_VALUE_REJECTED_STATUS, type ConfigSaveRefusal } from "../../common/configSaveRefusal.js";
 import { MAX_PALETTE_FAVORITES, MAX_PALETTE_KEY_CHARS } from "../../common/paletteConfig.js";
 import type { BotJobs } from "../../common/botJobs.js";
 import { isPresetChangeList, KEYMAP_PRESETS, presetChanges, reservedBindings, withPreset } from "../../common/keymapPresets.js";
@@ -356,10 +356,10 @@ export function getBotJobs(): BotJobs {
  *  are the caller's concern, not the config route's. */
 export type CwdPresetsChanged = () => void | Promise<void>;
 
-const refuseSave = (res: Response, status: number, code: ConfigSaveRefusal, error: string, extra: Record<string, unknown> = {}) =>
-  res.status(status).json({ error, code, ...extra });
+const refuseSave = (res: Response, code: ConfigSaveRefusal, error: string, extra: Record<string, unknown> = {}) =>
+  res.status(CONFIG_SAVE_REFUSAL_STATUS[code]).json({ error, code, ...extra });
 
-const refuseNotWritten = (res: Response) => refuseSave(res, 500, "notWritten", "failed to persist config");
+const refuseNotWritten = (res: Response) => refuseSave(res, "notWritten", "failed to persist config");
 
 function refuseUnreadable(res: Response, file: string) {
   const copy = backupCorruptConfig(file);
@@ -367,7 +367,7 @@ function refuseUnreadable(res: Response, file: string) {
   // Without a copy, removing the file could lose the only one: an unreadable config may be a valid
   // one that lacks read permission.
   const advice = backup ? ` (backed up to ${backup}). Fix or remove it, then retry.` : ". Check its permissions and syntax, then retry.";
-  return refuseSave(res, 409, "unreadable", `config.json is unreadable and was NOT overwritten${advice}`, { backup });
+  return refuseSave(res, "unreadable", `config.json is unreadable and was NOT overwritten${advice}`, { backup });
 }
 
 /** Answer a write that never happened.
@@ -386,7 +386,7 @@ function refuseUnreadable(res: Response, file: string) {
 function answerLockFailure(res: Response, err: unknown): void {
   if (res.headersSent) return;
   if (err instanceof ConfigLockTimeout) {
-    refuseSave(res, 503, "busy", "config is being written by another process — try again");
+    refuseSave(res, "busy", "config is being written by another process — try again");
     return;
   }
   console.error("[config] write failed", err);
@@ -702,11 +702,11 @@ export function mountConfigRoutes(app: Express, claudeCwd: string, onCwdPresetsC
     // Partial update: keep the field the request omits so saving the sound doesn't
     // wipe the presets (and vice-versa). cwdPresets, when present, must be an array.
     const badField = badArrayField(body);
-    if (badField) return res.status(400).json({ error: `${badField} must be an array` });
+    if (badField) return res.status(CONFIG_VALUE_REJECTED_STATUS).json({ error: `${badField} must be an array` });
     const badNullableField = badNullableArrayField(body);
-    if (badNullableField) return res.status(400).json({ error: `${badNullableField} must be an array or null` });
+    if (badNullableField) return res.status(CONFIG_VALUE_REJECTED_STATUS).json({ error: `${badNullableField} must be an array or null` });
     const badMapField = badObjectField(body);
-    if (badMapField) return res.status(400).json({ error: `${badMapField} must be an object` });
+    if (badMapField) return res.status(CONFIG_VALUE_REJECTED_STATUS).json({ error: `${badMapField} must be an object` });
     // Merge onto the CURRENT disk config, re-read now — not this instance's cached
     // `config`, which may be stale (another mulmoterminal instance sharing this file
     // could have written since we booted). Using the stale copy for omitted fields

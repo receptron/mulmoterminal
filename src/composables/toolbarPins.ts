@@ -1,6 +1,6 @@
 import { computed, ref, type ComputedRef } from "vue";
 import { nextToolbarPins, sanitizeToolbarPins } from "../../common/toolbarPins";
-import { configSaveMark } from "./configSaveFailure";
+import { configSaveTicket } from "./configSaveFailure";
 import { postConfigField } from "./postConfigField";
 
 // Which pinned favourites the toolbar carries (#1984), hydrated from /api/config.
@@ -48,7 +48,7 @@ let chain: Promise<unknown> = Promise.resolve();
  *  or the cap is full). Either way the caller should show what the store says rather than what the
  *  user just clicked. */
 export function promoteToolbarPin(key: string, promote: boolean, live: readonly string[]): Promise<boolean> {
-  const askedAt = configSaveMark();
+  const askedAt = configSaveTicket();
   const run = chain.then(async () => {
     const next = nextToolbarPins(keys.value, live, key, promote);
     if (next === keys.value) return false;

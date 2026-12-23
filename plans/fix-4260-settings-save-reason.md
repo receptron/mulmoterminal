@@ -10,11 +10,11 @@ The server answers a refused `POST /api/config` with a sentence, and `postConfig
 - `ConfigSaveFailureNotice` shows it above the modal's footer, whichever section is open.
 - It goes when a later save is taken or Settings closes. A save asked for before the failure does not
   clear it: two toolbar pins ticked in a row are sent one after the other, and the second would
-  otherwise hide why the first went back. A whole list sent later does clear a refusal of the same list,
-  because it carries the refused edit too.
+  otherwise hide why the first went back. A later save of the same whole list does clear its refusal,
+  because it carries the refused edit too, in whichever order the two answers arrive.
 - A failure that arrives after Settings was closed is shown the next time it opens.
 - Only the server's own refusal is called "not saved". A lost connection, a timeout and an answer that
-  is not the server's (a proxy) may follow a save that landed, so their texts say it is not confirmed.
+  is not the server's (a proxy, or a 200 without the field) may follow a save that landed, so their texts say it is not confirmed.
 - Without a copy of an unreadable file, neither text nor server sentence suggests removing it.
 - The clone remembered when starting an issue is saved outside Settings, so it is not explained there.
 - Bot jobs had a message of its own for this, without the reason. Removed.

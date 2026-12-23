@@ -27,6 +27,7 @@ afterEach(() => {
   i18n.global.locale.value = "en";
 });
 
+const REQUEST = { field: "usageGauge", askedAt: 1, cumulative: false };
 const NOTICE = '[data-testid="settings-save-failed"]';
 const openTab = async (tab: string) => {
   const w = mount(AppSettingsModal, { attachTo: document.body });
@@ -58,23 +59,23 @@ describe.each(["terminalKeys", "push", "sounds", "botJobs"])("a control in the %
 
 it("is gone once Settings was closed, but one that arrives after closing is shown on the next opening", async () => {
   const first = await openTab("push");
-  noteConfigSaveFailed("usageGauge", { kind: "unreachable" });
+  noteConfigSaveFailed(REQUEST, { kind: "unreachable" });
   await flushPromises();
   expect(first.find(NOTICE).exists()).toBe(true);
   first.unmount();
   const second = await openTab("push");
   expect(second.find(NOTICE).exists()).toBe(false);
   second.unmount();
-  noteConfigSaveFailed("usageGauge", { kind: "noAnswer" });
+  noteConfigSaveFailed(REQUEST, { kind: "noAnswer" });
   expect((await openTab("push")).find(NOTICE).exists()).toBe(true);
 });
 
 it("puts up a new alert when the same reason comes twice, so that it is announced again", async () => {
   const w = await openTab("push");
-  noteConfigSaveFailed("usageGauge", { kind: "unreachable" });
+  noteConfigSaveFailed(REQUEST, { kind: "unreachable" });
   await flushPromises();
   const first = w.get(NOTICE).element;
-  noteConfigSaveFailed("usageGauge", { kind: "unreachable" });
+  noteConfigSaveFailed(REQUEST, { kind: "unreachable" });
   await flushPromises();
   expect(w.get(NOTICE).element).not.toBe(first);
 });
@@ -97,7 +98,7 @@ it.each(["en", "ja", "ko", "zh-CN", "zh-TW"] as const)("says each reason in its 
   const texts = new Map(Object.entries(BUNDLES[locale].configSave));
   expect([...texts.keys()].sort()).toEqual(REASONS.map(([, key]) => key).sort());
   for (const [reason, key, said] of REASONS) {
-    noteConfigSaveFailed("usageGauge", reason);
+    noteConfigSaveFailed(REQUEST, reason);
     await flushPromises();
     const expected = said.reduce((text, value) => text.replace(/\{\w+\}/, () => value), texts.get(key) ?? "");
     expect(w.get(NOTICE).text(), key).toBe(expected);

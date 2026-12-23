@@ -1,9 +1,9 @@
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
-import { configSaveMark, noteConfigSaved, noteConfigSaveFailed, reasonOfRefusal, reasonOfThrow } from "./configSaveFailure";
+import { configSaveTicket, noteConfigSaved, noteConfigSaveFailed, reasonOfRefusal, reasonOfThrow, type ConfigSaveReason } from "./configSaveFailure";
 
 interface SaveOptions {
-  /** For a save that waited its turn: the `configSaveMark()` of when the user asked for it. */
+  /** For a save that waited its turn: the `configSaveTicket()` of when the user asked for it. */
   askedAt?: number;
   /** The value holds every earlier edit of this field, refused ones included. */
   cumulative?: boolean;
@@ -27,26 +27,28 @@ interface SaveOptions {
 export async function postConfigField(
   field: string,
   value: unknown,
-  { askedAt = configSaveMark(), cumulative = false, explain = true }: SaveOptions = {},
+  { askedAt = configSaveTicket(), cumulative = false, explain = true }: SaveOptions = {},
 ): Promise<{ ok: true; value: unknown } | { ok: false }> {
-  let acceptedStatus: number | null = null;
+  const request = { field, askedAt, cumulative };
+  const fail = (reason: ConfigSaveReason): { ok: false } => {
+    if (explain) noteConfigSaveFailed(request, reason);
+    return { ok: false };
+  };
+  let answeredStatus: number | null = null;
   try {
     const res = await fetchWithTimeout("/api/config", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ [field]: value }),
     });
-    if (!res.ok) {
-      const refusal: unknown = await res.json().catch(() => null);
-      if (explain) noteConfigSaveFailed(field, reasonOfRefusal(res.status, refusal));
-      return { ok: false };
-    }
-    acceptedStatus = res.status;
+    answeredStatus = res.status;
     const body: unknown = await res.json();
-    if (explain) noteConfigSaved(askedAt, cumulative ? field : null);
-    return { ok: true, value: isRecord(body) ? body[field] : undefined };
+    if (!res.ok) return fail(reasonOfRefusal(res.status, body));
+    // The server always echoes the field, so an answer without it is not the server's.
+    if (!isRecord(body) || !Object.hasOwn(body, field)) return fail({ kind: "unclear", status: res.status });
+    if (explain) noteConfigSaved(request);
+    return { ok: true, value: body[field] };
   } catch (err) {
-    if (explain) noteConfigSaveFailed(field, reasonOfThrow(err, acceptedStatus));
-    return { ok: false };
+    return fail(reasonOfThrow(err, answeredStatus));
   }
 }

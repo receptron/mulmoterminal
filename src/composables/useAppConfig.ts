@@ -481,6 +481,9 @@ function createPresetManager(presets: Ref<CwdPreset[]>, saving: Ref<boolean>, er
   };
 }
 
+// The lists are `cumulative`: Settings edits a copy that keeps a refused edit (useSavedListMirror), so
+// the next save of the same list carries it.
+//
 // The single-field savers each persist ONE config field and update its SINGLETON ref, so
 // they're module-level (no per-composable state) — useAppConfig just re-exports them.
 // Persist just the custom attention sound (a file path, or null to use the chime).
@@ -497,7 +500,7 @@ async function savePushEnabled(on: boolean): Promise<boolean> {
 }
 // Persist the cross-repo PR list's repos (partial update, other fields untouched).
 async function savePrRepos(next: string[]): Promise<boolean> {
-  const r = await postConfigField("prRepos", next);
+  const r = await postConfigField("prRepos", next, { cumulative: true });
   if (r.ok) prRepos.value = stringsOf(r.value);
   return r.ok;
 }
@@ -505,7 +508,7 @@ async function savePrRepos(next: string[]): Promise<boolean> {
 // the echo is what lands here rather than what was sent — a rejected entry has to disappear from
 // the list, not sit there looking saved.
 async function saveGitlabHosts(next: string[]): Promise<boolean> {
-  const r = await postConfigField("gitlabHosts", next);
+  const r = await postConfigField("gitlabHosts", next, { cumulative: true });
   if (r.ok) gitlabHosts.value = stringsOf(r.value);
   return r.ok;
 }
@@ -633,7 +636,7 @@ async function saveRepoDir(repo: string, dir: string): Promise<boolean> {
 }
 // Persist the cell-launcher commands (partial update).
 async function saveLaunchers(next: Launcher[]): Promise<boolean> {
-  const r = await postConfigField("launchers", next);
+  const r = await postConfigField("launchers", next, { cumulative: true });
   if (r.ok) launchers.value = Array.isArray(r.value) ? r.value.filter(isLauncher) : [];
   return r.ok;
 }
@@ -679,13 +682,13 @@ const { save: saveSoundKinds, edited: editedSoundKinds } = createWholeListSaver(
 const { save: saveSounds, edited: editedSounds } = createWholeListSaver("sounds", sounds, (echo) => (isRecord(echo) ? readSoundMap(echo) : {}));
 // Persist the phone quick commands (partial update).
 async function saveQuickCommands(next: QuickCommand[]): Promise<boolean> {
-  const r = await postConfigField("quickCommands", next);
+  const r = await postConfigField("quickCommands", next, { cumulative: true });
   if (r.ok) quickCommands.value = Array.isArray(r.value) ? r.value.filter(isQuickCommand) : [];
   return r.ok;
 }
 // Persist the user MCP servers (partial update).
 async function saveUserMcpServers(next: UserMcpServer[]): Promise<boolean> {
-  const r = await postConfigField("userMcpServers", next);
+  const r = await postConfigField("userMcpServers", next, { cumulative: true });
   if (r.ok) userMcpServers.value = Array.isArray(r.value) ? r.value.filter(isUserMcpServer) : [];
   return r.ok;
 }
