@@ -6,6 +6,7 @@ import { useSavedListMirror } from "../../../src/composables/useSavedListMirror"
 import { configSaveFailure, forgetConfigSaveFailure, reasonOfRefusal, reasonOfThrow } from "../../../src/composables/configSaveFailure";
 import { postConfigField } from "../../../src/composables/postConfigField";
 import { promoteToolbarPin } from "../../../src/composables/toolbarPins";
+import { wholeListSavesWentWell } from "../../../src/composables/wholeListSaver";
 import { useAppConfig } from "../../../src/composables/useAppConfig";
 import { requestTimeoutError } from "../../../src/utils/requestTimeout";
 import { CONFIG_SAVE_REFUSAL_STATUS } from "../../../common/configSaveRefusal";
@@ -253,5 +254,19 @@ describe("two edits of a settings list made before either answer", () => {
     await flushPromises();
     expect(sentLists()).toEqual([["o/a"], ["o/a", "o/b"]]);
     expect(reason()).toBeNull();
+  });
+});
+
+describe("failures of two lists at once", () => {
+  const { savePrRepos, saveGitlabHosts } = useAppConfig();
+
+  it("goes back to the first when only the second is settled, and counts it as failed", async () => {
+    answers.push(busy, json(503, { error: "x", code: "notWritten" }), json(200, { gitlabHosts: ["a.example", "b.example"] }));
+    void savePrRepos(["o/a"]);
+    void saveGitlabHosts(["a.example"]);
+    void saveGitlabHosts(["a.example", "b.example"]);
+    expect(await wholeListSavesWentWell()).toBe(false);
+    expect(reason()).toMatchObject({ kind: "busy" });
+    expect(await wholeListSavesWentWell()).toBe(true);
   });
 });

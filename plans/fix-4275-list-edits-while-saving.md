@@ -16,8 +16,10 @@ answer came. An edit in between was built, and saved, without it.
 - An edit whose answer never came may be on the disk, so it stays on the list until a later save or a
   config read settles it. Put back, the next edit would be sent without it and take it off the disk.
 - "Reload config file" reloads the page, and Quit stops the server, which would drop a save still waiting
-  its turn. Both wait for them, and go no further when one of them failed, since the reason is shown on
-  this page only.
+  its turn. Both wait for them first, and go no further when one of them failed, since the reason is
+  shown on this page only. Once the server has read the file the page is always reloaded: left as it
+  was, it would save the old lists over the new. Settings takes no edit in between.
+- A failure is remembered per list, so that one list's does not hide another's.
 
 What changes besides: a refused edit goes back off the list, with the reason shown, as #4253 did for
 checkboxes. Before, it stayed as if saved until Settings was reopened. What was typed for it has to be

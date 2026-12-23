@@ -1,5 +1,5 @@
 import { computed, shallowRef, type Ref } from "vue";
-import { configSaveFailure, configSaveTicket, newSaveDraft } from "./configSaveFailure";
+import { configSaveFailedSince, configSaveTicket, newSaveDraft } from "./configSaveFailure";
 import { postConfigField } from "./postConfigField";
 
 let latest: Promise<unknown> = Promise.resolve();
@@ -12,10 +12,11 @@ export async function wholeListSavesSettled(): Promise<void> {
 }
 
 /** For what takes this page away, and with it a save still waiting its turn and the reason one failed.
- *  False when one failed since `known`. */
-export async function wholeListSavesWentWell(known: typeof configSaveFailure.value): Promise<boolean> {
+ *  False when one failed during the wait. */
+export async function wholeListSavesWentWell(): Promise<boolean> {
+  const waitedFrom = configSaveTicket();
   await wholeListSavesSettled();
-  return configSaveFailure.value === null || configSaveFailure.value === known;
+  return !configSaveFailedSince(waitedFrom);
 }
 
 // Saves a config field whose every edit sends the WHOLE value. `stored` is what the server has taken,

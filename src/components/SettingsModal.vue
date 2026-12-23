@@ -20,6 +20,7 @@ import { launchAgent } from "../composables/useChatLauncher";
 import SettingsButton from "./SettingsButton.vue";
 import AppVersionLine from "./settings/AppVersionLine.vue";
 import ConfigReloadButton from "./settings/ConfigReloadButton.vue";
+import { configFileReloading } from "../composables/configReload";
 import ConfigSaveFailureNotice from "./settings/ConfigSaveFailureNotice.vue";
 import ThemeSection from "./settings/ThemeSection.vue";
 import TerminalFontSizeSection from "./settings/TerminalFontSizeSection.vue";
@@ -106,10 +107,6 @@ const emit = defineEmits<
 >();
 
 const { t } = useI18n();
-
-// After the server adopted config.json again (#2627): a fresh page reads it the one way every screen
-// always does. Unsaved editor buffers are flushed on the way out, as on any reload.
-const reloadPage = (): void => window.location.reload();
 
 const modalEl = ref<HTMLElement>();
 const activeTab = ref<SettingsTabId>(DEFAULT_SETTINGS_TAB);
@@ -271,7 +268,7 @@ useModalKeyboard({
         <div class="min-w-0">
           <h2 class="m-0 text-[15px] font-semibold">{{ t("settings.title") }}</h2>
           <AppVersionLine />
-          <ConfigReloadButton @reloaded="reloadPage" />
+          <ConfigReloadButton />
         </div>
         <button
           class="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-1 text-[14px] text-muted hover:bg-[var(--err-hover-bg)] hover:text-err-text"
@@ -283,7 +280,8 @@ useModalKeyboard({
         </button>
       </div>
 
-      <div class="flex min-h-0 flex-1 flex-col sm:flex-row">
+      <!-- `|| undefined`: Vue writes `inert="false"`, which is inert. -->
+      <div class="flex min-h-0 flex-1 flex-col sm:flex-row" data-testid="settings-body" :inert="configFileReloading || undefined">
         <select
           class="m-3 mb-0 shrink-0 cursor-pointer rounded-lg border border-border bg-elevated px-2 py-1.5 text-[12px] text-fg sm:hidden"
           :value="activeTab"

@@ -7,11 +7,10 @@ import { createWholeListSaver } from "../../../../src/composables/wholeListSaver
 import { i18n } from "../../../../src/i18n";
 
 const outcome = vi.hoisted(() => ({ value: { ok: true } as { ok: true } | { ok: false; error: string; problems: string[] } }));
-const order = vi.hoisted(() => ({ calls: [] as string[], answers: [] as (() => void)[], duringReload: () => {} }));
+const order = vi.hoisted(() => ({ calls: [] as string[], answers: [] as (() => void)[] }));
 vi.mock("../../../../src/composables/configReload", () => ({
   reloadConfigFile: async () => {
     order.calls.push("reload");
-    order.duringReload();
     return outcome.value;
   },
 }));
@@ -22,13 +21,16 @@ vi.mock("../../../../src/composables/postConfigField", () => ({
   },
 }));
 
+const page = vi.hoisted(() => ({ reloads: 0 }));
+vi.mock("../../../../src/utils/reloadPage", () => ({ reloadPage: () => (page.reloads += 1) }));
+
 const ConfigReloadButton = (await import("../../../../src/components/settings/ConfigReloadButton.vue")).default;
 
 afterEach(() => {
   outcome.value = { ok: true };
   order.calls = [];
   order.answers = [];
-  order.duringReload = () => {};
+  page.reloads = 0;
   forgetConfigSaveFailure();
 });
 
@@ -37,7 +39,7 @@ describe("ConfigReloadButton", () => {
     const wrapper = mount(ConfigReloadButton, { global: { plugins: [i18n] } });
     await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
     await flushPromises();
-    expect(wrapper.emitted("reloaded")).toHaveLength(1);
+    expect(page.reloads).toBe(1);
     expect(wrapper.find('[data-testid="settings-config-reload-refused"]').exists()).toBe(false);
   });
 
@@ -46,34 +48,40 @@ describe("ConfigReloadButton", () => {
     const wrapper = mount(ConfigReloadButton, { global: { plugins: [i18n] } });
     await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
     await flushPromises();
-    expect(wrapper.emitted("reloaded")).toBeUndefined();
+    expect(page.reloads).toBe(0);
     const refused = wrapper.find('[data-testid="settings-config-reload-refused"]');
     expect(refused.text()).toContain("keymap would stop");
     expect(refused.text()).toContain("keymap.zoom-next");
   });
 
   // Reloading the page drops a save that is still waiting for its turn.
-  it("waits for every edit of a list to be saved, those made during the reload too", async () => {
+  it("waits for every edit of a list to be saved before the server reads the file", async () => {
     const { save } = createWholeListSaver<string[]>("prRepos", ref<string[]>([]), () => []);
-    order.duringReload = () => void save(["c"]);
     void save(["a"]);
     void save(["b"]);
     const wrapper = mount(ConfigReloadButton, { global: { plugins: [i18n] } });
     await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
     await flushPromises();
     expect(order.calls).toEqual(["save a"]);
-    for (const calls of [
-      ["save a", "save b"],
-      ["save a", "save b", "reload", "save c"],
-    ]) {
-      order.answers.at(-1)?.();
-      await flushPromises();
-      expect(order.calls).toEqual(calls);
-      expect(wrapper.emitted("reloaded")).toBeUndefined();
-    }
-    order.answers.at(-1)?.();
+    order.answers[0]();
     await flushPromises();
-    expect(wrapper.emitted("reloaded")).toHaveLength(1);
+    expect(order.calls).toEqual(["save a", "save b"]);
+    expect(page.reloads).toBe(0);
+    order.answers[1]();
+    await flushPromises();
+    expect(order.calls).toEqual(["save a", "save b", "reload"]);
+    expect(page.reloads).toBe(1);
+  });
+
+  it("reloads the page even if Settings was closed meanwhile", async () => {
+    const { save } = createWholeListSaver<string[]>("prRepos", ref<string[]>([]), () => []);
+    void save(["a"]);
+    const wrapper = mount(ConfigReloadButton, { global: { plugins: [i18n] } });
+    await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
+    wrapper.unmount();
+    order.answers[0]();
+    await flushPromises();
+    expect(page.reloads).toBe(1);
   });
 
   // The reason a save was refused is on this page only, so reloading it would hide it.
@@ -93,18 +101,8 @@ describe("ConfigReloadButton", () => {
     order.answers[0]();
     await flushPromises();
     expect(order.calls).toEqual(["save a"]);
-    expect(wrapper.emitted("reloaded")).toBeUndefined();
+    expect(page.reloads).toBe(0);
     await click(wrapper);
-    expect(wrapper.emitted("reloaded")).toHaveLength(1);
-  });
-
-  it("keeps the page when a save is refused during the reload", async () => {
-    order.duringReload = refuse;
-    const wrapper = button();
-    await click(wrapper);
-    expect(wrapper.emitted("reloaded")).toBeUndefined();
-    order.duringReload = () => {};
-    await click(wrapper);
-    expect(wrapper.emitted("reloaded")).toHaveLength(1);
+    expect(page.reloads).toBe(1);
   });
 });
