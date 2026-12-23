@@ -621,7 +621,7 @@ function announceSession(ws: WebSocket, sessionId: string, cwd: string): void {
 // False when the client left during those reads — the caller must return WITHOUT spawning. A spawn
 // for a socket that has already closed leaks a pty nobody reaps, because the close handlers are not
 // installed until startAndWire.
-// Launcher terminal (?launcher=<index>&label=<label>&cwd=<dir>, ?session=<id> to reattach): run a
+// Launcher terminal (?launcher=<index>&label=<JSON string>&cwd=<dir>, ?session=<id> to reattach): run a
 // configured launch command as a persistent, reattachable PTY. Reuses the /ws session
 // lifecycle (reattach + reap grace + handleClientClose) but with no hooks/transcript,
 // and is marked a dev-terminal session so it stays out of the chat sidebar.

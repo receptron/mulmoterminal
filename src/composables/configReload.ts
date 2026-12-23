@@ -7,7 +7,7 @@ export interface ConfigReloadRefusal {
   ok: false;
   error: string;
   problems: string[];
-  /** The server's own answer did not arrive, so it may have adopted the file. */
+  /** No status arrived, so the server may have adopted the file. A status that is not ok says it did not, readable body or not. */
   unanswered: boolean;
 }
 export type ConfigReloadOutcome = { ok: true } | ConfigReloadRefusal;
@@ -19,8 +19,8 @@ export async function reloadConfigFile(): Promise<ConfigReloadOutcome> {
     const res = await fetchWithTimeout("/api/config/reload", { method: "POST" });
     if (res.ok) return { ok: true };
     const body: unknown = await res.json().catch(() => null);
-    if (!isRecord(body) || typeof body.error !== "string") return { ok: false, error: `HTTP ${res.status}`, problems: [], unanswered: true };
-    return { ok: false, error: body.error, problems: strings(body.problems), unanswered: false };
+    const error = isRecord(body) && typeof body.error === "string" ? body.error : `HTTP ${res.status}`;
+    return { ok: false, error, problems: isRecord(body) ? strings(body.problems) : [], unanswered: false };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err), problems: [], unanswered: true };
   }

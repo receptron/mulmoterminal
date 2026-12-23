@@ -76,7 +76,7 @@ describe("buildLaunchWsUrl", () => {
     const u = new URL(url);
     expect(u.pathname).toBe("/ws/launch");
     expect(u.searchParams.get("launcher")).toBe("2");
-    expect(u.searchParams.get("label")).toBe("R & D");
+    expect(u.searchParams.get("label")).toBe('"R & D"');
     expect(u.searchParams.get("session")).toBe("abc");
     expect(u.searchParams.get("cwd")).toBe("/work/proj");
   });
@@ -86,7 +86,7 @@ describe("buildLaunchWsUrl", () => {
     const q = new URL(url).searchParams;
     expect(q.has("session")).toBe(false);
     expect(q.get("launcher")).toBe("0");
-    expect(q.get("label")).toBe("zsh");
+    expect(q.get("label")).toBe('"zsh"');
   });
 
   it("uses wss when secure", () => {
@@ -261,7 +261,7 @@ describe("connWsUrl — endpoint precedence", () => {
     const shell = new URL(connWsUrl(target({ launcher: { shell: true } }), "abc", HOST, false)).searchParams;
     const indexed = new URL(connWsUrl(target({ launcher: { index: 4, label: "zsh" } }), "abc", HOST, false)).searchParams;
     expect([shell.get("shell"), shell.get("launcher")]).toEqual(["1", null]);
-    expect([indexed.get("shell"), indexed.get("launcher"), indexed.get("label")]).toEqual([null, "4", "zsh"]);
+    expect([indexed.get("shell"), indexed.get("launcher"), indexed.get("label")]).toEqual([null, "4", '"zsh"']);
   });
 
   it("re-resolves a header button server-side, sending its context rather than a command", () => {

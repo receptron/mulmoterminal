@@ -120,7 +120,8 @@ export function buildLaunchWsUrl({ host, secure, sessionId, cwd, launcher, shell
   if (shell) params.set("shell", "1");
   else if (launcher) {
     params.set("launcher", String(launcher.index));
-    params.set("label", launcher.label);
+    // As JSON: a label the length cap split inside a character is not a string a URL can carry.
+    params.set("label", JSON.stringify(launcher.label));
   }
   appendSize(params, size);
   const proto = secure ? "wss:" : "ws:";

@@ -2576,7 +2576,7 @@ documented here as the representative one, and the per-agent differences are the
   with the id and reattaches to a live or tmux-backed session on resume. `gui=0` (grid
   cells) omits the GUI MCP and marks the session a grid terminal.
 - **`/ws/launch?session=<id>&cwd=<dir>&launcher=<index>&label=<label>`** — a **launch command** PTY (a
-  plain shell, `codex`, or any command configured in Settings → Launch commands), looked up by `label`. Unlike a
+  plain shell, `codex`, or any command configured in Settings → Launch commands), looked up by `label` (a JSON string). Unlike a
   Run-menu script it's **persistent and reattachable** (survives page switches /
   reconnects), but it reports no activity of its own, so its dot only shows running vs. exited.
 

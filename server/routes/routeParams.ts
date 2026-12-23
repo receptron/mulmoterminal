@@ -13,6 +13,20 @@ export function parseIndexParam(raw: string | null): number {
   return raw !== null && /^\d+$/.test(raw) ? Number(raw) : NaN;
 }
 
+const NO_LABEL = "";
+
+/** A launcher label, sent as a JSON string. What cannot be read names no launcher, since every one has a
+ *  label, rather than falling back to the position the way a page that sends none does. */
+export function parseLabelParam(raw: string | null): string | null {
+  if (raw === null) return null;
+  try {
+    const label: unknown = JSON.parse(raw);
+    return typeof label === "string" ? label : NO_LABEL;
+  } catch {
+    return NO_LABEL;
+  }
+}
+
 /** What a launch endpoint is asked to start: a configured launcher, or the OS default shell. */
 export interface LaunchRequest {
   index: number;
@@ -22,7 +36,7 @@ export interface LaunchRequest {
 
 export const parseLaunchRequest = (params: URLSearchParams): LaunchRequest => ({
   index: parseIndexParam(params.get("launcher")),
-  label: params.get("label"),
+  label: parseLabelParam(params.get("label")),
   shell: params.get("shell") === "1",
 });
 

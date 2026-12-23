@@ -61,9 +61,12 @@ it.each([
 
 // The check for missing directories follows a config read, and has the server take the directory list of
 // the file it has just refused.
-it("asks for nothing more when the server refused the file", async () => {
-  server.answer = async () => new Response(JSON.stringify({ error: "the keymap would stop it", problems: [] }), { status: 409 });
-  await reloadConfigFile();
-  expect(asked().filter((url) => String(url).startsWith("/api/config"))).toEqual(["/api/config/reload"]);
-  expect(page.reloads).toBe(0);
-});
+it.each([JSON.stringify({ error: "the keymap would stop it", problems: [] }), "{"])(
+  "asks for nothing more when the server refused the file: %s",
+  async (body) => {
+    server.answer = async () => new Response(body, { status: 409 });
+    await reloadConfigFile();
+    expect(asked().filter((url) => String(url).startsWith("/api/config"))).toEqual(["/api/config/reload"]);
+    expect(page.reloads).toBe(0);
+  },
+);

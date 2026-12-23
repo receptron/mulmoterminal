@@ -58,14 +58,14 @@ const framesOf = (asked: Record<string, string>): Promise<string> =>
   });
 
 it.each([
-  { name: "by its label, at another position now", asked: { launcher: "0", label: "R & D" }, command: "run-rd" },
+  { name: "by its label, at another position now", asked: { launcher: "0", label: '"R & D"' }, command: "run-rd" },
   { name: "by its position, for a page too old to send the label", asked: { launcher: "0" }, command: "run-b" },
 ])("starts the launcher $name", async ({ asked, command }) => {
   await framesOf(asked);
   expect(started).toEqual([{ kind: "command", command }]);
 });
 
-it("starts nothing for one that is gone, and says so", async () => {
-  expect(await framesOf({ launcher: "0", label: "A" })).toContain("Launcher not found");
+it.each(['"A"', "B", "", "null"])("starts nothing for one that is gone or cannot be read, and says so: %s", async (label) => {
+  expect(await framesOf({ launcher: "0", label })).toContain("Launcher not found");
   expect(started).toEqual([]);
 });

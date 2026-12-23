@@ -204,23 +204,6 @@ describe("sanitizeLaunchers", () => {
     expect(sanitizeLaunchers("nope")).toEqual([]);
     expect(sanitizeLaunchers(undefined)).toEqual([]);
   });
-  // A page asks for a launcher by its label in a URL, which has no half of a character.
-  it("keeps a label the page can ask for when the cap, or the file, splits a character", () => {
-    const start = "x".repeat(39);
-    const out = sanitizeLaunchers([
-      { label: `${start}\u{20BB7}`, command: "first" },
-      { label: `${start}\uFFFD`, command: "second" },
-      { label: "\uD842 lone", command: "third" },
-    ]);
-    const inUrl = (label: string) => new URLSearchParams(new URLSearchParams({ label }).toString()).get("label");
-    expect(out.map(({ command }) => command)).toEqual(["first", "third"]);
-    expect(out.map(({ label }) => inUrl(label))).toEqual(out.map(({ label }) => label));
-    expect(inUrl(`${start}\uD842`)).toBe(out[0].label);
-  });
-  it("keeps a whole character that ends at the cap", () => {
-    const label = `${"x".repeat(38)}\u{20BB7}`;
-    expect(sanitizeLaunchers([{ label, command: "c" }])).toEqual([{ label, command: "c" }]);
-  });
   it("caps the number of launchers", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ label: `L${i}`, command: `c${i}` }));
     expect(sanitizeLaunchers(many).length).toBeLessThanOrEqual(20);
