@@ -21,13 +21,13 @@ import { saveSwitch } from "./saveSwitch";
 // is a singleton, so a section that owns one setting can own its whole loop (ThemeSection and
 // WaitingRowsSection already do).
 const { t } = useI18n();
-const { gitlabHosts, saveGitlabHosts } = useAppConfig();
+const { editedGitlabHosts, saveGitlabHosts } = useAppConfig();
 
 const onWorkCommentsToggle = (e: Event) => saveSwitch(e, saveIssueWorkComments, issueWorkComments);
 const onFooterToggle = (e: Event) => saveSwitch(e, savePrWorkdirFooter, prWorkdirFooter);
 
 const { items: hosts, replace } = useSavedListMirror<string>(
-  () => gitlabHosts.value,
+  () => editedGitlabHosts.value,
   (next) => void saveGitlabHosts(next),
 );
 

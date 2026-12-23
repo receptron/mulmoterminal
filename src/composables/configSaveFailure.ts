@@ -34,20 +34,6 @@ export interface SaveDraft {
 }
 export const newSaveDraft = (): SaveDraft => ({ takenUpTo: 0 });
 
-let publishing: SaveDraft | null = null;
-export const draftBeingPublished = (): SaveDraft | null => publishing;
-
-/** Marks the saves `publish` starts as the draft's. They start synchronously, however many components
- *  the event passes through on the way. */
-export function publishDraft(draft: SaveDraft, publish: () => void): void {
-  publishing = draft;
-  try {
-    publish();
-  } finally {
-    publishing = null;
-  }
-}
-
 /** One save as the user asked for it. `askedAt` is a `configSaveTicket()` taken at that moment. */
 export interface ConfigSaveRequest {
   askedAt: number;

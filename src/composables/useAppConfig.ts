@@ -496,19 +496,11 @@ async function savePushEnabled(on: boolean): Promise<boolean> {
   return r.ok;
 }
 // Persist the cross-repo PR list's repos (partial update, other fields untouched).
-async function savePrRepos(next: string[]): Promise<boolean> {
-  const r = await postConfigField("prRepos", next);
-  if (r.ok) prRepos.value = stringsOf(r.value);
-  return r.ok;
-}
+const { save: savePrRepos, edited: editedPrRepos } = createWholeListSaver("prRepos", prRepos, stringsOf);
 // Persist the self-hosted GitLab hosts. The server drops anything that is not a bare hostname, so
 // the echo is what lands here rather than what was sent — a rejected entry has to disappear from
 // the list, not sit there looking saved.
-async function saveGitlabHosts(next: string[]): Promise<boolean> {
-  const r = await postConfigField("gitlabHosts", next);
-  if (r.ok) gitlabHosts.value = stringsOf(r.value);
-  return r.ok;
-}
+const { save: saveGitlabHosts, edited: editedGitlabHosts } = createWholeListSaver("gitlabHosts", gitlabHosts, stringsOf);
 
 // The settings that are PUSHED into other modules rather than held as refs here. Grouped for the
 // same reason as adoptSoundConfig: loadConfig should read as what the config decides, not as the
@@ -632,11 +624,7 @@ async function saveRepoDir(repo: string, dir: string): Promise<boolean> {
   return r.ok;
 }
 // Persist the cell-launcher commands (partial update).
-async function saveLaunchers(next: Launcher[]): Promise<boolean> {
-  const r = await postConfigField("launchers", next);
-  if (r.ok) launchers.value = Array.isArray(r.value) ? r.value.filter(isLauncher) : [];
-  return r.ok;
-}
+const { save: saveLaunchers, edited: editedLaunchers } = createWholeListSaver("launchers", launchers, (echo) => listOf(echo, isLauncher));
 // Add or remove ONE custom agent or account (#2620), against the list on disk — a tab sending its
 // whole list would drop an entry added elsewhere since it loaded, as the palette favorites below say.
 async function changeCustomAgents(action: "add" | "remove", payload: Record<string, unknown>): Promise<EntryChange> {
@@ -678,17 +666,25 @@ const { save: saveSoundKinds, edited: editedSoundKinds } = createWholeListSaver(
 // merges by FIELD, not by key, so sending one kind would drop the others.
 const { save: saveSounds, edited: editedSounds } = createWholeListSaver("sounds", sounds, (echo) => (isRecord(echo) ? readSoundMap(echo) : {}));
 // Persist the phone quick commands (partial update).
-async function saveQuickCommands(next: QuickCommand[]): Promise<boolean> {
-  const r = await postConfigField("quickCommands", next);
-  if (r.ok) quickCommands.value = Array.isArray(r.value) ? r.value.filter(isQuickCommand) : [];
-  return r.ok;
-}
+const { save: saveQuickCommands, edited: editedQuickCommands } = createWholeListSaver("quickCommands", quickCommands, (echo) => listOf(echo, isQuickCommand));
 // Persist the user MCP servers (partial update).
-async function saveUserMcpServers(next: UserMcpServer[]): Promise<boolean> {
-  const r = await postConfigField("userMcpServers", next);
-  if (r.ok) userMcpServers.value = Array.isArray(r.value) ? r.value.filter(isUserMcpServer) : [];
-  return r.ok;
-}
+const { save: saveUserMcpServers, edited: editedUserMcpServers } = createWholeListSaver("userMcpServers", userMcpServers, (echo) =>
+  listOf(echo, isUserMcpServer),
+);
+
+// What the Settings lists are edited through, as one object for the same reason as the sounds below.
+const settingsLists = {
+  editedPrRepos,
+  savePrRepos,
+  editedLaunchers,
+  saveLaunchers,
+  editedQuickCommands,
+  saveQuickCommands,
+  editedUserMcpServers,
+  saveUserMcpServers,
+  editedGitlabHosts,
+  saveGitlabHosts,
+};
 
 // The notification-sound settings, as one object: every part is a module-level singleton or
 // saver already, and listing all six in the return below is what pushed useAppConfig past its
@@ -927,7 +923,6 @@ export function useAppConfig() {
     configUnavailable,
     prRepos,
     gitlabHosts,
-    saveGitlabHosts,
     repoDirs,
     saveRepoDir,
     launchers,
@@ -940,6 +935,7 @@ export function useAppConfig() {
     quickCommands,
     userMcpServers,
     ...soundSettings,
+    ...settingsLists,
     pushEnabled,
     pushKinds,
     editedPushKinds,
@@ -953,12 +949,8 @@ export function useAppConfig() {
     pruneMissingPresets,
     savePushEnabled,
     savePushKinds,
-    savePrRepos,
-    saveLaunchers,
     changeCustomAgents,
     changeAccounts,
     setPaletteFavorite,
-    saveQuickCommands,
-    saveUserMcpServers,
   };
 }
