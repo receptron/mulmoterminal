@@ -267,6 +267,20 @@ describe("AskedCard", () => {
     expect(isHeld()).toBe(true);
   });
 
+  it("sends no words that hold nothing to read, which the server would refuse", async () => {
+    const wrapper = await shown(question("q-blank"));
+    const sent = vi.fn(() => new Response("{}"));
+    reply = sent;
+    for (const blank of [" \n ", " \u0007"]) {
+      await wrapper.get("[data-testid=asked-words]").setValue(blank);
+      expect(wrapper.get("[data-testid=asked-send-words]").attributes("aria-disabled")).toBe("true");
+      await wrapper.get("[data-testid=asked-send-words]").trigger("click");
+      await flushPromises();
+    }
+    expect(sent).not.toHaveBeenCalled();
+    expect(wrapper.find("[data-testid=asked-problem]").exists()).toBe(false);
+  });
+
   it("shows the figure as an image over its caption, and the caption alone when it cannot be drawn", async () => {
     const figure = { mermaid: "graph LR; A-->B", caption: "A leads to B" };
     const plain = await shown(question("q-plain", { figure }));

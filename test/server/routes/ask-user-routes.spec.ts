@@ -77,7 +77,7 @@ const ask = async (): Promise<string> => {
   return (await asked.of(S))?.id ?? "";
 };
 const answer = (body: object) => call(`/api/asked/${S}/answer`, jsonPost({ attempts: 0, ...body }));
-const putAway = (id: string) => call(`/api/asked/${S}/dismiss`, jsonPost({ id, attempts: 0 }));
+const putAway = (id: string, attempts = 0) => call(`/api/asked/${S}/dismiss`, jsonPost({ id, attempts }));
 
 describe("asking", () => {
   it("keeps the question for the session that called, tells the screens, and tells the agent to stop", async () => {
@@ -130,6 +130,17 @@ describe("answering", () => {
     saves = false;
     expect((await putAway(id)).body).toEqual({ reason: "unsaved" });
     expect(await asked.of(S)).toMatchObject({ id, status: "open", attempts: 0 });
+  });
+  it("refuses what was decided before the user could see that an answer may have arrived, and takes what was decided after", async () => {
+    const id = await ask();
+    sendChat.mockRejectedValueOnce(new InputBlockedError("no", true));
+    expect((await answer({ id, option: 0 })).body).toEqual({ reason: "unknown" });
+    expect((await answer({ id, option: 0 })).body).toEqual({ reason: "sending" });
+    expect((await putAway(id)).body).toEqual({ reason: "sending" });
+    expect(await asked.of(S)).toMatchObject({ id, status: "unknown", attempts: 1 });
+    expect(sendChat).toHaveBeenCalledTimes(1);
+    expect((await answer({ id, option: 0, attempts: 1 })).status).toBe(200);
+    expect(sendChat).toHaveBeenCalledTimes(2);
   });
   it("types nothing over the answer to a question that another has replaced, once that one is put away", async () => {
     const id = await ask();

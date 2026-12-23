@@ -2,7 +2,7 @@
 // A question an agent put with the askUser tool (#4229): what to decide, why, what each choice leads to.
 import { computed, onMounted, ref, shallowRef, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import { ASK_LIMITS, type AskAnswer, type AskedQuestion, type AskFailure } from "../../../common/askUser";
+import { ASK_LIMITS, readAskAnswer, type AskAnswer, type AskedQuestion, type AskFailure } from "../../../common/askUser";
 import type { OverviewWaiting } from "../../../common/overview";
 import { answerAsked, askedDrafts, keepDraft, putAwayAsked } from "../../composables/askedAnswer";
 import { refreshOverview } from "../../composables/overviewStore";
@@ -60,8 +60,10 @@ async function answer(given: AskAnswer): Promise<void> {
   failure.value = reason && { reason, attempts };
   await close(reason === null ? "sent" : "asking");
 }
+// As the server reads it: what it would refuse is never sent, since a refusal cannot be told from an answer that went.
+const wordsAnswer = computed(() => readAskAnswer({ words: words.value }, props.asked));
 const sendWords = async (): Promise<void> => {
-  if (words.value.trim() !== "") await answer({ words: words.value });
+  if (wordsAnswer.value) await answer(wordsAnswer.value);
 };
 async function putAway(): Promise<void> {
   if (isBusy.value) return;
@@ -136,7 +138,7 @@ onMounted(async () => {
     <button
       type="button"
       data-testid="asked-send-words"
-      :aria-disabled="cannotAnswer || words.trim() === ''"
+      :aria-disabled="cannotAnswer || wordsAnswer === null"
       class="cursor-pointer self-start rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover aria-disabled:cursor-not-allowed aria-disabled:text-dim"
       @click="sendWords"
     >
