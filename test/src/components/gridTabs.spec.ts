@@ -107,10 +107,12 @@ describe("reopenCell", () => {
 
   it.each([
     [1, 3],
-    [2, 2],
+    [2, 3],
     [null, null],
-  ])("with %s enlarged, leaves %s enlarged", (expanded, after) => {
+    [9, 9], // no cell has it: nothing is enlarged
+  ])("with %s enlarged, enlarges %s, as a new cell would", (expanded, after) => {
     expect(reopenCell(state(expanded), 1, "/w").expanded).toBe(after);
+    expect(insertCellAfter(state(expanded), 1, { session: "new", cwd: "/w" }).expanded).toBe(after);
   });
 });
 

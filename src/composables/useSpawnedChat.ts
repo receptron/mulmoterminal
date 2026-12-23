@@ -33,6 +33,8 @@ export interface SpawnedChatRequest {
   /** Nothing was spawned: the user reopens a session that was there, in this directory. It is named because one that
    *  ended has no terminal to report where it runs, and its conversation is found only from there. */
   resumedIn?: string;
+  /** Another screen stays in front of the grid and keeps the keyboard. Not so for a chat shown in the collection pane. */
+  behind?: boolean;
   /** A collection card is ALREADY waiting in this session's Canvas, so the cell should arrive
    *  enlarged with the pane open — otherwise the card sits behind two gestures nobody knows to
    *  make.

@@ -1,5 +1,5 @@
 import type { SpawnedChatRequest } from "../composables/useSpawnedChat";
-import { release, slotHoldsSession } from "../composables/useTerminalConnections";
+import { holdFocusOnNextAttach, release, slotHoldsSession } from "../composables/useTerminalConnections";
 import { cellSlotKey } from "./cellSlotKey";
 import { insertCellAfter, openedByUser, reopenCell, sessionCell, type Cell, type GridState } from "./gridTabs";
 import { localCellOf } from "./localSessionCell";
@@ -17,12 +17,24 @@ function reopenInPlace(state: GridState, here: Cell, cwd: string): GridState {
 
 const AT_THE_END = -1; // no cell has this uid
 
-/** The grid with a cell for the chat, or null when it is full. A new cell, and one opened again, takes `state.nextUid`.
- *  `spawnCwd` is where the server spawns a chat; the cell adopts what the terminal reports anyway. */
-export function withChat(state: GridState, { id, agent, resumedIn }: SpawnedChatRequest, spawnCwd: string | null): GridState | null {
+/** Attaching a terminal focuses it, wherever it is, so the cell `uid` is told not to. */
+function holdFocusFor(state: GridState, uid: number): void {
+  const added = state.cells.find((cell) => cell.uid === uid);
+  if (added) holdFocusOnNextAttach(cellSlotKey(added.id));
+}
+
+function placedIn(state: GridState, { id, agent, resumedIn }: SpawnedChatRequest, spawnCwd: string | null): GridState | null {
   const here = localCellOf(state.cells, id);
   if (here) return resumedIn === undefined ? state : reopenInPlace(state, here, resumedIn);
   const cell = sessionCell(id, resumedIn ?? spawnCwd, agent);
-  const placed = insertCellAfter(state, AT_THE_END, resumedIn === undefined ? cell : openedByUser(cell));
-  return placed === state ? null : placed;
+  const next = insertCellAfter(state, AT_THE_END, resumedIn === undefined ? cell : openedByUser(cell));
+  return next === state ? null : next;
+}
+
+/** The grid with a cell for the chat, or null when it is full. A new cell, and one opened again, takes `state.nextUid`.
+ *  `spawnCwd` is where the server spawns a chat; the cell adopts what the terminal reports anyway. */
+export function withChat(state: GridState, chat: SpawnedChatRequest, spawnCwd: string | null): GridState | null {
+  const next = placedIn(state, chat, spawnCwd);
+  if (next && chat.behind) holdFocusFor(next, state.nextUid);
+  return next;
 }

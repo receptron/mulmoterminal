@@ -192,7 +192,7 @@ describe("how a start is carried out", () => {
     globalThis.fetch = answer({ ok: true, sessionId: "s-8", outcome: "created", seedRuns: true });
     expect(await startIssueWork("acme/web", 7, "/w/web", { run: true, reveal: false })).toBe(true);
     expect(sentBody(globalThis.fetch)).toMatchObject({ run: true });
-    expect(placed[0]).toMatchObject({ id: "s-8", draft: false });
+    expect(placed[0]).toMatchObject({ id: "s-8", draft: false, behind: true });
     expect(push).not.toHaveBeenCalled();
     push.mockRestore();
   });

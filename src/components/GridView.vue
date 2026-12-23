@@ -677,8 +677,8 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   // Judged AFTER the spawn, not by counting before it: the count can cross the cap while the spawn is in flight, and
   // then the answer taken earlier is wrong.
   const placed = withChat(state.value, chat, defaultCwd.value);
-  // Nothing is lost. A session just spawned waits: the server clears its unplaced mark only when a cell attaches, so the
-  // next load with room adopts it. A reopened one has no such mark, and is started again by hand.
+  // Nothing is lost. A session the server marked unplaced keeps the mark until a cell attaches, so the next load with
+  // room adopts it. One without the mark is opened again by hand.
   if (!placed) {
     console.warn(`[grid] full (${MAX_TERMINALS} cells) — session ${chat.id} has no cell`);
     return false;

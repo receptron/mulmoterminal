@@ -22,8 +22,10 @@ is closed and went. A cell already here whose terminal had stopped stayed stoppe
   (`worktreeRemovals.ts`) and is left alone.
 - The page with the reopened cell is shown, since a cell connects by being mounted. The grid is ordered with the cell in
   it: a sort by status reads that of the cells it holds.
+- While a cell is enlarged, the reopened one takes its place, as a new cell does. The board starts an issue behind itself
+  (`behind`), so there the terminal leaves the keyboard alone when it attaches. That holds for a new session too.
 
-A chat the server has just started is placed as before.
+Apart from that, a chat the server has just started is placed as before.
 
 ## Left out
 

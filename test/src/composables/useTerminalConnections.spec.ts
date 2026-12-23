@@ -414,6 +414,16 @@ describe("slotHoldsSession", () => {
     expect(conn.slotHoldsSession(KEY)).toBe(true);
   });
 
+  it("does not hold while it is pointed at another session, until that one is given", () => {
+    holding();
+    conn.retarget(KEY, target("sess-2"));
+    expect(conn.slotHoldsSession(KEY)).toBe(false);
+    lastSocket().onopen?.();
+    expect(conn.slotHoldsSession(KEY)).toBe(false);
+    say({ type: "session", id: "sess-2", cwd: "/w" });
+    expect(conn.slotHoldsSession(KEY)).toBe(true);
+  });
+
   it.each(["superseded", "exit", "closed"])("does not hold once the server has said %s", (type) => {
     holding();
     say({ type });

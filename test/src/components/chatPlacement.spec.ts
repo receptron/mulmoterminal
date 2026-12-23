@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { withChat } from "../../../src/components/chatPlacement";
 import { MAX_TERMINALS, type Cell, type GridState } from "../../../src/components/gridTabs";
 
@@ -33,5 +35,26 @@ describe("withChat", () => {
     const placed = withChat(full({ session: SESSION }), { ...chat, resumedIn: "/worktree" }, "/spawn");
     expect(placed?.cells).toHaveLength(MAX_TERMINALS);
     expect(placed?.cells[0]).toMatchObject({ uid: MAX_TERMINALS, session: SESSION, cwd: "/worktree", opened: true });
+  });
+
+  describe("the keyboard", () => {
+    const heldFor = (more: object, cells: Cell[]) => {
+      const placed = withChat(gridOf(cells), { ...chat, ...more }, "/spawn");
+      return takeAttachFocusHold(cellSlotKey(placed?.cells.find((c) => c.session === SESSION)?.id ?? ""));
+    };
+    const here = [cellOf(0, { session: SESSION })];
+
+    it.each([
+      { name: "a spawned chat", more: {}, cells: [] },
+      { name: "a new cell for a reopened session", more: { resumedIn: "/worktree" }, cells: [] },
+      { name: "a cell opened again", more: { resumedIn: "/worktree" }, cells: here },
+    ])("stays with the screen in front of the grid, and else goes to the cell: $name", ({ more, cells }) => {
+      expect(heldFor({ ...more, behind: true }, cells)).toBe(true);
+      expect(heldFor(more, cells)).toBe(false);
+    });
+
+    it("is not held back for a cell that stays as it is", () => {
+      expect(heldFor({ behind: true }, here)).toBe(false);
+    });
   });
 });
