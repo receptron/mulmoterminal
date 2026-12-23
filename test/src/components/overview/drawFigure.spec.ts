@@ -1,0 +1,42 @@
+// jsdom lays nothing out, so Mermaid itself is a stand-in here: what it is told, and what is made of its drawing (#4229).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), parse: vi.fn(), render: vi.fn() }));
+vi.mock("mermaid", () => ({ default: mermaid }));
+const { drawFigure, svgSize } = await import("../../../../src/components/overview/drawFigure");
+
+const SVG = '<svg width="100%" viewBox="-8 -8 120.4 60"><text>a # & é</text></svg>';
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  mermaid.parse.mockReset().mockResolvedValue({});
+  mermaid.render.mockReset().mockResolvedValue({ svg: SVG });
+});
+
+describe("drawFigure", () => {
+  it("makes an image of the drawing in its own size, nothing of it lost", async () => {
+    const figure = await drawFigure("graph LR; A-->B");
+    expect(figure).toMatchObject({ width: 121, height: 60 });
+    expect(decodeURIComponent(figure?.src.split(",")[1] ?? "")).toBe(SVG);
+  });
+  it("asks for strict and for labels as text, after whatever the source sets", async () => {
+    await drawFigure('%%{init: {"htmlLabels": true}}%%\ngraph LR; A-->B');
+    expect(mermaid.initialize).toHaveBeenCalledWith({ startOnLoad: false, securityLevel: "strict" });
+    const text = String(mermaid.render.mock.calls[0]?.[1]);
+    expect(text.lastIndexOf('"htmlLabels":false')).toBeGreaterThan(text.indexOf('"htmlLabels": true'));
+  });
+  it("draws nothing of a source it cannot read, or when the drawing fails or has no size", async () => {
+    mermaid.parse.mockResolvedValueOnce(false);
+    expect(await drawFigure("nonsense")).toBeNull();
+    expect(mermaid.render).not.toHaveBeenCalled();
+    mermaid.render.mockRejectedValueOnce(new Error("no"));
+    expect(await drawFigure("graph LR")).toBeNull();
+    mermaid.render.mockResolvedValueOnce({ svg: "<svg></svg>" });
+    expect(await drawFigure("graph LR")).toBeNull();
+  });
+});
+
+describe("svgSize", () => {
+  it.each(['<svg viewBox="0 0 0 5">', '<svg viewBox="0 0 a b">', '<svg viewBox="0 0 5">', "<svg>"])("has none for %s", (svg) =>
+    expect(svgSize(svg)).toBeNull(),
+  );
+});

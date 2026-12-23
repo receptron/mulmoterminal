@@ -48,11 +48,11 @@ async function boot() {
       return (await call("/api/sessions/unplaced")).body;
     },
     directory: async (): Promise<string | undefined> => {
-      const seen = await observeSessions({ callsOf: async () => [], screenOf: async () => MENU });
+      const seen = await observeSessions({ callsOf: async () => [], screenOf: async () => MENU, asked: async () => [] });
       return seen.find(({ session }) => session === ID)?.cwd;
     },
     blocked: async (): Promise<boolean | undefined> => {
-      const seen = await observeSessions({ callsOf: async () => [], screenOf: async () => MENU });
+      const seen = await observeSessions({ callsOf: async () => [], screenOf: async () => MENU, asked: async () => [] });
       return seen.find(({ session }) => session === ID)?.blocked;
     },
   };

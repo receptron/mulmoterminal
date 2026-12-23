@@ -1,0 +1,118 @@
+// @vitest-environment node
+// From the agent's call to the line typed back to it (#4229), over the real routes and the real owner of the state.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import express from "express";
+import { InputBlockedError } from "../../../server/backends/remoteHost/terminalInput";
+import { mountAskAnswerRoutes, mountAskUserTool } from "../../../server/routes/ask-user-routes";
+import { createAskedQuestions, type AskedQuestions } from "../../../server/session/asked/asked-questions";
+import { typeAnswer, type TypeAnswerDeps } from "../../../server/session/asked/type-answer";
+import { jsonPost, routeCall } from "../../helpers/routeCall";
+
+const S = "11111111-2222-4333-8444-555555555555";
+const HEADER = { "x-mulmoterminal-session": S };
+const ARGS = {
+  decision: "Which side?",
+  background: "The button is new.",
+  options: [
+    { label: "Left", consequence: "Near the title" },
+    { label: "Right", consequence: "Near the end" },
+  ],
+  recommended: "Left",
+  reason: "It is read first",
+};
+
+let asked: AskedQuestions;
+let call: ReturnType<typeof routeCall>;
+let published: unknown[];
+let live: boolean;
+let originOk: boolean;
+let saves: boolean;
+let shell: boolean;
+const sendChat = vi.fn<TypeAnswerDeps["sendChat"]>();
+
+beforeEach(() => {
+  published = [];
+  [live, originOk, saves, shell] = [true, true, true, false];
+  sendChat.mockReset().mockResolvedValue(undefined);
+  const write = async () => {
+    if (!saves) throw new Error("disk full");
+  };
+  asked = createAskedQuestions({ read: async () => null, write });
+  const app = express();
+  app.use(express.json());
+  const deps = {
+    asked,
+    takesAnswers: () => !shell,
+    type: (session: string, text: string) => typeAnswer({ sendChat, blocked: async () => false, isLive: () => live }, session, text),
+    publish: (channel: string, data: unknown) => published.push([channel, data]),
+    isAllowedOrigin: () => originOk,
+  };
+  mountAskUserTool(app, deps);
+  mountAskAnswerRoutes(app, deps);
+  call = routeCall(app);
+});
+
+const ask = async (): Promise<string> => {
+  await call("/api/plugin/askUser", jsonPost(ARGS, HEADER));
+  return (await asked.of(S))?.id ?? "";
+};
+const answer = (body: object) => call(`/api/asked/${S}/answer`, jsonPost(body));
+
+describe("asking", () => {
+  it("keeps the question for the session that called, tells the screens, and tells the agent to stop", async () => {
+    const res = await call("/api/plugin/askUser", jsonPost(ARGS, HEADER));
+    expect(res.body.message).toContain("Finish your turn");
+    expect(await asked.of(S)).toMatchObject({ decision: "Which side?", recommended: 0, status: "open" });
+    expect(published).toEqual([["asked", { session: S }]]);
+  });
+  it("says what is wrong instead, and asks nothing: the arguments, no session, a shell, no disk", async () => {
+    expect((await call("/api/plugin/askUser", jsonPost({ ...ARGS, reason: "" }, HEADER))).body.message).toContain("`reason`");
+    expect((await call("/api/plugin/askUser", jsonPost(ARGS))).body.message).toContain("only from a MulmoTerminal terminal");
+    shell = true;
+    expect((await call("/api/plugin/askUser", jsonPost(ARGS, HEADER))).body.message).toContain("cannot be used here");
+    [shell, saves] = [false, false];
+    expect((await call("/api/plugin/askUser", jsonPost(ARGS, HEADER))).body.message).toContain("has not been asked");
+    expect(await asked.all()).toEqual([]);
+    expect(published).toEqual([]);
+  });
+});
+
+describe("answering", () => {
+  it.each([
+    [{ option: 1 }, 'My answer to "Which side?": Right'],
+    [{ words: "The middle" }, 'My answer to "Which side?", in my own words: The middle'],
+  ])("types %o into the session, once", async (picked, line) => {
+    const id = await ask();
+    expect((await answer({ id, ...picked })).status).toBe(200);
+    expect((await answer({ id, ...picked })).body).toEqual({ reason: "gone" });
+    expect(sendChat.mock.calls.map(([session, text]) => [session, text])).toEqual([[S, line]]);
+  });
+  it("tells the agent when the question is put away", async () => {
+    const id = await ask();
+    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id }))).status).toBe(200);
+    expect(sendChat.mock.calls[0]?.[1]).toContain("without answering");
+    expect(await asked.of(S)).toBeNull();
+  });
+  it.each([
+    ["no terminal is attached", () => (live = false), "undelivered"],
+    ["a dialog is open", () => sendChat.mockRejectedValue(new InputBlockedError("no", false)), "undelivered"],
+    ["a dialog opened once it was pasted", () => sendChat.mockRejectedValue(new InputBlockedError("no", true)), "unknown"],
+    ["the send broke", () => sendChat.mockRejectedValue(new Error("gone")), "unknown"],
+  ])("keeps the question and says how it stands when %s", async (_name, arrange, reason) => {
+    const id = await ask();
+    arrange();
+    const res = await answer({ id, option: 0 });
+    expect([res.status, res.body]).toEqual([409, { reason }]);
+    expect((await asked.of(S))?.status).toBe(reason);
+  });
+  it("types nothing for another question's id, no choice, another site, or a session that is none", async () => {
+    const id = await ask();
+    expect((await answer({ id: "other", option: 0 })).status).toBe(409);
+    expect((await answer({ id })).status).toBe(400);
+    expect((await call("/api/asked/nope/answer", jsonPost({ id, option: 0 }))).status).toBe(400);
+    originOk = false;
+    expect((await answer({ id, option: 0 })).status).toBe(403);
+    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id }))).status).toBe(403);
+    expect(sendChat).not.toHaveBeenCalled();
+  });
+});

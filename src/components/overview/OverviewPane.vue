@@ -2,6 +2,7 @@
 // What needs the user first, then one line per project (#4225).
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import AskedCard from "./AskedCard.vue";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
@@ -34,7 +35,10 @@ whileOverlayVisible(() => void refreshOverview());
           <h2 class="m-0 text-[16px] font-[650] text-fg">
             {{ waiting.length > 0 ? t("overview.waitingTitle", { count: waiting.length }) : t("overview.nothingWaiting") }}
           </h2>
-          <OverviewWaitingCard v-for="item in waiting" :key="`${item.session}-${item.question?.toolUseId ?? ''}`" :item="item" />
+          <template v-for="item in waiting" :key="item.asked?.id ?? `${item.session}-${item.question?.toolUseId ?? ''}`">
+            <AskedCard v-if="item.asked" :item="item" :asked="item.asked" />
+            <OverviewWaitingCard v-else :item="item" />
+          </template>
         </section>
         <section class="flex flex-col gap-1">
           <h2 class="m-0 mb-1 text-[16px] font-[650] text-fg">{{ t("overview.projectsTitle") }}</h2>

@@ -122,6 +122,7 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   ["editVideo", "render"],
   ["showInPane", "render"],
   ["requestCheck", "render"],
+  ["askUser", "render"],
 
   // presentCollection RENDERS, but it renders collection data and only makes sense next to
   // manageCollection — a cell offered the view without the store gets a tool it cannot fill.
@@ -297,6 +298,7 @@ export const AUTO_ALLOWED_TOOLS: readonly string[] = [
   "presentBrep",
   "showInPane",
   "requestCheck",
+  "askUser",
   "retouchPhoto",
   "composeLayers",
   "drawVector",

@@ -20,6 +20,19 @@ export const overviewZhCN = {
     sending: "正在发送回答…",
     sent: "已回答，工作继续进行。",
     yourWords: "你写的内容：",
+    asked: {
+      recommended: "推荐",
+      why: "理由",
+      putAway: "收起这个问题",
+      putAwayDone: "已收起，并已告知代理。",
+      failure: {
+        undelivered: "你的回答还没有送达。终端没有运行，或者那里正打开着另一个问题。请先打开终端，再回答一次。",
+        unknown: "你的回答可能已经送达，但无法确定。请先查看终端：再次回答可能会重复发送。",
+        gone: "这个问题已经结束。",
+        sending: "正在发送对这个问题的回答。",
+        unsaved: "无法在这台机器上保存你的回答，因此没有发送。请重试。",
+      },
+    },
   },
   questionPane: {
     title: "问题",

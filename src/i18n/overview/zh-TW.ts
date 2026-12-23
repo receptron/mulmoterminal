@@ -20,6 +20,19 @@ export const overviewZhTW = {
     sending: "正在送出回答…",
     sent: "已回答，工作繼續進行。",
     yourWords: "你寫的內容：",
+    asked: {
+      recommended: "推薦",
+      why: "理由",
+      putAway: "收起這個問題",
+      putAwayDone: "已收起，並已告知代理。",
+      failure: {
+        undelivered: "你的回答還沒有送達。終端機沒有執行，或者那裡正開著另一個問題。請先開啟終端機，再回答一次。",
+        unknown: "你的回答可能已經送達，但無法確定。請先查看終端機：再次回答可能會重複傳送。",
+        gone: "這個問題已經結束。",
+        sending: "正在傳送對這個問題的回答。",
+        unsaved: "無法在這台機器上儲存你的回答，因此沒有傳送。請再試一次。",
+      },
+    },
   },
   questionPane: {
     title: "問題",

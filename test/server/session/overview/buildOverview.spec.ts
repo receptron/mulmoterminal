@@ -14,6 +14,7 @@ const seen = (over: Partial<ObservedSession> = {}): ObservedSession => ({
   question: null,
   answerable: true,
   waitingSinceMs: 1,
+  asked: null,
   ...over,
 });
 
@@ -95,5 +96,33 @@ describe("readOverviewBody", () => {
     [{ waiting: [], projects: [{ key: "k", name: "n", working: -1, waiting: 0, idle: 0 }] }],
   ])("refuses %j rather than dropping a row", (body) => {
     expect(readOverviewBody(body)).toBeNull();
+  });
+
+  it("lists a question put with askUser by its own time, beside its session's dialog, and passes its reader", () => {
+    const asked = {
+      id: "q1",
+      session: "s1",
+      decision: "Which side?",
+      background: "New button",
+      options: [
+        { label: "Left", consequence: "a" },
+        { label: "Right", consequence: "b" },
+      ],
+      recommended: 0,
+      reason: "First",
+      figure: null,
+      askedAtMs: 5,
+      status: "open" as const,
+    };
+    const built = buildOverview([seen({ asked, blocked: true, waitingSinceMs: 9 }), seen({ session: "s2", blocked: true, waitingSinceMs: 7 })]);
+    expect(built.waiting.map((row) => [row.session, row.asked?.id ?? null])).toEqual([
+      ["s1", "q1"],
+      ["s2", null],
+      ["s1", null],
+    ]);
+    expect(built.projects[0]).toMatchObject({ waiting: 2, idle: 0 });
+    expect(buildOverview([seen({ asked })]).projects[0]).toMatchObject({ waiting: 1, idle: 0 });
+    expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
+    expect(readOverviewBody({ ...built, waiting: [{ ...built.waiting[0], session: "s2" }] })).toBeNull();
   });
 });

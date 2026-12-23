@@ -1,5 +1,6 @@
 // What `GET /api/overview` answers (#4225): every session stopped on the user, and how many are at work
 // in each project. Both sides decide from it, so its shape and its reader live here.
+import { isAskedQuestion, type AskedQuestion } from "./askUser.js";
 import { isAskQuestionEvent, type AskQuestionEvent } from "./askQuestion.js";
 import { isRecord } from "./isRecord.js";
 import { isUnknownArray } from "./isUnknownArray.js";
@@ -13,6 +14,8 @@ export interface OverviewWaiting {
   question: AskQuestionEvent | null;
   /** False when an answer sent from here would not be typed, so its question is answered in the terminal. */
   answerable: boolean;
+  /** A question put with the askUser tool (#4229), which is a row of its own beside any dialog of its session. */
+  asked: AskedQuestion | null;
 }
 
 export interface OverviewProject {
@@ -36,7 +39,8 @@ const isWaiting = (value: unknown): value is OverviewWaiting =>
   typeof value.project === "string" &&
   typeof value.title === "string" &&
   typeof value.answerable === "boolean" &&
-  (value.question === null || (isAskQuestionEvent(value.question) && value.question.sessionId === value.session));
+  (value.question === null || (isAskQuestionEvent(value.question) && value.question.sessionId === value.session)) &&
+  (value.asked === null || (isAskedQuestion(value.asked) && value.asked.session === value.session));
 
 const isProject = (value: unknown): value is OverviewProject =>
   isRecord(value) && typeof value.key === "string" && typeof value.name === "string" && isCount(value.working) && isCount(value.waiting) && isCount(value.idle);

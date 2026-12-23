@@ -1,0 +1,73 @@
+// The askUser tool's arguments and the message its answer becomes (#4229).
+import { describe, expect, it } from "vitest";
+import { ASK_LIMITS, askAnswerMessage, askDismissedMessage, isAskedQuestion, parseAskRequest, readAskAnswer } from "../../common/askUser";
+
+const ARGS = {
+  decision: " Which side? ",
+  background: "The button is new.",
+  options: [
+    { label: "Left", consequence: "Near the title" },
+    { label: " Right ", consequence: "Near the end" },
+  ],
+  recommended: "Right",
+  reason: "It is read first",
+};
+const parsed = parseAskRequest(ARGS);
+if (typeof parsed === "string") throw new Error(parsed);
+const question = { ...parsed, id: "q1", session: "s1", askedAtMs: 1, status: "open" as const };
+
+describe("the arguments", () => {
+  it("are read with the recommendation found among the options", () => {
+    expect(parsed).toMatchObject({ decision: "Which side?", recommended: 1, figure: null, options: [{ label: "Left" }, { label: "Right" }] });
+    expect(parseAskRequest({ ...ARGS, figure: { mermaid: "graph LR; A-->B", caption: "A leads to B" } })).toMatchObject({
+      figure: { caption: "A leads to B" },
+    });
+  });
+  it.each([
+    ["no object", null, "takes"],
+    ["no decision", { ...ARGS, decision: " " }, "`decision`"],
+    ["no background", { ...ARGS, background: undefined }, "`background`"],
+    ["one option", { ...ARGS, options: ARGS.options.slice(0, 1) }, "options"],
+    ["too many options", { ...ARGS, options: Array.from({ length: 7 }, (_, i) => ({ label: `${i}`, consequence: "x" })) }, "options"],
+    ["an option that leads nowhere", { ...ARGS, options: [ARGS.options[0], { label: "Right" }] }, "`consequence`"],
+    ["an option that is text", { ...ARGS, options: ["Left", "Right"] }, "{ label, consequence }"],
+    ["two options of one label", { ...ARGS, options: [ARGS.options[0], { label: "Left ", consequence: "x" }] }, "same label"],
+    ["a recommendation that is no option", { ...ARGS, recommended: "Top" }, "`recommended`"],
+    ["no reason", { ...ARGS, reason: "" }, "`reason`"],
+    ["a figure without words", { ...ARGS, figure: { mermaid: "graph LR" } }, "`caption`"],
+    ["a background too long to read", { ...ARGS, background: "x".repeat(ASK_LIMITS.background + 1) }, "longer"],
+  ])("are refused with what is wrong: %s", (_name, args, says) => {
+    expect(parseAskRequest(args)).toContain(says);
+  });
+});
+
+describe("a saved question", () => {
+  it("is known by all of its parts", () => {
+    expect(isAskedQuestion(JSON.parse(JSON.stringify(question)))).toBe(true);
+    [{ status: "new" }, { recommended: 2 }, { options: [] }, { id: "" }, { askedAtMs: null }, { figure: undefined }].forEach((part) =>
+      expect(isAskedQuestion({ ...question, ...part })).toBe(false),
+    );
+  });
+});
+
+describe("an answer", () => {
+  it("is one of the options or the user's words, never both or neither", () => {
+    expect(readAskAnswer({ option: 1 }, question)).toEqual({ option: 1 });
+    expect(readAskAnswer({ words: "The middle" }, question)).toEqual({ words: "The middle" });
+    [
+      {},
+      null,
+      { option: 2 },
+      { option: "1" },
+      { option: 0.5 },
+      { words: " \u0007" },
+      { option: 0, words: "x" },
+      { words: "x".repeat(ASK_LIMITS.words + 1) },
+    ].forEach((body) => expect(readAskAnswer(body, question)).toBeNull());
+  });
+  it("names the question it answers", () => {
+    expect(askAnswerMessage(question, { option: 1 })).toBe('My answer to "Which side?": Right');
+    expect(askAnswerMessage(question, { words: " a\nb " })).toBe('My answer to "Which side?", in my own words: a\nb');
+    expect(askDismissedMessage(question)).toContain('"Which side?"');
+  });
+});

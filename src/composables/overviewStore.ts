@@ -1,6 +1,7 @@
 // The overview (#4225) as last read: one copy, for the toolbar's count and the screen.
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { ASK_QUESTION_CHANNEL } from "../../common/askQuestion";
+import { ASKED_CHANNEL } from "../../common/askUser";
 import { readOverviewBody, type Overview } from "../../common/overview";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
@@ -64,7 +65,7 @@ export function useOverviewFeed(): void {
     }, OVERVIEW_EVENT_DELAY_MS);
   };
   const unsubscribers: (() => void)[] = [];
-  onMounted(() => unsubscribers.push(...["sessions", ASK_QUESTION_CHANNEL].map((channel) => subscribe(channel, refreshSoon))));
+  onMounted(() => unsubscribers.push(...["sessions", ASK_QUESTION_CHANNEL, ASKED_CHANNEL].map((channel) => subscribe(channel, refreshSoon))));
   onUnmounted(() => {
     unsubscribers.forEach((off) => off());
     clearTimeout(timer);

@@ -132,6 +132,7 @@ describe("tool groups", () => {
       "presentBrep",
       "showInPane",
       "requestCheck",
+      "askUser",
       "retouchPhoto",
       "composeLayers",
       "drawVector",

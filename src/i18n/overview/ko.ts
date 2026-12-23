@@ -20,6 +20,19 @@ export const overviewKo = {
     sending: "답변을 보내는 중…",
     sent: "답변했습니다. 작업이 계속됩니다.",
     yourWords: "작성한 내용:",
+    asked: {
+      recommended: "추천",
+      why: "이유",
+      putAway: "이 질문 치우기",
+      putAwayDone: "치웠습니다. 에이전트에게도 알렸습니다.",
+      failure: {
+        undelivered: "답이 아직 전달되지 않았습니다. 터미널이 실행 중이 아니거나 다른 질문이 열려 있습니다. 터미널을 연 뒤 다시 답해 주세요.",
+        unknown: "답이 전달되었을 수도 있지만 확실하지 않습니다. 먼저 터미널을 확인해 주세요. 다시 답하면 두 번 전달될 수 있습니다.",
+        gone: "이 질문은 이미 끝났습니다.",
+        sending: "이 질문에 대한 답을 지금 보내는 중입니다.",
+        unsaved: "답을 이 컴퓨터에 저장할 수 없어 보내지 않았습니다. 다시 시도해 주세요.",
+      },
+    },
   },
   questionPane: {
     title: "질문",

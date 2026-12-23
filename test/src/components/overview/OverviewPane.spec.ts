@@ -18,6 +18,7 @@ const asking = (session: string): OverviewWaiting => ({
     questions: [{ question: "Which side?", header: "", options: [{ label: "Left" }, { label: "Right" }], multiSelect: false }],
   },
   answerable: true,
+  asked: null,
 });
 
 let served: Overview | null;

@@ -373,7 +373,7 @@ describe("AppToolbar overview door (#4225)", () => {
   afterEach(() => {
     globalThis.fetch = realFetch;
   });
-  const waitingRow = (session: string) => ({ session, project: "me/app", title: "", question: null, answerable: true });
+  const waitingRow = (session: string) => ({ session, project: "me/app", title: "", question: null, answerable: true, asked: null });
   const serve = (waiting: unknown[]): void => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
       String(url) === "/api/overview" ? new Response(JSON.stringify({ waiting, projects: [] })) : new Response("{}", { status: 404 }),

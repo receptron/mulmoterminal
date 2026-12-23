@@ -20,6 +20,19 @@ export const overviewEn = {
     sending: "Sending your answer…",
     sent: "Answered. The work goes on.",
     yourWords: "You wrote:",
+    asked: {
+      recommended: "Recommended",
+      why: "Why",
+      putAway: "Put this question away",
+      putAwayDone: "Put away. The agent has been told.",
+      failure: {
+        undelivered: "Your answer was not typed in. The terminal is not running, or another question is open there. Open the terminal, then answer again.",
+        unknown: "Your answer may have arrived, but that is not certain. Look at the terminal first: answering again could send it twice.",
+        gone: "This question is no longer open.",
+        sending: "An answer to this question is being sent already.",
+        unsaved: "Your answer could not be saved on this machine, so it was not sent. Try again.",
+      },
+    },
   },
   questionPane: {
     title: "Question",
