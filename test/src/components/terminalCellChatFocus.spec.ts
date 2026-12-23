@@ -108,6 +108,20 @@ describe("TerminalCell chat focus", () => {
     w.unmount();
   });
 
+  it("leaves the keyboard when the cell comes enlarged under a screen in front of the grid", async () => {
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
+    const front = document.createElement("input");
+    document.body.append(front);
+    front.focus();
+    suppressAttachFocusUntilSettled([UID]);
+    const w = mountCell({ expanded: true, zoomed: true });
+    await flushPromises();
+    expect(chatInput(w)).toBeDefined();
+    expect(document.activeElement).toBe(front);
+    front.remove();
+    w.unmount();
+  });
+
   // A thumbnail shows no chat, so being enlarged mounts it.
   it("leaves the keyboard when a closed cell handed it the place, and takes it when the user enlarges it later", async () => {
     localStorage.setItem(CHAT_MODE_KEY, SESSION);

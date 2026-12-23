@@ -1365,11 +1365,12 @@ watch(
 // was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
 let leaveChatAfterClear = false;
 const chatToggledOn = ref(false);
-// Not when a closed cell only handed it the place.
-const enlargedByUser = ref(props.expanded === true);
+// Not when a closed cell only handed it the place, nor when it came enlarged under a screen in front of the grid.
+const enlargedByUser = ref(false);
 watch(
   () => props.expanded,
   (expanded) => (enlargedByUser.value = expanded === true && enlargedMayTakeFocus(props.uid)),
+  { immediate: true },
 );
 function setChatMode(on: boolean): void {
   if (!on && clearBoxTimer !== null) {

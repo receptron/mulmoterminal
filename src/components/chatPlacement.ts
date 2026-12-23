@@ -1,6 +1,4 @@
-import type { Ref } from "vue";
 import type { SpawnedChatRequest } from "../composables/useSpawnedChat";
-import { suppressAttachFocusUntilSettled } from "../composables/sortEntrantFocus";
 import { release, slotHoldsSession } from "../composables/useTerminalConnections";
 import { cellSlotKey } from "./cellSlotKey";
 import { insertCellAfter, openedByUser, reopenCell, sessionCell, type Cell, type GridState } from "./gridTabs";
@@ -27,11 +25,4 @@ export function withChat(state: GridState, { id, agent, resumedIn }: SpawnedChat
   const cell = sessionCell(id, resumedIn ?? spawnCwd, agent);
   const next = insertCellAfter(state, AT_THE_END, resumedIn === undefined ? cell : openedByUser(cell));
   return next === state ? null : next;
-}
-
-/** For a grid just changed under a screen that stays in front: no cell the change shows takes the keyboard, and the
- *  selection goes when its cell left the page, as when the user turns it. */
-export function keepKeyboardInFront(cells: readonly Cell[], shown: readonly Cell[], selected: Ref<number | null>): void {
-  suppressAttachFocusUntilSettled(cells.map((cell) => cell.uid));
-  if (!shown.some((cell) => cell.uid === selected.value)) selected.value = null;
 }

@@ -388,7 +388,7 @@ vi.mock("../../../src/composables/useSortReorderFocus", async (orig) => {
     useSortReorderFocus: (...args: Parameters<typeof real.useSortReorderFocus>) => {
       watcherOrder.push("sortFocus");
       sortReorderFocus.args.push(args);
-      real.useSortReorderFocus(...args);
+      return real.useSortReorderFocus(...args);
     },
   };
 });
