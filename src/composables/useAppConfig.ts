@@ -444,10 +444,10 @@ function createPresetManager(presets: Ref<CwdPreset[]>, saving: Ref<boolean>, er
    *  the file's real contents after the change, so this tab ends up agreeing with disk even when
    *  its own copy was empty or stale — which is the point.
    *
-   *  A failed call leaves the list exactly as it was: the directory is simply not recorded, and
+   *  A failed call leaves this tab's list exactly as it was, whether or not the server recorded it, and
    *  the next launch tries again. An adopted answer counts as a local write (`version++`) so a GET
    *  already in flight cannot re-adopt the pre-change list over it (#164). Only an ADOPTED one: a
-   *  failed call wrote nothing, and bumping anyway made the config read's retry discard the good
+   *  failed call brought no list, and bumping anyway made the config read's retry discard the good
    *  list it brought, leaving the launcher empty. */
   const mutateOneOnServer: MutateOneOnServer = async (url, body, adoptExtra) => {
     try {
@@ -627,7 +627,7 @@ const readRepoDirs = (raw: Record<string, unknown>): Record<string, string> => {
 // replacing it: this is called with one repo's answer, and a whole-map write would drop every
 // other repo's choice.
 async function saveRepoDir(repo: string, dir: string): Promise<boolean> {
-  const r = await postConfigField("repoDirs", { ...repoDirs.value, [repo]: dir });
+  const r = await postConfigField("repoDirs", { ...repoDirs.value, [repo]: dir }, { explain: false });
   if (r.ok) repoDirs.value = isRecord(r.value) ? readRepoDirs(r.value) : repoDirs.value;
   return r.ok;
 }

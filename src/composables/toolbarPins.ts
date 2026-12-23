@@ -1,5 +1,6 @@
 import { computed, ref, type ComputedRef } from "vue";
 import { nextToolbarPins, sanitizeToolbarPins } from "../../common/toolbarPins";
+import { configSaveTicket } from "./configSaveFailure";
 import { postConfigField } from "./postConfigField";
 
 // Which pinned favourites the toolbar carries (#1984), hydrated from /api/config.
@@ -43,14 +44,15 @@ let chain: Promise<unknown> = Promise.resolve();
  *  key whose pin is gone be dropped instead of holding a slot forever; an empty `live` prunes
  *  nothing (see `nextToolbarPins`).
  *
- *  False means NOTHING WAS SAVED: the request failed, or the change was refused (already there,
- *  or the cap is full). Either way the caller should show what the store says rather than what the
+ *  False means no new list was adopted: the request failed or its answer was lost, or the change was
+ *  refused (already there, or the cap is full). Either way the caller should show what the store says rather than what the
  *  user just clicked. */
 export function promoteToolbarPin(key: string, promote: boolean, live: readonly string[]): Promise<boolean> {
+  const askedAt = configSaveTicket();
   const run = chain.then(async () => {
     const next = nextToolbarPins(keys.value, live, key, promote);
     if (next === keys.value) return false;
-    const r = await postConfigField("toolbarPins", [...next]);
+    const r = await postConfigField("toolbarPins", [...next], { askedAt });
     if (!r.ok) return false;
     saves += 1; // ...before adopting, so a read already in flight cannot undo this
     setToolbarPins(r.value);

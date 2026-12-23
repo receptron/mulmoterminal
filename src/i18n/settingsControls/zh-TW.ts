@@ -131,7 +131,6 @@ export const settingsControlsZhTW = {
     python: "Python",
     pythonHint: "執行任務的直譯器。通常是安裝了 GPU 套件的虛擬環境，例如 ~/venvs/gpu/bin/python；~/ 代表家目錄。",
     save: "儲存",
-    saveFailed: "無法儲存設定。",
     tokens: "機器人權杖",
     tokensHint: "機器人用來證明可以向本機提交任務的憑證。一旦可能外洩，請立即撤銷。",
     notConnected: "要建立權杖，請先連線行動遙控（工具列中的 Connect）：權杖屬於本機的連線。",
@@ -169,5 +168,15 @@ export const settingsControlsZhTW = {
     restart:
       "正在執行的 MulmoTerminal 會在稍候套用變更，套用之後開啟的儲存格即可使用，已在執行的 Claude Code 和本頁面也會收到通知。其他已在執行的代理重新啟動後才能看到變更。",
     confirmRemove: "要從台帳中移除 {name} 嗎？其套件檔案與已儲存的資料會保留，MulmoClaude 也將不再載入它。",
+  },
+  configSave: {
+    unreadable: "未儲存。無法讀取 config.json，因此沒有覆寫它。請檢查該檔案的權限和格式，然後重新變更設定。未能建立副本，請不要刪除該檔案。",
+    unreadableBackup: "未儲存。無法讀取 config.json，因此沒有覆寫它。副本已保留為 {backup}。請修正或刪除該檔案，然後重新變更設定。",
+    busy: "未儲存。未能取得寫入 config.json 的機會。請稍候，然後重新變更設定。",
+    notWritten: "未儲存。無法寫入 config.json。請檢查磁碟剩餘空間，以及該檔案和所在資料夾是否可寫入。",
+    unreachable: "無法確認設定是否已儲存。與 MulmoTerminal 伺服器的通訊失敗。請確認它仍在執行，然後重新載入頁面查看設定。",
+    noAnswer: "無法確認設定是否已儲存。伺服器未在時限內回應。請重新載入頁面查看設定。",
+    rejected: "未儲存。伺服器的回覆：{detail}",
+    unclear: "無法確認設定是否已儲存。收到非預期的回覆（HTTP {status}）。請重新載入頁面查看設定。",
   },
 };

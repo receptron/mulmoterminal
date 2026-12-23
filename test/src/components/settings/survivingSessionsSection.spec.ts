@@ -19,15 +19,19 @@ const row = (over: Partial<SurvivingSession> = {}): SurvivingSession => ({
   ...over,
 });
 
+// A save is echoed, as the config route does.
+const answering = (body: Record<string, unknown>): typeof fetch =>
+  vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => new Response(JSON.stringify({ ...body, ...JSON.parse(String(init?.body ?? "{}")) })));
+
 const serve = (sessions: unknown) => {
-  globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ sessions }) })) as unknown as typeof fetch;
+  globalThis.fetch = answering({ sessions });
 };
 
 // A server that reports what it armed (#2184). Separate from `serve` on purpose: the default stub
 // answers WITHOUT the field, which is what an older server does, so every spec that does not opt in
 // is also the regression test for that fallback.
 const serveWithArmed = (armedReapIntervalHours: number, sessions: unknown = []) => {
-  globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ sessions, armedReapIntervalHours }) })) as unknown as typeof fetch;
+  globalThis.fetch = answering({ sessions, armedReapIntervalHours });
 };
 
 const posts = (): string[] => (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]));

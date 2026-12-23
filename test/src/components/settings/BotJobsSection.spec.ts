@@ -139,6 +139,21 @@ describe("Bot jobs section", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps why a token could not be created when the setting is saved after it", async () => {
+    const wrapper = await mountSection();
+    const answer = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/bot-tokens" && init?.method === "POST" ? reply(502, { error: "no such host" }) : answer(input, init),
+    ) as unknown as typeof fetch;
+    await wrapper.get('[data-testid="bot-jobs-mint"]').trigger("click");
+    await flushPromises();
+    const box = wrapper.get<HTMLInputElement>("input[type=checkbox]");
+    await box.setValue(!box.element.checked);
+    await flushPromises();
+    expect(sent.some((call) => call.method === "POST" && call.url === "/api/config")).toBe(true);
+    expect(wrapper.get('[data-testid="bot-jobs-error"]').text()).toBe("no such host");
+  });
+
   it("shows the server's refusal", async () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
