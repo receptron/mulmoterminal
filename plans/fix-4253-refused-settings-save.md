@@ -8,8 +8,10 @@ value has not changed, so Vue patches nothing and the control keeps showing what
 - Push on/off: the section only emits, and never hears how the save went. The box goes back at once
   and moves when the saved value comes down as a prop.
 - Push kinds, sound kinds, sound per kind: the sections edit a mirror and send the whole of it, so a
-  refused change also travelled with the next save. The savers hand out a fresh copy of the stored
-  value on refusal, which resets the mirror.
+  refused change also travelled with the next save. Their savers share `createWholeListSaver`
+  (`src/composables/wholeListSaver.ts`): one request at a time, and the stored value is written once
+  the last one has answered, as a new object, which resets the mirror. Writing it after each answer
+  would undo an edit made while an earlier one was under way.
 
 Not done: text fields, and the lists edited through a mirror (repositories, launchers, quick commands,
-MCP servers, GitLab hosts). Sections that already put themselves back keep their own code.
+MCP servers, GitLab hosts). Other sections that already put themselves back keep their own code.

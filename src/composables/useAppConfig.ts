@@ -54,6 +54,7 @@ import { setHeaderConfigSummary } from "./headerConfigSummary";
 import { setGlobalHeaderChips } from "./headerChipsConfig";
 import { setGlobalHeaderButtons } from "./headerButtonsConfig";
 import { postConfigField } from "./postConfigField";
+import { createWholeListSaver } from "./wholeListSaver";
 import { postEntryChange, type EntryChange } from "./configEntryChange";
 import { isEntryProblem } from "../../common/agentEntries";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
@@ -665,30 +666,28 @@ async function setPaletteFavorite(key: string, favorite: boolean): Promise<boole
     return false;
   }
 }
-// The three savers below hand out a fresh copy of the saved value when the server refuses: Settings
-// edits its own mirror of each, and only a new object makes it go back to what is stored.
 // Persist which kinds of push to send (partial update).
-async function savePushKinds(next: PushKind[]): Promise<boolean> {
-  const r = await postConfigField("pushKinds", next);
-  if (r.ok) pushKinds.value = Array.isArray(r.value) ? r.value.filter(isPushKind) : [];
-  else pushKinds.value = [...pushKinds.value];
-  return r.ok;
-}
+const savePushKinds = createWholeListSaver<PushKind[]>(
+  "pushKinds",
+  pushKinds,
+  (echo) => (Array.isArray(echo) ? echo.filter(isPushKind) : []),
+  (kinds) => [...kinds],
+);
 // Persist which moments beep (partial update).
-async function saveSoundKinds(next: NotifyKind[]): Promise<boolean> {
-  const r = await postConfigField("soundKinds", next);
-  if (r.ok) soundKinds.value = Array.isArray(r.value) ? r.value.filter(isNotifyKind) : [];
-  else soundKinds.value = [...soundKinds.value];
-  return r.ok;
-}
+const saveSoundKinds = createWholeListSaver<NotifyKind[]>(
+  "soundKinds",
+  soundKinds,
+  (echo) => (Array.isArray(echo) ? echo.filter(isNotifyKind) : []),
+  (kinds) => [...kinds],
+);
 // Persist the per-kind sounds (partial update). The whole map goes each time — the server
 // merges by FIELD, not by key, so sending one kind would drop the others.
-async function saveSounds(next: SoundMap): Promise<boolean> {
-  const r = await postConfigField("sounds", next);
-  if (r.ok) sounds.value = isRecord(r.value) ? readSoundMap(r.value) : {};
-  else sounds.value = { ...sounds.value };
-  return r.ok;
-}
+const saveSounds = createWholeListSaver<SoundMap>(
+  "sounds",
+  sounds,
+  (echo) => (isRecord(echo) ? readSoundMap(echo) : {}),
+  (map) => ({ ...map }),
+);
 // Persist the phone quick commands (partial update).
 async function saveQuickCommands(next: QuickCommand[]): Promise<boolean> {
   const r = await postConfigField("quickCommands", next);

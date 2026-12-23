@@ -8,6 +8,7 @@ import GitHubSection from "../../../../src/components/settings/GitHubSection.vue
 import SessionSection from "../../../../src/components/settings/SessionSection.vue";
 import AppSettingsModal from "../../../../src/components/AppSettingsModal.vue";
 import { useAppConfig } from "../../../../src/composables/useAppConfig";
+import { NOTIFY_KINDS } from "../../../../common/notifyKinds";
 import { postConfigField } from "../../../../src/composables/postConfigField";
 
 const server = vi.hoisted(() => ({ ok: false }));
@@ -74,6 +75,18 @@ describe.each(SECTIONS)("%s, when the save is refused", (_name, section, boxCoun
     expect(saves).toHaveBeenCalledTimes(selectCount);
   });
 
+  it("keeps every choice once the save is taken", async () => {
+    server.ok = true;
+    const w = mount(section);
+    for (const select of selects(w)) {
+      const picked = otherOption(select.element);
+      await select.setValue(picked);
+      await settled();
+      expect(select.element.value, select.attributes("aria-label")).toBe(picked);
+      expect(saves.mock.lastCall?.[1]).toBe(picked);
+    }
+  });
+
   it("keeps every box where it was put once the save is taken", async () => {
     server.ok = true;
     const w = mount(section);
@@ -124,18 +137,40 @@ describe.each(["push", "sounds"])("the %s pane, when the save is refused", (tab)
   });
 });
 
-describe("the sound of each moment, when the save is refused", () => {
-  it("puts every choice back", async () => {
+describe("the sound of each moment", () => {
+  const openChoices = async () => {
+    server.ok = true;
+    await useAppConfig().saveSoundKinds([...NOTIFY_KINDS]);
+    await useAppConfig().saveSounds({});
+    server.ok = false;
     const w = mount(AppSettingsModal, { attachTo: document.body });
     await w.get('[data-testid="settings-tab-sounds"]').trigger("click");
-    const choices = w.get('[data-testid="settings-pane-sounds"]').findAll<HTMLSelectElement>("select:not(:disabled)");
-    expect(choices.length).toBeGreaterThan(0);
+    const choices = w.findAll<HTMLSelectElement>('[data-testid="settings-pane-sounds"] select:not(:disabled)');
+    expect(choices).toHaveLength(NOTIFY_KINDS.length);
+    return { w, choices };
+  };
+
+  it("goes back when the save is refused, and is not sent with the next one", async () => {
+    const { w, choices } = await openChoices();
     for (const choice of choices) {
-      const before = choice.element.value;
       await choice.setValue(otherOption(choice.element));
       await settled();
-      expect(choice.element.value, choice.attributes("aria-label")).toBe(before);
+      expect(choice.element.value, choice.attributes("aria-label")).toBe("");
+      expect(Object.keys(saves.mock.lastCall?.[1])).toHaveLength(1);
     }
+    w.unmount();
+  });
+
+  it("stays, and is stored, when the save is taken", async () => {
+    const { w, choices } = await openChoices();
+    server.ok = true;
+    for (const choice of choices) {
+      const picked = otherOption(choice.element);
+      await choice.setValue(picked);
+      await settled();
+      expect(choice.element.value, choice.attributes("aria-label")).toBe(picked);
+    }
+    expect(Object.keys(useAppConfig().sounds.value).sort()).toEqual([...NOTIFY_KINDS].sort());
     w.unmount();
   });
 });
