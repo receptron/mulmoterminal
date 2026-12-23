@@ -97,7 +97,8 @@ export function mountAskAnswerRoutes(app: Express, deps: AskUserRouteDeps): void
     if (!question) return;
     // Gone whether or not the agent could be told: its terminal may have ended for good.
     await settle(res, deps, question, async () => {
-      await type(askDismissedMessage(question));
+      // The answer may still be in the input box, and this would submit it.
+      if (question.status !== "unknown") await type(askDismissedMessage(question));
       return "sent";
     });
   });

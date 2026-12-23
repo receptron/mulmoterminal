@@ -149,7 +149,8 @@ export function reportPtyExit(
     })
   ) {
     markSessionPlaced(sessionId);
-    forgetQuestionOf(sessionId);
+    // A requested exit can come after the id has a new session, whose question this would be.
+    if (disposition === "reap") forgetQuestionOf(sessionId);
     if (announcesCellClose(entry.agent, closeAsked, !entry.tmux && !!exit.signal)) {
       // Before the reap publishes the sessions, which can bring the cell on screen ahead of the announcement.
       rememberSessionEnded(sessionId);

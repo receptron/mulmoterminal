@@ -2,8 +2,8 @@
 // runs the two probes, this reads them.
 
 /** One display-message for both pane states: a mode (copy-mode takes every key itself) and input
- *  disabled (`select-pane -d`, which drops keys outside any mode). */
-export const KEY_ROUTE_PANE_FORMAT = "#{pane_in_mode}|#{pane_input_off}";
+ *  disabled (`select-pane -d`, which drops keys outside any mode); then how many panes there are. */
+export const KEY_ROUTE_PANE_FORMAT = "#{pane_in_mode}|#{pane_input_off}|#{window_panes}|#{session_windows}";
 /** One list-clients line per client attached to the session. The key table is "root" unless a
  *  prefix (or another table) is pending, which would take the next key as a tmux command. */
 export const KEY_ROUTE_CLIENT_FORMAT = "#{client_pid}|#{client_readonly}|#{client_key_table}";
@@ -12,6 +12,8 @@ const ROOT_KEY_TABLE = "root";
 export interface PaneInput {
   inMode: boolean;
   inputOff: boolean;
+  /** The session has no other pane, so this one runs what the session was started with. */
+  isOnlyPane: boolean;
 }
 
 export interface TmuxClient {
@@ -29,9 +31,9 @@ export interface KeyRoute {
 const DIGITS = /^\d+$/u;
 
 export const parsePaneInput = (stdout: string): PaneInput | null => {
-  const [inMode = "", inputOff = ""] = stdout.trim().split("|");
+  const [inMode = "", inputOff = "", panes = "", windows = ""] = stdout.trim().split("|");
   if (!DIGITS.test(inMode) || !DIGITS.test(inputOff)) return null;
-  return { inMode: Number(inMode) > 0, inputOff: inputOff !== "0" };
+  return { inMode: Number(inMode) > 0, inputOff: inputOff !== "0", isOnlyPane: panes === "1" && windows === "1" };
 };
 
 // A client whose read-only flag is not a plain "0" is counted read-only: a tmux that does not know

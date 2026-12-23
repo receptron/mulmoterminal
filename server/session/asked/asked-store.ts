@@ -19,6 +19,8 @@ export interface AskedStore {
   change: <T>(apply: (questions: Questions) => T) => Promise<T>;
   /** For what has happened whether or not it can be saved. */
   record: (apply: (questions: Questions) => void) => Promise<void>;
+  /** Once everything asked for so far is on disk, or has failed to be. */
+  idle: () => Promise<void>;
 }
 
 /** The saved questions as a new process finds them: a send that was under way ended unseen, and a session closed
@@ -47,6 +49,7 @@ export function createAskedStore(file: AskedQuestionsFile, isClosed: (session: s
   };
   return {
     current: () => inOrder(loaded),
+    idle: () => last.then(() => undefined),
     change: (apply) =>
       inOrder(async () => {
         const before = await loaded();

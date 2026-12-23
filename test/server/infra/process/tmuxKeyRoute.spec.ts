@@ -32,10 +32,10 @@ const ID = "11111111-2222-4333-8444-555555555555";
 const probeOf = (args: readonly string[]): string[] => args.slice(args.findIndex((arg) => arg in STDOUT));
 const PANE_TARGET = `=mt-${ID}:`;
 const SESSION_TARGET = `=mt-${ID}`;
-const PANE_PROBE = ["display-message", "-p", "-t", PANE_TARGET, "#{pane_in_mode}|#{pane_input_off}"];
+const PANE_PROBE = ["display-message", "-p", "-t", PANE_TARGET, "#{pane_in_mode}|#{pane_input_off}|#{window_panes}|#{session_windows}"];
 const CLIENT_PROBE = ["list-clients", "-t", SESSION_TARGET, "-F", "#{client_pid}|#{client_readonly}|#{client_key_table}"];
 const ROUTE = {
-  pane: { inMode: false, inputOff: true },
+  pane: { inMode: false, inputOff: true, isOnlyPane: false },
   clients: [
     { pid: 41, readonly: false, keyTable: "root" },
     { pid: 42, readonly: true, keyTable: "prefix" },
@@ -63,9 +63,11 @@ describe("the tmux probes", () => {
 
 describe("parsePaneInput", () => {
   it("reads the mode count and the input flag, and nothing else", () => {
-    expect(parsePaneInput("0|0\n")).toEqual({ inMode: false, inputOff: false });
-    expect(parsePaneInput("1|0")).toEqual({ inMode: true, inputOff: false });
-    expect(parsePaneInput("0|1")).toEqual({ inMode: false, inputOff: true });
+    expect(parsePaneInput("0|0\n")).toEqual({ inMode: false, inputOff: false, isOnlyPane: false });
+    expect(parsePaneInput("1|0")).toEqual({ inMode: true, inputOff: false, isOnlyPane: false });
+    expect(parsePaneInput("0|1")).toEqual({ inMode: false, inputOff: true, isOnlyPane: false });
+    expect(parsePaneInput("0|0|1|1\n")?.isOnlyPane).toBe(true);
+    ["0|0|2|1", "0|0|1|2", "0|0||"].forEach((stdout) => expect(parsePaneInput(stdout)?.isOnlyPane, stdout).toBe(false));
     ["", "0", "0|", "x|0", "0|x"].forEach((stdout) => expect(parsePaneInput(stdout), stdout).toBeNull());
   });
 });
@@ -82,7 +84,7 @@ describe("parseClients", () => {
 });
 
 describe("keysReachPane", () => {
-  const PANE = { inMode: false, inputOff: false };
+  const PANE = { inMode: false, inputOff: false, isOnlyPane: false };
   const OURS = { pid: 1, readonly: false, keyTable: "root" };
 
   it("is true only for our writable client, no prefix pending, on a pane in no mode with input on", () => {

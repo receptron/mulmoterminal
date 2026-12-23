@@ -10,7 +10,7 @@
 // Never forwarded to a remote host: the chat view is not offered on a remote cell.
 import type { Express } from "express";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
-import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT } from "../../common/chatSend.js";
+import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_MAY_BE_TYPED, CHAT_TYPED_NOT_SENT } from "../../common/chatSend.js";
 import { isRecord } from "../../common/isRecord.js";
 import { InputBlockedError, SubmitLostError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { sanitizeTerminalLines } from "../../common/terminalLines.js";
@@ -89,7 +89,7 @@ export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void 
               .json({ error: "a dialog opened before the message was submitted — it is in the terminal's input box", reason: CHAT_TYPED_NOT_SENT })
           : res.status(HTTP_CONFLICT).json({ error: "the session is waiting on a dialog — answer it first", reason: CHAT_DIALOG_OPEN });
       }
-      res.status(HTTP_CONFLICT).json({ error: messageOf(err), ...(err instanceof SubmitLostError ? { reason: CHAT_TYPED_NOT_SENT } : {}) });
+      res.status(HTTP_CONFLICT).json({ error: messageOf(err), ...(err instanceof SubmitLostError ? { reason: CHAT_MAY_BE_TYPED } : {}) });
     }
   });
 }

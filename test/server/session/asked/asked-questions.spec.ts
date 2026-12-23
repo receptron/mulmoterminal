@@ -53,6 +53,17 @@ describe("the questions put to the user", () => {
     expect(await createAskedQuestions(file).all()).toEqual([]);
   });
 
+  it("is idle only once what was asked for is on disk", async () => {
+    const file = disk();
+    const held = deferred();
+    const asked = createAskedQuestions({ ...file, write: (questions) => held.promise.then(() => file.write(questions)) });
+    const asking = asked.ask("s1", REQUEST);
+    const idle = asked.idle().then(() => file.saved());
+    held.resolve();
+    expect(await idle).toHaveLength(1);
+    await asking;
+  });
+
   it("sends an answer once, whichever of two comes first", async () => {
     const asked = createAskedQuestions(disk());
     const { id } = await asked.ask("s1", REQUEST);

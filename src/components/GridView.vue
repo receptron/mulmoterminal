@@ -7,6 +7,7 @@ import { placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
 import { openedNow } from "./cellOpening";
+import { reapSessionOnServer } from "../composables/restartSession";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
@@ -372,8 +373,7 @@ const onClose = (uid: number) => {
     conn.terminate(slot);
     // Over HTTP as well, like TerminalCell.teardown: the WS `terminate` only reaches the server
     // while the socket it just closed was still open.
-    if (session && !isRemoteHost(closing?.remoteHost))
-      void fetchWithTimeout(`/api/session/${encodeURIComponent(session)}/terminate`, { method: "POST" }).catch(() => {});
+    if (session) void reapSessionOnServer(session, closing?.remoteHost ?? null, true);
   }
   if (closing) dropCell(closing);
 };

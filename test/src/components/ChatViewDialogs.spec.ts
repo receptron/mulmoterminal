@@ -424,6 +424,21 @@ describe("ChatView, waiting on a dialog", () => {
     w.unmount();
   });
 
+  it("keeps the message, and says it may be in the terminal too, when the terminal went before its Enter", async () => {
+    stubFetch(() => page([]), null);
+    const w = mountChat({ status: "working", send: vi.fn(async () => "lost" as const) });
+    await flushPromises();
+    const input = w.get<HTMLTextAreaElement>('[data-testid="chat-input"]');
+    await input.setValue("go ahead");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(input.element.value).toBe("go ahead");
+    expect(w.get('[data-testid="chat-send-lost"]').text()).toContain("look there before you send it again");
+    // Nothing said that a dialog opened.
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    w.unmount();
+  });
+
   it("keeps following a turn that went on after its dialog was answered, and shows the next question", async () => {
     // The dialog was answered and the turn resumed; the cell still reads blocked. Not the idle nudge.
     let lookup: unknown = { question: null, dialogPending: false, idleNudge: false };

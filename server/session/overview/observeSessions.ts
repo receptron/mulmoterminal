@@ -148,7 +148,7 @@ export async function observeSessions(reads: SessionReads): Promise<ObservedSess
   await Promise.all([activityStateHydrated, backgroundSessionsHydrated, devTerminalCwdsHydrated, sessionMemosHydrated]);
   const [running, asked] = await Promise.all([runningAgentSessions(), reads.asked()]);
   const askedBy = new Map(asked.map((question) => [question.session, question]));
-  // A question outlives its agent's process: opening the terminal resumes the session it is answered in.
+  // A question outlives its agent's process, and is listed until it is answered or put away.
   const sessions = [...new Set([...running, ...askedBy.keys()])];
   forgetExpiredRepos(Date.now());
   return Promise.all(sessions.map((session) => observe(session, askedBy.get(session) ?? null, reads)));

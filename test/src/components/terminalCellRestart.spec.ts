@@ -148,7 +148,7 @@ describe("restarting the agent in a cell", () => {
     // session that is still alive, which ATTACHES the old process — a restart that changes nothing.
     expect(terminate.calls).toEqual(["POST /api/session/sess-1/terminate"]);
     // The question the agent waits on outlives its process.
-    expect(terminate.bodies).toEqual([JSON.stringify({ restarting: true })]);
+    expect(terminate.bodies).toEqual([JSON.stringify({ closing: false })]);
     expect(term(w).props("connectKey")).toBe(before);
 
     terminate.resolve();

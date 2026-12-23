@@ -120,7 +120,15 @@ import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
 import { enlargedMayTakeFocus } from "../composables/sortEntrantFocus";
-import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
+import {
+  CHAT_DIALOG_OPEN,
+  CHAT_MAY_BE_TYPED,
+  CHAT_TYPED_NOT_SENT,
+  CLEAR_BOX_AFTER_MS,
+  chatInterruptPath,
+  chatSendPath,
+  type ChatSendOutcome,
+} from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
 import { isGridScreen, officeMode } from "../composables/officeMode";
 import { dropSentChatDraft, heldChatDraft, holdChatDraft } from "../composables/chatDrafts";
@@ -974,7 +982,7 @@ function teardown() {
   // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
   // the socket is open, so a disconnected cell's close button would otherwise leave its tmux alive.
   // Not awaited, unlike the restart's: this cell is going back to its launch form either way.
-  if (id) void reapSessionOnServer(id, props.remoteHost ?? null);
+  if (id) void reapSessionOnServer(id, props.remoteHost ?? null, true);
   clearCell();
 }
 
@@ -1038,7 +1046,7 @@ function clearCell() {
 const restarting = ref(false);
 const RESTART_FAILED_EN = "Couldn't end the old session, so nothing was restarted — try again, or close the cell.";
 async function restart(): Promise<void> {
-  await restartWith((id) => reapSessionOnServer(id, props.remoteHost ?? null, true));
+  await restartWith((id) => reapSessionOnServer(id, props.remoteHost ?? null));
 }
 
 // Move the session to the subscription picked on the account mark (#2950): the restart, with the
@@ -1399,8 +1407,10 @@ function setChatMode(on: boolean): void {
 // on a dialog: the check has to be made at the moment of the write, and only the host is there.
 // It types Stop in the same queue, so a message sent after Stop is written after Stop's Ctrl-C.
 function chatSendRefusal(body: unknown): ChatSendOutcome {
-  if (isRecord(body) && body.reason === CHAT_DIALOG_OPEN) return "dialog";
-  return isRecord(body) && body.reason === CHAT_TYPED_NOT_SENT ? "typed" : "failed";
+  const reason = isRecord(body) ? body.reason : null;
+  if (reason === CHAT_DIALOG_OPEN) return "dialog";
+  if (reason === CHAT_MAY_BE_TYPED) return "lost";
+  return reason === CHAT_TYPED_NOT_SENT ? "typed" : "failed";
 }
 async function sendChat(text: string): Promise<ChatSendOutcome> {
   const id = sessionId.value;

@@ -96,6 +96,14 @@ describe("answering", () => {
     expect(sendChat.mock.calls[0]?.[1]).toContain("without answering");
     expect(await asked.of(S)).toBeNull();
   });
+  it("types nothing over an answer that may still be in the input box when the question is put away", async () => {
+    const id = await ask();
+    sendChat.mockRejectedValueOnce(new InputBlockedError("no", true));
+    await answer({ id, option: 0 });
+    expect((await call(`/api/asked/${S}/dismiss`, jsonPost({ id, attempts: 1 }))).status).toBe(200);
+    expect(sendChat).toHaveBeenCalledTimes(1);
+    expect(await asked.of(S)).toBeNull();
+  });
   it("puts away a question whose terminal is gone, with nobody to tell", async () => {
     const id = await ask();
     live = false;

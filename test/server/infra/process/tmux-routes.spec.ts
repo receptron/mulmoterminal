@@ -81,13 +81,13 @@ describe("what the session has asked the user", () => {
     return vi.mocked(deps.forgetQuestion).mock.calls;
   };
   it("goes with a session that ends, from its cell or from here", async () => {
-    expect(await asked("terminate")).toEqual([[UUID]]);
-    expect(await asked("terminate", { restarting: false })).toEqual([[UUID]]);
+    expect(await asked("terminate", { closing: true })).toEqual([[UUID]]);
     expect(await asked("close")).toEqual([[UUID]]);
   });
-  it("stays over a restart, and while the session has not ended", async () => {
-    expect(await asked("terminate", { restarting: true })).toEqual([]);
-    expect(await asked("terminate", undefined, { hasTmux: () => true })).toEqual([]);
+  it("stays over a restart, over a page that does not say, and while the session has not ended", async () => {
+    expect(await asked("terminate", { closing: false })).toEqual([]);
+    expect(await asked("terminate")).toEqual([]);
+    expect(await asked("terminate", { closing: true }, { hasTmux: () => true })).toEqual([]);
   });
 });
 

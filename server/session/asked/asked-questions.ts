@@ -2,7 +2,7 @@
 // owner of that state: the routes and the Overview only ask it.
 import { randomUUID } from "node:crypto";
 import type { AskedQuestion, AskFailure, AskRequest, AskStatus } from "../../../common/askUser.js";
-import { createAskedStore, type AskedQuestionsFile, type Questions } from "./asked-store.js";
+import { createAskedStore, type AskedQuestionsFile, type Questions, type AskedStore } from "./asked-store.js";
 
 export type SendOutcome = "sent" | Extract<AskFailure, "undelivered" | "unknown">;
 export type Send = (question: AskedQuestion) => Promise<SendOutcome>;
@@ -22,6 +22,7 @@ export interface AskedQuestions {
   settle: (seen: SeenQuestion, send: Send) => Promise<SendOutcome | AnswerRefusal>;
   /** The session was closed: there is nobody left to answer. */
   forget: (session: string) => Promise<void>;
+  idle: AskedStore["idle"];
 }
 
 // The only way to a send. An answer given before the last one was tried is for a question that looked different: its
@@ -72,6 +73,7 @@ export function createAskedQuestions(
       await store.record(become(seen, outcome === "sent" ? "answered" : outcome));
       return outcome;
     },
+    idle: store.idle,
     forget: (session) =>
       store.record((questions) => {
         questions.delete(session);

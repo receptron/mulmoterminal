@@ -44,9 +44,9 @@ type EndSessionDeps = Pick<
   "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "rememberClosed" | "forgetQuestion" | "announceCellClose" | "heldSessionIds"
 >;
 
-/** `close` closes the cell from here. `end` is for a caller that closes it, or has none; `restart` for one that starts
- *  the session again. */
-export type SessionEnd = "close" | "end" | "restart";
+/** `close` closes the cell from here. `end` is for a caller that says it is closing it. `stop` is any other: a restart, or
+ *  a page that does not say, whose session may come back. */
+export type SessionEnd = "close" | "end" | "stop";
 
 /** End a session, and close its cell too on `close`; true once no tmux session is left.
  *  `announced` settles once the close has been published, or it was decided not to publish it. */
@@ -59,7 +59,7 @@ export function endTmuxSession(deps: EndSessionDeps, id: string, how: SessionEnd
   const ended = !deps.hasTmux(id);
   // In this same turn: the reap has published the sessions, and a cell can connect before the announcement is out.
   if (closeCell && ended) deps.rememberClosed(id);
-  if (how !== "restart" && ended) deps.forgetQuestion(id);
+  if (how !== "stop" && ended) deps.forgetQuestion(id);
   // tmux still holding the id after the kill outranks any later answer, a failed list included.
   return { ended, announced: closeCell && ended ? announceOnceTmuxLacks(id, deps.heldSessionIds, deps.announceCellClose) : Promise.resolve() };
 }
@@ -88,7 +88,7 @@ export function mountTmuxRoutes(app: Express, deps: TmuxRouteDeps): void {
   };
   app.post(
     "/api/session/:id/terminate",
-    endSession((body) => (isRecord(body) && body.restarting === true ? "restart" : "end")),
+    endSession((body) => (isRecord(body) && body.closing === true ? "end" : "stop")),
   );
   // End a session AND close the cell showing it (#3067) — the counterpart of spawnBackgroundChat for
   // an agent that replaces its worker at each milestone.

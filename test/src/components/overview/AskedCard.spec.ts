@@ -130,6 +130,17 @@ describe("AskedCard", () => {
     expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("may have arrived");
   });
 
+  it("does not hold an old refusal of its own against what the server says of a later answer", async () => {
+    const wrapper = await shown(question("q-old"));
+    reply = refused("unsaved");
+    await wrapper.get("[data-testid=asked-option]").trigger("click");
+    await flushPromises();
+    served = listing(question("q-old", { status: "undelivered", attempts: 1 }));
+    await refreshOverview();
+    await flushPromises();
+    expect(wrapper.get("[data-testid=asked-problem]").text()).toContain("not typed in");
+  });
+
   it("keeps saying that an answer may have arrived when a later one could not be saved", async () => {
     const wrapper = await shown(question("q-both", { status: "unknown", attempts: 1 }));
     reply = refused("unsaved");

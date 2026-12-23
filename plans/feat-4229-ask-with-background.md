@@ -45,18 +45,21 @@ permission to use a tool. `AskUserQuestion` stays as it is, and both are listed 
   no JSON is set aside.
 - It is typed with the chat's sender: the user asked for this send, and a draft in the box would be submitted
   in front of it. Never into a shell, nor into a terminal that has taken the agent's place meanwhile, nor over a
-  dialog the Overview shows as open, nor while tmux keeps the keys (copy-mode). The terminal is the one attached when
+  dialog the Overview shows as open, nor while tmux keeps the keys (copy-mode) or the user has
+  split the terminal, where they may go to a shell. The terminal is the one attached when
   the answer arrived. All of it is asked right before the paste and again before the Enter.
 - A session with no terminal attached (it survived a restart and no cell has taken it) is "not delivered": the
   card says so and leads to the grid, which attaches a session still waiting for a cell. One that has ended is resumed
   from an empty cell, and the card says that too.
-- The question goes when the session ends with its cell: the close button, an agent that ends by itself, a close from
-  another session. A restart keeps it, since the agent that comes back still waits. The user can also put
-  it away; the agent is then told it was put away unanswered, as `requestCheck` does.
+- A question stays unless its session is known to be over: a page says that it is closing it, another session closes
+  it, its agent ends by itself, or a Blueprint ends its step. Anything else keeps it, since a question dropped by
+  mistake is a decision nobody is asked for, and one kept by mistake can be put away.
+- Putting it away tells the agent that it was unanswered, as `requestCheck` does. Not once an answer may have
+  arrived: that answer may still be in the input box, and the message would submit it.
 
 ## The figure
 
-Drawn by Mermaid in its strict mode with text labels only, and shown as an image (`<img>` with the SVG as its
+Drawn by Mermaid in its strict mode and shown as an image (`<img>` with the SVG as its
 data). An image runs no script, follows no link and loads nothing, whatever the SVG holds. When it cannot be
 drawn the caption stands in its place, and the rest of the card does not depend on it.
 

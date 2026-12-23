@@ -17,6 +17,15 @@ export const paneTakesKeys = (sessionId: string): boolean | null => {
   return entry?.tmux ? keysReachPane(tmuxKeyRouteNow(sessionId), entry.term.pid) : false;
 };
 
+/** As `paneTakesKeys`, and the program is the session's own: in a session the user has split, the pane that takes the
+ *  keys may be another. */
+export const onlyPaneTakesKeys = (sessionId: string): boolean => {
+  const entry = ptys.get(sessionId);
+  if (!entry?.tmux) return false;
+  const route = tmuxKeyRouteNow(sessionId);
+  return route.pane?.isOnlyPane === true && keysReachPane(route, entry.term.pid) === true;
+};
+
 const clientElsewhere = (route: KeyRoute, clientPid: number): boolean => route.clients !== null && !route.clients.some((client) => client.pid === clientPid);
 
 /** What the session's pane shows, attached here or not, or null when tmux cannot say. For reading only. */

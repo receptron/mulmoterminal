@@ -13,8 +13,10 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { askedQuestionsFile } = await import("../../../../server/session/asked/asked-on-host.js");
+const { ASKED_QUESTIONS_FILE, askedQuestionsFile, askedQuestions } = await import("../../../../server/session/asked/asked-on-host.js");
 const { forgetAgentStartup, noteAgentStarted } = await import("../../../../server/session/agent-startup.js");
+const { PORT } = await import("../../../../server/config/env.js");
+const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 const { typingInto } = await import("../../../../server/session/asked/type-answer.js");
 const { takesAnswersOnHost, typingOnHost } = await import("../../../../server/routes/ask-user-on-host.js");
 
@@ -33,6 +35,15 @@ describe("the file", () => {
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
+  it("is one for each port, since servers can share a home", () => {
+    expect(path.basename(ASKED_QUESTIONS_FILE)).toBe(`asked-questions-${PORT}.json`);
+  });
+  it("is waited for when the server stops", async () => {
+    const idle = vi.spyOn(askedQuestions, "idle");
+    expect(idle).not.toHaveBeenCalled();
+    await whenSessionStatePersisted();
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
   it("reads what it wrote, and nothing where there is none", async () => {
     const file = askedQuestionsFile(path.join(dir, "asked.json"));
     expect(await file.read()).toBeNull();
@@ -141,7 +152,9 @@ describe("who may ask", () => {
   it("is an agent attached here or known by its turns, and no shell", () => {
     expect(takesAnswersOnHost(ID)).toBe(false);
     noteDialogHook(ID, { event: "PermissionRequest", at: 1, toolName: "Bash", toolInput: {} });
-    expect(takesAnswersOnHost(ID)).toBe(true);
+    expect(takesAnswersOnHost(ID, () => true)).toBe(true);
+    // Its turns are remembered after it has ended, and a call of its may still be on its way.
+    expect(takesAnswersOnHost(ID, () => false)).toBe(false);
     attach("shell");
     expect(takesAnswersOnHost(ID)).toBe(false);
     attach("codex");

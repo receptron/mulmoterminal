@@ -2112,7 +2112,7 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
   const terminatePosts = () =>
     (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls
       .filter(([u, init]) => String(u).includes("/terminate") && (init as RequestInit)?.method === "POST")
-      .map(([u]) => String(u));
+      .map(([u, init]) => `${String(u)} ${String((init as RequestInit).body)}`);
 
   it("terminates the slot and reaps the session when a live-slot cell closes", async () => {
     slots.live.add(slotOf(1));
@@ -2120,7 +2120,7 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
     w.findComponent(CloseGridStub).vm.$emit("close", 1);
     await flushPromises();
     expect(slots.terminated).toEqual([slotOf(1)]);
-    expect(terminatePosts()).toEqual([`/api/session/${uuid(1)}/terminate`]);
+    expect(terminatePosts()).toEqual([`/api/session/${uuid(1)}/terminate {"closing":true}`]);
     w.unmount();
   });
 
@@ -2155,7 +2155,7 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
     const w = await mountCloseGrid({ "terminal-close": "F10" }, 2);
     await press("F10");
     expect(slots.terminated).toEqual([slotOf(2)]);
-    expect(terminatePosts()).toEqual([`/api/session/${uuid(2)}/terminate`]);
+    expect(terminatePosts()).toEqual([`/api/session/${uuid(2)}/terminate {"closing":true}`]);
     w.unmount();
   });
 

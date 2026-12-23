@@ -339,6 +339,8 @@ describe("reportPtyExit — a session the close route ended", () => {
     const { exiting } = recordingEntry(true);
     reportPtyExit("s-1", exiting, SIGHUPED_CLIENT, vi.fn());
     expect(placed.ids).toEqual(["s-1"]);
+    // The id may have a new session by now, with a question of its own.
+    expect(forgotten.ids).toEqual([]);
     // The close route announces it, once tmux is really gone; this exit runs even when the kill failed (#4073).
     await settle();
     expect(announced).toEqual([]);

@@ -117,9 +117,9 @@ The question appears on the **Overview**, the screen that gathers what every pro
 to answer. Press the choice you want, or write your own words and press **Answer with this**. Your answer
 is typed into the agent's terminal as your next message, and the question goes away.
 
-- **Put this question away** closes it without an answer. The agent is told, if its terminal is
-  running and nothing else is open in it.
-- **The terminal is not running, is scrolled back, or has another question open:** the answer is not typed
+- **Put this question away** closes it without an answer. The agent is told, if its terminal can take
+  the message and no answer of yours may be waiting in it.
+- **The terminal is not running, is scrolled back or split, or has another question open:** the answer is not typed
   in. The question stays, and so do the words you wrote. Open the terminal, then answer again. If the grid
   does not add it, resume the session from an empty cell ([Resuming a conversation](agents.html#resume)).
 - **MulmoTerminal stopped while sending:** the question says that your answer may have arrived. Look at the

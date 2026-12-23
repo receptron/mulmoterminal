@@ -48,13 +48,13 @@ export async function restartSession(sessionId: string | null, steps: RestartSte
  *  caller recording success must not take that for an answer. Unconfirmed here costs a retry; a
  *  false confirmation costs a restart that silently did not happen.
  *
- *  `restarting` keeps what the session has asked the user, which goes with a session that ends. */
-export async function reapSessionOnServer(sessionId: string, host: string | null = null, restarting = false): Promise<boolean> {
+ *  `closing` says that the session is not coming back, so what it has asked the user goes with it. */
+export async function reapSessionOnServer(sessionId: string, host: string | null = null, closing = false): Promise<boolean> {
   try {
     const res = await fetchWithTimeout(sessionWritePath(host, sessionId, "terminate"), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ restarting }),
+      body: JSON.stringify({ closing }),
     });
     if (!res.ok) {
       console.warn(`[restart] terminate ${sessionId} answered HTTP ${res.status}`);
