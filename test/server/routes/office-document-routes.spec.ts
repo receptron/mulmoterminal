@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import express from "express";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 import { HOOK_CONTEXT_ROUTE, mountOfficeDocumentRoutes, mountOfficeSaveWatch } from "../../../server/routes/office-document-routes.js";
+import { OPENED_BY_USER } from "../../../common/officeDocuments.js";
 import type { OfficeDocuments } from "../../../server/office/documents.js";
 import { OFFICE_INTRO, resetOfficeIntro } from "../../../server/office/officeSessions.js";
 
@@ -176,7 +177,8 @@ describe("the documents routes", () => {
     expect(documents.open).toHaveBeenCalledWith("d1", SESSION);
     const result = { ...CARD, uuid: expect.any(String) };
     expect(stored).toHaveBeenCalledWith(SESSION, result);
-    expect(publish).toHaveBeenCalledWith(`session:${SESSION}`, result);
+    // Told apart from an agent's drawing, which enlarges its cell on the tiled grid.
+    expect(publish).toHaveBeenCalledWith(`session:${SESSION}`, { ...result, ...OPENED_BY_USER });
   });
 
   it("refuses a session id that is not one, and a document that is not there", async () => {

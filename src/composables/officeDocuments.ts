@@ -181,7 +181,7 @@ async function openInNew(
   if (stop) return stop;
   if (!unused && !officeHasRoom(grid.state.value)) return "full";
   const session = unused ?? (await newConversation(grid, dir));
-  // Not `stopped`: a conversation started for the document would be left empty, and opening it there takes no screen.
+  // Not `stopped`: a conversation started for the document would be left empty, and its card takes no screen (`mayEnlargeTile`).
   if (!session || grid.workspace.value !== dir) return "failed";
   if (!(await openIn(session))) return "failed";
   // The conversation is about the document from here: where it begins can say so (officeChatStart.ts).

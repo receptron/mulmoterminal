@@ -6,6 +6,11 @@ import { isRecord } from "./isRecord.js";
 export const OFFICE_DOCUMENT_KINDS = ["document", "spreadsheet", "slides"] as const;
 export type OfficeDocumentKind = (typeof OFFICE_DOCUMENT_KINDS)[number];
 
+/** Added to a document's card as it is published because the user opened it (server/routes/office-document-routes.ts). An
+ *  agent's drawing has none, and may enlarge its cell on the tiled grid. */
+export const OPENED_BY_USER = { openedByUser: true } as const;
+export const isOpenedByUser = (published: unknown): boolean => isRecord(published) && published.openedByUser === true;
+
 /** What was kept of one conversation about a document: the end of the reply that closed its last
  *  turn (server/office/documentRecord.ts `noteFromReply`). */
 export interface OfficeDocumentNote {

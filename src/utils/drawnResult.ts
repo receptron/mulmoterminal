@@ -1,5 +1,6 @@
 import { getPlugin } from "../plugins-registry";
 import { isRecord } from "../../common/isRecord";
+import { isOpenedByUser } from "../../common/officeDocuments";
 
 /**
  * Did this `session:<id>` pub/sub payload DRAW something — i.e. will the Canvas panel render a
@@ -18,3 +19,7 @@ export function isDrawnResult(data: unknown): boolean {
   if (!isRecord(data)) return false;
   return typeof data.toolName === "string" && Boolean(getPlugin(data.toolName));
 }
+
+/** Whether it may enlarge its cell on the tiled grid: an agent's drawing may, a document the user opened may not. They opened
+ *  it in the office, and can be back at the tiles before it arrives. */
+export const mayEnlargeTile = (data: unknown): boolean => isDrawnResult(data) && !isOpenedByUser(data);

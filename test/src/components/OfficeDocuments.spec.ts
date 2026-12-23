@@ -131,6 +131,16 @@ describe("OfficeDocuments", () => {
     expect(w.emitted("close")).toHaveLength(1);
   });
 
+  it("stays, with the list, when the opening was dropped", async () => {
+    open.mockResolvedValue("dropped");
+    const w = show();
+    await w.find('[data-testid="office-document-open"]').trigger("click");
+    await flushPromises();
+    expect(w.emitted("close")).toBeUndefined();
+    expect(w.find('[data-testid="office-documents-problem"]').exists()).toBe(false);
+    expect(w.find('[data-testid="office-document-open"]').attributes("disabled")).toBeUndefined();
+  });
+
   it("no longer wants the document opened, and takes the user nowhere, once the documents are left", async () => {
     let opened: () => void = () => undefined;
     open.mockImplementationOnce(() => new Promise((resolve) => (opened = () => resolve("opened"))));

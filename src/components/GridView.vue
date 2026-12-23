@@ -88,7 +88,7 @@ import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
 import { isRecord } from "../../common/isRecord";
-import { isDrawnResult } from "../utils/drawnResult";
+import { mayEnlargeTile } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
@@ -848,7 +848,7 @@ watch(
           // Re-checked at fire time, not just at subscribe time: a zoom or a route change between
           // the two is exactly the state this must not fight.
           if (expandedUid.value !== null || !onTerminalsRoute()) return;
-          if (!isDrawnResult(data)) return;
+          if (!mayEnlargeTile(data)) return;
           const uid = state.value.cells.find((cell) => drawChannelOf(cell) === channel)?.uid;
           // Through the grid's own reveal (files-buffer flush included) rather than setting the
           // zoom and the pane from here, as placeChat does above and for the same reason.

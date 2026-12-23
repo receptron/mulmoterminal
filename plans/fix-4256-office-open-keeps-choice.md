@@ -17,7 +17,11 @@ The opening checked after each wait that the workspace was the same, not that th
 ## A conversation already started for the document
 
 The wait for its session comes after it was put on screen. When the user leaves during that wait, the document is still opened in
-it: nothing on screen changes, and the conversation would otherwise stay empty and about nothing.
+it: the conversation would otherwise stay empty and about nothing.
+
+Its card must not take the screen either. On the tiled grid, with nothing enlarged, a card that arrives enlarges its cell, which is
+meant for an agent's drawing. The route that opens a document now marks the card it publishes (`OPENED_BY_USER`), and the tiled
+grid leaves a marked one alone (`mayEnlargeTile`). An enlarged cell still opens its pane for either.
 
 ## Left out
 
