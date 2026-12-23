@@ -117,6 +117,31 @@ describe("answering", () => {
     expect((await answer({ id, ...picked })).body).toEqual({ reason: "gone" });
     expect(sendChat.mock.calls.map(([session, text]) => [session, text])).toEqual([[S, line]]);
   });
+  // No two values are the same in any of them, so none can stand in for another.
+  it.each([2, 3, 4, 5, 6])("of %i options keeps every text as it was put, and types the one picked", async (count) => {
+    for (const picked of Array(count).keys()) {
+      const name = `${count}-${picked}`;
+      const paragraphs = (what: string) => `${what} ${name}\n\n  - indented "quoted" <b>`;
+      const options = Array.from({ length: count }, (_, i) => ({ label: `Choice ${name} no. ${i}`, consequence: paragraphs(`Leads to ${i}`) }));
+      const recommended = (picked + 1) % count;
+      const put = {
+        decision: `Which of ${name}?`,
+        background: paragraphs("Because"),
+        reason: paragraphs("Best"),
+        figure: { mermaid: paragraphs("graph"), caption: paragraphs("Shows") },
+      };
+      await call("/api/plugin/askUser", jsonPost({ ...put, options, recommended: options[recommended]?.label }, HEADER));
+      const question = await asked.of(S);
+      expect(question).toMatchObject({ ...put, options, recommended });
+      expect((await answer({ id: question?.id, option: picked })).status).toBe(200);
+      expect(sendChat.mock.lastCall?.slice(0, 2)).toEqual([S, `My answer to "${put.decision}": ${options[picked]?.label}`]);
+    }
+  });
+  it("types the user's own words as they wrote them", async () => {
+    const words = 'First line\n\n  - second, "indented"\n\tthird: é 日本';
+    await answer({ id: await ask(), words });
+    expect(sendChat.mock.lastCall?.[1]).toBe(`My answer to "Which side?", in my own words: ${words}`);
+  });
   it("tells the screens when a question has been answered, and when it is put away", async () => {
     const answered = await ask();
     published = [];

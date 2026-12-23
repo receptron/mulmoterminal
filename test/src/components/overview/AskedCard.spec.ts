@@ -452,16 +452,23 @@ describe("AskedCard", () => {
     served = listing(question("q-second", { decision: "Which colour?", figure: { mermaid: "second", caption: "Second" } }));
     await refreshOverview();
     await flushPromises();
-    await wrapper.get("[data-testid=asked-words]").setValue("To the second");
+    const words = 'To the second,\n\n  - in "lines"';
+    await wrapper.get("[data-testid=asked-words]").setValue(words);
     drawing.resolve(figureOf("first"));
     answering.resolve(new Response("{}"));
     await flushPromises();
     expect(wrapper.get("[data-testid=asked-decision]").text()).toBe("Which colour?");
     expect(wrapper.get("[data-testid=asked-figure]").attributes("src")).toBe("data:image/svg+xml,second");
-    expect(wrapper.get<HTMLTextAreaElement>("[data-testid=asked-words]").element.value).toBe("To the second");
+    expect(wrapper.get<HTMLTextAreaElement>("[data-testid=asked-words]").element.value).toBe(words);
     expect(wrapper.find("[data-testid=asked-problem]").exists()).toBe(false);
     expect(wrapper.find("[data-testid=asked-progress]").exists()).toBe(false);
     expect(wrapper.get("[data-testid=asked-option]").attributes("aria-disabled")).toBe("false");
+    await wrapper.get("[data-testid=asked-send-words]").trigger("click");
+    await flushPromises();
+    expect(posts.map(({ body }) => body)).toEqual([
+      { id: "q-first", attempts: 0, words: "To the first" },
+      { id: "q-second", attempts: 0, words },
+    ]);
     askedDrafts.clear();
   });
 

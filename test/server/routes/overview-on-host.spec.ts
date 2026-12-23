@@ -113,17 +113,19 @@ it("lists what an agent has asked, until it is put away", async () => {
 });
 
 it.each([
-  [0, "Left"],
-  [1, "Right"],
-])("types answer %i into the agent's terminal, and lists the question no longer", async (option, label) => {
+  [{ option: 0 }, '": Left'],
+  [{ option: 1 }, '": Right'],
+  [{ option: 2 }, '": Neither'],
+  [{ words: "First line\n  - second" }, '", in my own words: First line\n  - second'],
+])("types answer %o into the agent's terminal, and lists the question no longer", async (given, typed) => {
   const call = serve();
   const written: string[] = [];
   ptys.set(S, fakePtyEntry({ tmux: false, term: { ...fakePty(), pid: process.pid, write: (data) => void written.push(String(data)) } }));
-  await call("/api/plugin/askUser", jsonPost(ARGS, { "x-mulmoterminal-session": S }));
+  await call("/api/plugin/askUser", jsonPost({ ...ARGS, options: [...ARGS.options, option("Neither")] }, { "x-mulmoterminal-session": S }));
   const { waiting } = (await call("/api/overview")).body;
   const [{ asked }] = Array.isArray(waiting) ? waiting : [];
-  expect((await call(`/api/asked/${S}/answer`, jsonPost({ id: asked.id, attempts: 0, option }))).status).toBe(200);
-  expect(written.join("")).toContain(`\u001b[200~My answer to "Which side?": ${label}`);
+  expect((await call(`/api/asked/${S}/answer`, jsonPost({ id: asked.id, attempts: 0, ...given }))).status).toBe(200);
+  expect(written.join("")).toContain(`\u001b[200~My answer to "Which side?${typed}`);
   expect(written.at(-1)).toBe("\r");
   expect((await call("/api/overview")).body.waiting).toEqual([]);
 });
