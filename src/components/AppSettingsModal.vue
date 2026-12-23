@@ -25,13 +25,13 @@ const emit = defineEmits<{ (e: "launch-skill", skill: BundledSkillName): void; (
 const {
   soundFile,
   saveSound,
-  soundKinds,
+  editedSoundKinds,
   saveSoundKinds,
-  sounds,
+  editedSounds,
   saveSounds,
   pushEnabled,
   savePushEnabled,
-  pushKinds,
+  editedPushKinds,
   savePushKinds,
   prRepos,
   savePrRepos,
@@ -54,10 +54,10 @@ const dirPaths = computed(() => {
 <template>
   <SettingsModal
     :sound-file="soundFile"
-    :sound-kinds="soundKinds"
-    :sounds="sounds"
+    :sound-kinds="editedSoundKinds"
+    :sounds="editedSounds"
     :push-enabled="pushEnabled"
-    :push-kinds="pushKinds"
+    :push-kinds="editedPushKinds"
     :pr-repos="prRepos"
     :launchers="launchers"
     :quick-commands="quickCommands"
