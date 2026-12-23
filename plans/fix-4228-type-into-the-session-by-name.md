@@ -33,7 +33,7 @@ Without them a line break in the message would submit the first half.
 
 ### Three outcomes
 
-A write is `written`, `refused` or `unsure`. The last is one that tmux did not reliably confirm, mostly because it did not answer in
+A write is `written`, `refused` or `unsure`. `refused` needs evidence: tmux said so, reached no server, or never started. The last is one that tmux did not reliably confirm, mostly because it did not answer in
 time: the keys may have arrived.
 Nothing types them again by itself:
 
@@ -42,7 +42,7 @@ Nothing types them again by itself:
 - a question or permission that may have got a key counts as answered from here, and is finished in the terminal;
 - a shared app's watch drops that notice;
 - a write that was refused counts as nothing typed, so an open dialog can still be answered;
-- Stop says that it may not have arrived;
+- Stop says that it may not have arrived. One that waited its turn for longer than the chat waits for it is not typed;
 - the box is not emptied again, and a Ctrl-C counts as pressed.
 
 ### Unchanged
@@ -54,6 +54,7 @@ Nothing types them again by itself:
 - Not moved: the prompt a new session starts with (`draft-injection.ts`), typed as the terminal opens.
 - The current pane is looked up for each write, so a user who changes panes between a message and its Enter parts the two, as before.
 - Two senders' messages can still be submitted as one: #4264.
+- A message closes history, so the browser is told that the pane left copy-mode (its banner, and its paste marks).
 - psmux stays as it was: whether it writes to a named pane was never tried.
 
 ## Tests

@@ -1388,7 +1388,7 @@ watch(
   { immediate: true },
 );
 function setChatMode(on: boolean): void {
-  if (!on && (stopIsOut || clearBoxTimer !== null)) {
+  if (!on && stopInFlight !== null) {
     leaveChatAfterClear = true;
     return;
   }
@@ -1570,11 +1570,11 @@ watch(lastPrompt, () => {
   chatStoppedAt.value = null;
 });
 let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
-// Its Ctrl-C can go out before the answer to the request is back.
-let stopIsOut = false;
+// The newest Stop, from the press until its Ctrl-C has gone out, which can be before the request is answered.
+let stopInFlight: symbol | null = null;
 /** Nothing is pending any more: the leave that was waiting for it goes ahead. */
 function clearBoxSettled(): void {
-  stopIsOut = false;
+  stopInFlight = null;
   clearBoxTimer = null;
   if (leaveChatAfterClear) setChatMode(false);
 }
@@ -1587,19 +1587,16 @@ function cancelClearBox(): void {
 async function interruptChat(): Promise<boolean> {
   const id = sessionId.value;
   if (id === null) return false;
-  stopIsOut = true;
+  const thisStop = Symbol("stop");
+  stopInFlight = thisStop;
+  if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
   const isConfirmed = await fetchWithTimeout(chatInterruptPath(id), { method: "POST" }).then(
     (res) => res.ok,
     () => false,
   );
-  // Also when it is not confirmed: the Ctrl-C may follow all the same.
-  holdLeaveForStopCtrlC();
+  // The host types the Ctrl-C that long after its Escape, and may when the Escape is not confirmed.
+  if (stopInFlight === thisStop) clearBoxTimer = setTimeout(clearBoxSettled, CLEAR_BOX_AFTER_MS);
   return isConfirmed;
-}
-/** The host types Stop's Ctrl-C CLEAR_BOX_AFTER_MS after its Escape; leaving the chat waits that long. */
-function holdLeaveForStopCtrlC(): void {
-  if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
-  clearBoxTimer = setTimeout(clearBoxSettled, CLEAR_BOX_AFTER_MS);
 }
 // The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.
 watch(sessionId, cancelClearBox);

@@ -53,6 +53,7 @@ import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
+import { setOnTypedByName } from "./session/write-to-session.js";
 import { activityStateHydrated, lastHookEvent, ptys, quietSessionsHydrated } from "./session/registry.js";
 import { waitingOnPermission } from "./routes/issueSessionWatch.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
@@ -200,6 +201,7 @@ const paneModeWatch = createPaneModeWatch({
   modeOf: (id) => tmuxPaneMode(id),
   publish: createPaneModePublisher({ entryOf: (id) => ptys.get(id), bracketedPasteOf: (id) => tmuxBracketedPaste(id) }),
 });
+setOnTypedByName((id) => paneModeWatch.requestCheck(id));
 
 // playfulEffects: how hard each watched session is working, told to its browser.
 const heatWatch = createHeatWatch({

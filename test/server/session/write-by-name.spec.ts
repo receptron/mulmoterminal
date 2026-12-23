@@ -18,6 +18,7 @@ const {
   lastWriteMs,
   otherWriteCount,
   writeCount,
+  setOnTypedByName,
   stopWatchingOtherWrites,
   watchOtherWrites,
   writeAnswerKey,
@@ -81,6 +82,25 @@ it("asks for the agent's pane alone only where the writer does", () => {
     expect(writeToAgentPane(ID, "x")).toBe(outcome);
   });
   expect([tmux.typed, tmux.alone]).toEqual([[], [1, 2, 3].map(() => [ID, "x"])]);
+});
+
+it("tells the browser's copy-mode check of what may have been typed by name, and of nothing else", () => {
+  const told = vi.fn();
+  setOnTypedByName(told);
+  const writes = [writeToSession, writeToAgentPane, writeAnswerKey];
+  attach(false);
+  writes.forEach((write) => write(ID, "x"));
+  attach(true);
+  tmux.takes = "refused";
+  writes.forEach((write) => write(ID, "x"));
+  expect(told).not.toHaveBeenCalled();
+  (["written", "unsure"] as const).forEach((outcome) => {
+    told.mockClear();
+    tmux.takes = outcome;
+    writes.forEach((write) => write(ID, "x"));
+    expect(told.mock.calls).toEqual([[ID], [ID], [ID]]);
+  });
+  setOnTypedByName(null);
 });
 
 it("counts everything but an answer's keys as somebody else typing", () => {

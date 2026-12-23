@@ -5,6 +5,7 @@ import type { Captured } from "./spawnCapture.js";
 import type { WriteOutcome } from "./write-outcome.js";
 
 const WRITTEN = "written";
+const REFUSED = "refused";
 const SAY_WRITTEN = `display-message -p ${WRITTEN}`;
 const CURSOR_KEYS = ["A", "B", "C", "D"].map((letter) => `\x1b[${letter}`);
 
@@ -20,7 +21,9 @@ export interface TypingPlan {
   refuse: string;
 }
 
-const discard = (buffers: string[]): string => buffers.map((buffer) => `delete-buffer -b ${buffer}`).join(" ; ");
+const refuseWith = (buffers: string[]): string => [`display-message -p ${REFUSED}`, ...buffers.map((buffer) => `delete-buffer -b ${buffer}`)].join(" ; ");
+// What the tmux client says when it reached no server.
+const NO_SERVER = /^(no server running on|error connecting to) /;
 const setBuffer = (buffer: string, keys: string): string[] => ["set-buffer", "-b", buffer, keys, ";"];
 
 function pastePlan(chunk: string, pasteAt: number, pane: string, buffer: string): TypingPlan {
@@ -35,7 +38,7 @@ function pastePlan(chunk: string, pasteAt: number, pane: string, buffer: string)
     buffers,
     typeWith: (flags) =>
       [leaveMode, ...buffers.map((each) => `paste-buffer ${flags}${each === buffer ? " -p" : ""} -b ${each} -t ${pane}`), SAY_WRITTEN].join(" ; "),
-    refuse: discard(buffers),
+    refuse: refuseWith(buffers),
   };
 }
 
@@ -48,7 +51,7 @@ function cursorKeyPlan(key: string, pane: string, buffer: string): TypingPlan {
     buffers: [application, buffer],
     typeWith: (flags) =>
       `if-shell -F -t ${pane} '#{keypad_cursor_flag}' ${typeOne(flags, application, buffer)} ${typeOne(flags, buffer, application)} ; ${SAY_WRITTEN}`,
-    refuse: discard([application, buffer]),
+    refuse: refuseWith([application, buffer]),
   };
 }
 
@@ -61,14 +64,13 @@ export function typingPlan(chunk: string, pane: string, buffer: string): TypingP
     load: ["load-buffer", "-b", buffer, "-", ";"],
     buffers: [buffer],
     typeWith: (flags) => `paste-buffer ${flags} -b ${buffer} -t ${pane} ; ${SAY_WRITTEN}`,
-    refuse: discard([buffer]),
+    refuse: refuseWith([buffer]),
   };
 }
 
-/** A tmux that ended without saying that it wrote did not write: it says so right after. One we stopped waiting for may
- *  have, whatever its status: it ends itself when it is told to. */
-export function typingOutcome({ status, stdout, timedOut }: Captured): WriteOutcome {
-  const hasWritten = stdout.trim() === WRITTEN;
-  if (hasWritten && status === 0) return "written";
-  return hasWritten || timedOut || status === null ? "unsure" : "refused";
+/** Refused only on evidence that nothing was typed. A tmux that ended without a word may have typed all of it, or a part. */
+export function typingOutcome({ status, stdout, stderr, notStarted }: Captured): WriteOutcome {
+  const said = stdout.trim();
+  if (said === WRITTEN && status === 0) return "written";
+  return notStarted || said === REFUSED || (said === "" && NO_SERVER.test(stderr)) ? "refused" : "unsure";
 }

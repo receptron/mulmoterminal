@@ -21,13 +21,17 @@ const permissionPending = vi.fn<(sessionId: string) => boolean>(() => false);
 const atStartupScreen = vi.fn<(sessionId: string) => boolean>(() => false);
 const sendChat = vi.fn<(sessionId: string, text: string, options: SendOptions) => Promise<unknown>>(async () => ({ sent: true }));
 
-function mounted(allowOrigin = true) {
+function mounted(allowOrigin = true, onResponse: (res: express.Response) => void = () => undefined) {
   const app = express();
+  app.use((_req, res, next) => {
+    onResponse(res);
+    next();
+  });
   app.use(express.json());
   mountChatSendRoute(app, { openQuestion, permissionPending, atStartupScreen, sendChat, interruptChat, isAllowedOrigin: () => allowOrigin });
   return routeCall(app);
 }
-const interruptChat = vi.fn<(sessionId: string) => Promise<boolean>>(async () => true);
+const interruptChat = vi.fn<(sessionId: string, isGivenUp: () => boolean) => Promise<boolean>>(async () => true);
 const post = (call: ReturnType<typeof mounted>, body: unknown, session = SESSION) =>
   call(`/api/terminal/${session}/chat`, jsonPost(body as Record<string, unknown>));
 
@@ -47,7 +51,20 @@ describe("POST /api/terminal/:sessionId/chat-interrupt", () => {
   it("has the host interrupt the session", async () => {
     const res = await stop(mounted());
     expect(res.status).toBe(200);
-    expect(interruptChat).toHaveBeenCalledExactlyOnceWith(SESSION);
+    expect(interruptChat).toHaveBeenCalledExactlyOnceWith(SESSION, expect.any(Function));
+  });
+
+  it("tells the queue when the caller has hung up, and not before", async () => {
+    const held: express.Response[] = [];
+    const seen: boolean[] = [];
+    interruptChat.mockImplementation(async (_session, isGivenUp) => {
+      seen.push(isGivenUp());
+      held.forEach((res) => res.emit("close"));
+      seen.push(isGivenUp());
+      return false;
+    });
+    await expect(stop(mounted(true, (res) => held.push(res)))).rejects.toThrow("destroyed");
+    expect(seen).toEqual([false, true]);
   });
 
   it("answers 409 when the session has no live terminal here, so the chat does not show it stopped", async () => {

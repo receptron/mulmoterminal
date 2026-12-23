@@ -29,8 +29,8 @@ export interface ChatSendRouteDeps {
   /** Resolves once the Enter has gone out; rejects when the session has no live terminal here, and
    *  with InputBlockedError when `blocked` says no at either write. */
   sendChat: (sessionId: string, text: string, options: SendOptions) => Promise<unknown>;
-  /** The chat's Stop, typed in the same queue as `sendChat`. Whether the Escape was written. */
-  interruptChat: (sessionId: string) => Promise<boolean>;
+  /** The chat's Stop, typed in the same queue as `sendChat`. Whether the Escape was written: never once `isGivenUp`. */
+  interruptChat: (sessionId: string, isGivenUp: () => boolean) => Promise<boolean>;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
 }
 
@@ -58,7 +58,10 @@ function mountChatInterruptRoute(app: Express, deps: ChatSendRouteDeps): void {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(HTTP_FORBIDDEN).end();
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(HTTP_BAD_REQUEST).json({ error: "invalid sessionId" });
-    if (await deps.interruptChat(sessionId)) return res.json({ ok: true });
+    // Before a response is written, "close" means the caller hung up.
+    let hungUp = false;
+    res.on("close", () => (hungUp = true));
+    if (await deps.interruptChat(sessionId, () => hungUp)) return res.json({ ok: true });
     res.status(HTTP_CONFLICT).json({ error: `session ${sessionId} did not confirm the Escape` });
   });
 }

@@ -4,8 +4,8 @@
 // A pane whose program asks for no mouse reports (a shell, Codex's inline screen) goes into
 // copy-mode on a wheel-up or a drag, and from then on every key goes to tmux: under `mode-keys vi`
 // hjkl move a cursor and other letters vanish (#2207). tmux announces none of this, so the state
-// is ASKED for — and only after input to that pane, because input is the only thing that moves a
-// pane in or out of the mode. Idle sessions cost nothing, however many there are.
+// is ASKED for — and only after input to that pane, the browser's or the host's, because input is
+// the only thing that moves a pane in or out of the mode. Idle sessions cost nothing, however many there are.
 
 import { samePaneModeState, type PaneModeState } from "../../infra/process/tmux-pane-mode.js";
 

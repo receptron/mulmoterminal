@@ -194,6 +194,20 @@ describe("the chat's Stop, typed by the host", () => {
     forgetUserInputClock(id);
   });
 
+  it("types nothing for a Stop that was given up while it waited its turn", async () => {
+    const { id, written } = idleClaude();
+    let isGivenUp = false;
+    const before = sendChatToSession(id, "first", { multiline: true });
+    const stopped = interruptChatSession(id, () => isGivenUp);
+    isGivenUp = true;
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS + CLEAR_BOX_AFTER_MS);
+    await before;
+    expect(await stopped).toBe(false);
+    expect(written.at(-1)).toBe("\r");
+    expect(written).not.toContain(ESCAPE);
+    forgetUserInputClock(id);
+  });
+
   it("types no Ctrl-C into another agent, where that key quits", async () => {
     const { id, written } = idleClaude();
     host.ptys.set(id, { agent: "codex", term: { write: (chunk: string) => written.push(chunk) } });

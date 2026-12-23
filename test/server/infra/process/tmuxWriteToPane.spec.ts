@@ -53,12 +53,19 @@ describe("typing by name, by what tmux answers", () => {
   const chunks = [`\u0003${TEXT}`, DOWN, "x"].flatMap((chunk) => [tmuxWriteToPane, tmuxTypeIntoSession].map((write) => ({ chunk, write })));
   it.each<[Partial<Captured>, WriteOutcome]>([
     [{ stdout: "written\n" }, "written"],
-    [{ stdout: "" }, "refused"],
-    [{ status: 1, stderr: "can't find pane" }, "refused"],
+    // Refused is only what says so, or never reached a server.
+    [{ stdout: "refused\n" }, "refused"],
+    [{ status: 1, stdout: "refused\n", stderr: "no buffer" }, "refused"],
+    [{ status: null, notStarted: true }, "refused"],
+    [{ status: 1, stderr: "no server running on /tmp/s" }, "refused"],
+    [{ status: 1, stderr: "error connecting to /tmp/s (No such file or directory)" }, "refused"],
+    [{ stdout: "" }, "unsure"],
+    [{ status: 1 }, "unsure"],
+    // The box was emptied, and the text's own buffer was gone.
+    [{ status: 1, stderr: "no buffer mt-write" }, "unsure"],
+    [{ status: 1, stderr: "server exited unexpectedly" }, "unsure"],
     [{ status: 1, stdout: "written\n" }, "unsure"],
     [{ status: null }, "unsure"],
-    [{ status: 1, timedOut: true }, "unsure"],
-    [{ status: 0, timedOut: true }, "unsure"],
     [{ status: null, stdout: "written\n" }, "unsure"],
   ])("takes %j for %s, and leaves no text behind", (said, outcome) => {
     chunks.forEach(({ chunk, write }) => {
@@ -240,6 +247,11 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
       expect(received("another")).toBe("");
       real(["kill-session", "-t", "=mt-another"]);
     });
+  });
+  it("says so when there is no server", () => {
+    tmux.answer = ({ args, input }) => run("tmux", ["-S", path.join(dir, "none"), ...args.slice(2)], { env, ...(input === undefined ? {} : { input }) });
+    expect([write(TEXT), tmuxTypeIntoSession(ID, TEXT)]).toEqual(["refused", "refused"]);
+    tmux.answer = ({ args, input }) => real(args.slice(2), input);
   });
   it("writes nothing where there is no session", async () => {
     real(["new-session", "-d", "-s", "mt-another", ...reader("another")]);

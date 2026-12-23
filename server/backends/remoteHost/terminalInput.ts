@@ -152,7 +152,10 @@ const typeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, safe: s
   const pasted = paste(deps, sessionId, safe);
   const submit = deps.submitSequence?.(sessionId) ?? "\r";
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
-  if (blocked && (await blocked())) throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
+  if (blocked && (await blocked())) {
+    if (pasted !== "written") throw new SubmitLostError(sessionId);
+    throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
+  }
   // Also after a paste that is not certain: left in the box, it would go out with the next message.
   const submitted = deps.writeToSession(sessionId, submit);
   if (pasted !== "written" || submitted !== "written") throw new SubmitLostError(sessionId);

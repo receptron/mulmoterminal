@@ -17,10 +17,21 @@ import { noteUserTypedAtStartup } from "./agent-startup.js";
 // it was switched to. So in tmux the session is named instead. psmux is written to through the client.
 const isWrittenByName = (sessionId: string): boolean => Boolean(ptys.get(sessionId)?.tmux) && !tmuxIsPsmux();
 
+// A paste by name closes copy-mode, and tmux tells nobody: the browser's banner and its paste marks go by this.
+let onTypedByName: ((sessionId: string) => void) | null = null;
+export const setOnTypedByName = (listener: typeof onTypedByName): void => {
+  onTypedByName = listener;
+};
+const byName = (type: typeof tmuxTypeIntoSession, sessionId: string, chunk: string): WriteOutcome => {
+  const outcome = type(sessionId, chunk);
+  if (outcome !== "refused") onTypedByName?.(sessionId);
+  return outcome;
+};
+
 const write = (sessionId: string, chunk: string): WriteOutcome => {
   const entry = ptys.get(sessionId);
   if (!entry) return "refused";
-  if (isWrittenByName(sessionId)) return tmuxTypeIntoSession(sessionId, chunk);
+  if (isWrittenByName(sessionId)) return byName(tmuxTypeIntoSession, sessionId, chunk);
   try {
     entry.term.write(chunk);
     return "written";
@@ -179,7 +190,7 @@ export const writeToSession = (sessionId: string, chunk: string): WriteOutcome =
 
 /** The same, only where the agent's pane is alone and takes keys. psmux is written to as before. */
 export const writeToAgentPane = (sessionId: string, chunk: string): WriteOutcome =>
-  counted(sessionId, chunk, isWrittenByName(sessionId) ? tmuxWriteToPane : write);
+  counted(sessionId, chunk, isWrittenByName(sessionId) ? (id, keys) => byName(tmuxWriteToPane, id, keys) : write);
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */
 export const writeAnswerKey = (sessionId: string, chunk: string): WriteOutcome => {

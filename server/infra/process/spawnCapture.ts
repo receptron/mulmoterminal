@@ -15,6 +15,8 @@ export interface Captured {
   stderr: string;
   /** Set when OUR timeout ended the child: its status then says nothing about what it ran. */
   timedOut?: true;
+  /** Set by the synchronous form when no child came to be, so nothing it was asked for was done. */
+  notStarted?: true;
 }
 
 // SYNCHRONOUS, and therefore only for callers that run at boot or between requests — a docker
@@ -38,8 +40,8 @@ export function spawnCapture(
   // default keeps the callers that never passed one (a docker label, a tmux probe) as they were.
   const { timeoutMs = DEFAULT_TIMEOUT_MS, ...rest } = options;
   const r = spawnSync(bin, args, { encoding: "utf8", timeout: timeoutMs, ...rest });
-  const timedOut: Pick<Captured, "timedOut"> = isRecord(r.error) && r.error.code === "ETIMEDOUT" ? { timedOut: true } : {};
-  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", ...timedOut };
+  const notStarted: Pick<Captured, "notStarted"> = r.error && !r.pid ? { notStarted: true } : {};
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", ...notStarted };
 }
 
 // The request-facing form. `claude mcp` is reached from GET and POST handlers, and the CLI can

@@ -183,6 +183,14 @@ describe("sendTerminalInput", () => {
     await expect(send("s1", "ls")).resolves.toEqual({ sent: true });
   });
 
+  it("does not say the text is in the box when its paste is not certain and a dialog holds back the Enter", async () => {
+    const write = vi.fn((): WriteOutcome => "unsure");
+    const send = createTerminalInputSender({ writeToSession: write, scheduleSubmit: (submit) => submit() });
+    const blocked = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    await expect(send("s1", "ls", { blocked })).rejects.toThrow(SubmitLostError);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   // Two sends that overlap would otherwise interleave as paste-A, paste-B, CR, CR:
   // the terminal runs the two commands merged onto one line, then submits an empty
   // one. Each session's sends are chained so the next paste waits for the previous

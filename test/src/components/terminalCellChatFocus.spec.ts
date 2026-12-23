@@ -101,6 +101,40 @@ describe("TerminalCell chat focus", () => {
     w.unmount();
   });
 
+  it.each([
+    ["before", true],
+    ["after", false],
+  ])("waits for a second Stop's Ctrl-C, the first having been answered %s it was pressed", async (_when, isAnsweredFirst) => {
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
+    const w = mountCell();
+    await flushPromises();
+    vi.useFakeTimers();
+    const asked: ((response: object) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise((resolve) => asked.push(resolve))),
+    );
+    const refuse = () => asked.shift()?.({ ...answers({}), ok: false, status: 409 });
+    const stop = () => w.getComponent(ChatView).props("interrupt")();
+    const first = stop();
+    if (isAnsweredFirst) refuse();
+    if (isAnsweredFirst) await first;
+    const second = stop();
+    if (!isAnsweredFirst) refuse();
+    await first;
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS * 2);
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(true);
+    refuse();
+    await second;
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS - 1);
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(false);
+    vi.useRealTimers();
+    w.unmount();
+  });
+
   it("does not focus a tiled chat that comes back after an un-zoom, though it was toggled on earlier", async () => {
     const w = mountCell();
     await flushPromises();

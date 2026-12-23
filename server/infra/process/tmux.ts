@@ -998,7 +998,7 @@ export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
 const UNKNOWN_FLAG = /unknown flag -S|usage: paste-buffer/;
 
 // What our client is given goes wherever that client is: to a popup or a prompt over the pane, which no format of tmux
-// tells of. So this names the pane. One run of tmux does all of it, so that nothing comes between and none is half done.
+// tells of. So this names the pane. One run of tmux does all of it in order. It can still end part of the way.
 const typeByName = (id: string, chunk: string, isOpenFormat: string): WriteOutcome => {
   const plan = typingPlan(chunk, tmuxPaneTarget(id), `mt-write-${randomUUID()}`);
   const type = (flags: string) =>

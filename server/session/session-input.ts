@@ -96,9 +96,11 @@ async function clearAfterInterrupt(sessionId: string): Promise<void> {
 /** The chat's Stop (#3631): Escape, then the Ctrl-C, typed in the queue the chat's sends go through,
  *  so a send that follows is written after that Ctrl-C and its own clear is judged knowing of it
  *  (ctrl-c-exit-window.ts). Resolves with whether the Escape was written, as soon as it is. */
-export function interruptChatSession(sessionId: string): Promise<boolean> {
+export function interruptChatSession(sessionId: string, isGivenUp: () => boolean = () => false): Promise<boolean> {
   return new Promise((resolve) => {
     void queueOnSession(hostChains, sessionId, async () => {
+      // Whoever pressed it was told that it failed: typed now, its Ctrl-C would empty what they have typed since.
+      if (isGivenUp()) return resolve(false);
       const escape = hostWrite(sessionId, ESCAPE);
       resolve(escape === "written");
       if (escape !== "refused") await clearAfterInterrupt(sessionId);
