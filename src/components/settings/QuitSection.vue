@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { configSaveFailure } from "../../composables/configSaveFailure";
+import { wholeListSavesWentWell } from "../../composables/wholeListSaver";
 import { markServerStopped } from "../../composables/useServerStopped";
 import { fetchWithTimeout, DEFAULT_REQUEST_TIMEOUT_MS } from "../../utils/fetchWithTimeout";
 
@@ -38,6 +40,10 @@ async function quit(): Promise<void> {
   if (stopping.value) return;
   stopping.value = true;
   failed.value = false;
+  if (!(await wholeListSavesWentWell(configSaveFailure.value))) {
+    stopping.value = false;
+    return;
+  }
   try {
     // The server answers BEFORE it stops (server/routes/shutdown-routes.ts), so this response is
     // the signal to put the stopped screen up. Waiting for the socket to die instead would leave

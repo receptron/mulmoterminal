@@ -15,11 +15,16 @@ answer came. An edit in between was built, and saved, without it.
   every list saved this way. A refused edit goes back to that value, so it has to be the right one.
 - An edit whose answer never came may be on the disk, so it stays on the list until a later save or a
   config read settles it. Put back, the next edit would be sent without it and take it off the disk.
-- "Reload config file" reloads the page, which would drop a save still waiting its turn. It waits for them, and stays on the page when
-  one of them failed, since the reason is shown on this page only.
+- "Reload config file" reloads the page, and Quit stops the server, which would drop a save still waiting
+  its turn. Both wait for them, and go no further when one of them failed, since the reason is shown on
+  this page only.
 
 What changes besides: a refused edit goes back off the list, with the reason shown, as #4253 did for
 checkboxes. Before, it stayed as if saved until Settings was reopened. What was typed for it has to be
 typed again.
 
-Not done: reloading or closing the page with the browser's own controls while a save waits its turn; two browser tabs editing one list. Each still sends its own whole copy.
+Not done:
+
+- Editing before the first config read has arrived (#4278).
+- Reloading or closing the page with the browser's own controls while a save waits its turn.
+- Two browser tabs editing one list. Each still sends its own whole copy.

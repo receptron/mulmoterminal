@@ -1,5 +1,5 @@
 import { computed, shallowRef, type Ref } from "vue";
-import { configSaveTicket, newSaveDraft } from "./configSaveFailure";
+import { configSaveFailure, configSaveTicket, newSaveDraft } from "./configSaveFailure";
 import { postConfigField } from "./postConfigField";
 
 let latest: Promise<unknown> = Promise.resolve();
@@ -9,6 +9,13 @@ export async function wholeListSavesSettled(): Promise<void> {
   const seen = latest;
   await seen;
   if (seen !== latest) await wholeListSavesSettled();
+}
+
+/** For what takes this page away, and with it a save still waiting its turn and the reason one failed.
+ *  False when one failed since `known`. */
+export async function wholeListSavesWentWell(known: typeof configSaveFailure.value): Promise<boolean> {
+  await wholeListSavesSettled();
+  return configSaveFailure.value === null || configSaveFailure.value === known;
 }
 
 // Saves a config field whose every edit sends the WHOLE value. `stored` is what the server has taken,
@@ -21,6 +28,7 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   let previous: Promise<unknown> = Promise.resolve();
   let underWay = 0;
   let landed = 0;
+  let heardFromServer = false;
   // One for good: `edited` hands an edit under way to a section opened since, so none starts without it.
   const draft = newSaveDraft();
   const lastSent: Ref<T | null> = shallowRef<T | null>(null);
@@ -30,6 +38,7 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   const confirm = (value: T): void => {
     stored.value = value;
     unconfirmed.value = null;
+    heardFromServer = true;
   };
 
   const saveNext = async (next: T): Promise<boolean> => {
@@ -55,11 +64,12 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
   };
 
   /** Call before a config read starts, and hand what it brought to the result. A save that landed
-   *  meanwhile, or may have, is newer than the read, which is then left out. */
+   *  meanwhile, or may have, is newer than the read, which is then left out: but not the
+   *  first word from the server, without which the next edit would be sent lacking what it has. */
   const startRead = () => {
     const landedBefore = landed;
     return (value: T): void => {
-      if (landed === landedBefore) confirm(value);
+      if (landed === landedBefore || !heardFromServer) confirm(value);
     };
   };
 

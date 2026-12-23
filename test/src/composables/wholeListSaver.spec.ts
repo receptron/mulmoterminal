@@ -146,8 +146,21 @@ describe("createWholeListSaver", () => {
       expect(edited.value).toEqual(["c"]);
     });
 
+    // Nothing here has come from the server yet, so an edit built on it would save without its entries.
+    it("takes the first config read of all, even one that started before it", async () => {
+      const { stored, edited, save, startRead } = setup([]);
+      const adopt = startRead();
+      void save(["a"]);
+      await flushPromises();
+      await answer(0, UNCONFIRMED);
+      adopt(["x"]);
+      expect(stored.value).toEqual(["x"]);
+      expect(edited.value).toEqual(["x"]);
+    });
+
     it("leaves out a config read that started before it", async () => {
       const { stored, edited, save, startRead } = setup([]);
+      startRead()([]);
       const adopt = startRead();
       void save(["a"]);
       await flushPromises();
