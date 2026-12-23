@@ -10,7 +10,7 @@ const ESC = String.fromCharCode(0x1b);
 const PASTE_ON = `${ESC}[?2004h`;
 const PASTE_OFF = `${ESC}[?2004l`;
 
-function setup(pasteOn: boolean | null, { open = true, queued = "", elsewhere = false } = {}) {
+function setup(pasteOn: boolean | null, { open = true, queued = "", isShown = true }: { open?: boolean; queued?: string; isShown?: boolean | null } = {}) {
   const frames: Array<{ type: string; data?: string; inCopyMode?: boolean; atTop?: boolean }> = [];
   const asked: string[] = [];
   const clients: unknown[][] = [];
@@ -25,9 +25,9 @@ function setup(pasteOn: boolean | null, { open = true, queued = "", elsewhere = 
       asked.push(id);
       return pasteOn;
     },
-    isElsewhere: (...of) => {
+    isShown: (...of) => {
       clients.push(of);
-      return elsewhere;
+      return isShown;
     },
   });
   return { publish, frames, asked, clients };
@@ -79,9 +79,14 @@ describe("createPaneModePublisher", () => {
     expect(asked).toEqual([]);
   });
 
-  it.each([true, false])("tells a browser that shows another session nothing of this one, copy-mode %s", (inCopyMode) => {
-    const { publish, frames, asked, clients } = setup(true, { elsewhere: true });
-    expect(publish("s-1", { inCopyMode, atTop: false })).toBe("elsewhere");
+  it.each([
+    [false, true, "elsewhere"],
+    [false, false, "elsewhere"],
+    [null, true, "again"],
+    [null, false, "again"],
+  ] as const)("tells a browser nothing unless it is known to show this session: shown %s, copy-mode %s", (isShown, inCopyMode, told) => {
+    const { publish, frames, asked, clients } = setup(true, { isShown });
+    expect(publish("s-1", { inCopyMode, atTop: false })).toBe(told);
     expect(clients).toEqual([["s-1", 41]]);
     expect([...frames, ...asked]).toEqual([]);
   });

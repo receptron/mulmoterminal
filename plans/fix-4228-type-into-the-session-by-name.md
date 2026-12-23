@@ -81,8 +81,12 @@ The same run of tmux that types makes sure that the pane is not the agent's, so 
   ended gets nothing either. A session from before the recorder (12.1) has to be restarted for these. The phone shows the current
   pane and types there.
 - A message closes history, so the browser is told that the pane left copy-mode (its banner, and its paste marks). When tmux cannot
-  say whether the program asked for the marks, it is asked again a few times. A browser whose client was switched to another
+  say whether the program asked for the marks, it is asked again a few times, and at the next key. A browser whose client was switched to another
   session is told nothing of this one, and is told at the first key after it is back.
+- tmux moves a session's own time of use only for a client's keys, and a session unused for days is ended. So a write by name
+  leaves its time on the session (`@mulmoterminal_typed`), which outlives this server, and the later of the two counts.
+- A chat message or an answer that nothing came back for may have been typed: the browser says to look, not that it was not
+  sent. A message whose sender hung up while it waited its turn is not typed any more.
 - psmux stays as it was: whether it writes to a named pane was never tried.
 
 ## Tests

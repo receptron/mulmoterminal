@@ -27,7 +27,8 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
 }));
 const { spawnCapture: run } = await vi.importActual<{ spawnCapture: typeof spawnCapture }>("../../../../server/infra/process/spawnCapture");
 const { paneExitWrapped } = await import("../../../../server/infra/process/tmux-pane-exit");
-const { tmuxTypeBesideAgent, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
+const { tmuxTypeBesideAgent, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxSessionActivity, tmuxWriteToPane } =
+  await import("../../../../server/infra/process/tmux");
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const DOWN = "\u001b[B";
@@ -153,6 +154,17 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
     expect([write(long), write(TEXT), write("\r")]).toEqual(["written", "written", "written"]);
     await vi.waitFor(() => expect(received("agent")).toBe(`${long}${INSIDE}\r`), WAIT);
     expect(real(["list-buffers"]).stdout).toBe("");
+  });
+  it("counts as use of the session, which tmux does not see, and a refused one does not", () => {
+    const old = Number(real(["display-message", "-p", "-t", pane, "#{session_activity}"]).stdout);
+    const inAWeek = new Date((old + 604_800) * 1000);
+    const usedAt = () => tmuxSessionActivity()?.get(ID);
+    vi.useFakeTimers({ now: inAWeek, toFake: ["Date"] });
+    real(["select-pane", "-d", "-t", pane]);
+    expect([write("LOST"), usedAt()]).toEqual(["refused", old]);
+    real(["select-pane", "-e", "-t", pane]);
+    expect([write("KEPT"), usedAt()]).toEqual(["written", old + 604_800]);
+    vi.useRealTimers();
   });
   it("writes nothing while the pane takes no keys, and again once it does", async () => {
     real(["select-pane", "-d", "-t", pane]);

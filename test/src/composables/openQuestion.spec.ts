@@ -2,7 +2,7 @@
 // is asked", which the board's reply gate depends on (#3185); `fetchOpenQuestion`, which the grid
 // uses, answers null for both, as it always has.
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { fetchOpenQuestion, lookUpOpenQuestion } from "../../../src/composables/openQuestion";
+import { fetchOpenQuestion, lookUpOpenQuestion, postAnswer, postWords } from "../../../src/composables/openQuestion";
 
 const question = { sessionId: "s", toolUseId: "t", questions: [{ question: "q", header: "h", options: [{ label: "a" }], multiSelect: false }] };
 
@@ -30,5 +30,33 @@ describe("lookUpOpenQuestion", () => {
     expect(await lookUpOpenQuestion("s")).toEqual({ ok: false });
     answer(make);
     expect(await fetchOpenQuestion("s")).toBeNull();
+  });
+});
+
+describe("an answer that nothing came back for", () => {
+  it.each([
+    ["picks", () => postAnswer("s", "q", [[0]])],
+    ["words", () => postWords("s", "q", "mine")],
+  ])("may have been typed, so it is to be finished in the terminal: %s", async (_what, send) => {
+    answer(() => Promise.reject(new TypeError("Failed to fetch")));
+    expect(await send()).toBe("partial");
+  });
+
+  it("is waited for longer than a question is, since it is typed key by key", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_path: string, { signal }: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+      ),
+    );
+    const settled = vi.fn();
+    void postAnswer("s", "q", [[0, 1, 2, 3]]).then(settled);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(settled).toHaveBeenCalledExactlyOnceWith("partial");
+    vi.useRealTimers();
   });
 });

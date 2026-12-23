@@ -17,10 +17,15 @@ const host = vi.hoisted(() => ({
 vi.mock("../../../server/session/registry.js", () => host);
 const config = vi.hoisted((): { submit: string | undefined } => ({ submit: undefined }));
 vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => config.submit }));
-const pane = vi.hoisted((): { ways: string[]; write: (chunk: string) => WriteOutcome } => ({ ways: [], write: () => "refused" }));
+const pane = vi.hoisted((): { ways: string[]; write: (chunk: string) => WriteOutcome; screen: string | null } => ({
+  ways: [],
+  write: () => "refused",
+  screen: null,
+}));
 vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxIsPsmux: () => false,
+  tmuxCaptureAgentScreenAsync: async () => pane.screen,
   tmuxWriteToPane: (_id: string, chunk: string) => (pane.ways.push("alone"), pane.write(chunk)),
   tmuxTypeToAgent: (_id: string, chunk: string) => (pane.ways.push("agent"), pane.write(chunk)),
 }));
@@ -201,6 +206,58 @@ it.each(["permission", "form", "question"] as const)(
     expect(written).toHaveLength(2);
   },
 );
+
+describe("a message, while a permission is on record that the user has typed into since", () => {
+  const MENU = "Do you want to proceed?\n❯ 1. Yes\n  2. No\n";
+  const IDLE = "❯ \n";
+  const senders = { chat: (id: string) => sendChatToSession(id, "x", {}), board: (id: string) => sendToSession(id, "x") };
+  const asking = (): { id: string; written: string[] } => {
+    const session = idleClaude();
+    host.ptys.set(session.id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+    pane.write = (chunk) => (session.written.push(chunk), "written");
+    host.activity.set(session.id, { working: false, dialogs: [{ kind: "permission", at: Date.now(), call: "digest" }] });
+    vi.advanceTimersByTime(1000);
+    noteInput(session.id, "\x1b");
+    vi.advanceTimersByTime(10_000);
+    return session;
+  };
+  afterEach(() => {
+    pane.screen = null;
+  });
+
+  it.each([
+    ["chat", MENU, false],
+    ["board", MENU, false],
+    ["chat", null, false],
+    ["board", null, false],
+    ["chat", IDLE, true],
+    ["board", IDLE, true],
+  ] as const)("by the %s sender with the screen %j: typed %s", async (sender, screen, isTyped) => {
+    const { id, written } = asking();
+    pane.screen = screen;
+    const sent = senders[sender](id).then(
+      () => true,
+      (err: unknown) => (err instanceof InputBlockedError ? false : err),
+    );
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+    expect(await sent).toBe(isTyped);
+    expect(written.at(-1)).toBe(isTyped ? "\r" : undefined);
+    forgetUserInputClock(id);
+  });
+
+  it.each(["chat", "board"] as const)("keeps the Enter of the %s sender when the menu is there again after its text", async (sender) => {
+    const { id, written } = asking();
+    pane.screen = IDLE;
+    const sent = expect(senders[sender](id)).rejects.toThrow(InputBlockedError);
+    await vi.advanceTimersByTimeAsync(1);
+    pane.screen = MENU;
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+    await sent;
+    expect(written).toHaveLength(1);
+    expect(written).not.toContain("\r");
+    forgetUserInputClock(id);
+  });
+});
 
 describe("the chat's Stop, typed by the host", () => {
   const ESCAPE = "\x1b";

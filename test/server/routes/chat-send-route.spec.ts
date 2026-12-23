@@ -44,6 +44,39 @@ beforeEach(() => {
   interruptChat.mockResolvedValue(true);
 });
 
+describe("a message whose sender hung up", () => {
+  const typedAfterHangUp = async (hangUpAt: number): Promise<string[]> => {
+    const typed: string[] = [];
+    const held: express.Response[] = [];
+    let checks = 0;
+    const writeToSession = (_id: string, chunk: string): WriteOutcome => (typed.push(chunk), "written");
+    const sender = createTerminalInputSender({ writeToSession, submitSequence: () => "\r", sessionAgent: () => "claude" });
+    const hangUp = () => held.forEach((res) => res.emit("close"));
+    if (hangUpAt === 0) sendChat.mockImplementationOnce((...sent) => (hangUp(), sender(...sent)));
+    else sendChat.mockImplementationOnce((...sent) => sender(...sent));
+    openQuestion.mockImplementation(async () => {
+      checks += 1;
+      if (checks === hangUpAt) hangUp();
+      return null;
+    });
+    await post(
+      mounted(true, (res) => held.push(res)),
+      { text: "hi" },
+    ).catch(() => undefined);
+    await vi.waitFor(() => expect(sendChat.mock.results).toHaveLength(1));
+    await Promise.resolve(sendChat.mock.results[0]?.value).catch(() => undefined);
+    return typed;
+  };
+
+  it("is not typed any more while it waited its turn", async () => {
+    expect(await typedAfterHangUp(0)).toEqual([]);
+  });
+
+  it("gets its Enter once it is in the box", async () => {
+    expect(await typedAfterHangUp(1)).toEqual([expect.stringContaining("hi"), "\r"]);
+  });
+});
+
 // Stop, typed by the host in the sends' own queue rather than over the browser's socket (#3631).
 describe("POST /api/terminal/:sessionId/chat-interrupt", () => {
   const stop = (call: ReturnType<typeof mounted>, session = SESSION) => call(chatInterruptPath(session), jsonPost({}));

@@ -39,23 +39,21 @@ export function createPaneModeWatch(deps: PaneModeWatchDeps) {
     const state = await deps.modeOf(id);
     if (newestTicket.get(id) !== ticket || state === null) return;
     if (samePaneModeState(published.get(id), state)) return;
-    published.set(id, state);
     const told = deps.publish(id, state);
-    if (told === "again") return tellAgain(id);
-    retells.delete(id);
-    // Asked again at the next input: that is when the browser may be back.
-    if (told === "elsewhere") published.delete(id);
+    // Only what was told counts as known. The rest is told at the next input, if not before.
+    if (told === "told") published.set(id, state);
+    else published.delete(id);
+    if (told === "again") tellAgain(id);
+    else retells.delete(id);
   }
 
   function tellAgain(id: string): void {
     const count = (retells.get(id) ?? 0) + 1;
-    if (count > MAX_RETELLS) {
-      retells.delete(id);
-      return;
+    if (count > MAX_RETELLS) retells.delete(id);
+    else {
+      retells.set(id, count);
+      requestCheck(id);
     }
-    retells.set(id, count);
-    published.delete(id);
-    requestCheck(id);
   }
 
   /** Call after input to the pane; only the last of a burst is probed. */

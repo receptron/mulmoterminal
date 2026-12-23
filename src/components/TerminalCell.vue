@@ -1431,7 +1431,8 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
     if (outcome === "sent" || outcome === "typed") dropSentChatDraft(id, text);
     return outcome;
   } catch {
-    return "failed";
+    // The host may have typed it, or do so yet.
+    return "lost";
   }
 }
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows

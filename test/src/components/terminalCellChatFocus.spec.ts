@@ -73,6 +73,15 @@ describe("TerminalCell chat focus", () => {
     w.unmount();
   });
 
+  it("does not say that a message was not sent when nothing came back: the host may have typed it", async () => {
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
+    const w = mountCell();
+    await flushPromises();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    expect(await w.getComponent(ChatView).props("send")("hi")).toBe("lost");
+    w.unmount();
+  });
+
   // The host types a Ctrl-C after Stop's Escape. With the chat gone the terminal could be typed into, and that empties it.
   it.each([
     ["confirmed", 200],

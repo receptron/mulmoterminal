@@ -31,7 +31,7 @@ it("tells the browser that what the host typed closed copy-mode, and gives it it
     modeOf: async (): Promise<PaneModeState> => ({ inCopyMode: tmux.inCopyMode, atTop: false }),
     entryOf: () => ({ term: { pid: 1 }, ws: { readyState: 1, OPEN: 1, send: (frame: string) => void sent.push(frame), close: () => undefined } }),
     bracketedPasteOf: () => true,
-    isElsewhere: () => false,
+    isShown: () => true,
   });
   watch.requestFreshCheck(ID);
   await vi.runAllTimersAsync();

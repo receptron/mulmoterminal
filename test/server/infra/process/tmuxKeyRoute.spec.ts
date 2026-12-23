@@ -40,7 +40,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
 const {
   tmuxAgentPaneAlone,
   tmuxBracketedPaste,
-  tmuxClientIsElsewhere,
+  tmuxClientShows,
   tmuxStartedHere,
   tmuxCaptureAgentScreenAsync,
   tmuxCaptureVisiblePaneAsync,
@@ -115,16 +115,16 @@ describe("tmuxBracketedPaste", () => {
   });
 });
 
-describe("tmuxClientIsElsewhere", () => {
-  it("is for a client listed under another session, and not for one that is not listed yet", () => {
+describe("tmuxClientShows", () => {
+  it("is known only of a client that is listed, by its session", () => {
     const clients = STDOUT["list-clients"];
     STDOUT["list-clients"] = `41|mt-${ID}\n42|mt-${ID}0\n43|other\n`;
     spawned.sync = [];
-    const elsewhere = () => [41, 42, 43, 4].map((client) => tmuxClientIsElsewhere(ID, client));
-    expect(elsewhere()).toEqual([false, true, true, false]);
+    const shows = () => [41, 42, 43, 4].map((client) => tmuxClientShows(ID, client));
+    expect(shows()).toEqual([true, false, false, null]);
     expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
     status = 1;
-    expect(elsewhere()).toEqual([false, false, false, false]);
+    expect(shows()).toEqual([null, null, null, null]);
     status = 0;
     STDOUT["list-clients"] = clients;
   });

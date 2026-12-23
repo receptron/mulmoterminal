@@ -219,13 +219,13 @@ const roundText = (deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked
   `${reviewPrompt({ repo: loop.repo, pr: loop.pr, head: checked.head, round: loop.rounds.length + 1, maxRounds: checked.settings.maxRounds, skill: checked.settings.skill })}${askTag(deps.nonce())}`;
 
 /** The round is with the reviewer: wait for it in the background, and tell the caller so. */
-function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, sent: string, readTurn: RoundRun["readTurn"]): string {
+function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, sent: string, readTurn: RoundRun["readTurn"], isWith = "was sent to"): string {
   const round = loop.rounds.length + 1;
   deps.spawned.rememberSent(loop.reviewer, sent);
   runRound(deps, { loop, settings: checked.settings, head: checked.head, sent, readTurn }).catch((err: unknown) =>
     console.error(`[requestReview] round ${round} of ${loopKey(loop)} failed: ${messageOf(err)}`),
   );
-  return `Round ${round} of ${loop.repo}#${loop.pr} was sent to reviewer session ${loop.reviewer}. How it ends will be typed into this session (the reviewer has up to ${REVIEW_WAIT_MINUTES} minutes); you do not need to wait or poll.`;
+  return `Round ${round} of ${loop.repo}#${loop.pr} ${isWith} reviewer session ${loop.reviewer}. How it ends will be typed into this session (the reviewer has up to ${REVIEW_WAIT_MINUTES} minutes); you do not need to wait or poll.`;
 }
 
 /** A round for a reviewer that is already running: its worktree, if MulmoTerminal made one, is moved
@@ -249,7 +249,7 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
     await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer) });
   } catch (err) {
     // The reviewer may be at work on it, or will be once the user presses Enter: a second request would go in beside it.
-    if (mayBeTyped(err)) return `${launch(deps, loop, checked, sent, readTurn)} ${unsubmittedNote(err)}`;
+    if (mayBeTyped(err)) return `${launch(deps, loop, checked, sent, readTurn, "is awaited from")} ${unsubmittedNote(err)}`;
     loop.running = false;
     return sendFailure(loop.reviewer, err);
   }

@@ -117,7 +117,7 @@ describe("every tmux target in server/infra/process/tmux.ts is built exactly", (
 
   it("targets a pane exactly in a command handed to tmux as one string", () => {
     const source = readFileSync(TMUX_SOURCE_PATH, "utf8");
-    expect(source.match(/ -t \$\{[^}]*\}/g)).toBeNull();
+    expect(new Set(source.match(/ -t \$\{[^}]*\}/g))).toEqual(new Set([" -t ${tmuxPaneTarget(id)}"]));
     expect(source.match(/typingPlan\([^,]*, [^,]*,/g)).toEqual(["typingPlan(chunk, tmuxPaneTarget(id),"]);
     const typing = readFileSync(TMUX_SOURCE_PATH.replace(/tmux\.ts$/, "tmux-typing.ts"), "utf8");
     expect(new Set(typing.match(/ -t (?:\$\{[^}]*\}|\S+)/g))).toEqual(new Set([" -t ${pane}"]));

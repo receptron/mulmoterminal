@@ -764,13 +764,14 @@ const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
 /** The key route right now, synchronously and time-bounded: for the check beside a write. */
 export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
 
-/** Whether our client was switched to another session, which its browser then shows. False for one that is not attached
- *  yet, or when tmux does not say. */
-export const tmuxClientIsElsewhere = (id: string, clientPid: number): boolean => {
-  if (tmuxIsPsmux()) return false;
+/** Whether our client is on this session, which its browser then shows: it can be switched to another. Null for one that
+ *  is not attached yet, and when tmux does not say. psmux cannot be asked. */
+export const tmuxClientShows = (id: string, clientPid: number): boolean | null => {
+  if (tmuxIsPsmux()) return true;
   const clients = tmuxQuick(["list-clients", "-F", "#{client_pid}|#{session_name}"]);
   const ours = clients.stdout.split("\n").find((line) => line.startsWith(`${clientPid}|`));
-  return clients.status === 0 && ours !== undefined && ours.trim() !== `${clientPid}|${tmuxSessionName(id)}`;
+  if (clients.status !== 0 || ours === undefined) return null;
+  return ours.trim() === `${clientPid}|${tmuxSessionName(id)}`;
 };
 
 const SERVER_PORT_ENV = "MULMOTERMINAL_PORT";
@@ -882,25 +883,31 @@ export async function tmuxAttachedCountsAsync(): Promise<Map<string, number> | n
 export function parseTmuxSessionActivity(stdout: string): Map<string, number> {
   const activity = new Map<string, number>();
   for (const line of stdout.split("\n")) {
-    const [name, seconds] = line.trim().split(/\s+/);
+    const [name, seconds, typedSeconds] = line.trim().split(/\s+/);
     if (!name?.startsWith(SESSION_PREFIX) || seconds === undefined) continue;
-    const epoch = Number(seconds);
+    const epoch = Math.max(Number(seconds), Number(typedSeconds ?? 0) || 0);
     if (Number.isFinite(epoch)) activity.set(name.slice(SESSION_PREFIX.length), epoch);
   }
   return activity;
 }
 
+// When the host last typed by name, kept on the session so that it outlives this server: only a client's keys move
+// tmux's own time, and a session goes unused for days before it is ended.
+const TYPED_AT_OPTION = "@mulmoterminal_typed";
+const SESSION_ACTIVITY_FORMAT = `#{session_name} #{session_activity} #{${TYPED_AT_OPTION}}`;
+const noteTypedAt = (id: string): string => `set-option -t ${tmuxPaneTarget(id)} ${TYPED_AT_OPTION} ${Math.floor(Date.now() / 1000)}`;
+
 // How long each surviving session has been sitting, in one call (#1478). Null — not an empty map —
 // when tmux could not answer, so a caller can tell "nothing is idle" from "nobody could say"; the
 // list shows no age rather than an invented one.
 export function tmuxSessionActivity(): Map<string, number> | null {
-  const r = tmux(["list-sessions", "-F", "#{session_name} #{session_activity}"]);
+  const r = tmux(["list-sessions", "-F", SESSION_ACTIVITY_FORMAT]);
   return r.status === 0 ? parseTmuxSessionActivity(r.stdout) : null;
 }
 
 /** `tmuxSessionActivity` for a request handler — see `tmuxAttachedCountsAsync`. */
 export async function tmuxSessionActivityAsync(): Promise<Map<string, number> | null> {
-  const r = await tmuxAsync(["list-sessions", "-F", "#{session_name} #{session_activity}"]);
+  const r = await tmuxAsync(["list-sessions", "-F", SESSION_ACTIVITY_FORMAT]);
   return r.status === 0 ? parseTmuxSessionActivity(r.stdout) : null;
 }
 
@@ -1029,7 +1036,10 @@ const UNKNOWN_FLAG = /unknown flag -S|usage: paste-buffer/;
 const typeByName = (id: string, chunk: string, isOpenFormat: string): WriteOutcome => {
   const plan = typingPlan(chunk, tmuxPaneTarget(id), `mt-write-${randomUUID()}`);
   const type = (flags: string) =>
-    tmuxQuick([...plan.load, "if-shell", "-F", "-t", tmuxPaneTarget(id), isOpenFormat, plan.typeWith(flags), plan.refuse], plan.input);
+    tmuxQuick(
+      [...plan.load, "if-shell", "-F", "-t", tmuxPaneTarget(id), isOpenFormat, `${noteTypedAt(id)} ; ${plan.typeWith(flags)}`, plan.refuse],
+      plan.input,
+    );
   // tmux 3.7 rewrites control characters without -S. An older one writes them as they are, and refuses the flag before it writes.
   const first = type("-S -r -d");
   const answer = first.status !== 0 && UNKNOWN_FLAG.test(first.stderr) ? type("-r -d") : first;

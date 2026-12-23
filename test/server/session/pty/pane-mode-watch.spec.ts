@@ -123,7 +123,7 @@ describe("createPaneModeWatch", () => {
     expect(published).toEqual([[A, false]]);
   });
 
-  it("tells it again by itself while part of it could not be told, a few times only", async () => {
+  it("tells it again by itself while part of it could not be told, a few times for each input", async () => {
     const out = { inCopyMode: false, atTop: false };
     const answers: PaneModeTold[] = ["told", "again", "again", "told"];
     const { watch, publishedStates } = setup([{ inCopyMode: true, atTop: false }, out], undefined, () => answers.shift() ?? "again");
@@ -135,12 +135,16 @@ describe("createPaneModeWatch", () => {
     watch.requestCheck("a");
     await vi.runAllTimersAsync();
     expect(publishedStates).toHaveLength(4);
+    answers.push(...Array<PaneModeTold>(5).fill("again"), "told");
     watch.requestFreshCheck("a");
     await vi.runAllTimersAsync();
     expect(publishedStates).toHaveLength(4 + 4);
     watch.requestCheck("a");
     await vi.runAllTimersAsync();
-    expect(publishedStates).toHaveLength(4 + 4);
+    expect(publishedStates).toHaveLength(4 + 4 + 2);
+    watch.requestCheck("a");
+    await vi.runAllTimersAsync();
+    expect(publishedStates).toHaveLength(4 + 4 + 2);
   });
 
   it("tells it at the next input after the browser was on another session, however long that was", async () => {
