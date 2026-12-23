@@ -163,6 +163,7 @@ const parkTitle = computed(() => (props.parked ? t("tips.cell.wake") : t("tips.c
        the header's edge, where a hand reaching for the corner finds them. -->
     <button
       v-if="!hideExpand"
+      data-goes-to-cell
       class="cell-btn"
       :class="CELL_BTN"
       :data-tip="expanded ? t('tips.cell.restore') : t('tips.cell.expand')"

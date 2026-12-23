@@ -186,6 +186,7 @@ describe("TerminalGrid (page renderer)", () => {
     const w = mountCockpit(cells, 0, [rosterRow(0), rosterRow(1, { parked: true })]);
     await nextTick();
     const rows = w.findAll('[data-testid="cockpit-row"]');
+    expect(rows.every((row) => row.attributes("data-goes-to-cell") !== undefined)).toBe(true);
     expect(rows[1].classes()).toContain("opacity-45");
     expect(rows[0].classes()).not.toContain("opacity-45");
   });
@@ -378,6 +379,7 @@ describe("TerminalGrid (page renderer)", () => {
       await menuItem("row-roster-toggle").trigger("click");
       expect(railItems(w)).toHaveLength(2);
       expect(w.findAll('[data-testid="cockpit-row"]')).toHaveLength(0);
+      expect(railItems(w).every((item) => item.attributes("data-goes-to-cell") !== undefined)).toBe(true);
       expect(w.find('[data-testid="roster-splitter"]').exists()).toBe(false);
       expect(localStorage.getItem("roster_collapsed")).toBe("1");
       w.unmount();

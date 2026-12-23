@@ -7,7 +7,6 @@ const emit = defineEmits<{ switch: [page: number] }>();
 
 <template>
   <nav
-    data-grid-tabs
     class="flex-none flex items-center gap-1 h-[30px] px-4 bg-panel border-b border-border"
     :inert="screenInFront || undefined"
     :aria-label="$t('tips.overlays.gridTabs')"
@@ -15,6 +14,7 @@ const emit = defineEmits<{ switch: [page: number] }>();
     <button
       v-for="p in pages"
       :key="p"
+      data-goes-to-cell
       class="border border-border bg-base text-muted font-mono text-xs min-w-[28px] py-[3px] px-2 rounded-md cursor-pointer hover:bg-hover hover:text-fg aria-pressed:bg-hover aria-pressed:text-fg aria-pressed:border-accent"
       :aria-pressed="p - 1 === page"
       @click="emit('switch', p - 1)"

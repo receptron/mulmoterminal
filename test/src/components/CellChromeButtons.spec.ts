@@ -36,6 +36,11 @@ describe("CellChromeButtons", () => {
     expect(expanded.find('[aria-label="Restore terminal"]').exists()).toBe(true);
   });
 
+  it("marks only the button that goes to the cell, which a late remote terminal may take the keyboard from", () => {
+    const marked = mountButtons().findAll("[data-goes-to-cell]");
+    expect(marked.map((button) => button.attributes("aria-label"))).toEqual(["Expand terminal"]);
+  });
+
   it("emits toggle-expand and close from their own buttons", async () => {
     const w = mountButtons();
     expect(w.find('[aria-label="Close terminal"]').text()).toBe("power_settings_new");

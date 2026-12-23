@@ -17,14 +17,13 @@ type Keyboard = {
   othersOffScreen: boolean;
 };
 
-const PRESSABLE = 'button, [role="button"]';
-const PAGE_TABS = "[data-grid-tabs]";
+// On the page tabs, a cell's enlarge button and the roster rows. Named one by one: a tile has panels full of other buttons.
+const GOES_TO_CELL = "[data-goes-to-cell]";
 
-/** Whether `active` is the control a waiting cell is gone to with: a page's tab, or one of that cell's tile or roster row. */
+/** Whether `active` is the control a waiting cell is gone to with. */
 const wentWith = (active: Element, late: readonly number[]): boolean => {
-  if (!active.matches(PRESSABLE) || active.closest('[role="menu"], [role="dialog"]') !== null) return false;
   const tile = tileUidOf(active);
-  return tile === null ? active.closest(PAGE_TABS) !== null : late.includes(tile);
+  return active.matches(GOES_TO_CELL) && (tile === null || late.includes(tile));
 };
 
 /** Whether the user can be using what has the keyboard. Everything is taken to be in use but the terminal of a cell behind
@@ -53,7 +52,13 @@ export function useWentTo(cells: () => readonly Cell[]) {
   const goingTo = (uid: number): void => {
     wentTo.value = uid;
     const host = cells().find((cell) => cell.uid === uid)?.remoteHost;
-    if (host && statusOf(host) === "pending") suppressAttachFocusUntilSettled(cells().map((cell) => cell.uid));
+    if (host && statusOf(host) === "pending") {
+      suppressAttachFocusUntilSettled(
+        cells()
+          .map((cell) => cell.uid)
+          .filter((other) => other !== uid),
+      );
+    }
   };
   return { wentTo, goingTo };
 }

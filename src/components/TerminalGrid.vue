@@ -2064,6 +2064,7 @@ function onRosterDragLeave(event: DragEvent) {
           v-for="row in rosterRows"
           :key="row.uid"
           :data-uid="row.uid"
+          data-goes-to-cell
           role="button"
           :tabindex="0"
           data-testid="cockpit-rail-item"
@@ -2100,6 +2101,7 @@ function onRosterDragLeave(event: DragEvent) {
           v-for="row in rosterRows"
           :key="row.uid"
           :data-uid="row.uid"
+          data-goes-to-cell
           role="button"
           :tabindex="0"
           data-testid="cockpit-row"

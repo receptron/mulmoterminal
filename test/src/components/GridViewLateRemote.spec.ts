@@ -323,6 +323,15 @@ describe("a remote terminal that the keyboard is meant for", () => {
     expect(typingIn()).toBe(1);
   });
 
+  it("takes it when the list answers in the patch it is opened in", async () => {
+    await open([REMOTE_BEFORE], FIRST + 1);
+    configuredRemoteHosts();
+    openCellAt({ session: null, cwd: "/w/new", remoteHost: HOST }, null);
+    configuredRemoteHosts().value = { state: "known", ids: [HOST] };
+    await flushPromises();
+    expect(typingIn()).toBeGreaterThan(REMOTE_BEFORE);
+  });
+
   it("takes it when a key turned to its page out of an enlarged terminal", async () => {
     await open([FIRST], FIRST + 1, 0);
     setActiveKeymap({ "page-next": "F5" });
