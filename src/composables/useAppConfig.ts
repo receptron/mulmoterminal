@@ -444,7 +444,7 @@ function createPresetManager(presets: Ref<CwdPreset[]>, saving: Ref<boolean>, er
    *  the file's real contents after the change, so this tab ends up agreeing with disk even when
    *  its own copy was empty or stale — which is the point.
    *
-   *  A failed call leaves the list exactly as it was: the directory is simply not recorded, and
+   *  A failed call leaves this tab's list exactly as it was, whether or not the server recorded it, and
    *  the next launch tries again. An adopted answer counts as a local write (`version++`) so a GET
    *  already in flight cannot re-adopt the pre-change list over it (#164). Only an ADOPTED one: a
    *  failed call brought no list, and bumping anyway made the config read's retry discard the good

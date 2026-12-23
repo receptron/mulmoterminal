@@ -264,6 +264,18 @@ describe("two edits of a mirrored list sent before either answer", () => {
     expect(reason()).toMatchObject({ kind: "busy" });
   });
 
+  it("remembers the latest list saved when an older answer arrives after it", async () => {
+    const releases = [hold(kept("o/a")), hold(busy), hold(kept("o/a", "o/b", "o/c"))];
+    const { add } = openMirror();
+    ["o/a", "o/b", "o/c"].forEach(add);
+    for (const which of [2, 0, 1]) {
+      releases[which]?.();
+      await sends[which];
+    }
+    expect(await Promise.all(sends)).toEqual([true, false, true]);
+    expect(reason()).toBeNull();
+  });
+
   it("keeps the explanation when a list sent after it comes back without the refused edit", async () => {
     answers.push(busy, kept("o/b"), kept("o/a", "o/b", "o/c"));
     const { add } = openMirror();
