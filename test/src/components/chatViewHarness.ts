@@ -6,7 +6,7 @@ import ChatView from "../../../src/components/ChatView.vue";
 // URL, and a mounted view. In one place because the specs are split across two files (the questions
 // and dialogs have enough cases of their own to pass the line limit).
 
-export const turn = (...rows: { kind: string; text: string; call?: boolean; interruption?: boolean; omitted?: number }[]) => ({
+export const turn = (...rows: { kind: string; text: string; call?: boolean; interruption?: boolean; omitted?: number; clipped?: boolean }[]) => ({
   at: "2026-11-28T01:00:00.000Z",
   rows,
 });
