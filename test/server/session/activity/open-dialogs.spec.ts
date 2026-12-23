@@ -63,6 +63,24 @@ describe("a form an MCP server asks for", () => {
   it("is a dialog of its own beside another agent's, and not over its own agent's", () => {
     expect(after(permission("sub"), form("elicitation_dialog"))).toHaveLength(2);
     expect(after(question, form("elicitation_dialog"))).toEqual(after(question));
+    expect(after(form("elicitation_dialog"), form("elicitation_dialog"))).toEqual(after(form("elicitation_dialog")));
+  });
+
+  it("stands beside its own agent's permission request, whichever came first, and each ends by itself", () => {
+    const kinds = (...hooks: Parameters<typeof after>) => after(...hooks).map(({ kind }) => kind);
+    const opened = form("elicitation_dialog");
+    const bashEnds = { event: "PostToolUse", ...BASH };
+    expect(kinds(permission(), opened)).toEqual(["permission", "form"]);
+    expect(kinds(opened, permission())).toEqual(["form", "permission"]);
+    expect(kinds(permission(), opened, bashEnds)).toEqual(["form"]);
+    expect(kinds(permission(), opened, form("elicitation_response"))).toEqual(["permission"]);
+    expect(kinds(permission(), opened, { event: "PermissionRequest", ...EDIT })).toEqual(["form", "permission"]);
+    expect(kinds(permission(), opened, { event: "Stop" })).toEqual([]);
+  });
+
+  it.each(["PostToolUse", "PostToolUseFailure"])("ends on the %s of an MCP tool, and of no other", (event) => {
+    expect(after(form("elicitation_dialog"), { event, ...BASH })).toHaveLength(1);
+    expect(after(form("elicitation_dialog"), { event, toolName: "mcp__shop__order", toolInput: {} })).toEqual([]);
   });
 });
 
