@@ -17,6 +17,7 @@ import { officeGrid, type Bound } from "./officeChats";
 import { readResumableList, readSessionOccupancy } from "./useDirLists";
 import { officeDocumentsChanged } from "./officeChatStart";
 import { heldChatDraft, holdChatDraft } from "./chatDrafts";
+import { isRecord } from "../../common/isRecord";
 import { noteOpenedIn } from "./officeOpenedIn";
 
 export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
@@ -144,13 +145,19 @@ async function newConversation(grid: Bound, dir: string): Promise<string | null>
   return sessionWhenKnown(grid.state, placed.expanded);
 }
 
-async function post(path: string, body: unknown): Promise<boolean> {
+async function post(path: string, body: unknown): Promise<Response | null> {
   try {
     const res = await fetchWithTimeout(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return res.ok;
+    return res.ok ? res : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** When the server showed the document. A server that does not say, one from before it did, leaves it to the time of the answer. */
+async function shownAtOf(res: Response): Promise<number | undefined> {
+  const answer: unknown = await res.json().catch(() => null);
+  return isRecord(answer) && typeof answer.shownAt === "number" ? answer.shownAt : undefined;
 }
 
 /** `dropped`: the user left before the document was opened in a conversation. */
@@ -295,8 +302,8 @@ export function useOfficeDocuments() {
     if (!grid || !dir) return "failed";
     const openIn = async (session: string): Promise<boolean> => {
       const opened = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
-      if (opened) noteOpenedIn(session, doc.id);
-      return opened;
+      if (opened) noteOpenedIn(session, doc.id, await shownAtOf(opened));
+      return opened !== null;
     };
     const stopped = stoppedWhen(grid, dir, wanted);
     const about = await conversationsAbout(doc);
@@ -340,7 +347,7 @@ export function useOfficeDocuments() {
 
   /** Write version `n` back to the document's file. The list is read again, so the row shows the change. */
   async function restore(doc: OfficeDocumentRow, n: number): Promise<boolean> {
-    const restored = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/versions/${n}/restore`, {});
+    const restored = (await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/versions/${n}/restore`, {})) !== null;
     if (restored) await load();
     return restored;
   }

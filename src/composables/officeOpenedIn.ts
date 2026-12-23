@@ -11,7 +11,7 @@ export const officeOpenedIn = (): OpenedIn => opened;
 /** Counted up on each open, for whoever reads the documents list again then. */
 export const officeOpens = (): number => opens.value;
 
-/** The user opened document `documentId` in conversation `session`. */
+/** The user opened document `documentId` in conversation `session`, which showed it at `now_ms`. */
 export function noteOpenedIn(session: string, documentId: string, now_ms: number = Date.now()): void {
   const forSession = opened.get(session) ?? new Map<string, number>();
   forSession.set(documentId, now_ms);

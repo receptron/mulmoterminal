@@ -187,6 +187,19 @@ describe("the documents routes", () => {
     expect(publish).toHaveBeenCalledWith(`session:${SESSION}`, { ...stored.mock.calls[0]?.[1], ...OPENED_BY_USER });
   });
 
+  it("says when each was shown, the one stored last being the later", async () => {
+    let store = (): void => undefined;
+    const { call, stored } = serve();
+    stored.mockImplementationOnce(() => new Promise((resolve) => (store = () => resolve(true))));
+    const open = (id: string) => call(`/api/office/documents/${id}/open`, jsonPost({ sessionId: SESSION }));
+    const first = open("d1");
+    await vi.waitFor(() => expect(stored).toHaveBeenCalledTimes(1));
+    const second = JSON.parse((await open("d2")).text).shownAt;
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(second));
+    store();
+    expect(JSON.parse((await first).text).shownAt).toBeGreaterThan(second);
+  });
+
   // A document an agent moved is shown again this way, and is the agent's doing.
   it("publishes a card as it was stored when the user did not open it", async () => {
     const storeToolResult = vi.fn<CardPresenterDeps["storeToolResult"]>(async () => true);

@@ -144,6 +144,7 @@ export function mountOfficeDocumentRoutes(app: Express, deps: OfficeDocumentRout
     const card = await documents.open(req.params.id, sessionId);
     if (!card) return res.status(404).json({ error: "no such document" });
     await presentCard(deps, sessionId, card, OPENED_BY_USER);
-    return res.json({ ok: true });
+    // Taken once the card is out: two opened close together can be shown, and answered, in another order than asked for.
+    return res.json({ ok: true, shownAt: Date.now() });
   });
 }
