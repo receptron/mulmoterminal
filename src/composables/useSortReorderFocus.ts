@@ -71,11 +71,13 @@ const onSortAloneOf =
 
 // For a grid just changed under a screen that stays in front. A remote cell still waiting for its host is held until it
 // attaches, whatever has focus by then: the button pressed there may be disabled, which leaves focus on the body.
-// The selection goes with its page, as when the user turns it.
+// Read after the patch: a closed cell dropped in it moves others onto the page.
 const keepKeyboardInFrontOf = (state: Ref<GridState>, displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>) => (): void => {
   suppressAttachFocusUntilSettled(state.value.cells.map((c) => c.uid));
-  displayCells.value.filter((c) => hostStatusOf(c) === "pending").forEach((c) => holdFocusOnNextAttach(cellSlotKey(c.id)));
-  if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
+  void nextTick(() => {
+    displayCells.value.filter((c) => hostStatusOf(c) === "pending").forEach((c) => holdFocusOnNextAttach(cellSlotKey(c.id)));
+    if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
+  });
 };
 
 /** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows

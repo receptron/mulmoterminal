@@ -23,7 +23,7 @@ is closed and went. A cell already here whose terminal had stopped stayed stoppe
 - The page with the reopened cell is shown, since a cell connects by being mounted. The grid is ordered with the cell in
   it: a sort by status reads that of the cells it holds.
 - While a cell is enlarged, the reopened one takes its place, as a new cell does. The board starts an issue behind itself
-  (`behind`), so there no terminal that comes on screen with the change takes the keyboard, and a
+  (`behind`), so there no terminal that comes on screen with that change takes the keyboard, and a
   selection on the page before is dropped. That holds for a new session too.
 
 Apart from that, a chat the server has just started is placed as before.
@@ -35,3 +35,5 @@ Apart from that, a chat the server has just started is placed as before.
 - A sort by directory priority reads the priority of a directory new to the grid from the server, and can move the cell to
   another page after that, as for a cell started from the launch form.
 - A close from elsewhere within the one request Start makes does not stop the reopening: the user has asked for it.
+- What comes on screen later under the board, or a chat there that asks for something, can still take the keyboard, as
+  before. Holding it for as long as the board covers the grid is a rule about the board, whatever is started.

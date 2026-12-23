@@ -505,9 +505,10 @@ describe("useSortReorderFocus", () => {
   // The page turn stands in for a cell placed on the next page. The button pressed in front is disabled by then, so
   // nothing has focus.
   describe("for a change made under a screen in front of the grid", () => {
-    const turnedUnder = async (remote: string | null) => {
+    const turnedUnder = async (remote: string | null, reorder: { id: string; order: string[] } | null = null) => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = remote;
+      reorderInSetupOf.value = reorder;
       selectedUid.value = IDS.indexOf("a");
       page.value = 1;
       keepKeyboardInFront();
@@ -523,12 +524,15 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
-    it("holds that for a remote terminal that arrives once its host is known", async () => {
-      const w = await turnedUnder("c");
-      expect(document.querySelector('[data-id="c"]')).toBeNull();
+    it.each([
+      { name: "of the page turned to", remote: "c", reorder: null },
+      { name: "that the same patch moves onto the page", remote: "b", reorder: { id: "c", order: ["a", "c", "b", "d"] } },
+    ])("holds that for a remote terminal that arrives once its host is known: one $name", async ({ remote, reorder }) => {
+      const w = await turnedUnder(remote, reorder);
+      expect(document.querySelector(`[data-id="${remote}"]`)).toBeNull();
       answerHostList({ state: "known", ids: ["far"] });
       await settle();
-      expect(document.querySelector('[data-id="c"]')).not.toBeNull();
+      expect(document.querySelector(`[data-id="${remote}"]`)).not.toBeNull();
       expect(focusedId()).toBeNull();
       w.unmount();
     });
