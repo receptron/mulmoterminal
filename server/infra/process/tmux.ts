@@ -20,14 +20,17 @@ import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.j
 import {
   AGENT_PANE_FORMAT,
   AGENT_PANE_OPEN_FORMAT,
+  asApplicationKey,
   isAgentPaneAlone,
   KEY_ROUTE_CLIENT_FORMAT,
   KEY_ROUTE_PANE_FORMAT,
+  PANE_READS_FORMAT,
   parseClients,
   parsePaneInput,
   type KeyRoute,
 } from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
+import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 import {
   isAtLeast,
   isPsmuxVersion,
@@ -994,13 +997,13 @@ export async function tmuxHeldSessionIdsAsync(): Promise<string[] | null> {
 const UNKNOWN_FLAG = /unknown flag -S/;
 const WRITTEN = "written";
 
-/** Writes to the agent's pane itself, where it is alone and takes keys. What our client is given goes wherever that client
- *  is: to a popup or a prompt over the pane, which no format of tmux tells of. True only where tmux says that it wrote. */
-export const tmuxWriteToPane = (id: string, chunk: string): boolean => {
+// What our client is given goes wherever that client is: to a popup or a prompt over the pane, which no format of tmux
+// tells of. So this names the pane. True only where tmux says that it wrote.
+const writeByName = (id: string, chunk: string, isOpenFormat: string, extraFlags = ""): boolean => {
   const buffer = `mt-write-${randomUUID()}`;
   const paste = (flags: string) => {
-    const write = `paste-buffer ${flags} -b ${buffer} -t ${tmuxPaneTarget(id)} ; display-message -p ${WRITTEN}`;
-    return tmuxQuick(["load-buffer", "-b", buffer, "-", ";", "if-shell", "-F", "-t", tmuxPaneTarget(id), AGENT_PANE_OPEN_FORMAT, write], chunk);
+    const write = `paste-buffer ${flags}${extraFlags} -b ${buffer} -t ${tmuxPaneTarget(id)} ; display-message -p ${WRITTEN}`;
+    return tmuxQuick(["load-buffer", "-b", buffer, "-", ";", "if-shell", "-F", "-t", tmuxPaneTarget(id), isOpenFormat, write], chunk);
   };
   // tmux 3.7 rewrites control characters without -S. An older one writes them as they are, and refuses the flag before it writes.
   const first = paste("-S -r -d");
@@ -1008,6 +1011,25 @@ export const tmuxWriteToPane = (id: string, chunk: string): boolean => {
   const isWritten = status === 0 && stdout.trim() === WRITTEN;
   if (!isWritten) tmuxQuick(["delete-buffer", "-b", buffer]);
   return isWritten;
+};
+
+/** Writes to the agent's pane, byte for byte, where it is alone and takes keys. */
+export const tmuxWriteToPane = (id: string, chunk: string): boolean => writeByName(id, chunk, AGENT_PANE_OPEN_FORMAT);
+
+const wantsApplicationKeys = (id: string): boolean =>
+  parseTmuxFlag(tmuxQuick(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{keypad_cursor_flag}"]).stdout) === true;
+
+/** Types into the session's current pane as our client would with nothing over it: tmux marks a paste only for a program
+ *  that asked for the marks (a plain shell would print them), and cursor keys take the form the program asked for. */
+export const tmuxTypeIntoSession = (id: string, chunk: string): boolean => {
+  const pasteAt = chunk.indexOf(PASTE_START);
+  if (pasteAt >= 0 && chunk.endsWith(PASTE_END)) {
+    const keysBefore = chunk.slice(0, pasteAt);
+    const pasted = chunk.slice(pasteAt + PASTE_START.length, -PASTE_END.length);
+    return (keysBefore === "" || writeByName(id, keysBefore, PANE_READS_FORMAT)) && writeByName(id, pasted, PANE_READS_FORMAT, " -p");
+  }
+  const applied = asApplicationKey(chunk);
+  return writeByName(id, applied !== chunk && wantsApplicationKeys(id) ? applied : chunk, PANE_READS_FORMAT);
 };
 
 const TMUX_NOT_INSTALLED = /^spawn tmux ENOENT/;

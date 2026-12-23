@@ -20,6 +20,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxIsPsmux: () => false,
   tmuxWriteToPane: (_id: string, chunk: string) => pane.write(chunk),
+  tmuxTypeIntoSession: (_id: string, chunk: string) => pane.write(chunk),
 }));
 
 const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSession, sendToSession } =
@@ -151,7 +152,7 @@ describe("an answer's own bytes", () => {
   it("may have reached Claude though tmux did not say so: what follows does not clear, which would exit it", async () => {
     const { id, written } = idleClaude();
     host.ptys.set(id, { agent: "claude", tmux: true, term: { write: (chunk: string) => written.push(chunk) } });
-    pane.write = (chunk) => written.push(chunk) < 0;
+    pane.write = (chunk) => written.push(chunk) > 1; // only the first is not confirmed
     const answer = expect(answerWith(id, "Right")).rejects.toThrow("no live terminal");
     const next = send(id);
     await answer;

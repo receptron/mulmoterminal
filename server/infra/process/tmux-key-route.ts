@@ -26,6 +26,13 @@ export const AGENT_PANE_OPEN_FORMAT = [
   IS_RECORDER,
 ].reduce((all, one) => `#{&&:${all},${one}}`);
 
+/** "1" when what is written to the pane reaches a program. A mode does not matter: it takes a client's keys, not these. */
+export const PANE_READS_FORMAT = isEqual("pane_input_off", "0");
+
+const CURSOR_KEYS = ["A", "B", "C", "D"].map((letter) => `\x1b[${letter}`);
+/** What a program is sent for a cursor key once it has asked for application keys. A client's keys tmux translates itself. */
+export const asApplicationKey = (chunk: string): string => (CURSOR_KEYS.includes(chunk) ? chunk.replace("[", "O") : chunk);
+
 /** The keys go to the agent's pane, and no other is there to share them. A lone pane may be the user's own shell, left
  *  when the agent's has ended, so it is known by its command where `isRecorded` says that the agent's names the session. */
 export const isAgentPaneAlone = (stdout: string, isRecorded: boolean): boolean => {

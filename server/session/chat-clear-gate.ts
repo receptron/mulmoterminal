@@ -11,7 +11,7 @@
 // a meaningful prompt across a short follow-up ("continue") — so two different turns can show the
 // same text, and a gate reading it never got its allowance back.
 
-import { PASTE_START } from "../backends/remoteHost/terminalInput.js";
+import { PASTE_START } from "../../common/bracketedPaste.js";
 
 export interface ChatClearDeps {
   /** The host knows this session is sitting idle after a finished turn. */

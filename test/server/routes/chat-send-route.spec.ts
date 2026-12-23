@@ -7,7 +7,8 @@ import express from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_MAY_BE_TYPED, CHAT_TYPED_NOT_SENT, chatInterruptPath } from "../../../common/chatSend.js";
 import { mountChatSendRoute, readChatSendRequest } from "../../../server/routes/chat-send-route.js";
-import { createTerminalInputSender, InputBlockedError, PASTE_END, PASTE_START, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { createTerminalInputSender, InputBlockedError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 import { sanitizeTerminalLines } from "../../../common/terminalLines.js";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 

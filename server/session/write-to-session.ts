@@ -1,4 +1,4 @@
-import { tmuxIsPsmux, tmuxWriteToPane } from "../infra/process/tmux.js";
+import { tmuxIsPsmux, tmuxTypeIntoSession, tmuxWriteToPane } from "../infra/process/tmux.js";
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
 import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
@@ -11,9 +11,15 @@ import { noteUserTypedAtStartup } from "./agent-startup.js";
 // Its own module rather than a helper in index.ts, because it now has two callers that reach it
 // from different directions — the RemoteHost handlers and an /api route — and index.ts is the file
 // this repo keeps splitting apart (#548).
+//
+// Our pty is a tmux CLIENT, and what it is given goes to whatever that client shows: a popup, a prompt, or another session
+// it was switched to. So in tmux the session is named instead. psmux is written to through the client.
+const isWrittenByName = (sessionId: string): boolean => Boolean(ptys.get(sessionId)?.tmux) && !tmuxIsPsmux();
+
 const write = (sessionId: string, chunk: string): boolean => {
   const entry = ptys.get(sessionId);
   if (!entry) return false;
+  if (isWrittenByName(sessionId)) return tmuxTypeIntoSession(sessionId, chunk);
   try {
     entry.term.write(chunk);
     return true;
@@ -162,16 +168,16 @@ export const forgetUserInputClock = (sessionId: string): void => {
 export const writeToSession = (sessionId: string, chunk: string): boolean => {
   noteOtherWrite(sessionId);
   const written = write(sessionId, chunk);
-  if (written) noteCtrlC(sessionId, chunk);
+  // One that tmux does not confirm may have been written, and a second Ctrl-C soon after it exits Claude Code.
+  if (written || isWrittenByName(sessionId)) noteCtrlC(sessionId, chunk);
   return written;
 };
 
-/** The same, to the agent's own pane rather than to whatever our tmux client shows over it. psmux is written to as before. */
+/** The same, only where the agent's pane is alone and takes keys. psmux is written to as before. */
 export const writeToAgentPane = (sessionId: string, chunk: string): boolean => {
-  if (!ptys.get(sessionId)?.tmux || tmuxIsPsmux()) return writeToSession(sessionId, chunk);
+  if (!isWrittenByName(sessionId)) return writeToSession(sessionId, chunk);
   noteOtherWrite(sessionId);
   const written = tmuxWriteToPane(sessionId, chunk);
-  // One that is not known to have been written may have been, and a second Ctrl-C soon after it exits Claude Code.
   noteCtrlC(sessionId, chunk);
   return written;
 };

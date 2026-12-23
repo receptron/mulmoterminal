@@ -21,6 +21,7 @@
 
 import type { SessionAgent } from "../../../common/sessionAgent.js";
 import { submittableLineForAgent } from "../../../common/terminalSubmit.js";
+import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 import { sanitizeTerminalLines } from "../../../common/terminalLines.js";
 
 // Strip ALL control bytes (C0/C1 — ESC, Ctrl-C, CR/LF, and an embedded
@@ -35,9 +36,6 @@ const CONTROL_BYTES_RE = /[\u0000-\u001F\u007F-\u009F]+/g;
 // reach a shell for real (`HISTCONTROL=ignorespace`). Text that needs to END in a space to submit
 // gets that from submittableLine, AFTER this emptiness decision — never by trimming less (#1142).
 export const sanitizeTerminalInput = (text: string): string => text.replace(CONTROL_BYTES_RE, " ").replace(/\s+/g, " ").trim();
-
-export const PASTE_START = "\x1b[200~";
-export const PASTE_END = "\x1b[201~";
 
 // An agent's input box keeps whatever the user typed on the host until they submit it,
 // so a paste lands AFTER that draft and the two are submitted merged — "yes I already

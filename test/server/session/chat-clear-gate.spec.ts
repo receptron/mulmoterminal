@@ -3,7 +3,8 @@
 // key that interrupts a running turn, so what is pinned is every way it must NOT be sent.
 import { describe, it, expect } from "vitest";
 import { createChatClearGate, notingPastes } from "../../../server/session/chat-clear-gate.js";
-import { createTerminalInputSender, CLEAR_BOX, PASTE_END, PASTE_START } from "../../../server/backends/remoteHost/terminalInput.js";
+import { createTerminalInputSender, CLEAR_BOX } from "../../../server/backends/remoteHost/terminalInput.js";
+import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 
 const SESSION = "s1";
 

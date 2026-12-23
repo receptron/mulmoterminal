@@ -18,9 +18,10 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   spawnCapture: (_file: string, args: string[], { input, timeoutMs }: { input?: string; timeoutMs?: number } = {}) => tmux.answer({ args, input, timeoutMs }),
 }));
 const { spawnCapture: run } = await vi.importActual<{ spawnCapture: typeof spawnCapture }>("../../../../server/infra/process/spawnCapture");
-const { tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
+const { tmuxTypeIntoSession, tmuxWriteToPane } = await import("../../../../server/infra/process/tmux");
 
 const ID = "11111111-2222-4333-8444-555555555555";
+const DOWN = "\u001b[B";
 const TEXT = '\u001b[200~a\n"$x"; 日本\u001b[201~';
 
 it("hands a program its input", () => {
@@ -76,7 +77,8 @@ const WAIT = { timeout: 20_000, interval: 50 };
 const KEEP_INPUT = [
   "const [file, keep] = [process.argv[1], require('node:fs')]",
   "process.stdin.setRawMode(true).on('data', (keys) => keep.appendFileSync(file, keys))",
-  "keep.writeFileSync(file, '')",
+  // A mode it is told to ask for, before it says that it is there.
+  "process.stdout.write((process.argv[2] ?? '').startsWith('\\u001b') ? process.argv[2] : '', () => keep.writeFileSync(file, ''))",
 ].join("; ");
 
 describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
@@ -97,7 +99,7 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
   });
   beforeEach(async () => {
     real(["kill-session", "-t", `=mt-${ID}`]);
-    rmSync(path.join(dir, "agent"), { force: true });
+    ["agent", "asking", "other", "another"].forEach((name) => rmSync(path.join(dir, name), { force: true }));
     real(["new-session", "-d", "-s", `mt-${ID}`, ...reader("agent", `mt-${ID}`)]);
     await isReading("agent");
   }, 30_000);
@@ -144,6 +146,63 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
     await isReading("left");
     refusesAll();
     expect(received("left")).toBe("");
+  });
+  describe("tmuxTypeIntoSession", () => {
+    const type = (text: string) => tmuxTypeIntoSession(ID, text);
+    const asks = (modes: string) => real(["respawn-pane", "-k", "-t", pane, ...reader("asking", modes)]);
+    const both = (name: string, text: string) => vi.waitFor(() => expect(received(name)).toBe(text), WAIT);
+
+    it("marks a paste only for a program that asked for it, and leaves every other byte as it is", async () => {
+      expect([type(TEXT), type(`\u0003${TEXT}`), type("\r"), type("\u001b")]).toEqual([true, true, true, true]);
+      await both("agent", `a\n"$x"; 日本\u0003a\n"$x"; 日本\r\u001b`);
+      asks("\u001b[?2004h");
+      await isReading("asking");
+      expect([type(TEXT), type(`\u0003${TEXT}`)]).toEqual([true, true]);
+      await both("asking", `${TEXT}\u0003${TEXT}`);
+      expect(real(["list-buffers"]).stdout).toBe("");
+    });
+    it("gives a cursor key the form the program asked for", async () => {
+      expect([type(DOWN), type(`${DOWN}${DOWN}`)]).toEqual([true, true]);
+      await both("agent", DOWN.repeat(3));
+      asks("\u001b[?1h");
+      await isReading("asking");
+      expect([type(DOWN), type("[B")]).toEqual([true, true]);
+      await both("asking", "\u001bOB[B");
+    });
+    it("reaches the program while the pane is scrolled back, and leaves it so", async () => {
+      real(["copy-mode", "-t", pane]);
+      expect(type("q")).toBe(true);
+      await both("agent", "q");
+      expect(real(["display-message", "-p", "-t", pane, "#{pane_in_mode}"]).stdout.trim()).toBe("1");
+    });
+    it("goes to the pane the user is on in a terminal they have split", async () => {
+      real(["split-window", "-t", pane, ...reader("other")]);
+      await isReading("other");
+      expect(type("here")).toBe(true);
+      await both("other", "here");
+      expect(received("agent")).toBe("");
+    });
+    it("says so when nothing reads it: input off, the program ended, no session", async () => {
+      const refuses = () => {
+        expect(type("LOST")).toBe(false);
+        expect(real(["list-buffers"]).stdout).toBe("");
+      };
+      real(["select-pane", "-d", "-t", pane]);
+      refuses();
+      real(["select-pane", "-e", "-t", pane]);
+      expect(type("KEPT")).toBe(true);
+      await both("agent", "KEPT");
+      real(["set-option", "-p", "-t", pane, "remain-on-exit", "on"]);
+      real(["respawn-pane", "-k", "-t", pane, "true"]);
+      await vi.waitFor(() => expect(real(["display-message", "-p", "-t", pane, "#{pane_dead}"]).stdout.trim()).toBe("1"), WAIT);
+      refuses();
+      real(["new-session", "-d", "-s", "mt-another", ...reader("another")]);
+      await isReading("another");
+      real(["kill-session", "-t", `=mt-${ID}`]);
+      refuses();
+      expect(received("another")).toBe("");
+      real(["kill-session", "-t", "=mt-another"]);
+    });
   });
   it("writes nothing where there is no session", async () => {
     real(["new-session", "-d", "-s", "mt-another", ...reader("another")]);
