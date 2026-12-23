@@ -13,17 +13,19 @@ export function useOfficeCollectionsGuide(onList: () => boolean) {
   const busy = ref(false);
   const full = ref(false);
 
-  // Each time the list comes on screen it is read again; an answer to an earlier read is not used.
-  let reading = 0;
+  // Counted up each time the list comes on screen or leaves it. What was asked for on an earlier visit, a read or a
+  // start, is dropped: the list being on screen again does not mean the user still wants it.
+  let visit = 0;
   watch(
     shown,
     async (on) => {
       full.value = false;
-      const mine = ++reading;
+      busy.value = false;
+      const mine = ++visit;
       count.value = null;
       if (!on) return;
       const rows = await readOfficeCollections();
-      if (mine === reading) count.value = rows ? rows.length : null;
+      if (mine === visit) count.value = rows ? rows.length : null;
     },
     { immediate: true },
   );
@@ -33,7 +35,9 @@ export function useOfficeCollectionsGuide(onList: () => boolean) {
     if (busy.value) return;
     busy.value = true;
     full.value = false;
-    const outcome = await startOfficeRequest(request, () => shown.value);
+    const mine = visit;
+    const outcome = await startOfficeRequest(request, () => shown.value && mine === visit);
+    if (mine !== visit) return;
     busy.value = false;
     if (outcome === "full") full.value = true;
     else if (outcome === "ready") void router.push({ name: OFFICE_ROUTE });
