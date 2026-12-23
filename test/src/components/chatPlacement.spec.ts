@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { withChat } from "../../../src/components/chatPlacement";
-import { MAX_TERMINALS, type Cell, type GridState } from "../../../src/components/gridTabs";
+import { withCell, withChat, withRestoredCell } from "../../../src/components/chatPlacement";
+import { MAX_TERMINALS, type Cell, type GridState, type NewCell } from "../../../src/components/gridTabs";
 
 const SESSION = "33333333-3333-4333-8333-333333333333";
 const cellOf = (uid: number, more: Partial<Cell> = {}): Cell => ({ uid, id: `cell-${uid}`, session: `s-${uid}`, cwd: "/w", ...more });
@@ -33,5 +33,46 @@ describe("withChat", () => {
     const placed = withChat(full({ session: SESSION }), { ...chat, resumedIn: "/worktree" }, "/spawn");
     expect(placed?.cells).toHaveLength(MAX_TERMINALS);
     expect(placed?.cells[0]).toMatchObject({ uid: MAX_TERMINALS, session: SESSION, cwd: "/worktree", opened: true });
+  });
+});
+
+describe("withCell", () => {
+  const asked = (more: Partial<NewCell> = {}): NewCell => ({ session: SESSION, cwd: "/asked", ...more });
+
+  it("adds a cell after the one it was asked from for a session with no cell here", () => {
+    const placed = withCell(gridOf([cellOf(0), cellOf(1)]), 0, asked());
+    expect(placed?.uid).toBe(2);
+    expect(placed?.grid.cells.map((cell) => cell.uid)).toEqual([0, 2, 1]);
+    expect(placed?.grid.cells[1]).toMatchObject({ session: SESSION, opened: true });
+  });
+
+  it("opens the session again in the cell it has, whose settings stay", () => {
+    const placed = withCell(gridOf([cellOf(0, { session: SESSION, account: "second" }), cellOf(1)]), 1, asked());
+    expect(placed?.uid).toBe(2);
+    expect(placed?.grid.cells.map((cell) => cell.uid)).toEqual([2, 1]);
+    expect(placed?.grid.cells[0]).toMatchObject({ session: SESSION, cwd: "/asked", account: "second", opened: true });
+  });
+
+  it.each<[string, Partial<Cell>, Partial<NewCell>]>([
+    ["remote here, local asked", { remoteHost: "lx" }, {}],
+    ["local here, remote asked", {}, { remoteHost: "lx" }],
+    ["another host", { remoteHost: "other" }, { remoteHost: "lx" }],
+  ])("takes the same id on another host for another session: %s", (_name, here, more) => {
+    expect(withCell(gridOf([cellOf(0, { session: SESSION, ...here })]), 0, asked(more))?.grid.cells).toHaveLength(2);
+  });
+
+  it("does not take a cell with no session yet for one that has none either", () => {
+    expect(withCell(gridOf([cellOf(0, { session: null, autoStart: true })]), 0, asked({ session: null, autoStart: true }))?.grid.cells).toHaveLength(2);
+  });
+
+  it("goes to the cell a session has in a full grid, and has no place for another", () => {
+    expect(withCell(full({ session: SESSION }), 0, asked())).toMatchObject({ uid: MAX_TERMINALS });
+    expect(withCell(full(), 0, asked())).toBeNull();
+  });
+
+  it("leaves the cell as it is for one restored from a stored layout", () => {
+    const grid = gridOf([cellOf(0, { session: SESSION })]);
+    expect(withRestoredCell(grid, 0, asked())).toEqual({ grid, uid: 0 });
+    expect(withRestoredCell(gridOf([cellOf(0)]), 0, asked())?.grid.cells[1]).not.toHaveProperty("opened");
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
+import { registerNewTerminalHandler, type NewTerminalRequest } from "../../../src/composables/useNewTerminal";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { isRemovingWorktree } from "../../../src/components/worktreeRemovals";
@@ -1806,6 +1807,7 @@ describe("TerminalCell", () => {
     branch: string | null;
     task: string;
     dirty: boolean;
+    session?: { id: string; agent: string; attached: boolean };
   }
   function mockFetchWithWorktrees(worktrees: Wt[] = [], created: { path: string; branch: string } = { path: "/wt/fix-login", branch: "agent/fix-login" }) {
     const posts: { url: string; body: string }[] = [];
@@ -1865,6 +1867,25 @@ describe("TerminalCell", () => {
     const term = w.findComponent({ name: "TerminalView" });
     expect(term.exists()).toBe(true);
     expect(term.props("cwd")).toBe("/wt/old-task");
+  });
+
+  // The row offers it: the other cell is not connected, so the server sees nobody attached (#4232).
+  it.each([
+    { name: "hands a worktree's session to the cell that has it", held: true },
+    { name: "resumes a worktree's session no cell has in this cell", held: false },
+  ])("$name", async ({ held }) => {
+    const id = "99999999-9999-4999-8999-999999999999";
+    mockFetchWithWorktrees([{ path: "/wt/old", branch: "agent/old", task: "old", dirty: false, session: { id, agent: "codex", attached: false } }]);
+    const asked: NewTerminalRequest[] = [];
+    const off = registerNewTerminalHandler((request) => void asked.push(request));
+    const w = mountCell(null, { initialCwd: "/home/me/repo", defaultCwd: WORKSPACE, openSessionIds: held ? [id] : [] });
+    await flushPromises();
+    await w.find('[data-testid="worktree-reuse"]').trigger("click");
+    await flushPromises();
+    expect(w.findComponent({ name: "TerminalView" }).exists()).toBe(!held);
+    expect(asked.map((request) => request.cell)).toEqual(held ? [{ session: id, cwd: "/wt/old", agent: "codex" }] : []);
+    off();
+    w.unmount();
   });
 
   it("removes a clean worktree (deleteBranch, no force) without confirming", async () => {

@@ -6,7 +6,6 @@ import LaunchPanel from "./LaunchPanel.vue";
 import { placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
-import { openedNow } from "./cellOpening";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
@@ -28,7 +27,6 @@ import {
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
-  openedByUser,
   revealCell,
   shellCell,
   isOccupied,
@@ -94,7 +92,7 @@ import { isDrawnResult } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
-import { withChat } from "./chatPlacement";
+import { withCell, withChat, withRestoredCell } from "./chatPlacement";
 import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell";
 
 // The multi-terminal grid view, shown at /terminals. Leaving the grid is just a
@@ -431,9 +429,10 @@ let offNewTerminal: (() => void) | null = null;
 // cap can be reached by another terminal between opening the panel and pressing Start, which is
 // why checking it once at open time is not enough.
 function placeCell(afterUid: number, cell: NewCell, restored = false): boolean {
-  if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
-  showCell(insertCellAfter(state.value, afterUid, restored ? openedNow(cell) : openedByUser(cell)), state.value.nextUid);
-  return true;
+  const placed = (restored ? withRestoredCell : withCell)(state.value, afterUid, cell);
+  if (placed?.grid === state.value) jumps.jumpToTerminal(placed.uid);
+  else if (placed) showCell(placed.grid, placed.uid);
+  return placed !== null;
 }
 /** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
 function showCell(next: GridState, uid: number): void {
