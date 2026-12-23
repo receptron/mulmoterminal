@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { wholeListSavesWentWell } from "../../composables/wholeListSaver";
+import { wholeListSavesSettled, wholeListSavesWentWell } from "../../composables/wholeListSaver";
 import { reloadConfigFile, type ConfigReloadOutcome } from "../../composables/configReload";
 import { reloadPage } from "../../utils/reloadPage";
 
@@ -12,13 +12,16 @@ const { t } = useI18n();
 const busy = ref(false);
 const refusal = ref<Extract<ConfigReloadOutcome, { ok: false }> | null>(null);
 
-// Stops only before the server is asked: once it has read the file, a page left as it was would save the
-// old lists over it. Not an event for the modal, which may be closed by then.
+// Saves are waited for before, so the file has them, and after, because reloading the page drops one
+// still waiting its turn. A failed one stops it only before: once the server has read the file, this page
+// is out of date. Not an event for the modal, which may be closed by then.
 async function reloadOnceSaved(): Promise<void> {
   if (!(await wholeListSavesWentWell())) return;
   const outcome = await reloadConfigFile();
   refusal.value = outcome.ok ? null : outcome;
-  if (outcome.ok) reloadPage();
+  if (!outcome.ok) return;
+  await wholeListSavesSettled();
+  reloadPage();
 }
 
 async function reload() {

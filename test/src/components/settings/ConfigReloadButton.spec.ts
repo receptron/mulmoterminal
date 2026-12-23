@@ -7,10 +7,11 @@ import { createWholeListSaver } from "../../../../src/composables/wholeListSaver
 import { i18n } from "../../../../src/i18n";
 
 const outcome = vi.hoisted(() => ({ value: { ok: true } as { ok: true } | { ok: false; error: string; problems: string[] } }));
-const order = vi.hoisted(() => ({ calls: [] as string[], answers: [] as (() => void)[] }));
+const order = vi.hoisted(() => ({ calls: [] as string[], answers: [] as (() => void)[], duringReload: () => {} }));
 vi.mock("../../../../src/composables/configReload", () => ({
   reloadConfigFile: async () => {
     order.calls.push("reload");
+    order.duringReload();
     return outcome.value;
   },
 }));
@@ -31,6 +32,7 @@ afterEach(() => {
   order.calls = [];
   order.answers = [];
   page.reloads = 0;
+  order.duringReload = () => {};
   forgetConfigSaveFailure();
 });
 
@@ -70,6 +72,20 @@ describe("ConfigReloadButton", () => {
     order.answers[1]();
     await flushPromises();
     expect(order.calls).toEqual(["save a", "save b", "reload"]);
+    expect(page.reloads).toBe(1);
+  });
+
+  it("waits for one made while the server reads the file, and reloads even if that one failed", async () => {
+    const { save } = createWholeListSaver<string[]>("prRepos", ref<string[]>([]), () => []);
+    order.duringReload = () => void save(["late"]);
+    const wrapper = mount(ConfigReloadButton, { global: { plugins: [i18n] } });
+    await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
+    await flushPromises();
+    expect(order.calls).toEqual(["reload", "save late"]);
+    expect(page.reloads).toBe(0);
+    noteConfigSaveFailed({ askedAt: configSaveTicket(), draft: null }, { kind: "busy", backup: null });
+    order.answers[0]();
+    await flushPromises();
     expect(page.reloads).toBe(1);
   });
 

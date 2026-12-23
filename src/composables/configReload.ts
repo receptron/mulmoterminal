@@ -1,4 +1,3 @@
-import { readonly, ref } from "vue";
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
@@ -8,20 +7,7 @@ export type ConfigReloadOutcome = { ok: true } | { ok: false; error: string; pro
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
 
-const underWay = ref(false);
-
-/** From asking the server until this page is reloaded, or the server says no. What the page shows is
- *  then about to be replaced, so an edit made from it would undo what the server just read. */
-export const configFileReloading = readonly(underWay);
-
 export async function reloadConfigFile(): Promise<ConfigReloadOutcome> {
-  underWay.value = true;
-  const outcome = await askForReload();
-  if (!outcome.ok) underWay.value = false;
-  return outcome;
-}
-
-async function askForReload(): Promise<ConfigReloadOutcome> {
   try {
     const res = await fetchWithTimeout("/api/config/reload", { method: "POST" });
     if (res.ok) return { ok: true };

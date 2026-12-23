@@ -20,7 +20,6 @@ import { launchAgent } from "../composables/useChatLauncher";
 import SettingsButton from "./SettingsButton.vue";
 import AppVersionLine from "./settings/AppVersionLine.vue";
 import ConfigReloadButton from "./settings/ConfigReloadButton.vue";
-import { configFileReloading } from "../composables/configReload";
 import ConfigSaveFailureNotice from "./settings/ConfigSaveFailureNotice.vue";
 import ThemeSection from "./settings/ThemeSection.vue";
 import TerminalFontSizeSection from "./settings/TerminalFontSizeSection.vue";
@@ -280,8 +279,7 @@ useModalKeyboard({
         </button>
       </div>
 
-      <!-- `|| undefined`: Vue writes `inert="false"`, which is inert. -->
-      <div class="flex min-h-0 flex-1 flex-col sm:flex-row" data-testid="settings-body" :inert="configFileReloading || undefined">
+      <div class="flex min-h-0 flex-1 flex-col sm:flex-row">
         <select
           class="m-3 mb-0 shrink-0 cursor-pointer rounded-lg border border-border bg-elevated px-2 py-1.5 text-[12px] text-fg sm:hidden"
           :value="activeTab"
