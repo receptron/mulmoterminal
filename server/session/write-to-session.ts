@@ -171,7 +171,8 @@ export const writeToAgentPane = (sessionId: string, chunk: string): boolean => {
   if (!ptys.get(sessionId)?.tmux || tmuxIsPsmux()) return writeToSession(sessionId, chunk);
   noteOtherWrite(sessionId);
   const written = tmuxWriteToPane(sessionId, chunk);
-  if (written) noteCtrlC(sessionId, chunk);
+  // One that is not known to have been written may have been, and a second Ctrl-C soon after it exits Claude Code.
+  noteCtrlC(sessionId, chunk);
   return written;
 };
 

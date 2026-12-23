@@ -60,7 +60,14 @@ type Limited = keyof typeof ASK_LIMITS;
 
 const trimmed = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 // As the terminal takes it, so that two labels which differ on the screen still differ in the answer typed back.
-const oneLine = (value: unknown): string => (typeof value === "string" ? sanitizeTerminalLines(value).replace(/\s+/g, " ").trim() : "");
+// Half of a surrogate pair is written there as U+FFFD, whichever half it was.
+const oneLine = (value: unknown): string =>
+  typeof value === "string"
+    ? sanitizeTerminalLines(value)
+        .replace(/\p{Surrogate}/gu, "\uFFFD")
+        .replace(/\s+/g, " ")
+        .trim()
+    : "";
 const TYPED_BACK: ReadonlySet<Limited> = new Set<Limited>(["decision", "label"]);
 const textOf = (name: Limited, value: unknown): string => (TYPED_BACK.has(name) ? oneLine(value) : trimmed(value));
 

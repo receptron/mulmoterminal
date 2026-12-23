@@ -42,6 +42,11 @@ describe("the arguments", () => {
     ["an option that leads nowhere", { ...ARGS, options: [ARGS.options[0], { label: "Right" }] }, "`consequence`"],
     ["an option that is text", { ...ARGS, options: ["Left", "Right"] }, "{ label, consequence }"],
     ["two options of one label", { ...ARGS, options: [ARGS.options[0], { label: "Left ", consequence: "x" }] }, "same label"],
+    [
+      "two labels that are written as the same bytes",
+      { ...ARGS, options: ["\ud800", "\ud801"].map((half) => ({ label: `Left${half}`, consequence: "x" })), recommended: "Left\ud800" },
+      "same label",
+    ],
     ["two labels the terminal cannot tell apart", { ...ARGS, options: [ARGS.options[0], { label: "Le\u0007ft", consequence: "x" }] }, "same label"],
     [
       "two labels that look the same",

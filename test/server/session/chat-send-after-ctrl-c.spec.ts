@@ -13,7 +13,14 @@ const host = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../server/session/registry.js", () => host);
-vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => undefined }));
+const config = vi.hoisted((): { submit: string | undefined } => ({ submit: undefined }));
+vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => config.submit }));
+const pane = vi.hoisted((): { write: (chunk: string) => boolean } => ({ write: () => false }));
+vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
+  ...(await original<object>()),
+  tmuxIsPsmux: () => false,
+  tmuxWriteToPane: (_id: string, chunk: string) => pane.write(chunk),
+}));
 
 const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSession, sendToSession } =
   await import("../../../server/session/session-input.js");
@@ -117,6 +124,39 @@ describe("an answer, beside what else the host types", () => {
     await answer;
     await send(id);
     expect(written.map((chunk) => chunk.startsWith(CTRL_C))).toEqual([true, false, false, false]);
+    forgetUserInputClock(id);
+  });
+});
+
+describe("an answer's own bytes", () => {
+  it.each([
+    ["claude", "esc-cr", " ", "\x1b\r"],
+    ["claude", "default", " ", "\r"],
+    ["codex", "esc-cr", "", "\r"],
+  ])("for %s with %s end so that its Enter submits", async (agent, submit, ending, enter) => {
+    const { id, written } = idleClaude();
+    config.submit = submit;
+    host.ptys.set(id, { agent, term: { write: (chunk: string) => written.push(chunk) } });
+    const answer = sendAnswerToSession(id, "see @docs", { multiline: true });
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+    await answer;
+    config.submit = undefined;
+    expect(written).toEqual([`${agent === "claude" ? CTRL_C : ""}\x1b[200~see @docs${ending}\x1b[201~`, enter]);
+    forgetUserInputClock(id);
+  });
+
+  it("may have reached Claude though tmux did not say so: what follows does not clear, which would exit it", async () => {
+    const { id, written } = idleClaude();
+    host.ptys.set(id, { agent: "claude", tmux: true, term: { write: (chunk: string) => written.push(chunk) } });
+    pane.write = (chunk) => written.push(chunk) < 0;
+    const answer = expect(sendAnswerToSession(id, "Right", { multiline: true })).rejects.toThrow("no live terminal");
+    const next = send(id);
+    await answer;
+    expect(hostMayClearBox(id)).toBe(false);
+    await next;
+    expect(written.map((chunk) => chunk.includes(CTRL_C))).toEqual([true, false, false]);
+    await vi.advanceTimersByTimeAsync(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS + 1);
+    expect(hostMayClearBox(id)).toBe(true);
     forgetUserInputClock(id);
   });
 });
