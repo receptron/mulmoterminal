@@ -319,13 +319,13 @@ describe("an answer that comes back after the next question was read", () => {
     await w.get('[data-testid="board-cell-screen-load"]').trigger("click");
     await flushPromises();
     const pane = w.getComponent(QuestionPane);
-    const option = pane.get('[data-testid="question-option"]');
+    const option = pane.get<HTMLButtonElement>('[data-testid="question-option"]');
     const draft = pane.get('[data-testid="question-other"]');
     const answersSent = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/answer")).length;
     expect(pane.get("fieldset").attributes("disabled")).toBeDefined();
     await draft.setValue("mine");
-    option.element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    draft.element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+    option.element.click();
+    pane.get<HTMLButtonElement>('[data-testid="question-other-btn"]').element.click();
     await flushPromises();
     expect(answersSent()).toBe(1);
     expect(option.attributes("aria-pressed")).toBe("false");

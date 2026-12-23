@@ -64,7 +64,7 @@ const otherId = useId();
 
 function sayOther(): void {
   const text = other.value.trim();
-  if (text && !props.busy) emit("say", text);
+  if (text) emit("say", text);
 }
 
 watch(
@@ -88,7 +88,7 @@ const chosen = (qi: number, oi: number): boolean => picks.value[qi]?.includes(oi
 const canSubmit = computed(() => questions.value.every((question, qi) => question.multiSelect || picks.value[qi]?.length === 1));
 
 function submit(): void {
-  if (!canSubmit.value || props.busy) return;
+  if (!canSubmit.value) return;
   emit(
     "answer",
     picks.value.map((chosenIndexes) => [...chosenIndexes]),
@@ -100,7 +100,7 @@ const toggled = (current: readonly number[], oi: number): number[] =>
 
 function choose(qi: number, oi: number): void {
   const question = questions.value[qi];
-  if (!question || props.busy) return;
+  if (!question) return;
   const current = picks.value[qi] ?? [];
   const next = question.multiSelect ? toggled(current, oi) : [oi];
   picks.value = picks.value.map((entry, idx) => (idx === qi ? next : entry));
