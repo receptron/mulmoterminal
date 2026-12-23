@@ -5,24 +5,33 @@ import { defineComponent, h, nextTick, ref, vShow, withDirectives } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { goToGrid } from "../../../src/composables/gridCover";
+import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { useInertWhileCovered } from "../../../src/composables/useInertWhileCovered";
 
 const ENLARGED = 1;
 const OTHER = 2;
 const enlargedUid = ref<number | null>(null);
 const tiles = ref([ENLARGED, OTHER]);
+const lentUid = ref<number | null>(null);
 const inertAtPatch: boolean[] = [];
+const mayTakeAtPatch: number[][] = [];
 
 const Grid = defineComponent({
   setup() {
     const stage = ref<HTMLElement | null>(null);
-    useInertWhileCovered(stage, { uid: () => enlargedUid.value, focus: (uid) => document.getElementById(`t${uid}`)?.focus() });
+    useInertWhileCovered(stage, {
+      enlargedUid: () => enlargedUid.value,
+      lentUid: () => lentUid.value,
+      allUids: () => tiles.value,
+      focus: (uid) => document.getElementById(`t${uid}`)?.focus(),
+    });
     return () => {
       inertAtPatch.push(stage.value?.hasAttribute("inert") ?? false);
+      mayTakeAtPatch.push(tiles.value.filter(enlargedMayTakeFocus));
       return h(
         "div",
         { ref: stage, "data-testid": "stage", "data-route": String(router.currentRoute.value.name) },
-        tiles.value.map((uid) => h("textarea", { id: `t${uid}`, key: uid })),
+        tiles.value.map((uid) => h("div", { "data-uid": uid, key: uid }, h("textarea", { id: `t${uid}` }))),
       );
     };
   },
@@ -45,6 +54,7 @@ const outside = (shown: boolean): HTMLElement => {
 
 beforeEach(async () => {
   enlargedUid.value = null;
+  lentUid.value = null;
   tiles.value = [ENLARGED, OTHER];
   await visit("/terminals");
 });
@@ -169,6 +179,27 @@ describe("when the grid shows again", () => {
     expect(document.activeElement).toBe(terminal(ENLARGED));
   });
 
+  it("gives it back to the field inside a plugin's shadow root", async () => {
+    mountGrid();
+    const host = document.querySelector("[data-uid]")?.appendChild(document.createElement("div"));
+    const field = host?.attachShadow({ mode: "open" }).appendChild(document.createElement("input"));
+    field?.focus();
+    expect(host?.shadowRoot?.activeElement).toBe(field);
+    await visit("/library");
+    expect(host?.shadowRoot?.activeElement).toBeNull();
+    await visit("/terminals");
+    expect(host?.shadowRoot?.activeElement).toBe(field);
+  });
+
+  it("lets no terminal take it by itself in that patch", async () => {
+    mountGrid();
+    await visit("/collections");
+    mayTakeAtPatch.length = 0;
+    await visit("/terminals");
+    expect(mayTakeAtPatch).toEqual([[]]);
+    expect(tiles.value.filter(enlargedMayTakeFocus)).toEqual(tiles.value);
+  });
+
   it("is open before anything in it is patched", async () => {
     mountGrid();
     await visit("/github/board");
@@ -191,14 +222,62 @@ describe("goToGrid", () => {
     expect(isInert()).toBe(true);
   });
 
-  it("covers the grid again when the navigation is refused", async () => {
+  it("lets only the cell coming back from a collection not take the keyboard", async () => {
     mountGrid();
+    await visit("/collections");
+    lentUid.value = OTHER;
+    mayTakeAtPatch.length = 0;
+    const back = goToGrid("/terminals");
+    terminal(ENLARGED)?.focus();
+    await back;
+    await flushPromises();
+    expect(mayTakeAtPatch.at(-1)).toEqual([ENLARGED]);
+  });
+
+  it("lets it when it is the one gone to, and not when another is enlarged", async () => {
+    mountGrid();
+    lentUid.value = OTHER;
+    const goToLent = async (): Promise<number[] | undefined> => {
+      await visit("/collections");
+      const back = goToGrid("/terminals");
+      terminal(OTHER)?.focus();
+      await back;
+      await flushPromises();
+      return mayTakeAtPatch.at(-1);
+    };
+    expect(await goToLent()).toEqual([ENLARGED, OTHER]);
+    enlargedUid.value = ENLARGED;
+    await flushPromises();
+    expect(await goToLent()).toEqual([ENLARGED]);
+  });
+
+  it("gives the keyboard again to the cell gone to when the patch takes it away", async () => {
+    mountGrid();
+    enlargedUid.value = ENLARGED;
+    await visit("/office/documents");
+    const back = goToGrid("/terminals");
+    const box = terminal(ENLARGED)?.parentElement?.appendChild(document.createElement("input"));
+    box?.focus();
+    const stop = router.afterEach(() => box?.remove());
+    await back;
+    await flushPromises();
+    stop();
+    expect(document.activeElement).toBe(terminal(ENLARGED));
+  });
+
+  it("covers the grid again when the navigation is refused, and still knows what had the keyboard", async () => {
+    mountGrid();
+    terminal(OTHER)?.focus();
     await visit("/github/board");
     const allow = router.beforeEach(() => false);
     await goToGrid("/terminals");
     await nextTick();
     allow();
     expect(isInert()).toBe(true);
+    outside(true).focus();
+    outside(false).focus();
+    await visit("/terminals");
+    expect(document.activeElement).toBe(terminal(OTHER));
   });
 
   it("covers it again when the navigation fails", async () => {

@@ -17,6 +17,10 @@ can see. The Overview took the keyboard back from terminals only; the other view
   refused.
 - When the grid shows again the keyboard goes back to where it was in it. If another cell was enlarged meanwhile, that
   one gets it: the cell that had it is out of sight. A control on screen that has the keyboard keeps it.
+- When the screen was just closed, that is the only thing that decides: cells that mount or change size in the patch are
+  kept from focusing themselves, with the list a sort already uses (`sortEntrantFocus.ts`). When someone went to a cell,
+  that cell gets it again if the patch took it away, and only the chat coming back from beside a collection is kept from
+  it: it mounts again, possibly out of sight under an enlarged cell.
 
 ## Checked against the issue's questions
 
@@ -30,4 +34,6 @@ can see. The Overview took the keyboard back from terminals only; the other view
   user, and holds a remote terminal that attaches after the grid is back.
 - A page loaded on a full-screen view and then left for the tiled grid has no terminal with the keyboard until one is
   clicked: none had it before.
+- A refocus still pending from a zoom made moments before the view was opened and closed again: it goes to the enlarged
+  cell, which is on screen.
 - #4239 (a remote cell taking the keyboard late on the grid itself) is another case.

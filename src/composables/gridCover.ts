@@ -6,11 +6,17 @@ import { isGridScreen } from "./officeMode";
 
 const goingToGrid = ref(0);
 
-/** False from the moment the grid is on its way back (`goToGrid`). Before the first navigation nothing is in front. */
-export const gridCovered = computed(() => {
+/** By the address alone. Before the first navigation nothing is in front. */
+export const screenInFront = computed(() => {
   const { name } = router.currentRoute.value;
-  return goingToGrid.value === 0 && name !== undefined && !isGridScreen(name);
+  return name !== undefined && !isGridScreen(name);
 });
+
+/** Someone picked a cell to go to, as opposed to closing the screen in front. */
+export const isGoingToGrid = (): boolean => goingToGrid.value > 0;
+
+/** False already while the grid is on its way back (`goToGrid`). */
+export const gridCovered = computed(() => goingToGrid.value === 0 && screenInFront.value);
 
 /** Brings the grid to the front for a cell someone picked or opened. The terminal there takes the keyboard before the
  *  route has changed, so the cover is lifted at once. */

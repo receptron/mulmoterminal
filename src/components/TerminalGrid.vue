@@ -1597,7 +1597,9 @@ watch([paneOpen, zoomed, tiledPane, () => listMode.value], async ([open, isZoome
 
 const stage = ref<HTMLElement | null>(null);
 useInertWhileCovered(stage, {
-  uid: () => props.expandedUid,
+  enlargedUid: () => props.expandedUid,
+  lentUid: () => props.cells.find((cell) => placementOf(cell) === "collection")?.uid ?? null,
+  allUids: () => props.listRows.map((row) => row.uid),
   focus: (uid) => {
     const key = slotOf(uid);
     if (key !== null) conn.focus(key);

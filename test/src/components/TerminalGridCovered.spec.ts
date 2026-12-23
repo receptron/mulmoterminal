@@ -1,9 +1,17 @@
 // The grid under a full-screen view (#4240): it is inert, except for what goes to a terminal from there.
-import { beforeEach, expect, it } from "vitest";
-import { flushPromises, shallowMount } from "@vue/test-utils";
+import { beforeEach, expect, it, vi } from "vitest";
+import { defineComponent, h, onMounted, ref } from "vue";
+import { flushPromises, mount, shallowMount } from "@vue/test-utils";
 import TerminalGrid from "../../../src/components/TerminalGrid.vue";
 import { router } from "../../../src/router";
-import { openSessionInGrid } from "../../../src/composables/gridSessionJump";
+import { gridSessionJump, openSessionInGrid, useGridSessionJump } from "../../../src/composables/gridSessionJump";
+import { paletteTerminals } from "../../../src/composables/commandPalette";
+import { usePaletteTerminals } from "../../../src/composables/usePaletteTerminals";
+import { claimCollectionTerminal, releaseCollectionTerminal } from "../../../src/composables/collectionTerminalClaim";
+import { goToGrid } from "../../../src/composables/gridCover";
+import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { rosterRow } from "./rosterRow";
+import type { Cell, GridState } from "../../../src/components/gridTabs";
 import { openTerminalAt, registerNewTerminalHandler } from "../../../src/composables/useNewTerminal";
 import { placeSpawnedChat, registerSpawnedChatHandler } from "../../../src/composables/useSpawnedChat";
 
@@ -22,6 +30,7 @@ const mountGrid = () =>
       listMode: true,
     },
   });
+const cellOf = (uid: number, session: string): Cell => ({ uid, id: `c${uid}`, session, cwd: "/w" });
 const isInert = (grid: ReturnType<typeof mountGrid>): boolean => grid.get(".stage").element.hasAttribute("inert");
 const chat = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", agent: "claude", draft: false } as const;
 
@@ -52,4 +61,67 @@ it("stays inert for a chat that is placed behind the view", async () => {
   await flushPromises();
   expect(isInert(grid)).toBe(true);
   stop();
+});
+
+it("is open by the time the palette and the board move the keyboard", async () => {
+  const grid = mountGrid();
+  const openAtJump: boolean[] = [];
+  const jumpToTerminal = vi.fn(() => void openAtJump.push(!isInert(grid)));
+  const row = { uid: 1, cwd: "/w", agent: null, memo: null, summary: null };
+  const jumps = { jumpToTerminal, currentUid: () => null, currentCell: () => null };
+  const sources = { presets: ref([]), defaultCwd: ref("/w"), full: () => false, openSessionIds: ref([]), openKeys: ref([]) };
+  const Jumps = defineComponent(() => {
+    usePaletteTerminals(() => [row], ref("/w"), jumps, sources);
+    useGridSessionJump(ref<GridState>({ cells: [cellOf(1, chat.id)], expanded: null, page: 0, nextUid: 2, sortMode: "manual" }), jumpToTerminal);
+    return () => null;
+  });
+  const jumpers = mount(Jumps);
+  paletteTerminals.value?.goTo(1);
+  await flushPromises();
+  await router.push("/github/board");
+  gridSessionJump.value?.goTo(chat.id);
+  await flushPromises();
+  expect(openAtJump).toEqual([true, true]);
+  jumpers.unmount();
+});
+
+it.each([
+  ["closing the collection", () => router.push("/terminals")],
+  ["going to another terminal", () => goToGrid("/terminals")],
+])("a chat back from beside a collection does not take the keyboard on %s", async (_what, comeBack) => {
+  const mayTake: boolean[] = [];
+  const TerminalCell = defineComponent(() => {
+    const el = ref<HTMLElement | null>(null);
+    onMounted(() => el.value && mayTake.push(attachMayTakeFocus(el.value)));
+    return () => h("div", { ref: el });
+  });
+  const cells = [cellOf(1, "one"), cellOf(2, chat.id)];
+  const pane = document.body.appendChild(document.createElement("div"));
+  const grid = mount(TerminalGrid, {
+    attachTo: document.body,
+    props: {
+      cells,
+      expandedUid: null,
+      listRows: [rosterRow(1), rosterRow(2)],
+      defaultCwd: "/w",
+      presets: [],
+      launchers: [],
+      home: "/w",
+      openSessionIds: [],
+      openCwds: [],
+      listMode: true,
+    },
+    global: { stubs: { TerminalCell } },
+  });
+  claimCollectionTerminal(chat.id, pane);
+  await flushPromises();
+  expect(pane.childElementCount).toBe(1);
+  mayTake.length = 0;
+  const stop = router.afterEach(() => releaseCollectionTerminal(chat.id));
+  await comeBack();
+  await flushPromises();
+  stop();
+  expect(mayTake).toEqual([false]);
+  grid.unmount();
+  pane.remove();
 });
