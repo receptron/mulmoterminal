@@ -242,6 +242,15 @@ describe("a remote terminal that arrives after the user went to another", () => 
     field.remove();
   });
 
+  it("leaves it with a terminal of the filmstrip, which is on screen beside the enlarged one", async () => {
+    const grid = await open([1], 3, 1);
+    grid.findComponent({ name: "AppToolbar" }).vm.$emit("toggle-view");
+    await flushPromises();
+    document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
+    await hostsAnswer();
+    expect(typingIn()).toBe(0);
+  });
+
   it("leaves it with the terminal it is in when a remote one beside it was gone to", async () => {
     await open([1], 3);
     document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
@@ -317,13 +326,10 @@ describe("a remote terminal that the keyboard is meant for", () => {
   it("takes it when a key turned to its page out of an enlarged terminal", async () => {
     await open([FIRST], FIRST + 1, 0);
     setActiveKeymap({ "page-next": "F5" });
-    const button = document.body.appendChild(document.createElement("button"));
-    button.focus();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "F5", bubbles: true }));
     await flushPromises();
     await hostsAnswer();
     expect(typingIn()).toBe(FIRST);
-    button.remove();
   });
 
   it("takes it when nothing has it and the one gone to turns out to have no host", async () => {

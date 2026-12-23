@@ -799,7 +799,7 @@ const offReconnect = onReconnect(() => {
 });
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 const keepKeyboardInFront = useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
-useLateRemoteFocus(displayCells, expandedUid, jumps.wentTo);
+useLateRemoteFocus(displayCells, expandedUid, () => listModeOn.value || officeMode.value, jumps.wentTo);
 const closeNotice = useCellCloseNotice(
   { state, ordered: orderedCells, shown: displayCells, reorderable, answered: gridSaves.answered },
   (cell) => gridSaves.dropForClose(cell, dropCell),

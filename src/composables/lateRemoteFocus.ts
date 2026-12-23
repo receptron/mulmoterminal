@@ -13,18 +13,27 @@ const TERMINAL_INPUT = ".xterm-helper-textarea";
 type Keyboard = {
   active: Element | null;
   zoomedUid: number | null;
-  /** The enlarged cell is the only one on screen: no collection shows another one's terminal. */
+  /** Only the enlarged cell's terminal is on screen: not in the filmstrip, nor while a collection shows another one's. */
   othersOffScreen: boolean;
 };
 
-/** Whether the user can be typing in what has the keyboard. Not in the terminal of a cell another one was enlarged over, nor
- *  on a button that is no other cell's: pressing one is how a page or a waiting cell is gone to. */
+const PRESSABLE = 'button, [role="button"]';
+const PAGE_TABS = "[data-grid-tabs]";
+
+/** Whether `active` is the control a waiting cell is gone to with: a page's tab, or one of that cell's tile or roster row. */
+const wentWith = (active: Element, late: readonly number[]): boolean => {
+  if (!active.matches(PRESSABLE) || active.closest('[role="menu"], [role="dialog"]') !== null) return false;
+  const tile = tileUidOf(active);
+  return tile === null ? active.closest(PAGE_TABS) !== null : late.includes(tile);
+};
+
+/** Whether the user can be using what has the keyboard. Everything is taken to be in use but the terminal of a cell behind
+ *  the enlarged one, and the control a waiting cell was gone to with. */
 export function keyboardInUse(late: readonly number[], { active, zoomedUid, othersOffScreen }: Keyboard): boolean {
   if (active === null || active === document.body) return false;
+  if (!active.matches(TERMINAL_INPUT)) return !wentWith(active, late);
   const tile = tileUidOf(active);
-  if (active.matches(TERMINAL_INPUT)) return !(othersOffScreen && zoomedUid !== null && tile !== null && tile !== zoomedUid);
-  const pressed = active.tagName === "BUTTON" && active.closest('[role="dialog"]') === null;
-  return !(pressed && (tile === null || late.includes(tile)));
+  return !othersOffScreen || zoomedUid === null || tile === null || tile === zoomedUid;
 }
 
 /** Of the terminals arriving late, the ones that must leave the keyboard where it is. `wentTo` only says which of them has it
@@ -50,7 +59,12 @@ export function useWentTo(cells: () => readonly Cell[]) {
 }
 
 /** Before the patch that mounts the terminals the answer lets connect, holds those that must not take the keyboard. */
-export function useLateRemoteFocus(shown: Ref<Cell[]>, zoomedUid: Readonly<Ref<number | null>>, wentTo: Readonly<Ref<number | null>>): void {
+export function useLateRemoteFocus(
+  shown: Ref<Cell[]>,
+  zoomedUid: Readonly<Ref<number | null>>,
+  rosterLayout: () => boolean,
+  wentTo: Readonly<Ref<number | null>>,
+): void {
   // Null while no remote cell is on screen: the list is asked for only for one.
   const hosts = () => (shown.value.some((cell) => cell.remoteHost) ? configuredRemoteHosts().value.state : null);
   watch(
@@ -58,7 +72,7 @@ export function useLateRemoteFocus(shown: Ref<Cell[]>, zoomedUid: Readonly<Ref<n
     (after, before) => {
       if (before !== "loading" || after === "loading") return;
       const late = shown.value.filter((cell) => cell.remoteHost && mayConnect(statusOf(cell.remoteHost))).map((cell) => cell.uid);
-      const othersOffScreen = collectionTerminalClaim.value === null;
+      const othersOffScreen = rosterLayout() && collectionTerminalClaim.value === null;
       suppressAttachFocusUntilSettled(heldLateArrivals(late, { active: document.activeElement, zoomedUid: zoomedUid.value, othersOffScreen }, wentTo.value));
     },
     { flush: "pre" },

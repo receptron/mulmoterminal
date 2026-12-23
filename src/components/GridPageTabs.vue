@@ -7,6 +7,7 @@ const emit = defineEmits<{ switch: [page: number] }>();
 
 <template>
   <nav
+    data-grid-tabs
     class="flex-none flex items-center gap-1 h-[30px] px-4 bg-panel border-b border-border"
     :inert="screenInFront || undefined"
     :aria-label="$t('tips.overlays.gridTabs')"

@@ -9,8 +9,14 @@ Every waiting terminal on screen mounts in the one patch the answer causes, so w
 before it (`lateRemoteFocus.ts`), from what has the keyboard at that moment:
 
 - when the user can be typing in it, no late terminal takes it;
-- when nothing has it, or a button outside the other cells does, or the terminal of a cell another one was enlarged over,
-  the enlarged cell takes it, else the one last gone to, else any of them as before.
+- when nothing has it, the enlarged cell takes it, else the one last gone to, else any of them as before.
+
+Everything that has the keyboard counts as in use but two: the terminal of a cell behind the enlarged one, when the roster
+hides it (the filmstrip shows it), and the control a waiting cell is gone to with, which is a page's tab or a button of that
+cell's tile or roster row.
+
+The launch panel gives focus back to what opened it when it closes. After a remote launch it does not: the new terminal
+may still wait, and would find the keyboard in use.
 
 A jump to a cell that waits also keeps the other terminals of the page it turns to from taking the keyboard as they mount.
 Without that the keyboard would be in a neighbour the user did not choose, and stay there.
