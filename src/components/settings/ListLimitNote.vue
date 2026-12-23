@@ -8,7 +8,10 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <p v-if="limit" class="mb-0 mt-1 text-[11px]" :class="limit.over === 'full' ? 'text-dim' : 'text-err-text'" role="status" data-testid="list-limit">
-    {{ t(`settings.common.limits.${limit.over}`, { max: limit.max }) }}
-  </p>
+  <!-- Always there: a screen reader announces what a live region gains, not one that arrives filled. -->
+  <div role="status">
+    <p v-if="limit" class="mb-0 mt-1 text-[11px]" :class="limit.over === 'full' ? 'text-dim' : 'text-err-text'" data-testid="list-limit">
+      {{ t(`settings.common.limits.${limit.over}`, { max: limit.max }) }}
+    </p>
+  </div>
 </template>

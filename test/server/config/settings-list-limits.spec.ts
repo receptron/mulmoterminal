@@ -44,6 +44,12 @@ describe("the Settings form and the server agree on what a list holds", () => {
     });
   });
 
+  // A character outside the basic plane counts as two, as it does for the server's cut.
+  it("measures a length as the server does", () => {
+    const sent = [{ label: `${"x".repeat(39)}𠮷`, command: "c" }];
+    expectAgreement(canAddLauncher(sent[0].label, "c", []), launcherLimit(sent[0].label, "c", []) !== null, sent, sanitizeLaunchers(sent));
+  });
+
   it.each(COUNTS)("MCP servers, with %i there", (count) => {
     const existing = listOf(count, (i) => ({ id: `m${i}`, url: `http://localhost:${3000 + i}` }));
     const added = { id: "mine", url: "http://localhost:4000/mcp" };

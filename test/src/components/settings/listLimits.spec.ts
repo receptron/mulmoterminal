@@ -104,6 +104,7 @@ describe.each(CASES)("the $name list", ({ open, max, valid, entry, lengths }) =>
   it("takes the last entry there is room for, as typed", async () => {
     const { w, sent } = await open(max - 1);
     expect(note(w)).toBeNull();
+    expect(w.findAll('[role="status"]')).toHaveLength(1);
     await fill(w, valid);
     expect(addButton(w).attributes("disabled")).toBeUndefined();
     await addButton(w).trigger("click");
