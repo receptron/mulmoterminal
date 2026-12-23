@@ -292,6 +292,12 @@ export const en = {
     common: {
       add: "Add",
       remove: "Remove {name}",
+      limits: {
+        full: "The list is full ({max} entries). Remove one to add another.",
+        label: "The label is too long ({max} characters at most).",
+        command: "The command is too long ({max} characters at most).",
+        text: "The text is too long ({max} characters at most).",
+      },
     },
 
     dirAppearance: {

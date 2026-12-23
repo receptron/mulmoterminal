@@ -285,6 +285,12 @@ export const ja: Messages = {
     common: {
       add: "追加",
       remove: "{name} を削除",
+      limits: {
+        full: "いっぱいです（{max} 件まで）。追加するには、先に一つ消してください。",
+        label: "ラベルが長すぎます（{max} 文字まで）。",
+        command: "コマンドが長すぎます（{max} 文字まで）。",
+        text: "本文が長すぎます（{max} 文字まで）。",
+      },
     },
 
     dirAppearance: {

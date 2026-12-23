@@ -14,6 +14,15 @@ import { BOT_JOBS_DEFAULT, sanitizeBotJobs, type BotJobs } from "../../common/bo
 import { PLAYFUL_EFFECTS_DEFAULT, sanitizePlayfulEffects, type PlayfulEffects } from "../../common/playfulEffects.js";
 import { PLAYFUL_MEDIA_DEFAULT, sanitizePlayfulMedia, type PlayfulMedia } from "../../common/playfulMedia.js";
 import { droppedPathWarnings } from "./playful-media.js";
+import {
+  LAUNCHER_COMMAND_MAX,
+  LAUNCHER_LABEL_MAX,
+  LAUNCHERS_MAX,
+  MCP_SERVERS_MAX,
+  QUICK_COMMAND_LABEL_MAX,
+  QUICK_COMMAND_TEXT_MAX,
+  QUICK_COMMANDS_MAX,
+} from "../../common/settingsListLimits.js";
 import { sanitizePresets } from "./dir/cwd-presets.js";
 import { sanitizeButtons, sanitizeChips } from "./header/header-config.js";
 import {
@@ -289,7 +298,6 @@ export function sanitizeCustomThemes(input: unknown): CustomTheme[] {
 // slug. `url` must be an http(s) endpoint. Dedupe by id, cap the count.
 const MCP_ID_RE = /^[A-Za-z0-9_-]+$/;
 const MCP_URL_RE = /^https?:\/\/\S+$/;
-const MCP_SERVERS_MAX = 20;
 // A user entry named like the built-in GUI MCP server is KEPT, not dropped. Dropping it was the
 // obvious implementation and it destroys data: the sanitized config is what gets written back on
 // the next save, so a user whose own server happened to be called `mt` would lose the entry from
@@ -328,10 +336,6 @@ export function sanitizeUserMcpServers(input: unknown): UserMcpServer[] {
   }
   return out;
 }
-
-const LAUNCHER_LABEL_MAX = 40;
-const LAUNCHER_COMMAND_MAX = 500;
-const LAUNCHERS_MAX = 20;
 
 // Keep entries with a non-empty label AND command (trimmed, length-capped), drop
 // duplicate labels, cap the count. Labels are what the UI shows and what a persisted
@@ -405,12 +409,8 @@ export function sanitizeAccounts(input: unknown): AgentAccount[] {
   return out;
 }
 
-const QUICK_COMMAND_LABEL_MAX = 24;
-const QUICK_COMMAND_TEXT_MAX = 500;
-const QUICK_COMMANDS_MAX = 20;
-
 // Same shape of rule as sanitizeLaunchers: non-empty label AND text, trimmed and capped,
-// unique labels, bounded count. The label is short because it has to fit a phone chip.
+// unique labels, bounded count.
 // An `agents` array that survives the schema is kept as-is; an empty one is dropped so it
 // means the same as omitting it (offered everywhere) rather than "offered to nothing".
 export function sanitizeQuickCommands(input: unknown): QuickCommand[] {
