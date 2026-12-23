@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { effectScope, nextTick, ref, type EffectScope } from "vue";
+import { effectScope, nextTick, ref, watch, type EffectScope } from "vue";
 import { bindOfficeGrid } from "../../../src/composables/officeChats";
 import { startOfficeRequest, useOfficeDocuments } from "../../../src/composables/officeDocuments";
 import { forgetOpenedIn, officeOpenedIn } from "../../../src/composables/officeOpenedIn";
@@ -278,14 +278,17 @@ describe("opening a document the user leaves before it is open", () => {
   };
   const CHOSEN = [cell(1, "s1"), cell(2, "s-b")];
 
-  it.each<[string, string, Cell[], string[], { open: string | null; closed: string[] }]>([
+  it.each<[string, string, Cell[], string[], { open: string | null; closed: string[] }, string[]?]>([
     ["which conversations it has, one of them on screen", "/conversations", [...CHOSEN, cell(3, "s-doc")], ["s-doc"], { open: "s-doc", closed: [] }],
     ["which conversations it has, one of them closed", "/conversations", [...CHOSEN, cell(3, "s-old")], ["s-old"], { open: null, closed: ["s-old"] }],
     ["who holds its last one, which is free", "/occupancy", CHOSEN, ["s-doc"], { open: "s-doc", closed: [] }],
+    ["who holds its last one, which has a cell", "/occupancy", [...CHOSEN, cell(3, "s-doc")], [], { open: "s-doc", closed: [] }],
     ["who holds its last one, with another about it on screen", "/occupancy", [...CHOSEN, cell(3, "s-c")], ["s-doc", "s-c"], { open: "s-doc", closed: [] }],
-    ["whether anything was said in the one on screen", "/api/sessions", CHOSEN, [], { open: null, closed: [] }],
-  ])("leaves the chosen conversation on screen and changes nothing: asked %s", async (_name, url, cells, listed, says) => {
+    ["whether anything was said in the one on screen, and nothing was", "/api/sessions", CHOSEN, [], { open: null, closed: [] }],
+    ["whether anything was said in the one on screen, and it was", "/api/sessions", CHOSEN, [], { open: null, closed: [] }, ["s1"]],
+  ])("leaves the chosen conversation on screen and changes nothing: asked %s", async (_name, url, cells, listed, says, said = []) => {
     about = says;
+    written = said;
     const { state, opening } = await leaveDuring(url, cells, listed);
     expect(await Promise.race([opening, new Promise((resolve) => setTimeout(() => resolve("still opening"), 200))])).toBe("dropped");
     expect(state.value.expanded).toBe(2);
@@ -299,6 +302,26 @@ describe("opening a document the user leaves before it is open", () => {
     const { state, documents } = setup(CHOSEN, 1, [doc(["s-doc"])]);
     expect(await documents.open(doc(["s-doc"]), () => state.value.cells.length === CHOSEN.length)).toBe("opened");
     expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s-doc" } }]);
+  });
+
+  it("ends as failed when the workspace has changed too", async () => {
+    const { documents, workspace } = setup(CHOSEN, 1);
+    let answer = (): void => undefined;
+    heldRequest = { url: "/conversations", until: new Promise((resolve) => (answer = resolve)) };
+    const opening = documents.open(doc(), () => false);
+    workspace.value = "/home/me/other";
+    answer();
+    expect(await opening).toBe("failed");
+    expect(posts).toEqual([]);
+  });
+
+  it("does not open it in a conversation resumed for it once the workspace has changed", async () => {
+    about = { open: "s-doc", closed: [] };
+    const { state, documents, workspace } = setup(CHOSEN, 1, [doc(["s-doc"])]);
+    scope.run(() => watch(state, () => (workspace.value = "/home/me/other"), { flush: "sync" }));
+    expect(await documents.open(doc(["s-doc"]))).toBe("failed");
+    expect(state.value.cells).toHaveLength(CHOSEN.length + 1);
+    expect(posts).toEqual([]);
   });
 
   // A conversation started for the document would otherwise be left empty, and about nothing.

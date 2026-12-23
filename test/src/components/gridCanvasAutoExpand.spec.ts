@@ -198,6 +198,10 @@ describe("the grid enlarging a cell that drew while nothing was enlarged", () =>
     await flushPromises();
     expect(opened).toEqual([]);
 
+    pubsub.push(`remote:lx:session:${S1}`, { ...drew, ...OPENED_BY_USER });
+    await flushPromises();
+    expect(opened).toEqual([]);
+
     pubsub.push(`remote:lx:session:${S1}`, drew);
     await flushPromises();
     expect(w.findComponent(CanvasGridStub).props("expandedUid")).toBe(uidOf(w, S1));

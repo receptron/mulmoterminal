@@ -68,7 +68,8 @@ describe("OfficeDocuments", () => {
     expect(listed[1]).toContain("Spreadsheet");
   });
 
-  it("opens the chosen document and closes itself", async () => {
+  it.each(["opened", "shown"])("opens the chosen document and closes itself: %s", async (outcome) => {
+    open.mockResolvedValue(outcome);
     const w = show();
     await w.find('[data-testid="office-document-open"]').trigger("click");
     await flushPromises();
@@ -154,6 +155,7 @@ describe("OfficeDocuments", () => {
     const back = show();
     await back.findAll('[data-testid="office-document-open"]')[1]?.trigger("click");
     expect(open.mock.calls[1]?.[0]).toEqual(SALES);
+    expect(open.mock.calls[1]?.[1]?.()).toBe(true);
     expect(wanted?.()).toBe(false);
     opened();
     await flushPromises();
