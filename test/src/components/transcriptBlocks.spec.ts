@@ -42,6 +42,21 @@ describe("groupTurnRows", () => {
     expect(groupTurnRows(rows).map((block) => block.rows.length)).toEqual([4]);
   });
 
+  it("names a run the same while the turn grows and its oldest tool rows are left out (#4249)", () => {
+    const names = (rows: TranscriptRow[]) => new Map(groupTurnRows(rows).map((block) => [block.id, block.rows.at(-1)?.text]));
+    const said = (text: string) => row("assistant", text);
+    const before = names([row("user", "go"), row("tool", "a1"), row("tool", "a2"), said("x"), row("tool", "b"), said("y"), row("tool", "c")]);
+    const after = names([row("user", "go"), row("tool", "[3]", { omitted: 3 }), said("x"), said("y"), row("tool", "c"), said("z"), row("tool", "d")]);
+    const idOf = (blocks: Map<string, string | undefined>, text: string) => [...blocks].find(([, last]) => last === text)?.[0];
+    expect(idOf(after, "c")).toBe(idOf(before, "c"));
+    expect(after.has(idOf(before, "a2") ?? "")).toBe(false);
+    expect(after.has(idOf(before, "b") ?? "")).toBe(false);
+    // Left out in part: the run that is left keeps its name beside the mark.
+    const partly = groupTurnRows([row("user", "go"), row("tool", "[1]", { omitted: 1 }), row("tool", "a2"), said("x")]);
+    expect(partly[2]?.id).toBe(idOf(before, "a2"));
+    expect(new Set(partly.map((block) => block.id)).size).toBe(partly.length);
+  });
+
   it("answers nothing for a turn with no rows", () => {
     expect(groupTurnRows([])).toEqual([]);
   });

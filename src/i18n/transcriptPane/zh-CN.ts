@@ -4,6 +4,7 @@ export const transcriptPaneZhCN = {
     loadingOlder: "正在加载更早的对话…",
     scrollOlder: "向上滚动以查看更早的消息。",
     cutHere: "…此处省略",
+    toolsOmitted: "此轮对话过长，已省略较早的 {count} 行工具记录。",
     speakers: { agent: "代理", you: "你", tools: "工具", unreadable: "无法读取的区块" },
     empty: {
       failed: "无法读取此会话的对话。",

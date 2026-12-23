@@ -35,6 +35,23 @@ describe("rowIdsSaying", () => {
   });
 });
 
+describe("a clipped user row (#4249)", () => {
+  it("never retires a message that says the same as what is left of it", () => {
+    const page = (row: TranscriptTurn["rows"][number]) => [{ at: "t1", rows: [{ kind: "user" as const, text: "go" }, row] }];
+    const sent = send([], "ok", page({ kind: "user", text: "ok next task" }));
+    expect(after(sent, page({ kind: "user", text: "ok", clipped: true }))).toHaveLength(1);
+    expect(after(sent, page({ kind: "user", text: "ok" }))).toEqual([]);
+  });
+
+  it("does not move the names of the rows after it", () => {
+    const rows = (clipped: boolean) => [
+      { kind: "user" as const, text: "a", clipped },
+      { kind: "user" as const, text: "ok" },
+    ];
+    expect(rowIdsByText([{ at: "t1", rows: rows(true) }]).get("ok")).toEqual(rowIdsByText([{ at: "t1", rows: rows(false) }]).get("ok"));
+  });
+});
+
 describe("an interruption row (#4195)", () => {
   const marker = "[Request interrupted by user]";
   it("never retires a message typed in the same words, which an unmarked row would", () => {

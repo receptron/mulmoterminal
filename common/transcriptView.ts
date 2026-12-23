@@ -36,6 +36,10 @@ export interface TranscriptRow {
    *  tell it from a person typing the same words. Only Claude's reader sets it; no other agent writes
    *  such a record. */
   interruption?: boolean;
+  /** This row stands for that many tool rows of the turn, left out because the whole turn does not
+   *  fit in one reply (#4249). `text` says the same in English, for a client that does not know the
+   *  field. */
+  omitted?: number;
 }
 
 /** One exchange: a user prompt and everything that followed it.

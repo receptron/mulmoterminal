@@ -18,8 +18,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MarkdownProse from "./MarkdownProse.vue";
 import QuestionPane from "./QuestionPane.vue";
-import { groupTurnRows, toolBlockLabel, type TranscriptBlock } from "./transcriptBlocks";
-import type { TranscriptRow, TranscriptTurn, TranscriptView } from "../../common/transcriptView";
+import OmittedToolRows from "./OmittedToolRows.vue";
+import { groupTurnRows, isInterruption, isInterruptionBlock, isOmissionBlock, toolBlockLabel } from "./transcriptBlocks";
+import type { TranscriptTurn, TranscriptView } from "../../common/transcriptView";
 import { CHAT_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../common/askQuestion";
 import type { AttentionStatus } from "./attentionStatus";
 import { jsonBody } from "../jsonBody";
@@ -546,8 +547,6 @@ async function say(text: string): Promise<void> {
   }
 }
 
-// An interruption stands alone, so "Stopped" never takes the place of what was said beside it.
-const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows, isInterruption);
 /** By identity, not position: an opened tool block stays open on ITS turn when the page drops an older one. */
 const keyed = computed(() => keyedTurns([...earlierTurns.value, ...turns.value]));
 /** When the conversation's first turn began, for whoever fills the `start` slot; null when nothing
@@ -572,7 +571,6 @@ function toggleTools(key: string): void {
 // The transcript, for an interruption made somewhere else (Escape in the terminal): when the record
 // does exist and is the newest thing in the conversation. The host marks it, from what wrote the
 // record; a message a person typed in the same words stays a message.
-const isInterruption = (row: TranscriptRow | undefined): boolean => row?.interruption === true;
 /** The newest turn began after Stop was pressed: it is not the turn that was stopped. */
 const turnSinceStop = computed(() => {
   const pressed = stoppedAt.value;
@@ -592,8 +590,6 @@ const shown = computed<AttentionStatus>(() => {
   if (hiddenDialog.value) return "blocked";
   return props.status;
 });
-/** The interruption is a fact about the turn, not something the user said. */
-const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== "assistant" && block.kind !== "tool" && block.rows.some(isInterruption);
 
 const empty = computed(() => loaded.value && turns.value.length === 0 && pending.value.length === 0);
 /** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
@@ -671,7 +667,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
         <p v-if="headKey" data-testid="chat-head" class="m-0 text-center text-[11px] text-dim">{{ t(headKey) }}</p>
         <slot v-if="startOffered" name="start" :started-at="startedAt" :empty="empty" :focus-input="() => nextTick(() => input?.focus())" />
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
-          <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
+          <template v-for="block in groupTurnRows(turn.rows, isInterruption)" :key="blockKey(turnKey, block.id)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>
             <div
               v-else-if="block.kind === 'user'"
@@ -688,19 +684,21 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
                  a chat it reads as everything being said twice. The conversation pane still shows them, for whoever is
                  looking for what could not be read. -->
             <div v-else-if="block.kind === 'tool'" class="min-w-0 text-[11px] text-dim">
+              <OmittedToolRows v-if="isOmissionBlock(block)" :block="block" />
               <button
+                v-else
                 type="button"
                 data-testid="chat-tool-toggle"
                 class="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] text-dim hover:text-fg"
-                :aria-expanded="openTools.has(blockKey(turnKey, blockIndex))"
-                @click="toggleTools(blockKey(turnKey, blockIndex))"
+                :aria-expanded="openTools.has(blockKey(turnKey, block.id))"
+                @click="toggleTools(blockKey(turnKey, block.id))"
               >
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{
-                  openTools.has(blockKey(turnKey, blockIndex)) ? "expand_more" : "chevron_right"
+                  openTools.has(blockKey(turnKey, block.id)) ? "expand_more" : "chevron_right"
                 }}</span>
                 <span class="min-w-0 flex-1 truncate">{{ toolBlockLabel(block) }}</span>
               </button>
-              <template v-if="openTools.has(blockKey(turnKey, blockIndex))">
+              <template v-if="openTools.has(blockKey(turnKey, block.id))">
                 <pre
                   v-for="(row, rowIndex) in block.rows"
                   :key="rowIndex"
