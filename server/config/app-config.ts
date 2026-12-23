@@ -212,6 +212,9 @@ export interface AppConfig {
   // grid (#3238). On unless asked off: `false` keeps that click on its old route — a new tab, or the
   // in-app Files view — except where a pane is already up beside that cell.
   fileLinkOpensPane: boolean;
+  // The conversation pane opens over the enlarged terminal instead of beside it (#4244). Off unless
+  // asked for.
+  conversationPaneCoversTerminal: boolean;
   // The cell's own "send to <partner>" button on header row 2 (#3399), shown when another agent
   // terminal of the same repo is open. On unless asked off.
   cellSendButton: boolean;
@@ -547,6 +550,8 @@ export function sanitizeCopyOnSelect(input: unknown): boolean {
   return input === true;
 }
 
+export const sanitizeConversationPaneCoversTerminal = (input: unknown): boolean => input === true;
+
 export const sanitizeFileLinkOpensPane = (input: unknown): boolean => input !== false;
 
 export const sanitizeCellSendButton = (input: unknown): boolean => input !== false;
@@ -672,6 +677,7 @@ export const emptyConfig = (): AppConfig => ({
   keymap: {},
   copyOnSelect: false,
   fileLinkOpensPane: true,
+  conversationPaneCoversTerminal: false,
   cellSendButton: true,
   decisionDigest: false,
   questionPaneEnabled: false,
@@ -787,6 +793,7 @@ function sanitizeAppConfig(raw: unknown): AppConfig {
     tmuxPrefix: sanitizeTmuxPrefix(o.tmuxPrefix),
     keymap: sanitizeKeymap(o.keymap),
     copyOnSelect: sanitizeCopyOnSelect(o.copyOnSelect),
+    conversationPaneCoversTerminal: sanitizeConversationPaneCoversTerminal(o.conversationPaneCoversTerminal),
     ...sanitizeOptOutFlags(o),
     decisionDigest: sanitizeDecisionDigest(o.decisionDigest),
     questionPaneEnabled: sanitizeQuestionPaneEnabled(o.questionPaneEnabled),
@@ -924,6 +931,7 @@ export function mergeConfigUpdate(base: AppConfig, body: Record<string, unknown>
     tmuxPrefix: updated("tmuxPrefix", sanitizeTmuxPrefix, base.tmuxPrefix),
     keymap: updated("keymap", sanitizeKeymap, base.keymap),
     copyOnSelect: updated("copyOnSelect", sanitizeCopyOnSelect, base.copyOnSelect),
+    conversationPaneCoversTerminal: updated("conversationPaneCoversTerminal", sanitizeConversationPaneCoversTerminal, base.conversationPaneCoversTerminal),
     ...mergeOptOutFlags(base, body),
     decisionDigest: updated("decisionDigest", sanitizeDecisionDigest, base.decisionDigest),
     questionPaneEnabled: updated("questionPaneEnabled", sanitizeQuestionPaneEnabled, base.questionPaneEnabled),
@@ -987,6 +995,7 @@ export function toPublicAppConfig(config: AppConfig): AppConfig {
     keymap: config.keymap,
     copyOnSelect: config.copyOnSelect,
     fileLinkOpensPane: config.fileLinkOpensPane,
+    conversationPaneCoversTerminal: config.conversationPaneCoversTerminal,
     cellSendButton: config.cellSendButton,
     decisionDigest: config.decisionDigest,
     questionPaneEnabled: config.questionPaneEnabled,

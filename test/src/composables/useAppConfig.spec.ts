@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { effectScope } from "vue";
 import { currentGitlabHosts, useAppConfig } from "../../../src/composables/useAppConfig";
+import { arrivesOverTerminal, setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { paletteSearchBox, setPaletteSearchBox } from "../../../src/composables/paletteSearchBox";
 import { globalHeaderStatusColors, globalHeaderStatusTint } from "../../../src/composables/headerStatusColors";
 import { DEFAULT_HEADER_STATUS_TINT } from "../../../common/headerStatusColors";
@@ -110,6 +111,20 @@ describe("useAppConfig — the search box switch", () => {
 // What the browser keeps of `/api/config`'s stories roots. `canonical` is the spelling the server
 // RESOLVED, and the Canvas reads a card's wire path against it to decide what the card is about
 // (#1976) — dropping it here would quietly put one deck back on two cards.
+describe("useAppConfig — where the conversation pane opens", () => {
+  afterEach(() => setConversationPaneCoversTerminal(false));
+
+  it("takes a saved opt-in from the config it loads", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ conversationPaneCoversTerminal: true }) })),
+    );
+    expect(arrivesOverTerminal("transcript")).toBe(false);
+    await useAppConfig().loadConfig();
+    expect(arrivesOverTerminal("transcript")).toBe(true);
+  });
+});
+
 describe("useAppConfig — the stories roots off the wire", () => {
   it("keeps the resolved spelling alongside the ones the file is compared against", async () => {
     mockServer([], { get: { storiesRoots: [{ id: "W", canonical: "/private/w", paths: ["/w", "/private/w"] }] } });
