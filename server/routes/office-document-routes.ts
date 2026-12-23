@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { Express, Request } from "express";
 import { SESSION_ID_RE } from "../config/env.js";
 import { isRecord } from "../../common/isRecord.js";
-import { OFFICE_DOCUMENTS_ROUTE, OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments.js";
+import { OFFICE_DOCUMENTS_ROUTE, OFFICE_SESSIONS_ROUTE, OPENED_BY_USER } from "../../common/officeDocuments.js";
 import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
 import type { OfficeDocuments, SavedName } from "../office/documents.js";
 import type { DocCard } from "../office/documentRecord.js";
@@ -25,10 +25,10 @@ export interface OfficeDocumentRouteDeps extends CardPresenterDeps {
 }
 
 /** Put a document's card in a session's pane, the way a tool's own result reaches it: stored, so a
- *  reload shows it again, and published, so an open pane shows it now. */
-export async function presentCard(deps: CardPresenterDeps, sessionId: string, card: DocCard): Promise<void> {
+ *  reload shows it again, and published, so an open pane shows it now. `mark` is only published: it says how the card came. */
+export async function presentCard(deps: CardPresenterDeps, sessionId: string, card: DocCard, mark: Partial<typeof OPENED_BY_USER> = {}): Promise<void> {
   const result: ToolResult = { ...card, uuid: randomUUID() };
-  if (await deps.storeToolResult(sessionId, result)) deps.publish(deps.sessionChannel(sessionId), result);
+  if (await deps.storeToolResult(sessionId, result)) deps.publish(deps.sessionChannel(sessionId), { ...result, ...mark });
 }
 
 /** What a session's hook asks, to learn what to add to the message being sent. */
@@ -143,7 +143,7 @@ export function mountOfficeDocumentRoutes(app: Express, deps: OfficeDocumentRout
     if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
     const card = await documents.open(req.params.id, sessionId);
     if (!card) return res.status(404).json({ error: "no such document" });
-    await presentCard(deps, sessionId, card);
+    await presentCard(deps, sessionId, card, OPENED_BY_USER);
     return res.json({ ok: true });
   });
 }
