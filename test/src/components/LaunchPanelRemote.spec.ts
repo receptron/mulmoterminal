@@ -74,6 +74,36 @@ const settle = async () => {
 };
 const ROW = { id: "0b8f0a0e-7c55-4c1e-9e0a-3f1d2c4b5a69", title: "fix the parser", mtime: 1 };
 
+// The remote terminal may still wait for its host, and takes the keyboard only when nothing has it (#4239).
+describe("focus when the panel closes over a remote launch", () => {
+  const openedFrom = async (): Promise<{ w: VueWrapper; opener: HTMLElement }> => {
+    const opener = document.body.appendChild(document.createElement("button"));
+    opener.focus();
+    const w = await mountPanel();
+    await pickHost(w, "lx");
+    w.find<HTMLElement>('[data-testid="remote-launch"] [data-testid="cell-dir-input"]').element.focus();
+    return { w, opener };
+  };
+  const launch = (w: VueWrapper, how: string): void => w.findComponent({ name: "RemoteLaunchForm" }).vm.$emit(how, {});
+
+  it.each(["start", "resume"])("does not go back to the opener: %s", async (how) => {
+    const { w, opener } = await openedFrom();
+    launch(w, how);
+    w.unmount();
+    expect(document.activeElement).toBe(document.body);
+    opener.remove();
+  });
+
+  it.each(["start", "resume"])("goes back to it when the launch placed nothing and the panel is closed later: %s", async (how) => {
+    const { w, opener } = await openedFrom();
+    launch(w, how);
+    await flushPromises();
+    w.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+});
+
 describe("the launch panel's host picker", () => {
   it("is absent when no remote host is configured, leaving the panel as it was", async () => {
     stubFetch([]);
