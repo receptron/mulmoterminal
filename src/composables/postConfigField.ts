@@ -1,12 +1,20 @@
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
-import { configSaveTicket, noteConfigSaved, noteConfigSaveFailed, reasonOfRefusal, reasonOfThrow, type ConfigSaveReason } from "./configSaveFailure";
+import {
+  configSaveTicket,
+  draftBeingPublished,
+  noteConfigSaved,
+  noteConfigSaveFailed,
+  reasonOfRefusal,
+  reasonOfThrow,
+  type ConfigSaveReason,
+  type SaveDraft,
+} from "./configSaveFailure";
 
 interface SaveOptions {
   /** For a save that waited its turn: the `configSaveTicket()` of when the user asked for it. */
   askedAt?: number;
-  /** The value holds every earlier edit of this field, refused ones included. */
-  cumulative?: boolean;
+  draft?: SaveDraft | null;
   /** False for a save made outside Settings, whose failure Settings has no business explaining. */
   explain?: boolean;
 }
@@ -27,9 +35,9 @@ interface SaveOptions {
 export async function postConfigField(
   field: string,
   value: unknown,
-  { askedAt = configSaveTicket(), cumulative = false, explain = true }: SaveOptions = {},
+  { askedAt = configSaveTicket(), draft = draftBeingPublished(), explain = true }: SaveOptions = {},
 ): Promise<{ ok: true; value: unknown } | { ok: false }> {
-  const request = { field, askedAt, cumulative };
+  const request = { askedAt, draft };
   const fail = (reason: ConfigSaveReason): { ok: false } => {
     if (explain) noteConfigSaveFailed(request, reason);
     return { ok: false };

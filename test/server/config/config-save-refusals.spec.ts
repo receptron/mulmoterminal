@@ -1,7 +1,7 @@
 // @vitest-environment node
 // #4260. A refused save says why in a word the browser can translate, and leaves the file alone.
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import express from "express";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -50,7 +50,8 @@ describe.each(ROUTES)("POST %s", (route, body) => {
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ code: "unreadable", error: expect.stringContaining("NOT overwritten") });
     expect(readFileSync(file, "utf8")).toBe(broken);
-    expect(existsSync(path.join(dir, ".mulmoterminal", String(res.body.backup)))).toBe(true);
+    expect(res.body.backup).not.toBe(path.basename(file));
+    expect(readFileSync(path.join(dir, ".mulmoterminal", String(res.body.backup)), "utf8")).toBe(broken);
   });
 
   it("does not suggest removing the file when no copy could be made", async () => {

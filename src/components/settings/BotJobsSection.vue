@@ -27,7 +27,6 @@ async function save(next: { enabled: boolean; python: string }): Promise<void> {
   saving.value = true;
   await saveBotJobs(next);
   saving.value = false;
-  error.value = null;
 }
 
 async function onToggle(event: Event): Promise<void> {

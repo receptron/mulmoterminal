@@ -1,5 +1,5 @@
 import { computed, shallowRef, type Ref } from "vue";
-import { configSaveTicket } from "./configSaveFailure";
+import { configSaveTicket, newSaveDraft } from "./configSaveFailure";
 import { postConfigField } from "./postConfigField";
 
 // Saves a config field whose every edit sends the WHOLE value. `stored` is what the server has taken,
@@ -10,6 +10,8 @@ import { postConfigField } from "./postConfigField";
 export function createWholeListSaver<T extends object>(field: string, stored: Ref<T>, read: (echo: unknown) => T) {
   let previous: Promise<unknown> = Promise.resolve();
   let underWay = 0;
+  // One for good: `edited` hands an edit under way to a section opened since, so none starts without it.
+  const draft = newSaveDraft();
   const lastSent: Ref<T | null> = shallowRef<T | null>(null);
   const edited = computed<T>(() => lastSent.value ?? stored.value);
 
@@ -18,7 +20,7 @@ export function createWholeListSaver<T extends object>(field: string, stored: Re
     underWay += 1;
     lastSent.value = next;
     // One at a time, so the server ends on the value sent last.
-    const sent = previous.then(() => postConfigField(field, next, { askedAt, cumulative: true }));
+    const sent = previous.then(() => postConfigField(field, next, { askedAt, draft }));
     previous = sent;
     const answer = await sent;
     if (answer.ok) stored.value = read(answer.value);

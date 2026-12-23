@@ -8,7 +8,7 @@ import { settingsControlsKo as ko } from "../../../../src/i18n/settingsControls/
 import { settingsControlsZhCN as zhCN } from "../../../../src/i18n/settingsControls/zh-CN";
 import { settingsControlsZhTW as zhTW } from "../../../../src/i18n/settingsControls/zh-TW";
 import { i18n } from "../../../../src/i18n";
-import { forgetConfigSaveFailure, noteConfigSaveFailed, type ConfigSaveReason } from "../../../../src/composables/configSaveFailure";
+import { configSaveFailure, forgetConfigSaveFailure, noteConfigSaveFailed, type ConfigSaveReason } from "../../../../src/composables/configSaveFailure";
 
 const server = { refusal: null as Record<string, unknown> | null };
 beforeEach(() => {
@@ -27,7 +27,7 @@ afterEach(() => {
   i18n.global.locale.value = "en";
 });
 
-const REQUEST = { field: "usageGauge", askedAt: 1, cumulative: false };
+const REQUEST = { askedAt: 1, draft: null };
 const NOTICE = '[data-testid="settings-save-failed"]';
 const openTab = async (tab: string) => {
   const w = mount(AppSettingsModal, { attachTo: document.body });
@@ -48,7 +48,7 @@ describe.each(["terminalKeys", "push", "sounds", "botJobs"])("a control in the %
     expect(w.get(NOTICE).attributes("role")).toBe("alert");
     expect(w.get(NOTICE).text()).toContain("config.json.bak-1");
     expect(w.get(NOTICE).text()).not.toContain("english");
-    expect(w.findAll('[role="alert"]')).toHaveLength(1);
+    expect(w.findAll('[role="alert"]').filter((alert) => alert.text().includes("config.json"))).toHaveLength(1);
 
     server.refusal = null;
     await box.setValue(!box.element.checked);
@@ -78,6 +78,24 @@ it("puts up a new alert when the same reason comes twice, so that it is announce
   noteConfigSaveFailed(REQUEST, { kind: "unreachable" });
   await flushPromises();
   expect(w.get(NOTICE).element).not.toBe(first);
+});
+
+// Through the real sections: the draft has to survive every event between the list and its save.
+it.each([
+  ["prRepos", "settings-pane-prRepos", "octocat/Hello-World"],
+  ["github", "settings-pane-github", "gitlab.example.com"],
+] as const)("marks a save of the %s list with its draft", async (tab, pane, entry) => {
+  const w = await openTab(tab);
+  const input = w
+    .get(`[data-testid="${pane}"]`)
+    .findAll("input")
+    .filter((field) => field.attributes("type") !== "checkbox")
+    .at(-1);
+  server.refusal = { error: "x", code: "unreadable", backup: null };
+  await input?.setValue(entry);
+  await input?.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  expect(configSaveFailure.value?.request).toMatchObject({ draft: { takenUpTo: 0 } });
 });
 
 const REASONS: [ConfigSaveReason, string, string[]][] = [

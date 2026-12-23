@@ -27,17 +27,34 @@ export function reasonOfThrow(err: unknown, status: number | null): ConfigSaveRe
   return status === null ? { kind: "unreachable" } : { kind: "unclear", status };
 }
 
-/** One save as the user asked for it. */
+/** One editable copy of a value that is saved whole. Each save of it holds every edit made to that copy
+ *  before, refused ones included, so a later one settles an earlier. A copy started over is a new draft. */
+export interface SaveDraft {
+  takenUpTo: number;
+}
+export const newSaveDraft = (): SaveDraft => ({ takenUpTo: 0 });
+
+let publishing: SaveDraft | null = null;
+export const draftBeingPublished = (): SaveDraft | null => publishing;
+
+/** Marks the saves `publish` starts as the draft's. They start synchronously, however many components
+ *  the event passes through on the way. */
+export function publishDraft(draft: SaveDraft, publish: () => void): void {
+  publishing = draft;
+  try {
+    publish();
+  } finally {
+    publishing = null;
+  }
+}
+
+/** One save as the user asked for it. `askedAt` is a `configSaveTicket()` taken at that moment. */
 export interface ConfigSaveRequest {
-  field: string;
-  /** From `configSaveTicket()`, taken when the user asked. */
   askedAt: number;
-  /** The value holds every earlier edit of the field, refused ones included. */
-  cumulative: boolean;
+  draft: SaveDraft | null;
 }
 
 const failure = shallowRef<{ at: number; request: ConfigSaveRequest; reason: ConfigSaveReason } | null>(null);
-const lastCumulativeTaken = new Map<string, number>();
 let clock = 0;
 
 /** The last save that failed, until a later one is taken. */
@@ -46,19 +63,17 @@ export const configSaveFailure = failure;
 /** Orders requests and failures: a larger one happened later. */
 export const configSaveTicket = (): number => ++clock;
 
-const carries = (later: ConfigSaveRequest, earlier: ConfigSaveRequest): boolean =>
-  later.cumulative && later.field === earlier.field && later.askedAt > earlier.askedAt;
+const settledByDraft = ({ askedAt, draft }: ConfigSaveRequest): boolean => draft !== null && draft.takenUpTo > askedAt;
 
 export function noteConfigSaveFailed(request: ConfigSaveRequest, reason: ConfigSaveReason): void {
-  const alreadyCarried = request.cumulative && (lastCumulativeTaken.get(request.field) ?? 0) > request.askedAt;
-  if (!alreadyCarried) failure.value = { at: configSaveTicket(), request, reason };
+  if (!settledByDraft(request)) failure.value = { at: configSaveTicket(), request, reason };
 }
 
 /** A save asked for before the failure says nothing about it, so it leaves the explanation up — unless
- *  it carries the refused edit. */
-export function noteConfigSaved(request: ConfigSaveRequest): void {
-  if (request.cumulative) lastCumulativeTaken.set(request.field, Math.max(request.askedAt, lastCumulativeTaken.get(request.field) ?? 0));
-  if (failure.value && (request.askedAt > failure.value.at || carries(request, failure.value.request))) failure.value = null;
+ *  it is a later one of the same draft. */
+export function noteConfigSaved({ askedAt, draft }: ConfigSaveRequest): void {
+  if (draft) draft.takenUpTo = Math.max(draft.takenUpTo, askedAt);
+  if (failure.value && (askedAt > failure.value.at || settledByDraft(failure.value.request))) failure.value = null;
 }
 
 export function forgetConfigSaveFailure(): void {
