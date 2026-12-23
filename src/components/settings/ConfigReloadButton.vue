@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { wholeListSavesSettled } from "../../composables/wholeListSaver";
 import { reloadConfigFile, type ConfigReloadOutcome } from "../../composables/configReload";
 
 // Reads ~/.mulmoterminal/config.json again after a hand-edit, or one an agent made with its own
@@ -13,7 +14,10 @@ const refusal = ref<Extract<ConfigReloadOutcome, { ok: false }> | null>(null);
 
 async function reload() {
   busy.value = true;
+  // Before, so the file has them; after, because reloading the page drops one still waiting its turn.
+  await wholeListSavesSettled();
   const outcome = await reloadConfigFile();
+  if (outcome.ok) await wholeListSavesSettled();
   busy.value = false;
   if (outcome.ok) {
     refusal.value = null;

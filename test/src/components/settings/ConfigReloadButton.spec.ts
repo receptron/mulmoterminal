@@ -1,15 +1,33 @@
 // #2627. The Settings button that reads config.json again.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { ref } from "vue";
+import { createWholeListSaver } from "../../../../src/composables/wholeListSaver";
 import { i18n } from "../../../../src/i18n";
 
 const outcome = vi.hoisted(() => ({ value: { ok: true } as { ok: true } | { ok: false; error: string; problems: string[] } }));
-vi.mock("../../../../src/composables/configReload", () => ({ reloadConfigFile: async () => outcome.value }));
+const order = vi.hoisted(() => ({ calls: [] as string[], answers: [] as (() => void)[], duringReload: () => {} }));
+vi.mock("../../../../src/composables/configReload", () => ({
+  reloadConfigFile: async () => {
+    order.calls.push("reload");
+    order.duringReload();
+    return outcome.value;
+  },
+}));
+vi.mock("../../../../src/composables/postConfigField", () => ({
+  postConfigField: (_field: string, value: unknown) => {
+    order.calls.push(`save ${String(value)}`);
+    return new Promise((resolve) => order.answers.push(() => resolve({ ok: true, value })));
+  },
+}));
 
 const ConfigReloadButton = (await import("../../../../src/components/settings/ConfigReloadButton.vue")).default;
 
 afterEach(() => {
   outcome.value = { ok: true };
+  order.calls = [];
+  order.answers = [];
+  order.duringReload = () => {};
 });
 
 describe("ConfigReloadButton", () => {
@@ -30,5 +48,29 @@ describe("ConfigReloadButton", () => {
     const refused = wrapper.find('[data-testid="settings-config-reload-refused"]');
     expect(refused.text()).toContain("keymap would stop");
     expect(refused.text()).toContain("keymap.zoom-next");
+  });
+
+  // Reloading the page drops a save that is still waiting for its turn.
+  it("waits for every edit of a list to be saved, those made during the reload too", async () => {
+    const { save } = createWholeListSaver<string[]>("prRepos", ref<string[]>([]), () => []);
+    order.duringReload = () => void save(["c"]);
+    void save(["a"]);
+    void save(["b"]);
+    const wrapper = mount(ConfigReloadButton, { global: { plugins: [i18n] } });
+    await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
+    await flushPromises();
+    expect(order.calls).toEqual(["save a"]);
+    for (const calls of [
+      ["save a", "save b"],
+      ["save a", "save b", "reload", "save c"],
+    ]) {
+      order.answers.at(-1)?.();
+      await flushPromises();
+      expect(order.calls).toEqual(calls);
+      expect(wrapper.emitted("reloaded")).toBeUndefined();
+    }
+    order.answers.at(-1)?.();
+    await flushPromises();
+    expect(wrapper.emitted("reloaded")).toHaveLength(1);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ref } from "vue";
 import { flushPromises } from "@vue/test-utils";
-import { createWholeListSaver } from "../../../src/composables/wholeListSaver";
+import { createWholeListSaver, wholeListSavesSettled } from "../../../src/composables/wholeListSaver";
 
 type Answer = { ok: true; value: unknown } | { ok: false };
 const server = vi.hoisted(() => ({ sent: [] as unknown[], answers: [] as ((answer: Answer) => void)[] }));
@@ -60,6 +60,7 @@ describe("createWholeListSaver", () => {
     expect(server.sent).toEqual([["b"]]);
     await answer(0, taken(["b"]));
     expect(server.sent).toEqual([["b"], []]);
+    await answer(1, taken([]));
   });
 
   it.each([
@@ -90,5 +91,20 @@ describe("createWholeListSaver", () => {
     expect(edited.value).toEqual([]);
     await answer(0, REFUSED);
     expect(edited.value).toEqual(["c"]);
+  });
+
+  it("is settled only once every save has answered, one asked for during the wait included", async () => {
+    const one = setup([]);
+    const other = setup([]);
+    const settled = vi.fn();
+    void one.save(["a"]);
+    void wholeListSavesSettled().then(settled);
+    await flushPromises();
+    void other.save(["b"]);
+    await flushPromises();
+    await answer(0, REFUSED);
+    expect(settled).not.toHaveBeenCalled();
+    await answer(1, taken(["b"]));
+    expect(settled).toHaveBeenCalledOnce();
   });
 });

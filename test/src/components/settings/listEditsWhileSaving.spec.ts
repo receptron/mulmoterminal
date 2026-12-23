@@ -8,16 +8,19 @@ import { en } from "../../../../src/i18n/en";
 
 let sent: Record<string, unknown>[] = [];
 let held: ((refused?: boolean) => void)[] = [];
-const { prRepos, launchers, quickCommands, userMcpServers, gitlabHosts } = useAppConfig();
+let reads: ((config: Record<string, unknown>) => void)[] = [];
+const { loadConfig, prRepos, launchers, quickCommands, userMcpServers, gitlabHosts } = useAppConfig();
 
 beforeEach(() => {
   sent = [];
   held = [];
+  reads = [];
   [prRepos, launchers, quickCommands, userMcpServers, gitlabHosts].forEach((list) => (list.value = []));
   vi.stubGlobal(
     "fetch",
     vi.fn((url: unknown, init?: RequestInit) => {
-      if (url !== "/api/config" || init?.method !== "POST") return Promise.resolve(new Response("{}"));
+      if (url !== "/api/config") return Promise.resolve(new Response("{}"));
+      if (init?.method !== "POST") return new Promise<Response>((resolve) => reads.push((config) => resolve(new Response(JSON.stringify(config)))));
       const body: Record<string, unknown> = JSON.parse(String(init.body));
       sent.push(body);
       return new Promise<Response>((resolve) => {
@@ -104,6 +107,33 @@ describe.each(LISTS)("the $field list, edited again before the first save answer
     await add("c");
     expect(listsSent().at(-1)).toEqual([entry("a"), entry("c")]);
     await answer(2);
+    w.unmount();
+  });
+
+  it("does not go back to a config read that started before a save it was answered after", async () => {
+    const { w, rows, add } = await open();
+    void loadConfig();
+    await flushPromises();
+    await add("a");
+    await add("b");
+    await answer(0);
+    reads[0]({ [field]: [] });
+    await flushPromises();
+    await answer(1, true);
+    expect(rows()).toBe(1);
+    await add("c");
+    expect(listsSent().at(-1)).toEqual([entry("a"), entry("c")]);
+    await answer(2);
+    w.unmount();
+  });
+
+  it("takes a config read when no save was answered during it", async () => {
+    const { w, rows } = await open();
+    void loadConfig();
+    await flushPromises();
+    reads[0]({ [field]: [entry("a"), entry("b")] });
+    await flushPromises();
+    expect(rows()).toBe(2);
     w.unmount();
   });
 });
