@@ -10,7 +10,7 @@ import { activeCollectionNavSurface } from "./collectionSurface";
 import { browseRouteSelectedId, currentCollectionChatKey } from "./useCollectionBrowse";
 import { officeGrid } from "./officeChats";
 import { isGridScreen } from "./officeMode";
-import { typesElsewhere, typesInLentTerminal, typingMark, type TypingMark } from "./typingPlace";
+import { typesElsewhere, typesInCell, typesInLentTerminal, typingMark, type TypingMark } from "./typingPlace";
 
 export interface OnScreen {
   shown: number;
@@ -70,5 +70,7 @@ export function noteShown(): void {
 export const stillOnScreen = (seen: OnScreen): boolean =>
   shown === seen.shown && (seen.atPress === null || viewNow() === seen.atPress) && !(seen.typingAtPress && typesElsewhere(seen.typingAtPress));
 
-/** The same for what takes the user out of the screen they are on: typing in the terminal beside a collection is staying there. */
-export const stillWaitingFor = (seen: OnScreen): boolean => stillOnScreen(seen) && !(seen.typingAtPress && typesInLentTerminal(seen.typingAtPress));
+/** The same for a launch from the panel, which takes the user out of the screen they are on. The panel is outside every
+ *  terminal, so typing in any of them since is going there: the one used last, and the one beside a collection. */
+export const stillWaitingFor = (seen: OnScreen): boolean =>
+  stillOnScreen(seen) && !(seen.typingAtPress && (typesInCell(seen.typingAtPress) || typesInLentTerminal(seen.typingAtPress)));

@@ -63,7 +63,7 @@ const shown = (): number[] => [...document.querySelectorAll<HTMLElement>("[data-
 const typingIn = (): number => Number(document.activeElement?.getAttribute("data-terminal") ?? NaN);
 const stored = (): { cells: Cell[]; expanded: number | null } => JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
 
-const open = async (sortMode: string, page: number, more: { expanded?: number; count?: number } = {}): Promise<VueWrapper> => {
+const open = async (sortMode: string, page: number, more: { expanded?: number | null; count?: number } = {}): Promise<VueWrapper> => {
   const { expanded = null, count = COUNT } = more;
   const cells = upTo(count).map((uid) => ({ uid, id: uuid(uid, "c"), session: uuid(uid, "a"), cwd: `/w/${uid}` }));
   localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page, nextUid: count, sortMode }));
@@ -308,6 +308,30 @@ describe("typing elsewhere while the launch waited", () => {
     await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="1"]')));
     expect(shown()).toContain(NEW);
     expect(typingIn()).toBe(1);
+  });
+
+  it("in the terminal used last, which keeps it as any other does (#4326)", async () => {
+    const grid = await open("manual", 0);
+    typeIn(2);
+    await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="2"]')));
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).toBe(2);
+  });
+
+  it("in the enlarged terminal, which stays in front with the new one behind it (#4326)", async () => {
+    const grid = await open("manual", 0, { expanded: 2 });
+    typeIn(2);
+    await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="2"]')));
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(stored().expanded).toBe(2);
+    expect(typingIn()).toBe(2);
+  });
+
+  it.each([null, 2])("in a terminal before the launch, and not since: the new one has it (enlarged: %s)", async (expanded) => {
+    const grid = await open("manual", 0, { expanded });
+    goTypeIn(document.querySelector('[data-terminal="2"]'));
+    await launchAfter(grid, () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(typingIn()).toBe(NEW);
   });
 
   it("in nothing: the new terminal has it", async () => {

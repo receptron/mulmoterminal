@@ -61,6 +61,7 @@ Entries here are folded into the next release's heading when it ships.
 - When a terminal had been switched to another session inside tmux, what you typed there was counted for the wrong session (#4277). For the session you were typing in, Stop in the conversation could empty your text, and an answer given outside the terminal could choose another option than the one you picked.
 - With a background agent running, a permission prompt could stay at the terminal's old width, its choices cut, after the window was resized or the cell enlarged (#4213). The terminal now takes the new width for as long as the prompt is open. The conversation pane no longer takes a prompt you have denied for one still open, which refused your next message.
 - Text sent from the phone waits its turn behind what the app is typing into the same session, so the two no longer go out as one message (#4264). When a message was left in a session's input box without its Enter, what the app sends by itself (a review's result, a watched app's change) waits until the next message has gone out or Stop has emptied the box, for five minutes at most.
+- A launch from the panel that had to wait, for its folder to be checked or a new worktree, took the keyboard when it started, though you had gone back to the terminal you used last and were typing there (#4326). That terminal now keeps the keyboard, as every other one already did, and an enlarged one stays in front with the new terminal behind it.
 
 ## mulmoterminal@17.5.2 — 2026-12-22
 

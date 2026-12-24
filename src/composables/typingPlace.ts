@@ -86,6 +86,13 @@ export const typesElsewhere = (mark: TypingMark): boolean =>
       at > mark.at && field !== mark.field && field.isConnected && (field === activeField() || (edited && textIn(field).trim() !== "")),
   );
 
+/** Whether the user has gone to type in any cell of the grid since `mark`, the one used last and an enlarged one too. For what
+ *  was asked for outside the cells: there, no cell is the place it was asked from. */
+export const typesInCell = (mark: TypingMark): boolean => {
+  const cell = lastTile;
+  return cell !== null && cell.at > mark.at && officeGrid()?.state.value.cells.some(({ uid }) => uid === cell.uid) === true;
+};
+
 /** Whether the user has gone to type in the terminal beside a collection since `mark`. Not part of `typesElsewhere`: a chat
  *  asked for there comes into the pane that terminal is in. */
 export const typesInLentTerminal = (mark: TypingMark): boolean =>
