@@ -1,7 +1,7 @@
 // @vitest-environment node
 // What the issue queue keeps of the issues that nobody is at work on any more (#4308).
 import { beforeEach, describe, expect, it } from "vitest";
-import { STOPPED_LOOK_INTERVAL_MS } from "../../../server/queue/issue-queue.js";
+import { STOPPED_LOOK_INTERVAL_MS } from "../../../server/queue/stopped-looks.js";
 import { USER, OTHER, ask, heldAs, looked, newWorld, prOf, removeWorktree, restart, saved, settled, startedBy, world } from "./queue-world.js";
 
 beforeEach(newWorld);

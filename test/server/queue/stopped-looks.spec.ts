@@ -1,0 +1,85 @@
+// @vitest-environment node
+// How often, and how many at once, GitHub is asked about the issues whose implementer stopped (#4308).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { issueKey, type QueuedIssue } from "../../../common/issueQueue.js";
+import { createStoppedLooks, MAX_LOOKS_A_PASS, STOPPED_LOOK_INTERVAL_MS } from "../../../server/queue/stopped-looks.js";
+import { USER, ask, heldAs, looked, newWorld, prOf, restart, saved, settled, startedBy, startedIssues, world } from "./queue-world.js";
+
+const stoppedOne = (issue: number, change: Partial<QueuedIssue> = {}): QueuedIssue => ({
+  ...{ repo: "o/r", issue, agent: "claude", from: null, queuedAtMs: issue, state: "held", beganAtMs: 1, title: null },
+  ...{ isApproved: false, failedStarts: 0, run: null, held: "session-ended", detail: null },
+  ...change,
+});
+const byKey = (items: QueuedIssue[]): Map<string, QueuedIssue> => new Map(items.map((item) => [issueKey(item), item]));
+const numbers = (items: QueuedIssue[]): number[] => items.map(({ issue }) => issue);
+
+describe("which stopped ones are looked at", () => {
+  let nowMs = 0;
+  beforeEach(() => {
+    nowMs = 1_000_000;
+  });
+
+  it("takes each in its turn, a few in one pass, and none again before its time", () => {
+    const looks = createStoppedLooks(() => nowMs);
+    const items = byKey(Array.from({ length: MAX_LOOKS_A_PASS * 2 + 1 }, (_, index) => stoppedOne(index + 1)));
+    const passes = Array.from({ length: 4 }, () => {
+      nowMs += 1000;
+      return numbers(looks(items));
+    });
+    expect(passes.map((pass) => pass.length)).toEqual([MAX_LOOKS_A_PASS, MAX_LOOKS_A_PASS, 1, 0]);
+    expect(new Set(passes.flat()).size).toBe(items.size);
+    nowMs += STOPPED_LOOK_INTERVAL_MS;
+    expect(numbers(looks(items))).toEqual(passes[0]);
+  });
+
+  it("takes one that waited longer before one that was looked at later, wherever they stand", () => {
+    const looks = createStoppedLooks(() => nowMs);
+    const [first, second] = [stoppedOne(1), stoppedOne(2)];
+    looks(byKey([second]));
+    nowMs += 1000;
+    looks(byKey([first, second]));
+    nowMs += STOPPED_LOOK_INTERVAL_MS;
+    expect(numbers(looks(byKey([first, second])))).toEqual([2, 1]);
+  });
+
+  it("looks at those whose session ended or whose pull request was closed, and at no other", () => {
+    const looks = createStoppedLooks(() => nowMs);
+    const items = [
+      stoppedOne(1),
+      stoppedOne(2, { held: "closed-unmerged" }),
+      stoppedOne(3, { held: "outsider" }),
+      stoppedOne(4, { state: "queued", held: null }),
+    ];
+    expect(numbers(looks(byKey(items)))).toEqual([1, 2]);
+  });
+});
+
+describe("a queue with many stopped ones", () => {
+  beforeEach(newWorld);
+
+  it("starts what waits without waiting for GitHub about them, and asks about a few at once", async () => {
+    await startedBy(ask(7), USER);
+    world.running.delete("s-7");
+    await looked();
+    expect(heldAs(7)).toBe("session-ended");
+    const [held] = saved();
+    world.disk = Array.from({ length: 30 }, (_, index) => ({ ...held, issue: 100 + index, run: { ...held?.run, session: `gone-${index}` } }));
+    restart();
+    prOf.mockClear();
+    const answers: (() => void)[] = [];
+    prOf.mockImplementation(() => new Promise((resolve) => answers.push(() => resolve(null))));
+    // Which passes over the queue at once.
+    await world.queue.add(ask(8), USER);
+    await vi.waitFor(() => expect(answers.length).toBeGreaterThan(0));
+    expect(startedIssues()).toContain(8);
+    expect(answers.length).toBeLessThanOrEqual(4);
+    const answerAll = (): void => answers.splice(0).forEach((answer) => answer());
+    await vi.waitFor(() => {
+      answerAll();
+      expect(prOf).toHaveBeenCalledTimes(MAX_LOOKS_A_PASS);
+    });
+    answerAll();
+    prOf.mockImplementation(async () => world.pr);
+    await settled();
+  });
+});

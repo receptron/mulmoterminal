@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The issue queue over the ends of its implementers and of the server (#4308), and who may start one directly.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { STOPPED_LOOK_INTERVAL_MS } from "../../../server/queue/issue-queue.js";
+import { STOPPED_LOOK_INTERVAL_MS } from "../../../server/queue/stopped-looks.js";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { ENDED_UNREADABLE_PASSES, PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
