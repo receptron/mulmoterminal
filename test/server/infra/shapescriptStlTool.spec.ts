@@ -37,7 +37,7 @@ describe("exportShapeScriptStl host tool", () => {
   it("is offered with the shared contract, not a local copy of it", () => {
     expect(EXPORT_SHAPE_SCRIPT_STL.name).toBe("exportShapeScriptStl");
     expect(EXPORT_SHAPE_SCRIPT_STL.description).toContain("STL");
-    expect(Object.keys(EXPORT_SHAPE_SCRIPT_STL.parameters?.properties ?? {})).toEqual(["script", "path", "title", "unitScale"]);
+    expect(Object.keys(EXPORT_SHAPE_SCRIPT_STL.parameters?.properties ?? {})).toEqual(["script", "path", "title", "unitScale", "time"]);
   });
 
   // ABSOLUTE is the point, as for USDZ: sessions run in per-project directories.
@@ -52,6 +52,13 @@ describe("exportShapeScriptStl host tool", () => {
     expect(message).toContain("Size 15 x 10 x 10 mm, 1 body");
     expect(message).toContain("2 part(s) merged, 0 skipped; 0 non-manifold edges.");
     expect(stlTriangles(filePath)).toBeGreaterThan(0);
+  });
+
+  it("passes on what the package says about the pose it was asked for", async () => {
+    const { message, filePath } = await runExportShapeScriptStl({ script: TWO_CUBES, title: "Still", time: 1 });
+    expect(message).toContain(filePath);
+    expect(message).toContain("this model does not move");
+    expect(message).toContain("non-manifold edges.");
   });
 
   it("exports a saved model by its artifact path and inherits its name", async () => {
