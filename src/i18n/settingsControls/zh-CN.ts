@@ -54,6 +54,10 @@ export const settingsControlsZhCN = {
     partOf: "“{status}”的{part}",
     reset: "恢复主题颜色",
   },
+  configUnread: {
+    text: "此页面尚未读取已保存的设置。为避免此处的更改覆盖它们，读取后才会显示本节。",
+    button: "重新读取",
+  },
   configReload: {
     button: "重新读取配置文件",
     tip: "手动或用代理修改 ~/.mulmoterminal/config.json 后重新读取。为使其生效，此页面会重新加载。",

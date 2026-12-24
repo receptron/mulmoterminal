@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { noteConfigAdopted } from "../../../src/composables/configAdopted";
 import SettingsModal from "../../../src/components/SettingsModal.vue";
 import SkillLaunchButton from "../../../src/components/SkillLaunchButton.vue";
 import { SETTINGS_GROUPS, SETTINGS_TABS, DEFAULT_SETTINGS_TAB, type SettingsTabId } from "../../../src/components/settings/settingsTabs";
@@ -11,6 +12,8 @@ import { en } from "../../../src/i18n/en";
 import { launchAgent } from "../../../src/composables/useChatLauncher";
 import { UI_LOCALES } from "../../../src/composables/uiLanguage";
 import { closeSettings, openSettingsAt, requestedSettingsTab, settingsOpen } from "../../../src/composables/settingsOpener";
+
+noteConfigAdopted();
 
 const filesOpened = vi.hoisted(() => [] as [string | null, string][]);
 const helpOpened = vi.hoisted(() => ({ count: 0 }));

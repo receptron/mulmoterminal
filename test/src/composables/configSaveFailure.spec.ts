@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { effectScope, shallowRef } from "vue";
 import { flushPromises } from "@vue/test-utils";
+import { noteConfigAdopted } from "../../../src/composables/configAdopted";
 import { useSavedListMirror } from "../../../src/composables/useSavedListMirror";
 import { configSaveFailure, forgetConfigSaveFailure, reasonOfRefusal, reasonOfThrow } from "../../../src/composables/configSaveFailure";
 import { postConfigField } from "../../../src/composables/postConfigField";
@@ -143,6 +144,7 @@ it("keeps why one toolbar pin was refused when the next, ticked right after, is 
 });
 
 it("neither explains nor clears for the clone remembered outside Settings", async () => {
+  noteConfigAdopted();
   answers.push(busy);
   expect(await useAppConfig().saveRepoDir("o/r", "/w")).toBe(false);
   expect(reason()).toBeNull();

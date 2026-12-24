@@ -15,12 +15,14 @@ import { useSettingsTabLabel } from "./settings/useSettingsTabLabel";
 import { MODAL_FOCUSABLE } from "../utils/focusTrap";
 import { useModalKeyboard } from "../composables/useModalKeyboard";
 import { fetchVoiceInputStatus } from "../composables/voiceModelStatus";
+import { configAdopted } from "../composables/configAdopted";
 import { requestedSettingsTab } from "../composables/settingsOpener";
 import { launchAgent } from "../composables/useChatLauncher";
 import SettingsButton from "./SettingsButton.vue";
 import AppVersionLine from "./settings/AppVersionLine.vue";
 import ConfigReloadButton from "./settings/ConfigReloadButton.vue";
 import ConfigSaveFailureNotice from "./settings/ConfigSaveFailureNotice.vue";
+import ConfigUnreadNotice from "./settings/ConfigUnreadNotice.vue";
 import ThemeSection from "./settings/ThemeSection.vue";
 import TerminalFontSizeSection from "./settings/TerminalFontSizeSection.vue";
 import TerminalFontFamilySection from "./settings/TerminalFontFamilySection.vue";
@@ -58,7 +60,7 @@ import { openHelpChat } from "./helpChat";
 import LanguageSection from "./settings/LanguageSection.vue";
 import SkillLaunchConfirm from "./settings/SkillLaunchConfirm.vue";
 import { SECTION_HEADING } from "./settings/sectionClasses";
-import { DEFAULT_SETTINGS_TAB, SETTINGS_GROUPS, isSettingsTabId, type SettingsTabId } from "./settings/settingsTabs";
+import { DEFAULT_SETTINGS_TAB, SAVES_TO_CONFIG, SETTINGS_GROUPS, isSettingsTabId, type SettingsTabId } from "./settings/settingsTabs";
 import type { Launcher } from "./launchers";
 import type { UserMcpServer } from "./userMcp";
 import type { QuickCommand } from "../../common/quickCommands";
@@ -141,7 +143,16 @@ watch(
 // past the tab discarded it (Codex review on #1565). Closing the modal still resets everything:
 // the shells `v-if` the modal itself, so nothing here outlives it.
 const visitedTabs = reactive(new Set<SettingsTabId>());
-watch(activeTab, (tab) => visitedTabs.add(tab), { immediate: true });
+// A section that saves to config.json is created only once it has been read (#4278): the lists are
+// saved whole, so an edit of the empty one on screen before that would replace the file's.
+const waitsForConfig = computed(() => SAVES_TO_CONFIG[activeTab.value] && !configAdopted.value);
+watch(
+  [activeTab, waitsForConfig],
+  ([tab, waits]) => {
+    if (!waits) visitedTabs.add(tab);
+  },
+  { immediate: true },
+);
 
 const visibleGroups = computed(() =>
   SETTINGS_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((tab) => tab !== "voice" || voiceCapable.value) })).filter(
@@ -331,6 +342,7 @@ useModalKeyboard({
           data-testid="settings-pane"
         >
           <h3 :class="SECTION_HEADING">{{ tabLabel(activeTab) }}</h3>
+          <ConfigUnreadNotice v-if="waitsForConfig" />
 
           <div v-if="visitedTabs.has('language')" v-show="activeTab === 'language'" data-testid="settings-pane-language">
             <LanguageSection />

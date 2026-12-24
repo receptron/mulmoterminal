@@ -65,6 +65,45 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
 
 export const SETTINGS_TABS: readonly SettingsTabId[] = SETTINGS_GROUPS.flatMap((group) => group.tabs);
 
+/** Whether a section saves to config.json, and so waits until this page has read it. A record rather than
+ *  a list, so that a new tab has to answer. */
+export const SAVES_TO_CONFIG: Readonly<Record<SettingsTabId, boolean>> = {
+  language: false,
+  theme: true,
+  font: true,
+  fontSize: false,
+  scroll: false,
+  waitingRows: true,
+  gridHeader: true,
+  toolbarPins: true,
+  dirAppearance: true,
+  dirSettings: false,
+  dirOrder: false,
+  launchers: true,
+  headerChrome: true,
+  terminalKeys: true,
+  shortcuts: true,
+  voice: false,
+  models: true,
+  mcp: true,
+  plugins: false,
+  sounds: true,
+  push: true,
+  quickCommands: true,
+  github: true,
+  prRepos: true,
+  google: true,
+  botJobs: true,
+  dataSources: false,
+  sessions: true,
+  surviving: true,
+  cost: false,
+  quit: false,
+  help: false,
+  featureList: false,
+  releaseNotes: false,
+};
+
 // Where the modal opens. A choice, not "whatever sorts first": Theme is the setting most people
 // come here for and the cheapest pane to render.
 export const DEFAULT_SETTINGS_TAB: SettingsTabId = "theme";
