@@ -51,11 +51,15 @@ export async function deliverWhenFree(deps: DeliveryDeps, session: string, text:
   let waitedForText = 0;
   for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS + waitedForText; attempt += 1) {
     if (await reason.ended()) return;
-    if (waitedForText < LEFT_TEXT_ATTEMPTS && deps.textLeft(session)) waitedForText += 1;
     // Asked before the paste and again before the Enter. By then the line is in the box, so a reason that has gone since no longer stops it.
     let typed = false;
     const blocked = async (): Promise<boolean> => {
-      if (!typed && ((await reason.ended()) || deps.textLeft(session))) return true;
+      if (!typed && (await reason.ended())) return true;
+      // Counted here, where it is what stops the attempt: text can be left by a send this one waited for in the queue.
+      if (!typed && deps.textLeft(session)) {
+        waitedForText = Math.min(waitedForText + 1, LEFT_TEXT_ATTEMPTS);
+        return true;
+      }
       typed = true;
       return inputHeld(deps, session);
     };

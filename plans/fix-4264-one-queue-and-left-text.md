@@ -29,13 +29,16 @@ in a watched app. What somebody is waiting for goes through as before, since the
 phone, an agent's `sendToSession` and `requestReview`.
 
 A message is for the agent that was there when it was accepted. One that took its place while the message waited in the queue
-does not get it.
+does not get it. What the host sends by itself is then offered again, with every check made anew: the same id is the same
+conversation, resumed (#4263).
 
 ## Not covered
 
 - An issue typed into the box of a session that is just starting is written directly, as before.
 - The answers to dialogs and the user's own keys are not in the queue.
 - A paste into the user's own pane, from the phone, is not in the agent's box and is not counted.
+- What is left in the box is known to the running server only, so a restart of the server forgets it.
+- The phone's text goes to the pane that is current when it is typed, not to the one its screen showed.
 - An `Enter` that tmux took and the agent did not is counted as sent.
 
 ## Tests

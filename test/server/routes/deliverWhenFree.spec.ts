@@ -66,6 +66,20 @@ it("is typed after text that was left at the end of a long wait for a dialog", a
   expect(attempts).toBeGreaterThanOrEqual(DELIVERY_ATTEMPTS - 1 + LEFT_TEXT_HOLD_MS / DELIVERY_RETRY_MS);
 });
 
+it("is typed after text that a send before it in the queue left during its last attempt", async () => {
+  dialogOpen = true;
+  onSleep = () => {
+    dialogOpen = attempts < DELIVERY_ATTEMPTS - 1;
+  };
+  const { send } = deps;
+  deps.send = (...of) => {
+    if (attempts === DELIVERY_ATTEMPTS - 1) noteBox(ID, true);
+    return send(...of);
+  };
+  await deliver();
+  expect(written).toEqual([PASTE, "\r"]);
+});
+
 it("gives up on a box that somebody's text is left in again and again", async () => {
   noteBox(ID, true);
   onSleep = () => noteBox(ID, true);

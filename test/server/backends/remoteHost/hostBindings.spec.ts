@@ -46,7 +46,11 @@ vi.mock("../../../../server/session/write-to-session.js", async (importOriginal)
     typed.chunks.push(["agent", chunk]);
     return chunk === "\r" ? typed.enter : "written";
   },
-  writeBesideAgent: (_id: string, chunk: string) => (typed.agentInFront ? "refused" : (typed.chunks.push(["in front", chunk]), "written")),
+  writeBesideAgent: (_id: string, chunk: string) => {
+    if (typed.agentInFront) return "refused";
+    typed.chunks.push(["in front", chunk]);
+    return chunk === "\r" ? typed.enter : "written";
+  },
 }));
 
 import { createTerminalSessionHandlers } from "../../../../server/backends/remoteHost/handlers/terminalSession.js";
@@ -215,7 +219,7 @@ describe("initRemoteHost — what the phone types", () => {
     [true, "agent"],
     [false, "in front"],
   ])("goes to the agent alone while its pane is in front (%s), and otherwise to the pane the phone shows", async (agentInFront, pane) => {
-    Object.assign(typed, { agentInFront, chunks: [] });
+    Object.assign(typed, { agentInFront, chunks: [], enter: "written" });
     initRemoteHostBackend.mockClear();
     initRemoteHost({ spawnClaudePty: vi.fn(), toolStores: { toolCallsStore: { get: vi.fn() } }, outputBufferLimit: 1024 } as never);
     const { sendTerminalInput } = createTerminalSessionHandlers(initRemoteHostBackend.mock.calls[0][0]);
@@ -272,6 +276,10 @@ describe("initRemoteHost — what the phone types", () => {
     typed.agentInFront = false;
     await send(id, "ls");
     expect(textLeftInBox(id)).toBe(false);
+    typed.enter = "refused";
+    await send(id, "ls").catch(() => undefined);
+    expect(textLeftInBox(id)).toBe(false);
+    typed.enter = "written";
     noteBox(id, true);
     await send(id, "ls");
     expect(textLeftInBox(id)).toBe(true);
