@@ -189,6 +189,13 @@ describe("an implementer whose first prompt may not have been sent", () => {
   });
   const doubt = "Look at its cell";
 
+  it("is not shown as one to look at when it does not run any more", async () => {
+    world.running.delete("s-7");
+    restart();
+    await world.queue.notReady();
+    expect(await world.queue.list()).toBe("- o/r#7 running in session s-7");
+  });
+
   it.each(["starting", "running"])("is shown to the user after a restart that found it %s, and keeps its place", async (state) => {
     expect(await world.queue.list()).not.toContain(doubt);
     world.disk = saved().map((item) => ({ ...item, state }));
@@ -301,6 +308,7 @@ describe("a start on an issue that had an implementer", () => {
     expect(await world.starter.start(ask(7), USER)).toContain("is being settled");
     await watched();
     world.closing.add("o/r#7");
+    world.limit = 2; // the one being closed still holds its place
     expect(await world.starter.start(ask(7), USER)).toContain("is being settled");
     world.closing.clear();
     expect((await startedBy(ask(7), USER)).session).toBe("s-7-again");

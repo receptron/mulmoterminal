@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The issue queue (#4308): what must not happen is an issue started that nobody asked for, one started twice, one lost
 // over a restart, or more implementers than the limit.
+import type { IssueSessionEnd } from "../../../server/routes/issueSessions.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_FAILED_STARTS } from "../../../server/queue/queue-rules.js";
 import {
@@ -376,6 +377,23 @@ describe("the list", () => {
     expect(await world.queue.list()).toContain("uncommitted changes");
   });
 
+  it("goes by how the implementer stood when its close was over, whatever is tried with it next", async () => {
+    const entry = { ...(await startedBy(ask(7), USER)), finished: null as IssueSessionEnd | null };
+    world.queue.noteClosed(entry, "Could not close it.");
+    entry.finished = "ended";
+    await settled();
+    expect(stateOf(7)).toBe("running");
+  });
+
+  it("is not changed by a session that ends or is closed after its issue was settled", async () => {
+    const entry = await startedBy(ask(7), USER);
+    world.queue.noteClosed({ ...entry, finished: "closed" }, null);
+    world.queue.noteEnded(entry);
+    world.queue.noteClosed({ ...entry, finished: "ended" }, null);
+    await settled();
+    expect(heldAs(7)).toBe("closed-unmerged");
+  });
+
   it("goes on showing one at work that could not be closed, with what went wrong", async () => {
     await startedBy(ask(7), USER);
     world.queue.noteClosed(world.sessions.get("s-7") ?? OTHER, "Could not close it.");
@@ -405,6 +423,7 @@ describe("taking one out", () => {
   it("is refused while an implementer is closed after its merge, and before it is known who runs", async () => {
     await startedBy(ask(7), USER);
     world.pr = { number: 3, state: "MERGED" };
+    world.limit = 2; // the one being closed still holds its place
     const said: unknown[] = [];
     removeWorktree.mockImplementation(async () => {
       said.push(await world.queue.drop(ask(7), USER), await world.queue.add(ask(7), USER), await world.starter.start(ask(7), USER));

@@ -152,7 +152,7 @@ export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: str
 export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
   if (pr === "MERGED")
     return done(item, `It was merged after its implementer had stopped, so nothing was closed. See whether ${item.run?.worktree ?? ""} is still there.`);
-  return pr === "CLOSED" && item.held === "session-ended" ? hold(item, "closed-unmerged", item.detail) : item;
+  return pr === "CLOSED" ? hold(item, "closed-unmerged", item.detail) : item;
 }
 
 /** The implementer as the watch follows it, from what was saved of it. */

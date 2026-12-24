@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The issue queue as the server puts it together (#4308), on a home of its own, with tmux, GitHub and the agents stood in for.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Express } from "express";
@@ -65,7 +65,8 @@ async function server({
   isUserHere = true,
   isListening = true,
   close = (): boolean => true,
-}: { isUserHere?: boolean; isListening?: boolean; close?: (session: string) => boolean } = {}): Promise<Server> {
+  dropWorkspace = async (): Promise<void> => undefined,
+}: { isUserHere?: boolean; isListening?: boolean; close?: (session: string) => boolean; dropWorkspace?: () => Promise<void> } = {}): Promise<Server> {
   vi.resetModules();
   // What a test before this one left behind reaches nothing of this one's.
   const { spawned, savedAtSpawn, held } = world;
@@ -89,7 +90,7 @@ async function server({
       ...{ permissionPending: async () => false, openQuestion: async () => null, textLeft: () => false, send: async () => undefined },
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
-    review: { loops, close, dropWorkspace: async () => undefined },
+    review: { loops, close, dropWorkspace },
     cloneOf: async () => "/clone",
     reviewSettingsIn: () => ({}) as never,
   });
@@ -203,6 +204,23 @@ it("leaves the worktree to the next implementer when the one before is closed", 
   await call("startIssueSession", ISSUE, USER);
   expect(world.spawned).toHaveLength(2);
   expect(await call("closeIssueSession", { session }, USER)).toContain("another implementer works in it now");
+});
+
+it("starts no other while one is being closed, which holds its place until that is over", async () => {
+  mkdirSync(path.join(home, ".mulmoterminal"), { recursive: true });
+  writeFileSync(path.join(home, ".mulmoterminal", "config.json"), JSON.stringify({ maxIssueSessions: 1 }));
+  let answer = "";
+  const made: Server = await server({
+    dropWorkspace: async () => {
+      answer = await made.call("startIssueSession", { repo: "o/r", issue: 8 }, USER);
+    },
+  });
+  await made.call("startIssueSession", ISSUE, USER);
+  const { session } = saved()[0]?.run as { session: string };
+  made.loops.set("o/r#3", { ...loopOf(session), workspace: "/wt/review" });
+  await made.call("closeIssueSession", { session, force: true }, USER);
+  expect(answer).toContain("maxIssueSessions allows (1)");
+  expect(world.spawned).toHaveLength(1);
 });
 
 const loopOf = (author: string): ReviewLoop => ({
