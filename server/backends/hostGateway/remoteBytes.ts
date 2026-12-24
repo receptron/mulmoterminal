@@ -9,9 +9,6 @@
 // sandbox loosened past what the remote ever sends: `allow-same-origin` beside `allow-scripts` would
 // run the remote's document as THIS origin.
 
-import { MD_PREVIEW_EMBED_PARAM } from "../../../common/mdPreviewMessage.js";
-import { wantsMdPreviewEmbed } from "../../files/mdPreviewEmbed.js";
-
 export const BYTES_SEGMENT = "/bytes";
 
 /** The response headers carried back, and nothing else of the remote's (no cookie, no cache rule). */
@@ -68,30 +65,39 @@ export function bytesPlan(header: (name: string) => string | null): BytesPlan {
 // they would load this machine's file at the same path.
 const RAW_LINK = /(["'(])\/api\/files\/raw\?/g;
 
-const BROWSE_ROUTES = "/api/files/browse/";
+// A document for a tab of its own opens with a toolbar and carries the file's source twice, as the text its button copies and
+// as the text it shows (server/files/renderedTabTools.ts). Both are the file's words, not links, so they stay as they are.
+// Only text with no tag in it, inside exactly those elements at the start of the body, is taken for source: a file's own HTML
+// can write the same elements, and a picture it puts anywhere among them is still a link.
+const BODY_OPENS = "<body>";
+const COPIED_OPENS = /<div class="tab-tools" role="toolbar" aria-label="[^"<>]*"><script type="application\/json" data-tab-source>/y;
+const COPIED_CLOSES = "</script>";
+const SHOWN_OPENS = '</div><pre id="tab-source" hidden style="display:none !important"><code>';
 
-/** Whether this path of the remote answers a document for a tab of its own, with a toolbar, and not one for the pane's frame. */
-export function isTabDocument(path: string): boolean {
-  const { pathname, searchParams } = new URL(path, "https://remote.invalid");
-  return pathname.startsWith(BROWSE_ROUTES) && !wantsMdPreviewEmbed(searchParams.get(MD_PREVIEW_EMBED_PARAM));
+/** Whether this is whole buttons, spans and their text, leaving no tag or attribute open for what follows it to be inside. */
+const isToolbarRest = (html: string): boolean => !/[<>"']/.test(html.replace(/"[^"<>]*"/g, "").replace(/<\/?(?:span|button)[^<>"']*>/g, ""));
+
+/** The parts of a rendered document that are the file's source, each as `[from, to)`. */
+function sourcesIn(html: string): [number, number][] {
+  const body = html.indexOf(BODY_OPENS);
+  COPIED_OPENS.lastIndex = body + BODY_OPENS.length;
+  if (body < 0 || !COPIED_OPENS.test(html)) return [];
+  const copiedFrom = COPIED_OPENS.lastIndex;
+  const copiedTo = html.indexOf("<", copiedFrom);
+  const rest = copiedTo + COPIED_CLOSES.length;
+  const shown = html.indexOf(SHOWN_OPENS, rest);
+  if (shown < 0 || !html.startsWith(COPIED_CLOSES, copiedTo) || !isToolbarRest(html.slice(rest, shown))) return [];
+  const shownFrom = shown + SHOWN_OPENS.length;
+  return [
+    [copiedFrom, copiedTo],
+    [shownFrom, html.indexOf("<", shownFrom)],
+  ];
 }
 
-// Such a document carries the file's source too, for the reader to see and to copy as it is: from its toolbar, which holds
-// the text copied, to the end of the <pre> beside it. They open the <body> and hold no tag of the file's
-// (server/files/renderedTabTools.ts). In any other document these marks can only be the file's own HTML.
-const SOURCE_OPENS = /<body><div class="tab-tools"/;
-const SOURCE_CLOSES = "</pre>";
-
-/** Where the file's source is in a tab's document, as `[from, to)`: empty when it carries none. */
-function sourceIn(html: string): [number, number] {
-  const from = html.search(SOURCE_OPENS);
-  const closes = from < 0 ? -1 : html.indexOf(SOURCE_CLOSES, from);
-  return closes < 0 ? [0, 0] : [from, closes];
-}
-
-/** A rendered document from `host`, with its links to the remote's files kept on that host. `isTab`: see `isTabDocument`. */
-export function rewriteRenderedDoc(html: string, host: string, isTab: boolean): string {
+/** A rendered document from `host`, with its links to the remote's files kept on that host. */
+export function rewriteRenderedDoc(html: string, host: string): string {
   const onHost = (part: string): string => part.replace(RAW_LINK, `$1/remote/${host}${BYTES_SEGMENT}/api/files/raw?`);
-  const [from, to] = isTab ? sourceIn(html) : [0, 0];
-  return [onHost(html.slice(0, from)), html.slice(from, to), onHost(html.slice(to))].join("");
+  const sources = sourcesIn(html);
+  const kept = sources.map(([from, to], n) => onHost(html.slice(sources[n - 1]?.[1] ?? 0, from)) + html.slice(from, to));
+  return [...kept, onHost(html.slice(sources.at(-1)?.[1] ?? 0))].join("");
 }

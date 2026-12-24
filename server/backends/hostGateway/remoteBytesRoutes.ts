@@ -13,7 +13,7 @@ import { REMOTE_BYTE_ROUTES } from "../../../common/remoteRoutes.js";
 import { remotePathOf } from "../../../common/remoteHosts.js";
 import { readChunks } from "../../infra/http/readChunks.js";
 import { decideForward } from "./remoteForward.js";
-import { BYTES_SEGMENT, bytesPlan, isTabDocument, rewriteRenderedDoc } from "./remoteBytes.js";
+import { BYTES_SEGMENT, bytesPlan, rewriteRenderedDoc } from "./remoteBytes.js";
 import { FORWARD_RESPONSE_MAX_BYTES, FORWARD_TIMEOUT_MS } from "./remoteForwardRoutes.js";
 import type { RemoteHost } from "./remoteHostsConfig.js";
 import { remoteTokenHeaders } from "./remoteToken.js";
@@ -65,19 +65,14 @@ function remoteHeaders(req: Request, host: RemoteHost): Record<string, string> {
   };
 }
 
-async function sendRendered(
-  res: Response,
-  remoteRes: globalThis.Response,
-  headers: Record<string, string>,
-  target: { host: RemoteHost; path: string },
-): Promise<void> {
+async function sendRendered(res: Response, remoteRes: globalThis.Response, headers: Record<string, string>, hostId: string): Promise<void> {
   const chunks = remoteRes.body ? await readChunks(remoteRes.body.getReader(), FORWARD_RESPONSE_MAX_BYTES) : [];
   if (chunks === null) return refuse(res, 502, "the remote's document is larger than this host forwards");
   // The rewrite changes the length, which Express sets again for the body it sends.
   res
     .status(remoteRes.status)
     .set(withoutLength(headers))
-    .send(rewriteRenderedDoc(Buffer.concat(chunks).toString("utf8"), target.host.id, isTabDocument(target.path)));
+    .send(rewriteRenderedDoc(Buffer.concat(chunks).toString("utf8"), hostId));
 }
 
 async function replayBytes(req: Request, res: Response, target: { host: RemoteHost; path: string }, fetchImpl: typeof fetch): Promise<void> {
@@ -100,7 +95,7 @@ async function replayBytes(req: Request, res: Response, target: { host: RemoteHo
     return refuse(res, remoteRes.status >= 500 ? 502 : remoteRes.status, `${target.host.id} answered ${remoteRes.status}`);
   const plan = bytesPlan((name) => remoteRes.headers.get(name));
   if (!plan.ok) return refuse(res, 502, `${target.host.id}: ${plan.reason}`);
-  if (plan.rendered) return sendRendered(res, remoteRes, plan.headers, target);
+  if (plan.rendered) return sendRendered(res, remoteRes, plan.headers, target.host.id);
   res.status(remoteRes.status).set(plan.headers);
   if (!remoteRes.body) {
     res.end();

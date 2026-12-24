@@ -11,7 +11,8 @@ document there could only be read in the pane.
   pane's Preview from the same routes. None for an HTML page or a file outside the root: the proxy has no route for them.
 - The proxy carries `Accept-Language`, which the document's toolbar is labelled by.
 - The proxy points the document's pictures at the host. A tab's document also holds the file's source, for the reader to
-  see and copy; that part is left as it is.
+  see and copy; that text is left as it is. It is recognised by the toolbar's own elements at the start of the body, with
+  no tag inside: a file's raw HTML can imitate the toolbar, and an older remote serves it with none in front.
 
 ## Why it is safe top-level
 

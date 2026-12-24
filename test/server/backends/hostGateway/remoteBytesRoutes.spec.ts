@@ -13,10 +13,6 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3
 const SANDBOXED = { "content-security-policy": "sandbox", "x-content-type-options": "nosniff" };
 const PAGE_POLICY = { "content-security-policy": "sandbox allow-scripts; default-src 'none'; connect-src 'none'", "x-content-type-options": "nosniff" };
 
-// What a tab's document opens with, and what a file's own raw HTML can open the frame's with.
-const TOOLBAR_AND_PICTURE = `<body><div class="tab-tools"></div><img src="/api/files/raw?path=pic.png"><pre>x</pre>`;
-const documentOf = (path: string): string => (path === "imitates.md" ? TOOLBAR_AND_PICTURE : `<img src="/api/files/raw?cwd=%2Fsrv%2Fp&amp;path=pic.png">`);
-
 let reached: { url: string; headers: IncomingHttpHeaders }[] = [];
 let hangAbandoned: Promise<void> = Promise.resolve();
 function answerEmptyFile(req: IncomingMessage, res: ServerResponse): void {
@@ -50,7 +46,7 @@ const remote = createServer((req, res) => {
         "content-security-policy": "sandbox allow-scripts; script-src 'nonce-n'",
         "x-content-type-options": "nosniff",
       })
-      .end(documentOf(path));
+      .end(`<img src="/api/files/raw?cwd=%2Fsrv%2Fp&amp;path=pic.png">`);
   // An HTML card's page, as the remote's /artifacts/html and /htmlfile mounts serve one.
   if (url.pathname === "/artifacts/html/2026/a%20b.html" || url.pathname === "/htmlfile/abs/srv/p/page.html")
     return void res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...PAGE_POLICY }).end("<p>page</p>");
@@ -130,10 +126,10 @@ describe("/remote/<id>/bytes/api/…", () => {
     expect(answer.body.toString("utf8")).toBe(`<img src="/remote/lx/bytes/api/files/raw?cwd=%2Fsrv%2Fp&amp;path=pic.png">`);
   });
 
-  it("leaves a source as it is in a tab's document only, asking the remote for the one the reader asked for", async () => {
-    const tab = "/remote/lx/bytes/api/files/browse/md?cwd=%2Fsrv%2Fp&path=imitates.md";
-    expect((await get(tab)).body.toString("utf8")).toBe(TOOLBAR_AND_PICTURE);
-    expect((await get(`${tab}&embed=1`)).body.toString("utf8")).toContain(`<img src="/remote/lx/bytes/api/files/raw?path=pic.png">`);
+  it("asks the remote for the document the reader asked for, the tab's or the frame's", async () => {
+    const tab = "/remote/lx/bytes/api/files/browse/md?cwd=%2Fsrv%2Fp&path=README.md";
+    await get(tab);
+    await get(`${tab}&embed=1`);
     expect(reached.map((r) => new URL(r.url, "https://x").searchParams.get("embed"))).toEqual([null, "1"]);
   });
 
