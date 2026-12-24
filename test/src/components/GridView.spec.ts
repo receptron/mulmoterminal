@@ -1906,6 +1906,20 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
+  it.each([
+    { name: "in front", options: undefined },
+    { name: "behind another screen", options: { reveal: false } },
+  ])("shows the page a sort puts a chat just started on: $name", async ({ options }) => {
+    const cells = Array.from({ length: 9 }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 0, sortMode: "auto" }));
+    const { w, cells: onScreen } = await mountCells();
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    placeSpawnedChat({ id: IDS.blocked, agent: "claude", draft: false }, options);
+    await flushPromises();
+    expect(onScreen()[0]).toMatchObject({ session: IDS.blocked });
+    w.unmount();
+  });
+
   describe("under a screen that stays in front", () => {
     // Each terminal focuses itself as it mounts, unless the grid has said otherwise.
     const Term = defineComponent({

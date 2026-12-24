@@ -688,8 +688,7 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   // One that is not running connects only when its cell is on screen.
   const swept = here !== undefined && chat.resumedIn === undefined && startedChats.show(here.uid, chat);
   if (!swept && placed !== state.value) {
-    const asInserted = chat.aside || (chat.resumedIn === undefined && !chat.turnsPage);
-    if (asInserted) state.value = placed;
+    if (chat.aside) state.value = placed;
     else showCell(placed, uid);
   }
   if (chat.behind || chat.aside) keepKeyboardInFront();
