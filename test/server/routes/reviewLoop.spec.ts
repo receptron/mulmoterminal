@@ -208,6 +208,7 @@ describe("reviewPrompt", () => {
 });
 
 describe("roundEndMessage", () => {
+  const MERGE = `gh pr merge ${loopWith([]).pr} -R ${loopWith([]).repo} --merge --match-head-commit ${HEAD}`;
   const ended = (
     rounds: ReviewRound[],
     now: { open?: boolean; head: string; ci: "passing" | "pending" | "failing" | "none" } | null,
@@ -226,8 +227,7 @@ describe("roundEndMessage", () => {
     expect(message).toMatch(/Merge condition met: 1\/1 LGTM on the current head/);
     expect(message).toMatch(/endReview/);
     // It can be read much later, when the PR has moved: it names what may be merged, and what has to hold still.
-    expect(message).toContain(`if its head is still ${HEAD} and every check still passes, you may merge that head`);
-    expect(message).toContain("--match-head-commit");
+    expect(message).toContain(`if its head is still ${HEAD} and every check still passes, you may merge that head (${MERGE})`);
   });
 
   it.each<["passing" | "pending" | "failing" | "none", RegExp]>([
@@ -237,7 +237,7 @@ describe("roundEndMessage", () => {
   ])("holds the merge back while CI is %s", (ci, reason) => {
     const message = ended([{ head: HEAD, verdict: "lgtm" }], { head: HEAD, ci });
     expect(message).toMatch(reason);
-    expect(message).toContain(`if its head is still ${HEAD} by then, you may merge that head (gh pr merge --merge --match-head-commit)`);
+    expect(message).toContain(`if its head is still ${HEAD} by then, you may merge that head (${MERGE})`);
     expect(message).not.toMatch(/Merge condition met/);
   });
 

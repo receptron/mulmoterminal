@@ -60,6 +60,14 @@ export function noteAgentStarted(sessionId: string, reattached: boolean, awaitsH
   else awaitingFirstHook.delete(sessionId);
 }
 
+/** Attached to in a directory whose question it may still be showing. Its mark is not asked: a session from before that mark
+ *  was set for its agent has none, and one that got past the question would be in a trusted directory. */
+export function noteStillAsking(sessionId: string): void {
+  unsettled.delete(sessionId);
+  hookHeard.delete(sessionId);
+  awaitingFirstHook.add(sessionId);
+}
+
 /** The client is on the session, so the session it shows is the one to ask. A hook that arrived
  *  first has already answered. */
 export async function settleAttached(sessionId: string): Promise<void> {

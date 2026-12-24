@@ -20,8 +20,8 @@ export interface SessionAskRouteDeps {
   /** Resolves once the Enter has gone out; rejects with InputBlockedError when `blocked` says no. */
   send: (sessionId: string, text: string, options: SendOptions) => Promise<unknown>;
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
-  /** The agent reported a permission prompt it is still waiting on (deliverWhenFree.ts). */
-  permissionPending: (sessionId: string) => boolean;
+  /** The agent reported a dialog it is still waiting on (deliverWhenFree.ts). */
+  permissionPending: (sessionId: string) => boolean | Promise<boolean>;
   /** A reader for the session's last completed turn, or why it cannot be read. */
   turnReader: (sessionId: string) => (() => Promise<TurnSnapshot>) | string;
   sleep: (ms: number) => Promise<void>;

@@ -13,14 +13,14 @@ const NOTHING_TYPED = [InputBlockedError, NotTypedError, GivenUpError];
 /** What says a session's input is held by a dialog, so a line typed now would land in it. */
 export interface InputHoldDeps {
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
-  /** The agent reported a permission prompt it is still waiting on. Its Enter would answer it. */
-  permissionPending: (sessionId: string) => boolean;
+  /** The agent reported a dialog it is still waiting on. An Enter would answer it. */
+  permissionPending: (sessionId: string) => boolean | Promise<boolean>;
 }
 
 /** A question dialog or a permission prompt holds the session's input. Asked by every sender that
  *  types into a session on its own, before the paste and again before the Enter. */
 export async function inputHeld(deps: InputHoldDeps, session: string): Promise<boolean> {
-  return deps.permissionPending(session) || (await deps.openQuestion(session)) !== null;
+  return (await deps.permissionPending(session)) || (await deps.openQuestion(session)) !== null;
 }
 
 export interface DeliveryDeps extends InputHoldDeps {

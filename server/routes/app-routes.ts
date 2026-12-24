@@ -87,6 +87,8 @@ import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { dialogMark } from "../session/activity/dialog-record.js";
+import { agentScreenText } from "../session/permissionPane.js";
+import { waitsOnDialog } from "../session/overview/waitsOnDialog.js";
 import { agentHeard, atStartupScreen } from "../session/agent-startup.js";
 import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
@@ -339,7 +341,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     spawned: spawnedSessions,
     send: (sessionId: string, text: string, options: SendOptions) => sendToSession(sessionId, text, options),
     openQuestion: openQuestionIn(deps),
-    permissionPending: (session: string) => waitingOnPermission(lastHookEvent.get(session)),
+    permissionPending: (session: string) => waitsOnDialog(session, agentScreenText),
     holdMark: dialogMark,
     turnReader: liveTurnReader,
     sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),

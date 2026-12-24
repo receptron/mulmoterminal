@@ -7,7 +7,7 @@ import { ptySpawn, type PtySpawnEnv } from "./pty-spawn.js";
 import { ptyStartLine } from "./pty-exit-log.js";
 import { registerPty } from "./pty-register.js";
 import { endDialogsOfOldProcess } from "../activity/dialog-record.js";
-import { noteAgentStarted, settleAttached } from "../agent-startup.js";
+import { noteAgentStarted, noteStillAsking, settleAttached } from "../agent-startup.js";
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
 import type { PtyEntry } from "../types.js";
@@ -78,6 +78,7 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
   noteAgentStarted(sessionId, reattached, reattached ? mayCarryMark(agent) : awaitsHook);
+  if (reattached && asksFirst && mayCarryMark(agent)) noteStillAsking(sessionId);
   if (reattached) settleOnFirstOutput(sessionId, term);
   else endDialogsOfOldProcess(sessionId);
   return { entry, spawnedAtMs, reattached };

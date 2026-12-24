@@ -25,7 +25,7 @@ What tmux does with a client's KEYS is left out on purpose: its prefix and key t
 | history shown (copy-mode), a message | tmux takes it as its own keys, and it is lost | history closes, and the message arrives |
 | history shown, a question's answer | lost | arrives, and history stays |
 | split terminal | the pane the user is on | the agent's, while it is the current one; the phone: the pane the user is on |
-| input switched off, program ended, no session | reported as sent | reported as not sent |
+| input switched off, program ended, no session | reported as sent | reported as not sent, or as unsure |
 | no tmux, psmux | through the pty | the same |
 
 History closes for a message because tmux decides about the marks by the screen it shows, and history never asked for them.
@@ -61,14 +61,17 @@ message now reaches the agent, so the senders on this host ask before the paste 
 - a session whose agent may still show a screen of its start takes nothing but the user's own typing: Claude until its first hook
   (a login, folder trust), Antigravity in a folder that its settings do not trust, until its first hook, or the
   user's Enter once the screen is seen to be gone, since that Enter may have gone to a popup: an input box for Claude, the folder
-  trusted for Antigravity. The
+  trusted for Antigravity. An Antigravity attached to in such a folder is held whether or not its session carries the mark: one
+  started by an older version has none. The
   other agents say nothing of such a screen, so for them nothing is held;
 - what the host sends by itself carries its reason, asked again right before the paste, after everything that takes time;
 - the phone is not asked: it shows the program's own screen, dialog included, and types into what it shows;
 - a delivery that was refused, for a dialog or another pane in front, is tried again. One that may be in the box is not: a board
   reply says that it is there, and a review round runs, since its request goes out with the Enter that is still to come;
 - what the host sends by itself is looked at again right before the paste: a watch waits if the user has begun to type meanwhile, and
-  the notice that a reviewer waits for the user is dropped once the user has answered it or its round has ended.
+  the notice that a reviewer waits for the user is dropped once the user has answered it or its round has ended. It goes by the
+  dialogs on record too, not by the newest hook alone, which a background agent moves on;
+- the line that allows a merge gives the whole command, with the head that was reviewed.
 
 ### The phone
 

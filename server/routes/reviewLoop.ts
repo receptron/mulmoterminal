@@ -178,6 +178,9 @@ function ciPhrase(ci: CiState): string {
 
 const LAST_ROUND = "That was the last round this repository allows: ask the user how to go on.";
 
+// Whole, so that it runs as it is and merges no other head.
+const mergeCommand = ({ pr, repo }: ReviewLoop, head: string): string => `gh pr merge ${pr} -R ${repo} --merge --match-head-commit ${head}`;
+
 function lgtmNext(loop: ReviewLoop, settings: ReviewSettings, now: PrNow | null): string {
   if (now === null) return "The PR could not be read to check the merge condition; check it with gh pr view before merging.";
   if (!now.open) return "The PR is no longer open, so there is nothing to merge: call endReview.";
@@ -188,8 +191,8 @@ function lgtmNext(loop: ReviewLoop, settings: ReviewSettings, now: PrNow | null)
     return `${lgtm}: ${again}`;
   }
   if (now.ci !== "passing")
-    return `${lgtm}, but ${ciPhrase(now.ci)}: wait until every check passes (gh pr checks --watch); if its head is still ${now.head} by then, you may merge that head (gh pr merge --merge --match-head-commit), then call endReview.`;
-  return `Merge condition met: ${lgtm} and ${ciPhrase(now.ci)}. That was so when this was written: if its head is still ${now.head} and every check still passes, you may merge that head (gh pr merge --merge --match-head-commit), then call endReview.`;
+    return `${lgtm}, but ${ciPhrase(now.ci)}: wait until every check passes (gh pr checks ${loop.pr} -R ${loop.repo} --watch); if its head is still ${now.head} by then, you may merge that head (${mergeCommand(loop, now.head)}), then call endReview.`;
+  return `Merge condition met: ${lgtm} and ${ciPhrase(now.ci)}. That was so when this was written: if its head is still ${now.head} and every check still passes, you may merge that head (${mergeCommand(loop, now.head)}), then call endReview.`;
 }
 
 function nextStep(end: RoundEnd, round: ReviewRound, readIt: string): string {

@@ -42,8 +42,10 @@ const onData = (listener: () => void) => {
 };
 const settled: string[] = [];
 const noted: unknown[][] = [];
+const stillAsking: string[] = [];
 vi.mock("../../../../server/session/agent-startup.js", () => ({
   noteAgentStarted: (...of: unknown[]) => void noted.push(of),
+  noteStillAsking: (sessionId: string) => void stillAsking.push(sessionId),
   settleAttached: async (sessionId: string) => void settled.push(sessionId),
 }));
 
@@ -97,6 +99,7 @@ beforeEach(() => {
   firstOutput.disposed = 0;
   settled.length = 0;
   noted.length = 0;
+  stillAsking.length = 0;
   vi.spyOn(console, "log").mockImplementation((line: string) => {
     order.push("log");
     logged.push(line);
@@ -186,6 +189,21 @@ describe("startAgentPty", () => {
     const start = { ...generateStart(1), agent, asksFirst: agent === "antigravity" };
     startAgentPty(start);
     expect(noted).toEqual([[start.sessionId, true, asked]]);
+  });
+
+  it.each([
+    ["antigravity", true, false, true],
+    ["antigravity", false, false, false],
+    ["antigravity", true, true, false],
+    ["claude", false, false, false],
+  ] as const)("takes an attached %s that may ask first (%s, psmux %s) for one that still asks: %s", (agent, asksFirst, psmux, expected) => {
+    Object.assign(outcome, { tmux: true, reattached: true, throws: false, psmux });
+    const start = { ...generateStart(1), agent, asksFirst };
+    startAgentPty(start);
+    expect(stillAsking).toEqual(expected ? [start.sessionId] : []);
+    Object.assign(outcome, { reattached: false });
+    startAgentPty(start);
+    expect(stillAsking).toHaveLength(expected ? 1 : 0);
   });
 
   it("asks an attached session for its mark at the pty's first output, once", () => {

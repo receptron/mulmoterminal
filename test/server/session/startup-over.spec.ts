@@ -45,6 +45,23 @@ it.each([
   expect(isEnteredAtStartup(ID)).toBe(expected);
 });
 
+it("holds a session whose client was lost after that Enter, for the one that attaches next", async () => {
+  noteInput(ID, "\r");
+  ptys.delete(ID);
+  expect(await asks(INPUT_BOX)).toBe(true);
+  expect(isEnteredAtStartup(ID)).toBe(true);
+});
+
+it("does not let a client go by the screen read for the one before it", async () => {
+  noteInput(ID, "\r");
+  const swapped = mayBeAtStartup(ID, async () => {
+    runs("claude");
+    return INPUT_BOX;
+  });
+  expect(await swapped).toBe(true);
+  expect(isEnteredAtStartup(ID)).toBe(true);
+});
+
 it("goes by its settings for Antigravity, whose question reads like its input box", async () => {
   runs("antigravity");
   noteInput(ID, "\r");

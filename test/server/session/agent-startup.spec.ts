@@ -8,8 +8,17 @@ const tmuxStartupMarked = vi.fn(async (id: string): Promise<boolean | null> => (
 const tmuxClearStartupMark = vi.fn(async (id: string) => void marked.delete(id));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxStartupMarked, tmuxClearStartupMark }));
 
-const { agentHeard, atStartupScreen, forgetAgentStartup, noteAgentHook, noteAgentStarted, noteStartupOver, noteUnattachedHook, settleAttached } =
-  await import("../../../server/session/agent-startup.js");
+const {
+  agentHeard,
+  atStartupScreen,
+  forgetAgentStartup,
+  noteAgentHook,
+  noteAgentStarted,
+  noteStartupOver,
+  noteStillAsking,
+  noteUnattachedHook,
+  settleAttached,
+} = await import("../../../server/session/agent-startup.js");
 const { noteInput } = await import("../../../server/session/write-to-session.js");
 
 const SESSION = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -47,6 +56,16 @@ describe("agent startup", () => {
     expect(atStartupScreen(SESSION)).toBe(false);
     noteAgentStarted(SESSION, true, false);
     expect(atStartupScreen(SESSION)).toBe(false);
+  });
+
+  it("holds an attached session that may still ask, though it carries no mark, until its first hook", async () => {
+    noteAgentHook(SESSION);
+    noteAgentStarted(SESSION, true, true);
+    noteStillAsking(SESSION);
+    await settleAttached(SESSION);
+    expect([atStartupScreen(SESSION), agentHeard(SESSION)]).toEqual([true, false]);
+    noteAgentHook(SESSION);
+    expect([atStartupScreen(SESSION), agentHeard(SESSION)]).toEqual([false, true]);
   });
 
   it("unsets the session's mark at the first hook, and not again at the ones after", async () => {
