@@ -43,6 +43,8 @@ it("knows the branch where a tag is called the same", async () => {
 
 it("refuses one on another branch, or on none", async () => {
   await expect(requireWorktreeOf(as(clone, "issue/8"), worktree)).rejects.toThrow("is not on issue/8");
+  // The start of the one it is on.
+  await expect(requireWorktreeOf(as(clone, "issue/"), worktree)).rejects.toThrow("is not on issue/");
   await git(["checkout", "-q", "--detach"], worktree);
   await expect(requireWorktreeOf(as(clone), worktree)).rejects.toThrow("is not on issue/7");
   await expect(requireWorktreeOf(as(clone, null), worktree)).rejects.toThrow("is not on a branch");
