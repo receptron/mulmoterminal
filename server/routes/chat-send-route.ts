@@ -21,8 +21,8 @@ import { admitTypedText, hangUpOf } from "./typedTextRequest.js";
 
 export interface ChatSendRouteDeps {
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
-  /** The session's newest hook says it is waiting on a dialog (a permission prompt included). */
-  permissionPending: (sessionId: string) => boolean;
+  /** The session is stopped on a dialog its agent reported (a permission prompt included). */
+  permissionPending: (sessionId: string) => Promise<boolean>;
   /** The session's agent was started and no hook has been heard from it since: it may be at a
    *  login or the trust dialog, which no hook reports (session/agent-startup.ts). */
   atStartupScreen: (sessionId: string) => boolean;
@@ -74,7 +74,7 @@ export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void 
     // check made before the wait. The sender itself asks for any other dialog after this.
     const blocked = async (): Promise<boolean> => {
       const question = await deps.openQuestion(request.sessionId);
-      return question !== null || deps.permissionPending(request.sessionId) || deps.atStartupScreen(request.sessionId);
+      return question !== null || (await deps.permissionPending(request.sessionId)) || deps.atStartupScreen(request.sessionId);
     };
     try {
       await deps.sendChat(request.sessionId, request.text, { blocked, isGivenUp, multiline: true });

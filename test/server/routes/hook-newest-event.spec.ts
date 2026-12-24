@@ -7,10 +7,10 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
-import { waitingOnPermission } from "../../../server/routes/issueSessionWatch";
+import { mayHoldDialog } from "../../../server/session/activity/activity-hook";
 import { dialogMark } from "../../../server/session/activity/dialog-record";
 import { noteRestoredWorking, restoredWorkingAt } from "../../../server/session/activity/restored-working";
-import { activity, lastHookEvent, lastPrompts, openQuestions, ptys } from "../../../server/session/registry";
+import { activity, lastHookEvent, lastPrompts, ptys } from "../../../server/session/registry";
 
 const promptRead = vi.hoisted(() => ({ release: (): void => undefined }));
 // The real one writes the user's own activity file.
@@ -48,7 +48,7 @@ const deps = {
   publishFileWrite: vi.fn(),
   publishPromptSubmitted: vi.fn(),
   publishQuestion: vi.fn(),
-  noteHookEventMoved: vi.fn(),
+  noteDialogsMoved: vi.fn(),
   uiPort: "34567",
 };
 
@@ -63,10 +63,9 @@ beforeEach(() => {
   const entry = { term: { pid: 1 }, ws: null, buffer: "", cwd: "/tmp/probe", tmux: true, active: false, agent: "claude" };
   ptys.set(ID, entry as unknown as NonNullable<ReturnType<typeof ptys.get>>);
   lastHookEvent.delete(ID);
-  openQuestions.delete(ID);
   activity.delete(ID);
   lastPrompts.delete(ID);
-  deps.noteHookEventMoved.mockClear();
+  deps.noteDialogsMoved.mockClear();
   deps.raiseDialog.mockClear();
 });
 
@@ -92,50 +91,45 @@ describe("the newest hook event", () => {
   });
 
   // #3895: a dialog in the cell the user is VIEWING moves no flag, so this is the only report of it.
-  it("reports each move with the event it moved from, viewed or not", async () => {
+  it("reports each dialog that opens or ends with those before it, viewed or not", async () => {
     const viewed = ptys.get(ID);
     if (viewed) viewed.active = true;
-    await post({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion" });
+    const [asked, granted] = [
+      { tool_name: "Bash", tool_input: { command: "x" } },
+      { hook_event_name: "PostToolUse", tool_use_id: "b1" },
+    ];
+    await post({ hook_event_name: "PreToolUse", ...asked });
+    await post({ hook_event_name: "PermissionRequest", ...asked });
+    const open = activity.get(ID)?.dialogs;
+    expect(open).toMatchObject([{ kind: "permission" }]);
     await post({ hook_event_name: "Notification", notification_type: "permission_prompt" });
-    expect(deps.noteHookEventMoved.mock.calls).toEqual([
-      [ID, undefined, false],
-      [ID, "PreToolUse", false],
+    await post({ hook_event_name: "PostToolUse", tool_name: "Bash", agent_id: "background" });
+    await post({ ...granted, ...asked });
+    expect(deps.noteDialogsMoved.mock.calls).toEqual([
+      [ID, []],
+      [ID, open],
     ]);
     expect(deps.raiseDialog).not.toHaveBeenCalled();
-  });
-
-  // #3848: a background agent's hooks arrive while the question waits; none of them closes it.
-  it("keeps a question open until its own PostToolUse, reporting each move", async () => {
-    await post({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1" });
-    await post({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "b1" });
-    expect(openQuestions.get(ID)?.has("q1")).toBe(true);
-    await post({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1" });
-    expect(openQuestions.get(ID)?.size).toBe(0);
-    expect(deps.noteHookEventMoved.mock.calls).toEqual([
-      [ID, undefined, false],
-      [ID, "PreToolUse", true],
-    ]);
   });
 
   // Nothing but this says that a form was answered, and whoever was to be told of it must not be.
   it.each(["elicitation_response", "elicitation_complete"])("no longer waits on a form once %s says that it is over", async (over) => {
     await post({ hook_event_name: "Notification", notification_type: "elicitation_dialog" });
     const open = dialogMark(ID);
-    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(true);
+    expect(mayHoldDialog(lastHookEvent.get(ID))).toBe(true);
     await post({ hook_event_name: "Notification", notification_type: over });
-    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(false);
+    expect(mayHoldDialog(lastHookEvent.get(ID))).toBe(false);
     expect(dialogMark(ID)).not.toBe(open);
   });
 
-  // The chat, a covered cell and the terminal's width go by the newest hook alone.
   it("still waits on the one form that is left of two", async () => {
     const form = (notification_type: string, agent_id?: string) => post({ hook_event_name: "Notification", notification_type, agent_id });
     await form("elicitation_dialog");
     await form("elicitation_dialog", "background");
     await form("elicitation_response", "background");
-    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(true);
+    expect(mayHoldDialog(lastHookEvent.get(ID))).toBe(true);
     await form("elicitation_response");
-    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(false);
+    expect(mayHoldDialog(lastHookEvent.get(ID))).toBe(false);
   });
 
   it("still waits on the permission prompt a form opened over, and marks each of the two", async () => {
@@ -143,7 +137,7 @@ describe("the newest hook event", () => {
     const notify = async (notification_type: string): Promise<void> => {
       await post({ hook_event_name: "Notification", notification_type });
       marks.push(dialogMark(ID));
-      expect(waitingOnPermission(lastHookEvent.get(ID)), notification_type).toBe(true);
+      expect(mayHoldDialog(lastHookEvent.get(ID)), notification_type).toBe(true);
     };
     await notify("permission_prompt");
     await notify("elicitation_dialog");
@@ -166,11 +160,9 @@ describe("the newest hook event", () => {
     expect(dialogMark(ID)).not.toBe(before);
   });
 
-  it("reports nothing for a notification that does not move the newest event", async () => {
+  it("is not moved by a notification that only reports what is over", async () => {
     await post({ hook_event_name: "PreToolUse", tool_name: "Bash" });
-    deps.noteHookEventMoved.mockClear();
     await post({ hook_event_name: "Notification", notification_type: "auth_success" });
-    expect(deps.noteHookEventMoved).not.toHaveBeenCalled();
     expect(lastHookEvent.get(ID)).toBe("PreToolUse");
   });
 });

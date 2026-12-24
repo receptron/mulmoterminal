@@ -10,13 +10,13 @@ import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/l
 import { noteFinishedTurn } from "../../../server/session/activity/finished-while-down.js";
 import { buildActivitySnapshot, parseActivityState } from "../../../server/session/activity/activity-state.js";
 import { noteRestoredWorking, noteTurnHeard, restoredWorkingAt } from "../../../server/session/activity/restored-working.js";
+import type { OpenDialog } from "../../../server/session/activity/open-dialogs.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
   antigravityConfirmedConversations,
   antigravityUncheckedSurvivors,
   activity,
   lastHookEvent,
-  openQuestions,
   permissionAsks,
   aiTitles,
   activityStateHydrated,
@@ -65,8 +65,7 @@ const makeDeps = (workPhase: WorkPhase | null = null) => ({
 const fakeEntry = (over: Record<string, unknown> = {}) => ({ term: { kill: vi.fn() }, ws: null, cwd: "/work", tmux: false, agent: "claude", ...over }) as never;
 
 const clearRegistry = () => {
-  for (const map of [ptys, activity, lastHookEvent, openQuestions, permissionAsks, knownSessions, lastPrompts, lastResponses, aiTitles, launchChoices])
-    map.clear();
+  for (const map of [ptys, activity, lastHookEvent, permissionAsks, knownSessions, lastPrompts, lastResponses, aiTitles, launchChoices]) map.clear();
   hiddenSessions.clear();
   clearedTranscripts.clear();
 };
@@ -86,7 +85,6 @@ describe("reap", () => {
     lastPrompts.set(ID, "p");
     lastResponses.set(ID, "r");
     launchChoices.set(ID, { provider: "openrouter", model: "m" });
-    openQuestions.set(ID, new Set(["q1"]));
     permissionAsks.set(ID, { toolName: "Bash", toolInput: { command: "touch x" } });
     antigravityConfirmedConversations.set(ID, "11723809-6245-4649-a089-d243228ab19b");
     antigravityUncheckedSurvivors.add(ID);
@@ -98,8 +96,7 @@ describe("reap", () => {
 
     // A leak here is a session that lingers in the sidebar, or a provider token's settings
     // file left on disk.
-    expect([ptys.has(ID), knownSessions.has(ID), lastPrompts.has(ID), lastResponses.has(ID), launchChoices.has(ID), openQuestions.has(ID)]).toEqual([
-      false,
+    expect([ptys.has(ID), knownSessions.has(ID), lastPrompts.has(ID), lastResponses.has(ID), launchChoices.has(ID)]).toEqual([
       false,
       false,
       false,
@@ -247,40 +244,26 @@ describe("setWorking / setWaiting", () => {
     expect(onWidthHoldEnded).not.toHaveBeenCalled();
   });
 
-  // #3895: in a viewed cell a dialog raises no `waiting`, so only the newest hook event says it opened.
-  it("reports the end of the width hold when the newest hook opens a dialog, and resumes it after the answer", () => {
-    const onWidthHoldEnded = vi.fn();
-    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
-    ptys.set(ID, fakeEntry({ ws: {} }));
-    lifecycle.setWorking(ID, true, "UserPromptSubmit");
-    lastHookEvent.set(ID, "Notification");
-    lifecycle.noteHookEventMoved(ID, "PreToolUse", false);
-    expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
-    lastHookEvent.set(ID, "PostToolUse");
-    lifecycle.noteHookEventMoved(ID, "Notification", false);
-    expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
-    lifecycle.setWorking(ID, false, "Stop");
-    expect(onWidthHoldEnded).toHaveBeenCalledTimes(2);
-  });
+  const OPEN = [{ kind: "permission", at: 1 }] as const;
+  const withDialogs = (dialogs: readonly OpenDialog[]): void => void activity.set(ID, { ...activity.get(ID), dialogs });
 
-  // #3848: a background agent's hook moves the newest event off the dialog; the open question keeps
-  // the hold ended until its own answer.
-  it("keeps the width hold ended while a question is open, through another agent's hooks", () => {
+  // #3895: in a viewed cell a dialog raises no `waiting`, so only the record says it opened.
+  it("reports the end of the width hold when a dialog opens, and resumes it after the answer", () => {
     const onWidthHoldEnded = vi.fn();
     const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
     ptys.set(ID, fakeEntry({ ws: {} }));
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
-    lastHookEvent.set(ID, "PreToolUse");
-    openQuestions.set(ID, new Set(["q1"]));
-    lifecycle.noteHookEventMoved(ID, "UserPromptSubmit", false);
+    withDialogs(OPEN);
+    lifecycle.noteDialogsMoved(ID, []);
     expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
     lifecycle.setWaiting(ID, true, "PreToolUse");
     expect(holdsWidthNow(ID)).toBe(false);
-    openQuestions.set(ID, new Set());
-    lastHookEvent.set(ID, "PostToolUse");
-    lifecycle.noteHookEventMoved(ID, "PreToolUse", true);
+    withDialogs([]);
+    lifecycle.noteDialogsMoved(ID, OPEN);
     expect(holdsWidthNow(ID)).toBe(true);
     expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onWidthHoldEnded).toHaveBeenCalledTimes(2);
   });
 
   // The cell viewed after the dialog was raised: clearing `waiting` must not start the hold again.
@@ -289,23 +272,23 @@ describe("setWorking / setWaiting", () => {
     const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
     ptys.set(ID, fakeEntry({ ws: {} }));
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
-    lastHookEvent.set(ID, "Notification");
-    lifecycle.noteHookEventMoved(ID, "PreToolUse", false);
+    withDialogs(OPEN);
+    lifecycle.noteDialogsMoved(ID, []);
     lifecycle.raiseDialog(ID);
     lifecycle.setWaiting(ID, false);
     lifecycle.setWorking(ID, false, "Stop");
     expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
   });
 
-  it("does not report a hold ending when the newest hook moves outside a turn, or to anything but a dialog", () => {
+  it("does not report a hold ending when a dialog opens outside a turn, or beside another", () => {
     const onWidthHoldEnded = vi.fn();
     const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
     ptys.set(ID, fakeEntry({ ws: {} }));
-    lastHookEvent.set(ID, "Notification");
-    lifecycle.noteHookEventMoved(ID, "Stop", false);
+    withDialogs(OPEN);
+    lifecycle.noteDialogsMoved(ID, []);
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
-    lastHookEvent.set(ID, "PreToolUse");
-    lifecycle.noteHookEventMoved(ID, "UserPromptSubmit", false);
+    withDialogs([...OPEN, { kind: "form", at: 2 }]);
+    lifecycle.noteDialogsMoved(ID, OPEN);
     expect(onWidthHoldEnded).not.toHaveBeenCalled();
   });
 

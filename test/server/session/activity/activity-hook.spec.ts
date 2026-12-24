@@ -6,6 +6,7 @@ import {
   buildPushText,
   FORM_OPEN_EVENT,
   FORM_OVER_EVENT,
+  mayHoldDialog,
   IDLE_PROMPT_EVENT,
   nextHookEvent,
   pushKindFor,
@@ -362,5 +363,14 @@ describe("pushKindFor with background work (#3977)", () => {
 
   it("does not quiet a question", () => {
     expect(pushKindFor("Notification", "permission_prompt", { backgroundTasks: 1 })).toBe("waiting");
+  });
+});
+
+describe("mayHoldDialog", () => {
+  it("is a newest hook that reports a block, not a turn that ended or moved on", () => {
+    expect(["Notification", FORM_OPEN_EVENT].map(mayHoldDialog)).toEqual([true, true]);
+    ["Stop", "UserPromptSubmit", "PreToolUse", "PostToolUse", "StopFailure", "Notification:idle_prompt", FORM_OVER_EVENT, undefined].forEach((event) =>
+      expect(mayHoldDialog(event), String(event)).toBe(false),
+    );
   });
 });

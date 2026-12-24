@@ -15,6 +15,7 @@ import { isRecord } from "../../../common/isRecord.js";
 import { boundedTail, stripTerminalQueries, terminalModePrefix } from "./terminal-replay.js";
 import type { PtyEntry } from "../types.js";
 import { noteInput } from "../write-to-session.js";
+import { ptys } from "../registry.js";
 
 /** A frame as it arrives off the socket. Only `toString()` is used — ws hands us a
  *  Buffer, and narrowing to this lets a test pass one without a live connection. */
@@ -31,9 +32,9 @@ export interface ConnectionDeps {
   setWaiting: (id: string, waiting: boolean, event?: string) => void;
   /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
   raiseDialog: (id: string) => void;
-  /** Whether the session's newest hook says it is waiting on a dialog. Asked when a terminal is
+  /** Whether the session is stopped on a dialog its agent reported. Asked when a terminal is
    *  COVERED (see applyViewFrame); absent means nothing is reconciled. */
-  permissionPending?: (id: string) => boolean;
+  permissionPending?: (id: string) => Promise<boolean>;
   /** Socket gone: keep, grace, or reap according to what the session was doing. */
   armReapForDetached: (id: string) => void;
   /** The screen-buffer / mouse modes this session's pane is in right now, for the replay to
@@ -92,6 +93,12 @@ export function handleCommandFrame(term: IPty, raw: WireFrame) {
   }
 }
 
+// Reading the screen takes a moment, in which the cell can come back into view or be gone.
+async function raiseStandingDialog(entry: PtyEntry, sessionId: string, deps: Pick<ConnectionDeps, "raiseDialog" | "permissionPending">): Promise<void> {
+  if (!(await deps.permissionPending?.(sessionId))) return;
+  if (!entry.active && ptys.get(sessionId) === entry) deps.raiseDialog(sessionId);
+}
+
 // The user's focus moved onto/off a pane (a grid cell zoomed/opened, or blurred). An active pane
 // suppresses the attention flag and marks it read; an inactive grid cell can surface blocked/done
 // among its siblings.
@@ -114,7 +121,7 @@ function applyViewFrame(
 ): void {
   entry.active = view.active;
   if (!view.active) {
-    if (view.covered && deps.permissionPending?.(sessionId)) deps.raiseDialog(sessionId);
+    if (view.covered) void raiseStandingDialog(entry, sessionId, deps);
     return;
   }
   deps.setWaiting(sessionId, false);

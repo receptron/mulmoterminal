@@ -10,12 +10,11 @@
 //
 // A turn stopped on a question or permission dialog does not hold (#3848): the user has to read the
 // screen to answer it, and a pane left at the old width shows the choices cut or overlapping. The
-// newest hook says so too, and it is the one that does in a VIEWED cell (#3895): there the dialog
-// never sets `waiting`, and viewing a cell clears it. An open AskUserQuestion says so for as long as
-// it waits: a background agent's hook moves the newest event off the dialog meanwhile.
+// dialogs on record say so (#4213), not `waiting` alone: a dialog in a VIEWED cell never sets it, and
+// viewing a cell clears it (#3895). Nor the newest hook: a background agent's moves it on meanwhile.
+// One denied stays on record until the next prompt, and holds nothing: its turn is over.
 import type { Activity } from "../types.js";
 import { blockedOnDialog } from "../activity/activity-transition.js";
-import { mayHoldDialog } from "../activity/activity-hook.js";
 
 export interface PtySize {
   cols: number;
@@ -39,6 +38,6 @@ export function resizeDecision(holding: boolean, applied: PtySize | null, reques
 }
 
 /** Whether a new width waits: in a turn, and not stopped on a dialog the user must read. */
-export function holdsWidth(activity: Activity | undefined, newestHookEvent: string | undefined, questionOpen: boolean): boolean {
-  return activity?.working === true && !blockedOnDialog(activity) && !mayHoldDialog(newestHookEvent) && !questionOpen;
+export function holdsWidth(activity: Activity | undefined): boolean {
+  return activity?.working === true && !blockedOnDialog(activity) && !activity.dialogs?.length;
 }

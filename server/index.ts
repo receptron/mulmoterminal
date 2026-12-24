@@ -53,8 +53,9 @@ import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
-import { lastHookEvent, ptys, publishedRowsHydrated } from "./session/registry.js";
-import { waitingOnPermission } from "./routes/issueSessionWatch.js";
+import { ptys, publishedRowsHydrated } from "./session/registry.js";
+import { waitsOnDialog } from "./session/overview/waitsOnDialog.js";
+import { agentScreenText } from "./session/permissionPane.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
 import { createToolStores } from "./session/tool-store.js";
 import { startScheduledSessions } from "./session/scheduled/scheduled-sessions-boot.js";
@@ -224,7 +225,7 @@ const { reattachPty, handleClientFrame, handleClientClose } = createConnectionHa
   reap: (id) => reap(id),
   setWaiting: (id, waiting, event) => setWaiting(id, waiting, event),
   raiseDialog: (id) => raiseDialog(id),
-  permissionPending: (id) => waitingOnPermission(lastHookEvent.get(id)),
+  permissionPending: (id) => waitsOnDialog(id, agentScreenText),
   armReapForDetached: (id) => armReapForDetached(id),
   terminalModesOf: (id) => tmuxTerminalModes(id),
   redrawTerminal: (id, clientPid) => void tmuxRedrawClient(id, clientPid),
@@ -276,7 +277,7 @@ const lifecycle = createSessionLifecycle({
   forgetPaneMode: (id) => paneModeWatch.forget(id),
   onWidthHoldEnded: (id) => releaseHeldWidth(id),
 });
-const { cancelReap, reap, armReapForDetached, publishActivity, setWorking, setWaiting, raiseDialog, setBackground, noteHookEventMoved } = lifecycle;
+const { cancelReap, reap, armReapForDetached, publishActivity, setWorking, setWaiting, raiseDialog, setBackground, noteDialogsMoved } = lifecycle;
 
 // AI-title bookkeeping (session/list/session-title.ts). publishActivity stays here — it
 // publishes the whole session row, of which the title is one field.
@@ -467,7 +468,7 @@ mountAppRoutes(app, {
   setWaiting,
   raiseDialog,
   setBackground,
-  noteHookEventMoved,
+  noteDialogsMoved,
   publishActivity,
 });
 
