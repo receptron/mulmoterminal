@@ -317,7 +317,11 @@ describe("startAgentPty beside one that the server started alone", () => {
       [start.file, start.args],
       [process.execPath, ["-e", ""]],
     ]);
-    // The user has opened the server's one again after its end: it is theirs.
+    // tmux did not say that the server's one runs, and it does.
+    startAgentPty({ ...start, sessionId: "own" });
+    expect(() => startAgentPty(start)).toThrow("already works in");
+    // The user has opened it again after its end: it is theirs.
+    ptys.delete("own");
     startAgentPty({ ...start, sessionId: "own" });
     startAgentPty(start);
     expect(spawnCalls.at(-1)).toMatchObject({ sessionId: start.sessionId, file: start.file });
