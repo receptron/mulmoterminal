@@ -162,6 +162,31 @@ issue の URL でもよく、リポジトリがはっきりしていれば番号
 待ちの列が空になり、すべての実装役が終わると、まとめ役は issue ごとに一行で報告します。PR と、
 どう終わったかです。
 
+## issue をキューに任せる {#queue}
+
+渡した側のセッションは、残りの一覧を自分の会話の中に持っています。そのセルを閉じると一覧も終わります。
+**issue のキュー**は MulmoTerminal 自身が持ち、ディスクに保存します。ワークスペースのセルで、普段の言葉で頼みます。
+
+```
+receptron/mulmoterminal#12 と #15 を issue のキューに入れて
+```
+
+- 空き（`maxIssueSessions`。渡した側が始めた分も一緒に数えます）ができるたびに、MulmoTerminal が次の issue を
+  専用のセルで始めます。頼んだセルには何も入力されないので、閉じてもかまいません。
+- MulmoTerminal を再起動しても続きます。まだ動いている実装役はまた見守られ、止まっている間に PR が merge された
+  ものは済んだものとして数えます。
+- 「issue のキューの中身を見せて」と頼むと、一つずつ `queued`（待ち）・`running`（作業中）・`held`（保留）・
+  `done`（済み）で答えます。作業中でないものは「#15 をキューから外して」で外せます。
+
+**ひとりでに始まるのは、あなたが頼んだものと、そこから出てきたものだけです。** 実装役は、作業中に自分で立てた
+issue をキューに入れられますが、その作業より前からある issue は断られます。リポジトリの外の人が書いた issue は、
+だれが入れても、あなたが決めるまで**保留**になります。保留のものをやはり進めたいときは、エージェントに
+`startIssueSession` で始めるよう頼んでください。
+
+ほかに、続けて何度も始められなかったとき、PR が merge されずに閉じられたとき、merge の前にセッションが
+終わったとき、始めている最中に MulmoTerminal が止まったときも、理由を付けて保留にします。リポジトリの
+[準備](#setup)は issue を一つ渡すときと同じで、できていないリポジトリの issue は入りません。
+
 ## 画面での見え方 {#what-you-see}
 
 **セル。** まとめ役のセル、動いている issue ごとに実装役のセル（見出しに issue のワークツリーが出ます）、
@@ -261,6 +286,7 @@ codex が終わった後にセルを開き直して会話を再開しても、�
 | `endReview { repo, pr }` | merge の後に、レビュー役を閉じてそのワークツリーを消します。 |
 | `startIssueSession { repo, issue, agent }` | issue のワークツリーで実装役を起動します。`maxIssueSessions` まで。 |
 | `closeIssueSession { session, force? }` | 自分が起動した実装役を閉じます。 |
+| `manageIssueQueue { action, repo, issue, agent }` | [issue のキュー](#queue)に入れる、中身を見る、作業中でないものを外す。 |
 | `sendToSession` / `waitForSessionReply` | 自分が起動したセッションに送り、その答えを読みます。 |
 
 スキルは三つです。`mulmoterminal-issue-to-merge`（実装役）、`mulmoterminal-dispatch-issues`

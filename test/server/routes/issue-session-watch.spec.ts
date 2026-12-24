@@ -7,7 +7,7 @@ import { startIssueSessionWatch, watchIssueSessions, type IssueSessionWatchDeps 
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 
-const entry = (session: string, issue: number, parent = "parent"): IssueSession => ({
+const entry = (session: string, issue: number, parent: string | null = "parent"): IssueSession => ({
   session,
   parent,
   repo: "owner/repo",
@@ -64,6 +64,17 @@ beforeEach(() => {
 });
 
 describe("watchIssueSessions", () => {
+  it("follows one the issue queue started, and tells nobody", async () => {
+    sessions = new Map([["s-1", entry("s-1", 7, null)]]);
+    blockedSessions.add("s-1");
+    await watchIssueSessions(deps());
+    prs.set("issue/7", { number: 3, state: "MERGED" });
+    await watchIssueSessions(deps());
+    expect(sessions.get("s-1")?.finished).toBe("merged");
+    expect(closeFinished).toHaveBeenCalledTimes(1);
+    expect([told(), toldHeld()]).toEqual([[], []]);
+  });
+
   it("tells the starter nothing while its implementers work", async () => {
     prs.set("issue/7", { number: 9, state: "OPEN" });
     await watchIssueSessions(deps());

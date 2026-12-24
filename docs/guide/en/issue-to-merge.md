@@ -166,6 +166,31 @@ declares, independently.
 When the queue is empty and every implementer has finished, the dispatcher reports one line per issue:
 the PR and how it ended.
 
+## Leave issues to the queue {#queue}
+
+A dispatcher keeps its list in its own conversation, so the list ends with that cell. The **issue queue** is
+kept by MulmoTerminal itself, saved on disk. In a workspace cell, say it in your own words:
+
+```
+Put receptron/mulmoterminal#12 and #15 in the issue queue
+```
+
+- Whenever a place is free (`maxIssueSessions`, counted together with a dispatcher's), MulmoTerminal starts
+  the next issue in its own cell. Nothing is typed into the cell you asked from, and you can close it.
+- After a restart of MulmoTerminal it goes on: an implementer that still runs is followed again, and one whose
+  PR was merged meanwhile counts as done.
+- Ask *what is in the issue queue* to see every issue as `queued`, `running`, `held` or `done`, and *take #15 out
+  of the queue* for one that is not being worked on.
+
+**What starts by itself is only what you asked for, and what came out of it.** An implementer may queue an issue
+it filed itself during its work; one that is older than that work is refused. An issue written by somebody outside
+the repository is **held** until you decide, whoever queues it. To have a held issue done after all, ask an agent
+to start it with `startIssueSession`.
+
+An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
+without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started.
+The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
+
 ## What you will see {#what-you-see}
 
 **Cells.** The dispatcher's cell, one implementer cell per running issue (its header shows the issue's
@@ -267,6 +292,7 @@ The skills drive these; you never call them yourself. They are offered to a work
 | `endReview { repo, pr }` | Closes the reviewer and removes its worktree, after the merge. |
 | `startIssueSession { repo, issue, agent }` | Starts an implementer in the issue's worktree, up to `maxIssueSessions`. |
 | `closeIssueSession { session, force? }` | Closes an implementer the caller started. |
+| `manageIssueQueue { action, repo, issue, agent }` | Adds an issue to the [issue queue](#queue), lists it, or drops one that is not being worked on. |
 | `sendToSession` / `waitForSessionReply` | Message a session you started, and read its answer. |
 
 The skills themselves: `mulmoterminal-issue-to-merge` (the implementer), `mulmoterminal-dispatch-issues`

@@ -1,0 +1,162 @@
+// What may enter the issue queue, and what becomes of an issue in it (#4308). Pure.
+import { isQueuedIssue, issueKey, type HeldReason, type QueuedIssue } from "../../common/issueQueue.js";
+import { isUnknownArray } from "../../common/isUnknownArray.js";
+import type { IssueFacts } from "../git/issue-facts.js";
+import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issueSessions.js";
+
+export type IssueQueue = Map<string, QueuedIssue>;
+
+export const MAX_FAILED_STARTS = 3;
+const KEPT_DONE = 50;
+
+/** Who asks for an issue: the user's own terminal, the implementer of an issue, or another session a session started. */
+export type Asker = { kind: "user" } | { kind: "implementer"; of: QueuedIssue } | { kind: "helper" };
+
+export const nameOf = ({ repo, issue }: { repo: string; issue: number }): string => `${repo}#${issue}`;
+
+export function askerOf(items: ReadonlyMap<string, QueuedIssue>, session: string, isStartedByAnother: boolean): Asker {
+  const of = [...items.values()].find((item) => item.state === "running" && item.run?.session === session);
+  if (of) return { kind: "implementer", of };
+  return isStartedByAnother ? { kind: "helper" } : { kind: "user" };
+}
+
+function factsRefusal(request: StartRequest, facts: IssueFacts | null): string | null {
+  if (facts === null) return `GitHub did not say what ${nameOf(request)} is. Try again later.`;
+  if (facts.isPullRequest) return `${nameOf(request)} is a pull request, not an issue.`;
+  return facts.isOpen ? null : `${nameOf(request)} is closed.`;
+}
+
+/** Only what came out of the work goes in without the user: one that was there before is an old issue nobody asked for. */
+function askerRefusal(request: StartRequest, asker: Asker, facts: IssueFacts): string | null {
+  if (asker.kind === "helper") return "Only the user's own terminal, or an implementer that found the issue in its work, can queue one.";
+  if (asker.kind === "user") return null;
+  const { beganAtMs } = asker.of;
+  if (beganAtMs !== null && facts.createdAtMs >= beganAtMs) return null;
+  return `${nameOf(request)} is older than your work on ${nameOf(asker.of)}, so it did not come out of it. Tell the user about it instead.`;
+}
+
+function presentRefusal(existing: QueuedIssue | undefined): string | null {
+  if (existing === undefined || existing.state === "done") return null;
+  if (existing.state === "held") return `${nameOf(existing)} is in the queue, held for the user: ${heldText(existing)}`;
+  return `${nameOf(existing)} is in the queue already (${existing.state}).`;
+}
+
+export type Admission = { ok: true; item: QueuedIssue } | { ok: false; error: string };
+
+export interface Known {
+  facts: IssueFacts | null;
+  existing: QueuedIssue | undefined;
+  nowMs: number;
+}
+
+export function admit(request: StartRequest, asker: Asker, { facts, existing, nowMs }: Known): Admission {
+  const refused = presentRefusal(existing) ?? factsRefusal(request, facts) ?? (facts && askerRefusal(request, asker, facts));
+  if (refused !== null || facts === null) return { ok: false, error: refused ?? "" };
+  const item: QueuedIssue = {
+    repo: request.repo,
+    issue: request.issue,
+    agent: request.agent,
+    from: asker.kind === "implementer" ? nameOf(asker.of) : null,
+    queuedAtMs: nowMs,
+    state: "queued",
+    beganAtMs: null,
+    failedStarts: 0,
+    run: null,
+    held: null,
+    detail: null,
+  };
+  return { ok: true, item: facts.isFromInside ? item : hold(item, "outsider") };
+}
+
+export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker, existing: QueuedIssue | undefined): string | null {
+  if (asker.kind !== "user") return "Only the user's own terminal can take an issue out of the queue.";
+  if (existing === undefined) return `${nameOf(issue)} is not in the queue.`;
+  const isAtWork = existing.state === "starting" || existing.state === "running";
+  return isAtWork ? `${nameOf(existing)} is being worked on. The user can close its cell to stop it.` : null;
+}
+
+export const hold = (item: QueuedIssue, held: HeldReason, detail: string | null = null): QueuedIssue => ({ ...item, state: "held", held, detail });
+
+export const done = (item: QueuedIssue, detail: string | null = null): QueuedIssue => ({ ...item, state: "done", held: null, detail });
+
+export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
+  const failed = { ...item, state: "queued" as const, failedStarts: item.failedStarts + 1, detail };
+  return failed.failedStarts < MAX_FAILED_STARTS ? failed : hold(failed, "start-failed", detail);
+}
+
+/** An implementer was started on it, by the queue or by startIssueSession. */
+export function started(items: IssueQueue, entry: IssueSession): void {
+  const { session, parent, worktree, branch, startedAtMs, repo, issue, agent } = entry;
+  const known = items.get(issueKey(entry));
+  items.set(issueKey(entry), {
+    ...{ repo, issue, agent },
+    from: known?.from ?? null,
+    queuedAtMs: known?.queuedAtMs ?? startedAtMs,
+    state: "running",
+    beganAtMs: (known?.state === "done" ? null : known?.beganAtMs) ?? startedAtMs,
+    failedStarts: 0,
+    run: { session, parent, worktree, branch, startedAtMs },
+    held: null,
+    detail: null,
+  });
+}
+
+const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
+
+export const ended = (item: QueuedIssue, end: IssueSessionEnd): QueuedIssue => (end === "merged" ? done(item) : hold(item, HELD_FOR_END[end]));
+
+export const resumed = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running", held: null, detail: null });
+
+/** The implementer as the watch follows it, from what was saved of it. */
+export const followed = (item: QueuedIssue): IssueSession | null =>
+  item.run && {
+    ...item.run,
+    ...{ repo: item.repo, issue: item.issue, agent: item.agent },
+    finished: null,
+    blockedTold: false,
+    prUnreadable: 0,
+  };
+
+const byAge = (a: QueuedIssue, b: QueuedIssue): number => a.queuedAtMs - b.queuedAtMs;
+
+export const waiting = (items: ReadonlyMap<string, QueuedIssue>): QueuedIssue[] => [...items.values()].filter((item) => item.state === "queued").sort(byAge);
+
+/** The issues that are done stay for a while, so that the user sees them. */
+export function forgetOldDone(items: IssueQueue): void {
+  const finished = [...items.values()].filter((item) => item.state === "done").sort(byAge);
+  finished.slice(0, -KEPT_DONE).forEach((item) => items.delete(issueKey(item)));
+}
+
+/** One that was being started when the server stopped may or may not have an agent in its worktree. */
+export function restoredQueue(saved: unknown): IssueQueue {
+  const items = isUnknownArray(saved) ? saved.filter(isQueuedIssue) : [];
+  return new Map(items.map((item) => [issueKey(item), item.state === "starting" ? hold(item, "server-stopped") : item]));
+}
+
+const HELD_TEXT: Record<HeldReason, string> = {
+  outsider: "somebody outside the repository wrote it, so the user decides whether it is worked on.",
+  "start-failed": "it could not be started.",
+  "server-stopped": "MulmoTerminal stopped while it was being started. Look at its worktree first.",
+  "closed-unmerged": "its pull request was closed without merging.",
+  "session-ended": "its implementer's session ended before the pull request was merged.",
+};
+
+function heldText({ held, detail }: QueuedIssue): string {
+  const why = held === null ? "" : HELD_TEXT[held];
+  return detail === null ? why : `${why} ${detail}`;
+}
+
+function lineOf(item: QueuedIssue): string {
+  const from = item.from === null ? "" : `, found in the work on ${item.from}`;
+  const at = item.state === "running" && item.run ? ` in session ${item.run.session}` : "";
+  const why = item.state === "held" ? `: ${heldText(item)}` : "";
+  return `- ${nameOf(item)} ${item.state}${at}${from}${why}`;
+}
+
+export const listText = (items: ReadonlyMap<string, QueuedIssue>): string =>
+  items.size === 0 ? "The issue queue is empty." : [...items.values()].sort(byAge).map(lineOf).join("\n");
+
+export function addedText(item: QueuedIssue): string {
+  if (item.state === "held") return `${nameOf(item)} is in the queue, held for the user: ${heldText(item)} Tell the user; do not start it yourself.`;
+  return `${nameOf(item)} is in the queue. MulmoTerminal starts it when a place is free and follows it to merge.`;
+}

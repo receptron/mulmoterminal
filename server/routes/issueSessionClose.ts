@@ -22,6 +22,7 @@ export function parseCloseRequest(body: unknown): Parsed<CloseRequest> {
 /** Why `caller` may not close `entry`, or null when it may. */
 export function closeRefusal(entry: IssueSession | undefined, request: CloseRequest, caller: string): string | null {
   if (entry === undefined) return `Session ${request.session} is not an implementer startIssueSession started here, or it is already closed.`;
+  if (entry.parent === null) return `Session ${entry.session} was started by the issue queue; the user closes its cell.`;
   if (entry.parent !== caller) return `Session ${entry.session} was started by another session; only that session can close it.`;
   if (entry.finished !== null || request.force) return null;
   return `Session ${entry.session} is still working on ${entry.repo}#${entry.issue}: its PR is neither merged nor closed. Leave it running, or ask the user; close it with force: true only when something is badly wrong.`;

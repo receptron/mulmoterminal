@@ -53,6 +53,10 @@ describe("closeRefusal", () => {
     expect(closeRefusal(entry(), { ...request, force: true }, "someone-else")).toContain("another session");
   });
 
+  it("leaves one the issue queue started to the user", () => {
+    expect(closeRefusal(entry({ parent: null }), { ...request, force: true }, PARENT)).toContain("started by the issue queue");
+  });
+
   it("refuses one still at work unless forced", () => {
     expect(closeRefusal(entry({ finished: null }), request, PARENT)).toContain("still working on owner/repo#7");
     expect(closeRefusal(entry({ finished: null }), { ...request, force: true }, PARENT)).toBeNull();

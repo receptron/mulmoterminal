@@ -20,6 +20,7 @@ describe("the group map against the real registry", () => {
       "endReview",
       "startIssueSession",
       "closeIssueSession",
+      "manageIssueQueue",
     ]);
   });
 

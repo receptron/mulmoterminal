@@ -31,14 +31,14 @@ user may correct) and open (a real choice). Ask about the open ones before writi
 are easier to see than describe. Put your assumptions in the same message so the user can correct
 them. If nothing is open, say what you assumed and go on.
 
-When another session started you for this issue (your first message says so), ask with your question
+When another session or the issue queue started you for this issue (your first message says so), ask with your question
 tool (`AskUserQuestion`) where you have one, rather than in plain text at the end of a turn: that is what
 lets MulmoTerminal tell that session you are waiting for the user. Ask here, in your own cell, either way.
 
 ## 3. Implement
 
 - Branch from an up-to-date default branch (`git fetch` first). Never work on the default branch.
-  When another session started you, you are already on the issue's branch in its worktree: work on
+  When another session or the issue queue started you, you are already on the issue's branch in its worktree: work on
   that branch and open the PR from it — bring it up to date by merging the default branch into it,
   never by switching to a new one. The session that started you follows your PR by that branch, and
   a PR from any other is one it cannot see.
@@ -47,6 +47,11 @@ lets MulmoTerminal tell that session you are waiting for the user. Ask here, in 
 - Add files one by one; never `git add .`.
 - Open the PR with what changed, what you want a human to check, and the issue it addresses
   (`Closes #N` only when it addresses all of it).
+
+**Something else that needs doing** — a separate fault, a follow-up you decided to leave out — does not go into
+this PR. File it as an issue that says it came out of this work, then queue it with
+`manageIssueQueue { action: "add", repo, issue }`: MulmoTerminal has it done in its turn. Only an issue you filed during
+this work; for an older one, tell the user. Without that tool, name the issue in your report.
 
 ## 4. Review loop
 

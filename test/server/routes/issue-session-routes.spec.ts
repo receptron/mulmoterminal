@@ -3,7 +3,7 @@
 // one in a clone the server did not resolve, or one the caller cannot address afterwards.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Express } from "express";
-import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps } from "../../../server/routes/issue-session-routes.js";
+import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
 import type { SpawnedSession, StartIssueWorkResult } from "../../../server/git/issue-work.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
@@ -28,12 +28,13 @@ let clock_ms = STARTED_AT_MS;
 const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 const recordSpawn = vi.fn<IssueSessionRouteDeps["recordSpawn"]>();
 const markVisible = vi.fn<IssueSessionRouteDeps["markVisible"]>();
+const noteStarted = vi.fn<IssueSessionRouteDeps["noteStarted"]>();
 const startWork = vi.fn<IssueSessionRouteDeps["startWork"]>();
 
-function route(): Handler {
+function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
   let handler: Handler | undefined;
   const app = { post: (_path: string, h: Handler) => (handler = h) } as unknown as Express;
-  mountIssueSessionRoutes(app, {
+  const issueStarter = mountIssueSessionRoutes(app, {
     sessions,
     isRunning: (session) => running.has(session),
     isGitHub: (repo) => !repo.startsWith("gitlab.com/"),
@@ -44,7 +45,15 @@ function route(): Handler {
     spawn,
     recordSpawn,
     markVisible,
+    noteStarted,
   });
+  return { handler, starter: issueStarter };
+}
+
+const starter = (): IssueStarter => mounted().starter;
+
+function route(): Handler {
+  const { handler } = mounted();
   if (!handler) throw new Error("route not mounted");
   return handler;
 }
@@ -82,6 +91,7 @@ beforeEach(() => {
   });
   recordSpawn.mockReset();
   markVisible.mockReset();
+  noteStarted.mockReset();
   clock_ms = STARTED_AT_MS;
   startWork.mockReset();
   startWork.mockImplementation(async (_repo, _issue, _dir, spawnSeeded) => work(spawnSeeded));
@@ -101,6 +111,7 @@ describe("startIssueSession", () => {
     expect(markVisible).toHaveBeenCalledWith("s-1", "codex");
     expect(sessions.get("s-1")).toMatchObject({ parent: PARENT, repo: "owner/repo", issue: 7, branch: "issue/7-thing", worktree: "/wt/7" });
     expect(sessions.get("s-1")?.startedAtMs).toBe(STARTED_AT_MS);
+    expect(noteStarted).toHaveBeenCalledWith(sessions.get("s-1"));
   });
 
   // #3440: finding or cutting the worktree takes time, and an earlier attempt's PR may close meanwhile.
@@ -150,6 +161,8 @@ describe("startIssueSession", () => {
     const handler = route();
     const first = call(handler, req({ ...BODY, issue: 7 }));
     expect((await call(handler, req({ ...BODY, issue: 8 }))).message).toContain("maxIssueSessions");
+    limit = 2;
+    expect((await call(handler, req({ ...BODY, repo: "Owner/Repo", issue: 7 }))).message).toContain("is being started already");
     release();
     expect((await first).chatId).toBe("s-1");
   });
@@ -172,6 +185,14 @@ describe("startIssueSession", () => {
     await call(handler, req(BODY));
     expect((await call(handler, req(BODY))).message).toContain("already being worked on by session s-1");
     expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts one for the issue queue with no session behind it, and says so to the implementer", async () => {
+    const entry = await starter().start({ ...BODY, agent: "claude" }, null);
+    expect(entry).toMatchObject({ session: "s-1", parent: null });
+    expect(recordSpawn).not.toHaveBeenCalled();
+    expect(noteStarted).toHaveBeenCalledWith(entry);
+    expect(spawn.mock.calls[0]?.[2]).toContain("The issue queue started you");
   });
 
   it("refuses a repository that is not on GitHub", async () => {

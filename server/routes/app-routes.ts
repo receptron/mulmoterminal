@@ -34,15 +34,7 @@ import { resetOfficeIntro } from "../office/officeSessions.js";
 import type { ToolResult } from "../session/types.js";
 import { GRID_LAYOUT_FILE } from "../config/grid-layout.js";
 import { armedReapIntervalHours } from "../session/reaping/reap-schedule.js";
-import {
-  getCwdPresets,
-  getMaxIssueSessions,
-  getRepoDirs,
-  getSessionIdleReapDays,
-  getQuestionPaneEnabled,
-  getTokenRotation,
-  getUsageGauge,
-} from "../config/config-routes.js";
+import { getCwdPresets, getRepoDirs, getSessionIdleReapDays, getQuestionPaneEnabled, getTokenRotation, getUsageGauge } from "../config/config-routes.js";
 import { loadDirConfig } from "../config/dir/dir-config.js";
 import { repoDirsFromPresets } from "../git/repo-dirs.js";
 import { sweepIdleSessionsAsync } from "../session/reaping/reap-idle-sessions.js";
@@ -59,24 +51,13 @@ import { mountRepoInsights, mountRepoRoutes } from "../routes/repo-routes.js";
 import { mountAgentAvailabilityRoutes } from "../routes/agent-availability-routes.js";
 import type { AgentAvailability } from "../../common/agentAvailability.js";
 import { mountIssueWorkRoutes } from "../routes/issue-work-routes.js";
-import { implementerSpawn, mountIssueSessionRoutes } from "./issue-session-routes.js";
-import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
-import type { IssueSession } from "./issueSessions.js";
-import { startIssueWork } from "../git/issue-work.js";
-import { forgeFromRepoEntry } from "../git/forge-host.js";
-import { startIssueSessionWatch } from "./issue-session-watch.js";
-import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDeps } from "./issue-session-close.js";
-import { closeSummary } from "./issueSessionClose.js";
-import { removeImplementerWorktree } from "../git/implementer-worktree.js";
-import { fetchBranchPr } from "../git/pr-of-branch.js";
-import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
-import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { waitingOnPermission } from "./issueSessionWatch.js";
 import { IDLE_PROMPT_EVENT } from "../session/activity/activity-hook.js";
 import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
 import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
+import { mountIssueSessions } from "./issue-sessions-on-host.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
@@ -359,41 +340,12 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     close,
     workspaces,
   });
-  mountIssueSessions(app, deps, ask, { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) });
-}
-
-/** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
- *  review loops so an implementer's reviewers close with it. */
-function mountIssueSessions(
-  app: Express,
-  deps: AppRouteDeps,
-  ask: HoldNoticeDeps,
-  review: Pick<IssueSessionCloseDeps, "loops" | "close" | "dropWorkspace">,
-): void {
-  const issueSessions = new Map<string, IssueSession>();
-  const closeDeps = { sessions: issueSessions, ...review, removeWorktree: removeImplementerWorktree };
-  mountIssueSessionCloseRoute(app, closeDeps);
-  const isRunning = (session: string): boolean => ptys.has(session);
-  mountIssueSessionRoutes(app, {
-    sessions: issueSessions,
-    isRunning,
-    isGitHub: (repo) => forgeFromRepoEntry(repo)?.kind === "github",
-    limit: getMaxIssueSessions,
+  mountIssueSessions(app, {
+    spawnIssueSession: deps.spawnIssueSession,
+    ask,
+    review: { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
     cloneOf: cloneOfRepo,
-    startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
-    spawn: implementerSpawn(deps.spawnIssueSession, worktreeGitRoots),
-    recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
-    markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
-    now: () => Date.now(),
-  });
-  startIssueSessionWatch({
-    sessions: issueSessions,
-    isRunning,
-    prOf: fetchBranchPr,
-    blocked: (session) => inputHeld(ask, session),
-    deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
-    tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
-    closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
+    reviewSettingsOf,
   });
 }
 

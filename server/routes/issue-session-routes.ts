@@ -9,6 +9,7 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import type { SpawnedSession, StartIssueWorkResult } from "../git/issue-work.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
+import { issueKey } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import {
   implementerSeed,
@@ -40,6 +41,8 @@ export interface IssueSessionRouteDeps {
   recordSpawn: (child: string, parent: string) => void;
   /** Give the implementer a cell, as a visible spawnBackgroundChat session gets one. */
   markVisible: (session: string, agent: FullGuiMcpAgent) => void;
+  /** It is saved, so that it is followed after a restart of the server too. */
+  noteStarted: (entry: IssueSession) => void;
   now: () => number;
 }
 
@@ -68,7 +71,7 @@ function workFailure(deps: IssueSessionRouteDeps, request: StartRequest, work: S
 }
 
 /** The implementer, recorded, or why there is none. */
-async function startImplementer(deps: IssueSessionRouteDeps, parent: string, request: StartRequest, dir: string): Promise<IssueSession | string> {
+async function startImplementer(deps: IssueSessionRouteDeps, parent: string | null, request: StartRequest, dir: string): Promise<IssueSession | string> {
   // Taken as the agent is spawned, after the worktree was found or cut: an earlier attempt's PR that
   // closes while that runs is still an earlier attempt's.
   const spawnedAt = { ms: deps.now() };
@@ -89,26 +92,55 @@ async function startImplementer(deps: IssueSessionRouteDeps, parent: string, req
     prUnreadable: 0,
   };
   deps.sessions.set(entry.session, entry);
-  deps.recordSpawn(entry.session, parent);
+  if (parent !== null) deps.recordSpawn(entry.session, parent);
+  deps.noteStarted(entry);
   deps.markVisible(entry.session, request.agent);
   return entry;
 }
 
-/** The start, run while it holds a place against the limit. */
-async function claimedStart(deps: IssueSessionRouteDeps, parent: string, request: StartRequest): Promise<IssueSession | string> {
-  try {
-    const dir = await deps.cloneOf(request.repo);
-    if (dir === null) return `${request.repo} has no clone configured here, so there is nowhere to cut its worktree.`;
-    return await startImplementer(deps, parent, request, dir);
-  } catch (err) {
-    return `Could not start ${request.repo}#${request.issue}: ${messageOf(err)}`;
-  }
+/** Starts implementers up to the limit, for startIssueSession and for the issue queue alike. */
+export interface IssueStarter {
+  running: () => number;
+  hasPlace: () => boolean;
+  /** The implementer at work on this issue. */
+  atWorkOn: (issue: { repo: string; issue: number }) => IssueSession | undefined;
+  /** The implementer, or why there is none. `parent` is the session told about it, or null when the queue starts it. */
+  start: (request: StartRequest, parent: string | null) => Promise<IssueSession | string>;
 }
 
-export function mountIssueSessionRoutes(app: Express, deps: IssueSessionRouteDeps): void {
+export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // Claimed before the first await and released when the start settles, so two calls that arrive
-  // together cannot both pass the limit while the worktree is cut.
-  let starting = 0;
+  // together cannot both pass the limit, or both take one issue, while the worktree is cut.
+  const starting = new Set<string>();
+  const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, starting.size);
+  const attempt = async (request: StartRequest, parent: string | null): Promise<IssueSession | string> => {
+    try {
+      const dir = await deps.cloneOf(request.repo);
+      if (dir === null) return `${request.repo} has no clone configured here, so there is nowhere to cut its worktree.`;
+      return await startImplementer(deps, parent, request, dir);
+    } catch (err) {
+      return `Could not start ${request.repo}#${request.issue}: ${messageOf(err)}`;
+    }
+  };
+  return {
+    running,
+    hasPlace: () => running() < deps.limit(),
+    atWorkOn: (issue) => runningFor(deps.sessions.values(), issue, deps.isRunning),
+    async start(request, parent) {
+      const refusal = limitRefusal(running(), deps.limit());
+      if (refusal !== null) return refusal;
+      const key = issueKey(request);
+      if (starting.has(key)) return `${request.repo}#${request.issue} is being started already.`;
+      starting.add(key);
+      return attempt(request, parent).finally(() => {
+        starting.delete(key);
+      });
+    },
+  };
+}
+
+export function mountIssueSessionRoutes(app: Express, deps: IssueSessionRouteDeps): IssueStarter {
+  const starter = createIssueStarter(deps);
   app.post("/api/plugin/startIssueSession", async (req, res) => {
     const request = parseStartRequest(req.body);
     if (!request.ok) return res.json({ message: `startIssueSession: ${request.error}` });
@@ -116,17 +148,11 @@ export function mountIssueSessionRoutes(app: Express, deps: IssueSessionRouteDep
     if (!parent) return res.json({ message: "startIssueSession works only from a MulmoTerminal terminal." });
     if (!deps.isGitHub(request.repo))
       return res.json({ message: `${request.repo} is not a GitHub repository; the implementer's skill reads issues and pull requests with gh.` });
-    const already = runningFor(deps.sessions.values(), request, deps.isRunning);
+    const already = starter.atWorkOn(request);
     if (already) return res.json({ message: `${request.repo}#${request.issue} is already being worked on by session ${already.session}.` });
-    const limit = deps.limit();
-    const refusal = limitRefusal(runningCount(deps.sessions.values(), deps.isRunning, starting), limit);
-    if (refusal !== null) return res.json({ message: refusal });
-    starting += 1;
-    const entry = await claimedStart(deps, parent, request).finally(() => {
-      starting -= 1;
-    });
+    const entry = await starter.start(request, parent);
     if (typeof entry === "string") return res.json({ message: entry });
-    const running = runningCount(deps.sessions.values(), deps.isRunning, starting);
-    return res.json({ message: startedMessage(entry, running, limit), jsonData: { chatId: entry.session } });
+    return res.json({ message: startedMessage(entry, starter.running(), deps.limit()), jsonData: { chatId: entry.session } });
   });
+  return starter;
 }

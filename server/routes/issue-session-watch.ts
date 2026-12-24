@@ -46,7 +46,13 @@ async function closeFinished(deps: IssueSessionWatchDeps, entry: IssueSession): 
 /** The newest notice of a hold for each implementer: an earlier one is about a hold that is over. */
 const newestHold = new WeakMap<IssueSession, object>();
 
-function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, text: string, parentGone: () => boolean): HoldNotice {
+interface Teller {
+  parent: string;
+  text: string;
+  parentGone: () => boolean;
+}
+
+function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, { parent, text, parentGone }: Teller): HoldNotice {
   const hold = {};
   newestHold.set(entry, hold);
   const isNewest = (): boolean => newestHold.get(entry) === hold;
@@ -55,7 +61,7 @@ function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, text: stri
   const answered = (): void => {
     if (isNewest()) entry.blockedTold = false;
   };
-  return { to: entry.parent, about: entry.session, text, over, answered };
+  return { to: parent, about: entry.session, text, over, answered };
 }
 
 /** One look at one implementer: record what it came to, and tell its starter when that is news. */
@@ -69,13 +75,13 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   if (step.finished !== null) entry.finished = step.finished;
   if (step.event === null) return;
   const closed = step.finished === "merged" || step.finished === "closed" ? ` ${await closeFinished(deps, entry)}` : "";
+  const { parent } = entry;
+  if (parent === null) return;
   const text = `${watchMessage(entry, step.event)}${closed}`;
-  const parentGone = (): boolean => !deps.isRunning(entry.parent);
+  const parentGone = (): boolean => !deps.isRunning(parent);
   // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
-  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, text, parentGone)) : deps.deliver(entry.parent, text, parentGone);
-  telling.catch((err: unknown) =>
-    console.error(`[startIssueSession] could not tell session ${entry.parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`),
-  );
+  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
+  telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));
 }
 
 /** One pass over every implementer still at work. A starter that is gone is not told, but its
