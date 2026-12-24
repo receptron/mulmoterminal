@@ -3,6 +3,7 @@
 // A cell shown in the pane beside a collection has left the grid's element, so it is not refused.
 import { nextTick, watch, type Ref } from "vue";
 import { gridCovered, isGoingToGrid, screenInFront } from "./gridCover";
+import { innermost } from "./shadowFields";
 import { suppressAttachFocusUntilSettled, tileUidOf } from "./sortEntrantFocus";
 
 interface GridCells {
@@ -10,6 +11,8 @@ interface GridCells {
   /** The cell shown in the pane beside a collection. It mounts again when it comes back. */
   lentUid: () => number | null;
   allUids: () => number[];
+  /** Whether the cell last gone to has no terminal yet, and takes the keyboard when it does. */
+  awaited: () => boolean;
   focus: (uid: number) => void;
 }
 
@@ -25,15 +28,10 @@ const keyboardInUse = (grid: HTMLElement): boolean => {
   return grid.contains(active) || isShown(active);
 };
 
-// The document names only the host of a plugin's shadow root, and focusing that does nothing.
-const innermost = (element: Element): Element => {
-  const inner = element.shadowRoot?.activeElement;
-  return inner ? innermost(inner) : element;
-};
-
 const focusedIn = (grid: HTMLElement): HTMLElement | null => {
   const active = document.activeElement;
   if (active === null || !grid.contains(active)) return null;
+  // Focusing the host of a shadow root does nothing.
   const focused = innermost(active);
   return focused instanceof HTMLElement ? focused : null;
 };
@@ -82,6 +80,7 @@ function keyboardReturn(cells: GridCells) {
     const enlarged = cells.enlargedUid();
     const target = chosen ?? (enlarged === enlargedBefore ? null : enlarged);
     if (target !== null) return cells.focus(target);
+    if (picked && cells.awaited()) return;
     if (held?.isConnected) return held.focus({ preventScroll: true });
     // Its cell can have mounted again since, with another message box.
     const again = inSight(heldUid);

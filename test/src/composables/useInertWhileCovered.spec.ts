@@ -13,6 +13,7 @@ const OTHER = 2;
 const enlargedUid = ref<number | null>(null);
 const tiles = ref([ENLARGED, OTHER]);
 const lentUid = ref<number | null>(null);
+const awaited = ref(false);
 const inertAtPatch: boolean[] = [];
 const mayTakeAtPatch: number[][] = [];
 
@@ -23,6 +24,7 @@ const Grid = defineComponent({
       enlargedUid: () => enlargedUid.value,
       lentUid: () => lentUid.value,
       allUids: () => tiles.value,
+      awaited: () => awaited.value,
       focus: (uid) => document.getElementById(`t${uid}`)?.focus(),
     });
     return () => {
@@ -55,6 +57,7 @@ const outside = (shown: boolean): HTMLElement => {
 beforeEach(async () => {
   enlargedUid.value = null;
   lentUid.value = null;
+  awaited.value = false;
   tiles.value = [ENLARGED, OTHER];
   await visit("/terminals");
 });
@@ -309,6 +312,20 @@ describe("goToGrid", () => {
     await flushPromises();
     stop();
     expect(document.activeElement).toBe(terminal(ENLARGED));
+  });
+
+  it("leaves it free for the cell gone to while that has no terminal yet, and not when the screen was just closed", async () => {
+    mountGrid();
+    terminal(OTHER)?.focus();
+    await visit("/github/board");
+    awaited.value = true;
+    await goToGrid("/terminals");
+    await flushPromises();
+    expect(document.activeElement).toBe(document.body);
+    terminal(OTHER)?.focus();
+    await visit("/github/board");
+    await visit("/terminals");
+    expect(document.activeElement).toBe(terminal(OTHER));
   });
 
   it("covers the grid again when the navigation is refused, and still knows what had the keyboard", async () => {

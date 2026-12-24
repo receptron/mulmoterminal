@@ -71,7 +71,7 @@ const Tile = defineComponent({
 });
 const Grid = defineComponent({
   name: "TerminalGrid",
-  props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
+  props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null }, goneTo: { type: Number, default: null } },
   emits: ["toggle-expand", "cwd", "close", "focus-cell"],
   setup:
     (props, { emit }) =>
@@ -159,6 +159,12 @@ describe("a remote terminal that arrives after the user went to another", () => 
     await hostsAnswer();
     expect(document.querySelectorAll("[data-terminal]")).toHaveLength(3);
     expect(typingIn()).toBe(LOCAL);
+  });
+
+  it("tells the grid which cell was gone to", async () => {
+    const grid = await open([REMOTE_AFTER]);
+    await goToRemote();
+    expect(grid.findComponent(Grid).props("goneTo")).toBe(REMOTE_AFTER);
   });
 
   it("leaves it with the terminal a page turned by hand gave it to", async () => {

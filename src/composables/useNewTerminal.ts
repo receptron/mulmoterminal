@@ -8,9 +8,7 @@
 // app switches to /terminals; GridView drains the queue when it registers on mount — mirroring
 // usePendingScript for the single view's Run menu. The queueing itself is createHandlerQueue, shared
 // with useSpawnedChat.
-import { router } from "../router";
-import { goToGrid } from "./gridCover";
-import { gridShownAtChoice } from "./officeMode";
+import { showGridAtChoice } from "./gridCover";
 import { createHandlerQueue, type HandlerQueue } from "./handlerQueue";
 import type { LaunchAgent } from "../../common/launchAgent";
 import type { NewCell } from "../components/gridTabs";
@@ -61,7 +59,5 @@ function deliver(request: NewTerminalRequest): void {
   // full-screen overlay, so the phone's launch (#831) would be reported as served while the new
   // terminal appeared behind the wiki or the collection browser, seen by nobody. Before the grid
   // survived an overlay, the queue-and-navigate branch did this by accident (Codex, PR #1193).
-  if (router.currentRoute.value.name === "terminals") return;
-  gridShownAtChoice();
-  void goToGrid("/terminals");
+  showGridAtChoice();
 }

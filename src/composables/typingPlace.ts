@@ -6,6 +6,7 @@ import type { Ref } from "vue";
 import { router } from "../router";
 import { officeGrid } from "./officeChats";
 import { isGridScreen } from "./officeMode";
+import { activeField, closestAcrossRoots, originOf } from "./shadowFields";
 
 /** What had the keyboard at a moment, to compare with what is gone to after it. */
 export interface TypingMark {
@@ -22,6 +23,8 @@ export function noteTileInUse(uid: Readonly<Ref<number | null>>): void {
 
 let count = 0;
 let lastTile: { uid: number; at: number } | null = null;
+/** The terminal last typed in outside the tiles: the one in the pane beside a collection. */
+let lastLent: { terminal: Element; at: number } | null = null;
 /** The text fields outside the tiles. All of them: a reply left in one is lost with the screen, whatever is gone to next. */
 const fields = new Map<Element, { at: number; edited: boolean }>();
 
@@ -32,8 +35,8 @@ const TEXT_FIELD = ["input:not([type])", ...TYPED_INPUTS, "textarea", '[contente
 // Another screen shows a cell only in a collection's pane, which is not a tile.
 const tileOf = (field: Element): number | null => {
   if (!isGridScreen(router.currentRoute.value.name)) return null;
-  const uid = field.closest<HTMLElement>("[data-uid]")?.dataset.uid;
-  return uid === undefined ? null : Number(uid);
+  const uid = closestAcrossRoots(field, "[data-uid]")?.getAttribute("data-uid");
+  return uid ? Number(uid) : null;
 };
 
 function noteField(target: EventTarget | null, edits: boolean): void {
@@ -41,7 +44,7 @@ function noteField(target: EventTarget | null, edits: boolean): void {
   count += 1;
   const uid = tileOf(target);
   if (uid !== null) lastTile = { uid, at: count };
-  // Beside a collection the chat asked for comes into the pane this terminal is in.
+  else if (target.matches(TERMINAL_INPUT)) lastLent = { terminal: target, at: count };
   if (uid !== null || target.matches(TERMINAL_INPUT)) return;
   [...fields.keys()].filter((field) => !field.isConnected).forEach((field) => fields.delete(field));
   fields.set(target, { at: count, edited: edits || fields.get(target)?.edited === true });
@@ -55,16 +58,16 @@ function noteAct(): void {
 }
 const onWindow = (type: string, heard: (event: Event) => void) => window.addEventListener(type, heard, { capture: true, passive: true });
 ["pointerdown", "mousedown", "keydown", "click"].forEach((type) => onWindow(type, noteAct));
-onWindow("focusin", ({ target }) => {
-  if (acting > 0) noteField(target, false);
+onWindow("focusin", (event) => {
+  if (acting > 0) noteField(originOf(event), false);
 });
-onWindow("keydown", ({ target }) => noteField(target, false));
-onWindow("input", ({ target }) => noteField(target, true));
+onWindow("keydown", (event) => noteField(originOf(event), false));
+onWindow("input", (event) => noteField(originOf(event), true));
 
 const textIn = (field: Element): string =>
   field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? "");
 
-export const typingMark = (): TypingMark => ({ tile: tileInUse?.value ?? null, field: document.activeElement, at: count });
+export const typingMark = (): TypingMark => ({ tile: tileInUse?.value ?? null, field: activeField(), at: count });
 
 /** Pressing beside the tile gone to is not leaving it; closing it is. An enlarged cell is compared as what is on screen. */
 function inAnotherTile(mark: TypingMark): boolean {
@@ -80,5 +83,10 @@ export const typesElsewhere = (mark: TypingMark): boolean =>
   inAnotherTile(mark) ||
   [...fields].some(
     ([field, { at, edited }]) =>
-      at > mark.at && field !== mark.field && field.isConnected && (field === document.activeElement || (edited && textIn(field).trim() !== "")),
+      at > mark.at && field !== mark.field && field.isConnected && (field === activeField() || (edited && textIn(field).trim() !== "")),
   );
+
+/** Whether the user has gone to type in the terminal beside a collection since `mark`. Not part of `typesElsewhere`: a chat
+ *  asked for there comes into the pane that terminal is in. */
+export const typesInLentTerminal = (mark: TypingMark): boolean =>
+  lastLent !== null && lastLent.at > mark.at && lastLent.terminal !== mark.field && lastLent.terminal.isConnected;
