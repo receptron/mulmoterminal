@@ -6,7 +6,7 @@ import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import ChatView from "../../../src/components/ChatView.vue";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { CLEAR_BOX_AFTER_MS } from "../../../common/chatSend";
-import { suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
+import { noteEnlargedByClose, suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -35,6 +35,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  noteEnlargedByClose(null);
   localStorage.removeItem(CHAT_MODE_KEY);
   vi.unstubAllGlobals();
 });
@@ -192,6 +193,22 @@ describe("TerminalCell chat focus", () => {
     expect(chatInput(w)).toBeDefined();
     expect(document.activeElement).toBe(front);
     front.remove();
+    w.unmount();
+  });
+
+  it.each([
+    ["leaves the keyboard elsewhere when a closed cell handed it the place", UID],
+    ["takes the keyboard when the user enlarged it", null],
+  ])("a chat that comes up late %s", async (_what, noted) => {
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
+    const elsewhere = document.body.appendChild(document.createElement("input"));
+    elsewhere.focus();
+    noteEnlargedByClose(noted);
+    const w = mountCell({ expanded: true, zoomed: true });
+    await flushPromises();
+    expect(chatInput(w)).toBeDefined();
+    expect(document.activeElement).toBe(noted === null ? chatInput(w) : elsewhere);
+    elsewhere.remove();
     w.unmount();
   });
 
