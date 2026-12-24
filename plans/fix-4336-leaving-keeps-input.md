@@ -10,17 +10,24 @@ it without a word.
 
 - **Accounting** is only hidden once something was entered in it. When nothing was, it is still made anew: its dates start from
   today, and a book list that failed to load is read again.
-- **A collection's form**: the browser asks before the page changes, when a field in a form or dialog of that screen was written in
-  and is still there. A form saved or cancelled is gone, so nothing is asked. The search is in no form and does not count.
-- `askBeforeLeaving.ts` is the app's first navigation guard that can refuse. `afterEach` also runs for a navigation that was
-  refused, so what records the screen in front (tabs, last place, office mode) goes through `afterArriving`, which leaves those out.
+- **A collection's form**: the browser's back and forward buttons ask first, when something was entered in a form of that screen
+  that is still open, or a question for a chat is written and not sent.
+- Only those two buttons ask. What navigates in the app changes other things first (a tab, a cell, an office chat), trusting that
+  the page will change, so a refusal there would leave them changed. The form covers the toolbar anyway.
+- `afterEach` also runs for a navigation that did not take place, so what records the screen in front (tabs, last place, office
+  mode) goes through `afterArriving`, which leaves those out.
+- A second press of the button already under way takes the router past the entry it goes back to. The address is then put right.
+- The view of a collection is made anew for each collection. The plugin keeps an open form when only its collection changes, and
+  saving would write it into the next one.
 
 Keeping the collection view hidden too was not chosen: it reads its page and project from the address, and a Collections pane
 beside a terminal would take them over while it is hidden.
 
 ## Left out
 
-- Going to a terminal picked in the grid (the palette): it has the keyboard before the address changes. It leaves as before.
+- Going elsewhere in the app with a form open, for example from the palette: it leaves as before.
+- A row only added or taken out with its button, and a feed's address being typed.
 - What is typed in a view of a collection's own (an embedded page), which cannot be seen from outside.
 - Reloading or closing the tab.
-- Escape in a collection's form, which cancels the form and also closes the screen.
+- A journal entry half typed is dropped by Accounting when its book is changed elsewhere, shown or hidden. That is the plugin's.
+- Escape in a collection's form also closes the screen: #4338.

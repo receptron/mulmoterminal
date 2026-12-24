@@ -76,10 +76,10 @@ export const routes: RouteRecordRaw[] = [
 
 export const router = createRouter({ history: createWebHistory(), routes });
 
-/** `afterEach`, without a place that was not gone to: the user chose to stay (askBeforeLeaving.ts). */
+/** `afterEach`, without a place that was not gone to: the user chose to stay (askBeforeLeaving.ts), or went elsewhere at once. */
 export function afterArriving(arrived: (to: RouteLocationNormalized) => void): void {
   router.afterEach((to, _from, failure) => {
-    if (!isNavigationFailure(failure, NavigationFailureType.aborted)) arrived(to);
+    if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) arrived(to);
   });
 }
 afterArriving((to) => followRoute(to.name, router.options.history.state.returnPath));

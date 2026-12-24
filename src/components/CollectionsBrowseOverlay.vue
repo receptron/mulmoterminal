@@ -103,6 +103,8 @@ onBeforeUnmount(() => popCollectionSurface(overlaySurface));
 
 // Remount key for the plugin views — see the template.
 const projectKey = computed(() => browseRouteProjectId() ?? "workspace");
+// By collection too: the plugin's view keeps an open form when its collection changes, and would save it into the next one.
+const detailKey = computed(() => JSON.stringify([browseRouteProjectId(), browseIsFeedRoute(), browseRouteSlug()]));
 
 useEscapeToClose(isOpen, close);
 
@@ -192,7 +194,7 @@ const guide = useOfficeCollectionsGuide(
                moment the button is pressed — which is why the plugin grew a footer slot for us
                (#1945, @mulmoclaude/collection-plugin 4.6.0). The plugin withholds it on the
                embedded path, where the seed goes into a session that is already running. -->
-            <CollectionView v-else-if="view.mode === 'detail'" :key="projectKey">
+            <CollectionView v-else-if="view.mode === 'detail'" :key="detailKey">
               <template #chat-modal-options><ChatModalAgentPicker /></template>
             </CollectionView>
           </div>

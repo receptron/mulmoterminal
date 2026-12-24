@@ -13,9 +13,19 @@ vi.mock("@mulmoclaude/collection-plugin/vue", async () => {
     name: "CollectionView",
     setup() {
       const isEditing = ref(true);
-      const close = (): void => void (isEditing.value = false);
-      const form = () => draw("form", [draw("input", { type: "text", "data-field": "title" }), draw("button", { type: "button", onClick: close })]);
-      const ask = () => draw("div", { role: "dialog" }, [draw("textarea", { "data-field": "chat" })]);
+      const hasRow = ref(true);
+      const button = (id: string, onClick: () => void) => draw("button", { type: "button", "data-field": id, onClick });
+      const text = (id: string) => draw("input", { type: "text", "data-field": id });
+      const form = () =>
+        draw("form", [
+          text("title"),
+          draw("input", { type: "date", "data-field": "day" }),
+          hasRow.value ? text("row") : null,
+          button("drop-row", () => (hasRow.value = false)),
+          button("cancel", () => (isEditing.value = false)),
+        ]);
+      const agents = () => draw("select", { "data-field": "agent" }, [draw("option", "claude"), draw("option", "codex")]);
+      const ask = () => draw("div", { role: "dialog" }, [draw("textarea", { "data-field": "chat" }), agents()]);
       return () => draw("div", [draw("input", { type: "text", "data-field": "search" }), isEditing.value ? form() : null, ask()]);
     },
   });
@@ -28,30 +38,32 @@ vi.mock("@mulmoclaude/collection-plugin/vue", async () => {
 });
 
 const { router } = await import("../../../src/router/index");
-const { goToGrid } = await import("../../../src/composables/gridCover");
-const { screenTabs } = await import("../../../src/composables/useScreenTabs");
-const { browseNavigateToRecord, browseRouteSelectedId } = await import("../../../src/composables/useCollectionBrowse");
+const { screenTabs, closeScreenTab } = await import("../../../src/composables/useScreenTabs");
+const { lastPlaceIn } = await import("../../../src/composables/overlayLastPlace");
 const { officeMode } = await import("../../../src/composables/officeMode");
 const AccountingOverlay = (await import("../../../src/components/AccountingOverlay.vue")).default;
 const CollectionsBrowseOverlay = (await import("../../../src/components/CollectionsBrowseOverlay.vue")).default;
 
 const STUBS = { CollectionChatPane: true, LaunchAgentPicker: true, ChatModalAgentPicker: true, OfficeGuide: true };
 const BOOKS = "/collections/books";
+const SLOW = { timeout: 8000 };
 let wrapper: VueWrapper;
 
 const goTo = async (path: string): Promise<void> => {
   await router.push(path);
   await flushPromises();
 };
-const goBack = async (): Promise<void> => {
+/** The browser's button, until the page has changed or the refusal has been told of, and the address is back. */
+const goInHistory = async (delta: number): Promise<void> => {
   const settled = new Promise<void>((resolve) => {
     const stop = router.afterEach(() => {
       stop();
       resolve();
     });
   });
-  router.back();
+  router.go(delta);
   await settled;
+  await vi.waitFor(() => expect(location.pathname).toBe(router.currentRoute.value.path), SLOW);
   await flushPromises();
 };
 const open = async (screen: typeof AccountingOverlay | typeof CollectionsBrowseOverlay, path: string): Promise<void> => {
@@ -59,9 +71,17 @@ const open = async (screen: typeof AccountingOverlay | typeof CollectionsBrowseO
   document.querySelector("[data-v-app]")?.setAttribute("id", "app");
   await goTo(path);
 };
-const field = (name: string): HTMLInputElement | HTMLTextAreaElement | null => {
+const goBack = (): Promise<void> => goInHistory(-1);
+const inPlugin = (name: string): Element | null => {
   const roots = [...document.querySelectorAll("*")].flatMap(({ shadowRoot }) => (shadowRoot ? [shadowRoot] : []));
-  const found = roots.map((root) => root.querySelector(`[data-field="${name}"]`)).find((element) => element !== null);
+  return roots.map((root) => root.querySelector(`[data-field="${name}"]`)).find((element) => element !== null) ?? null;
+};
+const press = async (name: string): Promise<void> => {
+  inPlugin(name)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await flushPromises();
+};
+const field = (name: string): HTMLInputElement | HTMLTextAreaElement | null => {
+  const found = inPlugin(name);
   return found instanceof HTMLInputElement || found instanceof HTMLTextAreaElement ? found : null;
 };
 const type = (name: string, text: string): void => {
@@ -109,77 +129,152 @@ describe("Accounting", () => {
 });
 
 describe("a collection's form", () => {
-  it.each([
-    { how: "the browser's back button", leave: goBack },
-    { how: "another screen", leave: () => goTo("/wiki") },
-  ])("asks before $how, and stays with what was typed", async ({ leave }) => {
+  beforeEach(async () => {
     await goTo("/collections");
     await open(CollectionsBrowseOverlay, BOOKS);
+  });
+
+  it("asks before the browser's back button, and stays with what was typed", async () => {
     type("title", "draft");
-    await leave();
+    await goBack();
     expect(confirm).toHaveBeenCalledOnce();
     expect(place()).toBe(BOOKS);
     expect(field("title")?.value).toBe("draft");
+    await goBack();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(place()).toBe(BOOKS);
+  });
+
+  // jsdom drops a traversal asked for during another, as a second press is; so the address is moved the way it leaves it.
+  it("is back at its own address when a second press moved that on", async () => {
+    type("title", "draft");
+    const { position } = history.state;
+    await goBack();
+    router.options.history.go(-1, false);
+    await vi.waitFor(() => expect(location.pathname).toBe("/collections"), SLOW);
+    await vi.waitFor(() => expect([location.pathname, history.state.position]).toEqual([BOOKS, position]), SLOW);
+    await flushPromises();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(field("title")?.value).toBe("draft");
+    await goBack();
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks before the forward button", async () => {
+    await goTo("/wiki");
+    await goBack();
+    type("title", "draft");
+    await goInHistory(1);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(place()).toBe(BOOKS);
   });
 
   it("goes when the answer is yes, and is not asked about again", async () => {
-    await goTo("/collections");
-    await open(CollectionsBrowseOverlay, BOOKS);
     type("title", "draft");
     confirm.mockReturnValue(true);
     await goBack();
     expect(place()).toBe("/collections");
-    await goTo(BOOKS);
-    await goTo("/terminals");
+    await goInHistory(1);
+    await goBack();
     expect(confirm).toHaveBeenCalledOnce();
   });
 
-  it("asks about a question half written for a chat", async () => {
-    await open(CollectionsBrowseOverlay, BOOKS);
-    type("chat", "why");
-    await goTo("/terminals");
+  it("is not carried into the next collection", async () => {
+    await goTo("/collections/films");
+    type("title", "draft");
+    confirm.mockReturnValue(true);
+    await goBack();
+    expect(place()).toBe(BOOKS);
+    expect(field("title")?.value).toBe("");
+  });
+
+  it("is not carried into a feed of the same name, nor another project's collection", async () => {
+    type("title", "draft");
+    await goTo("/feeds/books");
+    expect(field("title")?.value).toBe("");
+    type("title", "draft");
+    await goTo("/feeds/books?project=p1");
+    expect(field("title")?.value).toBe("");
+  });
+
+  it.each([
+    { what: "a question half written for a chat", act: () => type("chat", "why") },
+    {
+      what: "a form whose row was typed in and taken out",
+      act: async () => {
+        type("row", "draft");
+        await press("drop-row");
+      },
+    },
+    { what: "a date not whole yet", act: () => field("day")?.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, composed: true })) },
+  ])("asks about $what", async ({ act }) => {
+    await act();
+    await goBack();
     expect(confirm).toHaveBeenCalledOnce();
   });
 
   it.each([
     { what: "nothing was typed", act: () => undefined },
     { what: "only the search was used", act: () => type("search", "abc") },
+    { what: "only the agent for a chat was picked", act: () => inPlugin("agent")?.dispatchEvent(new Event("input", { bubbles: true, composed: true })) },
+    {
+      what: "the question was erased",
+      act: () => {
+        type("chat", "why");
+        type("chat", "");
+      },
+    },
     {
       what: "the form was closed",
       act: async () => {
         type("title", "draft");
-        field("title")?.closest("form")?.querySelector("button")?.click();
-        await flushPromises();
+        await press("cancel");
       },
     },
   ])("does not ask when $what", async ({ act }) => {
-    await open(CollectionsBrowseOverlay, BOOKS);
     await act();
+    await goBack();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(place()).toBe("/collections");
+  });
+
+  it("does not hold up what navigates in the app", async () => {
+    type("title", "draft");
     await goTo("/terminals");
     expect(confirm).not.toHaveBeenCalled();
     expect(place()).toBe("/terminals");
   });
+});
 
-  it("does not ask for a terminal picked in the grid", async () => {
+describe("a page that was not gone to", () => {
+  it("is not recorded as the screen in front", async () => {
+    await goTo("/skills");
     await open(CollectionsBrowseOverlay, BOOKS);
+    const skills = screenTabs.value.find(({ path }) => path === "/skills");
+    await closeScreenTab(skills?.key ?? "");
+    const last = lastPlaceIn(new Set(["skills"]));
+    const tabs = screenTabs.value;
     type("title", "draft");
-    await goToGrid("/terminals");
-    expect(confirm).not.toHaveBeenCalled();
-    expect(place()).toBe("/terminals");
+    await goBack();
+    expect(screenTabs.value).toEqual(tabs);
+    expect(last()).toBeNull();
   });
 
-  it("leaves no trace of a page that was not gone to", async () => {
+  it("does not switch office mode", async () => {
     await open(CollectionsBrowseOverlay, BOOKS);
     type("title", "draft");
-    const tabs = screenTabs.value;
-    const office = officeMode.value;
-    await goTo("/skills");
-    await goTo("/office");
-    browseNavigateToRecord("other", "record-1");
-    await flushPromises();
-    expect(confirm).toHaveBeenCalledTimes(3);
-    expect(screenTabs.value).toEqual(tabs);
-    expect(officeMode.value).toBe(office);
-    expect(browseRouteSelectedId()).toBeUndefined();
+    officeMode.value = true;
+    await goBack();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(officeMode.value).toBe(true);
+    officeMode.value = false;
+  });
+
+  it("is not recorded when another took its place", async () => {
+    await open(CollectionsBrowseOverlay, BOOKS);
+    const last = lastPlaceIn(new Set(["skills"]));
+    await Promise.all([router.push("/skills"), router.push("/wiki")]);
+    expect(place()).toBe("/wiki");
+    expect(last()).toBeNull();
   });
 });

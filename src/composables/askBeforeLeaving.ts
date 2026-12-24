@@ -1,8 +1,37 @@
-// Asks before a page is left whose half-filled form would go with it, by the browser's back button or any other way.
+// Asks before the browser's back or forward button leaves a page whose half-filled form would go with it.
+//
+// Only for those. What navigates in the app itself changes other things first (a tab, a cell, an office chat), trusting that
+// the page will change, so refusing it here would leave them changed.
 import { i18n } from "../i18n";
 import { router } from "../router";
-import { isGoingToGrid } from "./gridCover";
 import { halfFilledForm } from "./leavingScreen";
 
-// The terminal picked has the keyboard before the address changes, so it is too late to ask there.
-router.beforeEach(() => isGoingToGrid() || !halfFilledForm() || window.confirm(i18n.global.t("leavingScreen.loseForm")));
+const byHistory = { moved: false };
+router.options.history.listen(() => {
+  byHistory.moved = true;
+});
+
+const entryNow = (): unknown => router.options.history.state.position;
+const page = { entry: entryNow() };
+router.afterEach((_to, _from, failure) => {
+  if (!failure) page.entry = entryNow();
+});
+
+// The router goes back to the entry it left, but a second press already under way takes it past that one.
+const SETTLED_MS = 300;
+function returnToEntry(): void {
+  const now = entryNow();
+  if (typeof page.entry === "number" && typeof now === "number" && now !== page.entry) router.go(page.entry - now);
+}
+
+function staysForForm(): boolean {
+  if (!halfFilledForm() || window.confirm(i18n.global.t("leavingScreen.loseForm"))) return false;
+  setTimeout(returnToEntry, SETTLED_MS);
+  return true;
+}
+
+router.beforeEach((to, from) => {
+  const { moved } = byHistory;
+  byHistory.moved = false;
+  return !moved || to.fullPath === from.fullPath || !staysForForm();
+});

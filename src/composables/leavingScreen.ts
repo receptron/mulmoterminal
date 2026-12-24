@@ -22,21 +22,20 @@ export function noteEntered(where: Element): void {
 /** Whether something was entered in this screen since it was made. */
 export const enteredIn = (screen: Element): boolean => entered.has(screen);
 
-// A form goes when it is saved or cancelled, so a field still there was not. A screen whose forms go with its page is marked.
+// A form goes when it is saved or cancelled, so one still there was not. In a dialog without a form, a question written there
+// counts until it is sent or erased. A screen whose forms go with its page is marked.
 const FORM_LOST_BY_LEAVING = "[data-asks-before-leaving]";
-const formFields = new Set<Element>();
-function noteFormField(field: Element): void {
-  const form = field.closest("form, [role='dialog']");
-  if (form && closestAcrossRoots(form, FORM_LOST_BY_LEAVING)) formFields.add(field);
-}
+const writtenIn = new Set<Element>();
+const isUnsaved = (form: Element): boolean => form.isConnected && !(form instanceof HTMLTextAreaElement && form.value === "");
 export function halfFilledForm(): boolean {
-  [...formFields].filter((field) => !field.isConnected).forEach((field) => formFields.delete(field));
-  return formFields.size > 0;
+  [...writtenIn].filter((form) => !isUnsaved(form)).forEach((form) => writtenIn.delete(form));
+  return writtenIn.size > 0;
 }
-
-function noteField(event: Event, field: EventTarget | null): void {
-  if (event.target instanceof Element) noteEntered(event.target);
-  if (field instanceof Element) noteFormField(field);
+function noteForm(field: EventTarget | null): void {
+  if (!(field instanceof Element) || !closestAcrossRoots(field, FORM_LOST_BY_LEAVING)) return;
+  halfFilledForm(); // lets go of those closed since
+  const form = field.closest("form") ?? (field.closest("[role='dialog']") && field.matches("textarea") ? field : null);
+  if (form) writtenIn.add(form);
 }
 
 // A date sends no `input` until it is whole, so what is typed in a field counts by its keys too. The arrows step a date.
@@ -49,11 +48,20 @@ window.addEventListener(
   (event) => {
     if (!(event instanceof KeyboardEvent)) return; // a browser filling in a form sends one without a key
     const field = originOf(event);
-    if (field instanceof Element && entersIn(field, event)) noteField(event, field);
+    if (!(field instanceof Element && event.target instanceof Element && entersIn(field, event))) return;
+    noteEntered(event.target);
+    if (field.matches(DATE)) noteForm(field);
   },
   { capture: true, passive: true },
 );
-window.addEventListener("input", (event) => noteField(event, originOf(event)), { capture: true, passive: true });
+window.addEventListener(
+  "input",
+  (event) => {
+    if (event.target instanceof Element) noteEntered(event.target);
+    noteForm(originOf(event));
+  },
+  { capture: true, passive: true },
+);
 // What is typed in an embedded page is not heard here. That it took the keyboard is: the window loses it.
 window.addEventListener("blur", () => {
   setTimeout(() => {
