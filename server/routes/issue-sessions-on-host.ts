@@ -44,7 +44,7 @@ async function queueRefusal(repo: string, { cloneOf, reviewSettingsOf }: IssueSe
 
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
  *  review loops so an implementer's reviewers close with it. */
-export function mountIssueSessions(app: Express, host: IssueSessionsHost): void {
+export function mountIssueSessions(app: Express, host: IssueSessionsHost): IssueQueueOnHost {
   const { ask, review, cloneOf } = host;
   const issueSessions = new Map<string, IssueSession>();
   const queue: IssueQueueOnHost = issueQueueOnHost({ sessions: issueSessions, starter: () => starter, repoRefusal: (repo) => queueRefusal(repo, host) });
@@ -75,4 +75,5 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): void 
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
   });
+  return queue;
 }

@@ -13,7 +13,7 @@ import { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 
 const USER = "user-cell";
 const NOW = 1_790_000_000_000;
-const INSIDE: IssueFacts = { isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: NOW - 1000 };
+const INSIDE: IssueFacts = { title: "Fix it", isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: NOW - 1000 };
 const ask = (issue: number, repo = "o/r"): StartRequest => ({ repo, issue, agent: "claude" });
 
 let disk: unknown;
@@ -73,7 +73,7 @@ function server(): IssueQueueOnHost {
   start.mockImplementation(async (request, parent) => {
     if (failure !== null) return failure;
     const entry = implementer(request, parent, `s-${request.issue}`);
-    made.noteStarted(entry);
+    made.noteStarted(entry, null);
     return entry;
   });
   return made;
@@ -161,9 +161,9 @@ describe("what enters", () => {
 
   it("counts from when the work on it first began, also when its implementer was started again", async () => {
     const entry = implementer(ask(7), USER, "a");
-    queue.noteStarted(entry);
+    queue.noteStarted(entry, null);
     now += 5000;
-    queue.noteStarted(implementer(ask(7), USER, "b"));
+    queue.noteStarted(implementer(ask(7), USER, "b"), null);
     await queue.idle();
     facts.set(8, { ...INSIDE, createdAtMs: NOW + 10 });
     expect(await queue.add(ask(8), "b")).toContain("is in the queue");
@@ -268,7 +268,7 @@ describe("a start", () => {
 
 describe("after a restart of the server", () => {
   beforeEach(async () => {
-    queue.noteStarted(implementer(ask(7), "dispatcher", "s-7"));
+    queue.noteStarted(implementer(ask(7), "dispatcher", "s-7"), null);
     await queue.idle();
     restart();
   });
@@ -333,7 +333,7 @@ describe("taking one out", () => {
     expect(await queue.drop(ask(9), USER)).toContain("not in the queue");
     expect(await queue.drop(ask(7), USER)).toContain("out of the queue");
     expect(await queue.list()).toContain("empty");
-    queue.noteStarted(implementer(ask(8), USER, "s-8"));
+    queue.noteStarted(implementer(ask(8), USER, "s-8"), null);
     expect(await queue.drop(ask(8), USER)).toContain("being worked on");
   });
 
@@ -355,7 +355,7 @@ describe("taking one out", () => {
 
 it("keeps the newest of what is done", async () => {
   disk = Array.from({ length: 60 }, (_, index) => ({
-    ...{ repo: "o/r", issue: index + 1, agent: "claude", from: null, queuedAtMs: index, state: "done", beganAtMs: null },
+    ...{ repo: "o/r", issue: index + 1, title: null, agent: "claude", from: null, queuedAtMs: index, state: "done", beganAtMs: null },
     ...{ failedStarts: 0, run: null, held: null, detail: null },
   }));
   await settled();

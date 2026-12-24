@@ -1,10 +1,13 @@
-// The route behind manageIssueQueue (#4308). Host tool, before the plugin catch-all. The caller is the broker's header,
+// The routes of the issue queue (#4308): the agents' manageIssueQueue, and the user's buttons on the Overview.
+// manageIssueQueue is a host tool, mounted before the plugin catch-all. Its caller is the broker's header,
 // an assertion rather than a credential (session-ask-routes.ts).
-import type { Express } from "express";
+import type { Express, Request } from "express";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import { isRecord } from "../../common/isRecord.js";
 import { messageOf } from "../errors.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
+import { isIssueNumber } from "../../common/prPhase.js";
+import { requestOriginAllowed } from "../routes/same-origin-guard.js";
 import { parseStartRequest } from "./issueSessions.js";
 
 const TOOL = "manageIssueQueue";
@@ -30,4 +33,34 @@ export function mountIssueQueueTool(app: Express, queue: IssueQueueOnHost): void
       return res.json({ message: `${TOOL}: the queue could not be read or saved: ${messageOf(err)}` });
     }
   });
+}
+
+export type IssueQueuePage = Pick<IssueQueueOnHost, "items" | "startHeld" | "takeOut">;
+
+export interface IssueQueuePageDeps {
+  queue: IssueQueuePage;
+  isAllowedOrigin: Parameters<typeof requestOriginAllowed>[1];
+}
+
+const HTTP = { badRequest: 400, forbidden: 403, conflict: 409, failed: 500 } as const;
+
+const readIssue = ({ body }: Request): { repo: string; issue: number } | null =>
+  isRecord(body) && typeof body.repo === "string" && isIssueNumber(body.issue) ? { repo: body.repo, issue: body.issue } : null;
+
+export function mountIssueQueuePage(app: Express, { queue, isAllowedOrigin }: IssueQueuePageDeps): void {
+  const mount = (act: "start" | "drop", apply: IssueQueuePage["startHeld"]): void => {
+    app.post(`/api/issue-queue/${act}`, async (req, res) => {
+      if (!requestOriginAllowed(req, isAllowedOrigin)) return res.status(HTTP.forbidden).end();
+      const issue = readIssue(req);
+      if (!issue) return res.status(HTTP.badRequest).json({ error: "a repository and an issue number are required" });
+      try {
+        return (await apply(issue)) ? res.json({ ok: true }) : res.status(HTTP.conflict).json({ error: "the issue is not in that state any more" });
+      } catch (err) {
+        console.warn(`[issue-queue] could not ${act} ${issue.repo}#${issue.issue}: ${messageOf(err)}`);
+        return res.status(HTTP.failed).json({ error: "the queue could not be read or saved" });
+      }
+    });
+  };
+  mount("start", queue.startHeld);
+  mount("drop", queue.takeOut);
 }

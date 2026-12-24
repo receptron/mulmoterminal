@@ -5,7 +5,7 @@ import type { Server } from "node:http";
 import type { Overview } from "../../../common/overview.js";
 import { mountOverviewRoute } from "../../../server/routes/overview-routes.js";
 
-const EMPTY: Overview = { waiting: [], projects: [] };
+const EMPTY: Overview = { waiting: [], projects: [], issues: [] };
 let server: Server | undefined;
 
 afterEach(async () => {

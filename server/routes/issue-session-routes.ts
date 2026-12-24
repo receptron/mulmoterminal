@@ -42,7 +42,7 @@ export interface IssueSessionRouteDeps {
   /** Give the implementer a cell, as a visible spawnBackgroundChat session gets one. */
   markVisible: (session: string, agent: FullGuiMcpAgent) => void;
   /** It is saved, so that it is followed after a restart of the server too. */
-  noteStarted: (entry: IssueSession) => void;
+  noteStarted: (entry: IssueSession, title: string | null) => void;
   now: () => number;
 }
 
@@ -93,7 +93,7 @@ async function startImplementer(deps: IssueSessionRouteDeps, parent: string | nu
   };
   deps.sessions.set(entry.session, entry);
   if (parent !== null) deps.recordSpawn(entry.session, parent);
-  deps.noteStarted(entry);
+  deps.noteStarted(entry, work.issue?.title || null);
   deps.markVisible(entry.session, request.agent);
   return entry;
 }

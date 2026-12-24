@@ -19,6 +19,9 @@ let reading: Promise<void> | null = null;
 let askedMeanwhile = false;
 
 export const overview = computed(() => current.value);
+export const heldIssues = computed(() => (current.value?.issues ?? []).filter(({ state }) => state === "held"));
+/** Everything that needs the user: the sessions stopped on them, and the issues held for them. */
+export const waitingCount = computed(() => (current.value?.waiting.length ?? 0) + heldIssues.value.length);
 export const overviewFailed = computed(() => failed.value);
 
 async function fetchOverview(): Promise<Overview | null> {

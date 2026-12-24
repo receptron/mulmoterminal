@@ -1,0 +1,78 @@
+<script setup lang="ts">
+// An issue of the queue that waits for the user to say what becomes of it (#4308).
+import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { canStartHeld, type QueuedIssue } from "../../../common/issueQueue";
+import { openSessionInGrid } from "../../composables/gridSessionJump";
+import { decideIssue } from "../../composables/issueQueueApi";
+import { overviewFailed, refreshOverview } from "../../composables/overviewStore";
+import IssueName from "./IssueName.vue";
+
+const props = defineProps<{ item: QueuedIssue }>();
+const { t } = useI18n();
+
+type Phase = "asking" | "sending" | "sent";
+const phase = ref<Phase>("asking");
+const isRefused = ref(false);
+const name = computed(() => `${props.item.repo}#${props.item.issue}`);
+const labelOf = (text: string): string => `${text}${t("overview.separator")}${name.value}`;
+
+async function decide(act: "start" | "drop"): Promise<void> {
+  if (phase.value !== "asking") return;
+  phase.value = "sending";
+  isRefused.value = !(await decideIssue(act, props.item));
+  phase.value = isRefused.value ? "asking" : "sent";
+  await refreshOverview();
+  // Still here once the list was read again: it is held anew. Only when it could not be read is this the old card.
+  if (!overviewFailed.value) phase.value = "asking";
+}
+</script>
+
+<template>
+  <article class="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="overview-held-issue" :aria-label="name">
+    <header class="flex flex-col gap-0.5">
+      <span class="text-[12px] text-secondary">{{ item.repo }}</span>
+      <IssueName :item="item" class="text-[14px] font-medium text-fg" />
+      <span v-if="item.from" class="text-[12px] text-dim">{{ t("overview.issues.foundIn", { from: item.from }) }}</span>
+    </header>
+    <p v-if="item.held" class="m-0 text-[14px] text-fg">{{ t(`overview.issues.held.${item.held}`) }}</p>
+    <p v-if="item.detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ item.detail }}</p>
+    <p v-if="phase !== 'asking'" class="m-0 text-[14px] text-secondary" role="status">{{ t(`overview.issues.${phase}`) }}</p>
+    <p v-if="isRefused && phase === 'asking'" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-refused">
+      {{ t("overview.issues.refused") }}
+    </p>
+    <div class="flex flex-wrap gap-2">
+      <button
+        v-if="canStartHeld(item)"
+        type="button"
+        data-testid="overview-issue-start"
+        :aria-label="labelOf(t('overview.issues.start'))"
+        :aria-disabled="phase !== 'asking'"
+        class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover aria-disabled:cursor-default aria-disabled:text-dim"
+        @click="decide('start')"
+      >
+        {{ t("overview.issues.start") }}
+      </button>
+      <button
+        v-else-if="item.run"
+        type="button"
+        data-testid="overview-issue-terminal"
+        :aria-label="labelOf(t('overview.openTerminal'))"
+        class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover"
+        @click="openSessionInGrid(item.run.session)"
+      >
+        {{ t("overview.openTerminal") }}
+      </button>
+      <button
+        type="button"
+        data-testid="overview-issue-drop"
+        :aria-label="labelOf(t('overview.issues.takeOut'))"
+        :aria-disabled="phase !== 'asking'"
+        class="cursor-pointer rounded-md border-0 bg-transparent px-3 py-1.5 text-[13px] text-dim hover:text-fg aria-disabled:cursor-default"
+        @click="decide('drop')"
+      >
+        {{ t("overview.issues.takeOut") }}
+      </button>
+    </div>
+  </article>
+</template>

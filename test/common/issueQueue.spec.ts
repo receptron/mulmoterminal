@@ -4,6 +4,7 @@ import { isQueuedIssue, issueKey, type QueuedIssue } from "../../common/issueQue
 const ITEM: QueuedIssue = {
   repo: "o/r",
   issue: 7,
+  title: "Fix it",
   agent: "claude",
   from: "o/r#3",
   queuedAtMs: 1,
@@ -25,6 +26,7 @@ describe("isQueuedIssue", () => {
     ["no repository", { ...ITEM, repo: undefined }],
     ["no issue number", { ...ITEM, issue: 0 }],
     ["an agent that takes no such work", { ...ITEM, agent: "grok" }],
+    ["a title that is no text", { ...ITEM, title: 3 }],
     ["an unknown state", { ...ITEM, state: "paused" }],
     ["at work with no implementer", { ...ITEM, run: null }],
     ["an implementer with no session", { ...ITEM, run: { ...ITEM.run, session: 3 } }],

@@ -23,6 +23,8 @@ export interface IssueRun {
 export interface QueuedIssue {
   repo: string;
   issue: number;
+  /** As its author wrote it: shown to the user, told to no agent. Null when it is not known. */
+  title: string | null;
   agent: FullGuiMcpAgent;
   /** The issue whose work it came out of, as `owner/repo#12`; null when the user asked for it. */
   from: string | null;
@@ -37,6 +39,11 @@ export interface QueuedIssue {
   /** What was reported with the last failure, for a reader. */
   detail: string | null;
 }
+
+/** Those that were never worked on, or not far: the queue can start them once the user says so. The others have a
+ *  session with their work in it, which the user opens. */
+const CAN_START: readonly (HeldReason | null)[] = ["outsider", "start-failed", "server-stopped"];
+export const canStartHeld = ({ held }: Pick<QueuedIssue, "held">): boolean => CAN_START.includes(held);
 
 /** GitHub takes a repository's name in any case. */
 export const issueKey = ({ repo, issue }: { repo: string; issue: number }): string => `${repo.toLowerCase()}#${issue}`;
@@ -59,6 +66,7 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   isRecord(value) &&
   typeof value.repo === "string" &&
   isIssueNumber(value.issue) &&
+  isTextOrNull(value.title) &&
   isOneOf(FULL_GUI_MCP_AGENTS, value.agent) &&
   isTextOrNull(value.from) &&
   isTime(value.queuedAtMs) &&

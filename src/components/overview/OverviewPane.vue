@@ -3,11 +3,14 @@
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import AskedCard from "./AskedCard.vue";
+import HeldIssueCard from "./HeldIssueCard.vue";
+import OverviewIssues from "./OverviewIssues.vue";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
-import { overview, overviewFailed, refreshOverview } from "../../composables/overviewStore";
+import { heldIssues, overview, overviewFailed, refreshOverview, waitingCount } from "../../composables/overviewStore";
 import { useSettledClicks } from "../../composables/useSettledClicks";
+import { issueKey } from "../../../common/issueQueue";
 import type { OverviewProject } from "../../../common/overview";
 
 const { t } = useI18n();
@@ -27,7 +30,7 @@ function projectText(project: OverviewProject): string {
 const list = useTemplateRef("list");
 const listTitle = useTemplateRef("listTitle");
 watch(
-  waiting,
+  [waiting, heldIssues],
   async () => {
     if (!list.value?.contains(document.activeElement)) return;
     await nextTick();
@@ -56,13 +59,15 @@ whileOverlayVisible(() => void refreshOverview());
           @click.capture="settled.onClick"
         >
           <h2 ref="listTitle" tabindex="-1" class="m-0 text-[16px] font-[650] text-fg">
-            {{ waiting.length > 0 ? t("overview.waitingTitle", { count: waiting.length }) : t("overview.nothingWaiting") }}
+            {{ waitingCount > 0 ? t("overview.waitingTitle", { count: waitingCount }) : t("overview.nothingWaiting") }}
           </h2>
           <template v-for="item in waiting" :key="item.asked?.id ?? `${item.session}-${item.question?.toolUseId ?? ''}`">
             <AskedCard v-if="item.asked" :item="item" :asked="item.asked" />
             <OverviewWaitingCard v-else :item="item" />
           </template>
+          <HeldIssueCard v-for="item in heldIssues" :key="issueKey(item)" :item="item" />
         </section>
+        <OverviewIssues :issues="overview.issues" />
         <section class="flex flex-col gap-1">
           <h2 class="m-0 mb-1 text-[16px] font-[650] text-fg">{{ t("overview.projectsTitle") }}</h2>
           <p v-if="projects.length === 0" class="m-0 text-[13px] text-dim">{{ t("overview.noProjects") }}</p>

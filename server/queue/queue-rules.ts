@@ -55,6 +55,7 @@ export function admit(request: StartRequest, asker: Asker, { facts, existing, no
   const item: QueuedIssue = {
     repo: request.repo,
     issue: request.issue,
+    title: facts.title || null,
     agent: request.agent,
     from: asker.kind === "implementer" ? nameOf(asker.of) : null,
     queuedAtMs: nowMs,
@@ -85,11 +86,12 @@ export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
-export function started(items: IssueQueue, entry: IssueSession): void {
+export function started(items: IssueQueue, entry: IssueSession, title: string | null): void {
   const { session, parent, worktree, branch, startedAtMs, repo, issue, agent } = entry;
   const known = items.get(issueKey(entry));
   items.set(issueKey(entry), {
     ...{ repo, issue, agent },
+    title: title ?? known?.title ?? null,
     from: known?.from ?? null,
     queuedAtMs: known?.queuedAtMs ?? startedAtMs,
     state: "running",
@@ -102,6 +104,9 @@ export function started(items: IssueQueue, entry: IssueSession): void {
 }
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
+
+/** The user said on the page that it is to be worked on after all. */
+export const letGo = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "queued", failedStarts: 0, held: null, detail: null });
 
 export const ended = (item: QueuedIssue, end: IssueSessionEnd): QueuedIssue => (end === "merged" ? done(item) : hold(item, HELD_FOR_END[end]));
 
@@ -153,8 +158,10 @@ function lineOf(item: QueuedIssue): string {
   return `- ${nameOf(item)} ${item.state}${at}${from}${why}`;
 }
 
+export const inOrder = (items: ReadonlyMap<string, QueuedIssue>): QueuedIssue[] => [...items.values()].sort(byAge);
+
 export const listText = (items: ReadonlyMap<string, QueuedIssue>): string =>
-  items.size === 0 ? "The issue queue is empty." : [...items.values()].sort(byAge).map(lineOf).join("\n");
+  items.size === 0 ? "The issue queue is empty." : inOrder(items).map(lineOf).join("\n");
 
 export function addedText(item: QueuedIssue): string {
   if (item.state === "held") return `${nameOf(item)} is in the queue, held for the user: ${heldText(item)} Tell the user; do not start it yourself.`;

@@ -58,6 +58,8 @@ import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountIssueSessions } from "./issue-sessions-on-host.js";
+import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
+import type { IssueQueueOnHost } from "../queue/issue-queue.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
@@ -315,7 +317,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
   });
 }
 
-function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
+function mountReviewRoutes(app: Express, deps: AppRouteDeps): IssueQueueOnHost {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
   const ask = {
     spawned: spawnedSessions,
@@ -340,7 +342,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     close,
     workspaces,
   });
-  mountIssueSessions(app, {
+  return mountIssueSessions(app, {
     spawnIssueSession: deps.spawnIssueSession,
     ask,
     review: { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
@@ -393,7 +395,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
 
   // sendToSession / waitForSessionReply / reviewSettings / requestReview / endReview (#3404, #3407, #3409):
   // host tools, before the catch-all.
-  mountReviewRoutes(app, deps);
+  const issueQueue = mountReviewRoutes(app, deps);
 
   mountPaneAndAskTools(app, deps);
 
@@ -542,7 +544,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   mountSessionFacingRoutes(app, deps);
   mountSwitchToken(app, deps);
   mountProcessesPageRoutes(app, deps);
-  mountOverview(app, deps);
+  mountOverview(app, { ...deps, issueQueue });
   mountGridLayoutRoutes(app, { file: GRID_LAYOUT_FILE, isAllowedOrigin: deps.isAllowedOrigin, attachedSessionIds });
 }
 
@@ -852,8 +854,10 @@ export function mountPaneAndAskTools(app: Express, deps: Pick<AppRouteDeps, "pub
 
 interface OverviewDeps extends Pick<AppRouteDeps, "publish" | "isAllowedOrigin"> {
   toolStores: { toolCallsStore: Pick<AppRouteDeps["toolStores"]["toolCallsStore"], "get"> };
+  issueQueue: IssueQueuePage;
 }
 export function mountOverview(app: Express, deps: OverviewDeps): void {
-  mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session));
+  mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session), deps.issueQueue.items);
+  mountIssueQueuePage(app, { queue: deps.issueQueue, isAllowedOrigin: deps.isAllowedOrigin });
   mountAskAnswerRoutes(app, askUserDeps(deps));
 }
