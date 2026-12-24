@@ -14,7 +14,7 @@ const LIVE_CWD = "/repo/live";
 const REMEMBERED_CWD = "/repo/remembered";
 
 const { typed, initRemoteHostBackend, sessionCwd, markUnplacedSession, tmuxHeldSessionIdsAsync } = vi.hoisted(() => ({
-  typed: { agentInFront: true, chunks: [] as string[][] },
+  typed: { agentInFront: true, chunks: [] as string[][], enter: "written" },
   initRemoteHostBackend: vi.fn(),
   sessionCwd: vi.fn<(id: string) => string | null>(() => null),
   markUnplacedSession: vi.fn(),
@@ -41,14 +41,21 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
 
 vi.mock("../../../../server/session/write-to-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/session/write-to-session.js")>()),
-  writeForHost: (_id: string, chunk: string) => (typed.agentInFront ? (typed.chunks.push(["agent", chunk]), "written") : "refused"),
+  writeForHost: (_id: string, chunk: string) => {
+    if (!typed.agentInFront) return "refused";
+    typed.chunks.push(["agent", chunk]);
+    return chunk === "\r" ? typed.enter : "written";
+  },
   writeBesideAgent: (_id: string, chunk: string) => (typed.agentInFront ? "refused" : (typed.chunks.push(["in front", chunk]), "written")),
 }));
 
 import { createTerminalSessionHandlers } from "../../../../server/backends/remoteHost/handlers/terminalSession.js";
 import { initRemoteHost } from "../../../../server/backends/remoteHost/hostBindings.js";
 import { sendChatToSession } from "../../../../server/session/session-input.js";
-import { ptys } from "../../../../server/session/registry.js";
+import { activity, lastHookEvent, ptys } from "../../../../server/session/registry.js";
+import { noteBox, textLeftInBox } from "../../../../server/session/left-in-box.js";
+import { noteAgentHook, forgetAgentStartup } from "../../../../server/session/agent-startup.js";
+import { randomUUID } from "node:crypto";
 import { LAUNCH_TERMINAL_CHANNEL } from "../../../../common/launchAgent.js";
 
 type LaunchTerminal = (agent: unknown, sessionId: unknown) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -186,6 +193,24 @@ describe("initRemoteHost — issue start wiring", () => {
 });
 
 describe("initRemoteHost — what the phone types", () => {
+  const idleClaude = (): string => {
+    const id = randomUUID();
+    ptys.set(id, { agent: "claude", cwd: LIVE_CWD, term: {} } as unknown as PtyEntry);
+    activity.set(id, { working: false, at: Date.now() });
+    lastHookEvent.set(id, "Stop");
+    noteAgentHook(id);
+    return id;
+  };
+  afterEach(() => {
+    [...ptys.keys()].forEach((id) => {
+      ptys.delete(id);
+      activity.delete(id);
+      lastHookEvent.delete(id);
+      forgetAgentStartup(id);
+      noteBox(id, false);
+    });
+  });
+
   it.each([
     [true, "agent"],
     [false, "in front"],
@@ -201,13 +226,64 @@ describe("initRemoteHost — what the phone types", () => {
     ]);
   });
 
-  // Two queues would type paste, paste, Enter, Enter: one message made of two, and an empty one.
-  it("waits for what the chat is sending there", async () => {
-    Object.assign(typed, { agentInFront: true, chunks: [] });
+  const phone = (): ((session: string, text: string) => Promise<unknown>) => {
+    Object.assign(typed, { agentInFront: true, chunks: [], enter: "written" });
     initRemoteHostBackend.mockClear();
     initRemoteHost({ spawnClaudePty: vi.fn(), toolStores: { toolCallsStore: { get: vi.fn() } }, outputBufferLimit: 1024 } as never);
     const { sendTerminalInput } = createTerminalSessionHandlers(initRemoteHostBackend.mock.calls[0][0]);
-    await Promise.all([sendChatToSession(SURVIVOR_SESSION, "chat"), sendTerminalInput({ sessionId: SURVIVOR_SESSION, text: "phone" })]);
-    expect(typed.chunks.map(([, chunk]) => chunk)).toEqual(["\x1b[200~chat\x1b[201~", "\r", "\x1b[200~phone\x1b[201~", "\r"]);
+    return async (sessionId, text) => sendTerminalInput({ sessionId, text });
+  };
+  const written = (): string[] => typed.chunks.map(([, chunk]) => chunk ?? "");
+
+  // Two queues would type paste, paste, Enter, Enter: one message made of two, and an empty one.
+  it("waits for what the chat is sending there", async () => {
+    const send = phone();
+    await Promise.all([sendChatToSession(SURVIVOR_SESSION, "chat"), send(SURVIVOR_SESSION, "phone")]);
+    expect(written()).toEqual(["\x1b[200~chat\x1b[201~", "\r", "\x1b[200~phone\x1b[201~", "\r"]);
+  });
+
+  // A second Ctrl-C would stop the turn the first message has just begun.
+  it.each([[["phone", "chat"]], [["chat", "phone"]]])("empties an idle Claude's box for the first message of a turn alone: %s", async (order) => {
+    const send = phone();
+    const id = idleClaude();
+    await Promise.all(order.map((who) => (who === "phone" ? send(id, who) : sendChatToSession(id, who))));
+    expect(written().map((chunk) => chunk.replace(" \x1b", "\x1b"))).toEqual([
+      `\x03\x1b[200~${order[0] ?? ""}\x1b[201~`,
+      "\r",
+      `\x1b[200~${order[1] ?? ""}\x1b[201~`,
+      "\r",
+    ]);
+  });
+
+  it.each([
+    ["is left in the agent's box when its Enter was refused", "refused", true],
+    ["is not left there once that was confirmed", "written", false],
+  ])("%s", async (_what, enter, left) => {
+    const send = phone();
+    const id = idleClaude();
+    typed.enter = enter;
+    await send(id, "x").catch(() => undefined);
+    expect(textLeftInBox(id)).toBe(left);
+  });
+
+  it("says nothing of the agent's box when it goes to a pane beside it", async () => {
+    const send = phone();
+    const id = idleClaude();
+    typed.agentInFront = false;
+    await send(id, "ls");
+    expect(textLeftInBox(id)).toBe(false);
+    noteBox(id, true);
+    await send(id, "ls");
+    expect(textLeftInBox(id)).toBe(true);
+  });
+
+  it("is not typed for an agent that took the place of the one it was sent to, while it waited", async () => {
+    const send = phone();
+    const id = idleClaude();
+    const chat = sendChatToSession(id, "chat").catch(() => undefined);
+    const sent = expect(send(id, "phone")).rejects.toThrow(id);
+    ptys.set(id, { agent: "claude", cwd: LIVE_CWD, term: {} } as unknown as PtyEntry);
+    await Promise.all([chat, sent]);
+    expect(written().join("")).not.toContain("phone");
   });
 });

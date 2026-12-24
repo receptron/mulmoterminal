@@ -184,12 +184,10 @@ const typeAndSubmit = async (
   deps: TerminalInputDeps,
   sessionId: string,
   safe: string,
+  isAnother: () => boolean,
   isBlocked: () => Promise<boolean>,
   isGivenUp: () => boolean,
 ): Promise<void> => {
-  const recipient = deps.recipient?.(sessionId);
-  // What a check found is of the agent that is there after it, so who that is comes first.
-  const isAnother = (): boolean => deps.recipient?.(sessionId) !== recipient;
   const isHeld = await isBlocked();
   if (isAnother()) throw new NotTypedError(sessionId);
   if (isHeld) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
@@ -247,7 +245,10 @@ export const createTerminalInputSender = (deps: TerminalInputDeps) => {
     }
     // The dialog last: the send's own check may read the disk, and one can open meanwhile.
     const isBlocked = async (): Promise<boolean> => (await options.blocked?.()) === true || (await deps.dialogOpen?.(sessionId)) === true;
-    await queueOnSession(chains, sessionId, () => typeAndSubmit(deps, sessionId, safe, isBlocked, options.isGivenUp ?? (() => false)));
+    // Whom it is for is settled now: by its turn in the queue another agent may be there, at a screen the sender has not seen.
+    const recipient = deps.recipient?.(sessionId);
+    const isAnother = (): boolean => deps.recipient?.(sessionId) !== recipient;
+    await queueOnSession(chains, sessionId, () => typeAndSubmit(deps, sessionId, safe, isAnother, isBlocked, options.isGivenUp ?? (() => false)));
     return { sent: true };
   };
 };

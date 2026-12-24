@@ -17,20 +17,28 @@ only when the newest hook says that it is free, as the chat's is.
 From a paste until its Enter is confirmed, the box holds text of the host's (`left-in-box.ts`). It holds none any more once
 
 - the Enter was confirmed, or the chat's Stop emptied the box,
-- the user typed there, or the session took a prompt,
-- the session ended, or five minutes have gone by. Then it is a forgotten draft, like one the user left.
+- the session ended, or another process was started under its id,
+- five minutes have gone by. Then it is a forgotten draft, like one the user left.
+
+A key of the user's and a prompt the agent reports do not end it. The key may have gone to a pane beside the agent's, and the
+prompt may be the message before. Taking either for the end would send the text along with the next line; not taking it costs a
+wait of five minutes at most, which is not counted against the attempts a line of the host's has.
 
 What the host sends by itself waits meanwhile: a review's result, a notice that a session waits, an implementer's end, a change
 in a watched app. What somebody is waiting for goes through as before, since they were told to look: the chat, the board, the
 phone, an agent's `sendToSession` and `requestReview`.
 
+A message is for the agent that was there when it was accepted. One that took its place while the message waited in the queue
+does not get it.
+
 ## Not covered
 
+- An issue typed into the box of a session that is just starting is written directly, as before.
 - The answers to dialogs and the user's own keys are not in the queue.
 - A paste into the user's own pane, from the phone, is not in the agent's box and is not counted.
 - An `Enter` that tmux took and the agent did not is counted as sent.
 
 ## Tests
 
-`left-in-box.spec.ts` (what ends it), `chat-send-after-ctrl-c.spec.ts` (each sender and Stop), `hostBindings.spec.ts` (the phone and
+`left-in-box.spec.ts` (what ends it), `deliverWhenFree.spec.ts` (how long the host waits), `chat-send-after-ctrl-c.spec.ts` (each sender and Stop), `hostBindings.spec.ts` (the phone and
 the chat at the same time), `sharedAppWatch.spec.ts` and `waitsOnDialog.spec.ts` (what waits).

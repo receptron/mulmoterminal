@@ -27,22 +27,19 @@ it("holds from the paste on, for that session alone", () => {
 
 it.each([
   ["its Enter was confirmed", () => noteBox(ID, false)],
-  ["the user typed there", () => noteInput(ID, "x")],
-  ["the session took a prompt", () => void promptCounts.set(ID, 1)],
   ["it is long ago", () => void vi.advanceTimersByTime(LEFT_TEXT_HOLD_MS)],
 ])("no longer holds once %s", (_what, happen) => {
   happen();
   expect(textLeftInBox(ID)).toBe(false);
 });
 
-it("still holds after a write that is not the user's, and up to the end of its time", () => {
-  noteOtherWrite(ID);
+// Neither says that this text is gone: the keys may have gone to a pane beside the agent's, the prompt may be the message before.
+it.each([
+  ["a key of the user's", () => noteInput(ID, "x")],
+  ["a prompt the agent reports", () => void promptCounts.set(ID, 1)],
+  ["another write", () => noteOtherWrite(ID)],
+])("still holds after %s, up to the end of its time", (_what, happen) => {
+  happen();
   vi.advanceTimersByTime(LEFT_TEXT_HOLD_MS - 1001);
-  expect(textLeftInBox(ID)).toBe(true);
-});
-
-it("counts a prompt from before the paste as none", () => {
-  promptCounts.set(ID, 3);
-  noteBox(ID, true);
   expect(textLeftInBox(ID)).toBe(true);
 });

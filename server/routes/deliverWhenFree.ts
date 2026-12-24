@@ -42,10 +42,16 @@ export interface DeliveryReason {
 /** For a reason that can be asked at any moment. */
 export const until = (gone: () => boolean): DeliveryReason => ({ ended: gone, movedSince: gone });
 
+/** Text left in the box ends by itself (left-in-box.ts), so waiting for that uses up no attempt; the user's own sends that fail
+ *  one after the other could still go on for ever. */
+export const LEFT_TEXT_ATTEMPTS = 120;
+
 /** `label` names the sender in the log when what holds the line back outlasts every attempt. */
 export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, reason: DeliveryReason, label: string): Promise<void> {
-  for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS; attempt += 1) {
+  let waitedForText = 0;
+  for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS + waitedForText; attempt += 1) {
     if (await reason.ended()) return;
+    if (waitedForText < LEFT_TEXT_ATTEMPTS && deps.textLeft(session)) waitedForText += 1;
     // Asked before the paste and again before the Enter. By then the line is in the box, so a reason that has gone since no longer stops it.
     let typed = false;
     const blocked = async (): Promise<boolean> => {

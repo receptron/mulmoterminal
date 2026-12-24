@@ -63,6 +63,8 @@ const { startAgentPty } = await import("../../../../server/session/pty/agent-pty
 const { activity, openQuestions, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
 
+const { noteBox, textLeftInBox } = await import("../../../../server/session/left-in-box.js");
+
 const GENERATED_STARTS = 200;
 /** Every Claude session is created with the mark, and no other unless its spawner says that it may ask something first. */
 const markFor = (agent: string): Record<string, string> => (agent === "claude" ? { MARK: "1" } : {});
@@ -231,6 +233,18 @@ describe("startAgentPty", () => {
       expect(order).toEqual(["ptySpawn"]);
     }
   });
+});
+
+it.each([
+  ["a new process, whose input box is empty", false],
+  ["one that is still running", true],
+])("counts text left under this id for %s: %s", (_what, reattached) => {
+  Object.assign(outcome, { tmux: true, reattached, throws: false, psmux: false });
+  const start = generateStart(1);
+  noteBox(start.sessionId, true);
+  startAgentPty(start);
+  expect(textLeftInBox(start.sessionId)).toBe(reattached);
+  noteBox(start.sessionId, false);
 });
 
 // A dialog belongs to the process that opened it (#4225): its client can be lost and the process die after.
