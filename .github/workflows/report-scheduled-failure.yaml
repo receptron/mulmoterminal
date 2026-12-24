@@ -1,5 +1,5 @@
 # Called by the last job of every scheduled run; files nothing when each job succeeded or was skipped. macOS (ci.yml)
-# and Windows lint/typecheck/build (windows-daily.yaml) run only on a schedule, so without this a red
+# and Windows lint/typecheck/build (windows-daily.yaml) run routinely only on a schedule, so without this a red
 # night is seen only by whoever opens the Actions tab.
 #
 # One open issue per workflow, found by its exact title: a run of red nights becomes comments on one

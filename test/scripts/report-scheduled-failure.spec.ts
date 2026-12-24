@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Runs the report workflow's own script against a `gh` that answers from files and logs what it is asked to write.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -76,7 +76,10 @@ const report = (jobs: readonly Job[], openIssues: readonly { number: number; tit
   return fs.readFileSync(writes, "utf8").split("\n").filter(Boolean);
 };
 
-describe.skipIf(process.platform === "win32")("the scheduled failure report", () => {
+// gh has its own jq, so a checkout may lack one; CI must not skip this quietly.
+const cannotRun = process.platform === "win32" || (!process.env.CI && spawnSync("/bin/bash", ["-c", "command -v jq"]).status !== 0);
+
+describe.skipIf(cannotRun)("the scheduled failure report", () => {
   it.each(["cancelled", "failure", "timed_out", "startup_failure"])("files an issue naming a job that ended %s, and only that job", (conclusion) => {
     const written = report([...GREEN, finished("test (macos-latest, 3)", conclusion)]);
     expect(written.slice(0, 2)).toEqual(["issue", "create"]);
@@ -120,9 +123,10 @@ describe("every scheduled workflow", () => {
   it.each(scheduled)("%s calls the report after all its other jobs, whatever they ended as", (file) => {
     const blocks = jobBlocks(readWorkflow(file));
     const block = blocks.get(REPORT_JOB) ?? "";
+    const lines = block.split("\n");
     const needs = /^ {4}needs: \[(.*)\]$/m.exec(block)?.[1].split(", ") ?? [];
-    expect(block).toContain(`uses: ./.github/workflows/${REPORT_WORKFLOW}\n`);
-    expect(block).toContain("    if: always() && github.event_name == 'schedule'\n");
+    expect(lines).toContain(`    uses: ./.github/workflows/${REPORT_WORKFLOW}`);
+    expect(lines).toContain("    if: always() && github.event_name == 'schedule'");
     expect(needs.toSorted()).toEqual([...blocks.keys()].filter((name) => name !== REPORT_JOB).toSorted());
   });
 });
