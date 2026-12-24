@@ -8,8 +8,9 @@ the path is never seen, and the server that is running is stopped.
 
 ## Change
 
-`launcherRecordFrom` in `verify-scratch-plan.ts` decides what to record of the child just spawned. Seen under its
-script path, it is recorded as before. Seen under the title, it is recorded with the command line it was spawned with.
+`firstLauncherRecord` in `verify-scratch-plan.ts` watches the child just spawned and decides what to record. Seen
+under its script path, it is recorded as before. Seen under the title, it is recorded with the command line it was
+spawned with. Once the child has exited it is not looked at any more: the pid can be another launcher's by then.
 
 ## Not done as the issue suggests
 

@@ -13,12 +13,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { processTitle } from "../bin/process-title.js";
 import {
+  firstLauncherRecord,
   groupToSignal,
   isClientBuildStale,
   isSupportedPlatform,
   launcherArgs,
   launcherMatches,
-  launcherRecordFrom,
   scratchServerEnv,
   scratchServerPid,
   scratchSocketPath,
@@ -210,25 +210,19 @@ async function launch(home: string, port: number): Promise<LauncherRecord> {
   });
   child.unref();
   const pid = child.pid ?? fail("the server process did not start");
-  const record = await launcherRecordOnceExeced(pid, [process.execPath, ...args].join(" "), port);
+  const hasExited = (): boolean => child.exitCode !== null || child.signalCode !== null;
+  const deadline = Date.now() + EXEC_TIMEOUT_MS;
+  const wait = async (): Promise<boolean> => {
+    await new Promise((resolve) => setTimeout(resolve, EXEC_POLL_MS));
+    return Date.now() < deadline;
+  };
+  const record = await firstLauncherRecord({ execPath: process.execPath, args, port }, { look: () => processFacts(pid), hasExited, wait });
   if (record === null) {
     // Until the child has exited, its pid is still ours and cannot have been reused.
-    if (child.exitCode === null && child.signalCode === null) signalGroup(pid, "SIGKILL");
+    if (!hasExited()) signalGroup(pid, "SIGKILL");
     fail(`the launcher (pid ${pid}) never ran ${LAUNCHER_SCRIPT}; see ${logPathFor(home)}`);
   }
   return record;
-}
-
-// Right after spawn, ps can still show the PARENT's command line (before exec), and a record taken
-// then would never match the launcher again. So wait until the pid is running the launcher script.
-async function launcherRecordOnceExeced(pid: number, spawnedCommand: string, port: number): Promise<LauncherRecord | null> {
-  const deadline = Date.now() + EXEC_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const record = launcherRecordFrom(processFacts(pid), spawnedCommand, { launcherScript: LAUNCHER_SCRIPT, launcherTitle: processTitle(port) });
-    if (record !== null) return record;
-    await new Promise((resolve) => setTimeout(resolve, EXEC_POLL_MS));
-  }
-  return null;
 }
 
 async function start(args: string[]): Promise<void> {

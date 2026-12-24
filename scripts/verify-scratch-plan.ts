@@ -5,6 +5,7 @@
 // names it, and a process is signalled only when what the OS reports about it matches what was
 // recorded the moment it was spawned.
 import path from "node:path";
+import { processTitle } from "../bin/process-title.js";
 import { homeScopeSuffix } from "../server/config/home-scope.js";
 
 export const SOCKET_BASE_NAME = "mulmoterminal";
@@ -88,20 +89,38 @@ export const launcherArgs = (checkout: string, port: number, workDir: string): s
   workDir,
 ];
 
-/**
- * What to record of the child `start` has just spawned with `spawnedCommand`, or null while `ps`
- * still shows the parent's command line, before the exec. A launcher first seen after it renamed
- * itself is recorded under `spawnedCommand`: the title does not say which checkout it came from.
- */
-export function launcherRecordFrom(
-  observed: ProcessFacts | null,
-  spawnedCommand: string,
-  identity: Pick<ScratchIdentity, "launcherScript" | "launcherTitle">,
-): LauncherRecord | null {
+/** What `start` spawned: the launcher script is the first of `args`. */
+export interface SpawnedLauncher {
+  execPath: string;
+  args: readonly string[];
+  port: number;
+}
+
+/** What `ps` shows of the child, or null while that is still the parent's command line, before the exec. A launcher first seen
+ *  after it renamed itself is recorded under the command it was spawned with: the title does not say which checkout it came from. */
+function launcherRecordFrom(observed: ProcessFacts | null, spawned: SpawnedLauncher): LauncherRecord | null {
   if (observed === null) return null;
   const { pid, startedAt, command } = observed;
-  if (command.includes(identity.launcherScript)) return { pid, startedAt, command };
-  return command === identity.launcherTitle ? { pid, startedAt, command: spawnedCommand } : null;
+  if (command.includes(spawned.args[0])) return { pid, startedAt, command };
+  return command === processTitle(spawned.port) ? { pid, startedAt, command: [spawned.execPath, ...spawned.args].join(" ") } : null;
+}
+
+export interface LauncherWatch {
+  look: () => ProcessFacts | null;
+  hasExited: () => boolean;
+  /** Until the next look; false once there is no time left for one. */
+  wait: () => Promise<boolean>;
+}
+
+/** The record of the launcher just spawned, or null when it was not seen running. Never looked at once the child has exited:
+ *  from then on its pid can be another process's, a launcher of another checkout included. */
+export async function firstLauncherRecord(spawned: SpawnedLauncher, watch: LauncherWatch): Promise<LauncherRecord | null> {
+  while (!watch.hasExited()) {
+    const record = launcherRecordFrom(watch.look(), spawned);
+    if (record !== null) return record;
+    if (!(await watch.wait())) return null;
+  }
+  return null;
 }
 
 /**
