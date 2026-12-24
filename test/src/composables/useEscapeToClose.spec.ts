@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
+import { resetImeComposition } from "../../../src/composables/imeComposition";
+import { SAFARI_IME_RACE_WINDOW_MS } from "../../../src/composables/useImeAwareEnter";
 import { useEscapeToClose } from "../../../src/composables/useEscapeToClose";
 
 const close = vi.fn();
@@ -20,7 +22,11 @@ beforeEach(() => {
   const plugin = wrapper.get("#plugin").element.attachShadow({ mode: "open" });
   plugin.innerHTML = '<input id="table"><div role="dialog"><form><input id="record"></form></div><input data-testid="feeds-add-url" id="feed">';
 });
-afterEach(() => wrapper.unmount());
+afterEach(() => {
+  wrapper.unmount();
+  resetImeComposition();
+  vi.useRealTimers();
+});
 
 const find = (id: string): Element => {
   const found = document.getElementById(id) ?? wrapper.get("#plugin").element.shadowRoot?.getElementById(id);
@@ -56,6 +62,18 @@ it("leaves the view when the dialog went with that same key", () => {
 it("leaves the view when the key takes back an input method's conversion", () => {
   press(find("search"), { isComposing: true });
   expect(close).not.toHaveBeenCalled();
+});
+
+it("leaves the view when Safari has ended the conversion just before the key, and closes it a moment later", () => {
+  vi.useFakeTimers();
+  const field = find("search");
+  field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+  press(field);
+  expect(close).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(SAFARI_IME_RACE_WINDOW_MS + 1);
+  press(field);
+  expect(close).toHaveBeenCalledOnce();
 });
 
 it("answers no other key, nor any while the view is closed", () => {
