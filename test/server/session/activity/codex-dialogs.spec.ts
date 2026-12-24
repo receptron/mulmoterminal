@@ -28,13 +28,19 @@ const row = (type: string, second: string): string => {
 };
 
 let alive = true;
+let hooksComeHere = true;
 let others = vi.fn();
 const track = (file: string, startAtEnd: boolean, isAlive = () => alive) => {
   const setWorking = vi.fn();
   const nothing = vi.fn();
   others = nothing;
   const flags = { setWorking, setWaiting: nothing, raiseDialog: nothing, setBackground: nothing, publishPromptSubmitted: nothing };
-  trackCodexActivity(ID, file, { startAtEnd, restoreOpenTurn: startAtEnd }, { ...flags, isActive: () => false, uiPort: "1", isAlive });
+  trackCodexActivity(
+    ID,
+    file,
+    { startAtEnd, restoreOpenTurn: startAtEnd },
+    { ...flags, isActive: () => false, uiPort: "1", isAlive, hooksComeHere: () => hooksComeHere },
+  );
   return setWorking;
 };
 const rollout = (...rows: string[]): string => {
@@ -45,6 +51,7 @@ const rollout = (...rows: string[]): string => {
 
 beforeEach(() => {
   alive = true;
+  hooksComeHere = true;
   noteDialogHook(ID, { event: "Notification", notificationType: "permission_prompt", toolName: "Bash", at: APPROVAL_AT });
 });
 afterEach(() => {
@@ -112,20 +119,40 @@ describe("a codex approval", () => {
     expect(lastHookEvent.get(ID)).toBe("Notification");
   });
 
-  // The next turn's approval can come while the file is read.
-  it("is not taken for one of a turn that ended before this server looked, where that end has no time", async () => {
+  it("is over with that turn when another server hears the session, whose working is that server's to correct", async () => {
+    hooksComeHere = false;
+    activity.set(ID, { ...activity.get(ID), working: true });
+    noteRestoredWorking([{ id: ID, working: true, at: APPROVAL_AT }]);
+    const setWorking = track(rollout(row("task_started", "05"), row("task_complete", "20")), true);
+    await vi.waitFor(() => expect(openDialogsOf(ID)).toEqual([]), { timeout: 5000 });
+    expect(setWorking).not.toHaveBeenCalled();
+  });
+
+  it("is over with a turn whose end has no time, when it was asked before this server started", async () => {
+    const end = `${JSON.stringify({ type: "event_msg", payload: { type: "task_complete", turn_id: "t1" } })}\n`;
+    track(rollout(row("task_started", "05"), end), true);
+    await vi.waitFor(() => expect(openDialogsOf(ID)).toEqual([]), { timeout: 5000 });
+  });
+
+  // The next turn's approval can come before the file is read, or while it is.
+  it.each([
+    ["before", 0],
+    ["while", 1],
+  ])("is not taken for one of a turn whose end has no time, when it is asked %s the rollout is read", async (_when, askedAtCheck) => {
     activity.delete(ID);
     const end = `${JSON.stringify({ type: "event_msg", payload: { type: "task_complete", turn_id: "t1" } })}\n`;
-    let asked = false;
+    let checks = 0;
+    const ask = (): void => {
+      lastHookEvent.set(ID, "Notification");
+      noteDialogHook(ID, { event: "Notification", notificationType: "permission_prompt", toolName: "Bash", at: Date.now() });
+    };
+    if (askedAtCheck === 0) ask();
     track(rollout(row("task_started", "05"), end), true, () => {
-      if (!asked) {
-        asked = true;
-        lastHookEvent.set(ID, "Notification");
-        noteDialogHook(ID, { event: "Notification", notificationType: "permission_prompt", toolName: "Bash", at: Date.now() + 1 });
-      }
+      checks += 1;
+      if (checks === askedAtCheck) ask();
       return true;
     });
-    await vi.waitFor(() => expect(asked).toBe(true), { timeout: 5000 });
+    await vi.waitFor(() => expect(checks).toBeGreaterThan(0), { timeout: 5000 });
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(openDialogsOf(ID)).toHaveLength(1);
     expect(lastHookEvent.get(ID)).toBe("Notification");
@@ -173,6 +200,7 @@ describe("a codex approval", () => {
       isActive: () => false,
       uiPort: "1",
       isAlive: () => true,
+      hooksComeHere: () => true,
     };
     const approval = openDialogsOf(ID);
     activity.set(ID, { working: true, at: APPROVAL_AT - 9000 });

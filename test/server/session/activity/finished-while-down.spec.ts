@@ -5,12 +5,15 @@ import path from "node:path";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { takeScratchHome } from "../../../support/scratchHome";
 
+vi.mock("../../../../server/session/activity/task-push.js", () => ({ notifyTaskFinished: vi.fn(async () => undefined) }));
 const home = takeScratchHome("finished-while-down-");
 const { activity, activityStateHydrated } = await import("../../../../server/session/registry.js");
 await activityStateHydrated;
 const { claudeTranscriptFile } = await import("../../../../server/session/session-home.js");
 const { noteRestoredWorking, noteTurnHeard } = await import("../../../../server/session/activity/restored-working.js");
 const { noteFinishedTurn, settleFinishedClaudeTurn } = await import("../../../../server/session/activity/finished-while-down.js");
+const { notifyTaskFinished } = await import("../../../../server/session/activity/task-push.js");
+const { registerClaudeCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
 const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 afterAll(async () => {
@@ -69,6 +72,16 @@ it("is no longer working, and its dialog is over", async () => {
   const question = { kind: "question", at: END - 500, toolUseId: "q" };
   expect(await settle([prompt, end()], { working: true, at: END - 1000, dialogs: [question] })).toEqual([OVER]);
   expect(activity.get(ID)?.dialogs).toBeUndefined();
+});
+
+it("reports that end to nobody: not to the phone, nor to a run that waits for its outcome", async () => {
+  const hook = vi.fn();
+  registerClaudeCompletionHook(ID, hook);
+  expect(await settle([prompt, end()])).toEqual([OVER]);
+  await new Promise((resolve) => setImmediate(resolve));
+  unregisterCompletionHook(ID);
+  expect(hook).not.toHaveBeenCalled();
+  expect(notifyTaskFinished).not.toHaveBeenCalled();
 });
 
 it("is given the agents it left running first, since an idle session with none can be ended", async () => {

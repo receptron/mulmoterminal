@@ -23,7 +23,9 @@ export function nextActivity(
   const key = "working" in patch ? "working" : "waiting";
   const value = "working" in patch ? patch.working : patch.waiting;
   // A turn this server hears of, by its start or by its end alone: from here on it knows for itself.
-  const isHeard = current.presumedIdle === true && key === "working" && event !== ENDED_WHILE_DOWN_EVENT;
+  // An exit's reset names no event: a lost tmux client says nothing of the agent.
+  const isTurnReport = event !== undefined && event !== ENDED_WHILE_DOWN_EVENT;
+  const isHeard = current.presumedIdle === true && key === "working" && isTurnReport;
   if ((current[key] ?? false) === value && !isHeard) return null;
   const next: Activity = { ...current, [key]: value, event: event ?? current.event ?? null, at: now };
   if (isHeard) delete next.presumedIdle;

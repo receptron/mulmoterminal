@@ -516,6 +516,19 @@ describe("the reap timer", () => {
     expect(ptys.has(ID)).toBe(false);
   });
 
+  it("keeps such a session when only its tmux client is lost, whose exit resets the flag with no turn heard of", () => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, presumedIdle: true });
+    const lifecycle = createSessionLifecycle(makeDeps());
+    lifecycle.setWorking(ID, false);
+    ptys.set(ID, fakeEntry());
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(31_000);
+    expect(activity.get(ID)?.presumedIdle).toBe(true);
+    expect(ptys.has(ID)).toBe(true);
+  });
+
   it("arms the timer by that end alone, for a session whose output is read", () => {
     vi.useFakeTimers();
     ptys.set(ID, fakeEntry());

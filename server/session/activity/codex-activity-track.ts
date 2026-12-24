@@ -10,7 +10,7 @@ import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary, type TimedTurn
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { activityStateHydrated, lastHookEvent } from "../registry.js";
-import { noteTurnHeard } from "./restored-working.js";
+import { noteTurnHeard, restoredWorkingAt } from "./restored-working.js";
 import { noteDialogHook, openDialogsOf } from "./dialog-record.js";
 import { noteFinishedTurn } from "./finished-while-down.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
@@ -30,6 +30,8 @@ export interface CodexActivityTrackDeps extends ActivityEffectDeps {
    *  session reaped and respawned under the same id within one poll would otherwise
    *  leave this tail running beside the new one, reporting every boundary twice. */
   isAlive: () => boolean;
+  /** Its approvals are posted to this server. If not, another one keeps its record, and a turn that ended is that one's to correct. */
+  hooksComeHere: () => boolean;
 }
 
 const readSliceOf =
@@ -94,14 +96,17 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   }
 }
 
+const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
+
 // It ended before this server looked, so only what is still shown of it is corrected.
-async function noteSkippedEnd(sessionId: string, { boundary, atMs }: TimedTurnBoundary, lookedAtMs: number, deps: CodexActivityTrackDeps): Promise<void> {
+async function noteSkippedEnd(sessionId: string, { boundary, atMs }: TimedTurnBoundary, deps: CodexActivityTrackDeps): Promise<void> {
   await activityStateHydrated;
   if (!deps.isAlive()) return; // attached anew meanwhile: that watcher's to say
   const wasAsking = openDialogsOf(sessionId).length > 0;
-  // With no time of its own it ended before this server began to look: an approval that came since is of a later turn.
-  if (atMs === null) noteBoundaryForDialogs(sessionId, boundary, lookedAtMs);
-  else noteFinishedTurn(sessionId, atMs, deps);
+  const isToCorrect = atMs !== null && restoredWorkingAt(sessionId) !== null && deps.hooksComeHere();
+  if (isToCorrect) noteFinishedTurn(sessionId, atMs, deps);
+  // With no time of its own it may be older than any approval this server heard of, and ends none of those.
+  else noteBoundaryForDialogs(sessionId, boundary, atMs ?? HOST_STARTED_MS);
   // An approval that was answered while its watcher was lost: nothing else would take its label off the newest hook.
   if (wasAsking && openDialogsOf(sessionId).length === 0) lastHookEvent.set(sessionId, ENDED_WHILE_DOWN_EVENT);
 }
@@ -116,12 +121,11 @@ export function trackCodexActivity(
   mode: { startAtEnd: boolean; restoreOpenTurn?: boolean },
   deps: CodexActivityTrackDeps,
 ): void {
-  const lookedAtMs = Date.now();
   watchCodexActivity({
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
-    onSkippedEnd: (boundary, atMs) => void noteSkippedEnd(sessionId, { boundary, atMs }, lookedAtMs, deps),
+    onSkippedEnd: (boundary, atMs) => void noteSkippedEnd(sessionId, { boundary, atMs }, deps),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,

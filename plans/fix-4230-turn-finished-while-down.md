@@ -23,7 +23,8 @@ The agent's own record of its turns, read once when the session is attached agai
 - Claude's transcript is looked up where the session was started, which a reconnect need not name. Such a reconnect keeps that
   directory on record too, so that a second restart still finds it.
 - That directory is settled before the transcript is asked for, so that the conversation is resumed should tmux end meanwhile.
-- A session whose hooks go to another server on the same home is left alone. Its next turn would not be heard of here.
+- A session whose hooks go to another server on the same home, Claude's or Codex's, is left alone. Claude's next turn would not be
+  heard of here, and Codex's approvals are not. An approval of Codex's that the end closes is still taken off, as before.
 - The conversation can be changed (`/clear`, `/resume`) while no server is there to be told. So Claude's own list of its running
   sessions is asked first: it has to say that this one, and no other, is in the conversation whose transcript is read. It is read anew, not from what was kept for the names.
 - Something asked after that end says that the session went on, so nothing is corrected. Nor is anything while a subagent's
