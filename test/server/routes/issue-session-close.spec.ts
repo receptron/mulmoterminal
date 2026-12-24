@@ -224,6 +224,26 @@ describe("closeImplementer", () => {
     expect(calls).not.toContain("close r-mine");
   });
 
+  it.each([
+    [false, []],
+    [true, ["close r-mine"]],
+  ])("does so with one that a later round had too, and not by force: %s", async (isForced, closes) => {
+    ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
+    const of = entry();
+    await closeImplementer(deps(), of);
+    stillOpen.clear();
+    loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+    running.add("r-mine");
+    calls = [];
+    expect((await closeImplementer(deps(), of, { isForced })).reviewersLeft).toEqual(isForced ? [] : ["r-mine"]);
+    expect(calls.filter((made) => made === "close r-mine")).toEqual(closes);
+  });
+
+  it("ends a reviewer that still runs the first time", async () => {
+    running.add("r-mine");
+    expect((await closeImplementer(deps(), entry())).reviewersClosed).toEqual(["r-mine"]);
+  });
+
   it("keeps the worktree of a reviewer it closes late while the one after it, in the same, stays open", async () => {
     const inIt = (reviewer: string): ReviewLoop => ({ ...loop(9, IMPLEMENTER, reviewer), workspace: "/review/9" });
     loops.set("owner/repo#9", inIt("r-mine"));

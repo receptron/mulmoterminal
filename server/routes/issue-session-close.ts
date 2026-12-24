@@ -62,22 +62,26 @@ const stillOpen = new WeakMap<IssueSession, ReviewLoop[]>();
  *  loop whose reviewer is still starting names none yet (""); that start ends its reviewer itself
  *  once it sees the loop gone. A reviewer that could not be closed is tried again with the
  *  implementer, whose loop is over all the same. */
-async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSession): Promise<{ closed: string[]; left: string[] }> {
+async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSession, isForced: boolean): Promise<{ closed: string[]; left: string[] }> {
   const authored = [...deps.loops].filter(([, loop]) => loop.author === implementer.session);
   authored.forEach(([key]) => deps.loops.delete(key));
   const triedBefore = stillOpen.get(implementer) ?? [];
   const started = [...triedBefore, ...authored.map(([, loop]) => loop).filter((loop) => loop.reviewer !== "")];
-  // As with the implementer: what still runs in one that was tried before may be the user's.
-  const isKept = async (loop: ReviewLoop): Promise<boolean> => triedBefore.includes(loop) && !(await deps.isGone(loop.reviewer));
-  const areClosed = await Promise.all(started.map(async (loop) => ((await isKept(loop)) ? NOT_CLOSED : closeOne(deps, loop.reviewer))));
-  const closed = started.filter((_, index) => areClosed[index]?.isClosed);
+  // As with the implementer: what still runs in one that was tried before may be the user's. By the session, for a later
+  // round may have had the same reviewer.
+  const triedSessions = new Set(triedBefore.map((loop) => loop.reviewer));
+  const isKept = async (reviewer: string): Promise<boolean> => !isForced && triedSessions.has(reviewer) && !(await deps.isGone(reviewer));
+  const closeReviewer = async (reviewer: string): Promise<boolean> => !(await isKept(reviewer)) && (await closeOne(deps, reviewer)).isClosed;
+  const reviewers = [...new Set(started.map((loop) => loop.reviewer))];
+  const areClosed = await Promise.all(reviewers.map(closeReviewer));
+  const closedSessions = reviewers.filter((_, index) => areClosed[index]);
+  const closed = started.filter((loop) => closedSessions.includes(loop.reviewer));
   const left = started.filter((loop) => !closed.includes(loop));
   // Two of one pull request share a worktree.
   const isEmpty = ({ workspace }: ReviewLoop): boolean => !left.some((other) => other.workspace === workspace);
   await Promise.all(closed.filter(isEmpty).map((loop) => deps.dropWorkspace(loop)));
   stillOpen.set(implementer, left);
-  const reviewersOf = (loops: ReviewLoop[]): string[] => loops.map((loop) => loop.reviewer);
-  return { closed: reviewersOf(closed), left: reviewersOf(left) };
+  return { closed: closedSessions, left: reviewers.filter((reviewer) => !closedSessions.includes(reviewer)) };
 }
 
 async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<WorktreeOutcome> {
@@ -165,7 +169,7 @@ async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
     deps.sessions.set(entry.session, Object.assign(entry, { finished }));
     return { reviewersClosed: [], reviewersLeft: [], implementerClosed: false, kept: keptWhole, worktree: null };
   }
-  const reviewers = await closeReviewers(deps, entry);
+  const reviewers = await closeReviewers(deps, entry, isForced);
   const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
   const { isClosed: implementerClosed, wasKilled } = kept === null ? await closeOne(deps, entry.session) : NOT_CLOSED;
   // One that was ended is not followed on, now or after a restart: its merge would end what the user has opened since.
