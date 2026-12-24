@@ -7,11 +7,13 @@ import { takeScratchHome } from "../../../support/scratchHome";
 import { makeTempDir } from "../../../support/tempDir";
 
 const home = takeScratchHome("codex-dialogs-");
-const { activity, activityStateHydrated } = await import("../../../../server/session/registry.js");
+const { activity, activityStateHydrated, lastHookEvent } = await import("../../../../server/session/registry.js");
 await activityStateHydrated;
 const { noteDialogHook, openDialogsOf } = await import("../../../../server/session/activity/dialog-record.js");
 const { noteRestoredWorking, noteTurnHeard, restoredWorkingAt } = await import("../../../../server/session/activity/restored-working.js");
-const { trackCodexActivity } = await import("../../../../server/session/activity/codex-activity-track.js");
+const { applyBoundary, trackCodexActivity } = await import("../../../../server/session/activity/codex-activity-track.js");
+const { noteFinishedTurn } = await import("../../../../server/session/activity/finished-while-down.js");
+const { createSessionLifecycle } = await import("../../../../server/session/lifecycle.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 afterAll(async () => {
   await whenSessionStatePersisted();
@@ -48,6 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   alive = false;
   noteTurnHeard(ID);
+  lastHookEvent.delete(ID);
   activity.delete(ID);
 });
 
@@ -105,6 +108,46 @@ describe("a codex approval", () => {
     await vi.waitFor(() => expect(setWorking).toHaveBeenCalled(), { timeout: 5000 });
     expect(setWorking.mock.calls.map(([, working]) => working)).toEqual([true]);
     expect(openDialogsOf(ID)).toHaveLength(1);
+  });
+
+  // Seen through the real setters: what the cell shows is the row's label, not the record of dialogs.
+  it("is still what the session is stopped on when the start of its turn is read after it, once a turn before was found over", () => {
+    const { setWorking, setWaiting, raiseDialog, setBackground } = createSessionLifecycle({
+      publish: () => undefined,
+      forgetTitle: () => undefined,
+      sessionActivityPublisher: { publish: () => undefined, forget: () => undefined },
+      workPhaseOf: () => null,
+      forgetWorkPhase: () => undefined,
+      forgetTerminalSize: () => undefined,
+      forgetPaneMode: () => undefined,
+    });
+    const deps = {
+      setWorking,
+      setWaiting,
+      raiseDialog,
+      setBackground,
+      publishPromptSubmitted: () => undefined,
+      isActive: () => false,
+      uiPort: "1",
+      isAlive: () => true,
+    };
+    const approval = openDialogsOf(ID);
+    activity.set(ID, { working: true, at: APPROVAL_AT - 9000 });
+    noteRestoredWorking([{ id: ID, working: true, at: APPROVAL_AT - 9000 }]);
+    noteFinishedTurn(ID, APPROVAL_AT - 8000, deps);
+    expect(activity.get(ID)).toMatchObject({ working: false });
+    activity.set(ID, { ...activity.get(ID), dialogs: approval });
+    raiseDialog(ID);
+    applyBoundary(ID, "started", deps, APPROVAL_AT - 1000);
+    expect(activity.get(ID)).toMatchObject({ working: true, waiting: true, event: "Notification" });
+    expect(lastHookEvent.get(ID)).toBe("Notification");
+    noteDialogHook(ID, { event: "PermissionRequest", toolName: "Bash", agentId: "sub", at: APPROVAL_AT });
+    applyBoundary(ID, "completed", { ...deps, isActive: () => true }, APPROVAL_AT + 1000);
+    // Its end is reported as an end, whatever is still open.
+    expect(lastHookEvent.get(ID)).toBe("Stop");
+    noteDialogHook(ID, { event: "UserPromptSubmit", at: APPROVAL_AT + 1500 });
+    applyBoundary(ID, "started", deps, APPROVAL_AT + 2000);
+    expect(activity.get(ID)).toMatchObject({ working: true, event: "UserPromptSubmit" });
   });
 
   it("leaves a restored working alone when nothing says when the turn ended", async () => {

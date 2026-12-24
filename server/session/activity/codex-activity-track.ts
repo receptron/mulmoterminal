@@ -3,13 +3,14 @@
 // claude's hooks produce. Kept out of the spawner so starting a PTY stays about starting
 // a PTY.
 
+import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { activityStateHydrated, lastHookEvent } from "../registry.js";
 import { noteTurnHeard } from "./restored-working.js";
-import { noteDialogHook } from "./dialog-record.js";
+import { noteDialogHook, openDialogsOf } from "./dialog-record.js";
 import { noteFinishedTurn } from "./finished-while-down.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
@@ -60,11 +61,12 @@ const noteBoundaryForDialogs = (sessionId: string, boundary: CodexTurnBoundary, 
  *  and a poll interval, and what has actually broken twice is this — which side effects fire on
  *  which boundary — not the tailing. */
 export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps, atMs: number | null = null): void {
-  const event = HOOK_EVENT_FOR[boundary];
-  // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
-  lastHookEvent.set(sessionId, event);
   noteTurnHeard(sessionId);
   noteBoundaryForDialogs(sessionId, boundary, atMs);
+  // An approval asked in this turn can be here before its start: the session is still stopped on it, and has to go on saying so.
+  const event = boundary === "started" && openDialogsOf(sessionId).length > 0 ? DIALOG_EVENT : HOOK_EVENT_FOR[boundary];
+  // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
+  lastHookEvent.set(sessionId, event);
   // BOTH boundaries, and not derived from the effects below: a `setWorking` that does not move the
   // flag publishes nothing, so reading the pane's signal off the activity row loses the prompt that
   // starts a turn while one is already open (#1749).

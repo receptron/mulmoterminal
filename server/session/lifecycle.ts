@@ -46,7 +46,8 @@ import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
 import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
-import { noteTurnHeard } from "./activity/restored-working.js";
+import { isOnlyCorrected, noteTurnHeard } from "./activity/restored-working.js";
+import { ENDED_WHILE_DOWN_EVENT } from "../../common/endedWhileDown.js";
 import { sessionRow, shouldRefreshReply } from "./activity/activity-transition.js";
 import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { Activity } from "./types.js";
@@ -56,10 +57,10 @@ import { cleanupSessionSettings } from "./session-settings.js";
 import { cleanupSessionDrops } from "./session-drops.js";
 import { runCompletionHook } from "./activity/completion-hooks.js";
 import { messageOf } from "../errors.js";
-import { tmuxKillSession, tmuxSomebodyElseOn } from "../infra/process/tmux.js";
+import { tmuxKillSession } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
-import { forgetUserInputClock, lastWriteMs, stopWatchingOtherWrites } from "./write-to-session.js";
+import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
@@ -133,12 +134,7 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
     setTimeout(() => {
       reapTimers.delete(id);
       const entry = ptys.get(id);
-      if (!entry || entry.ws) return;
-      // Another server, or a terminal of the user's, is on it: the program is not ours alone to end.
-      const isShared = entry.tmux && tmuxSomebodyElseOn(id, entry.term.pid);
-      // Just typed into, from the phone for one: the turn that starts may not have been heard of yet.
-      if (isShared || Date.now() - (lastWriteMs(id) ?? 0) < REAP_GRACE_MS) armReapForDetached(deps, id);
-      else reap(deps, id);
+      if (entry && !entry.ws) reap(deps, id); // still detached after the grace window
     }, delay),
   );
 }
@@ -162,6 +158,11 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   // last arm, and a stale short timer must not survive to reap a session that now
   // needs the user. cancelReap clears it so scheduleReap re-arms with the right grace.
   cancelReap(id);
+  // Its turn is known to be over only from a file, and its next one may be heard of late or not at all.
+  if (isOnlyCorrected(id)) {
+    console.log(`[pty] keeping session ${id} alive (detached): nothing was heard from it since the restart`);
+    return;
+  }
   const decision = reapDecisionFor(activity.get(id), { idleMs: REAP_GRACE_MS, waitingMs: WAIT_REAP_GRACE_MS });
   if (decision.kind === "keep") {
     console.log(`[pty] keeping working session ${id} alive (detached)`);
@@ -301,7 +302,7 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
 // hook calls through here, so an unchanged publish would flood the socket.
 function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, value: boolean, event?: string) {
   const effect = flagEffect(activity.get(id), flag, value, event, Date.now());
-  if (flag === "working" && effect.next) noteTurnHeard(id);
+  if (flag === "working" && effect.next && event !== ENDED_WHILE_DOWN_EVENT) noteTurnHeard(id);
   applyFlagEffect(deps, id, effect);
 }
 

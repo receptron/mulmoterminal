@@ -30,10 +30,9 @@ import {
 } from "../../../server/session/registry.js";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
-import { noteOtherWrite } from "../../../server/session/write-to-session.js";
-import { tmuxKillSession, tmuxSomebodyElseOn } from "../../../server/infra/process/tmux.js";
+import { tmuxKillSession } from "../../../server/infra/process/tmux.js";
 
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn(), tmuxSomebodyElseOn: vi.fn(() => false) }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn() }));
 vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/pty/pty-kill.js")>()),
   killPty: vi.fn(),
@@ -463,37 +462,12 @@ describe("the reap timer", () => {
     expect(ptys.has(ID)).toBe(false);
   });
 
-  it("leaves a session that somebody else is on too, until they have left", () => {
-    vi.useFakeTimers();
-    ptys.set(ID, fakeEntry({ tmux: true }));
-    vi.mocked(tmuxSomebodyElseOn).mockReturnValue(true);
-    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
-    vi.advanceTimersByTime(60 * 60_000);
-    expect(ptys.has(ID)).toBe(true);
-    expect(tmuxSomebodyElseOn).toHaveBeenCalledWith(ID, ptys.get(ID)?.term.pid);
-    vi.mocked(tmuxSomebodyElseOn).mockReturnValue(false);
-    vi.advanceTimersByTime(31_000);
-    expect(ptys.has(ID)).toBe(false);
-  });
-
-  it("gives one that was typed into since it was left the grace again: its turn may not have been heard of yet", () => {
-    vi.useFakeTimers();
-    ptys.set(ID, fakeEntry());
-    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
-    vi.advanceTimersByTime(29_500);
-    noteOtherWrite(ID);
-    vi.advanceTimersByTime(29_000);
-    expect(ptys.has(ID)).toBe(true);
-    vi.advanceTimersByTime(31_000);
-    expect(ptys.has(ID)).toBe(false);
-  });
-
   it("keeps a detached session whose next turn starts within the grace", () => {
     vi.useFakeTimers();
     const lifecycle = createSessionLifecycle(makeDeps());
     ptys.set(ID, fakeEntry());
     activity.set(ID, { working: true, at: 1 });
-    lifecycle.setWorking(ID, false, "EndedWhileDown");
+    lifecycle.setWorking(ID, false, "Stop");
     vi.advanceTimersByTime(20_000);
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
     vi.advanceTimersByTime(60 * 60_000);
@@ -514,9 +488,8 @@ describe("the reap timer", () => {
     expect(restoredWorkingAt(ID)).toBeNull();
   });
 
-  // A reattach within the window is the whole point: a page reload must not cost the session.
   // The turn ended while no server listened, on a prompt that is over with it and with agents still running.
-  it("keeps a session whose finished turn left agents running, though it had asked the user something", () => {
+  it("is waiting for nobody once its finished turn left agents running, though it had asked the user something", () => {
     vi.useFakeTimers();
     const END = Date.now() - 1000;
     ptys.set(ID, fakeEntry({ ws: null, tmux: true }));
@@ -525,11 +498,33 @@ describe("the reap timer", () => {
     const lifecycle = createSessionLifecycle(makeDeps());
     noteFinishedTurn(ID, END, lifecycle, 2);
     expect(activity.get(ID)).toMatchObject({ working: false, waiting: false, background: 2 });
+  });
+
+  it.each([
+    ["is over", undefined],
+    ["is over, before one that is unread", "UserPromptSubmit"],
+  ])("keeps a session of which only a file says that its turn %s, until something is heard from it", (_what, unread) => {
+    vi.useFakeTimers();
+    const END = Date.now() - 1000;
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: true, waiting: unread !== undefined, event: unread ?? null });
+    noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
+    const lifecycle = createSessionLifecycle(makeDeps());
+    noteFinishedTurn(ID, END, lifecycle);
+    expect(restoredWorkingAt(ID)).toBeNull();
+    expect(activity.get(ID)?.working).toBe(false);
     lifecycle.armReapForDetached(ID);
     vi.advanceTimersByTime(7 * 24 * 60 * 60_000);
     expect(ptys.has(ID)).toBe(true);
+    // Its next turn is this server's own to follow, and it is idle after that like any other.
+    lifecycle.setWaiting(ID, false);
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lifecycle.setWorking(ID, false, "Stop");
+    vi.advanceTimersByTime(31_000);
+    expect(ptys.has(ID)).toBe(false);
   });
 
+  // A reattach within the window is the whole point: a page reload must not cost the session.
   it("cancels a pending reap", () => {
     vi.useFakeTimers();
     const deps = makeDeps();

@@ -812,16 +812,6 @@ export function tmuxAttachedClientCount(id: string): number | null {
   return r.status === 0 ? parseAttachedClientCount(r.stdout) : null;
 }
 
-/** Whether a client other than ours is on the session. Ours may not be: it can be switched to another session, and one that
- *  is there then is somebody else's, as is any that cannot be told from it. psmux never says which client is which, so there
- *  one is taken to be ours. */
-export function tmuxSomebodyElseOn(id: string, ourClientPid: number): boolean {
-  const ours = tmuxIsPsmux() ? 1 : 0;
-  const listed = ours === 0 ? tmuxQuick(clientProbe(id)) : null;
-  if (listed?.status === 0) return listed.stdout.split("\n").some((line) => line.trim() !== "" && !line.startsWith(`${ourClientPid}|`));
-  return (tmuxAttachedClientCount(id) ?? 0) > ours;
-}
-
 // `list-clients -F '#{session_name}'` → how many clients each of OUR sessions carries. One line
 // per client, so a session with two holders appears twice and one with none does not appear at
 // all. Names outside our prefix belong to nobody here.

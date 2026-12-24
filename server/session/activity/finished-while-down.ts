@@ -9,7 +9,7 @@ import { lastTurnEnd } from "../transcript/turn-end.js";
 import { readTailRecordsToTheEnd } from "../../infra/fs/jsonl-file.js";
 import { noteDialogHook, openDialogsOf } from "./dialog-record.js";
 import { blockedOnDialog } from "./activity-transition.js";
-import { restoredWorkingAt } from "./restored-working.js";
+import { noteCorrected, restoredWorkingAt } from "./restored-working.js";
 import type { ActivityEffectDeps } from "./apply-activity-effects.js";
 
 export type FinishedTurnDeps = Pick<ActivityEffectDeps, "setWorking" | "setWaiting" | "setBackground">;
@@ -26,15 +26,15 @@ export function noteFinishedTurn(sessionId: string, atMs: number, deps: Finished
   noteDialogHook(sessionId, { event: "Stop", at: atMs });
   // One that the end did not close was asked later, or by a subagent: the session waits for the user, and says so already.
   if (!isRestoredFrom(sessionId, atMs) || openDialogsOf(sessionId).length > 0) return;
+  noteCorrected(sessionId);
   // What it asked is over with the turn, so it is no longer waiting for the user. An unread turn before that one still is.
   if (wasAsking) deps.setWaiting(sessionId, false, ENDED_WHILE_DOWN_EVENT);
-  // Before the flag: a session that is idle with nothing in the background can be reaped.
   if (backgroundAgents > (activity.get(sessionId)?.background ?? 0)) deps.setBackground(sessionId, backgroundAgents, ENDED_WHILE_DOWN_EVENT);
   deps.setWorking(sessionId, false, ENDED_WHILE_DOWN_EVENT);
 }
 
 export interface AttachedClaude {
-  /** Its hooks come to this server. If not, its next turn would not be heard of here, and it could be ended as idle in the middle of it. */
+  /** Its hooks come to this server. If not, its next turn would not be heard of here, and it would be shown as idle in the middle of it. */
   hooksComeHere: () => boolean;
   /** It says that it is in this conversation: it may have moved on to another while no server was there to be told. */
   isIn: (conversation: string) => Promise<boolean>;

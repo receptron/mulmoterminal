@@ -13,9 +13,8 @@ const STDOUT: Record<string, string> = {
   "show-environment": "",
 };
 let status: number | null = 0;
-let clientsStatus: number | null = null;
 const answer = (args: string[]) => ({
-  status: args.includes("list-clients") ? (clientsStatus ?? status) : status,
+  status,
   stdout: STDOUT[args.find((arg) => arg in STDOUT) ?? ""] ?? "",
   stderr: "",
 });
@@ -32,7 +31,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
   },
 }));
 
-const { tmuxAgentPaneAlone, tmuxSomebodyElseOn, tmuxStartedHere, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
+const { tmuxAgentPaneAlone, tmuxStartedHere, tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } =
   await import("../../../../server/infra/process/tmux");
 const ID = "11111111-2222-4333-8444-555555555555";
 
@@ -90,37 +89,6 @@ describe("a probe that failed", () => {
     expect([tmuxAgentPaneAlone(ID, true), tmuxStartedHere(ID)]).toEqual([false, false]);
     status = 0;
     [STDOUT["display-message"], STDOUT["show-environment"]] = [pane, env];
-  });
-});
-
-describe("tmuxSomebodyElseOn", () => {
-  const [ours, other] = ["41|0|root\n", "42|0|root\n"];
-  it.each([
-    ["only ours is there", ours, "1\n", 0, false],
-    ["ours was switched away and one that is not ours is there", other, "1\n", 0, true],
-    ["both are there", ours + other, "2\n", 0, true],
-    ["none is there", "", "0\n", 0, false],
-    ["one is there that cannot be read", "?|0|root\n", "1\n", 0, true],
-    ["one is there whose number begins as ours does", "411|0|root\n", "1\n", 0, true],
-    ["tmux does not answer", ours + other, "2\n", 1, false],
-  ])("when %s", (_when, clients, count, exit, expected) => {
-    const said = { ...STDOUT };
-    [STDOUT["list-clients"], STDOUT["display-message"], status] = [clients, count, exit];
-    expect(tmuxSomebodyElseOn(ID, 41)).toBe(expected);
-    status = 0;
-    Object.assign(STDOUT, said);
-  });
-});
-
-describe("tmuxSomebodyElseOn, when tmux says how many are there and not who", () => {
-  it.each([
-    ["one", "1\n", true],
-    ["none", "0\n", false],
-  ])("takes %s for somebody else's unless there is none", (_many, count, expected) => {
-    const said = STDOUT["display-message"] ?? "";
-    [STDOUT["display-message"], clientsStatus] = [count, 1];
-    expect(tmuxSomebodyElseOn(ID, 41)).toBe(expected);
-    [STDOUT["display-message"], clientsStatus] = [said, null];
   });
 });
 

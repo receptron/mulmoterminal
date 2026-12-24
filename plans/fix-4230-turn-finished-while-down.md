@@ -29,16 +29,13 @@ The agent's own record of its turns, read once when the session is attached agai
 - Something asked after that end says that the session went on, so nothing is corrected. Nor is anything while a subagent's
   question is open: the end of the main turn does not close it, and the session waits for the user.
 - A Codex record still being written behind an end can be the start of the next turn. The end waits until it is whole.
-- Where the correction makes a session idle, it can be closed by itself once nobody looks at it. One that another server or a terminal of the user's is on is left until they have left; our own tmux client may have been switched away, so whose client it is counts, and one that cannot be told from another counts as somebody else's. So a session that two servers
-  hold is ended by neither while both run.
-- An idle session with nobody attached is ended after a while. A turn that starts within that time now takes the timer off, and
-  one that was typed into within it is given the time again: a Codex turn is heard of only when its rollout is looked at.
+- A session that only this correction calls idle is not ended by the timer for idle sessions. Before, it read as working and
+  was not either. Its next turn may come from a terminal this server does not see, and a Codex turn is heard of only when its
+  rollout is looked at. Once anything is heard from the session itself, it is like any other.
+- A turn that starts within that timer's time now takes the timer off, for every session.
+- A Codex approval can be here before the start of its own turn is read. The session goes on saying that it waits for the user.
 - A session restored as waiting for an answer waits for none once that turn is over. A turn before it that is unread stays so.
-- Claude writes how many agents the turn left in the background. That count is set before the flag is cleared, since a
-  session that is idle with nothing in the background can be ended.
-
-## What stays
-
+- Claude writes how many agents the turn left in the background. That count is set with the correction, so that the cell says they run.
 - Antigravity, Cursor and Copilot report through hooks alone here, so theirs is corrected at their next turn, as before.
 - A session that nobody attaches to keeps its flag until somebody does.
 - Shells left in the background are not in Claude's count, and a count restored too high is not lowered.
