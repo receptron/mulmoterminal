@@ -5,6 +5,7 @@ import { withCellBehind } from "../components/chatPlacement";
 import { screenInFront, showGridAtChoice } from "./gridCover";
 import { staysForInput } from "./launchedBehind";
 import { stillWaitingFor, type OnScreen } from "./onScreen";
+import { tileUidOf } from "./sortEntrantFocus";
 
 interface Grid {
   /** Answers the cell shown, or null when there was no room. A `quiet` one does not ask for the keyboard. */
@@ -18,6 +19,8 @@ interface Grid {
 export function showOverScreenInFront(): void {
   if (screenInFront.value && !staysForInput()) showGridAtChoice();
 }
+
+const hasKeyboard = ({ uid }: Cell): boolean => document.activeElement !== null && tileUidOf(document.activeElement) === uid;
 
 /** `asked` is the screen when the launch was asked for, where that was before a wait. Answers whether the cell was placed. */
 export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell, keepKeyboardInFront }: Grid) {
@@ -50,7 +53,9 @@ export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell,
     // `onMounted` and never as a watcher, so a cell already on screen would take the flag and sit there.
     const empty = state.value.cells.find((c) => !isOccupied(c));
     if (asked !== undefined && !stillWaitingFor(asked)) {
-      const left = (zoomedUid(state.value) === null ? besideTyping : behind)(afterUid, cell, empty);
+      // A launch form being filled in is not closed for the new terminal.
+      const unused = empty && !hasKeyboard(empty) ? empty : undefined;
+      const left = (zoomedUid(state.value) === null ? besideTyping : behind)(afterUid, cell, unused);
       if (left) staysForInput();
       return left;
     }
