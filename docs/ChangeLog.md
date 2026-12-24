@@ -22,6 +22,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- On sorted tiles, a session that arrived or a terminal that started calling could push the one you were typing in to another page, and the keyboard was lost with it (#4288). It now stays on the page, in the place of one other tile, until the next sort after you use another terminal, or until you go to another page or pick another order. A terminal that comes onto the page because another ended or was added no longer takes the keyboard from the one, or the field, you are typing in, in any order.
 - A launch from the panel that had to wait, for a new worktree or for its folder to be checked, came up over a terminal you had enlarged in the meantime (#4290). It now starts behind that terminal, which keeps the screen and the keyboard.
 - With the tiles sorted by status or priority over more than one page, starting a chat could turn to a page the chat was not on (#4283). The grid now turns to the page that has it.
 - A chat still being started took the keyboard from another tile of the same page that you had begun to type in (#4282), and closed the GitHub board with a reply still being typed there. It now gets its cell and leaves the keyboard, or the screen, where you are typing.
@@ -39,6 +40,7 @@ Entries here are folded into the next release's heading when it ships.
 - A cell whose session the server closed while the cell was off screen resumed the conversation after a page reload, or when an automatic sort showed it before the close notice arrived (#4216). The server now remembers the sessions it closed (`closed-sessions.log`), and a cell that goes on with a session it had says so (`continues` on the terminal's WebSocket): for a closed one the server answers `closed` instead of resuming, and the grid drops the cell. A conversation the user opens again (`opening`) resumes as before.
 - A tab that heard late that its session had ended closed the cell and asked the server to end the session, which stopped the agent when another tab had opened the conversation again in between (#4221). A cell that closes because its session ended no longer asks for that: the server has ended it already. The close button still ends the session.
 - With one layout open in two tabs, a conversation closed and opened again in one of them went back to its old cell, directory and set-aside mark when the other tab saved its layout, and was gone from the layout once that tab's old cell left it (#4220). A cell now records when its session was opened (`openedAt` in the stored layout), and a save keeps the cell of the later opening. Closing the older cell therefore leaves the one the other tab opened.
+- `①`, `②`, `℃` and other characters that take one cell in the terminal, but that Japanese fonts draw two wide, covered the character after them (#4306). They are drawn inside their own cell now, so they look narrower.
 - The server's copy of the layout could still hold a cell that had just left it, when the browser's own copy became unreadable before the copy was sent (#4220).
 - A shell started again on a page not on screen lost its new session from the stored layout when another tab had replaced or closed the old one (#4220).
 - **Restore** opened a cell as it was when the offer was made, not as another tab had left it since (#4220).
@@ -52,6 +54,7 @@ Entries here are folded into the next release's heading when it ships.
 - A terminal or chat behind the GitHub board, or another full-screen view, could take the keyboard, so keys went to a session not on screen (#4240). Nothing in the grid can hold the keyboard while a view covers it, and it goes back to where it was when the view closes.
 - In office mode, the tab of a conversation in which two documents were opened close together could be named after the one shown first (#4269).
 - A remote cell's terminal, which appears once the list of remote hosts has loaded, could take the keyboard from the terminal the user was in by then, so the next keys went to the remote one (#4239). It now takes the keyboard only when nothing on screen is being typed in.
+- In MulmoOffice, a conversation that closed gave its place to whatever terminal was beside it (#4219): a shell, or another project's. Another conversation takes it now, and with none left a new one starts, or waits until the chat is on screen when you are in Documents or Collections. What you are typing somewhere else keeps the keyboard. Closing an enlarged terminal outside MulmoOffice still goes to the one beside it.
 
 ## mulmoterminal@17.5.2 — 2026-12-22
 

@@ -1,7 +1,7 @@
 import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
-import { sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
-import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { broughtByOthers, sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
+import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled, tileUidOf } from "./sortEntrantFocus";
 import { cellSlotKey } from "../components/cellSlotKey";
 import { holdFocusOnNextAttach } from "./useTerminalConnections";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
@@ -16,6 +16,13 @@ const hostStatusOf = (cell: Cell): RemoteHostStatus => (cell.remoteHost ? remote
 const focusWasDropped = (): boolean => document.activeElement === null || document.activeElement === document.body;
 const giveFocusBack = (typing: Element | null): void => {
   if (typing instanceof HTMLElement && typing !== document.body && typing.isConnected && focusWasDropped()) typing.focus({ preventScroll: true });
+};
+
+/** Something has it, and not a tile that is gone. One only moved to another page counts: its keys must not land elsewhere. */
+const keyboardIsHeld = (stored: readonly Cell[]): boolean => {
+  if (focusWasDropped()) return false;
+  const uid = document.activeElement && tileUidOf(document.activeElement);
+  return uid === null || stored.some((cell) => cell.uid === uid);
 };
 
 type Screen = { state: Ref<GridState>; displayCells: Ref<Cell[]>; zoomedUid: Readonly<Ref<number | null>>; listMode: Readonly<Ref<boolean>> };
@@ -54,10 +61,9 @@ export function useWaitingHolds(state: Ref<GridState>) {
 
 const onSortAloneOf =
   (displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, holdWaiting: (entrants: Cell[]) => void) =>
-  (before: ScreenSnapshot): void => {
+  (isEntrant: (id: string) => boolean): void => {
     const typing = document.activeElement;
-    const shownBefore = new Set(before.shownIds);
-    const entrants = displayCells.value.filter((c) => !shownBefore.has(c.id));
+    const entrants = displayCells.value.filter((c) => isEntrant(c.id));
     // A waiting terminal already on screen can arrive inside this patch too, while the move has
     // dropped the user's focus to the body, so it is held for the patch as an entrant is.
     const waiting = typing === document.body || typing === null ? [] : displayCells.value.filter((c) => isHeldUntilAttach(c.uid));
@@ -96,7 +102,11 @@ export function useSortReorderFocus(
   const screen = { state, displayCells, zoomedUid, listMode };
   watch(
     () => snapshotOf(screen),
-    (after, before) => sortAloneChangedScreen(before, after, pageTurnedBySort()) && onSortAlone(before),
+    (after, before) => {
+      if (sortAloneChangedScreen(before, after, pageTurnedBySort())) return onSortAlone((id) => !before.shownIds.includes(id));
+      const brought = broughtByOthers(before, after, keyboardIsHeld(state.value.cells));
+      if (brought.length > 0) onSortAlone((id) => brought.includes(id));
+    },
     { flush: "pre" },
   );
   return keepKeyboardInFrontOf(state, displayCells, selectedUid);
