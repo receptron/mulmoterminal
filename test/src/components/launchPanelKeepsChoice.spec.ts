@@ -6,6 +6,7 @@ import { router } from "../../../src/router";
 import { onScreenNow, type OnScreen } from "../../../src/composables/onScreen";
 import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { restoreCell } from "../../../src/composables/useNewTerminal";
+import { MAX_TERMINALS } from "../../../src/components/gridTabs";
 import GridView from "../../../src/components/GridView.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
@@ -143,5 +144,31 @@ it("a session that has a cell goes on in that one, unshown", async () => {
   await toggle(1);
   await launch(resume, asked);
   expect(enlarged()).toBe(1);
-  expect(cells().filter((cell) => cell.session === RESUMED)).toHaveLength(1);
+  const [cell, ...more] = cells().filter(({ session }) => session === RESUMED);
+  expect(more).toEqual([]);
+  expect(cell).toMatchObject({ cwd: WORKTREE });
+  expect(cell?.uid).not.toBe(2);
+  expect(panel().exists()).toBe(false);
+});
+
+it("leaves the page the tiles go back to", async () => {
+  await mountGrid(9, 0);
+  const asked = onScreenNow();
+  await toggle(1);
+  await launch(start, asked);
+  expect(cells()).toHaveLength(10);
+  await toggle(1);
+  expect(cells()).toHaveLength(9);
+});
+
+it("stays open over a grid that has filled up", async () => {
+  await mountGrid(MAX_TERMINALS - 1, 0);
+  const asked = onScreenNow();
+  await toggle(1);
+  restoreCell({ session: RESUMED, cwd: "/w" });
+  await flushPromises();
+  await toggle(1);
+  await launch(start, asked);
+  expect(cells()).toHaveLength(MAX_TERMINALS);
+  expect(panel().exists()).toBe(true);
 });

@@ -3,11 +3,11 @@
 ## Problem
 
 A launch from the panel can wait: for a new worktree, for the tool switches to be carried into a worktree, for the typed directory
-to be checked. The cell came up enlarged after that, over a terminal the user had enlarged in the meantime.
+to be checked, or for a new worktree on a remote host. The cell came up enlarged after that, over a terminal the user had enlarged in the meantime.
 
 ## Fix
 
-The launch form takes the screen as it was at the press (`onScreenNow`) and passes it with `start` and `resume`. When the user has
+The launch forms take the screen as it was at the press (`onScreenNow`) and pass it with `start` and `resume`. When the user has
 gone elsewhere since and a terminal is enlarged, the cell is placed behind it: it starts there, and the enlarged terminal, the page
 and the keyboard stay. The panel closes as before.
 
@@ -17,6 +17,6 @@ and the keyboard stay. The panel closes as before.
 
 - **On the tiles** the page still turns to the cell. A cell on a page not shown is not mounted, so what was asked for would never
   start.
-- The empty launch cell stays when it is the one enlarged.
-- A cell's own launch form starts in that cell and takes nothing.
+- The empty launch cell stays when it is the one enlarged during the wait.
+- A cell's own launch form is unchanged.
 - The palette, a restored layout and the other ways in are not planned (see the triage on the issue).

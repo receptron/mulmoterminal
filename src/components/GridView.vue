@@ -630,7 +630,7 @@ const onPanelStart = (start: PanelStart, asked?: OnScreen) => placeFromPanel(cel
 const onPanelResume = (resume: PanelResume, asked?: OnScreen) => placeFromPanel(cellForPanelResume(resume), asked);
 const onPanelRun = (command: RunCommand) => placeFromPanel({ session: null, cwd: null, command });
 const onPanelLaunch = (pick: LaunchPick) => placeFromPanel({ session: null, cwd: pick.cwd, launcher: pick.launcher });
-const onPanelRemoteStart = (start: RemoteStart) => placeFromPanel(cellForRemoteStart(start));
+const onPanelRemoteStart = (start: RemoteStart, asked?: OnScreen) => placeFromPanel(cellForRemoteStart(start), asked);
 const onPanelRemoteResume = (resume: RemoteResume) => placeFromPanel(cellForRemoteResume(resume));
 useCaptureKeydown(onShortcutKey);
 

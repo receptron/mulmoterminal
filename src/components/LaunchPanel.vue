@@ -51,7 +51,7 @@ const emit = defineEmits<{
   (e: "resume", value: ResumeRequest, asked?: OnScreen): void;
   (e: "run", value: RunCommand): void;
   (e: "launch", value: LaunchPick): void;
-  (e: "start-remote", value: RemoteStart): void;
+  (e: "start-remote", value: RemoteStart, asked?: OnScreen): void;
   (e: "resume-remote", value: RemoteResume): void;
   (e: "remove-preset", value: string): void;
   // A directory can be deleted while the app is open, so the host re-checks the saved ones on every open.
@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
       v-if="remoteHost"
       :key="remoteHost.id"
       :host="remoteHost"
-      @start="(value) => launchRemote(() => emit('start-remote', value))"
+      @start="(value, asked) => launchRemote(() => emit('start-remote', value, asked))"
       @resume="(value) => launchRemote(() => emit('resume-remote', value))"
       @close="emit('close')"
     />
