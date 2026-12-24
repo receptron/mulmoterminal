@@ -10,6 +10,9 @@ the grid turned to one without the new chat.
 `placeChat` in `GridView.vue` goes through `showCell`, which pages by the order on screen, for every chat it places in view. A
 reopened session and one opened from the full-grid bar did so already, so the option that asked for it (`turnsPage`) is gone.
 
+Every terminal of the page it turns to takes the keyboard as it mounts, so a chat in front is given it afterwards, as a session
+resumed from the launch panel is.
+
 A chat placed aside still leaves the page as it is.
 
 ## Limit
