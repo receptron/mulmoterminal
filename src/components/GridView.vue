@@ -679,9 +679,10 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   // One that is not running connects only when its cell is on screen.
   const swept = here !== undefined && chat.resumedIn === undefined && startedChats.show(here.uid, chat);
   if (!swept && placed !== state.value) {
-    const asInserted = chat.aside || (chat.resumedIn === undefined && !chat.turnsPage);
-    if (asInserted) state.value = placed;
+    if (chat.aside) state.value = placed;
     else showCell(placed, uid);
+    // As in placeCell: any terminal of the page it turns to can be the last to take the keyboard.
+    if (!chat.aside && !chat.behind) jumps.focusSoon(uid);
   }
   if (chat.behind || chat.aside) keepKeyboardInFront();
   // A collection is already waiting in this session's Canvas. The pane exists only beside an
