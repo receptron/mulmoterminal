@@ -1,12 +1,13 @@
 // A terminal launched by hand over a screen something was entered in (#4325).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { defineComponent, h } from "vue";
+import { computed, defineComponent, h } from "vue";
 import { router } from "../../../src/router";
 import { onScreenNow, type OnScreen } from "../../../src/composables/onScreen";
 import { dropLaunchedBehind, launchedBehind } from "../../../src/composables/launchedBehind";
 import { MAX_TERMINALS } from "../../../src/components/gridTabs";
 import GridView from "../../../src/components/GridView.vue";
+import FullScreenOverlay from "../../../src/components/FullScreenOverlay.vue";
 import LaunchedBehindNotice from "../../../src/components/LaunchedBehindNotice.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
@@ -17,7 +18,7 @@ vi.mock("../../../src/composables/usePubSub", () => {
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array<{ uid: number }>, required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["run-spare"],
+  emits: ["run-spare", "cell-shortcut"],
   setup: (_props, { expose }) => {
     expose({ openCanvasFor: () => undefined });
     return () => h("div");
@@ -30,8 +31,38 @@ const Panel = defineComponent({
   setup: () => () => h("aside", [h("input", { type: "text", "data-field": "panel" })]),
 });
 
+/** The grid and the screens beside it, as App.vue has them: one that goes when it is left, or one that is only hidden. */
+const GOES: Record<string, string[]> = {
+  collections: ["collections", "collectionDetail", "feeds", "feedDetail"],
+  github: ["github"],
+  board: ["githubBoard"],
+  insights: ["githubInsights"],
+  documents: ["officeDocuments"],
+};
+const STAYS = ["skills"];
+const App = defineComponent({
+  setup: () => {
+    const name = computed(() => String(router.currentRoute.value.name));
+    return () => [
+      h(GridView),
+      ...Object.entries(GOES).map(([id, names]) => (names.includes(name.value) ? h("div", { key: id, "data-screen": id }) : null)),
+      ...STAYS.map((id) =>
+        h(FullScreenOverlay, { key: id, open: name.value === id, regionLabel: id, closeLabel: "close" }, () => h("div", { "data-screen": id })),
+      ),
+    ];
+  },
+});
+
 const SCRIPT = { source: "script", index: 0, label: "dev", cwd: "/w" };
 const SESSION = "33333333-3333-4333-8333-333333333333";
+const PANEL_LAUNCHES = [
+  { event: "start", value: { dir: "/w", pick: "shell", choice: null, account: null } },
+  { event: "resume", value: { id: SESSION, cwd: "/w", agent: "claude" } },
+  { event: "run", value: SCRIPT },
+  { event: "launch", value: { launcher: { index: 0, label: "htop" }, cwd: "/w" } },
+  { event: "start-remote", value: { host: "far", dir: "/w", agent: "shell" } },
+  { event: "resume-remote", value: { host: "far", id: SESSION, cwd: "/w", agent: "claude" } },
+];
 let wrapper: VueWrapper;
 const added: Element[] = [];
 
@@ -39,17 +70,18 @@ const place = () => router.currentRoute.value.name;
 const count = (): number => wrapper.findComponent(Grid).props("cells").length;
 const panel = () => wrapper.findComponent(Panel);
 
-const mountGrid = async (cells = 2): Promise<void> => {
+const mountGrid = async (cells = 2, expanded: number | null = null): Promise<void> => {
   const stored = Array.from({ length: cells }, (_, uid) => {
     const id = `00000000-0000-4000-8000-${String(uid).padStart(12, "0")}`;
     return { uid, id, session: id, cwd: "/w" };
   });
-  localStorage.setItem("grid_v2", JSON.stringify({ cells: stored, expanded: null, page: 0, sortMode: "manual" }));
+  localStorage.setItem("grid_v2", JSON.stringify({ cells: stored, expanded, page: 0, sortMode: "manual" }));
   await router.push("/terminals");
-  wrapper = mount(GridView, {
+  wrapper = mount(App, {
     attachTo: document.body,
     global: { stubs: { TerminalGrid: Grid, AppToolbar: Toolbar, LaunchPanel: Panel, SettingsModal: true, OfficeDocumentTabs: true } },
   });
+  document.querySelector("[data-v-app]")?.setAttribute("id", "app");
   await flushPromises();
   wrapper.findComponent(Toolbar).vm.$emit("add-terminal");
   await flushPromises();
@@ -63,9 +95,13 @@ const launch = async (event = "start", value: object = { dir: "/w", pick: "shell
   panel().vm.$emit(event, value, asked);
   await flushPromises();
 };
+const screenShown = (): Element => {
+  const shown = [...document.querySelectorAll("[data-screen]")].find((screen) => !screen.closest('[style*="display: none"]'));
+  return shown ?? document.body;
+};
 /** A field of the screen in front, written in as the user would. */
 const writeIn = (markup: string, text = "half a reply"): HTMLInputElement | HTMLTextAreaElement => {
-  const holder = document.body.appendChild(document.createElement("div"));
+  const holder = screenShown().appendChild(document.createElement("div"));
   added.push(holder);
   holder.innerHTML = markup;
   return typed(holder.querySelector("input, textarea"), text);
@@ -95,14 +131,7 @@ afterEach(() => {
 });
 
 describe("shows the grid", () => {
-  it.each([
-    { event: "start", value: { dir: "/w", pick: "shell", choice: null, account: null } },
-    { event: "resume", value: { id: SESSION, cwd: "/w", agent: "claude" } },
-    { event: "run", value: SCRIPT },
-    { event: "launch", value: { launcher: { index: 0, label: "htop" }, cwd: "/w" } },
-    { event: "start-remote", value: { host: "far", dir: "/w", agent: "shell" } },
-    { event: "resume-remote", value: { host: "far", id: SESSION, cwd: "/w", agent: "claude" } },
-  ])("for $event from the panel", async ({ event, value }) => {
+  it.each(PANEL_LAUNCHES)("for $event from the panel", async ({ event, value }) => {
     await mountGrid();
     await goTo("/github");
     await launch(event, value);
@@ -141,7 +170,9 @@ describe("shows the grid", () => {
   it("over the palette's search, a terminal beside a collection, and what was typed in the panel itself", async () => {
     await mountGrid();
     await goTo("/github");
-    writeIn('<div data-testid="command-palette"><input type="text"></div>');
+    const palette = document.body.appendChild(document.createElement("input"));
+    added.push(palette);
+    typed(palette, "htop");
     writeIn('<textarea class="xterm-helper-textarea"></textarea>');
     typed(document.querySelector("[data-field=panel]"), "/w/other");
     await launch();
@@ -170,7 +201,7 @@ describe("shows the grid", () => {
 
 /** A field inside a plugin's frame, as PluginFrame.vue puts it there. */
 const writeInPlugin = (markup: string): void => {
-  const frame = document.body.appendChild(document.createElement("div"));
+  const frame = screenShown().appendChild(document.createElement("div"));
   added.push(frame);
   const shadow = frame.attachShadow({ mode: "open" });
   shadow.innerHTML = markup;
@@ -235,18 +266,62 @@ it("leaves the office's chat, which is the grid itself, in front", async () => {
 });
 
 describe("leaves the screen in front", () => {
-  it.each([
-    ["is still in it, as in a screen that is only hidden when closed", true],
-    ["went with it, as in one that is made anew", false],
-  ])("on coming back to a screen when what was entered %s", async (_what, kept) => {
+  it("on coming back to one that was only hidden, though the field written in was replaced", async () => {
     await mountGrid();
     await goTo("/skills");
-    const field = writeIn("<textarea></textarea>");
+    writeIn("<textarea></textarea>").remove();
     await goTo("/github");
-    if (!kept) field.remove();
     await goTo("/skills");
     await launch();
-    expect(place()).toBe(kept ? "skills" : "terminals");
+    expect(place()).toBe("skills");
+  });
+
+  it.each([
+    ["the same one, made anew", "/collections", "/terminals", "/collections"],
+    ["another one of GitHub's", "/github/insights", "/github", "/github/board"],
+  ])("not for what went with a screen that was left: %s", async (_which, written, between, path) => {
+    await mountGrid();
+    await goTo(written);
+    writeIn("<textarea></textarea>");
+    await goTo(between);
+    await goTo(path);
+    await launch();
+    expect(place()).toBe("terminals");
+    expect(launchedBehind.value).toBeNull();
+  });
+
+  describe.each([
+    ["tiles", null],
+    ["an enlarged terminal", 1],
+  ])("over %s", (_grid, expanded) => {
+    const LAUNCHES: Array<[string, () => void]> = [
+      ...PANEL_LAUNCHES.map(({ event, value }): [string, () => void] => [`${event} from the panel`, () => panel().vm.$emit(event, value)]),
+      ["a script", () => wrapper.findComponent(Grid).vm.$emit("run-spare", 0, SCRIPT)],
+      ["a terminal beside another", () => wrapper.findComponent(Grid).vm.$emit("cell-shortcut", 0, "terminal-new-adjacent")],
+    ];
+    it.each(LAUNCHES)("for %s", async (_name, choose) => {
+      await mountGrid(2, expanded);
+      await goTo("/github");
+      writeIn("<textarea></textarea>");
+      choose();
+      await flushPromises();
+      expect(count()).toBe(3);
+      expect(place()).toBe("github");
+      expect(launchedBehind.value).not.toBeNull();
+    });
+    it("for a launch that waited while it was written", async () => {
+      await mountGrid(2, expanded);
+      await goTo("/github");
+      const asked = onScreenNow();
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      const field = writeIn("<textarea></textarea>");
+      field.dispatchEvent(new Event("keydown", { bubbles: true }));
+      await launch("start", undefined, asked);
+      expect(place()).toBe("github");
+      expect(document.activeElement).toBe(field);
+      expect(wrapper.findComponent(Grid).props("expandedUid")).toBe(expanded);
+      expect(launchedBehind.value).not.toBeNull();
+    });
   });
 
   const stays = async (): Promise<void> => {
@@ -285,11 +360,11 @@ describe("leaves the screen in front", () => {
   });
 
   it.each([
-    ["in the page", (frame: Element) => document.body.append(frame)],
+    ["in the page", (frame: Element) => screenShown().append(frame)],
     [
       "in a plugin's view",
       (frame: Element) => {
-        const host = document.body.appendChild(document.createElement("div"));
+        const host = screenShown().appendChild(document.createElement("div"));
         added.push(host);
         host.attachShadow({ mode: "open" }).append(frame);
       },
@@ -309,6 +384,10 @@ describe("leaves the screen in front", () => {
   it("not because the browser itself lost the keyboard", async () => {
     await mountGrid();
     await goTo("/collections");
+    const button = document.createElement("button");
+    added.push(button);
+    screenShown().append(button);
+    button.focus();
     window.dispatchEvent(new Event("blur"));
     await new Promise((resolve) => setTimeout(resolve));
     await launch();
