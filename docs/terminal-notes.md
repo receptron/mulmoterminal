@@ -81,6 +81,10 @@ server   ── node-pty  ── tmux (persistence)  ── agent (claude / code
   and CJK faces draw them two wide, over the next character. The canvas renderer then draws one
   inside its cell when it is more than half a cell too wide; emoji, powerline and Nerd Font glyphs
   are left alone. The DOM renderer has no such thing.
+  **The character under a block cursor is a separate draw** that the addon does not narrow, and it
+  clears only the cursor's cell afterwards, so `①` cut into the next character and the cut stayed.
+  `terminalCursorGlyph.ts` replaces that draw on the addon's cursor layer, by its private names. A
+  spec fails when the shipped addon no longer has them.
 
 ### Character widths — measured from tmux (#3117, #3173, #3180)
 
@@ -470,7 +474,7 @@ looking) — flag them for QA on the release.
 
 | Area | Check in code | Needs user QA |
 |---|---|---|
-| Renderer / CJK | canvas addon still **loads** (the console warns when it falls back to DOM). The peer-major mismatch is expected and is not the check — a silent fallback is, because the CJK grid goes with it | long Japanese line doesn't drift off the right edge; `①とか②` shows each digit clear of the next character |
+| Renderer / CJK | canvas addon still **loads** (the console warns when it falls back to DOM). The peer-major mismatch is expected and is not the check — a silent fallback is, because the CJK grid goes with it | long Japanese line doesn't drift off the right edge; `①とか②` shows each digit clear of the next character, also with the cursor on the digit and after it leaves |
 | Scrollbar / selection | — (no unit coverage) | scrollbar visible + synced; Option+drag selects; selection auto-scrolls past the visible screen (#782) |
 | OSC 8 links | tmux `terminal-features '*:hyperlinks'` present; xterm `linkHandler` set | click Claude statusline `PR #NNNN` → opens the PR (no confirm dialog) |
 | OSC 52 clipboard | tmux `Ms` override + `set-clipboard on` present (`planMsOverride`) | Claude auto-copy reaches the browser clipboard |

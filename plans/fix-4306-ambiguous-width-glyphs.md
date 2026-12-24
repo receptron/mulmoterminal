@@ -14,6 +14,22 @@ Font glyphs are never narrowed.
 
 No setting: what is narrowed was unreadable before, or covered its neighbour.
 
+## Under the block cursor
+
+The canvas addon draws the character under a block cursor on a layer of its own, straight from the font. The option does not
+reach that draw, and when the cursor leaves, only its own cell is cleared. So `①` cut into the next character, and the cut
+stayed.
+
+`terminalCursorGlyph.ts` wraps that one draw:
+
+- it is clipped to the cursor's cell, so nothing can be left behind;
+- the glyph is narrowed when the text layer narrows it, by the same rule. The text layer lets a glyph run into a cell nothing
+  was written in, so the cursor does not narrow it there either.
+
+The addon has no public way to do this, and there is no newer release to move to, so the wrapper uses private names. When
+they are not there it warns and leaves the cursor as the addon draws it. A spec checks the names against the shipped addon,
+and the rule against xterm's own function.
+
 ## Left
 
 - A glyph that overlaps by less than that keeps its shape, such as `※` in the default stack on macOS.
