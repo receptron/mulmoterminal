@@ -9,7 +9,7 @@ asked the user something.
 
 ## Change
 
-- `server/session/kept-for-work.ts`: whoever follows some work says which sessions are at it, and is asked each
+- `server/session/kept-for-work.ts`, `server/routes/issue-work-kept.ts`: whoever follows some work says which sessions are at it, and is asked each
   time a detached session's grace is over. One at work is given the grace again instead of being ended.
   - an implementer, for as long as `startIssueSession`'s table has it unfinished;
   - a reviewer MulmoTerminal started, for as long as its review loop stands and its author runs.

@@ -77,8 +77,8 @@ import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
-import { isAwaitedReviewer, type ReviewLoop } from "./reviewLoop.js";
-import { keepForWork } from "../session/kept-for-work.js";
+import type { ReviewLoop } from "./reviewLoop.js";
+import { keepIssueWork } from "./issue-work-kept.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
 import { defaultCloneOf } from "../../common/repoDirs.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
@@ -346,7 +346,6 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
-  keepForWork("reviewer", (session) => isAwaitedReviewer(loops.values(), session, (author) => ptys.has(author)));
   const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, "close").ended;
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
@@ -370,10 +369,10 @@ function mountIssueSessions(
   review: Pick<IssueSessionCloseDeps, "loops" | "close" | "dropWorkspace">,
 ): void {
   const issueSessions = new Map<string, IssueSession>();
-  keepForWork("implementer", (session) => issueSessions.get(session)?.finished === null);
   const closeDeps = { sessions: issueSessions, ...review, removeWorktree: removeImplementerWorktree };
   mountIssueSessionCloseRoute(app, closeDeps);
   const isRunning = (session: string): boolean => ptys.has(session);
+  keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning });
   mountIssueSessionRoutes(app, {
     sessions: issueSessions,
     isRunning,
