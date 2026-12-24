@@ -86,6 +86,7 @@ import { usePubSub } from "../composables/usePubSub";
 import { useCellCloseNotice } from "../composables/useCellCloseNotice";
 import { useLateRemoteFocus } from "../composables/lateRemoteFocus";
 import { useSortReorderFocus } from "../composables/useSortReorderFocus";
+import { noteTileInUse } from "../composables/onScreen";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
@@ -137,6 +138,7 @@ const onStatus = (uid: number, s: AttentionStatus) => (statusByUid[uid] = s);
 // Which cell the cursor is in, reported up from the grid. Un-zoomed this is the only notion of
 // "the terminal I am on", so the keyboard shortcuts rotate from it.
 const focusedCellUid = ref<number | null>(null);
+noteTileInUse(focusedCellUid);
 // The cell order, and every cell's status it is computed from (useGridOrder.ts).
 const { statusForSort, inBackground, orderedCells, reorderable } = useGridOrder(state, localCells, statusByUid);
 // At-a-glance tally across ALL pages, for the toolbar summary.

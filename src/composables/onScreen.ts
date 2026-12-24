@@ -4,6 +4,7 @@
 // The screen also changes by itself: the office picks a conversation once the config has loaded, an agent's drawing
 // enlarges its cell, a page closes up after a cell ends. So a change alone is not a choice, and counts only after the user
 // has pressed something.
+import type { Ref } from "vue";
 import { router } from "../router";
 import { tabChoices } from "./collectionChatSessions";
 import { activeCollectionNavSurface } from "./collectionSurface";
@@ -15,6 +16,8 @@ export interface OnScreen {
   shown: number;
   /** The screen as the user first pressed something since; null until they do. What it became before that, it became by itself. */
   atPress: string | null;
+  /** What had the keyboard at that press. */
+  typingAtPress: unknown;
 }
 
 let shown = 0;
@@ -43,11 +46,36 @@ function viewNow(): string {
   return JSON.stringify([isGridScreen(name) ? name : fullPath, gridShows(name), openCollection(), filingKey, tabChoices(filingKey)]);
 }
 
+let tileInUse: Readonly<Ref<number | null>> | null = null;
+/** Called by the grid, once, with the tile that last had the keyboard. */
+export function noteTileInUse(uid: Readonly<Ref<number | null>>): void {
+  tileInUse = uid;
+}
+
+// Not a terminal's: beside a collection the chat asked for comes into the pane that one is in.
+const TEXT_FIELD = [
+  'input:not([type="checkbox"]):not([type="radio"])',
+  "textarea:not(.xterm-helper-textarea)",
+  '[contenteditable]:not([contenteditable="false"])',
+].join();
+
+/** Where the user types: a tile of the page, or a text field of a screen that is not the grid. The tile is the last one typed
+ *  in, so pressing beside the tiles is not going elsewhere. */
+function typingIn(): unknown {
+  if (isGridScreen(router.currentRoute.value.name)) return officeGrid()?.state.value.expanded === null ? (tileInUse?.value ?? null) : null;
+  const active = document.activeElement;
+  return active?.matches(TEXT_FIELD) ? active : null;
+}
+const typesElsewhere = (seen: OnScreen): boolean => {
+  const typing = typingIn();
+  return typing !== null && typing !== seen.typingAtPress;
+};
+
 /** The user is about to do something. What a frame reports to the page is told here: its presses are not heard. */
 export function notePress(): void {
   if (unpressed.size === 0) return;
-  const view = viewNow();
-  unpressed.forEach((seen) => (seen.atPress = view));
+  const now = { atPress: viewNow(), typingAtPress: typingIn() };
+  unpressed.forEach((seen) => Object.assign(seen, now));
   unpressed.clear();
 }
 // In capture, so before what the press does. A click can come with no press, from assistive tools, and `popstate` is the
@@ -55,7 +83,7 @@ export function notePress(): void {
 ["pointerdown", "keydown", "click", "popstate"].forEach((type) => window.addEventListener(type, notePress, { capture: true, passive: true }));
 
 export function onScreenNow(): OnScreen {
-  const seen: OnScreen = { shown, atPress: null };
+  const seen: OnScreen = { shown, atPress: null, typingAtPress: null };
   unpressed.add(seen);
   return seen;
 }
@@ -65,4 +93,5 @@ export function noteShown(): void {
   shown += 1;
 }
 
-export const stillOnScreen = (seen: OnScreen): boolean => shown === seen.shown && (seen.atPress === null || viewNow() === seen.atPress);
+export const stillOnScreen = (seen: OnScreen): boolean =>
+  shown === seen.shown && (seen.atPress === null || (viewNow() === seen.atPress && !typesElsewhere(seen)));
