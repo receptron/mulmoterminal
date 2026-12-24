@@ -19,6 +19,7 @@ import { FakeWebSocket } from "../../helpers/xtermDouble";
 import { submitSequence } from "../../../common/terminalSubmit";
 import { setTerminalSubmitMode } from "../../../src/composables/terminalSubmitMode";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
+import { holdClock } from "../../support/heldClock";
 
 const target = { sessionId: null, cwd: "/typed", devTerminal: false, command: null, launcher: null };
 const bareEnter = (isComposing = false) => ({
@@ -77,6 +78,7 @@ describe("terminal keys during an IME composition", () => {
   // Safari: compositionend has already fired, so `isComposing` is false — the case the four
   // existing `isComposing` guards could not see.
   it("sends nothing on the keydown that immediately follows compositionend", () => {
+    holdClock();
     const ws = connectEscCr();
 
     fire("compositionstart");
