@@ -60,8 +60,8 @@ message now reaches the agent, so the senders on this host ask before the paste 
 - the dedicated answers to a question or a permission are typed by their own writers, not by this;
 - a question is answered from outside the terminal only while it is the one dialog on record: the keys now reach the program behind
   history, where another agent's dialog may be the one that takes them;
-- a question that a restart of the server left open is answered from outside only while no history or list covers it, as before: what was
-  typed into it earlier was not counted, so its cursor may be anywhere;
+- a question that a restart of the server left open is answered in its terminal only: what was typed into it before was not counted,
+  so its cursor may be on any row, and nothing here can tell whether the user sees it;
 - a session whose agent may still show a screen of its start takes nothing but the user's own typing: Claude until its first hook
   (a login, folder trust), Antigravity in a folder that its settings do not trust, until its first hook, or the
   user's Enter once the screen is seen to be gone, since that Enter may have gone to a popup: an input box for Claude, the folder

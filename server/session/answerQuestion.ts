@@ -121,9 +121,8 @@ const sendPaced = async (
     Promise.resolve<Sent>({ keys: 0, failure: null }),
   );
 
-// The count belongs to ANOTHER dialog, so its zero says nothing about this one. No watch at all is a
-// different case: a host restart forgets every watch while the question stays open in tmux, and
-// that reads as nothing typed since, as it did before watches had owners.
+// The count belongs to ANOTHER dialog, so its zero says nothing about this one. No watch at all, as after a
+// host restart, is for `stillOpen` to judge.
 const watchedByAnother = (deps: AnswerQuestionDeps, sessionId: string, toolUseId: string): boolean => {
   const owner = deps.watchedDialog(sessionId);
   return owner !== undefined && owner !== toolUseId;

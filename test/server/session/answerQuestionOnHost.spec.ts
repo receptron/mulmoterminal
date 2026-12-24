@@ -98,20 +98,14 @@ describe("answerQuestionOnHost for every other client", () => {
   });
   afterEach(() => {
     typing.dialog = "t1";
-    [typing.generation, pane.takesKeys] = [0, true];
+    typing.generation = 0;
     activity.delete("shared");
     forgetAnsweredQuestion("shared");
   });
 
-  it("answers a question a restart left open, though nothing is watched", async () => {
+  // What was typed into it before the restart was not counted, so its cursor may be on any row.
+  it("types nothing into a question a restart left open, and does not call it answered", async () => {
     activity.set("shared", OPEN);
-    expect(await ask()).toEqual({ ok: true });
-  });
-
-  // What was typed into it before the restart was not counted, and nobody sees where its cursor is.
-  it.each([false, null])("types nothing into such a question behind history, or where that cannot be told (%s)", async (takesKeys) => {
-    activity.set("shared", OPEN);
-    pane.takesKeys = takesKeys;
     expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
     expect(await answerQuestionOnHost("shared", "t1", undefined, async () => CALLS(), "in words")).toEqual({ ok: false, reason: "unwritable" });
     expect(write).not.toHaveBeenCalled();
@@ -168,6 +162,7 @@ describe("answerQuestionOnHost for every other client", () => {
   });
 
   it("stops where it is when another agent's dialog opens between two keys", async () => {
+    typing.dialog = "t1";
     activity.set("shared", OPEN);
     write.mockImplementationOnce(() => {
       activity.set("shared", WITH_ANOTHER);
