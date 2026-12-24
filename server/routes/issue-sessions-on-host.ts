@@ -23,6 +23,7 @@ import { getMaxIssueSessions } from "../config/config-routes.js";
 import { markUnplacedSession, ptys } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
+import { certainOccupancy } from "../session/credentials/worktree-session-limit.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 
 export interface IssueSessionsHost {
@@ -85,7 +86,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     cloneOf,
     reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
     newSessionId: randomUUID,
-    startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
+    startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded, occupancyOf: certainOccupancy }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),

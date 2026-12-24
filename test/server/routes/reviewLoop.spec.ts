@@ -304,6 +304,7 @@ describe("isAwaitedReviewer", () => {
   it.each([
     ["one MulmoTerminal started, its author running", [started], REVIEWER, everyone, true],
     ["one whose author is gone", [started], REVIEWER, (id: string) => id !== AUTHOR, false],
+    ["one that has ended, a shell left beside it", [started], REVIEWER, (id: string) => id !== REVIEWER, false],
     ["the user's own session", [loopWith([], { workspace: null })], REVIEWER, everyone, false],
     ["another session", [started], OTHER, everyone, false],
     ["the author", [started], AUTHOR, everyone, false],

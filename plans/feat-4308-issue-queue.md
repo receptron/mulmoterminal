@@ -36,7 +36,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **Saved before it is started**, by the queue and by `startIssueSession` alike. A server that stops in between finds the issue as `starting`. Its session, worktree and branch are
   saved right before the agent is started: when that session runs it is followed, otherwise the issue is held. An issue whose start cannot be saved is not started.
 - **The first prompt is saved as sent once it is.** A server that stops before that leaves an agent that may sit at an empty prompt: it keeps its
-  place, and the list asks the user to look at its cell. Sent means written to the terminal; whether the agent took it is not known.
+  place, and the list asks the user to look at its cell. The same is said while the server runs, once the prompt is long overdue: its terminal may
+  have gone before it was typed. Sent means written to the terminal; whether the agent took it is not known.
 - **Nothing is taken up before the server has its address**, since another server may own the same saved file until then.
 - **After a restart** a session that tmux still holds counts as running, though no terminal is attached. One that is gone is judged by its
   PR: merged is done and its cells and worktree go, closed or none is held, and an answer that cannot be read is asked for again.
@@ -46,14 +47,19 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **An implementer that stopped is not followed again.** Its issue is held, and whoever opens the conversation again does so as the user: it takes no
   place and nobody closes it. A session that comes and goes has no moment at which it is certainly one or the other. Starting it again is the
   server's to do, by the same way in as every start (part 3).
+- **An end is saved before anybody is told of it**, so a server that stops in between tells it once, not twice, unless the disk refuses the write.
 - **A place is given back once, when the end is written down.** Until then an implementer that is not seen to run keeps it, since it can be opened
   again; from then on it never takes one again. One that is being closed holds its place until that is over only if it was at work until then. The session that started it is told of the end also when the user has opened the conversation meanwhile.
 - **Two implementers of one issue are closed one after the other**, for they share its place and its worktree. A reviewer that could not be closed is
-  tried again with its implementer, and the list goes on saying what was left when the pull request is merged later.
+  tried again with its implementer; its worktree stays when another reviewer of the same pull request has it by then. The list goes on saying what was left when the pull request is merged later.
 - **An issue nobody can look at does not stand in the way.** While GitHub does not answer it stays in the queue, with that said in the list, and the
   others go first. When GitHub says that there is none, or none this login may see, that counts as a failed start: after a few it is held.
 - **What happened but could not be saved is saved by the next pass**, and once more when the server stops.
 - **A session asks as what it was when it asked.** An implementer whose work ends before the answer does not get a helper's say by it.
+  What it is at work on is read as the request comes in, after every change asked for before, and once more when the implementers of the server before are known.
+- **A worktree that may be taken is not free.** A start by the queue or by `startIssueSession` asks who runs in it, and does not go on when tmux or
+  Copilot's sessions cannot tell. That counts as a failed start, so after a few it is the user's to look at. The launcher keeps its old rule, since a user is watching there.
+- **A start that could not even be saved says so** in the list, and is tried again by every pass.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
   looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.

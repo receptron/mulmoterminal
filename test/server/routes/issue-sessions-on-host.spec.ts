@@ -7,12 +7,13 @@ import type { Express } from "express";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
-import type { SpawnSeeded } from "../../../server/git/issue-work.js";
+import type { StartIssueWorkDeps } from "../../../server/git/issue-work.js";
 
 const USER = "0b7d2c1e-1111-4222-8333-944455556666";
 const STRANGER = "2d9f4e3a-3333-4444-8555-b66677778888";
 const world = vi.hoisted(() => ({
   held: [] as string[] | null,
+  occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
   issue: {} as object,
   prs: [] as object[],
   prAsks: 0,
@@ -33,10 +34,13 @@ vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
 }));
 vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  startIssueWork: async (_repo: string, issue: number, _dir: string, { spawnSeeded }: { spawnSeeded: SpawnSeeded }) => ({
-    ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
-    ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`)),
-  }),
+  startIssueWork: async (_repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf }: StartIssueWorkDeps) => {
+    world.occupancyOf = occupancyOf;
+    return {
+      ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
+      ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`)),
+    };
+  },
 }));
 
 // Each server below is a process's worth of modules.
@@ -240,10 +244,29 @@ const loopOf = (author: string): ReviewLoop => ({
 it("keeps the reviewer of an implementer that has no terminal here", async () => {
   const made = await server();
   made.loops.set("o/r#3", { ...loopOf(await startedOne(made)), workspace: "/wt/review" });
+  world.held?.push(STRANGER);
   await soon(() => {
     vi.advanceTimersByTime(5000);
     expect(made.isKept(STRANGER)).toBe(true);
   });
+});
+
+it("takes no worktree for free while tmux does not say who runs", async () => {
+  await startedOne(await server());
+  world.held = null;
+  await expect(world.occupancyOf?.("/wt/7")).rejects.toThrow("tmux did not say");
+});
+
+it("goes by a pull request made after its implementer was started, not by an old one of the same branch", async () => {
+  const made = await server();
+  await startedOne(made);
+  world.prs = [{ number: 2, state: "MERGED", mergedAt: "2001-01-01T00:00:00Z", closedAt: "2001-01-01T00:00:00Z" }];
+  const asks = world.prAsks;
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(world.prAsks).toBeGreaterThan(asks + 1);
+  });
+  expect(saved()[0]).toMatchObject({ state: "running" });
 });
 
 it("reads the saved issues but writes nothing before the server has its address, which another may have", async () => {

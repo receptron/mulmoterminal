@@ -205,6 +205,34 @@ describe("closeImplementer", () => {
     expect(noteClosed).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining("r-mine"));
   });
 
+  it.each([
+    ["started for the same pull request meanwhile", { reviewer: "r-next", workspace: "/review/9" }, false],
+    ["being started for it", { reviewer: "", workspace: null }, false],
+    ["of the user's own, who works elsewhere", { reviewer: "r-next", workspace: null }, true],
+  ])("asks for the worktree of a reviewer it closes late to be removed or not: beside one %s", async (_what, next, isDropped) => {
+    loops.set("owner/repo#9", { ...loop(9, IMPLEMENTER, "r-mine"), workspace: "/review/9" });
+    ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
+    await closeImplementer(deps(), entry(), { holdsPlace: true });
+    stillOpen.clear();
+    loops.set("owner/repo#9", { ...loop(9, OTHER, next.reviewer), workspace: next.workspace });
+    dropWorkspace.mockClear();
+    await closeImplementer(deps(), sessions.get(IMPLEMENTER) ?? entry(), { holdsPlace: true });
+    expect(calls).toContain("close r-mine");
+    expect(dropWorkspace).toHaveBeenCalledTimes(isDropped ? 1 : 0);
+  });
+
+  it("answers only once what became of it is saved", async () => {
+    let save = (): void => undefined;
+    noteClosed.mockReturnValue(new Promise((resolve) => (save = resolve)));
+    let isOver = false;
+    const closing = closeImplementer(deps(), entry(), { holdsPlace: true }).then(() => (isOver = true));
+    await vi.waitFor(() => expect(noteClosed).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(isOver).toBe(false);
+    save();
+    await closing;
+  });
+
   it("holds the place through a second close that was asked for while the first one failed", async () => {
     const seen: unknown[] = [];
     dropWorkspace.mockImplementation(async () => void seen.push([...leaving.values()]));
@@ -214,7 +242,7 @@ describe("closeImplementer", () => {
     const both = [closeImplementer(deps(), working, { isForced: true }), closeImplementer(deps(), working, { isForced: true })];
     loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
     await both[0];
-    loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+    loops.set("owner/repo#11", loop(11, IMPLEMENTER, "r-mine"));
     await both[1];
     expect(seen.length).toBeGreaterThan(1);
     expect(seen).toEqual(seen.map(() => ["owner/repo#7"]));
@@ -252,7 +280,7 @@ describe("closeImplementer", () => {
   it("records a forced close of one still at work as ended, and one that would not close as still at work", async () => {
     const working = entry({ finished: null });
     const noted: unknown[] = [];
-    noteClosed.mockImplementation((of) => void noted.push(of.finished));
+    noteClosed.mockImplementation(async (of) => void noted.push(of.finished));
     stillOpen.add(IMPLEMENTER);
     await closeImplementer(deps(), working, { holdsPlace: true });
     expect([sessions.get(IMPLEMENTER)?.finished, ...noted]).toEqual([null, null]);

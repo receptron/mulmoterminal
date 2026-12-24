@@ -31,8 +31,8 @@ export interface StartRecords {
   /** Saved first, so that a server that stops in the middle does not start it twice. Or why it is not to be started; rejects
    *  when it cannot be saved. */
   claim: (request: StartRequest, by: StartedBy) => Promise<StartClaim | string>;
-  /** The issue whose implementer that session is this moment. */
-  workOf: (session: string) => QueuedIssue | undefined;
+  /** The issue whose implementer that session is by what was asked for before. Rejects when the issues cannot be read. */
+  workOf: (session: string) => Promise<QueuedIssue | undefined>;
 }
 
 export interface ClaimDeps {
@@ -69,19 +69,30 @@ async function standingOf(deps: ClaimDeps, request: StartRequest, { parent, work
   if (parent === null || (await deps.isUsers(parent))) return () => ({ refusal: null, from: null });
   const facts = await deps.factsOf(request.repo, request.issue);
   return (items) => {
-    const asker = work === undefined ? askerOf(items, parent, false) : { kind: "implementer" as const, of: work };
+    const asker = askerOf(items, parent, { work });
     return { refusal: directRefusal(request, asker, { facts, existing: items.get(issueKey(request)) }), from: originOf(asker) };
   };
-}
-
-function workOf(items: Items, session: string): QueuedIssue | undefined {
-  const asker = askerOf(items, session, false);
-  return asker.kind === "implementer" ? asker.of : undefined;
 }
 
 export interface Claims extends Pick<StartRecords, "claim" | "workOf"> {
   /** Once every start that was claimed is made or has failed. */
   settled: () => Promise<void>;
+}
+
+async function workIn(saved: SavedMap<QueuedIssue>, session: string): Promise<QueuedIssue | undefined> {
+  const asker = askerOf(await saved.current(), session);
+  return asker.kind === "implementer" ? asker.of : undefined;
+}
+
+/** What the session is at work on as its request comes in, which may end before the answer. Asked once more when the implementers
+ *  of the server before this one are known. */
+export async function askedDuring(
+  { workOf, notReady }: Pick<StartRecords, "workOf" | "notReady">,
+  session: string,
+): Promise<{ refusal: string | null; work: QueuedIssue | undefined }> {
+  const work = await workOf(session);
+  const refusal = await notReady();
+  return { refusal, work: work ?? (await workOf(session)) };
 }
 
 export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Claims {
@@ -127,7 +138,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
     settled: async () => {
       await Promise.all(underWay);
     },
-    workOf: (session) => workOf(saved.now(), session),
+    workOf: (session) => workIn(saved, session),
     async claim(request, by) {
       const key = issueKey(request);
       const standing = await standingOf(deps, request, by);

@@ -868,7 +868,7 @@ onBeforeUnmount(detachSpawnedChat);
 </script>
 
 <template>
-  <div class="flex flex-col h-screen w-screen overflow-hidden">
+  <div data-grid-view class="flex flex-col h-screen w-screen overflow-hidden">
     <AppToolbar
       :add-terminal-active="launchPanelOpen"
       :sort-mode="state.sortMode"

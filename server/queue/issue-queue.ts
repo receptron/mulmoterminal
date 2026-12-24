@@ -3,7 +3,7 @@ import { canStartHeld, needsUser, issueKey, type IssueRun, type QueuedIssue } fr
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
-import { createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
+import { askedDuring, createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
 import {
   addedText,
@@ -48,9 +48,9 @@ export interface IssueQueueOnHost extends StartRecords {
   takeOut: (issue: IssueName) => Promise<boolean>;
   markSeen: (issue: IssueName) => Promise<boolean>;
   /** The session of an implementer ended before its pull request did: it is the user's from then on. */
-  noteEnded: (entry: IssueSession) => void;
+  noteEnded: (entry: IssueSession) => Promise<void>;
   /** An implementer was closed, but for what `left` says, which the user reads in the list: only then its issue is settled. */
-  noteClosed: (entry: IssueSession, left: string | null) => void;
+  noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
   /** Looks at what stopped, and starts what is next. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
@@ -103,12 +103,12 @@ function every(intervalMs: number, now: () => number): () => boolean {
 
 const noter =
   (saved: SavedMap<QueuedIssue>) =>
-  (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): void => {
+  (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): Promise<void> => {
     const noted = saved.record((items) => {
       const item = items.get(issueKey(entry));
       if (item?.run?.session === entry.session) items.set(issueKey(entry), change(item));
     });
-    noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
+    return noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
   };
 
 /** What the user does with the issues on the page. */
@@ -186,16 +186,15 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     list: async () => listText(await saved.current()),
     ...pageActions(saved, { notReady, isStopping: () => isStopping }, () => void pass()),
     // A server that stops takes sessions with it: the next one looks what became of them.
-    noteEnded: (entry) => note(entry, (item) => (item.state === "running" && !isStopping ? ended(item, "ended") : item)),
+    noteEnded: (entry) => note(entry, (item) => (item.state === "running" && !isStopping ? ended(item, "ended", item.detail) : item)),
     noteClosed: ({ ...entry }, left) => note(entry, (item) => closed(item, entry.finished, left)),
     async add(request, session) {
-      // Whatever it says: an implementer of the server before this one asks as one.
-      await notReady();
+      const { work } = await askedDuring({ workOf: claims.workOf, notReady }, session);
       const [facts, refusal, isUsers] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), deps.isUsers(session)]);
       if (refusal !== null) return refusal;
       const admission = await saved.change((items): Admission => {
         if (isStopping) return { ok: false, error: STOPPING };
-        const admitted = admit(request, askerOf(items, session, isUsers), { facts, existing: items.get(issueKey(request)), nowMs: deps.now() });
+        const admitted = admit(request, askerOf(items, session, { isUsers, work }), { facts, existing: items.get(issueKey(request)), nowMs: deps.now() });
         if (admitted.ok) items.set(issueKey(request), admitted.item);
         return admitted;
       });
@@ -208,7 +207,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       if (unknown !== null) return unknown;
       const isUsers = await deps.isUsers(session);
       return saved.change((items) => {
-        const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, isUsers), items.get(issueKey(issue)));
+        const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, { isUsers }), items.get(issueKey(issue)));
         if (refusal === null) items.delete(issueKey(issue));
         return refusal ?? `${nameOf(issue)} is out of the queue.`;
       });

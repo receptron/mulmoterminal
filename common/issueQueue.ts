@@ -74,12 +74,17 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   isCount(value.startedAtMs) &&
   typeof value.isAssigned === "boolean";
 
+/** An issue that could not be started so many times in a row is held. */
+export const MAX_FAILED_STARTS = 3;
+
 const BEFORE_WORK: readonly unknown[] = ["queued", "outsider", "start-failed"];
 const AFTER_IT_BEGAN: readonly unknown[] = ["running", "closed-unmerged", "session-ended"];
 
 /** What an issue stands at goes with whether work on it has begun: as the server writes it, and in no other way. */
-const isWhole = ({ state, run, held, beganAtMs }: Record<string, unknown>): boolean => {
+const isWhole = ({ state, run, held, beganAtMs, failedStarts }: Record<string, unknown>): boolean => {
   if ((state === "held") !== (held !== null)) return false;
+  const maxFailed = state === "queued" ? MAX_FAILED_STARTS - 1 : MAX_FAILED_STARTS;
+  if (!isCount(failedStarts) || failedStarts > maxFailed) return false;
   const standsAt = held ?? state;
   if (BEFORE_WORK.includes(standsAt)) return run === null && beganAtMs === null;
   return !AFTER_IT_BEGAN.includes(standsAt) || (run !== null && beganAtMs !== null);
@@ -98,7 +103,6 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   typeof value.isApproved === "boolean" &&
   isOneOf(STATES, value.state) &&
   (value.beganAtMs === null || isCount(value.beganAtMs)) &&
-  isCount(value.failedStarts) &&
   (value.run === null || isIssueRun(value.run)) &&
   (value.held === null || isOneOf(HELD_REASONS, value.held)) &&
   isTextOrNull(value.detail) &&
