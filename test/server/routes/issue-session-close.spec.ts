@@ -221,6 +221,18 @@ describe("closeImplementer", () => {
     expect(dropWorkspace).toHaveBeenCalledTimes(isDropped ? 1 : 0);
   });
 
+  it("answers only once what became of it is saved", async () => {
+    let save = (): void => undefined;
+    noteClosed.mockReturnValue(new Promise((resolve) => (save = resolve)));
+    let isOver = false;
+    const closing = closeImplementer(deps(), entry(), { holdsPlace: true }).then(() => (isOver = true));
+    await vi.waitFor(() => expect(noteClosed).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(isOver).toBe(false);
+    save();
+    await closing;
+  });
+
   it("holds the place through a second close that was asked for while the first one failed", async () => {
     const seen: unknown[] = [];
     dropWorkspace.mockImplementation(async () => void seen.push([...leaving.values()]));
@@ -268,7 +280,7 @@ describe("closeImplementer", () => {
   it("records a forced close of one still at work as ended, and one that would not close as still at work", async () => {
     const working = entry({ finished: null });
     const noted: unknown[] = [];
-    noteClosed.mockImplementation((of) => void noted.push(of.finished));
+    noteClosed.mockImplementation(async (of) => void noted.push(of.finished));
     stillOpen.add(IMPLEMENTER);
     await closeImplementer(deps(), working, { holdsPlace: true });
     expect([sessions.get(IMPLEMENTER)?.finished, ...noted]).toEqual([null, null]);

@@ -25,6 +25,13 @@ it("names the copilot that still runs there, and none that has ended", async () 
   expect(await dirSession(dir, null, 42, new Set(["1c8e3d2f-2222-4333-8444-a55566667777"]))).toBeNull();
 });
 
+it("passes on that the store could not be read to one who must know", async () => {
+  const unreadable = async (): Promise<never> => {
+    throw new Error("locked");
+  };
+  await expect(dirSession(dir, null, 42, new Set([SURVIVOR]), unreadable)).rejects.toThrow("locked");
+});
+
 it("does not ask the store while nothing runs that has no terminal here", async () => {
   expect(await dirSession(dir, null, 42, new Set())).toBeNull();
   expect(listed).not.toHaveBeenCalled();

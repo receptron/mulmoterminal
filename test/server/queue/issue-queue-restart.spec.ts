@@ -219,6 +219,20 @@ describe("an implementer whose first prompt may not have been sent", () => {
     expect(await world.queue.list()).not.toContain(doubt);
   });
 
+  it.each(["a restart", "a long time"])("is shown beside what a close could not do, after %s, and leaves that when it was sent", async (after) => {
+    const [entry] = world.sessions.values();
+    if (entry) await world.queue.noteClosed(entry, "Could not close it.");
+    if (after === "a restart") restart();
+    else world.now += 300_000;
+    await looked();
+    await looked();
+    expect(saved()[0]?.detail).toMatch(/^Could not close it. (?!.*first prompt.*first prompt).*first prompt/);
+    if (after === "a restart") return;
+    spawn.mock.calls[0]?.[4]();
+    await settled();
+    expect(saved()[0]?.detail).toBe("Could not close it.");
+  });
+
   it("is not looked for in a session that does not run any more", async () => {
     world.running.delete("s-7");
     world.now += 300_000;

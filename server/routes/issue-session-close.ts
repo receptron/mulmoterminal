@@ -20,7 +20,7 @@ export interface IssueSessionCloseDeps {
   lookAtSessions: () => Promise<boolean>;
   isRunning: (session: string) => boolean;
   /** It was closed as `finished` says, or is still at work when that says nothing, but for what `left` says. */
-  noteClosed: (entry: IssueSession, left: string | null) => void;
+  noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
   /** Takes up the implementers of the server before this one, or says why that cannot be done now. */
   takeStock: () => Promise<string | null>;
   /** The issues, by key, whose implementer is being closed: none is started on them meanwhile. */
@@ -126,12 +126,12 @@ async function closeNow(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
   try {
     const result = await closeAll(deps, entry, isForced);
     // One that is the user's was not closed: what an earlier close left is still so.
-    if (result.kept === null || isLeft(result)) deps.noteClosed(entry, isLeft(result) ? closeSummary(entry, result) : null);
+    if (result.kept === null || isLeft(result)) await deps.noteClosed(entry, isLeft(result) ? closeSummary(entry, result) : null);
     return result;
   } catch (err) {
     // As it was, so that it can be closed again.
     deps.sessions.set(entry.session, Object.assign(entry, { finished }));
-    deps.noteClosed(entry, `Could not close session ${entry.session}: ${messageOf(err)}. Close its cell.`);
+    await deps.noteClosed(entry, `Could not close session ${entry.session}: ${messageOf(err)}. Close its cell.`);
     throw err;
   }
 }

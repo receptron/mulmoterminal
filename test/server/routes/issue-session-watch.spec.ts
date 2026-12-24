@@ -119,13 +119,25 @@ describe("watchIssueSessions", () => {
     prs.set("issue/7", { number: 9, state: "CLOSED" });
     running.delete("s-2");
     const order: string[] = [];
-    noteEnded.mockImplementation((entry) => void order.push(`ended ${entry.session}`));
+    noteEnded.mockImplementation(async (entry) => void order.push(`ended ${entry.session}`));
     closeFinished.mockImplementation(async (entry) => {
       order.push(`close ${entry.session}`);
       return "";
     });
     await watchIssueSessions(deps());
     expect(order.sort()).toEqual(["close s-1", "ended s-2"]);
+  });
+
+  it("tells the starter of an end only once that is saved", async () => {
+    running.delete("s-2");
+    let save = (): void => undefined;
+    noteEnded.mockReturnValue(new Promise((resolve) => (save = resolve)));
+    const looking = watchIssueSessions(deps());
+    await vi.waitFor(() => expect(noteEnded).toHaveBeenCalled());
+    expect(deliver).not.toHaveBeenCalled();
+    save();
+    await looking;
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it("does not finish an ended implementer on a pass gh could not answer, and sees its merge later", async () => {

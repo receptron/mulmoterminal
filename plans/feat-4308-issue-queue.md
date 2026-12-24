@@ -47,6 +47,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **An implementer that stopped is not followed again.** Its issue is held, and whoever opens the conversation again does so as the user: it takes no
   place and nobody closes it. A session that comes and goes has no moment at which it is certainly one or the other. Starting it again is the
   server's to do, by the same way in as every start (part 3).
+- **An end is saved before anybody is told of it**, so a server that stops in between tells it once, not twice, unless the disk refuses the write.
 - **A place is given back once, when the end is written down.** Until then an implementer that is not seen to run keeps it, since it can be opened
   again; from then on it never takes one again. One that is being closed holds its place until that is over only if it was at work until then. The session that started it is told of the end also when the user has opened the conversation meanwhile.
 - **Two implementers of one issue are closed one after the other**, for they share its place and its worktree. A reviewer that could not be closed is

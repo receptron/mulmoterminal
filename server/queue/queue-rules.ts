@@ -144,8 +144,11 @@ export function started(item: QueuedIssue, { session, parent, worktree, branch, 
 const NOT_ASSIGNED = "It is not certain that the implementer had its first prompt. Look at its cell.";
 const PROMPT_DUE_MS = 300_000;
 
+const isDoubted = ({ detail }: QueuedIssue): boolean => detail?.endsWith(NOT_ASSIGNED) === true;
+
 /** One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
-export const takenUp = (item: QueuedIssue): QueuedIssue => (item.run?.isAssigned === false ? { ...item, detail: NOT_ASSIGNED } : item);
+export const takenUp = (item: QueuedIssue): QueuedIssue =>
+  item.run?.isAssigned === false && !isDoubted(item) ? { ...item, detail: [item.detail, NOT_ASSIGNED].filter(Boolean).join(" ") } : item;
 
 /** What a server finds an issue to be that an earlier one saved. One it was starting was started when its session runs. */
 export function restored(item: QueuedIssue, isRunning: (session: string) => boolean): QueuedIssue {
@@ -157,11 +160,11 @@ export function restored(item: QueuedIssue, isRunning: (session: string) => bool
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>
-  item.run === null ? item : { ...item, detail: item.detail === NOT_ASSIGNED ? null : item.detail, run: { ...item.run, isAssigned: true } };
+  item.run === null ? item : { ...item, detail: item.detail?.replace(NOT_ASSIGNED, "").trim() || null, run: { ...item.run, isAssigned: true } };
 
 /** Its terminal here may have gone before the prompt was typed: the agent waits, and the user is told while the server runs too. */
-export const isPromptOverdue = ({ state, run, detail }: QueuedIssue, nowMs: number): boolean =>
-  state === "running" && detail === null && run?.isAssigned === false && nowMs - run.startedAtMs >= PROMPT_DUE_MS;
+export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
+  item.state === "running" && !isDoubted(item) && item.run?.isAssigned === false && nowMs - item.run.startedAtMs >= PROMPT_DUE_MS;
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 

@@ -19,7 +19,10 @@ vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
 }));
 vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  canReadCopilotSessions: async () => known.canReadCopilot,
+  certainCopilotSessionsForCwd: async () => {
+    if (!known.canReadCopilot) throw new Error("copilot's sessions could not be read");
+    return [];
+  },
 }));
 
 const { certainOccupancy, claimLaunch, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");

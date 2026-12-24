@@ -230,8 +230,8 @@ export function storeSurvivorCandidates(facts: {
 }
 
 /** Asked once for a directory, and only when something runs that no terminal here holds. */
-async function copilotIdsIn(spellings: readonly string[], isAnySurvivor: boolean): Promise<ReadonlySet<string>> {
-  const listed = isAnySurvivor ? await Promise.all(spellings.map(listCopilotSessionsForCwd)) : [];
+async function copilotIdsIn(spellings: readonly string[], isAnySurvivor: boolean, listCopilot: typeof listCopilotSessionsForCwd): Promise<ReadonlySet<string>> {
+  const listed = isAnySurvivor ? await Promise.all(spellings.map((spelling) => listCopilot(spelling))) : [];
   return new Set(listed.flat().map(({ id }) => id));
 }
 
@@ -240,7 +240,13 @@ async function copilotIdsIn(spellings: readonly string[], isAnySurvivor: boolean
  *  the value callers hand over as `running`, because it also refreshes the conversation logs the
  *  survivor pass below matches against, in the only order that cannot miss a session (see its
  *  header). */
-export async function dirSession(dir: string, tmuxCounts: Map<string, number> | null, now: number, running: ReadonlySet<string>): Promise<DirSession | null> {
+export async function dirSession(
+  dir: string,
+  tmuxCounts: Map<string, number> | null,
+  now: number,
+  running: ReadonlySet<string>,
+  listCopilot = listCopilotSessionsForCwd,
+): Promise<DirSession | null> {
   const canonical = canonicalPath(dir);
   const live = livePtyCandidates(canonical, tmuxCounts, now);
   const liveHere = (id: string): boolean => ptys.has(id);
@@ -266,6 +272,7 @@ export async function dirSession(dir: string, tmuxCounts: Map<string, number> | 
   const copilotIds = await copilotIdsIn(
     spellings,
     [...running].some((id) => !liveHere(id)),
+    listCopilot,
   );
   const copilotSurvivors = storeSurvivorCandidates({ ...facts, agent: "copilot", conversationInDir: (id) => copilotIds.has(id) });
   return pickDirSession([

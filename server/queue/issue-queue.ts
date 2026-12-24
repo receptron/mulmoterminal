@@ -25,9 +25,9 @@ export interface IssueQueueOnHost extends StartRecords {
   drop: (issue: { repo: string; issue: number }, askedBy: string) => Promise<string>;
   list: () => Promise<string>;
   /** The session of an implementer ended before its pull request did: it is the user's from then on. */
-  noteEnded: (entry: IssueSession) => void;
+  noteEnded: (entry: IssueSession) => Promise<void>;
   /** An implementer was closed, but for what `left` says, which the user reads in the list: only then its issue is settled. */
-  noteClosed: (entry: IssueSession, left: string | null) => void;
+  noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
   /** Looks at what stopped, and starts what is next. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
@@ -80,12 +80,12 @@ function every(intervalMs: number, now: () => number): () => boolean {
 
 const noter =
   (saved: SavedMap<QueuedIssue>) =>
-  (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): void => {
+  (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): Promise<void> => {
     const noted = saved.record((items) => {
       const item = items.get(issueKey(entry));
       if (item?.run?.session === entry.session) items.set(issueKey(entry), change(item));
     });
-    noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
+    return noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
   };
 
 async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<void> {
@@ -129,7 +129,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     noteEnded: (entry) => note(entry, (item) => (item.state === "running" && !isStopping ? ended(item, "ended", item.detail) : item)),
     noteClosed: (entry, left) => {
       const end = entry.finished;
-      note(entry, (item) => closed(item, end, left));
+      return note(entry, (item) => closed(item, end, left));
     },
     async add(request, session) {
       const { work } = await askedDuring({ workOf: claims.workOf, notReady }, session);
