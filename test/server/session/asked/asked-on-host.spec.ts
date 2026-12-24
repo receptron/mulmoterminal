@@ -280,10 +280,30 @@ describe("typing an answer", () => {
   });
   it("types nothing into the agent's startup screen", async () => {
     screen = "";
-    noteAgentStarted(ID, "claude", false);
+    noteAgentStarted(ID, false, true);
     expect(await typed()).toBe("undelivered");
     forgetAgentStartup(ID);
     expect(await typed()).toBe("sent");
+  });
+  it("types nothing after an Enter that may not have reached the startup screen", async () => {
+    screen = "";
+    const entry = ptys.get(ID);
+    if (entry) ptys.set(ID, { ...entry, tmux: true });
+    noteAgentStarted(ID, false, true);
+    noteInput(ID, "\r");
+    expect(await typed()).toBe("undelivered");
+    forgetAgentStartup(ID);
+  });
+  it("types nothing over a dialog that opened while the screen was read for the startup screen", async () => {
+    screen = "\u276f \n  ? for shortcuts";
+    const entry = ptys.get(ID);
+    if (entry) ptys.set(ID, { ...entry, tmux: true });
+    noteAgentStarted(ID, false, true);
+    noteInput(ID, "\r");
+    whileReadingScreen = [() => noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } })];
+    expect(await typed()).toBe("undelivered");
+    expect(written).toEqual([]);
+    forgetAgentStartup(ID);
   });
   it("types nothing over a permission prompt, whatever other call has ended since", async () => {
     noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } });
@@ -320,7 +340,7 @@ describe("typing an answer", () => {
         },
       ],
       ["the dialogs of two subagents", () => ["one", "two"].forEach((agent) => question(agent))],
-      ["a startup screen", () => noteAgentStarted(ID, "claude", false)],
+      ["a startup screen", () => noteAgentStarted(ID, false, true)],
       ["tmux keeping the keys", () => takesKeys.push(...Array(9).fill(false))],
     ];
     const nothing = () => undefined;

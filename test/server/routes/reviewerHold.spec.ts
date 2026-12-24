@@ -2,9 +2,9 @@
 // The notice that a reviewer waits for the user is told while it is true, and at no later time.
 import { beforeEach, describe, expect, it } from "vitest";
 import { noticingHold } from "../../../server/routes/reviewerHold.js";
-import type { DeliveryDeps } from "../../../server/routes/deliverWhenFree.js";
+import type { HoldNoticeDeps } from "../../../server/routes/holdNotice.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
-import { InputBlockedError, NotTypedError } from "../../../server/backends/remoteHost/terminalInput.js";
+import { GivenUpError, InputBlockedError, NotTypedError } from "../../../server/backends/remoteHost/terminalInput.js";
 
 const [AUTHOR, REVIEWER] = ["author", "reviewer"];
 const HELD = expect.stringMatching(/round 1 is paused/);
@@ -16,17 +16,23 @@ let authorAway: boolean;
 let beforePaste: () => void;
 /** What happens between the paste and the Enter. */
 let afterPaste: () => void;
+/** What happens while the send looks at the author's screen, the last thing it does before it types. */
+let whileLooking: () => void;
+let mark: string;
 let typed: string[];
 let submitted: string[];
 let sleepers: (() => void)[];
 
-const deps: DeliveryDeps = {
+const deps: HoldNoticeDeps = {
   openQuestion: async () => null,
   textLeft: () => false,
   permissionPending: (session) => session === REVIEWER && held,
-  send: async (session, text, { blocked }) => {
+  holdMark: (session) => `${session} ${mark}`,
+  send: async (session, text, { blocked, isGivenUp }) => {
     beforePaste();
     if (await blocked?.()) throw new InputBlockedError();
+    whileLooking();
+    if (isGivenUp?.()) throw new GivenUpError(session);
     if (authorAway) throw new NotTypedError(session);
     typed.push(text);
     afterPaste();
@@ -54,7 +60,9 @@ const reader = (): (() => Promise<string>) =>
   );
 
 beforeEach(() => {
-  loop = { repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true };
+  loop = { repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 };
+  mark = "asked";
+  whileLooking = () => {};
   [held, authorAway] = [true, true];
   beforePaste = () => {};
   afterPaste = () => {};
@@ -88,7 +96,7 @@ describe("noticingHold, while the author takes no input", () => {
 
   it.each([
     ["the round ended", () => void Object.assign(loop, { running: false })],
-    ["the next round runs on the same loop", () => void loop.rounds.push({ head: "a", verdict: "changes" })],
+    ["the next round runs on the same loop", () => void Object.assign(loop, { launches: 2 })],
   ])("tells nothing once %s", async (_what, happen) => {
     await poll(reader());
     happen();
@@ -109,6 +117,37 @@ it("does not take up an answered notice again when the reviewer is held once mor
   beforePaste = () => {};
   held = true;
   await poll(read);
+  await retry();
+  expect(submitted).toEqual([HELD]);
+});
+
+it.each([
+  [
+    "the reviewer is answered",
+    () => {
+      held = false;
+      mark = "answered";
+    },
+  ],
+  ["the round ends", () => void Object.assign(loop, { running: false })],
+])("types nothing when %s while the author's screen is looked at", async (_what, happen) => {
+  authorAway = false;
+  whileLooking = happen;
+  await poll(reader());
+  whileLooking = () => {};
+  await retry();
+  expect(typed).toEqual([]);
+  expect(sleepers).toEqual([]);
+});
+
+it("is told a little later when the reviewer asks something else meanwhile", async () => {
+  authorAway = false;
+  whileLooking = () => {
+    mark = "asked again";
+  };
+  await poll(reader());
+  expect(typed).toEqual([]);
+  whileLooking = () => {};
   await retry();
   expect(submitted).toEqual([HELD]);
 });

@@ -98,10 +98,10 @@ interface Watch {
  *
  *  Deferring it costs one cached module resolution the first time a watch actually fires, which is
  *  minutes after the tool call that started it and never at all for a watch nothing changes. */
-const deliver = async (sessionId: string, text: string): Promise<void> => {
+const deliver = async (sessionId: string, text: string, cancelled: () => boolean): Promise<void> => {
   const { sendToSession } = await import("./session-input.js");
   // Asked again right before it is typed: the send may wait its turn and look at the screen first.
-  await sendToSession(sessionId, text, { isGivenUp: () => !deliverable(sessionId) });
+  await sendToSession(sessionId, text, { isGivenUp: () => cancelled() || !deliverable(sessionId) });
 };
 
 const bySession = new Map<string, Map<string, Watch>>();
@@ -206,7 +206,7 @@ function attemptNotice(sessionId: string, notice: Notice): void {
     again();
     return;
   }
-  void deliver(sessionId, notice.text)
+  void deliver(sessionId, notice.text, () => owed.get(sessionId)?.has(notice) !== true)
     .then(() => forgetNotice(sessionId, notice))
     // The PTY went between the check and the write. Back in the queue, and it waits like everything
     // else -- there is no caller left holding this to report a failure to. One that may be there
@@ -252,7 +252,7 @@ function flush(watch: Watch): void {
   }
   const taken = watch.pending;
   watch.pending = new Set();
-  void deliver(watch.sessionId, changeLine(watch, taken.size)).catch((err) => {
+  void deliver(watch.sessionId, changeLine(watch, taken.size), () => watch.stopped).catch((err) => {
     if (mayBeTyped(err)) return;
     // Put them back rather than dropping them -- anything that arrived in the meantime merges with
     // them, which is what coalescing means, and the union is still one record per id.

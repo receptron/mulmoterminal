@@ -2,9 +2,12 @@
 // take the later ones off the screen: the next edit would be built without them, and save that.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises, type DOMWrapper } from "@vue/test-utils";
+import { noteConfigAdopted } from "../../../../src/composables/configAdopted";
 import AppSettingsModal from "../../../../src/components/AppSettingsModal.vue";
 import { useAppConfig } from "../../../../src/composables/useAppConfig";
 import { en } from "../../../../src/i18n/en";
+
+noteConfigAdopted();
 
 let sent: Record<string, unknown>[] = [];
 let held: ((refused?: boolean) => void)[] = [];

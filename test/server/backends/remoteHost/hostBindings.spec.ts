@@ -47,6 +47,7 @@ vi.mock("../../../../server/session/write-to-session.js", async (importOriginal)
 
 import { createTerminalSessionHandlers } from "../../../../server/backends/remoteHost/handlers/terminalSession.js";
 import { initRemoteHost } from "../../../../server/backends/remoteHost/hostBindings.js";
+import { sendChatToSession } from "../../../../server/session/session-input.js";
 import { ptys } from "../../../../server/session/registry.js";
 import { LAUNCH_TERMINAL_CHANNEL } from "../../../../common/launchAgent.js";
 
@@ -198,5 +199,15 @@ describe("initRemoteHost — what the phone types", () => {
       [pane, "\x1b[200~ls\x1b[201~"],
       [pane, "\r"],
     ]);
+  });
+
+  // Two queues would type paste, paste, Enter, Enter: one message made of two, and an empty one.
+  it("waits for what the chat is sending there", async () => {
+    Object.assign(typed, { agentInFront: true, chunks: [] });
+    initRemoteHostBackend.mockClear();
+    initRemoteHost({ spawnClaudePty: vi.fn(), toolStores: { toolCallsStore: { get: vi.fn() } }, outputBufferLimit: 1024 } as never);
+    const { sendTerminalInput } = createTerminalSessionHandlers(initRemoteHostBackend.mock.calls[0][0]);
+    await Promise.all([sendChatToSession(SURVIVOR_SESSION, "chat"), sendTerminalInput({ sessionId: SURVIVOR_SESSION, text: "phone" })]);
+    expect(typed.chunks.map(([, chunk]) => chunk)).toEqual(["\x1b[200~chat\x1b[201~", "\r", "\x1b[200~phone\x1b[201~", "\r"]);
   });
 });

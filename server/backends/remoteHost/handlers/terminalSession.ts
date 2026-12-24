@@ -48,6 +48,7 @@ type TerminalSessionDeps = Pick<
   | "writeToPaneInFront"
   | "chains"
   | "noteBox"
+  | "recipient"
   | "canClearBox"
   | "submitSequence"
   | "sessionAgent"

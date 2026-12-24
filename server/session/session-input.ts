@@ -24,6 +24,7 @@ import { getTerminalSubmit } from "../config/config-routes.js";
 import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession } from "../backends/remoteHost/terminalInput.js";
 import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
+import { mayBeAtStartup } from "./startup-over.js";
 import { inputBoxFreeAfter } from "./input-box-free.js";
 import { noteBox } from "./left-in-box.js";
 import { agentScreenText } from "./permissionPane.js";
@@ -56,14 +57,25 @@ const chatClear = createChatClearGate(
 // turn that reply just began.
 const hostWrite = notingPastes(writeForHost, chatClear);
 const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
+const recipient = (sessionId: string) => ptys.get(sessionId);
 const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
 
-// Any dialog of the session's, a subagent's too: the Enter of a message would answer it.
-const dialogOpen = async (sessionId: string): Promise<boolean> => (await standingDialogs(sessionId, agentScreenText)).length > 0;
+// Any dialog of the session's, a subagent's too: the Enter of a message would answer it. An agent still at its trust dialog or
+// its login has reported none.
+const dialogOpen = async (sessionId: string): Promise<boolean> =>
+  (await mayBeAtStartup(sessionId, agentScreenText)) || (await standingDialogs(sessionId, agentScreenText)).length > 0;
 
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
  *  Rejects when the session has no live PTY in this process. */
-export const sendToSession = createTerminalInputSender({ chains: hostChains, writeToSession: hostWrite, dialogOpen, noteBox, submitSequence, sessionAgent });
+export const sendToSession = createTerminalInputSender({
+  chains: hostChains,
+  writeToSession: hostWrite,
+  dialogOpen,
+  noteBox,
+  recipient,
+  submitSequence,
+  sessionAgent,
+});
 
 // The chat view's sender (#3610). Unlike the one above it DOES empty the input box first: the user
 // asked for this send, from a view that shows no terminal, and a draft left in the box would be
@@ -74,6 +86,7 @@ export const usersSender = {
   writeToSession: hostWrite,
   canClearBox: (sessionId: string) => chatClear.mayClear(sessionId),
   noteBox,
+  recipient,
   submitSequence,
   sessionAgent,
 };

@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, type MockInstance } from "vitest";
 import { mount, flushPromises, type DOMWrapper } from "@vue/test-utils";
 import type { Component } from "vue";
+import { noteConfigAdopted } from "../../../../src/composables/configAdopted";
 import TerminalKeysSection from "../../../../src/components/settings/TerminalKeysSection.vue";
 import GitHubSection from "../../../../src/components/settings/GitHubSection.vue";
 import SessionSection from "../../../../src/components/settings/SessionSection.vue";
@@ -10,6 +11,8 @@ import AppSettingsModal from "../../../../src/components/AppSettingsModal.vue";
 import { useAppConfig } from "../../../../src/composables/useAppConfig";
 import { NOTIFY_KINDS } from "../../../../common/notifyKinds";
 import { postConfigField } from "../../../../src/composables/postConfigField";
+
+noteConfigAdopted();
 
 const server = vi.hoisted(() => ({ ok: false, hold: [] as Promise<void>[] }));
 // Answers a macrotask later, as a real request does: the control has been redrawn by then.

@@ -19,7 +19,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { setFirestoreAccessor, setSharedCollectionsSupport } from "@mulmoclaude/core/collection/server";
 import { useSharedApp } from "../../../server/infra/tools/use-shared-app-tool.js";
-import { startWatch, stopWatchesFor } from "../../../server/session/shared-app-watches.js";
+import { startWatch, stopWatch, stopWatchesFor } from "../../../server/session/shared-app-watches.js";
 import { InputBlockedError, SubmitLostError } from "../../../server/backends/remoteHost/terminalInput.js";
 import { joinApp } from "../../../server/backends/sharedApp/participate/app.js";
 import { AID, bookingsPath, freshBag, ME, publishApp, slotsPath, type Bag } from "../../support/participateHarness.js";
@@ -48,6 +48,7 @@ const term = vi.hoisted(() => ({
   quietFor: new Map<string, number>(),
   sent: [] as { sessionId: string; text: string }[],
   sendFails: false,
+  textLeft: false,
   mayBeTyped: null as Error | null,
   /** What happens while the send looks at the screen, right before it would type. */
   meanwhile: null as (() => void) | null,
@@ -59,6 +60,7 @@ vi.mock("../../../server/session/registry.js", () => ({ ptys: term.ptys, activit
 vi.mock("../../../server/session/write-to-session.js", () => ({
   msSinceUserInput: (sessionId: string) => term.quietFor.get(sessionId) ?? Number.POSITIVE_INFINITY,
 }));
+vi.mock("../../../server/session/left-in-box.js", () => ({ textLeftInBox: () => term.textLeft }));
 vi.mock("../../../server/session/session-input.js", () => ({
   sendToSession: (sessionId: string, text: string, options?: { isGivenUp?: () => boolean }) => {
     term.meanwhile?.();
@@ -79,6 +81,8 @@ const COALESCE_MS = 1500;
 const HOLD_MS = 5000;
 
 const run = (args: Record<string, unknown>, sessionId: string | undefined = SESSION): Promise<string> => useSharedApp(args, sessionId);
+const fires = (listener: Bag["listeners"][number]): void => listener.fire(1);
+const fails = (listener: Bag["listeners"][number]): void => listener.fail(new Error("unavailable"));
 const publish = (options: Parameters<typeof publishApp>[1] = {}): void => publishApp(bag, options);
 const watch = (cid = "bookings", sessionId: string | undefined = SESSION): Promise<string> => run({ action: "watch", slug: "sakura", cid }, sessionId);
 const unwatch = (cid = "bookings", sessionId: string | undefined = SESSION): Promise<string> => run({ action: "unwatch", slug: "sakura", cid }, sessionId);
@@ -107,6 +111,7 @@ describe("useSharedApp — watching a collection", () => {
     term.quietFor.clear();
     term.sent.length = 0;
     term.sendFails = false;
+    term.textLeft = false;
     term.meanwhile = null;
     // A session at its prompt, whose user is not typing: the ordinary case, so a test that wants a
     // hold says so rather than every test having to say it does not.
@@ -348,25 +353,28 @@ describe("useSharedApp — watching a collection", () => {
     expect(term.sent).toHaveLength(1);
   });
 
-  it("waits for the user to stop typing", async () => {
+  it.each([
+    ["the user to stop typing", () => void term.quietFor.set(SESSION, 200), () => void term.quietFor.set(SESSION, 60_000)],
+    ["text the host left in the input box to be gone", () => void (term.textLeft = true), () => void (term.textLeft = false)],
+  ])("waits for %s", async (_what, hold, release) => {
     publish();
     await watch();
     settle();
-    term.quietFor.set(SESSION, 200);
+    hold();
     bag.listeners[0].fire(1);
     await vi.advanceTimersByTimeAsync(COALESCE_MS + HOLD_MS);
     // An agent's input box keeps a half-written draft until it is submitted, so our line would be
     // submitted merged with it. The phone may empty that box because the user asked for that send;
     // nothing the user did not ask for gets to throw their sentence away.
     expect(term.sent).toHaveLength(0);
-    term.quietFor.set(SESSION, 60_000);
+    release();
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     expect(term.sent).toHaveLength(1);
   });
 
   it.each([
-    ["a change", (listener: Bag["listeners"][number]) => listener.fire(1), "1 record changed"],
-    ["the end of the watch", (listener: Bag["listeners"][number]) => listener.fail(new Error("unavailable")), "has ENDED"],
+    ["a change", fires, "1 record changed"],
+    ["the end of the watch", fails, "has ENDED"],
   ])("waits too when the user starts typing while the send looks at the screen: %s", async (_what, happen, expected) => {
     publish();
     await watch();
@@ -379,6 +387,22 @@ describe("useSharedApp — watching a collection", () => {
     term.quietFor.set(SESSION, 60_000);
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     expect(texts()).toEqual([expect.stringContaining(expected)]);
+  });
+
+  it.each([
+    ["a change of a watch that is stopped", fires, () => void stopWatch(SESSION, "sakura", "bookings")],
+    ["a change once the session ended", fires, () => stopWatchesFor(SESSION)],
+    ["the end of a watch once the session ended", fails, () => stopWatchesFor(SESSION)],
+  ])("does not type %s while the send looks at the screen", async (_what, happens, stop) => {
+    publish();
+    await watch();
+    settle();
+    term.meanwhile = stop;
+    happens(bag.listeners[0]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS + HOLD_MS);
+    term.meanwhile = null;
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(term.sent).toHaveLength(0);
   });
 
   it("holds while the session has no live pty, and keeps the count", async () => {

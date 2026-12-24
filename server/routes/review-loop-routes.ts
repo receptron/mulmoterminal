@@ -6,9 +6,10 @@
 // Host tools before the plugin catch-all. Addressing is sendToSession's rule: a reviewer the caller
 // names must be a session it started (routes/sessionAsk.ts), and the header naming the caller is an
 // assertion. Left unnamed, the reviewer is MulmoTerminal's to start, on the PR's head (#3425).
+import type { HoldNoticeDeps } from "./holdNotice.js";
 import type { Express, Request, Response } from "express";
 import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
-import { InputBlockedError, mayBeTyped } from "../backends/remoteHost/terminalInput.js";
+import { GivenUpError, InputBlockedError, mayBeTyped } from "../backends/remoteHost/terminalInput.js";
 import { deliverWhenFree, inputHeld } from "./deliverWhenFree.js";
 import { noticingHold } from "./reviewerHold.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
@@ -50,7 +51,7 @@ export interface ReviewWorkspaces {
   drop: (loop: ReviewLoop) => Promise<void>;
 }
 
-export interface ReviewLoopRouteDeps extends SessionAskRouteDeps {
+export interface ReviewLoopRouteDeps extends SessionAskRouteDeps, HoldNoticeDeps {
   loops: Map<string, ReviewLoop>;
   /** The repository's declared review settings, or why there are none to run a loop with. */
   settingsOf: (repo: string) => Promise<ReviewSettings | string>;
@@ -103,13 +104,18 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const { loop } = run;
   const key = loopKey(loop);
   const ended = (): boolean => deps.loops.get(key) !== loop;
-  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, ended) };
+  let answered = false;
+  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, () => answered || ended()) };
   const wait = await reviewerAnswer(deps, watched, () => ended() || deps.agentOf(loop.reviewer) === undefined);
+  answered = true;
   if (ended()) return;
   const text = await roundResult(deps, run, wait);
   if (ended()) return;
   loop.running = false;
-  await deliverWhenFree(deps, loop.author, text, ended, "requestReview");
+  const { launches } = loop;
+  // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
+  const superseded = (): boolean => ended() || loop.launches !== launches;
+  await deliverWhenFree(deps, loop.author, text, { ended: superseded, movedSince: () => superseded() || loop.running }, "requestReview");
 }
 
 /** The PR's loop, unless the session that ran it is no longer running here — a closed or crashed
@@ -168,7 +174,8 @@ const unsubmittedNote = (err: unknown): string =>
     : "It is not certain that it was submitted, though: if the request is still in that reviewer's input box, ask the user to press Enter there.";
 
 function sendFailure(reviewer: string, err: unknown): string {
-  if (err instanceof InputBlockedError) return `Reviewer session ${reviewer} is waiting on a question dialog or a permission prompt; nothing was sent.`;
+  if (err instanceof InputBlockedError)
+    return `Reviewer session ${reviewer} is waiting on a question dialog, a permission prompt or a screen of its start; nothing was sent.`;
   return `Could not send to reviewer session ${reviewer}: ${messageOf(err)}`;
 }
 
@@ -181,7 +188,16 @@ function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedReq
     roundRefusal(existing, { author: caller, reviewer: request.reviewer, head: checked.head }, checked.settings) ??
     reviewerRefusal(deps.loops.values(), request, request.reviewer);
   if (refusal !== null) return refusal;
-  const loop = existing ?? { repo: request.repo, pr: request.pr, author: caller, reviewer: request.reviewer, workspace: null, rounds: [], running: false };
+  const loop = existing ?? {
+    repo: request.repo,
+    pr: request.pr,
+    author: caller,
+    reviewer: request.reviewer,
+    workspace: null,
+    rounds: [],
+    running: false,
+    launches: 0,
+  };
   loop.running = true;
   deps.loops.set(key, loop);
   return loop;
@@ -196,7 +212,7 @@ async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, star
 /** A claim given back: a loop that never ran a round goes, so the next request starts clean. */
 function releaseClaim(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   loop.running = false;
-  if (loop.rounds.length === 0 && loop.workspace === null) deps.loops.delete(loopKey(loop));
+  if (loop.rounds.length === 0 && loop.workspace === null && deps.loops.get(loopKey(loop)) === loop) deps.loops.delete(loopKey(loop));
 }
 
 const roundText = (deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked): string =>
@@ -205,6 +221,7 @@ const roundText = (deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked
 /** The round is with the reviewer: wait for it in the background, and tell the caller so. */
 function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, sent: string, readTurn: RoundRun["readTurn"], isWith = "was sent to"): string {
   const round = loop.rounds.length + 1;
+  loop.launches += 1;
   deps.spawned.rememberSent(loop.reviewer, sent);
   runRound(deps, { loop, settings: checked.settings, head: checked.head, sent, readTurn }).catch((err: unknown) =>
     console.error(`[requestReview] round ${round} of ${loopKey(loop)} failed: ${messageOf(err)}`),
@@ -226,16 +243,17 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
     loop.running = false;
     return `Could not move reviewer session ${loop.reviewer} to ${checked.head}: ${moved}`;
   }
-  if (deps.loops.get(loopKey(loop)) !== loop)
-    return `The review of ${loop.repo}#${loop.pr} ended while its reviewer's worktree was being moved; nothing was sent.`;
+  const dropped = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
+  const droppedText = `The review of ${loop.repo}#${loop.pr} ended before its request was typed; nothing was sent.`;
+  if (dropped()) return droppedText;
   const sent = roundText(deps, loop, checked);
   try {
-    await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer) });
+    await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer), isGivenUp: dropped });
   } catch (err) {
     // The reviewer may be at work on it, or will be once the user presses Enter: a second request would go in beside it.
     if (mayBeTyped(err)) return `${launch(deps, loop, checked, sent, readTurn, "is awaited from")} ${unsubmittedNote(err)}`;
     loop.running = false;
-    return sendFailure(loop.reviewer, err);
+    return err instanceof GivenUpError ? droppedText : sendFailure(loop.reviewer, err);
   }
   return launch(deps, loop, checked, sent, readTurn);
 }

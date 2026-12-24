@@ -17,7 +17,8 @@ const host = vi.hoisted(() => ({
 vi.mock("../../../server/session/registry.js", () => host);
 const config = vi.hoisted((): { submit: string | undefined } => ({ submit: undefined }));
 vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => config.submit }));
-const pane = vi.hoisted((): { ways: string[]; write: (chunk: string) => WriteOutcome; screen: string | null } => ({
+const pane = vi.hoisted((): { ways: string[]; write: (chunk: string) => WriteOutcome; screen: string | null; onRead: () => void } => ({
+  onRead: () => undefined,
   ways: [],
   write: () => "refused",
   screen: null,
@@ -25,7 +26,8 @@ const pane = vi.hoisted((): { ways: string[]; write: (chunk: string) => WriteOut
 vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxIsPsmux: () => false,
-  tmuxCaptureAgentScreenAsync: async () => pane.screen,
+  tmuxClearStartupMark: async () => undefined,
+  tmuxCaptureAgentScreenAsync: async () => (pane.onRead(), pane.screen),
   tmuxWriteToPane: (_id: string, chunk: string) => (pane.ways.push("alone"), pane.write(chunk)),
   tmuxTypeToAgent: (_id: string, chunk: string) => (pane.ways.push("agent"), pane.write(chunk)),
 }));
@@ -33,7 +35,9 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
 const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSession, sendToSession } =
   await import("../../../server/session/session-input.js");
 const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeForHost } = await import("../../../server/session/write-to-session.js");
-const { InputBlockedError } = await import("../../../server/backends/remoteHost/terminalInput.js");
+const { InputBlockedError, NotTypedError, SubmitLostError } = await import("../../../server/backends/remoteHost/terminalInput.js");
+const { forgetAgentStartup, noteAgentHook, noteAgentStarted } = await import("../../../server/session/agent-startup.js");
+const { textLeftInBox } = await import("../../../server/session/left-in-box.js");
 const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
 
@@ -256,6 +260,114 @@ describe("a message, while a permission is on record that the user has typed int
     expect(written).toHaveLength(1);
     expect(written).not.toContain("\r");
     forgetUserInputClock(id);
+  });
+});
+
+it("types no reply over a screen the agent shows before its first hook, and types it after", async () => {
+  const { id, written } = idleClaude();
+  noteAgentStarted(id, false, true);
+  await expect(sendToSession(id, "x")).rejects.toThrow(InputBlockedError);
+  expect(written).toEqual([]);
+  noteAgentHook(id);
+  const sent = sendToSession(id, "x");
+  await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+  await sent;
+  expect(written.at(-1)).toBe("\r");
+  forgetUserInputClock(id);
+  forgetAgentStartup(id);
+});
+
+it.each([
+  ["the chat", sendChatToSession],
+  ["everyone else", sendToSession],
+])("takes nothing from %s after an Enter that may have gone to a popup, until the startup screen is gone", async (_who, sender) => {
+  const { id, written } = idleClaude();
+  host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+  pane.write = (chunk) => (written.push(chunk), "written");
+  pane.screen = "Trust this folder?\n❯ 1. Yes\n  2. No";
+  noteAgentStarted(id, false, true);
+  noteInput(id, "\r");
+  await expect(sender(id, "x")).rejects.toThrow(InputBlockedError);
+  expect(written).toEqual([]);
+  pane.screen = "❯ \n  ? for shortcuts";
+  const sent = sender(id, "x");
+  await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+  await sent;
+  expect(written.at(-1)).toBe("\r");
+  forgetUserInputClock(id);
+  forgetAgentStartup(id);
+});
+
+describe.each([
+  ["the chat", sendChatToSession],
+  ["everyone else", sendToSession],
+])("an agent started again under the same id, for %s", (_who, sender) => {
+  const restart = (id: string, written: string[]): void => {
+    host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+    pane.write = (chunk) => (written.push(chunk), "written");
+    noteAgentStarted(id, false, true);
+  };
+
+  it("gets nothing of a message that was checked against the one before it", async () => {
+    const { id, written } = idleClaude();
+    // The restart comes as the screen is read for a dialog, after the startup screen was asked about.
+    host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+    host.activity.set(id, { working: false, dialogs: [{ kind: "permission", at: Date.now() - 1, call: "ls" }] });
+    noteInput(id, "\u001b");
+    pane.onRead = () => {
+      host.activity.set(id, { working: false });
+      restart(id, written);
+    };
+    await expect(sender(id, "x")).rejects.toThrow(NotTypedError);
+    pane.onRead = () => undefined;
+    forgetUserInputClock(id);
+    expect(written).toEqual([]);
+    forgetAgentStartup(id);
+  });
+
+  it("does not get the Enter of one that was typed before", async () => {
+    const { id, written } = idleClaude();
+    const sent = sender(id, "x");
+    const failed = expect(sent).rejects.toThrow(SubmitLostError);
+    await vi.advanceTimersByTimeAsync(1);
+    restart(id, written);
+    noteAgentHook(id);
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+    await failed;
+    expect(written).toHaveLength(1);
+    forgetAgentStartup(id);
+  });
+});
+
+describe.each([
+  ["the chat", sendChatToSession],
+  ["everyone else", sendToSession],
+])("the text of a message from %s", (_who, sender) => {
+  /** Sends into a session whose Enter ends as told, and says whether its text counts as left there. */
+  const leftBy = async (enter: WriteOutcome): Promise<{ id: string; left: boolean }> => {
+    const { id } = idleClaude();
+    host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+    pane.write = (chunk) => (chunk === "\r" ? enter : "written");
+    const sent = sender(id, "x").catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(textLeftInBox(id)).toBe(true);
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+    await sent;
+    return { id, left: textLeftInBox(id) };
+  };
+
+  it("is not left in the box once its Enter was confirmed", async () => {
+    expect((await leftBy("written")).left).toBe(false);
+  });
+
+  it.each<[WriteOutcome]>([["refused"], ["unsure"]])("is left there when its Enter was %s, until the chat's Stop empties the box", async (enter) => {
+    const { id, left } = await leftBy(enter);
+    expect(left).toBe(true);
+    pane.write = () => "written";
+    vi.advanceTimersByTime(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS);
+    await interruptChatSession(id);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(textLeftInBox(id)).toBe(false);
   });
 });
 

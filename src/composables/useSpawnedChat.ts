@@ -38,6 +38,8 @@ export interface SpawnedChatRequest {
   behind?: boolean;
   /** The user went to something else while it was being started: it gets its cell, and what they have on screen stays. */
   aside?: boolean;
+  /** The user asked to see this one: a sorted grid turns to the page it is on, which is not where it was inserted. */
+  turnsPage?: boolean;
   /** A collection card is ALREADY waiting in this session's Canvas, so the cell should arrive
    *  enlarged with the pane open — otherwise the card sits behind two gestures nobody knows to
    *  make.

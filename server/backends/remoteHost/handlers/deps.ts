@@ -52,6 +52,7 @@ export interface RemoteHostHandlerDeps {
   // Shared with the host's other senders to the same terminals (terminalInput.ts).
   chains?: TerminalInputDeps["chains"];
   noteBox?: TerminalInputDeps["noteBox"];
+  recipient?: TerminalInputDeps["recipient"];
   /** The AskUserQuestion dialog this session is blocked on, or null (#1685). */
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
   /** Answer it by option index. The host owns every byte that reaches the PTY. */

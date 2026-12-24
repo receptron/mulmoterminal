@@ -78,13 +78,13 @@ export interface SpawnedChat {
  *  reader is left: `reveal: false` places the cell without taking the screen to the grid (#2001).
  *
  *  Unfiled again if the grid could not take it — a full grid leaves the session waiting with no
- *  cell, and a tab pointing at a cell that does not exist is worse than no tab.
+ *  cell, and a tab pointing at a cell that does not exist is worse than no tab. It is filed once it has one.
  *
  *  Where the user has gone to another conversation or screen since they asked, it is placed without being shown. */
 function placeChat(request: SpawnedChatRequest, { filingKey, screen, tabChoice }: AskedFrom): void {
   if (filingKey) holdCollectionChat(filingKey, request, { show: false });
   const here = stillOnScreen(screen);
-  const placed = placeStartedChat(request, screen, { reveal: !filingKey });
+  const placed = placeStartedChat(request, screen, { reveal: !filingKey, filingKey });
   if (!filingKey) return;
   // In a pane the user has left, it is waiting for them. In the one they are at, it leaves them what they opened.
   const mayTurnTab = tabChoice === tabChoices(filingKey) && (here || currentCollectionChatKey() !== filingKey);

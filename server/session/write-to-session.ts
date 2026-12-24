@@ -15,7 +15,7 @@ import { noteUserTypedAtStartup } from "./agent-startup.js";
 //
 // Our pty is a tmux CLIENT, and what it is given goes to whatever that client shows: a popup, a prompt, or another session
 // it was switched to. So in tmux the session is named instead. psmux is written to through the client.
-const isWrittenByName = (sessionId: string): boolean => Boolean(ptys.get(sessionId)?.tmux) && !tmuxIsPsmux();
+export const isWrittenByName = (sessionId: string): boolean => Boolean(ptys.get(sessionId)?.tmux) && !tmuxIsPsmux();
 
 // A paste by name closes copy-mode, and tmux tells nobody: the browser's banner and its paste marks go by this.
 let onTypedByName: ((sessionId: string) => void) | null = null;

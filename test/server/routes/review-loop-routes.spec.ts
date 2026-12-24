@@ -82,6 +82,7 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
     openQuestion,
     permissionPending: (session) => permissionPending.has(session),
     textLeft: () => false,
+    holdMark: () => "",
     turnReader: (session) => (unreadable.has(session) ? `Replies from session ${session} cannot be read yet.` : readTurn),
     sleep: (ms) => sleep(ms),
     now: () => (clock_ms += TICK_MS),
@@ -231,7 +232,7 @@ describe("a review round", () => {
       throw new InputBlockedError();
     });
     const { requestRoute } = routes();
-    expect(await call(requestRoute, req(BODY))).toMatch(/waiting on a question dialog or a permission prompt; nothing was sent/);
+    expect(await call(requestRoute, req(BODY))).toMatch(/waiting on a question dialog, a permission prompt or a screen of its start; nothing was sent/);
     expect(loops.get("owner/repo#7")?.running).toBe(false);
     expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of/);
   });
@@ -260,7 +261,7 @@ describe("a review round", () => {
     });
     permissionPending.add(REVIEWER);
     const { requestRoute } = routes();
-    expect(await call(requestRoute, req(BODY))).toMatch(/permission prompt; nothing was sent/);
+    expect(await call(requestRoute, req(BODY))).toMatch(/a permission prompt or .*; nothing was sent/);
     permissionPending.clear();
     permissionPending.add(AUTHOR);
     let held = 0;
@@ -553,7 +554,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     await vi.waitFor(() => expect(moveReviewer).toHaveBeenCalled());
     await call(endRoute, req(UNNAMED));
     finish();
-    expect(await moving).toMatch(/ended while its reviewer's worktree was being moved; nothing was sent/);
+    expect(await moving).toMatch(/ended before its request was typed; nothing was sent/);
     expect(send).not.toHaveBeenCalledWith(REVIEWER2, expect.anything(), expect.anything());
   });
 
@@ -576,7 +577,16 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     close.mockImplementation(() => false);
     expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/still running/);
     expect(dropWorkspace).not.toHaveBeenCalled();
-    loops.set("owner/repo#7", { repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER2, workspace: WORKSPACE, rounds: [], running: false });
+    loops.set("owner/repo#7", {
+      repo: "owner/repo",
+      pr: 7,
+      author: AUTHOR,
+      reviewer: REVIEWER2,
+      workspace: WORKSPACE,
+      rounds: [],
+      running: false,
+      launches: 0,
+    });
     close.mockImplementation(() => true);
     expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/closed reviewer session/);
     expect(dropWorkspace).toHaveBeenCalledWith(expect.objectContaining({ workspace: WORKSPACE }));
