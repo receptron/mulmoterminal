@@ -268,7 +268,8 @@ both ends.
   directory (so does the `terminal-new-here` [shortcut](config.html#keymap)).
   The cell appears when you start something. With another screen in front, such as Collections, the grid
   comes back to the front with it; while something you have written is still in a text field there, that
-  screen stays, and a note says the terminal opened behind it. For a plain shell in a terminal's directory, use
+  screen stays, and a note says the terminal opened behind it. A start that takes a while also opens
+  behind if you have gone to another screen meanwhile. For a plain shell in a terminal's directory, use
   *New terminal here* in its path menu.
   Up to **9 cells** per page; overflow moves to the next page (tab).
 - The ordering button next to **+** chooses how cells are ordered: **Attention first** (cells that need you come first), **Manual** (the way you arrange them) or **Project priority** (by a rank you give each project). → [Cell order](ordering.html)

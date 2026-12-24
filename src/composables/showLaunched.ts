@@ -6,18 +6,20 @@ import { bringGridForward } from "./useNewTerminal";
 
 const NOTICE_MS = 8000;
 
-/** True while the note that a terminal opened behind the screen in front is up. */
-export const launchedBehind = ref(false);
+/** Which launch the note that a terminal opened behind the screen in front is about; null while it is not up. */
+export const launchedBehind = ref<number | null>(null);
+let launches = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 export function dropLaunchedBehind(): void {
   clearTimeout(timer);
-  launchedBehind.value = false;
+  launchedBehind.value = null;
 }
 
 function noteLaunchedBehind(): void {
   dropLaunchedBehind();
-  launchedBehind.value = true;
+  launches += 1;
+  launchedBehind.value = launches;
   timer = setTimeout(dropLaunchedBehind, NOTICE_MS);
 }
 

@@ -12,6 +12,7 @@ import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 import { paletteTerminals } from "../../../src/composables/commandPalette";
 import { placeSpawnedChat } from "../../../src/composables/useSpawnedChat";
+import { useInertWhileCovered } from "../../../src/composables/useInertWhileCovered";
 import { gridSessionJump } from "../../../src/composables/gridSessionJump";
 import { openCellAt, openTerminalAt, restoreCell } from "../../../src/composables/useNewTerminal";
 import { configuredRemoteHosts, resetConfiguredRemoteHosts, useRemoteHostStatus } from "../../../src/composables/configuredRemoteHosts";
@@ -73,13 +74,21 @@ const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
   emits: ["toggle-expand", "cwd", "close", "focus-cell"],
-  setup:
-    (props, { emit }) =>
-    () =>
+  setup(props, { emit }) {
+    const stage = ref<HTMLElement | null>(null);
+    useInertWhileCovered(stage, {
+      enlargedUid: () => props.expandedUid,
+      lentUid: () => null,
+      allUids: () => props.cells.map((cell) => cell.uid),
+      focus: (uid) => document.querySelector<HTMLElement>(`[data-terminal="${uid}"]`)?.focus(),
+    });
+    return () =>
       h(
         "div",
+        { ref: stage },
         props.cells.map((cell) => h(Tile, { key: cell.uid, cell, onToggleExpand: () => emit("toggle-expand", cell.uid) })),
-      ),
+      );
+  },
 });
 const GridView = (await import("../../../src/components/GridView.vue")).default;
 
@@ -93,10 +102,11 @@ const open = async (
   expanded: number | null = null,
   hostOf: Record<number, string> = {},
   sortMode = "manual",
+  stubs: Record<string, boolean> = {},
 ): Promise<VueWrapper> => {
   const cells = Array.from({ length: count }, (_, uid) => cellOf(uid, remotes.includes(uid) ? (hostOf[uid] ?? HOST) : null));
   localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page: 0, nextUid: count, sortMode }));
-  wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
+  wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true, ...stubs } } });
   await flushPromises();
   return wrapper;
 };
@@ -485,6 +495,50 @@ describe("a remote terminal that the keyboard is meant for", () => {
     await turnPage(grid);
     await hostsAnswer();
     expect([REMOTE_BEFORE, LOCAL, REMOTE_AFTER]).toContain(typingIn());
+  });
+});
+
+describe("a remote terminal started from the panel over another screen", () => {
+  const startFromPanel = async (event: "start-remote" | "resume-remote"): Promise<void> => {
+    // The panel itself does not hand the keyboard back when what it starts is remote.
+    const grid = await open([], 2, null, {}, "manual", { LaunchPanel: true });
+    document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
+    grid.findComponent({ name: "AppToolbar" }).vm.$emit("add-terminal");
+    await flushPromises();
+    await router.push("/github");
+    await flushPromises();
+    expect(typingIn()).toBeNull();
+    const start = { host: HOST, dir: "/w/0", agent: "shell" };
+    grid
+      .findComponent({ name: "LaunchPanel" })
+      .vm.$emit(event, event === "start-remote" ? start : { host: HOST, id: sessionOf(40), cwd: "/w/0", agent: "claude" });
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("terminals");
+  };
+
+  it.each(["start-remote", "resume-remote"] as const)("gets the keyboard when its host answers, not the terminal that had it before: %s", async (event) => {
+    await startFromPanel(event);
+    expect(typingIn()).toBeNull();
+    await hostsAnswer();
+    expect(typingIn()).toBe(2);
+  });
+
+  it("leaves it with the terminal the user goes to before that", async () => {
+    await startFromPanel("start-remote");
+    paletteTerminals.value?.goTo(1);
+    await flushPromises();
+    await hostsAnswer();
+    expect(typingIn()).toBe(1);
+  });
+
+  it("does not keep it from the terminal that had it once the user only looks at a screen and comes back", async () => {
+    await startFromPanel("start-remote");
+    document.querySelector<HTMLElement>('[data-terminal="1"]')?.focus();
+    await router.push("/github");
+    await flushPromises();
+    await router.push("/terminals");
+    await flushPromises();
+    expect(typingIn()).toBe(1);
   });
 });
 

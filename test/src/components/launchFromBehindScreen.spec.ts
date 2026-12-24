@@ -7,6 +7,8 @@ import { onScreenNow, type OnScreen } from "../../../src/composables/onScreen";
 import { dropLaunchedBehind, launchedBehind } from "../../../src/composables/showLaunched";
 import { MAX_TERMINALS } from "../../../src/components/gridTabs";
 import GridView from "../../../src/components/GridView.vue";
+import LaunchedBehindNotice from "../../../src/components/LaunchedBehindNotice.vue";
+import FullScreenOverlay from "../../../src/components/FullScreenOverlay.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
   const nothing = () => () => undefined;
@@ -73,7 +75,7 @@ function typed(field: Element | null, text: string): HTMLInputElement | HTMLText
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) throw new Error("no text field");
   field.focus();
   field.value = text;
-  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
   return field;
 }
 
@@ -99,6 +101,8 @@ describe("shows the grid", () => {
     { event: "resume", value: { id: SESSION, cwd: "/w", agent: "claude" } },
     { event: "run", value: SCRIPT },
     { event: "launch", value: { launcher: { index: 0, label: "htop" }, cwd: "/w" } },
+    { event: "start-remote", value: { host: "far", dir: "/w", agent: "shell" } },
+    { event: "resume-remote", value: { host: "far", id: SESSION, cwd: "/w", agent: "claude" } },
   ])("for $event from the panel", async ({ event, value }) => {
     await mountGrid();
     await goTo("/github");
@@ -106,7 +110,7 @@ describe("shows the grid", () => {
     expect(count()).toBe(3);
     expect(place()).toBe("terminals");
     expect(panel().exists()).toBe(false);
-    expect(launchedBehind.value).toBe(false);
+    expect(launchedBehind.value).toBeNull();
   });
 
   it("for a script from a cell's Run menu, as the palette runs it", async () => {
@@ -130,7 +134,9 @@ describe("shows the grid", () => {
   it.each([
     ["a search", '<input type="search">'],
     ["the palette's own field", '<input type="text" role="combobox">'],
-  ])("over text that is only looked for: %s", async (_what, markup) => {
+    ["the search over the collections", '<input type="text" data-testid="collections-index-search">'],
+    ["the name one speaks under in a room", '<input type="text" data-not-a-draft>'],
+  ])("over text that is no draft: %s", async (_what, markup) => {
     await mountGrid();
     await goTo("/github");
     writeIn(markup);
@@ -148,7 +154,122 @@ describe("shows the grid", () => {
   });
 });
 
+/** A field inside a plugin's frame, as PluginFrame.vue puts it there. */
+const writeInPlugin = (markup: string, holder: Element = document.body): void => {
+  const frame = holder.appendChild(document.createElement("div"));
+  added.push(frame);
+  const shadow = frame.attachShadow({ mode: "open" });
+  shadow.innerHTML = markup;
+  typed(shadow.firstElementChild, "half a memo");
+};
+
+it("shows the grid over what was written in a plugin's view in the grid itself", async () => {
+  await mountGrid();
+  writeInPlugin("<textarea></textarea>", wrapper.element);
+  await goTo("/github");
+  await launch();
+  expect(place()).toBe("terminals");
+});
+
+describe("a screen that is only hidden when it is closed", () => {
+  const mountScreen = () => {
+    const screen = mount(FullScreenOverlay, {
+      attachTo: document.body,
+      props: { open: true, regionLabel: "Rooms", closeLabel: "Close" },
+      slots: { default: "<textarea></textarea>" },
+    });
+    typed(screen.element.parentElement?.querySelector("textarea") ?? null, "half a reply");
+    return screen;
+  };
+
+  it("stays for what is written in it while it is open", async () => {
+    await mountGrid();
+    await goTo("/rooms");
+    const screen = mountScreen();
+    await launch();
+    expect(place()).toBe("rooms");
+    screen.unmount();
+  });
+
+  it("holds back no launch over another screen once it is closed", async () => {
+    await mountGrid();
+    await goTo("/rooms");
+    const screen = mountScreen();
+    await goTo("/github");
+    await screen.setProps({ open: false });
+    await launch();
+    expect(place()).toBe("terminals");
+    screen.unmount();
+  });
+});
+
+describe("the note", () => {
+  const region = () => notice.get("[data-testid=launched-behind-notice]");
+  const shown = (): string => region().text();
+  let notice: VueWrapper;
+  beforeEach(async () => {
+    await mountGrid();
+    await goTo("/github");
+    writeIn("<textarea></textarea>");
+    notice = mount(LaunchedBehindNotice, { attachTo: document.body });
+    vi.useFakeTimers();
+  });
+  afterEach(() => notice.unmount());
+  const runScript = async (): Promise<void> => {
+    wrapper.findComponent(Grid).vm.$emit("run-spare", 0, SCRIPT);
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  it("is read out, for a script too, and goes by itself", async () => {
+    expect(region().attributes()).toMatchObject({ role: "status", "aria-live": "polite" });
+    expect(shown()).toBe("");
+    await runScript();
+    expect(place()).toBe("github");
+    expect(shown()).toContain("opened in the grid");
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(shown()).not.toBe("");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(shown()).toBe("");
+  });
+
+  it("is a new one for the next launch, with its own time", async () => {
+    await runScript();
+    const first = region().element.firstElementChild;
+    await vi.advanceTimersByTimeAsync(5_000);
+    await runScript();
+    expect(region().element.firstElementChild).not.toBe(first);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(shown()).not.toBe("");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(shown()).toBe("");
+  });
+
+  it("goes with the screen it was over", async () => {
+    await runScript();
+    await router.push("/terminals");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toBe("");
+  });
+});
+
+it("leaves the office's chat, which is the grid itself, in front", async () => {
+  await mountGrid();
+  await goTo("/office");
+  await launch();
+  expect(place()).toBe("office");
+  expect(launchedBehind.value).toBeNull();
+});
+
 describe("leaves the screen in front", () => {
+  it.each(['<input type="text">', "<textarea></textarea>"])("while something is written in a plugin's view in it: %s", async (markup) => {
+    await mountGrid();
+    await goTo("/collections");
+    writeInPlugin(markup);
+    await launch();
+    expect(place()).toBe("collections");
+    expect(launchedBehind.value).not.toBeNull();
+  });
+
   it.each(['<input type="text">', "<textarea></textarea>"])("while something is written in it, and says so: %s", async (markup) => {
     await mountGrid();
     await goTo("/github");
@@ -160,9 +281,9 @@ describe("leaves the screen in front", () => {
     expect(count()).toBe(3);
     expect(place()).toBe("github");
     expect(panel().exists()).toBe(false);
-    expect(launchedBehind.value).toBe(true);
+    expect(launchedBehind.value).not.toBeNull();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(launchedBehind.value).toBe(false);
+    expect(launchedBehind.value).toBeNull();
   });
 
   it("when a launch that had to wait ends after the user went there", async () => {
@@ -172,7 +293,7 @@ describe("leaves the screen in front", () => {
     await launch("start", undefined, asked);
     expect(count()).toBe(3);
     expect(place()).toBe("github");
-    expect(launchedBehind.value).toBe(false);
+    expect(launchedBehind.value).toBeNull();
   });
 
   it("when the grid is full and nothing was placed", async () => {
@@ -183,9 +304,11 @@ describe("leaves the screen in front", () => {
     await launch();
     expect(place()).toBe("github");
     expect(panel().exists()).toBe(true);
+    writeIn("<textarea></textarea>");
     wrapper.findComponent(Grid).vm.$emit("run-spare", 0, SCRIPT);
     await flushPromises();
     expect(place()).toBe("github");
+    expect(launchedBehind.value).toBeNull();
   });
 });
 
@@ -194,5 +317,5 @@ it("says nothing in the grid itself, whatever is written there", async () => {
   writeIn("<textarea></textarea>");
   await launch();
   expect(place()).toBe("terminals");
-  expect(launchedBehind.value).toBe(false);
+  expect(launchedBehind.value).toBeNull();
 });

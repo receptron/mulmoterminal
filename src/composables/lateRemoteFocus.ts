@@ -46,13 +46,17 @@ export function letGoOfPressed(cells: readonly Cell[]): void {
   if (cells.some((cell) => cell.remoteHost && statusOf(cell.remoteHost) === "pending")) activeElement.blur();
 }
 
+let wentToCell: Cell | null = null;
+/** Whether the cell last gone to has no terminal yet, because its host has not answered. */
+export const waitsForWentTo = (): boolean => Boolean(wentToCell?.remoteHost) && statusOf(wentToCell?.remoteHost ?? "") === "pending";
+
 /** The cell last gone to. While it waits for its host, the terminals of the page it turns to leave the keyboard for it. */
 export function useWentTo(cells: () => readonly Cell[]) {
   const wentTo = ref<number | null>(null);
   const goingTo = (uid: number): void => {
     wentTo.value = uid;
-    const host = cells().find((cell) => cell.uid === uid)?.remoteHost;
-    if (host && statusOf(host) === "pending") {
+    wentToCell = cells().find((cell) => cell.uid === uid) ?? null;
+    if (waitsForWentTo()) {
       suppressAttachFocusUntilSettled(
         cells()
           .map((cell) => cell.uid)
