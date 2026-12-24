@@ -11,6 +11,7 @@ import {
   isSupportedPlatform,
   launcherArgs,
   launcherMatches,
+  launcherRecordFrom,
   scratchServerEnv,
   scratchServerPid,
   scratchSocketPath,
@@ -106,6 +107,37 @@ describe("launcherMatches", () => {
   it("refuses a record naming another checkout's launcher", () => {
     const elsewhere = ["/usr/bin/node", ...launcherArgs("/other/checkout", 47411, `${HOME}/work`)].join(" ");
     expect(launcherMatches({ ...recorded, command: elsewhere }, { ...observed, command: elsewhere }, identity)).toBe(false);
+  });
+});
+
+describe("launcherRecordFrom", () => {
+  const launcherScript = "/work/mulmoterminal/bin/mulmoterminal.js";
+  const identity = { logPath: "/private/tmp/verify-home/server.log", launcherScript, launcherTitle: "mulmoterminal :47411" };
+  const spawned = `/usr/bin/node ${launcherScript} --port 47411`;
+  const seen = (command: string): ProcessFacts => ({ pid: 900, pgid: 900, startedAt: "Sat Nov 28 09:02:45 2026", command, stdoutPath: identity.logPath });
+
+  it.each([
+    ["still under its own command line", spawned],
+    ["only after it renamed itself", identity.launcherTitle],
+  ])("records a launcher seen %s, and the record matches it from then on", (_label, command) => {
+    const record = launcherRecordFrom(seen(command), spawned, identity);
+    expect(record).toEqual({ pid: 900, startedAt: "Sat Nov 28 09:02:45 2026", command: spawned });
+    expect(record && launcherMatches(record, seen(identity.launcherTitle), identity)).toBe(true);
+  });
+
+  it("keeps the record tied to the checkout that spawned it", () => {
+    const record = launcherRecordFrom(seen(identity.launcherTitle), spawned, identity);
+    const elsewhere = { ...identity, launcherScript: "/other/checkout/bin/mulmoterminal.js" };
+    expect(record && launcherMatches(record, seen(identity.launcherTitle), elsewhere)).toBe(false);
+  });
+
+  it.each([
+    ["no such process", null],
+    ["the parent's command line, before the exec", seen("/usr/bin/node --import tsx scripts/verify-scratch.ts start --port 47411")],
+    ["a launcher titled for another port", seen("mulmoterminal :47412")],
+    ["a launcher titled without a port", seen("mulmoterminal")],
+  ])("records nothing for %s", (_label, facts) => {
+    expect(launcherRecordFrom(facts, spawned, identity)).toBeNull();
   });
 });
 

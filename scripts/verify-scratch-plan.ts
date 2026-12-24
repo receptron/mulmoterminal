@@ -89,6 +89,22 @@ export const launcherArgs = (checkout: string, port: number, workDir: string): s
 ];
 
 /**
+ * What to record of the child `start` has just spawned with `spawnedCommand`, or null while `ps`
+ * still shows the parent's command line, before the exec. A launcher first seen after it renamed
+ * itself is recorded under `spawnedCommand`: the title does not say which checkout it came from.
+ */
+export function launcherRecordFrom(
+  observed: ProcessFacts | null,
+  spawnedCommand: string,
+  identity: Pick<ScratchIdentity, "launcherScript" | "launcherTitle">,
+): LauncherRecord | null {
+  if (observed === null) return null;
+  const { pid, startedAt, command } = observed;
+  if (command.includes(identity.launcherScript)) return { pid, startedAt, command };
+  return command === identity.launcherTitle ? { pid, startedAt, command: spawnedCommand } : null;
+}
+
+/**
  * Whether the process now at `recorded.pid` is the launcher `start` spawned. The launcher renames
  * itself to `mulmoterminal :<port>` once running, so its command is either the one recorded or that
  * title. Neither binds it to THIS run — the live server's launcher carries the same kind of title —

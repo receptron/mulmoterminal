@@ -18,6 +18,7 @@ import {
   isSupportedPlatform,
   launcherArgs,
   launcherMatches,
+  launcherRecordFrom,
   scratchServerEnv,
   scratchServerPid,
   scratchSocketPath,
@@ -200,7 +201,8 @@ function prepareHome(home: string): void {
 
 async function launch(home: string, port: number): Promise<LauncherRecord> {
   const log = openSync(logPathFor(home), "a");
-  const child = spawn(process.execPath, launcherArgs(CHECKOUT, port, path.join(home, "work")), {
+  const args = launcherArgs(CHECKOUT, port, path.join(home, "work"));
+  const child = spawn(process.execPath, args, {
     cwd: CHECKOUT,
     env: scratchServerEnv(process.env, home),
     detached: true,
@@ -208,22 +210,22 @@ async function launch(home: string, port: number): Promise<LauncherRecord> {
   });
   child.unref();
   const pid = child.pid ?? fail("the server process did not start");
-  const facts = await launcherFactsOnceExeced(pid);
-  if (facts === null) {
+  const record = await launcherRecordOnceExeced(pid, [process.execPath, ...args].join(" "), port);
+  if (record === null) {
     // Until the child has exited, its pid is still ours and cannot have been reused.
     if (child.exitCode === null && child.signalCode === null) signalGroup(pid, "SIGKILL");
     fail(`the launcher (pid ${pid}) never ran ${LAUNCHER_SCRIPT}; see ${logPathFor(home)}`);
   }
-  return { pid, startedAt: facts.startedAt, command: facts.command };
+  return record;
 }
 
 // Right after spawn, ps can still show the PARENT's command line (before exec), and a record taken
 // then would never match the launcher again. So wait until the pid is running the launcher script.
-async function launcherFactsOnceExeced(pid: number): Promise<ProcessFacts | null> {
+async function launcherRecordOnceExeced(pid: number, spawnedCommand: string, port: number): Promise<LauncherRecord | null> {
   const deadline = Date.now() + EXEC_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const facts = processFacts(pid);
-    if (facts?.command.includes(LAUNCHER_SCRIPT)) return facts;
+    const record = launcherRecordFrom(processFacts(pid), spawnedCommand, { launcherScript: LAUNCHER_SCRIPT, launcherTitle: processTitle(port) });
+    if (record !== null) return record;
     await new Promise((resolve) => setTimeout(resolve, EXEC_POLL_MS));
   }
   return null;
