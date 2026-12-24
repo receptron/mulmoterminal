@@ -61,10 +61,10 @@ describe("replacedReason", () => {
   });
 
   it("finds the one that works among several, by tmux alone", async () => {
+    await noteLoneAgent(idOf(6), DIR);
     await noteLoneAgent(idOf(7), DIR);
-    await noteLoneAgent(OTHER, DIR);
-    known.agents = [OTHER];
-    expect(await reason()).toContain(`${OTHER} already works in ${DIR}`);
+    known.agents = [idOf(7)];
+    expect(await reason()).toContain(`${idOf(7)} already works in ${DIR}`);
   });
 
   it("holds it while tmux does not say whether that one still works, and names it when it is known all the same", async () => {

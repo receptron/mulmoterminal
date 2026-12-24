@@ -5,6 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { canonicalPath } from "../../../server/infra/fs/canonical-path.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  tmuxAgentsHeld: async () => [],
+  tmuxHasSessionAsync: async () => false,
+}));
+
 let scratch: ReturnType<typeof takeScratchHome>;
 beforeEach(() => {
   scratch = takeScratchHome("mt-lone-");
@@ -60,8 +66,21 @@ it("reads again what could not be read as it began, and what the server before i
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   const second = await server();
   expect(second.loneAgentsIn("/wt/7", "old")).toEqual([]);
+  // Nobody is let in where one may be, and only there.
+  const { notBesideReason } = await import("../../../server/session/alone-in-dir.js");
+  const { replacedReason } = await import("../../../server/session/replaced-in-dir.js");
+  const { worktreesRootDir } = await import("../../../server/config/worktree/worktree-task.js");
+  const { ptys } = await import("../../../server/session/registry.js");
+  const worktree = path.join(worktreesRootDir(), "r-12345678", "7");
+  const reasons = async (dir: string) => [notBesideReason("old", dir), await replacedReason("old", dir)];
+  expect(await reasons(worktree)).toEqual([expect.stringContaining("cannot tell whether"), expect.stringContaining("cannot tell whether")]);
+  expect(await reasons("/wt/7")).toEqual([null, null]);
+  ptys.set("old", { cwd: worktree, agent: "claude" } as never);
+  expect(await replacedReason("old", worktree)).toBeNull();
+  ptys.clear();
   rmSync(file, { recursive: true });
   writeFileSync(file, text);
+  expect(await reasons(worktree)).toEqual([null, null]);
   expect(second.loneAgentsIn("/wt/7", "old")).toEqual(["own"]);
   await first.noteLoneAgent("late", "/wt/7");
   expect(second.loneAgentsIn("/wt/7", "old")).toEqual(["own"]);

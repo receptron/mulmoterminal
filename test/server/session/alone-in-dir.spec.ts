@@ -4,7 +4,11 @@ import { TERMINAL_AGENTS } from "../../../common/sessionAgent.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
 vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: () => false }));
-vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxHeldIfInstalled: async () => [] }));
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  tmuxHeldIfInstalled: async () => [],
+  tmuxAgentsHeld: async () => [],
+}));
 
 const scratch = takeScratchHome("mt-alone-");
 const { notBesideReason, requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
@@ -103,9 +107,10 @@ it("lets nobody start where one was started alone until tmux has said for the fi
 
 it("finds the one at work among those that were started alone there one after another", async () => {
   await heldSessions.look();
-  for (const session of ["first", "second", "third"]) await startAlone(session, DIR, async () => undefined);
-  enter("second", DIR);
-  expect(notBesideReason("old", DIR)).toBe(`session second already works in ${DIR}`);
+  // Known by no other case: a session keeps the place in the order that it was first noted at.
+  for (const session of ["one", "two", "three"]) await startAlone(session, DIR, async () => undefined);
+  enter("two", DIR);
+  expect(notBesideReason("old", DIR)).toBe(`session two already works in ${DIR}`);
   ptys.clear();
   expect(notBesideReason("old", DIR)).toBeNull();
 });

@@ -4,7 +4,7 @@ import { canonicalPath } from "../infra/fs/canonical-path.js";
 import { isWithin } from "../infra/fs/path-within.js";
 import { isTerminalAgent } from "../../common/sessionAgent.js";
 import { agentsHere, heldSessions, isAtWorkOnHost } from "./agents-at-work.js";
-import { loneAgentsIn, noteLoneAgent } from "./lone-agents.js";
+import { loneAgentsIn, noteLoneAgent, unreadReason } from "./lone-agents.js";
 
 export const isIn = (dir: string, cwd: string): boolean => isWithin(canonicalPath(dir), canonicalPath(cwd));
 
@@ -24,7 +24,7 @@ export function notBesideReason(session: string, dir: string): string | null {
   const other = others.find(isAtWorkOnHost);
   if (other !== undefined) return worksAlready(other, dir).message;
   // Those of the server before this one, until tmux has answered for the first time.
-  return others.length > 0 && !heldSessions.isKnown() ? notSaid(others, dir) : null;
+  return others.length > 0 && !heldSessions.isKnown() ? notSaid(others, dir) : unreadReason(dir);
 }
 
 /** The start of `session`, which fails when an agent is in `dir` by the time its own would be started. */
