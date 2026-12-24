@@ -65,6 +65,41 @@ describe("useShownCells", () => {
     expect(shown()).toEqual([100, ...uids.slice(2), KEPT]);
   });
 
+  it("moves no tile either when another one is used right after a change of the order", async () => {
+    const { ordered, grid, shown } = setUp();
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    const before = shown();
+    grid.onFocusCell(0);
+    expect(shown()).toEqual(before);
+    await nextTick();
+    expect(shown()).toEqual(before);
+  });
+
+  it("does not leave out the one gone to before the order changed", () => {
+    const { ordered, grid, shown } = setUp();
+    grid.goingTo(PAGE_SIZE - 1);
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    expect(shown()).toEqual([...upTo(PAGE_SIZE - 2), PAGE_SIZE - 1, KEPT]);
+  });
+
+  // Pressing a button in a tile focuses it before the click: a tile that moved in between would not get that click.
+  it("moves no tile when another one is used, until the order changes", async () => {
+    const { ordered, grid, add, shown } = setUp();
+    await add([100]);
+    ordered.value = [...upTo(PAGE_SIZE - 1).map(cellOf), cellOf(100), cellOf(PAGE_SIZE - 1), cellOf(KEPT)];
+    const before = shown();
+    expect(before.slice(-2)).toEqual([100, KEPT]);
+    grid.onFocusCell(100);
+    await nextTick();
+    expect(shown()).toEqual(before);
+    const other = [cellOf(200), ...ordered.value];
+    ordered.value = other;
+    expect(shown()).toEqual([200, ...upTo(PAGE_SIZE - 2), 100]);
+    await nextTick();
+    ordered.value = other.slice(1);
+    expect(shown()).toEqual([...upTo(PAGE_SIZE - 1), 100]);
+  });
+
   // Settled in the patch that leaves the office, where the terminals that mount are held back from the keyboard.
   it.each([
     { chatHadKeyboard: true, last: PAGE_SIZE - 1 },

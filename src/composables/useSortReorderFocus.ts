@@ -18,9 +18,11 @@ const giveFocusBack = (typing: Element | null): void => {
   if (typing instanceof HTMLElement && typing !== document.body && typing.isConnected && focusWasDropped()) typing.focus({ preventScroll: true });
 };
 
-const keyboardIsIn = (cells: readonly Cell[]): boolean => {
+/** Something has it, and not a tile that is gone. One only moved to another page counts: its keys must not land elsewhere. */
+const keyboardIsHeld = (stored: readonly Cell[]): boolean => {
+  if (focusWasDropped()) return false;
   const uid = document.activeElement && tileUidOf(document.activeElement);
-  return cells.some((cell) => cell.uid === uid);
+  return uid === null || stored.some((cell) => cell.uid === uid);
 };
 
 type Screen = { state: Ref<GridState>; displayCells: Ref<Cell[]>; zoomedUid: Readonly<Ref<number | null>>; listMode: Readonly<Ref<boolean>> };
@@ -102,7 +104,7 @@ export function useSortReorderFocus(
     () => snapshotOf(screen),
     (after, before) => {
       if (sortAloneChangedScreen(before, after, pageTurnedBySort())) return onSortAlone((id) => !before.shownIds.includes(id));
-      const brought = broughtByOthers(before, after, keyboardIsIn(displayCells.value));
+      const brought = broughtByOthers(before, after, keyboardIsHeld(state.value.cells));
       if (brought.length > 0) onSortAlone((id) => brought.includes(id));
     },
     { flush: "pre" },

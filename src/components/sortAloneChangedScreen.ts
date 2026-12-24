@@ -43,8 +43,8 @@ const lastPageGone = (before: ScreenSnapshot, after: ScreenSnapshot): boolean =>
 };
 
 /** The cells already in the grid that come on screen with a cell added or gone, in a view that stayed: nobody asked to see
- *  them, so their terminals leave the keyboard alone (#4288). Not when the keyboard goes with what changed, such as the
- *  terminal in use being closed (`keyboardStays` false): one of them takes it then. */
+ *  them, so their terminals leave the keyboard alone (#4288). After a close, one of them may take it only when nothing has it
+ *  (`keyboardStays` false), as when the terminal in use is the one closed. */
 export const broughtByOthers = (before: ScreenSnapshot, after: ScreenSnapshot, keyboardStays: boolean): string[] => {
   const stored = new Set(before.storedIds);
   const added = after.storedIds.some((id) => !stored.has(id));

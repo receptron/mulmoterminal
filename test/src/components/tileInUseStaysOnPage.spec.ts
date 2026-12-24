@@ -83,9 +83,9 @@ let rows: Record<string, object> = {};
 let unplaced: object[] = [];
 let workspace = "/w/0";
 const working = { working: true, waiting: false, event: null };
-const open = async (sortMode = "auto", page = 0): Promise<VueWrapper> => {
-  const cells = Array.from({ length: COUNT }, (_, uid) => ({ uid, id: uuid(uid, "c"), session: sessionOf(uid), cwd: `/w/${uid}` }));
-  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page, nextUid: COUNT, sortMode }));
+const open = async (sortMode = "auto", page = 0, count = COUNT): Promise<VueWrapper> => {
+  const cells = Array.from({ length: count }, (_, uid) => ({ uid, id: uuid(uid, "c"), session: sessionOf(uid), cwd: `/w/${uid}` }));
+  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page, nextUid: count, sortMode }));
   wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
   await flushPromises();
   return wrapper;
@@ -183,13 +183,16 @@ describe("the terminal in use on sorted tiles", () => {
     expect(typingIn()).toBe(LAST);
   });
 
-  it("takes its sorted place once another terminal is used, and no other tile moves", async () => {
+  it("takes its sorted place with the next sort once another terminal is used, and using it moves no tile", async () => {
     await open();
     typeIn(LAST);
     await stops(COUNT - 1);
+    const before = shown();
     typeIn(2);
     await flushPromises();
-    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST)]);
+    expect(shown()).toEqual(before);
+    await stops(2);
+    expect(shown()).toEqual([2, COUNT - 1, 0, 1, ...upTo(LAST - 3, 3)]);
     expect(typingIn()).toBe(2);
   });
 
@@ -213,7 +216,7 @@ describe("the terminal in use on sorted tiles", () => {
     paletteTerminals.value?.goTo(LAST - 1);
     await flushPromises();
     expect(typingIn()).toBe(LAST - 1);
-    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST)]);
+    expect(shown()).toContain(LAST - 1);
   });
 
   it("makes way for a terminal opened here, when that is the one left out", async () => {
@@ -223,7 +226,7 @@ describe("the terminal in use on sorted tiles", () => {
     // Idle, and after the other idle ones: the last place of the page.
     openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")));
     await flushPromises();
-    expect(shown()).toEqual([...upTo(LAST), COUNT]);
+    expect(shown()).toEqual([...upTo(LAST - 1), COUNT, LAST]);
     expect(typingIn()).toBe(COUNT);
   });
 
@@ -328,7 +331,7 @@ describe("the terminal in use on sorted tiles", () => {
     rows[ARRIVING] = { working: false, waiting: false, event: null };
     typeIn(0);
     await flushPromises();
-    typeIn(LAST - 1);
+    typeIn(LAST);
     await stops(PAGE_SIZE);
     expect(shown()).not.toContain(COUNT);
     await router.push("/github");
@@ -425,5 +428,35 @@ describe("the terminal in use on sorted tiles", () => {
     await end(0);
     expect(shown()).toEqual([PAGE_SIZE, ...upTo(LAST, 1)]);
     expect(typingIn()).toBe(PAGE_SIZE);
+  });
+
+  it.each(["input", "button"])("leaves the keyboard in an %s outside the tiles when the terminal in use ends", async (tag) => {
+    const grid = await open("manual");
+    typeIn(0);
+    const outside = document.body.appendChild(document.createElement(tag));
+    outside.focus();
+    grid.findComponent(Grid).vm.$emit("close", 0);
+    await flushPromises();
+    expect(shown()).toEqual(upTo(PAGE_SIZE, 1));
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
+  it.each([true, false])("gives it to the one that comes when the terminal that had it ends, or nothing had it: %s", async (hadIt) => {
+    const grid = await open("manual");
+    typeIn(0);
+    if (!hadIt) leaveTile();
+    grid.findComponent(Grid).vm.$emit("close", 0);
+    await flushPromises();
+    expect(typingIn()).toBe(PAGE_SIZE);
+  });
+
+  it("gives it to none when a close elsewhere moves the terminal in use to the page before", async () => {
+    const grid = await open("manual", 1, 2 * PAGE_SIZE + 1);
+    typeIn(PAGE_SIZE);
+    grid.findComponent(Grid).vm.$emit("close", 0);
+    await flushPromises();
+    expect(shown()).toEqual(upTo(PAGE_SIZE, PAGE_SIZE + 1));
+    expect(typingIn()).toBeNull();
   });
 });

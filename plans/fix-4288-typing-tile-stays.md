@@ -23,14 +23,16 @@ hold back the cells that call for attention, which is what the sort is for.
   moment. A screen over the grid, the palette or a toolbar button takes the keyboard for a while, and moving
   a tile in the document drops it too.
 - It is kept on the page and in the order it was used in, so it ends when the page is turned or another order picked,
-  and when another tile takes the keyboard. If the keyboard is still in a tile on screen after such a turn, that tile
+  and at the next change of the order once another tile took the keyboard. Not at once: pressing a button focuses it
+  before the click, and a tile that moved in between would not get that click. If the keyboard is still in a tile on screen after such a turn, that tile
   is the one in use. Back from an enlarged cell it is that cell, if it is on the page. Leaving the office brings back
   the tile in use before it, unless the chat had the keyboard there. The chat gets it back in its tile, as before, so
   then it is the one in use.
 - A cell added or closed brings others onto the page. Those did not come because someone asked, so they do not take
   the keyboard as they mount (`broughtByOthers`), as #4072 has it for a sort. This holds in manual order too, and
-  when the close leaves no last page and the one before comes instead. When the
-  terminal with the keyboard is the one closed, the one that comes still takes it, as before.
+  when the close leaves no last page and the one before comes instead. After a close, one of them may take the keyboard
+  only when nothing has it, as when the terminal with the keyboard is the one closed. A field or a button outside the
+  tiles, such as the palette's, counts as having it.
 
 ## Not changed
 

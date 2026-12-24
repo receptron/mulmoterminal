@@ -2,7 +2,7 @@
 // (#4288): a sort that would move it to another page leaves out another tile instead. In use is the one that had the
 // keyboard last, not the one that has it now: a screen in front of the grid, the palette or a button takes it for a while.
 // The order itself is not touched, as every move to a page counts in it.
-import { computed, ref, watch, type Ref } from "vue";
+import { computed, ref, shallowRef, watch, type Ref } from "vue";
 import { cellsToDisplay, type KeptTile } from "../components/displayCells";
 import { pageSlice, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
@@ -14,42 +14,63 @@ interface TileInUse {
   /** The page and the sort it was used in: it is kept there and nowhere else. */
   page: number;
   sortMode: string;
+  /** The order when it was first used, and the cells in it. */
+  order: string;
+  known: ReadonlySet<number>;
+  /** The cell the grid last went to since. */
+  target: number | null;
 }
 
 const focusedTile = (): number | null => document.activeElement && tileUidOf(document.activeElement);
 
+// Not to be the ones left out: those added since the tile was first used, the latest last, and the one the grid last went to.
+const wantedBeside = ({ known, target }: TileInUse, ordered: readonly Cell[]): number[] => {
+  const added = ordered.map(({ uid }) => uid).filter((uid) => !known.has(uid) && uid !== target);
+  return [...added.sort((a, b) => a - b), ...(target === null ? [] : [target])];
+};
+
 /** Un-zoomed, `focusedCellUid` is the only notion of "the terminal I am on". */
 export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<readonly Cell[]>>, sorted: () => boolean) {
   const focusedCellUid = ref<number | null>(null);
-  const inUse = ref<TileInUse | null>(null);
-  // Not to be the ones left out: added since the one in use took the keyboard, and the one the grid last went to.
-  const added = ref<readonly number[]>([]);
-  const target = ref<number | null>(null);
+  const orderKey = computed(() => ordered.value.map(({ uid }) => uid).join());
+  // Using another tile moves none of them, as a button being pressed would move away before its click: the tile kept until
+  // then is `inUse`, and `usedSince` takes its place with the next change of the order.
+  const inUse = shallowRef<TileInUse | null>(null);
+  const usedSince = shallowRef<TileInUse | null>(null);
+  const tileToKeep = computed(() => (usedSince.value && usedSince.value.order !== orderKey.value ? usedSince.value : inUse.value));
   const kept = computed((): KeptTile | null => {
-    const tile = inUse.value;
+    const tile = tileToKeep.value;
     if (tile === null || !sorted() || tile.page !== state.value.page || tile.sortMode !== state.value.sortMode) return null;
-    return { uid: tile.uid, wanted: [...added.value.filter((uid) => uid !== target.value), ...(target.value === null ? [] : [target.value])] };
+    return { uid: tile.uid, wanted: wantedBeside(tile, ordered.value) };
   });
   const displayCells = computed(() =>
     cellsToDisplay(ordered.value, state.value.page, zoomedUid(state.value) !== null, collectionTerminalClaim.value?.sessionId, kept.value),
   );
 
-  const setInUse = (tile: TileInUse | null): void => {
+  const keep = (tile: TileInUse | null): void => {
     inUse.value = tile;
-    added.value = [];
-    target.value = null;
+    usedSince.value = null;
+  };
+  const asUsedNow = (uid: number): TileInUse => {
+    const { page, sortMode } = state.value;
+    return { uid, page, sortMode, order: orderKey.value, known: new Set(ordered.value.map((cell) => cell.uid)), target: null };
   };
   const use = (uid: number): void => {
     const { page, sortMode } = state.value;
-    const already = inUse.value?.uid === uid && inUse.value.page === page && inUse.value.sortMode === sortMode;
-    if (!already && zoomedUid(state.value) === null) setInUse({ uid, page, sortMode });
+    const last = usedSince.value ?? inUse.value;
+    const already = last?.uid === uid && last.page === page && last.sortMode === sortMode;
+    if (already || zoomedUid(state.value) !== null) return;
+    inUse.value = tileToKeep.value;
+    usedSince.value = asUsedNow(uid);
   };
+  watch(tileToKeep, (tile) => tile !== null && tile === usedSince.value && keep(tile));
   const onFocusCell = (uid: number): void => {
     focusedCellUid.value = uid;
     use(uid);
   };
   const goingTo = (uid: number): void => {
-    target.value = uid;
+    if (inUse.value) inUse.value = { ...inUse.value, target: uid };
+    if (usedSince.value) usedSince.value = { ...usedSince.value, target: uid };
   };
 
   const view = [() => state.value.page, () => state.value.sortMode, () => zoomedUid(state.value)] as const;
@@ -60,9 +81,9 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   watch(view, ([page, , enlarged], [, , enlargedBefore]) => {
     if (enlarged !== null) {
       if (enlarged !== enlargedBefore) enlargedByOffice = officeMode.value;
-    } else if (enlargedBefore === null) setInUse(null);
+    } else if (enlargedBefore === null) keep(null);
     else if (enlargedByOffice && focusedCellUid.value !== enlargedBefore) return;
-    else if (pageSlice([...ordered.value], page).some(({ uid }) => uid === enlargedBefore)) use(enlargedBefore);
+    else if (pageSlice([...ordered.value], page).some(({ uid }) => uid === enlargedBefore)) keep(asUsedNow(enlargedBefore));
   });
   // The keyboard can come through that without moving, and then nothing says again which tile has it.
   watch(
@@ -72,12 +93,6 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
       if (uid !== null && displayCells.value.some((cell) => cell.uid === uid)) use(uid);
     },
     { flush: "post" },
-  );
-  watch(
-    () => state.value.cells.map((cell) => cell.uid),
-    (uids, before) => {
-      added.value = [...added.value.filter((uid) => uids.includes(uid)), ...uids.filter((uid) => !before.includes(uid))];
-    },
   );
   return { focusedCellUid, displayCells, onFocusCell, goingTo };
 }
