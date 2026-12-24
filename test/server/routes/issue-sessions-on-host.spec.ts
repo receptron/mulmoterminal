@@ -154,6 +154,7 @@ beforeEach(() => {
   home = mkdtempSync(path.join(os.tmpdir(), "mt-queue-host-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
+  vi.stubEnv("MULMOTERMINAL_HOST", "127.0.0.1");
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
   world.replaced = null;
   [world.reviewSettings, world.clone] = [{}, "/clone"];
