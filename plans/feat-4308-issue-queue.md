@@ -61,6 +61,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   Copilot's sessions cannot tell. That counts as a failed start, so after a few it is the user's to look at. The launcher keeps its old rule, since a user is watching there.
   Right before the start, with the launch's claim held, no agent may be in the worktree at all, a new one included: by where tmux says that each agent's pane was started, and by the
   terminals here. That finds one whose conversation no list has. psmux does not know an agent's pane, so the conversations alone decide there.
+  Not covered, as before: an agent that the user opens in a folder inside the worktree, for the launcher asks only about the very folder it starts in.
 - **A prompt counts as sent only when its terminal was open for all of it.** One that has closed takes what is written to it without a word.
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
