@@ -51,3 +51,33 @@ describe("a start that somebody else asks for", () => {
     expect(startedIssues()).toEqual(starts ? [8, 9] : []);
   });
 });
+
+describe("an implementer whose issue waited in the queue first", () => {
+  const WAITED_MS = 60_000;
+
+  beforeEach(async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    world.facts.set(8, { ...INSIDE, createdAtMs: world.now + WAITED_MS / 2 });
+    world.now += WAITED_MS;
+    world.facts.set(9, { ...INSIDE, createdAtMs: world.now + 1000 });
+    world.limit = 3;
+    await settled();
+    expect(startedIssues()).toEqual([7]);
+    spawn.mockClear();
+  });
+
+  it.each([
+    ["", () => undefined],
+    [", also after a restart", restart],
+  ])("brings in only what was written after its work began, not since it was queued%s", async (_when, first) => {
+    first();
+    await looked();
+    expect(await world.queue.add(ask(8), "s-7")).toContain("older than your work");
+    expect(await world.starter.start(ask(8), "s-7")).toContain("older than your work");
+    expect(startedIssues()).toEqual([]);
+    expect(await world.queue.add(ask(9), "s-7")).toContain("is in the queue");
+    await settled();
+  });
+});

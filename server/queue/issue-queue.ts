@@ -4,6 +4,7 @@ import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
 import { askedDuring, createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
+import { createStoppedLooks } from "./stopped-looks.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
 import {
   addedText,
@@ -53,15 +54,12 @@ export interface IssueQueueOnHost extends StartRecords {
   noteEnded: (entry: IssueSession) => Promise<boolean>;
   /** An implementer was closed, but for what `left` says, which the user reads in the list: only then its issue is settled. */
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
-  /** Looks at what stopped, and starts what is next. One at a time. */
+  /** Starts what is next, and looks at what stopped. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
   /** Starts nothing more, and resolves once what is under way is saved. */
   stop: () => Promise<void>;
 }
-
-/** They stay for as long as the user leaves them, so GitHub is asked about them seldom. */
-export const STOPPED_LOOK_INTERVAL_MS = 600_000;
 
 const NOT_KNOWN = "MulmoTerminal cannot tell yet which implementers are still running. Try again in a moment.";
 
@@ -92,15 +90,6 @@ function recovery(deps: IssueQueueDeps, saved: SavedMap<QueuedIssue>, isStopping
     return null;
   };
   return { notReady, isRecovered: () => isRecovered };
-}
-
-function every(intervalMs: number, now: () => number): () => boolean {
-  let lastMs = -Infinity;
-  return () => {
-    const isDue = now() - lastMs >= intervalMs;
-    if (isDue) lastMs = now();
-    return isDue;
-  };
 }
 
 /** What becomes of an implementer, noted for its issue. */
@@ -176,14 +165,14 @@ async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<v
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const saved = createSavedMap<QueuedIssue>({ file: deps.file, restore: restoredQueue, unsaved: "[issue-queue] could not save what became of an issue" });
   let isStopping = false;
-  const isLookDue = every(STOPPED_LOOK_INTERVAL_MS, deps.now);
+  const stoppedLooks = createStoppedLooks(deps.now);
   const recovered = recovery(deps, saved, () => isStopping);
   const claims = createClaims(deps, saved, () => isStopping);
   const notReady = async (): Promise<string | null> => (isStopping ? STOPPING : recovered.notReady());
   let last = Promise.resolve();
   const onePass = async (): Promise<void> => {
     if ((await notReady()) !== null) return;
-    await passOverQueue({ ...deps, saved, isStopping: () => isStopping }, isLookDue());
+    await passOverQueue({ ...deps, saved, isStopping: () => isStopping }, stoppedLooks);
   };
   const pass = (): Promise<void> => {
     last = last.then(onePass).catch((err: unknown) => console.error(`[issue-queue] ${messageOf(err)}`));

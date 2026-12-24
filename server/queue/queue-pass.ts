@@ -1,6 +1,7 @@
-// One pass of the issue queue (#4308): looks at what stopped, and starts what is next. An implementer is followed to its end by
+// One pass of the issue queue (#4308): starts what is next, and looks at what stopped. An implementer is followed to its end by
 // the watch over startIssueSession's (issue-session-watch.ts), whoever started it.
 import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
+import { mapConcurrent } from "../infra/async/mapConcurrent.js";
 import type { SavedMap } from "../infra/fs/saved-map.js";
 import { NO_SUCH_ISSUE, type IssueFacts } from "../git/issue-facts.js";
 import type { BranchPr } from "../git/pr-of-branch.js";
@@ -21,6 +22,10 @@ import {
   unanswered,
   waiting,
 } from "./queue-rules.js";
+import type { StoppedLooks } from "./stopped-looks.js";
+
+/** Each is a process of its own that waits for GitHub. */
+const LOOKS_AT_ONCE = 4;
 
 export interface QueuePassDeps {
   saved: SavedMap<QueuedIssue>;
@@ -57,7 +62,7 @@ export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, it
 /** The user may go on with one whose implementer stopped, in a terminal of their own that nobody follows. */
 async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { run } = item;
-  if (run === null) return;
+  if (run === null || deps.isStopping()) return;
   const pr = await deps.prOf(item.repo, run.branch, run.startedAtMs);
   if (pr !== PR_UNREADABLE) await record(deps, item, (seen) => standing(seen, pr?.state ?? null));
 }
@@ -80,16 +85,14 @@ async function startWaiting(deps: QueuePassDeps): Promise<void> {
   }
 }
 
-const hasStopped = ({ held }: QueuedIssue): boolean => held === "session-ended" || held === "closed-unmerged";
-
-export async function passOverQueue(deps: QueuePassDeps, isLookDue: boolean): Promise<void> {
-  const stoppedOnes = isLookDue ? [...(await deps.saved.current()).values()].filter(hasStopped) : [];
-  await Promise.all(stoppedOnes.map((item) => lookAtStopped(deps, item)));
+export async function passOverQueue(deps: QueuePassDeps, stoppedLooks: StoppedLooks): Promise<void> {
   const overdue = [...(await deps.saved.current()).values()].filter(
     (item) => isPromptOverdue(item, deps.now()) && item.run !== null && deps.isRunning(item.run.session),
   );
   await Promise.all(overdue.map((item) => record(deps, item, takenUp)));
   await startWaiting(deps);
+  // After the starts, which do not wait for it.
+  await mapConcurrent(stoppedLooks(await deps.saved.current()), LOOKS_AT_ONCE, (item) => lookAtStopped(deps, item));
   // Last, for it writes what could not be saved before too.
   await deps.saved.record(forgetOldDone);
 }

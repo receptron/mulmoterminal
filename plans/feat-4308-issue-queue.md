@@ -13,7 +13,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 |---|---|
 | `common/issueQueue.ts` | one issue of the queue, as it is saved |
 | `server/queue/queue-rules.ts` | what may enter, and what becomes of an issue. Pure |
-| `server/queue/queue-pass.ts` | one pass: look at what stopped, start what is next |
+| `server/queue/queue-pass.ts` | one pass: start what is next, look at what stopped |
+| `server/queue/stopped-looks.ts` | which stopped ones GitHub is asked about in this pass: a few, each seldom |
 | `server/queue/issue-queue.ts` | add, drop, list, and the passes one after another |
 | `server/queue/issue-queue-on-host.ts` | the same on this server's disk, terminals and GitHub |
 | `server/queue/start-claims.ts` | what is saved around a start: claimed, about to run, and what came of it |

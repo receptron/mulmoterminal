@@ -156,8 +156,10 @@ it("starts what the user queued on the agent they chose, writes down its session
   const first = await server();
   expect(await first.call("manageIssueQueue", { ...ISSUE, action: "add", agent: "codex" }, USER)).toContain("is in the queue");
   await soon(() => expect(saved()[0]?.state).toBe("running"));
-  const [agent, cwd, , run, account, options] = world.spawned[0] ?? [];
+  const [agent, cwd, seed, run, account, options] = world.spawned[0] ?? [];
   expect([agent, cwd, run, account]).toEqual(["codex", "/wt/7", true, null]);
+  expect(seed).toContain("https://github.com/o/r/issues/7");
+  expect(seed).toContain("The issue queue started you");
   const session = (options as { sessionId: string }).sessionId;
   expect(world.savedAtSpawn[0]).toMatchObject({ state: "starting", run: { session, worktree: "/wt/7", branch: "issue/7" } });
   expect(saved()[0]).toMatchObject({ agent: "codex", run: { session, worktree: "/wt/7", branch: "issue/7", parent: null } });
