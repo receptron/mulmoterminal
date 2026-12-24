@@ -6,7 +6,8 @@ import type { PtyEntry } from "../../server/session/types";
 const disposable: IDisposable = { dispose: () => {} };
 
 export const fakePty = (): IPty => ({
-  pid: 1,
+  // One that is alive wherever the spec runs (isTerminalOpen asks): Windows has no process 1.
+  pid: process.pid,
   cols: 80,
   rows: 24,
   process: "claude",
