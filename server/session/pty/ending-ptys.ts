@@ -12,13 +12,16 @@ const LONGEST_MS = PTY_KILL_GRACE_MS + 1000;
 // By the terminal: a session that is started again may be ended again before the first of the two is over.
 const ending = new Map<Ending["term"], [string, Ending]>();
 
+const forgetEnded = (): void => [...ending.keys()].filter(ptyHasExited).forEach((term) => ending.delete(term));
+
 export function endingAgents(): [string, Ending][] {
-  [...ending.keys()].filter(ptyHasExited).forEach((term) => ending.delete(term));
+  forgetEnded();
   return [...ending.values()];
 }
 
 export function noteEnding(session: string, { agent, cwd, term }: Ending): void {
   ending.set(term, [session, { agent, cwd, term }]);
+  forgetEnded();
 }
 
 const isEnding = (session: string): boolean => endingAgents().some(([one]) => one === session);
