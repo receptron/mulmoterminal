@@ -85,7 +85,7 @@ async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   if (facts === null) return;
   const instead = stopped(item, facts) ?? (refusal === null ? null : startFailed(item, refusal));
   if (instead !== null) return record(deps, item, () => instead);
-  if (!deps.isStopping()) await deps.starter().start({ repo, issue, agent }, null, item);
+  await deps.starter().start({ repo, issue, agent }, null, item);
 }
 
 async function startWaiting(deps: QueuePassDeps): Promise<void> {

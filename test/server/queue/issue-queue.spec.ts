@@ -163,6 +163,7 @@ describe("what enters", () => {
     now += 1;
     await queue.add(ask(8), USER);
     await settled();
+    expect(saved().map(({ title }) => title)).toEqual(["Fix it", "Fix it"]);
     expect(startedIssues()).toEqual([7]);
     expect(sessions.get("s-7")?.parent).toBeNull();
     expect([stateOf(7), stateOf(8)]).toEqual(["running", "queued"]);
@@ -399,10 +400,12 @@ describe("a start", () => {
     now += 1;
     await queue.add(ask(8), USER);
     await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(1));
+    const asked = vi.spyOn(facts, "get");
     const stopped = queue.stop();
     release();
     await stopped;
     expect([stateOf(7), stateOf(8)]).toEqual(["running", "queued"]);
+    expect(asked).not.toHaveBeenCalled();
     expect(await starter.start(ask(9), USER)).toContain("stopping");
   });
 
@@ -521,7 +524,46 @@ describe("after a restart of the server", () => {
   });
 });
 
+describe("the end of an implementer", () => {
+  it("is left to its close while that goes on, and an earlier one's says nothing about the next", async () => {
+    const first = await startedBy(ask(7), USER);
+    sessions.delete("s-7");
+    await settled();
+    expect(stateOf(7)).toBe("running");
+    expect(sessions.has("s-7")).toBe(false);
+    running.delete("s-7");
+    await startedBy(ask(7), USER);
+    queue.noteEnded(first, "merged");
+    await queue.idle();
+    expect(stateOf(7)).toBe("running");
+  });
+});
+
 describe("taking one out", () => {
+  it("is never followed again after, whenever in a pass it is taken out", async () => {
+    const MOMENTS = 80;
+    let outFirst = 0;
+    for (let moment = 0; moment < MOMENTS; moment += 1) {
+      sessions.clear();
+      [children, running, disk] = [new Set(), new Set([USER]), null];
+      queue = server();
+      await startedBy(ask(7), USER);
+      running.delete("s-7");
+      await looked();
+      sessions.clear();
+      running.add("s-7");
+      const passing = queue.pass();
+      for (let tick = 0; tick < moment; tick += 1) await Promise.resolve();
+      const answer = await queue.drop(ask(7), USER);
+      await passing;
+      const isOut = answer.includes("out of the queue");
+      if (isOut) outFirst += 1;
+      expect(sessions.has("s-7")).toBe(!isOut);
+    }
+    expect(outFirst).toBeGreaterThan(0);
+    expect(outFirst).toBeLessThan(MOMENTS);
+  });
+
   it("is the user's to do, and not for one at work", async () => {
     limit = 0;
     await queue.add(ask(7), USER);
