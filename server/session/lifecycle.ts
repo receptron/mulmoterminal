@@ -55,13 +55,14 @@ import { cleanupSessionSettings } from "./session-settings.js";
 import { cleanupSessionDrops } from "./session-drops.js";
 import { runCompletionHook } from "./activity/completion-hooks.js";
 import { messageOf } from "../errors.js";
-import { tmuxKillSession } from "../infra/process/tmux.js";
+import { tmuxHeldSessionIds, tmuxKillSession } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { noteBox } from "./left-in-box.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { isKeptForWork } from "./kept-for-work.js";
+import { noteClientLost } from "./agents-at-work.js";
 import { noteEnding } from "./pty/ending-ptys.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
@@ -243,6 +244,8 @@ function reap(deps: SessionLifecycleDeps, id: string): boolean {
     // One that may have survived still has its input box, and the text in it.
     wasEnded = tmuxKillSession(id);
     if (wasEnded) noteBox(id, false);
+    // It works on where it was, unless tmux says that it holds no such session.
+    else if (tmuxHeldSessionIds()?.includes(id) !== false) noteClientLost(id, entry);
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).

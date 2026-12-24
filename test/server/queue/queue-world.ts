@@ -157,7 +157,7 @@ export const watched = (): Promise<void> =>
             takeStock: async () => null,
             isTakenOver: () => false,
           },
-          ...{ lookAtSessions: async () => world.canLook, isRunning, noteClosed: world.queue.noteClosed },
+          ...{ lookAtSessions: async () => world.canLook, noteClosed: world.queue.noteClosed },
           removeWorktree: async ({ worktree }) => {
             await removeWorktree(worktree);
             return { removed: true };

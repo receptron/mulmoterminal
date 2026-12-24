@@ -6,6 +6,7 @@ import type { IPty } from "node-pty";
 import type { WebSocket } from "ws";
 import { getLaunchers } from "../../config/config-routes.js";
 import { launcherFor, launchInvocation, launchTargetLabel, shellInvocation, type LaunchTarget } from "./shell-command.js";
+import { noteCommand } from "../pty/command-ptys.js";
 import { registerPty } from "../pty/pty-register.js";
 import { ptySpawn, spawnPty } from "../pty/pty-spawn.js";
 import { ptyExitLine, ptyStartLine } from "../pty/pty-exit-log.js";
@@ -22,6 +23,7 @@ export function createShellSpawners(deps: SpawnDeps) {
   function spawnCommandPty(command: string, cwd: string, ws: WebSocket): IPty {
     const { shell, args } = shellInvocation(command, false, process.platform, process.env.SHELL);
     const term = spawnPty(shell, args, cwd);
+    noteCommand(term, cwd);
     const spawnedAtMs = Date.now();
     console.log(ptyStartLine({ agent: "command", pid: term.pid, cwd, tmux: false, reattached: false, note: command }));
 

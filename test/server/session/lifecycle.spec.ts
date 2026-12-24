@@ -32,11 +32,12 @@ import {
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
 import { noteBox, textLeftInBox } from "../../../server/session/left-in-box.js";
 import { keepForWork } from "../../../server/session/kept-for-work.js";
+import { agentHereIn } from "../../../server/session/alone-in-dir.js";
 import { endingAgents } from "../../../server/session/pty/ending-ptys.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
-import { tmuxKillSession } from "../../../server/infra/process/tmux.js";
+import { tmuxHeldSessionIds, tmuxKillSession } from "../../../server/infra/process/tmux.js";
 
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn() }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn(), tmuxHeldSessionIds: vi.fn(() => []) }));
 vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/pty/pty-kill.js")>()),
   killPty: vi.fn(),
@@ -145,6 +146,19 @@ describe("reap", () => {
     expect(tmuxKillSession).toHaveBeenCalledWith(ID);
     // There is nothing here to end any more.
     expect(createSessionLifecycle(makeDeps()).reap(ID)).toBe(false);
+  });
+
+  it.each<[string, string[] | null, boolean]>([
+    ["says that it is gone", [], false],
+    ["still holds it", [ID], true],
+    ["does not answer", null, true],
+  ])("knows where the agent of a session is that it could not end, when tmux %s", (_what, held, isThere) => {
+    const cwd = `/survivor/${held}`;
+    ptys.set(ID, fakeEntry({ tmux: true, cwd }));
+    vi.mocked(tmuxKillSession).mockReturnValueOnce(false);
+    vi.mocked(tmuxHeldSessionIds).mockReturnValueOnce(held);
+    createSessionLifecycle(makeDeps()).reap(ID);
+    expect(agentHereIn(cwd)).toBe(isThere ? ID : undefined);
   });
 
   // Restart is reap then spawn, and the spawn reads the mark to resume the conversation the cell

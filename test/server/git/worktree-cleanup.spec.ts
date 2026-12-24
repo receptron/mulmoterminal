@@ -12,14 +12,19 @@ const paneCwds = vi.hoisted(() => ({ value: [] as string[] | null, held: null as
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxAttachedCountsAsync: async () => null,
-  tmuxPaneCwdsAsync: async () => paneCwds.value,
+  tmuxPaneCwdsAsync: async () => paneCwds.value?.map((cwd) => ({ session: "s", cwd: cwd || null })) ?? null,
   tmuxHeldIfInstalled: async () => (paneCwds.tmuxInstalled ? paneCwds.held : []),
 }));
 vi.mock("../../../server/session/dir-session.js", () => ({
   dirSession: async () => null,
   survivorSnapshot: async () => new Set<string>(),
 }));
-vi.mock("../../../server/session/registry.js", () => ({ ptys: new Map([["p", { cwd: "/nowhere" }]]) }));
+const known = vi.hoisted(() => ({ cwd: null as string | null }));
+vi.mock("../../../server/session/registry.js", () => ({
+  ptys: new Map([["p", { cwd: "/nowhere", tmux: false }]]),
+  sessionCwd: () => known.cwd,
+  devTerminalCwdsHydrated: Promise.resolve(),
+}));
 
 const { git, repoRoot, worktreesRoot } = await import("../../../server/git/worktrees");
 const { canonicalPath } = await import("../../../server/infra/fs/canonical-path");
@@ -28,6 +33,8 @@ const { canonicalPath } = await import("../../../server/infra/fs/canonical-path"
 const samePath = (a: string, b: string): boolean => canonicalPath(a) === canonicalPath(b);
 const { deleteBranchIfAt, isWorktreeInUse, worktreeCleanupRows } = await import("../../../server/git/worktree-cleanup");
 const { noteEnding } = await import("../../../server/session/pty/ending-ptys");
+const { noteCommand } = await import("../../../server/session/pty/command-ptys");
+const { ptys } = await import("../../../server/session/registry");
 const { trackPtyExit } = await import("../../../server/session/pty/pty-kill");
 const { mountWorktreeRoutes } = await import("../../../server/git/worktree-routes");
 
@@ -267,6 +274,35 @@ describe("isWorktreeInUse", () => {
   ])("while %s", async (_what, cwds, expected) => {
     paneCwds.value = cwds;
     expect(await isWorktreeInUse("/wt/7")).toBe(expected);
+  });
+
+  it.each([true, false])("while a terminal that is not tmux's is open, though tmux answers that it holds none: %s", async (tmux) => {
+    ptys.set("direct", { cwd: "/wt/7/src", tmux } as never);
+    expect(await isWorktreeInUse("/wt/7")).toBe(!tmux);
+    ptys.delete("direct");
+  });
+
+  it.each<[string | null, boolean]>([
+    [null, true],
+    ["/wt/7", true],
+    ["/elsewhere", false],
+  ])("while a pane names no directory and its session is known to be in %s", async (cwd, expected) => {
+    [paneCwds.value, known.cwd] = [[""], cwd];
+    expect(await isWorktreeInUse("/wt/7")).toBe(expected);
+    known.cwd = null;
+  });
+
+  it("while a command of the Run menu runs in it", async () => {
+    let exit = (): void => undefined;
+    const term = {
+      onExit: (done: () => void) => {
+        exit = done;
+      },
+    };
+    noteCommand(term as never, "/wt/7");
+    expect([await isWorktreeInUse("/wt/7"), await isWorktreeInUse("/wt/8")]).toEqual([true, false]);
+    exit();
+    expect(await isWorktreeInUse("/wt/7")).toBe(false);
   });
 
   it("while tmux holds a session and does not say where", async () => {

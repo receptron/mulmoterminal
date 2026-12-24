@@ -30,7 +30,11 @@ function commit(dir: string, file: string): void {
 }
 
 const removed = (worktree: string, branch: string, isInUse = false, repo: string | null = "o/r"): Promise<unknown> =>
-  removeImplementerWorktree({ worktree, branch, repo: "O/r" }, { isInUse: async () => isInUse, repoOf: async () => ({ repo }) });
+  removeImplementerWorktree(
+    { worktree, branch, repo: "O/r" },
+    // Of any other directory they say what would leave it.
+    { isInUse: async (dir) => dir !== worktree || isInUse, repoOf: async (dir) => ({ repo: dir === worktree ? repo : "not/it" }) },
+  );
 
 describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
   let home: string;
