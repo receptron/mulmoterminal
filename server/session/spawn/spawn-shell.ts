@@ -5,7 +5,7 @@
 import type { IPty } from "node-pty";
 import type { WebSocket } from "ws";
 import { getLaunchers } from "../../config/config-routes.js";
-import { launcherAt, launchInvocation, launchTargetLabel, shellInvocation, type LaunchTarget } from "./shell-command.js";
+import { launcherFor, launchInvocation, launchTargetLabel, shellInvocation, type LaunchTarget } from "./shell-command.js";
 import { registerPty } from "../pty/pty-register.js";
 import { ptySpawn, spawnPty } from "../pty/pty-spawn.js";
 import { ptyExitLine, ptyStartLine } from "../pty/pty-exit-log.js";
@@ -36,10 +36,10 @@ export function createShellSpawners(deps: SpawnDeps) {
     return term;
   }
 
-  // Resolve a launcher by its position in the user's configured list — the browser
-  // sends only an INDEX (the config is the allowlist), never a raw command.
-  function resolveLauncher(index: number): { label: string; command: string } | null {
-    return launcherAt(getLaunchers(), index);
+  // Resolve a launcher in the user's configured list — the browser sends only its LABEL and
+  // position (the config is the allowlist), never a raw command.
+  function resolveLauncher(index: number, label: string | null): { label: string; command: string } | null {
+    return launcherFor(getLaunchers(), index, label);
   }
 
   // Spawn a configured launcher as a PERSISTENT, reattachable PTY that shares the Claude session

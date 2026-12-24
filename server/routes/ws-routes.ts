@@ -75,7 +75,7 @@ import type {
 import { syncDirectoryMcpForSpawnAsync, type SpawnDirectoryMcpPty } from "../session/spawn/setup/spawn-directory-mcp.js";
 import { syncCursorDirectoryMcp } from "../agents/cursor/cursor-mcp.js";
 import { terminalWsKind, type TerminalWsKind } from "./terminal-ws-path.js";
-import { normalizeAgent, parseIndexParam } from "./routeParams.js";
+import { normalizeAgent, parseIndexParam, parseLaunchRequest, type LaunchRequest } from "./routeParams.js";
 import { agentResumeId } from "../agents/agent-resume.js";
 import { claimLaunch, worktreeOccupancy } from "../session/credentials/worktree-session-limit.js";
 import { foreignTmuxSurvivorReason } from "../session/reaping/survivor-agent-guard.js";
@@ -423,19 +423,18 @@ function startLaunchEntry(deps: WsRouteDeps, sessionId: string, ws: WebSocket, l
 
 // Resolve a launcher ws request to a session: reattach a live pty / surviving tmux
 // session (id kept, running program picked up via `tmux new-session -A`, command ignored),
-// or a fresh spawn of the indexed launcher command. Returns null when there's nothing to
-// reattach AND the index isn't a configured launcher.
+// or a fresh spawn of the launcher asked for. Returns null when there's nothing to
+// reattach AND it isn't a configured launcher.
 function resolveLaunchSession(
   deps: WsRouteDeps,
   requested: string | null,
-  index: number,
-  shell: boolean,
+  asked: LaunchRequest,
 ): { sessionId: string; live: PtyEntry | undefined; target: LaunchTarget } | null {
   const { hasLivePty, live, tmuxAlive } = liveSessionFacts(requested);
-  // A live PTY / surviving tmux session reattaches regardless of the index; only a fresh
+  // A live PTY / surviving tmux session reattaches regardless of the launcher; only a fresh
   // spawn needs the launcher resolved (the pty already IS the chosen program on reattach).
-  const launcher = live || tmuxAlive ? null : deps.resolveLauncher(index);
-  if (!canStartLauncher({ hasLivePty, tmuxAlive, hasLauncher: !!launcher, isShell: shell })) return null;
+  const launcher = live || tmuxAlive ? null : deps.resolveLauncher(asked.index, asked.label);
+  if (!canStartLauncher({ hasLivePty, tmuxAlive, hasLauncher: !!launcher, isShell: asked.shell })) return null;
   const { sessionId } = resolveReattachableId(requested, { hasLivePty, tmuxAlive, canResume: false }, randomUUID);
   return { sessionId, live, target: launcher ? { kind: "command", command: launcher.command } : DEFAULT_LAUNCH_TARGET };
 }
@@ -625,7 +624,7 @@ function announceSession(ws: WebSocket, sessionId: string, cwd: string): void {
 // False when the client left during those reads — the caller must return WITHOUT spawning. A spawn
 // for a socket that has already closed leaks a pty nobody reaps, because the close handlers are not
 // installed until startAndWire.
-// Launcher terminal (?launcher=<index>&cwd=<dir>, ?session=<id> to reattach): run a
+// Launcher terminal (?launcher=<index>&label=<JSON string>&cwd=<dir>, ?session=<id> to reattach): run a
 // configured launch command as a persistent, reattachable PTY. Reuses the /ws session
 // lifecycle (reattach + reap grace + handleClientClose) but with no hooks/transcript,
 // and is marked a dev-terminal session so it stays out of the chat sidebar.
@@ -634,13 +633,11 @@ async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsU
   const reclaim = reclaimBeforeResolving(ws, "launch", requested, early);
   if (reclaim && !(await reclaim)) return;
   if (refuseUnusableWorkspace(ws, "launch", unusable, requested)) return early.discard();
-  const index = parseIndexParam(url.searchParams.get("launcher"));
-  const shell = url.searchParams.get("shell") === "1";
 
-  const resolved = resolveLaunchSession(deps, requested, index, shell);
+  const resolved = resolveLaunchSession(deps, requested, parseLaunchRequest(url.searchParams));
   if (!resolved) {
     early.discard();
-    return closeWithError(ws, "Launcher not found — check Settings → Launch commands.");
+    return closeWithError(ws, "Launcher not found: it may have been renamed or removed. Reload the page, or check Settings → Launch commands.");
   }
   const { sessionId, live: resolvedLive, target } = resolved;
   // Never worktree-limited. The rule is one AGENT SESSION per worktree, and a launcher is not one:

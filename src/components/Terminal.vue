@@ -48,7 +48,7 @@ import { HEADER_BUTTON_CLASS } from "./headerButtonClasses";
 import { useSessionContext } from "../composables/useSessionContext";
 import { runHeaderButton } from "../composables/useHeaderAction";
 import type { RunCommand } from "./runCommand";
-import type { LaunchChoice } from "./wsUrl";
+import type { ConfiguredLauncher, LaunchChoice } from "./wsUrl";
 import { useI18n } from "vue-i18n";
 import { isRemoteHost, onThisMachine, REMOTE_CELL_DECLINE_EN } from "./remoteCell";
 
@@ -79,10 +79,10 @@ const props = defineProps<{
   cwd?: string | null;
   devTerminal?: boolean;
   command?: RunCommand | null;
-  // A configured launcher (shell/codex/command) by index, or the OS default shell
+  // A configured launcher (shell/codex/command), or the OS default shell
   // (`{ shell: true }`) — persistent & reattachable, connects to /ws/launch instead of
   // resuming a Claude session.
-  launcher?: { index: number } | { shell: true } | null;
+  launcher?: ConfiguredLauncher | { shell: true } | null;
   // Which agent this terminal runs. Anything but "claude" connects to that agent's own
   // endpoint — one per agent, `/ws/<agent>` — instead of /ws. Absent means Claude.
   agent?: TerminalAgent;

@@ -1,6 +1,7 @@
 import { isRecord } from "../../common/isRecord";
 import { sameJson } from "../../common/sameJson";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { noteConfigWriteTaken } from "./configWrites";
 import {
   configSaveTicket,
   mayBeSaved,
@@ -58,6 +59,7 @@ export async function postConfigField(
     // A draft the server shortened may lack a refused edit, so only one kept as sent settles anything.
     const keptAsSent = draft === null || sameJson(body[field], value);
     if (explain && keptAsSent) noteConfigSaved(request);
+    noteConfigWriteTaken();
     return { ok: true, value: body[field] };
   } catch (err) {
     return fail(reasonOfThrow(err, answeredStatus));

@@ -38,7 +38,12 @@ vi.mock("../../../../server/session/ws-frames.js", () => ({
   },
   sendExitAndClose: vi.fn(),
 }));
-vi.mock("../../../../server/config/config-routes.js", () => ({ getLaunchers: () => [] }));
+vi.mock("../../../../server/config/config-routes.js", () => ({
+  getLaunchers: () => [
+    { label: "B", command: "run-b" },
+    { label: "A", command: "run-a" },
+  ],
+}));
 
 const { ptys } = await import("../../../../server/session/registry.js");
 const { createShellSpawners } = await import("../../../../server/session/spawn/spawn-shell.js");
@@ -110,6 +115,14 @@ const prepare = (reattached: boolean) => {
   nextSpawn = { term: pty.term, tmux: true, reattached };
   return pty;
 };
+
+describe("resolveLauncher", () => {
+  it("finds a launcher by its label, whatever its position in the page's list was", () => {
+    expect(spawners.resolveLauncher(0, "A")).toEqual({ label: "A", command: "run-a" });
+    expect(spawners.resolveLauncher(0, "gone")).toBeNull();
+    expect(spawners.resolveLauncher(0, null)).toEqual({ label: "B", command: "run-b" });
+  });
+});
 
 describe("the persistent shell ptys", () => {
   beforeEach(() => {
