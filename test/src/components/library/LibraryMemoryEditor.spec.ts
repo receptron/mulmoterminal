@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { mountUnderOverlay } from "../underOverlay";
+import { holdClock } from "../../../support/heldClock";
 import type { MemorySaveResult } from "../../../../src/composables/libraryApi";
 
 let result: MemorySaveResult = { kind: "saved", version: "v2" };
@@ -175,6 +176,7 @@ describe("LibraryMemoryEditor", () => {
   });
 
   it("leaves Esc and ⌘Enter to an IME composition, Safari's late compositionend included", async () => {
+    holdClock();
     const wrapper = await mountEditor();
     const field = wrapper.find("[data-testid=memory-editor-field]");
     const library = vi.fn();

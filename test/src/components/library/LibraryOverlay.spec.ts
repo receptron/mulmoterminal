@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ref } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
+import { holdClock } from "../../../support/heldClock";
 import type { LibraryMemoryProject } from "../../../../common/libraryMemory";
 import type { LibraryConversation, LibraryIndexStatus, LibrarySearchHit } from "../../../../common/library";
 import type { ResumableList } from "../../../../src/composables/useDirLists";
@@ -623,6 +624,7 @@ describe("LibraryOverlay", () => {
     wrapper.findAll("[data-testid=memory-row]")[0]?.element.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(false);
     // Not the Enter that confirms an IME candidate, Safari's late compositionend included.
+    holdClock();
     window.dispatchEvent(new CompositionEvent("compositionstart"));
     window.dispatchEvent(new CompositionEvent("compositionend"));
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229 }));
