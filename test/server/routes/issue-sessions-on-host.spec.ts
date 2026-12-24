@@ -74,7 +74,7 @@ type Handler = (req: unknown, res: { json: (body: { message: string }) => void }
 interface Server {
   call: (tool: string, body: object, caller: string) => Promise<string>;
   isKept: (session: string) => boolean;
-  modules: { registry: typeof import("../../../server/session/registry.js") };
+  modules: { registry: typeof import("../../../server/session/registry.js"); alone: typeof import("../../../server/session/alone-in-dir.js") };
   /** The sessions that are still to get a cell. */
   unplaced: () => unknown[];
   /** Those an open grid was told of. */
@@ -102,6 +102,7 @@ async function server({
   const { noteUserSession } = await import("../../../server/session/user-sessions.js");
   const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
   const registry = await import("../../../server/session/registry.js");
+  const alone = await import("../../../server/session/alone-in-dir.js");
   const { drainPersistQueues } = await import("../../../server/session/reaping/persist-drain.js");
   const handlers = new Map<string, Handler>();
   const app = { post: (route: string, handler: Handler) => handlers.set(route, handler) } as unknown as Express;
@@ -130,7 +131,7 @@ async function server({
     return message;
   };
   exits.push(drainPersistQueues);
-  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, announced, modules: { registry }, loops, exit: drainPersistQueues };
+  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, announced, modules: { registry, alone }, loops, exit: drainPersistQueues };
 }
 
 beforeEach(() => {
@@ -172,6 +173,8 @@ it("starts what the user queued on the agent they chose, writes down its session
 
   await first.exit();
   const second = await server({ isUserHere: false });
+  // Before anything else: a cell of the one that ended there before may connect at once.
+  expect(second.modules.alone.startedAloneIn("/wt/7", STRANGER)).toEqual([session]);
   expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([true, false]);
   expect(await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER)).toContain("being worked on");
   expect(await second.call("startIssueSession", ISSUE, USER)).toContain(`already being worked on by session ${session}`);

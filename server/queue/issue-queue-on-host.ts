@@ -9,6 +9,7 @@ import type { IssueStarter } from "../routes/issue-session-routes.js";
 import type { IssueSession } from "../routes/issueSessions.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import { heldSessions, isAtWorkOnHost } from "../session/agents-at-work.js";
+import { noteStartedAlone } from "../session/alone-in-dir.js";
 import { messageOf } from "../errors.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { devTerminalCwdsHydrated, placedSessionsHydrated, unplacedSessionsHydrated } from "../session/registry.js";
@@ -26,6 +27,8 @@ export interface QueueHost {
   repoRefusal: (repo: string) => Promise<string | null>;
   closing: ReadonlyMap<string, unknown>;
 }
+
+const queueFile = (): string => perServerFile(MULMOTERMINAL_HOME, "issue-queue", BIND_HOST, PORT);
 
 /** The implementers of the server before this one, which the sweep of idle sessions at boot must find before the queue has
  *  taken them up. Every session, when the file cannot be read. */
@@ -45,6 +48,15 @@ function savedImplementers(file: string): (session: string) => boolean {
   };
 }
 
+/** Before the first cell can connect: nobody starts beside one that still runs. */
+function noteSavedAlone(file: string): void {
+  try {
+    restoredQueue(readWhole(file, isSavedQueue)).forEach(({ run }) => run?.worktree && noteStartedAlone(run.session, run.worktree));
+  } catch {
+    // The queue says of a file that cannot be read what it is, and starts nothing.
+  }
+}
+
 /** For a server that stopped before it had written down that the session is still to get its cell. One that had one stays as it is. */
 async function showAgain({ session, worktree }: IssueRun, agent: TerminalAgent): Promise<void> {
   await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated, devTerminalCwdsHydrated]);
@@ -52,7 +64,7 @@ async function showAgain({ session, worktree }: IssueRun, agent: TerminalAgent):
 }
 
 export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
-  const file = perServerFile(MULMOTERMINAL_HOME, "issue-queue", BIND_HOST, PORT);
+  const file = queueFile();
   const queue = createIssueQueue({
     ...host,
     file: strictJsonFile(file, isSavedQueue),
@@ -74,6 +86,7 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
 
 /** Looks again a while after each pass ends, so a slow gh never runs two at once. */
 export function startIssueQueue(queue: Pick<IssueQueueOnHost, "pass" | "notReady">): void {
+  noteSavedAlone(queueFile());
   // At once, since nothing can be started before it. A pass does it again when it fails.
   queue.notReady().catch((err: unknown) => console.error(`[issue-queue] ${messageOf(err)}`));
   const pass = (): void => {

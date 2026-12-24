@@ -7,7 +7,7 @@ vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: (
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxHeldIfInstalled: async () => [] }));
 
 const scratch = takeScratchHome("mt-alone-");
-const { requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
+const { notBesideReason, requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
 const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
 const { heldSessions, isAtWorkOnHost, isGoneOnHost, noteClientLost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { noteEnding } = await import("../../../server/session/pty/ending-ptys.js");
@@ -91,6 +91,17 @@ it("holds only the one that is to start alone, and only while it starts", async 
   expect(() => requireStillAlone("second")).not.toThrow();
   ptys.clear();
   await startAlone("second", DIR, async () => requireStillAlone("second"));
+});
+
+it("lets nobody start beside one that has started alone, while that one works", async () => {
+  await expect(startAlone("own", DIR, async () => Promise.reject(new Error("no")))).rejects.toThrow("no");
+  enter("own", DIR);
+  expect(notBesideReason("old", DIR)).toBeNull();
+  await startAlone("own", DIR, async () => undefined);
+  expect(notBesideReason("old", DIR)).toBe(`session own already works in ${DIR}`);
+  expect([notBesideReason("own", DIR), notBesideReason("old", `${DIR}/server`)]).toEqual([null, null]);
+  ptys.clear();
+  expect(notBesideReason("old", DIR)).toBeNull();
 });
 
 /** Each spawner ends where the terminal is registered, which is where it is asked. */

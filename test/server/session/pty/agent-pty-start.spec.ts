@@ -22,6 +22,8 @@ const order: string[] = [];
 const outcome = { tmux: true, reattached: false, pid: 1, throws: false, psmux: false };
 
 vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
+  ptyWouldReattach: () => outcome.reattached,
+  SpawnRefusedError: class extends Error {},
   ptySpawn: (sessionId: string, file: string, args: string[], cwd: string, persistent: boolean, options?: PtySpawnEnv) => {
     order.push("ptySpawn");
     spawnCalls.push({ sessionId, file, args, cwd, persistent, options });
@@ -60,7 +62,7 @@ vi.mock("../../../../server/session/registry.js", () => ({
 }));
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
-const { startAlone } = await import("../../../../server/session/alone-in-dir.js");
+const { noteStartedAlone, startAlone } = await import("../../../../server/session/alone-in-dir.js");
 const { heldSessions } = await import("../../../../server/session/agents-at-work.js");
 const { activity, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
@@ -294,5 +296,22 @@ describe("a dialog open under this id", () => {
     // Not that it is idle by its record alone: tmux may not have answered in time, and it is the old process after all.
     expect(activity.get("left")).toEqual({ working: true, presumedIdle: true });
     expect([permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, undefined, 0]);
+  });
+});
+
+// Last: what is noted as started alone stays, and the directories above would be compared with it.
+describe("startAgentPty beside one that the server started alone", () => {
+  it("starts no agent there, but connects to one, and starts a shell", () => {
+    Object.assign(outcome, { tmux: true, reattached: false, throws: false, psmux: false });
+    const start = { ...generateStart(0), cwd: "/wt/lone", agent: "cursor" as const };
+    noteStartedAlone("own", start.cwd);
+    ptys.set("own", { cwd: start.cwd, agent: "claude" } as never);
+    expect(() => startAgentPty(start)).toThrow("session own already works in /wt/lone");
+    expect(spawnCalls).toEqual([]);
+    startAgentPty({ ...start, agent: "shell" });
+    outcome.reattached = true;
+    startAgentPty(start);
+    outcome.reattached = false;
+    expect(spawnCalls).toHaveLength(2);
   });
 });

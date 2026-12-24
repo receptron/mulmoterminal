@@ -49,7 +49,7 @@ import { useShownCells } from "../composables/useShownCells";
 import { terminalMove, type GridShortcut } from "../composables/gridShortcut";
 import { useGridKeys } from "../composables/useGridKeys";
 import { closeSettings, settingsOpen } from "../composables/settingsOpener";
-import { gridDeepLinkOf } from "./gridDeepLink";
+import { isGridLink } from "./gridDeepLink";
 import { useGridJumps } from "../composables/useGridJumps";
 import { usePaletteTerminals } from "../composables/usePaletteTerminals";
 import { usePaletteGridView } from "../composables/usePaletteGridView";
@@ -147,8 +147,12 @@ const orderUids = computed(() => orderedCells.value.map((c) => c.uid));
 // Links into the grid so far. What a sweep asked for before the last one is not placed: it would put other
 // cells in front of the linked one. Those sessions stay marked, for the next visit or the next push.
 let linksFollowed = 0;
+let cameByLink = false;
 const jumps = useGridJumps(state, cellsShown, () => orderUids.value, {
-  followed: () => (linksFollowed += 1),
+  followed: () => {
+    linksFollowed += 1;
+    cameByLink = true;
+  },
   place: (session, wanted) => nextTick(() => placeLinkedSession(session, wanted)),
 });
 const expandedUid = computed(() => zoomedUid(state.value));
@@ -751,7 +755,6 @@ async function placeLinkedSession(session: string, wanted: () => boolean): Promi
   if (!row || !wanted() || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
   state.value = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, reveal: true }, defaultCwd.value);
 }
-const isLinked = (): boolean => router.currentRoute.value.name === "terminals" && gridDeepLinkOf(router.currentRoute.value.query) !== null;
 // Driven by the ACTUAL route, not by activation. Since #1193 the grid stays mounted underneath a
 // full-screen overlay, so opening PRs or the collection browser and coming back no longer
 // deactivates and reactivates it — and a session spawned while the user was in there would sit
@@ -761,7 +764,8 @@ watch(
   onTerminalsRoute,
   (onGrid) => {
     // A link brings its one cell to the front, so this arrival places no others.
-    if (onGrid && !isLinked()) void adoptUnplacedSessions();
+    if (onGrid) cameByLink = isGridLink(router.currentRoute.value);
+    if (onGrid && !cameByLink) void adoptUnplacedSessions();
   },
   { immediate: true },
 );
@@ -783,7 +787,7 @@ const unsubscribeSessions = whenOneIsToPlace(subscribeSessions, adoptOnGrid);
 // pub/sub replays room membership on reconnect but not the events missed while disconnected, so a
 // spawn during a dropped socket would never be swept — the same re-sync useSessions does.
 // The first connection too, for what was announced between the sweep above and it: but an arrival by a link places no others.
-const offConnect = onConnect(afterArrival(isLinked(), adoptOnGrid));
+const offConnect = onConnect(afterArrival(() => cameByLink, adoptOnGrid));
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 const keepKeyboardInFront = useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
 useLateRemoteFocus(displayCells, expandedUid, () => listModeOn.value || officeMode.value, jumps.wentTo);

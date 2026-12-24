@@ -2,8 +2,8 @@
 // register the entry. What differs per agent — the program, its argv, its environment, the note on
 // the start line — is decided by the spawner and handed in; nothing here chooses any of it.
 import type { WebSocket } from "ws";
-import type { SessionAgent } from "../../../common/sessionAgent.js";
-import { ptySpawn, type PtySpawnEnv } from "./pty-spawn.js";
+import { isTerminalAgent, type SessionAgent } from "../../../common/sessionAgent.js";
+import { ptySpawn, ptyWouldReattach, SpawnRefusedError, type PtySpawnEnv } from "./pty-spawn.js";
 import { ptyStartLine } from "./pty-exit-log.js";
 import { registerPty } from "./pty-register.js";
 import { endDialogsOfOldProcess } from "../activity/dialog-record.js";
@@ -11,7 +11,7 @@ import { noteAgentStarted, noteStillAsking, settleAttached } from "../agent-star
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
 import { heldSessions } from "../agents-at-work.js";
-import { requireStillAlone } from "../alone-in-dir.js";
+import { notBesideReason, requireStillAlone } from "../alone-in-dir.js";
 import type { PtyEntry } from "../types.js";
 
 const SESSION_ID_ENV = "MULMOTERMINAL_SESSION_ID";
@@ -75,6 +75,8 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const { sessionId, ws, cwd, agent, file, args, spawnEnv, note, asksFirst = false } = start;
   const awaitsHook = agent === "claude" || asksFirst;
   requireStillAlone(sessionId);
+  const beside = notBesideReason(sessionId, cwd);
+  if (beside !== null && isTerminalAgent(agent) && !ptyWouldReattach(sessionId, true)) throw new SpawnRefusedError(beside);
   const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook));
   const spawnedAtMs = Date.now();
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));

@@ -166,6 +166,29 @@ describe("a link to a session the server started, which no cell holds", () => {
     expect(shownCells()).toHaveLength(COUNT + 2);
   });
 
+  it("goes by the last arrival when the first connection comes late, after a link or after a visit without one", async () => {
+    await open("/terminals", 0);
+    await router.push("/overview");
+    serve([started(1, true)]);
+    await router.push(`/terminals?session=${sessionOf(3)}`);
+    await flushPromises();
+    connected.now();
+    await flushPromises();
+    expect(enlarged()).toBe(sessionOf(3));
+    expect(askedForUnplaced()).toBe(0);
+    wrapper?.unmount();
+
+    serve([]);
+    await open(`/terminals?session=${sessionOf(3)}`, 0);
+    await router.push("/overview");
+    await router.push("/terminals");
+    await flushPromises();
+    const asked = askedForUnplaced();
+    connected.now();
+    await flushPromises();
+    expect(askedForUnplaced()).toBe(asked + 1);
+  });
+
   it("drops what an ordinary visit had asked for before the link, and what waited behind it", async () => {
     await open("/terminals", 0);
     await router.push("/overview");

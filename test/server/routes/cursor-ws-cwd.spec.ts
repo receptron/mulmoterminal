@@ -126,13 +126,16 @@ describe("handleCursorConnection", () => {
     expect(markDevTerminalSession).toHaveBeenCalledWith(ID, rememberedDir);
   });
 
-  it("does not start an ended one again beside the agent put in its place, and says why", async () => {
+  it.each([
+    ["an ended one again", (): string => `&session=${ID}`],
+    ["a new one", (): string => ""],
+  ])("does not start %s beside the agent the server put there, and says why", async (_what, session) => {
     replaced.reason = "session B already works in it";
     const ws = fakeWs();
     sessionCwd.mockReturnValue(rememberedDir);
-    await handleCursorConnection(deps, ws, { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&session=${ID}&gui=0` } as never);
+    await handleCursorConnection(deps, ws, { url: `/ws/cursor?cwd=${encodeURIComponent(rememberedDir)}${session()}&gui=0` } as never);
     replaced.reason = null;
-    expect(replaced.asked.at(-1)).toEqual([ID, rememberedDir]);
+    expect(replaced.asked.at(-1)).toEqual([session() === "" ? expect.any(String) : ID, rememberedDir]);
     expect(spawnCursorPty).not.toHaveBeenCalled();
     expect(vi.mocked(ws.send).mock.calls.join()).toContain("session B already works in it");
   });
