@@ -39,7 +39,9 @@ runs:
           exit 0
         fi
         printf '%s\n' "$changed"
-        if printf '%s\n' "$changed" | grep -qvE '^(docs/|plans/)|\.md$'; then
+        # Not `grep -q`: it exits at the first match, and on a list larger than the pipe buffer printf
+        # then dies of SIGPIPE, which pipefail turns into "only docs changed" (#4304).
+        if printf '%s\n' "$changed" | grep -vE '^(docs/|plans/)|\.md$' > /dev/null; then
           echo "code=true" >> "$GITHUB_OUTPUT"
         else
           echo "code=false" >> "$GITHUB_OUTPUT"
