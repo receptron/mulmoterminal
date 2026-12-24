@@ -316,6 +316,27 @@ describe("typing elsewhere while the launch waited", () => {
     expect(typingIn()).toBe(NEW);
   });
 
+  // A plugin's form is in a shadow root, whose host is all the document names.
+  it.each([
+    { how: "a form gone to", field: "started", name: "accounting" },
+    { how: "the field the launch was asked from", field: "asked", name: "terminals" },
+  ])("inside a plugin on the screen in front: $how", async ({ field, name }) => {
+    const grid = await open("manual", 0);
+    await router.push("/accounting");
+    const host = document.body.appendChild(document.createElement("div"));
+    const form = host.attachShadow({ mode: "open" }).appendChild(document.createElement("input"));
+    await launchAfter(grid, () => {
+      if (field === "asked") form.focus();
+      form.dispatchEvent(new Event("keydown", { bubbles: true, composed: true }));
+      form.focus();
+      form.value = "New book";
+      form.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    });
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(router.currentRoute.value.name).toBe(name);
+    host.remove();
+  });
+
   it.each([
     { how: "typed in", typed: true, name: "collections" },
     { how: "left alone", typed: false, name: "terminals" },

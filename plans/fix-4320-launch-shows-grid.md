@@ -13,7 +13,8 @@ started behind it without a word. `openTerminalAt` already goes to the grid for 
 - A panel launch, a script and "beside this one" use it once their cell is placed. With no room for one, the screen stays.
 - A launch that waited (`asked`, #4290) leaves the screen alone when the user has gone elsewhere since the press. Typing in the
   terminal beside a collection counts too, for these launches only (`stillWaitingFor`): a chat asked for there comes into the
-  pane that terminal is in, so its own rule does not count it.
+  pane that terminal is in, so its own rule does not count it. A field inside a plugin's shadow root (the forms of a collection
+  or of accounting) is found through the event's path, for every launch and chat that waits.
 - On the tiles such a launch still turns to the page of its cell, as a cell on another page would never start, but does not ask
   for the keyboard.
 - A remote cell has no terminal until its host answers. The grid coming to the front leaves the keyboard free for it, instead of

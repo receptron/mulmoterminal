@@ -3,6 +3,7 @@
 // A cell shown in the pane beside a collection has left the grid's element, so it is not refused.
 import { nextTick, watch, type Ref } from "vue";
 import { gridCovered, isGoingToGrid, screenInFront } from "./gridCover";
+import { innermost } from "./shadowFields";
 import { suppressAttachFocusUntilSettled, tileUidOf } from "./sortEntrantFocus";
 
 interface GridCells {
@@ -27,15 +28,10 @@ const keyboardInUse = (grid: HTMLElement): boolean => {
   return grid.contains(active) || isShown(active);
 };
 
-// The document names only the host of a plugin's shadow root, and focusing that does nothing.
-const innermost = (element: Element): Element => {
-  const inner = element.shadowRoot?.activeElement;
-  return inner ? innermost(inner) : element;
-};
-
 const focusedIn = (grid: HTMLElement): HTMLElement | null => {
   const active = document.activeElement;
   if (active === null || !grid.contains(active)) return null;
+  // Focusing the host of a shadow root does nothing.
   const focused = innermost(active);
   return focused instanceof HTMLElement ? focused : null;
 };
