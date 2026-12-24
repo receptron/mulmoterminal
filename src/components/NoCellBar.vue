@@ -5,6 +5,7 @@ import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { chatsNotOpened, chatsWithoutCell, dismissWithoutCell, gotCell, uncheckedChats } from "../composables/chatsWithoutCell";
 import { paletteTerminals } from "../composables/commandPalette";
+import { useDialogInReach } from "../composables/dialogInReach";
 import { openingWithoutCell, openWithoutCell } from "../composables/openWithoutCell";
 
 const { t } = useI18n();
@@ -21,17 +22,19 @@ const lines = computed(() => {
   ];
 });
 
+const dialogInReach = useDialogInReach(computed(() => lines.value.length > 0));
+
 watch(() => paletteTerminals.value?.openSessionIds() ?? [], gotCell);
 </script>
 
 <template>
-  <!-- Hidden during a modal: closing a terminal, which makes room, can ask in a cell this would cover.
-       Not for one in the grid behind another screen, which is inert. -->
+  <!-- Hidden during a modal: closing a terminal, which makes room, can ask in a cell this would cover. -->
   <div role="status" aria-live="polite">
     <div
       v-if="lines.length > 0"
+      v-show="!dialogInReach"
       data-testid="no-cell"
-      class="[body:has([aria-modal=true]:not([inert]_*))_&]:hidden fixed bottom-14 left-1/2 z-50 flex w-max max-w-[min(640px,calc(100vw-32px))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-border bg-panel px-4 py-2 font-sans text-[13px] text-fg shadow-lg"
+      class="fixed bottom-14 left-1/2 z-50 flex w-max max-w-[min(640px,calc(100vw-32px))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-border bg-panel px-4 py-2 font-sans text-[13px] text-fg shadow-lg"
     >
       <span class="material-symbols-outlined text-muted" aria-hidden="true">grid_view</span>
       <span class="min-w-0 flex-1 basis-[16rem]"

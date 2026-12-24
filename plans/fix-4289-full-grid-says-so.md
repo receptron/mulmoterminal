@@ -23,7 +23,9 @@ conversations in temporary directories.
 - Opening turns a sorted grid to the page the session is on, which is not where it was inserted. Other starts keep their page.
 - One that gets a cell any other way is forgotten, and Dismiss forgets them all. A chat started from a collection is listed in that
   collection's pane once it has a cell.
-- The bar is over every screen, and hidden during a modal dialog, but not for one in the grid behind another screen.
+- The bar is over every screen, and hidden while a modal dialog is where the user can answer it (`dialogInReach.ts`). Asked of what is
+  on the screen, not of a list of places where one is out of sight: a dialog can stay open in a parked cell, in the grid behind another
+  screen, or in a closed screen.
 
 Judged after the start, not before: the grid can fill up, or get room, during the wait.
 

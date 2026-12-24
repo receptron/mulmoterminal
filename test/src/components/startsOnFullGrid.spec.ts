@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, watch } from "vue";
-import { compile } from "tailwindcss";
 import { createI18n } from "vue-i18n";
 import { router } from "../../../src/router";
 import { officeMode } from "../../../src/composables/officeMode";
@@ -591,27 +590,27 @@ describe("sessions the full grid has no cell for (#4289)", () => {
     expect(panel?.find("[data-testid=skill-eval-notice]").exists()).toBe(false);
   });
 
-  it("is a status told politely, and gone while a dialog is open", async () => {
+  it("is a status told politely", async () => {
     await showFull("/github");
     const finish = await start(() => issue());
     await finish();
     expect(bar.find("[role=status][aria-live=polite] [data-testid=no-cell]").exists()).toBe(true);
-    const shown = bar.find("[data-testid=no-cell]");
-    const css = (await compile("@tailwind utilities;")).build(shown.classes());
-    const inDialog = /(body:has[^{]*)\{\s*display: none;/.exec(css)?.[1] ?? "nothing";
-    document.body.append(shown.element.parentElement ?? shown.element);
-    const isHidden = () => shown.element.matches(inDialog);
+  });
+
+  it("is out of the way of a dialog the user can answer, and back after it", async () => {
+    await showFull("/github");
+    const finish = await start(() => issue());
+    await finish();
+    const isHidden = () => bar.find<HTMLElement>("[data-testid=no-cell]").element.style.display === "none";
     expect(isHidden()).toBe(false);
     const dialog = document.createElement("div");
     dialog.setAttribute("aria-modal", "true");
+    dialog.getBoundingClientRect = () => new DOMRect(10, 10, 300, 200);
     document.body.append(dialog);
+    await flushPromises();
     expect(isHidden()).toBe(true);
-    const covered = document.createElement("div");
-    covered.toggleAttribute("inert", true);
-    document.body.append(covered);
-    covered.append(dialog);
-    expect(isHidden()).toBe(false);
-    covered.remove();
+    dialog.remove();
+    await flushPromises();
     expect(isHidden()).toBe(false);
   });
 
