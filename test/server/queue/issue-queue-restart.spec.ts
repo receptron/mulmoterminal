@@ -225,6 +225,7 @@ describe("an implementer whose first prompt may not have been sent", () => {
     if (after === "a restart") restart();
     else world.now += 300_000;
     await looked();
+    if (after === "a restart") restart();
     await looked();
     expect(saved()[0]?.detail).toMatch(/^Could not close it. (?!.*first prompt.*first prompt).*first prompt/);
     if (after === "a restart") return;
@@ -264,7 +265,13 @@ describe("an implementer of the server before this one", () => {
     world.limit = 2;
     restart();
   });
-  it.each(["queues", "starts"])("asks as one though its work ends before the answer: it %s an issue", async (what) => {
+  it.each([
+    ["queues", "running"],
+    ["queues", "starting"],
+    ["starts", "running"],
+    ["starts", "starting"],
+  ])("asks as one though its work ends before the answer: it %s an issue, and was saved as %s", async (what, state) => {
+    world.disk = saved().map((item) => ({ ...item, state }));
     world.facts.set(NEWER, { ...INSIDE, createdAtMs: NOW + 1000 });
     const answer = factsHeldBack();
     const asked = what === "queues" ? world.queue.add(ask(NEWER), "s-7") : world.starter.start(ask(NEWER), "s-7");
