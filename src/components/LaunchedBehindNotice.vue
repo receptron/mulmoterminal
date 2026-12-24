@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A terminal was launched behind the screen in front, which stayed for the text written in it (#4320).
+// A terminal was launched behind the screen in front, which stayed for what was entered in it (#4320).
 import { watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { dropLaunchedBehind, launchedBehind } from "../composables/showLaunched";

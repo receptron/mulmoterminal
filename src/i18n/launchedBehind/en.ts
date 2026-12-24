@@ -1,3 +1,3 @@
 export const launchedBehindEn = {
-  opened: "The terminal opened in the grid, behind this screen. The screen stays because of the text you have written here.",
+  opened: "The terminal opened in the grid, behind this screen. The screen stays, so that nothing you entered here is lost.",
 };

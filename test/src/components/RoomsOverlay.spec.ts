@@ -189,9 +189,6 @@ describe("RoomsOverlay", () => {
     await flushPromises();
     expect(posted).toEqual([{ room: "standup", from: "isamu", text: "what about the cache?" }]);
     expect((w.find('[data-testid="room-draft"]').element as HTMLTextAreaElement).value).toBe("");
-    // The name stays for the next message, so it is not something left unsent.
-    expect(w.find('[data-testid="room-speaker"]').attributes("data-not-a-draft")).toBeDefined();
-    expect(w.find('[data-testid="room-draft"]').attributes("data-not-a-draft")).toBeUndefined();
   });
 
   // A post that vanished from the box without reaching the room is the one outcome a person cannot

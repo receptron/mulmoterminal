@@ -63,10 +63,10 @@ describe("a build started from the form", () => {
     wrapper.findComponent(BlueprintNewBuild).vm.$emit("started", "run-a");
     expect(view.select).toHaveBeenCalledWith("run-a");
     view.select.mockClear();
-    expect(wrapper.attributes("data-closed-screen")).toBeUndefined();
+    expect(wrapper.attributes("data-kept-in-front")).toBeDefined();
     open.value = false;
     await flushPromises();
-    expect(wrapper.attributes("data-closed-screen")).toBeDefined();
+    expect(wrapper.attributes("data-kept-in-front")).toBeUndefined();
     wrapper.findComponent(BlueprintNewBuild).vm.$emit("started", "run-b");
     expect(view.select).not.toHaveBeenCalled();
     wrapper.unmount();

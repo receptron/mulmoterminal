@@ -6,7 +6,6 @@ import type { Ref } from "vue";
 import { router } from "../router";
 import { officeGrid } from "./officeChats";
 import { isGridScreen } from "./officeMode";
-import { closestThroughShadow, containsThroughShadow, innermostFocused } from "../utils/shadowDom";
 
 /** What had the keyboard at a moment, to compare with what is gone to after it. */
 export interface TypingMark {
@@ -33,12 +32,11 @@ const TEXT_FIELD = ["input:not([type])", ...TYPED_INPUTS, "textarea", '[contente
 // Another screen shows a cell only in a collection's pane, which is not a tile.
 const tileOf = (field: Element): number | null => {
   if (!isGridScreen(router.currentRoute.value.name)) return null;
-  const uid = closestThroughShadow(field, "[data-uid]")?.getAttribute("data-uid") ?? null;
-  return uid === null ? null : Number(uid);
+  const uid = field.closest<HTMLElement>("[data-uid]")?.dataset.uid;
+  return uid === undefined ? null : Number(uid);
 };
 
-function noteField(event: Event, edits: boolean): void {
-  const [target] = event.composedPath();
+function noteField(target: EventTarget | null, edits: boolean): void {
   if (!(target instanceof Element) || !target.matches(TEXT_FIELD)) return;
   count += 1;
   const uid = tileOf(target);
@@ -57,18 +55,16 @@ function noteAct(): void {
 }
 const onWindow = (type: string, heard: (event: Event) => void) => window.addEventListener(type, heard, { capture: true, passive: true });
 ["pointerdown", "mousedown", "keydown", "click"].forEach((type) => onWindow(type, noteAct));
-onWindow("focusin", (event) => {
-  if (acting > 0) noteField(event, false);
+onWindow("focusin", ({ target }) => {
+  if (acting > 0) noteField(target, false);
 });
-onWindow("keydown", (event) => noteField(event, false));
-onWindow("input", (event) => noteField(event, true));
-
-const focusedField = (): Element | null => document.activeElement && innermostFocused(document.activeElement);
+onWindow("keydown", ({ target }) => noteField(target, false));
+onWindow("input", ({ target }) => noteField(target, true));
 
 const textIn = (field: Element): string =>
   field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? "");
 
-export const typingMark = (): TypingMark => ({ tile: tileInUse?.value ?? null, field: focusedField(), at: count });
+export const typingMark = (): TypingMark => ({ tile: tileInUse?.value ?? null, field: document.activeElement, at: count });
 
 /** Pressing beside the tile gone to is not leaving it; closing it is. An enlarged cell is compared as what is on screen. */
 function inAnotherTile(mark: TypingMark): boolean {
@@ -84,18 +80,5 @@ export const typesElsewhere = (mark: TypingMark): boolean =>
   inAnotherTile(mark) ||
   [...fields].some(
     ([field, { at, edited }]) =>
-      at > mark.at && field !== mark.field && field.isConnected && (field === focusedField() || (edited && textIn(field).trim() !== "")),
+      at > mark.at && field !== mark.field && field.isConnected && (field === document.activeElement || (edited && textIn(field).trim() !== "")),
   );
-
-// What is looked for is asked again; only what was written is lost with its screen. The collection plugin's search is a plain
-// text field, known by its test id.
-const NOT_WRITTEN = 'input[type="search"], [role="searchbox"], [role="combobox"], [data-testid="collections-index-search"], [data-not-a-draft]';
-/** A screen that stays in the page when it is closed, with what was written in it. */
-const CLOSED_SCREEN = "[data-closed-screen]";
-
-/** Whether something the user wrote is still in a text field on screen outside `inside`. */
-export const textLeftOutside = (inside: Element | null): boolean =>
-  [...fields].some(([field, { edited }]) => {
-    if (!edited || !field.isConnected || field.matches(NOT_WRITTEN) || textIn(field).trim() === "") return false;
-    return !(inside && containsThroughShadow(inside, field)) && closestThroughShadow(field, CLOSED_SCREEN) === null;
-  });

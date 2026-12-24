@@ -391,10 +391,9 @@ function enlargeForPane(uid: number): void {
 }
 useRevealOnPaneCommand({ expandedUid, uidOfSession: (id) => localCellOf(state.value.cells, id)?.uid, onTerminalsRoute, enlarge: enlargeForPane });
 const onRun = (uid: number, command: RunCommand) => (state.value = runCommand(state.value, uid, command));
-const gridView = ref<HTMLElement | null>(null);
 // A running cell's header Run menu: launch in a spare cell (next to it) so the session survives.
 const onRunSpare = (uid: number, command: RunCommand) => {
-  if (placeCell(uid, spareScriptCell(state.value.cells, uid, command)) !== null) showLaunched(gridView.value);
+  if (placeCell(uid, spareScriptCell(state.value.cells, uid, command)) !== null) showLaunched();
 };
 // The empty cell launcher picked a program — a configured launch command, or the OS default
 // shell: turn it into a persistent launcher cell. Its session id arrives later via onSession.
@@ -612,7 +611,7 @@ function toggleLaunchPanel(origin: number | null) {
 // (it emits intents and knows nothing about cells); placing one is this component's job, because
 // only it can page to the new cell — see placeCell.
 // Null is a remote start whose directory the remote could not use; it places nothing either.
-const placeLaunched = useLaunchPlacement(state, gridView, { placeCell, showCell, keepKeyboardInFront: () => keepKeyboardInFront() });
+const placeLaunched = useLaunchPlacement(state, { placeCell, showCell, keepKeyboardInFront: () => keepKeyboardInFront() });
 const placeFromPanel = (cell: NewCell | null, asked?: OnScreen) => {
   // An autoStart cell with no directory is the cap bug wearing a different coat: TerminalCell's
   // mount guard is `props.autoStart && !launched && props.initialCwd`, so a falsy cwd leaves a cell
@@ -868,7 +867,7 @@ onBeforeUnmount(detachSpawnedChat);
 </script>
 
 <template>
-  <div ref="gridView" class="flex flex-col h-screen w-screen overflow-hidden">
+  <div data-grid-view class="flex flex-col h-screen w-screen overflow-hidden">
     <AppToolbar
       :add-terminal-active="launchPanelOpen"
       :sort-mode="state.sortMode"

@@ -18,7 +18,7 @@ const everOpened = useEverOpened(open);
   <div
     v-if="everOpened"
     v-show="open"
-    :data-closed-screen="open ? undefined : ''"
+    :data-kept-in-front="open ? '' : undefined"
     class="fixed inset-x-0 top-(--screen-top) bottom-0 z-50 flex flex-col bg-deep"
     role="region"
     :aria-label="regionLabel"

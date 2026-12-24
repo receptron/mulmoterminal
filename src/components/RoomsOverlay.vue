@@ -219,7 +219,6 @@ async function forget(id: string): Promise<void> {
             <input
               v-model="speaker"
               data-testid="room-speaker"
-              data-not-a-draft
               :aria-label="t('tips.overlays.roomName')"
               class="w-[90px] flex-none rounded-[4px] border border-border bg-base px-2 py-1.5 font-sans text-[12px] text-fg"
             />

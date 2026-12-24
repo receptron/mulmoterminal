@@ -13,7 +13,7 @@ interface Grid {
 }
 
 /** `asked` is the screen when the launch was asked for, where that was before a wait. Answers whether the cell was placed. */
-export function useLaunchPlacement(state: Ref<GridState>, gridView: Ref<Element | null>, { placeCell, showCell, keepKeyboardInFront }: Grid) {
+export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell, keepKeyboardInFront }: Grid) {
   const inView = (afterUid: number, cell: NewCell, empty: Cell | undefined): boolean => {
     const uid = placeCell(afterUid, cell);
     // Shown again: the cells after the empty one move up, and the one placed can move to the page before.
@@ -39,7 +39,7 @@ export function useLaunchPlacement(state: Ref<GridState>, gridView: Ref<Element 
     const wentElsewhere = asked !== undefined && !stillOnScreen(asked);
     // The tiles turn to it all the same: a cell on a page not shown never starts.
     const placed = (wentElsewhere && zoomedUid(state.value) !== null ? behind : inView)(afterUid, cell, empty);
-    if (placed && !wentElsewhere) showLaunched(gridView.value);
+    if (placed && !wentElsewhere) showLaunched();
     return placed;
   };
 }

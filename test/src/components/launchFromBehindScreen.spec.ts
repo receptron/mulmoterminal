@@ -69,7 +69,7 @@ const writeIn = (markup: string, text = "half a reply"): HTMLInputElement | HTML
   const holder = document.body.appendChild(document.createElement("div"));
   added.push(holder);
   holder.innerHTML = markup;
-  return typed(holder.firstElementChild, text);
+  return typed(holder.querySelector("input, textarea"), text);
 };
 function typed(field: Element | null, text: string): HTMLInputElement | HTMLTextAreaElement {
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) throw new Error("no text field");
@@ -131,76 +131,57 @@ describe("shows the grid", () => {
     expect(place()).toBe("terminals");
   });
 
-  it.each([
-    ["a search", '<input type="search">'],
-    ["the palette's own field", '<input type="text" role="combobox">'],
-    ["the search over the collections", '<input type="text" data-testid="collections-index-search">'],
-    ["the name one speaks under in a room", '<input type="text" data-not-a-draft>'],
-  ])("over text that is no draft: %s", async (_what, markup) => {
+  it("over the palette's search, a terminal beside a collection, and what was typed in the panel itself", async () => {
     await mountGrid();
     await goTo("/github");
-    writeIn(markup);
+    writeIn('<div data-testid="command-palette"><input type="text"></div>');
+    writeIn('<textarea class="xterm-helper-textarea"></textarea>');
+    typed(document.querySelector("[data-field=panel]"), "/w/other");
     await launch();
     expect(place()).toBe("terminals");
   });
 
-  it("over a reply that was sent, and over what was typed in the panel itself", async () => {
+  it("over a screen nothing was entered in since it came in front", async () => {
     await mountGrid();
+    await goTo("/collections");
+    writeIn("<textarea></textarea>");
     await goTo("/github");
-    typed(writeIn('<input type="text">'), "");
-    typed(document.querySelector("[data-field=panel]"), "/w/other");
     await launch();
     expect(place()).toBe("terminals");
   });
 });
 
 /** A field inside a plugin's frame, as PluginFrame.vue puts it there. */
-const writeInPlugin = (markup: string, holder: Element = document.body): void => {
-  const frame = holder.appendChild(document.createElement("div"));
+const writeInPlugin = (markup: string): void => {
+  const frame = document.body.appendChild(document.createElement("div"));
   added.push(frame);
   const shadow = frame.attachShadow({ mode: "open" });
   shadow.innerHTML = markup;
-  typed(shadow.firstElementChild, "half a memo");
+  typed(shadow.firstElementChild, markup.includes("date") ? "2026-12-24" : "half a memo");
 };
 
-it("shows the grid over what was written in a plugin's view in the grid itself", async () => {
+it("shows the grid over a screen that is only hidden when it is closed, and what is in it stays", async () => {
   await mountGrid();
-  writeInPlugin("<textarea></textarea>", wrapper.element);
-  await goTo("/github");
+  await goTo("/rooms");
+  const screen = mount(FullScreenOverlay, {
+    attachTo: document.body,
+    props: { open: true, regionLabel: "Rooms", closeLabel: "Close" },
+    slots: { default: "<textarea></textarea>" },
+  });
+  const field = typed(document.querySelector("textarea"), "half a reply");
   await launch();
   expect(place()).toBe("terminals");
-});
-
-describe("a screen that is only hidden when it is closed", () => {
-  const mountScreen = () => {
-    const screen = mount(FullScreenOverlay, {
-      attachTo: document.body,
-      props: { open: true, regionLabel: "Rooms", closeLabel: "Close" },
-      slots: { default: "<textarea></textarea>" },
-    });
-    typed(screen.element.parentElement?.querySelector("textarea") ?? null, "half a reply");
-    return screen;
-  };
-
-  it("stays for what is written in it while it is open", async () => {
-    await mountGrid();
-    await goTo("/rooms");
-    const screen = mountScreen();
-    await launch();
-    expect(place()).toBe("rooms");
-    screen.unmount();
-  });
-
-  it("holds back no launch over another screen once it is closed", async () => {
-    await mountGrid();
-    await goTo("/rooms");
-    const screen = mountScreen();
-    await goTo("/github");
-    await screen.setProps({ open: false });
-    await launch();
-    expect(place()).toBe("terminals");
-    screen.unmount();
-  });
+  await screen.setProps({ open: false });
+  expect(field.isConnected).toBe(true);
+  expect(field.value).toBe("half a reply");
+  // Closed, it says nothing about the screen in front of it.
+  await goTo("/github");
+  writeIn("<textarea></textarea>");
+  wrapper.findComponent(Toolbar).vm.$emit("add-terminal");
+  await flushPromises();
+  await launch();
+  expect(place()).toBe("github");
+  screen.unmount();
 });
 
 describe("the note", () => {
@@ -261,16 +242,73 @@ it("leaves the office's chat, which is the grid itself, in front", async () => {
 });
 
 describe("leaves the screen in front", () => {
-  it.each(['<input type="text">', "<textarea></textarea>"])("while something is written in a plugin's view in it: %s", async (markup) => {
+  const stays = async (): Promise<void> => {
+    await launch();
+    expect(place()).toBe("collections");
+    expect(count()).toBe(3);
+    expect(launchedBehind.value).not.toBeNull();
+  };
+
+  it.each(['<input type="text">', "<textarea></textarea>", '<input type="date">'])("once something is entered in a plugin's view in it: %s", async (markup) => {
     await mountGrid();
     await goTo("/collections");
     writeInPlugin(markup);
-    await launch();
-    expect(place()).toBe("collections");
-    expect(launchedBehind.value).not.toBeNull();
+    await stays();
   });
 
-  it.each(['<input type="text">', "<textarea></textarea>"])("while something is written in it, and says so: %s", async (markup) => {
+  it("though the field it was entered in is gone, as when a row before it is removed", async () => {
+    await mountGrid();
+    await goTo("/collections");
+    const field = writeIn("<textarea></textarea>");
+    field.remove();
+    expect(field.isConnected).toBe(false);
+    await stays();
+  });
+
+  it.each([
+    ["/collections/books", "collectionDetail"],
+    ["/feeds/news", "feedDetail"],
+  ])("when another part of the same screen was opened since: %s", async (path, name) => {
+    await mountGrid();
+    await goTo("/collections");
+    writeIn("<textarea></textarea>");
+    await goTo(path);
+    await launch();
+    expect(place()).toBe(name);
+  });
+
+  it.each([
+    ["in the page", (frame: Element) => document.body.append(frame)],
+    [
+      "in a plugin's view",
+      (frame: Element) => {
+        const host = document.body.appendChild(document.createElement("div"));
+        added.push(host);
+        host.attachShadow({ mode: "open" }).append(frame);
+      },
+    ],
+  ])("once an embedded page has the keyboard, which reports nothing it is given: %s", async (_where, put) => {
+    await mountGrid();
+    await goTo("/collections");
+    const frame = document.createElement("iframe");
+    added.push(frame);
+    put(frame);
+    frame.focus();
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+    await stays();
+  });
+
+  it("not because the browser itself lost the keyboard", async () => {
+    await mountGrid();
+    await goTo("/collections");
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+    await launch();
+    expect(place()).toBe("terminals");
+  });
+
+  it.each(['<input type="text">', "<textarea></textarea>"])("once something is entered in it, and says so: %s", async (markup) => {
     await mountGrid();
     await goTo("/github");
     vi.useFakeTimers();
