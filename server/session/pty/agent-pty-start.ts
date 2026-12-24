@@ -10,6 +10,7 @@ import { endDialogsOfOldProcess } from "../activity/dialog-record.js";
 import { noteAgentStarted, noteStillAsking, settleAttached } from "../agent-startup.js";
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
+import { heldSessions } from "../agents-at-work.js";
 import type { PtyEntry } from "../types.js";
 
 const SESSION_ID_ENV = "MULMOTERMINAL_SESSION_ID";
@@ -77,6 +78,8 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
+  // It may lose this terminal before anything has looked at its pane.
+  if (entry.recordsExit && !reattached) heldSessions.noteRecorded(sessionId);
   noteAgentStarted(sessionId, reattached, reattached ? mayCarryMark(agent) : awaitsHook);
   if (reattached && asksFirst && mayCarryMark(agent)) noteStillAsking(sessionId);
   if (reattached) settleOnFirstOutput(sessionId, term);

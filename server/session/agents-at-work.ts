@@ -55,7 +55,6 @@ function overAgents({ clients, now }: HeldSessionsDeps): Pick<HeldSessions, "not
     note: (held) => {
       held.forEach((session) => recorded.add(session));
       [...clients()].forEach(([session, client]) => {
-        if (client.recordsExit && !client.reattached) recorded.add(session);
         if (!held.has(session)) return noteMissing(client);
         seen.add(client);
         attachedToNone.delete(client);
@@ -103,13 +102,6 @@ export function isAtWorkOnHost(session: string): boolean {
 
 /** It runs in tmux with no terminal here to type into. */
 export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(session) && isAtWorkOnHost(session);
-
-/** Nothing more is to be found out for that terminal of the session: the agent is gone, or another terminal looks for itself.
- *  An agent that only lost its terminal here goes on, and what it writes is still to be found. */
-export function isLookOver(session: string, terminal: PtyEntry): boolean {
-  const now = ptys.get(session);
-  return now === undefined ? !isAtWorkOnHost(session) : now !== terminal;
-}
 
 const agentsWithoutClient = new Map<string, SessionAgent>();
 

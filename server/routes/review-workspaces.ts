@@ -3,6 +3,7 @@
 // and — for codex — a sandbox that may reach the network, since the reviewer reads and comments on
 // its PR with gh. A cell the user opens by hand keeps the user's own sandbox.
 import { messageOf } from "../errors.js";
+import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { checkoutReviewHead, removeReviewWorktree, reviewWorktreeDir, type ReviewWorktreeDeps } from "../git/review-worktree.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { TerminalAgent } from "../../common/sessionAgent.js";
@@ -19,25 +20,20 @@ export interface ReviewWorkspaceDeps {
   isRunning: (session: string) => boolean;
 }
 
+const NOT_OURS = "its worktree is not one this server made";
+
 export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
   // The clone each worktree was made from: `git worktree` is asked from there, and the repository's
   // default clone may have changed since.
   const cloneOfWorkspace = new Map<string, string>();
-  // Who was put in each: the reviewers, and a mark for one on its way. A pull request has one worktree, and its next reviewer
-  // may come before the last one is closed.
-  const putIn = new Map<string, Set<string | symbol>>();
-  const membersOf = (workspace: string): Set<string | symbol> => {
-    const members = putIn.get(workspace) ?? new Set();
-    putIn.set(workspace, members);
-    return members;
-  };
-  const isThere = (member: string | symbol): boolean => typeof member === "symbol" || deps.isRunning(member);
-  /** Removes the worktree that `member` leaves, unless another is in it. */
-  const leave = async (workspace: string, member: string | symbol): Promise<void> => {
-    const members = membersOf(workspace);
-    members.delete(member);
+  // Who was put in each: a pull request has one worktree, and its next reviewer may come before the last one is closed.
+  const putIn = new Map<string, Set<string>>();
+  // One at a time in each worktree: a removal must not meet the checkout of the next reviewer, nor the other way round.
+  const inTurn = createKeySerializer();
+  /** Removes the worktree unless a reviewer that runs is in it. */
+  const removeIfEmpty = async (workspace: string): Promise<void> => {
     const clone = cloneOfWorkspace.get(workspace);
-    if (clone === undefined || [...members].some(isThere)) return;
+    if (clone === undefined || [...(putIn.get(workspace) ?? [])].some(deps.isRunning)) return;
     putIn.delete(workspace);
     try {
       const failed = await removeReviewWorktree(deps.worktree, clone, workspace);
@@ -47,38 +43,41 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
       console.error(`[requestReview] could not remove ${workspace}: ${messageOf(err)}`);
     }
   };
+  const startIn = async (workspace: string, clone: string, spec: Parameters<ReviewWorkspaces["start"]>[0]): ReturnType<ReviewWorkspaces["start"]> => {
+    const placed = await checkoutReviewHead(deps.worktree, clone, workspace, spec.pr, spec.head);
+    if (placed !== null) return placed;
+    cloneOfWorkspace.set(workspace, clone);
+    try {
+      const { sessionId } = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true });
+      putIn.set(workspace, new Set(putIn.get(workspace)).add(sessionId));
+      deps.recordSpawn(sessionId, spec.author);
+      deps.markVisible(sessionId, spec.agent);
+      return { session: sessionId, workspace };
+    } catch (err) {
+      await removeIfEmpty(workspace);
+      return `could not start the reviewer: ${messageOf(err)}`;
+    }
+  };
   return {
     start: async (spec) => {
       const clone = await deps.cloneOf(spec.repo);
       if (clone === null) return `no local clone of ${spec.repo} is known to MulmoTerminal`;
       const workspace = reviewWorktreeDir(deps.root(), spec.repo, spec.pr);
-      const onItsWay = Symbol(workspace);
-      const members = membersOf(workspace);
-      members.add(onItsWay);
-      const placed = await checkoutReviewHead(deps.worktree, clone, workspace, spec.pr, spec.head);
-      if (placed !== null) {
-        members.delete(onItsWay);
-        return placed;
-      }
-      cloneOfWorkspace.set(workspace, clone);
-      try {
-        const spawned = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true });
-        members.add(spawned.sessionId).delete(onItsWay);
-        deps.recordSpawn(spawned.sessionId, spec.author);
-        deps.markVisible(spawned.sessionId, spec.agent);
-        return { session: spawned.sessionId, workspace };
-      } catch (err) {
-        await leave(workspace, onItsWay);
-        return `could not start the reviewer: ${messageOf(err)}`;
-      }
+      return inTurn(workspace, () => startIn(workspace, clone, spec));
     },
-    move: async (loop, head) => {
-      const clone = loop.workspace === null ? undefined : cloneOfWorkspace.get(loop.workspace);
-      if (clone === undefined || loop.workspace === null) return "its worktree is not one this server made";
-      return checkoutReviewHead(deps.worktree, clone, loop.workspace, loop.pr, head);
+    move: async ({ workspace, pr }, head) => {
+      if (workspace === null) return NOT_OURS;
+      return inTurn(workspace, async () => {
+        const clone = cloneOfWorkspace.get(workspace);
+        return clone === undefined ? NOT_OURS : checkoutReviewHead(deps.worktree, clone, workspace, pr, head);
+      });
     },
-    drop: async (loop) => {
-      if (loop.workspace !== null) await leave(loop.workspace, loop.reviewer);
+    drop: async ({ workspace, reviewer }) => {
+      if (workspace === null) return;
+      await inTurn(workspace, () => {
+        putIn.get(workspace)?.delete(reviewer);
+        return removeIfEmpty(workspace);
+      });
     },
   };
 }

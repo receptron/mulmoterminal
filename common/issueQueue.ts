@@ -17,7 +17,7 @@ export interface IssueRun {
   /** The session that started it with startIssueSession; null when the queue did. */
   parent: string | null;
   worktree: string;
-  branch: string | null;
+  branch: string;
   startedAtMs: number;
   /** Its first prompt was sent. The server sends it a while after the start, and one that stops before leaves an agent that
    *  waits at an empty prompt. */
@@ -67,6 +67,7 @@ export const withoutPromptUnsure = ({ detail }: Pick<QueuedIssue, "detail">): st
 export const issueKey = ({ repo, issue }: { repo: string; issue: number }): string => `${repo.toLowerCase()}#${issue}`;
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => values.some((one) => one === value);
+const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
 /** Of failed starts, or of milliseconds. */
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -76,7 +77,8 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   typeof value.session === "string" &&
   isTextOrNull(value.parent) &&
   typeof value.worktree === "string" &&
-  isTextOrNull(value.branch) &&
+  // Its pull request is looked for by it: one without could never be found to be done.
+  isNonEmptyString(value.branch) &&
   isCount(value.startedAtMs) &&
   typeof value.isAssigned === "boolean";
 

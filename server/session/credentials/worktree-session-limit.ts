@@ -14,7 +14,8 @@ import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { certainCopilotSessionsForCwd } from "../../agents/copilot/copilot-sessions.js";
 import { isWithin } from "../../infra/fs/path-within.js";
 import { tmuxAgentDirs, tmuxAttachedCountsAsync, tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
-import { ptys, refreshAgentConversations } from "../registry.js";
+import { devTerminalCwdsHydrated, ptys, refreshAgentConversations, sessionCwd } from "../registry.js";
+import { cursorSessionExistsForCwd } from "../../agents/cursor/cursor-sessions.js";
 import { isTerminalAgent } from "../../../common/sessionAgent.js";
 import { dirSession, survivorSnapshot, type DirSession } from "../dir-session.js";
 
@@ -54,12 +55,23 @@ export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> 
 /** Rejects unless it is certain that no agent works in `dir`, for a start that no user watches. By where each was started, so
  *  that one counts too that no list shows, or whose conversation is not known. */
 export async function requireNoAgentIn(dir: string): Promise<void> {
-  const inTmux = await tmuxAgentDirs();
+  const [inTmux] = await Promise.all([tmuxAgentDirs(), devTerminalCwdsHydrated]);
   if (inTmux === null) throw new Error("tmux did not say where its agents work");
+  // Both at one moment: a session that loses its terminal while the others are looked up must be in one of the two.
+  const inTerminals = [...ptys].flatMap(([id, { agent, cwd }]) => (isTerminalAgent(agent) ? [{ id, dirs: [cwd, ...(inTmux.get(id) ?? [])] }] : []));
+  const survivors = await Promise.all(
+    [...inTmux].filter(([id]) => !ptys.has(id)).map(async ([id, dirs]) => ({ id, dirs: dirs.length > 0 ? dirs : await rememberedDirs(id, dir) })),
+  );
   const here = canonicalPath(dir);
-  const inTerminals = [...ptys].flatMap(([id, { agent, cwd }]): [string, string][] => (isTerminalAgent(agent) ? [[id, cwd]] : []));
-  const [worker] = [...inTmux, ...inTerminals].find(([, cwd]) => isWithin(here, canonicalPath(cwd))) ?? [];
-  if (worker !== undefined) throw new Error(`session ${worker} already works in ${dir}`);
+  const worker = [...survivors, ...inTerminals].find(({ dirs }) => dirs.some((cwd) => isWithin(here, canonicalPath(cwd))));
+  if (worker !== undefined) throw new Error(`session ${worker.id} already works in ${dir}`);
+}
+
+/** Where a session is taken to be that the terminal multiplexer names no directory for: also a shell, which cannot be told
+ *  from an agent there. Cursor's is found by its store, for no list of conversations has it. */
+async function rememberedDirs(id: string, dir: string): Promise<string[]> {
+  const known = sessionCwd(id);
+  return [...(known === null ? [] : [known]), ...((await cursorSessionExistsForCwd(id, dir)) ? [dir] : [])];
 }
 
 // Launches on their way into a directory but not yet visible as a pty, counted by canonical path.

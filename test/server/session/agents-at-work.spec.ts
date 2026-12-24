@@ -85,13 +85,10 @@ describe("a terminal here whose agent has ended", () => {
     expect(held.isAgentOver("s", client)).toBe(isOver);
   });
 
-  it.each([
-    ["had its pane looked at", { recordsExit: true, reattached: true }, ["s"]],
-    ["was only started here", { recordsExit: true }, []],
-  ])("is seen at once in a terminal that took the place of one that %s", async (_what, before, listed) => {
+  it("is seen at once in a terminal that took the place of one that had its pane looked at", async () => {
     const [held, client] = [heldNow(), { recordsExit: true, reattached: true }];
-    clients.set("s", before);
-    await lookAfterAMinute(held, listed);
+    clients.set("s", { recordsExit: true, reattached: true });
+    await lookAfterAMinute(held, ["s"]);
     clients.set("s", client);
     await lookAfterAMinute(held, []);
     expect(held.isAgentOver("s", client)).toBe(true);

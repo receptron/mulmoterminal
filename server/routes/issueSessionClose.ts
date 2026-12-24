@@ -76,8 +76,7 @@ function reviewerText(result: CloseResult): string[] {
 function worktreeText(entry: IssueSession, outcome: WorktreeOutcome | null): string {
   if (outcome === null) return `Left its worktree ${entry.worktree}, since its cell is still open.`;
   if (!outcome.removed) return `Kept its worktree ${entry.worktree}: ${outcome.reason}.`;
-  const branch = entry.branch === null ? "" : ` and local branch ${entry.branch} (the remote branch stays)`;
-  return `Removed its worktree ${entry.worktree}${branch}.`;
+  return `Removed its worktree ${entry.worktree} and local branch ${entry.branch} (the remote branch stays).`;
 }
 
 /** Who can still close it: nobody but the user, when no session started it. */

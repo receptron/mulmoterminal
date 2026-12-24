@@ -190,9 +190,9 @@ export const letGo = (item: QueuedIssue): QueuedIssue => ({
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
-/** Nobody is at work on it any more. */
+/** Nobody is at work on it any more, so there is no prompt left to see to. */
 export const ended = (item: QueuedIssue, end: IssueSessionEnd, detail: string | null): QueuedIssue =>
-  end === "merged" ? done(item, detail) : hold(item, HELD_FOR_END[end], detail);
+  end === "merged" ? done(item, withoutPromptUnsure({ detail })) : hold(item, HELD_FOR_END[end], withoutPromptUnsure({ detail }));
 
 /** Its implementer was closed after that `end`, but for what `left` says; null when it could not be, and is still at work. */
 export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: string | null): QueuedIssue {

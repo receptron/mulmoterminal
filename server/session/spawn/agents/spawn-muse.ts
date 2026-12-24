@@ -20,7 +20,6 @@ import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { isAtWorkOnHost } from "../../agents-at-work.js";
 import { claimedMuseSessions, ptys, rememberMuseSession } from "../../registry.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
@@ -30,12 +29,9 @@ import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 // builder then places no seed at all.
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
-// One that only lost its terminal here goes on in tmux.
-const isOver = (sessionId: string): boolean => !ptys.has(sessionId) && !isAtWorkOnHost(sessionId);
-
 export function createMuseSpawner(deps: SpawnDeps) {
   function captureMuseSession(sessionId: string, cwd: string, before: ReadonlySet<string>): void {
-    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => isOver(sessionId) })
+    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !ptys.has(sessionId) })
       .then((id) => {
         if (!id) return;
         claimedMuseSessions.add(id);
@@ -118,7 +114,7 @@ export function createMuseSpawner(deps: SpawnDeps) {
     } else if (beforePromise) {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       beforePromise.then((realBefore) => {
-        if (isOver(sessionId)) return;
+        if (!ptys.has(sessionId)) return;
         captureMuseSession(sessionId, cwd, realBefore);
       });
     }

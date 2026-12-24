@@ -32,10 +32,7 @@ export interface IssueSessionWatchDeps {
 
 async function observe(deps: IssueSessionWatchDeps, entry: IssueSession): Promise<ImplementerObservation> {
   const ran = deps.isRunning(entry.session);
-  const [pr, blocked] = await Promise.all([
-    entry.branch === null ? Promise.resolve(null) : deps.prOf(entry.repo, entry.branch, entry.startedAtMs),
-    ran ? deps.blocked(entry.session) : Promise.resolve(false),
-  ]);
+  const [pr, blocked] = await Promise.all([deps.prOf(entry.repo, entry.branch, entry.startedAtMs), ran ? deps.blocked(entry.session) : Promise.resolve(false)]);
   // The user may have opened it again meanwhile.
   return { running: ran || deps.isRunning(entry.session), pr, blocked };
 }

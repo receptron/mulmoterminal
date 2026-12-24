@@ -1,7 +1,10 @@
 // @vitest-environment node
 // One PR's state for the review loop (#3409), read out of `gh pr view --json`.
-import { describe, it, expect } from "vitest";
-import { parsePrReviewState } from "../../../server/git/pr-review-state.js";
+import { describe, it, expect, vi } from "vitest";
+import { fetchPrReviewState, parsePrReviewState } from "../../../server/git/pr-review-state.js";
+
+const runGh = vi.hoisted(() => vi.fn<(args: string[]) => Promise<{ ok: boolean; stdout: string; stderr: string }>>());
+vi.mock("../../../server/git/gh.js", () => ({ runGh }));
 
 describe("parsePrReviewState", () => {
   it("reads whether it is open, its head in lower case, and CI rolled up", () => {
@@ -20,4 +23,10 @@ describe("parsePrReviewState", () => {
       expect(parsePrReviewState(stdout)).toBeNull();
     },
   );
+});
+
+it("asks github.com, whatever host gh would take by itself", async () => {
+  runGh.mockResolvedValue({ ok: true, stdout: JSON.stringify({ state: "OPEN", headRefOid: "abc" }), stderr: "" });
+  expect(await fetchPrReviewState("o/r", 7)).toMatchObject({ head: "abc" });
+  expect(runGh.mock.calls[0]?.[0].slice(0, 5)).toEqual(["pr", "view", "7", "--repo", "github.com/o/r"]);
 });

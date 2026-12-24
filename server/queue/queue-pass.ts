@@ -56,7 +56,7 @@ export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, it
 /** The user may go on with one whose implementer stopped, in a terminal of their own that nobody follows. */
 async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { run } = item;
-  if (run === null || run.branch === null) return;
+  if (run === null) return;
   const pr = await deps.prOf(item.repo, run.branch, run.startedAtMs);
   if (pr !== PR_UNREADABLE) await record(deps, item, (seen) => standing(seen, pr?.state ?? null));
 }

@@ -5,6 +5,7 @@
 // name from one start to the next.
 import { isRecord } from "../../common/isRecord.js";
 import { readString } from "../../common/readString.js";
+import { GITHUB_HOST } from "./forge-host.js";
 import { runGh } from "./gh.js";
 import { PR_UNREADABLE, type PrState } from "../routes/issueSessionWatch.js";
 
@@ -12,6 +13,10 @@ export interface BranchPr {
   number: number;
   state: PrState;
 }
+
+const FIELDS = "number,state,closedAt,mergedAt,isCrossRepository";
+// Enough that those of forks do not crowd out the one from the repository.
+const MAX_ROWS = "100";
 
 const isPrState = (value: string): value is PrState => value === "OPEN" || value === "MERGED" || value === "CLOSED";
 
@@ -29,7 +34,7 @@ const endedBefore = (row: Record<string, unknown>, sinceMs: number): boolean => 
   return at !== null && at < sinceMs;
 };
 
-/** `gh pr list --json number,state,closedAt,mergedAt` output, newest first, as the newest PR that was
+/** `gh pr list` output with `FIELDS`, newest first, as the newest PR from the repository itself that was
  *  not already over before `sinceMs` — null when there is none, PR_UNREADABLE when the answer is not
  *  a list at all. */
 export function parseBranchPr(stdout: string, sinceMs: number): BranchPr | null | typeof PR_UNREADABLE {
@@ -41,7 +46,11 @@ export function parseBranchPr(stdout: string, sinceMs: number): BranchPr | null 
   }
   if (!Array.isArray(parsed)) return PR_UNREADABLE;
   const rows: unknown[] = parsed;
-  const newest = rows.find((row) => isRecord(row) && typeof row.number === "number" && isPrState(readString(row.state)) && !endedBefore(row, sinceMs));
+  // Anybody can open one from a fork, on a branch of the same name.
+  const newest = rows.find(
+    (row) =>
+      isRecord(row) && row.isCrossRepository === false && typeof row.number === "number" && isPrState(readString(row.state)) && !endedBefore(row, sinceMs),
+  );
   if (!isRecord(newest) || typeof newest.number !== "number") return null;
   const state = readString(newest.state);
   return isPrState(state) ? { number: newest.number, state } : null;
@@ -49,6 +58,7 @@ export function parseBranchPr(stdout: string, sinceMs: number): BranchPr | null 
 
 /** Null when there is no PR yet; PR_UNREADABLE when gh could not be asked, which is not the same. */
 export async function fetchBranchPr(repo: string, branch: string, sinceMs: number): Promise<BranchPr | null | typeof PR_UNREADABLE> {
-  const result = await runGh(["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--json", "number,state,closedAt,mergedAt", "--limit", "5"]);
+  const args = ["pr", "list", "--repo", `${GITHUB_HOST}/${repo}`, "--head", branch, "--state", "all", "--json", FIELDS, "--limit", MAX_ROWS];
+  const result = await runGh(args);
   return result.ok ? parseBranchPr(result.stdout, sinceMs) : PR_UNREADABLE;
 }

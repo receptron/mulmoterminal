@@ -6,6 +6,8 @@ import { removeImplementerWorktree } from "../git/implementer-worktree.js";
 import { isWorktreeInUse } from "../git/worktree-cleanup.js";
 import { startIssueWork, type StartIssueWorkDeps } from "../git/issue-work.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
+import { repoForDir } from "../git/forge-support.js";
+import { requireWorktreeOf } from "../git/worktree-identity.js";
 import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
 import { issueQueueOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
@@ -56,8 +58,9 @@ const reviewRefusal = (settings: ReviewSettings | string): string | null => (typ
 
 /** Asked right before the spawn, while the launch holds its claim on the worktree: a new one could have been entered too. */
 const whereNobodyWorks =
-  (spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
+  (clone: string, spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
   async (worktree, seed, branch) => {
+    await requireWorktreeOf(clone, worktree, branch);
     await requireNoAgentIn(worktree);
     return spawnSeeded(worktree, seed, branch);
   };
@@ -81,7 +84,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     takeStock: queue.notReady,
     isTakenOver: (entry) =>
       starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && other.worktree === entry.worktree),
-    removeWorktree: (of) => removeImplementerWorktree(of, isWorktreeInUse),
+    removeWorktree: (of) => removeImplementerWorktree(of, { isInUse: isWorktreeInUse, repoOf: repoForDir }),
   };
   mountIssueSessionCloseRoute(app, closeDeps);
   keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning: isAtWorkOnHost });
@@ -95,7 +98,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
     newSessionId: randomUUID,
     startWork: (repo, issue, dir, spawnSeeded) =>
-      startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(spawnSeeded), occupancyOf: certainOccupancy }),
+      startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(dir, spawnSeeded), occupancyOf: certainOccupancy }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),

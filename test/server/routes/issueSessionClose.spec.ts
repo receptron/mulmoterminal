@@ -116,10 +116,6 @@ describe("closeSummary", () => {
     expect(text).toContain(`Could not close implementer session ${IMPLEMENTER}: call closeIssueSession again, or close its cell by hand.`);
     expect(text).toContain("Left its worktree /wt/7, since its cell is still open.");
   });
-
-  it("leaves the branch out when there is none", () => {
-    expect(closeSummary(entry({ branch: null }), closed)).toContain("Removed its worktree /wt/7.");
-  });
 });
 
 describe("isLeft", () => {

@@ -60,6 +60,7 @@ vi.mock("../../../../server/session/registry.js", () => ({
 }));
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
+const { heldSessions } = await import("../../../../server/session/agents-at-work.js");
 const { activity, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
 
@@ -114,6 +115,19 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("startAgentPty", () => {
+  // It can lose this terminal before anything has looked, and a shell left beside it must not count as the agent for ever.
+  it.each([
+    ["started under the recorder", { reattached: false, psmux: false }, true],
+    ["attached to, which may be of a version before the recorder", { reattached: true, psmux: false }, false],
+    ["started in psmux, which has none", { reattached: false, psmux: true }, false],
+  ])("notes at once that an agent's end can be told by its pane, for one %s", (_what, how, isNoted) => {
+    const noteRecorded = vi.spyOn(heldSessions, "noteRecorded").mockImplementation(() => undefined);
+    Object.assign(outcome, { tmux: true, throws: false, ...how });
+    const start = generateStart(0);
+    startAgentPty(start);
+    expect(noteRecorded.mock.calls).toEqual(isNoted ? [[start.sessionId]] : []);
+  });
+
   it("hands every spawner's choices to the pty and the registry unchanged", () => {
     const agents = new Set<string>();
     for (let index = 1; index <= GENERATED_STARTS; index += 1) {
