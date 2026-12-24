@@ -15,6 +15,7 @@ import { appLauncherZhTW } from "./appLauncher/zh-TW";
 import { gridRestoreZhTW } from "./gridRestore/zh-TW";
 import { noCellZhTW } from "./noCell/zh-TW";
 import { gridDeepLinkZhTW } from "./gridDeepLink/zh-TW";
+import { launchedBehindZhTW } from "./launchedBehind/zh-TW";
 import { fileHistoryZhTW } from "./fileHistory/zh-TW";
 import { filesRecentZhTW } from "./filesRecent/zh-TW";
 import { dirConfigSaveZhTW } from "./dirConfigSave/zh-TW";
@@ -624,6 +625,7 @@ export const zhTW: Messages = {
   gridRestore: gridRestoreZhTW,
   noCell: noCellZhTW,
   gridDeepLink: gridDeepLinkZhTW,
+  launchedBehind: launchedBehindZhTW,
   settingsControls: settingsControlsZhTW,
   ...filesTreeZhTW,
   ...previewCodeCopyZhTW,

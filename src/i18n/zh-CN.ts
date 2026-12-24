@@ -15,6 +15,7 @@ import { appLauncherZhCN } from "./appLauncher/zh-CN";
 import { gridRestoreZhCN } from "./gridRestore/zh-CN";
 import { noCellZhCN } from "./noCell/zh-CN";
 import { gridDeepLinkZhCN } from "./gridDeepLink/zh-CN";
+import { launchedBehindZhCN } from "./launchedBehind/zh-CN";
 import { fileHistoryZhCN } from "./fileHistory/zh-CN";
 import { filesRecentZhCN } from "./filesRecent/zh-CN";
 import { dirConfigSaveZhCN } from "./dirConfigSave/zh-CN";
@@ -619,6 +620,7 @@ export const zhCN: Messages = {
   gridRestore: gridRestoreZhCN,
   noCell: noCellZhCN,
   gridDeepLink: gridDeepLinkZhCN,
+  launchedBehind: launchedBehindZhCN,
   settingsControls: settingsControlsZhCN,
   ...filesTreeZhCN,
   ...previewCodeCopyZhCN,
