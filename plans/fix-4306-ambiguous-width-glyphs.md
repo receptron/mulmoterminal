@@ -29,8 +29,9 @@ stayed.
   not narrow it there either.
 
 The addon has no public way to do this, and there is no newer release to move to, so the wrapper uses private names. When
-they are not there it warns and leaves the cursor as the addon draws it. A spec checks the names against the shipped addon,
-and the rule against xterm's own function.
+the layer does not have them it warns and leaves the cursor as the addon draws it; when only the atlas is missing or unknown,
+the glyph is clipped and not narrowed. A spec checks the names against the shipped addon, and the rule against xterm's own
+function.
 
 ## Left
 

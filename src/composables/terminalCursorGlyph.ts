@@ -7,9 +7,6 @@ import { isRecord } from "../../common/isRecord";
 // So that draw is held inside the cell, and narrowed when the text layer narrows the same glyph.
 
 interface CursorCell {
-  fg: number;
-  bg: number;
-  extended: { ext: number };
   getChars(): string;
   getCode(): number;
   getWidth(): number;
@@ -25,6 +22,12 @@ interface GlyphAtlas {
   getRasterizedGlyphCombinedChar: Rasterize<string>;
 }
 
+/** What a cell is drawn in once selection and decorations are counted: the text layer's atlas key. */
+interface CellColors {
+  resolve(cell: CursorCell, x: number, bufferRow: number, deviceCellWidth: number): void;
+  result: { bg: number; fg: number; ext: number };
+}
+
 /** The parts of the addon's cursor layer used here. Private to it, so checked before use. */
 interface CursorLayer {
   _ctx: CanvasRenderingContext2D;
@@ -34,6 +37,7 @@ interface CursorLayer {
   _deviceCharWidth: number;
   /** Not there until the terminal has been measured. */
   _charAtlas?: unknown;
+  _cellColorResolver: CellColors;
   _getFont(isBold: boolean, isItalic: boolean): string;
   _clipRow(y: number): void;
   _fillCharTrueColor: DrawGlyph;
@@ -45,6 +49,9 @@ const CURSOR_SIZES = ["_deviceCellWidth", "_deviceCellHeight", "_deviceCharLeft"
 const isCursorLayer = (layer: unknown): layer is CursorLayer =>
   isRecord(layer) &&
   isRecord(layer._ctx) &&
+  isRecord(layer._cellColorResolver) &&
+  isRecord(layer._cellColorResolver.result) &&
+  typeof layer._cellColorResolver.resolve === "function" &&
   CURSOR_METHODS.every((name) => typeof layer[name] === "function") &&
   CURSOR_SIZES.every((name) => typeof layer[name] === "number");
 
@@ -86,7 +93,12 @@ export function isNarrowed({ code, cells, drawnWidth, cellWidth }: DrawnGlyph): 
   return !NEVER_NARROWED.some(([first, last]) => code >= first && code <= last);
 }
 
-type IsCellEmpty = (x: number, y: number) => boolean;
+type Buffers = Pick<Terminal, "buffer">;
+
+function isCellEmpty(term: Buffers, x: number, bufferRow: number): boolean {
+  const line = term.buffer.active.getLine(bufferRow);
+  return line?.getCell(x)?.getCode() === 0;
+}
 
 function clipToCell(layer: CursorLayer, cells: number, x: number, y: number): void {
   const { _ctx: ctx, _deviceCellWidth: width, _deviceCellHeight: height } = layer;
@@ -95,25 +107,26 @@ function clipToCell(layer: CursorLayer, cells: number, x: number, y: number): vo
   ctx.clip();
 }
 
-function widthInText(layer: CursorLayer, cell: CursorCell): number {
+function widthInText(layer: CursorLayer, cell: CursorCell, x: number, bufferRow: number): number {
   const atlas = layer._charAtlas;
   if (!isGlyphAtlas(atlas)) return 0;
-  const { bg, fg, extended } = cell;
+  layer._cellColorResolver.resolve(cell, x, bufferRow, layer._deviceCellWidth);
+  const { bg, fg, ext } = layer._cellColorResolver.result;
   const chars = cell.getChars();
   const glyph =
     chars.length > 1
-      ? atlas.getRasterizedGlyphCombinedChar(chars, bg, fg, extended.ext, true)
-      : atlas.getRasterizedGlyph(cell.getCode() || SPACE_CODE, bg, fg, extended.ext, true);
+      ? atlas.getRasterizedGlyphCombinedChar(chars, bg, fg, ext, true)
+      : atlas.getRasterizedGlyph(cell.getCode() || SPACE_CODE, bg, fg, ext, true);
   return glyph.size.x;
 }
 
-function narrowLikeText(layer: CursorLayer, cell: CursorCell, x: number, nextCellEmpty: boolean): void {
+function narrowLikeText(layer: CursorLayer, cell: CursorCell, x: number, bufferRow: number, term: Buffers): void {
   const { _ctx: ctx, _deviceCellWidth: cellWidth } = layer;
-  if (!isNarrowed({ code: cell.getCode(), cells: cell.getWidth(), drawnWidth: widthInText(layer, cell), cellWidth })) return;
+  if (!isNarrowed({ code: cell.getCode(), cells: cell.getWidth(), drawnWidth: widthInText(layer, cell, x, bufferRow), cellWidth })) return;
   ctx.font = layer._getFont(false, false);
   const ink = ctx.measureText(cell.getChars());
   // TextRenderLayer's `_isOverlapping`: such a glyph is drawn over the empty cell after it.
-  if (nextCellEmpty && Math.floor(ink.width) > layer._deviceCharWidth) return;
+  if (Math.floor(ink.width) > layer._deviceCharWidth && isCellEmpty(term, x + 1, bufferRow)) return;
   const inkWidth = ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight;
   const scale = Math.min(1, (cellWidth - 1) / inkWidth);
   const inkLeft = x * cellWidth + layer._deviceCharLeft - ink.actualBoundingBoxLeft;
@@ -122,33 +135,25 @@ function narrowLikeText(layer: CursorLayer, cell: CursorCell, x: number, nextCel
   ctx.translate(-inkLeft, 0);
 }
 
-function holdGlyphInCell(layer: CursorLayer, isCellEmpty: IsCellEmpty): void {
+function holdGlyphInCell(layer: CursorLayer, term: Buffers): void {
   const drawGlyph = layer._fillCharTrueColor.bind(layer);
   // The draw clips to the row itself; narrowed, that would cut a glyph in the last column.
   layer._clipRow = () => {};
   layer._fillCharTrueColor = (cell, x, y) => {
     layer._ctx.save();
     clipToCell(layer, cell.getWidth(), x, y);
-    narrowLikeText(layer, cell, x, isCellEmpty(x + 1, y));
+    narrowLikeText(layer, cell, x, term.buffer.active.viewportY + y, term);
     drawGlyph(cell, x, y);
     layer._ctx.restore();
   };
 }
 
 /** Never throws: without it the cursor is drawn as the addon draws it. */
-export function keepCursorGlyphInCell(addon: unknown, term: Pick<Terminal, "buffer">): void {
+export function keepCursorGlyphInCell(addon: unknown, term: Buffers): void {
   const layer = findCursorLayer(addon);
   if (!layer) {
     console.warn("[terminal] the canvas renderer has no cursor layer we know — a wide character under the cursor can cover the next one");
     return;
   }
-  holdGlyphInCell(layer, (x, y) => {
-    const buffer = term.buffer.active;
-    return (
-      buffer
-        .getLine(buffer.viewportY + y)
-        ?.getCell(x)
-        ?.getCode() === 0
-    );
-  });
+  holdGlyphInCell(layer, term);
 }

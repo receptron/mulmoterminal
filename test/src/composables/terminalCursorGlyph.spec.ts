@@ -53,6 +53,8 @@ interface Drawn {
   from: number;
   to: number;
 }
+/** The colours of the cell once its selection is counted, unlike its own. */
+const SELECTED = { bg: 11, fg: 12, ext: 13 };
 interface Glyph {
   chars: string;
   cells?: number;
@@ -62,11 +64,12 @@ interface Glyph {
   drawnWidth?: number;
 }
 
-const BOLD = 1 << 27;
+const FONT = "10px x";
 
 function fakeAddon(glyph: Glyph) {
   const drawn: Drawn[] = [];
   const rasterized: unknown[][] = [];
+  const resolvedFor: number[][] = [];
   const [inkFrom, inkTo] = glyph.ink;
   const rasterize = (...asked: unknown[]) => {
     rasterized.push(asked);
@@ -78,7 +81,7 @@ function fakeAddon(glyph: Glyph) {
   const saved: (typeof state)[] = [];
   const layer = {
     _ctx: {
-      font: "",
+      font: "another layer's",
       save: () => saved.push({ ...state }),
       restore: () => (state = saved.pop() ?? state),
       beginPath: () => (path = []),
@@ -86,14 +89,25 @@ function fakeAddon(glyph: Glyph) {
       clip: () => (state.clip = [...path]),
       translate: (dx: number) => (state.shift += dx * state.scale),
       scale: (sx: number) => (state.scale *= sx),
-      measureText: () => ({ width: glyph.advance ?? WIDE, actualBoundingBoxLeft: -inkFrom, actualBoundingBoxRight: inkTo }),
+      measureText() {
+        if (this.font !== FONT) throw new Error(`measured in ${this.font}`);
+        return { width: glyph.advance ?? WIDE, actualBoundingBoxLeft: -inkFrom, actualBoundingBoxRight: inkTo };
+      },
     },
     _charAtlas: { getRasterizedGlyph: rasterize, getRasterizedGlyphCombinedChar: rasterize },
     _deviceCellWidth: CELL,
     _deviceCellHeight: CELL_HEIGHT,
     _deviceCharLeft: 0,
     _deviceCharWidth: CELL,
-    _getFont: () => "10px x",
+    _getFont: () => FONT,
+    // The result is one object, written over by each resolve, as in the addon.
+    _cellColorResolver: {
+      result: { bg: 0, fg: 0, ext: 0 },
+      resolve(_cell: unknown, ...where: number[]) {
+        resolvedFor.push(where);
+        Object.assign(this.result, SELECTED);
+      },
+    },
     _clipRow(y: number) {
       this._ctx.rect(-1, y);
       this._ctx.clip();
@@ -102,7 +116,7 @@ function fakeAddon(glyph: Glyph) {
       const { chars, cells = 1 } = glyph;
       // xterm gives a combined character the code of its last UTF-16 unit.
       const code = chars === "" ? 0 : chars.charCodeAt(chars.length - 1);
-      const cell = { fg: BOLD, bg: 7, extended: { ext: 3 }, getChars: () => chars, getCode: () => code, getWidth: () => cells };
+      const cell = { fg: 1, bg: 2, extended: { ext: 3 }, getChars: () => chars, getCode: () => code, getWidth: () => cells };
       this._fillCharTrueColor(cell, x, y);
     },
     _fillCharTrueColor(_cell: unknown, x: number, y: number) {
@@ -111,7 +125,7 @@ function fakeAddon(glyph: Glyph) {
       drawn.push({ clip: state.clip, from: place(inkFrom), to: place(inkTo) });
     },
   };
-  return { layer, drawn, rasterized, unrestored: () => saved.length };
+  return { layer, drawn, rasterized, resolvedFor, unrestored: () => saved.length };
 }
 
 const COLS = 5;
@@ -161,25 +175,26 @@ describe("the character under a block cursor", () => {
     ["a space was written after it", { x: 1, codes: [X, X, SPACE] }, true],
     ["it is in the last column", { x: COLS - 1, codes: WRITTEN }, true],
   ])("when %s, is as wide as in the text", (_when, { x, codes }, narrowed) => {
-    const { drawn } = drawCursor(circled, [x, 0], codes);
-    expect(drawn[0].clip).toEqual(inCell(x, 0));
+    const { drawn } = drawCursor(circled, [x, 2], codes);
+    expect(drawn[0].clip).toEqual(inCell(x, 2));
     expect(drawn[0].to - drawn[0].from < WIDE).toBe(narrowed);
   });
 
   it("is narrowed before an empty cell too when only its ink is wide", () => {
-    const { drawn, rasterized } = drawCursor({ chars: "a\u0361", ink: [0, WIDE], advance: CELL }, [0, 0], [X]);
+    const { drawn, rasterized } = drawCursor({ chars: "a\u0361", ink: [0, WIDE], advance: CELL + 0.5 }, [0, 0], [X]);
     expect(drawn[0].to).toBeCloseTo(CELL - 1);
-    expect(rasterized).toEqual([["a\u0361", 7, BOLD, 3, true]]);
+    expect(rasterized).toEqual([["a\u0361", 11, 12, 13, true]]);
   });
 
   it("is a space, as in the text, where nothing was written", () => {
     expect(drawCursor({ chars: "", ink: [0, 0] }, [0, 0], []).rasterized[0][0]).toBe(SPACE);
   });
 
-  it("goes by the width the text layer draws, in the cell's own style", () => {
-    const wideInText = drawCursor({ ...circled, ink: [0, 15], drawnWidth: 16 }, [0, 0]);
-    expect(wideInText.drawn[0].to).toBeCloseTo(CELL - 1);
-    expect(wideInText.rasterized).toEqual([[0x2460, 7, BOLD, 3, true]]);
+  it("goes by the width the text layer draws, in the colours it draws it in", () => {
+    const wideInText = drawCursor({ ...circled, ink: [0, 15], drawnWidth: 16 }, [2, 1]);
+    expect(wideInText.drawn[0].to).toBeCloseTo(3 * CELL - 1);
+    expect(wideInText.rasterized).toEqual([[0x2460, 11, 12, 13, true]]);
+    expect(wideInText.resolvedFor).toEqual([[2, SCROLLED_BY + 1, CELL]]);
     const fitsInText = drawCursor({ ...circled, ink: [0, 16], drawnWidth: 15 }, [0, 0]);
     expect(fitsInText.drawn[0].to).toBe(16);
   });
