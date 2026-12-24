@@ -91,17 +91,18 @@ function reportLines(
 // Against the SAME offset the tail starts from, so a boundary cannot fall between the
 // restore read and the first poll — it is either in [0, offset) and restored, or after
 // and tailed.
-async function startOfTail(deps: CodexActivityDeps): Promise<TailState> {
-  const offset = deps.startAtEnd ? await startingOffset(deps) : 0;
+async function startOfTail(deps: CodexActivityDeps, offset: number): Promise<TailState> {
   if (!deps.restoreOpenTurn || offset === 0) return { offset, pending: "" };
   const skipped = await skipTo(deps, offset);
   if (skipped) return skipped;
   await deps.sleep(CODEX_ACTIVITY_POLL_MS);
-  return deps.isAlive() ? startOfTail(deps) : { offset, pending: "" };
+  if (!deps.isAlive()) return { offset, pending: "" };
+  // Never past where it first was: what is written from there on is news, not history.
+  return startOfTail(deps, Math.min(offset, await startingOffset(deps)));
 }
 
 export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void> {
-  let { offset, pending, heldEnd } = await startOfTail(deps);
+  let { offset, pending, heldEnd } = await startOfTail(deps, deps.startAtEnd ? await startingOffset(deps) : 0);
   while (deps.isAlive()) {
     await deps.sleep(CODEX_ACTIVITY_POLL_MS);
     if (!deps.isAlive()) return;
@@ -111,7 +112,11 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     if (!range) continue;
     if (range.from === 0 && offset > 0) [offset, pending, heldEnd] = [0, "", undefined]; // the file restarted — what is kept of it is stale
     const slice = await deps.readSlice(range.from, range.to);
-    if (slice === null) continue; // got shorter while it was read: the same place again, at its new size
+    if (slice === null) {
+      // It got shorter while it was read: the same place again, at its new size. The end held from before it may no longer be its last.
+      heldEnd = undefined;
+      continue;
+    }
     const taken = takeCompleteLines(pending, slice);
     pending = taken.pending;
     offset = range.to;

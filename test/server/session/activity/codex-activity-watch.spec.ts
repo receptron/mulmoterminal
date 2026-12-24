@@ -200,6 +200,57 @@ describe("watchCodexActivity", () => {
     expect(boundaries).toEqual(expected);
   });
 
+  it("takes an end written while the skipped content was read again as news", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let reads = 0;
+    const h = harness(started("old"), true, true);
+    h.appendAt(1, complete("old"));
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      reads += 1;
+      return reads === 1 ? null : h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(h.boundaries).toEqual(["started", "completed"]);
+    expect(skipped).toEqual([]);
+  });
+
+  it("goes on from the end of a file that stays shorter than it was", async () => {
+    let content = "\n".repeat(1000);
+    let ticks = 0;
+    const boundaries: CodexTurnBoundary[] = [];
+    await watchCodexActivity({
+      fileSize: async () => Buffer.byteLength(content),
+      readSlice: async (from, to) => {
+        if (ticks === 0) content = "\n";
+        return to > content.length ? null : content.slice(from, to);
+      },
+      onBoundary: (boundary) => boundaries.push(boundary),
+      isAlive: () => ticks < 6,
+      startAtEnd: true,
+      restoreOpenTurn: true,
+      sleep: async () => {
+        ticks += 1;
+        if (ticks === 3) content += complete("new");
+      },
+    });
+    expect(boundaries).toEqual(["completed"]);
+  });
+
+  it("does not report a held end once the file got shorter under a read", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let reads = 0;
+    const h = harness(complete("old") + started("new").slice(0, 20), true, true);
+    h.appendAt(2, "\n");
+    h.appendAt(3, "\n");
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      reads += 1;
+      return reads === 2 ? null : h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(reads).toBeGreaterThan(2);
+    expect(skipped).toEqual([]);
+  });
+
   it("joins a record split across two polls", async () => {
     const whole = complete();
     const h = harness("", false);
