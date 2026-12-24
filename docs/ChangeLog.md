@@ -22,6 +22,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- With the tiles sorted by status or priority over more than one page, a terminal opened beside another, or a script run from a cell's Run menu, could turn the grid to a page the new terminal was not on (#4312). The grid now turns to the page that has it. When the page turns, the new terminal has the keyboard; before, another one on that page could take it, also from a shell, launcher or script started in the launch panel.
 - On sorted tiles, a session that arrived or a terminal that started calling could push the one you were typing in to another page, and the keyboard was lost with it (#4288). It now stays on the page, in the place of one other tile, until the next sort after you use another terminal, or until you go to another page or pick another order. A terminal that comes onto the page because another ended or was added no longer takes the keyboard from the one, or the field, you are typing in, in any order.
 - A launch from the panel that had to wait, for a new worktree or for its folder to be checked, came up over a terminal you had enlarged in the meantime (#4290). It now starts behind that terminal, which keeps the screen and the keyboard.
 - With the tiles sorted by status or priority over more than one page, starting a chat could turn to a page the chat was not on (#4283). The grid now turns to the page that has it.

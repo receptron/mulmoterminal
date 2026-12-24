@@ -16,7 +16,7 @@ import {
   toggleExpand,
   switchPage,
   runCommand,
-  runScriptInNewCell,
+  spareScriptCell,
   openedByUser,
   reopenCell,
   insertCellAfter,
@@ -768,12 +768,10 @@ describe("runCommand (script command cells)", () => {
     expect("remoteHost" in s.cells[0]).toBe(false);
   });
   it("runs a running cell's script on that cell's host, and here for a local one", () => {
-    const remote = runScriptInNewCell(make([{ ...cell(0, U(0)), remoteHost: "lx" }]), 0, CMD);
-    expect(remote.cells[1]).toMatchObject({ command: CMD, remoteHost: "lx" });
-    const local = runScriptInNewCell(make([cell(0, U(0))]), 0, CMD);
-    expect("remoteHost" in (local.cells[1] ?? {})).toBe(false);
-    const noOrigin = runScriptInNewCell(make([{ ...cell(0, U(0)), remoteHost: "lx" }]), -1, CMD);
-    expect("remoteHost" in (noOrigin.cells[1] ?? {})).toBe(false);
+    const cells = [{ ...cell(0, U(0)), remoteHost: "lx" }, cell(1, U(1))];
+    expect(spareScriptCell(cells, 0, CMD)).toEqual({ session: null, cwd: null, command: CMD, remoteHost: "lx" });
+    expect(spareScriptCell(cells, 1, CMD)).toEqual({ session: null, cwd: null, command: CMD });
+    expect(spareScriptCell(cells, -1, CMD)).toEqual({ session: null, cwd: null, command: CMD });
   });
   it("switchPage keeps a trailing command cell (only abandons an empty launcher)", () => {
     const after = switchPage(make([...running(9), cmdCell(9)], { page: 1 }), 0);
@@ -945,24 +943,6 @@ describe("a session the user opens in a cell", () => {
     const read = parseGridState(JSON.stringify(placed));
     expect(read?.cells.map((c) => c.session)).toEqual([U(5)]);
     expect(read?.cells[0]).not.toHaveProperty("opened");
-  });
-});
-
-describe("runScriptInNewCell (Run button → adjacent spare cell)", () => {
-  const CMD: RunCommand = { source: "script", index: 1, label: "Dev server", cwd: "/x" };
-
-  it("opens the command in a new cell right after the triggering cell", () => {
-    const s = runScriptInNewCell(make(running(3)), 0, CMD);
-    expect(s.cells).toHaveLength(4);
-    expect(s.cells[1]).toMatchObject({ session: null, command: CMD }); // after uid 0 (index 0)
-  });
-  it("appends when there is no triggering cell (afterUid -1)", () => {
-    const s = runScriptInNewCell(make(running(2)), -1, CMD);
-    expect(s.cells).toHaveLength(3);
-    expect(s.cells[2].command).toEqual(CMD);
-  });
-  it("is a no-op at the terminal cap", () => {
-    expect(runScriptInNewCell(make(running(81)), 0, CMD).cells).toHaveLength(81);
   });
 });
 
