@@ -7,6 +7,9 @@ import { isRecord } from "../../common/isRecord";
 // So that draw is held inside the cell, and narrowed when the text layer narrows the same glyph.
 
 interface CursorCell {
+  fg: number;
+  bg: number;
+  extended: { ext: number };
   getChars(): string;
   getCode(): number;
   getWidth(): number;
@@ -14,19 +17,30 @@ interface CursorCell {
 
 type DrawGlyph = (cell: CursorCell, x: number, y: number) => void;
 
+type Rasterize<Glyph> = (glyph: Glyph, bg: number, fg: number, ext: number, restrictToCellHeight: boolean) => { size: { x: number } };
+
+/** The glyphs as the text layer draws them. */
+interface GlyphAtlas {
+  getRasterizedGlyph: Rasterize<number>;
+  getRasterizedGlyphCombinedChar: Rasterize<string>;
+}
+
 /** The parts of the addon's cursor layer used here. Private to it, so checked before use. */
-export interface CursorLayer {
+interface CursorLayer {
   _ctx: CanvasRenderingContext2D;
   _deviceCellWidth: number;
   _deviceCellHeight: number;
   _deviceCharLeft: number;
+  _deviceCharWidth: number;
+  /** Not there until the terminal has been measured. */
+  _charAtlas?: unknown;
   _getFont(isBold: boolean, isItalic: boolean): string;
   _clipRow(y: number): void;
   _fillCharTrueColor: DrawGlyph;
 }
 
 const CURSOR_METHODS = ["_renderBlockCursor", "_fillCharTrueColor", "_clipRow", "_getFont"];
-const CURSOR_SIZES = ["_deviceCellWidth", "_deviceCellHeight", "_deviceCharLeft"];
+const CURSOR_SIZES = ["_deviceCellWidth", "_deviceCellHeight", "_deviceCharLeft", "_deviceCharWidth"];
 
 const isCursorLayer = (layer: unknown): layer is CursorLayer =>
   isRecord(layer) &&
@@ -34,19 +48,21 @@ const isCursorLayer = (layer: unknown): layer is CursorLayer =>
   CURSOR_METHODS.every((name) => typeof layer[name] === "function") &&
   CURSOR_SIZES.every((name) => typeof layer[name] === "number");
 
-export function findCursorLayer(addon: unknown): CursorLayer | null {
+const isGlyphAtlas = (atlas: unknown): atlas is GlyphAtlas =>
+  isRecord(atlas) && typeof atlas.getRasterizedGlyph === "function" && typeof atlas.getRasterizedGlyphCombinedChar === "function";
+
+function findCursorLayer(addon: unknown): CursorLayer | null {
   if (!isRecord(addon) || !isRecord(addon._renderer)) return null;
   const layers = addon._renderer._renderLayers;
   return Array.isArray(layers) ? (layers.find(isCursorLayer) ?? null) : null;
 }
 
+const SPACE_CODE = 0x20;
 const LAST_LATIN1_CODE = 0xff;
 const WIDE_INK_CELLS = 1.5;
 
-// What the text layer never narrows: `allowRescaling` in xterm's RendererUtils.ts, and the box and
-// block characters, which it draws to the cell's size instead of from the font.
+// Emoji, powerline and Nerd Font glyphs, as xterm's RendererUtils.ts has them.
 const NEVER_NARROWED: readonly (readonly [number, number])[] = [
-  [0x2500, 0x259f],
   [0x2600, 0x27bf],
   [0xe000, 0xf8ff],
   [0xfe00, 0xfe0f],
@@ -56,21 +72,18 @@ const NEVER_NARROWED: readonly (readonly [number, number])[] = [
   [0x1f900, 0x1f9ff],
 ];
 
-export interface GlyphFit {
+interface DrawnGlyph {
   code: number;
   cells: number;
-  inkWidth: number;
+  drawnWidth: number;
   cellWidth: number;
-  /** Nothing was written in the next cell: the text layer lets the glyph run into it. */
-  nextCellEmpty: boolean;
 }
 
-/** How much the text layer narrows a glyph, 1 for not at all. */
-export function glyphScale({ code, cells, inkWidth, cellWidth, nextCellEmpty }: GlyphFit): number {
-  if (cells !== 1 || nextCellEmpty || code <= LAST_LATIN1_CODE) return 1;
-  if (inkWidth <= Math.ceil(cellWidth * WIDE_INK_CELLS)) return 1;
-  if (NEVER_NARROWED.some(([first, last]) => code >= first && code <= last)) return 1;
-  return (cellWidth - 1) / inkWidth;
+/** xterm's `allowRescaling`, which the addon does not export. */
+export function isNarrowed({ code, cells, drawnWidth, cellWidth }: DrawnGlyph): boolean {
+  if (cells !== 1 || code <= LAST_LATIN1_CODE) return false;
+  if (drawnWidth <= Math.ceil(cellWidth * WIDE_INK_CELLS)) return false;
+  return !NEVER_NARROWED.some(([first, last]) => code >= first && code <= last);
 }
 
 type IsCellEmpty = (x: number, y: number) => boolean;
@@ -82,20 +95,34 @@ function clipToCell(layer: CursorLayer, cells: number, x: number, y: number): vo
   ctx.clip();
 }
 
+function widthInText(layer: CursorLayer, cell: CursorCell): number {
+  const atlas = layer._charAtlas;
+  if (!isGlyphAtlas(atlas)) return 0;
+  const { bg, fg, extended } = cell;
+  const chars = cell.getChars();
+  const glyph =
+    chars.length > 1
+      ? atlas.getRasterizedGlyphCombinedChar(chars, bg, fg, extended.ext, true)
+      : atlas.getRasterizedGlyph(cell.getCode() || SPACE_CODE, bg, fg, extended.ext, true);
+  return glyph.size.x;
+}
+
 function narrowLikeText(layer: CursorLayer, cell: CursorCell, x: number, nextCellEmpty: boolean): void {
   const { _ctx: ctx, _deviceCellWidth: cellWidth } = layer;
+  if (!isNarrowed({ code: cell.getCode(), cells: cell.getWidth(), drawnWidth: widthInText(layer, cell), cellWidth })) return;
   ctx.font = layer._getFont(false, false);
   const ink = ctx.measureText(cell.getChars());
-  const inkWidth = Math.ceil(ink.actualBoundingBoxLeft) + Math.ceil(ink.actualBoundingBoxRight);
-  const scale = glyphScale({ code: cell.getCode(), cells: cell.getWidth(), inkWidth, cellWidth, nextCellEmpty });
-  if (scale === 1) return;
+  // TextRenderLayer's `_isOverlapping`: such a glyph is drawn over the empty cell after it.
+  if (nextCellEmpty && Math.floor(ink.width) > layer._deviceCharWidth) return;
+  const inkWidth = ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight;
+  const scale = Math.min(1, (cellWidth - 1) / inkWidth);
   const inkLeft = x * cellWidth + layer._deviceCharLeft - ink.actualBoundingBoxLeft;
   ctx.translate(inkLeft, 0);
   ctx.scale(scale, 1);
   ctx.translate(-inkLeft, 0);
 }
 
-export function holdGlyphInCell(layer: CursorLayer, isCellEmpty: IsCellEmpty): void {
+function holdGlyphInCell(layer: CursorLayer, isCellEmpty: IsCellEmpty): void {
   const drawGlyph = layer._fillCharTrueColor.bind(layer);
   // The draw clips to the row itself; narrowed, that would cut a glyph in the last column.
   layer._clipRow = () => {};

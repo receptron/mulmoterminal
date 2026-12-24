@@ -23,8 +23,10 @@ stayed.
 `terminalCursorGlyph.ts` wraps that one draw:
 
 - it is clipped to the cursor's cell, so nothing can be left behind;
-- the glyph is narrowed when the text layer narrows it, by the same rule. The text layer lets a glyph run into a cell nothing
-  was written in, so the cursor does not narrow it there either.
+- the glyph is narrowed when the text layer narrows it. The rule is xterm's, applied to the width of the glyph the text layer
+  drew: a width measured from the font gives another answer for some characters, mostly in bold and italic;
+- the text layer lets a glyph whose advance is wider than a cell run into a cell nothing was written in, so the cursor does
+  not narrow it there either.
 
 The addon has no public way to do this, and there is no newer release to move to, so the wrapper uses private names. When
 they are not there it warns and leaves the cursor as the addon draws it. A spec checks the names against the shipped addon,
