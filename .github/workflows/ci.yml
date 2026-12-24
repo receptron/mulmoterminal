@@ -40,7 +40,7 @@ env:
 jobs:
   # Platform-independent by construction: eslint, vue-tsc and vite answer the same on every
   # runner, so these run once rather than once per OS. That is the same reasoning windows-pr.yaml
-  # already applies when it runs `yarn test` and nothing else.
+  # already applies when it runs only `yarn test` and the package smoke.
   #
   # Separate from the test jobs so a lint error surfaces in about a minute instead of behind a
   # full test run, and so neither waits for the other.

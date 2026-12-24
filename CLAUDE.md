@@ -352,6 +352,10 @@ review round. The `in-review` label holds them back (`.github/workflows/windows-
 - **At the LGTM**: `gh pr edit <N> --remove-label in-review`, then wait for CI. The Windows jobs run on
   that head without a new push. A Windows failure is fixed with the label left off.
 - **Never merge with the label on**: the Windows jobs have not run on that head.
+- **Before merging, `gh pr checks <N>` must show `test_windows (1)`, `(2)`, `(3)` and
+  `package-smoke (windows-latest)` as `pass`** — not skipped, cancelled or missing. `gh` exits 0 on a
+  cancelled check, and rerunning an older run cancels the current one. To run them again, put the label
+  on and take it off.
 - Leave the label out when the change is about Windows (paths, spawning, `fs.watch`), so each round sees it.
 
 ## Publishing a release

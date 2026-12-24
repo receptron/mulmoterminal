@@ -7,8 +7,8 @@
 # path literals, chmod, HOME vs USERPROFILE, fs.watch, timeouts), which is exactly the class a
 # pre-merge run catches.
 #
-# What it does NOT do: lint, typecheck, build. Those answer the same on every platform and ci.yml
-# already runs them once. Only `yarn test` and an install of the package behave differently here, so
+# What it does NOT have: lint, typecheck or build jobs. Those answer the same on every platform and
+# ci.yml already runs them once. Only `yarn test` and an install of the package behave differently here, so
 # only those run here.
 #
 # The `in-review` label holds these jobs back while review rounds are still pushing: most of those
