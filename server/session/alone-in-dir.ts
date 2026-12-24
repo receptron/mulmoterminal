@@ -22,7 +22,9 @@ export function noteStartedAlone(session: string, dir: string): void {
 
 /** A new agent has started in the session: unless the server started it alone, it is the user's own, whoever started the first. */
 export function noteStarted(session: string): void {
-  if (!startingAlone.has(session)) startedAlone.delete(session);
+  const dir = startingAlone.get(session);
+  if (dir === undefined) startedAlone.delete(session);
+  else noteStartedAlone(session, dir);
 }
 
 /** The others that were started alone in the very directory, at work or not. */
@@ -43,9 +45,7 @@ export function notBesideReason(session: string, dir: string): string | null {
 export async function startAlone<T>(session: string, dir: string, start: () => Promise<T>): Promise<T> {
   startingAlone.set(session, dir);
   try {
-    const started = await start();
-    noteStartedAlone(session, dir);
-    return started;
+    return await start();
   } finally {
     startingAlone.delete(session);
   }

@@ -97,7 +97,11 @@ it("lets nobody start beside one that has started alone, while that one works", 
   await expect(startAlone("own", DIR, async () => Promise.reject(new Error("no")))).rejects.toThrow("no");
   enter("own", DIR);
   expect(notBesideReason("old", DIR)).toBeNull();
-  await startAlone("own", DIR, async () => undefined);
+  await startAlone("own", DIR, async () => {
+    noteStarted("own");
+    // At once: its first prompt may take a while to be sent.
+    expect(notBesideReason("old", DIR)).toContain("already works in");
+  });
   expect(notBesideReason("old", DIR)).toBe(`session own already works in ${DIR}`);
   expect([notBesideReason("own", DIR), notBesideReason("old", `${DIR}/server`)]).toEqual([null, null]);
   ptys.clear();
