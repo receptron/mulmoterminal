@@ -345,8 +345,10 @@ a slower way to do what the UI already does is not pressed.
 Every push to a pull request queues Windows jobs, and most of those pushes are superseded by the next
 review round. The `in-review` label holds them back (`.github/workflows/windows-pr.yaml`):
 
-- **Opening a PR that will go through a review loop**: `gh pr create … --label in-review`. The check
-  "Windows held by the in-review label" is then red on purpose — it is not a finding to fix.
+- **Starting a review loop**: once `gh pr checks <N>` lists the PR's checks, run
+  `gh pr edit <N> --add-label in-review`. Not `gh pr create --label`: the two events race, and when the
+  one without the label starts last, the Windows jobs run anyway. The check "Windows held by the
+  in-review label" is then red on purpose — it is not a finding to fix.
 - **At the LGTM**: `gh pr edit <N> --remove-label in-review`, then wait for CI. The Windows jobs run on
   that head without a new push. A Windows failure is fixed with the label left off.
 - **Never merge with the label on**: the Windows jobs have not run on that head.

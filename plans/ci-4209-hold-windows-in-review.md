@@ -23,6 +23,11 @@ again, including the Windows ones, and most pushes in a review loop are supersed
 - **Any label change reruns the workflow.** Skipping the jobs for other labels would put a newer
   "skipped" check over a failed one on the same commit.
 
+- **The label goes on after the checks appear.** `gh pr create --label` sends "opened" (no label) and
+  "labeled" together; they can start in either order and the later one cancels the other. Seen on this
+  change's own pull request. It fails towards running Windows. Reading the labels in a job instead would
+  put the Windows jobs behind one more wait for a runner.
+
 ## Trade-offs
 
 - A Windows-only failure shows up after the last review round instead of during it.
