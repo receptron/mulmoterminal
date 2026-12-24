@@ -34,6 +34,9 @@ hold back the cells that call for attention, which is what the sort is for.
   only when nothing has it, as when the terminal with the keyboard is the one closed. A field or a button outside the
   tiles, such as the palette's, counts as having it.
 
+- A session the sweep places does not turn a sorted page. The page the insert names is the one in manual order, which
+  holds other cells once sorted. The session is where the sort puts it.
+
 ## Not changed
 
 A session another window or a schedule starts, to be shown, still takes the keyboard when its cell lands on

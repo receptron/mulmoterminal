@@ -20,6 +20,7 @@ export function useStartedChats(
   order: () => readonly number[],
   { jumpToTerminal, goingTo }: { jumpToTerminal: (uid: number) => void; goingTo: (uid: number) => void },
   grid: Readonly<Ref<Canvases | null>>,
+  inManualOrder: Readonly<Ref<boolean>>,
 ) {
   let notShown: number[] = [];
   const inGrid = (uid: number): boolean => state.value.cells.some((cell) => cell.uid === uid);
@@ -29,7 +30,8 @@ export function useStartedChats(
     if (placed === state.value) return false;
     // One another window started is never asked for here: it is forgotten with its cell.
     if (isQuiet(row)) notShown = [...notShown.filter(inGrid), state.value.nextUid];
-    state.value = placed;
+    // The page `placed` names is the one in manual order. Sorted, it holds other cells, which nobody asked to see.
+    state.value = inManualOrder.value ? placed : { ...placed, page: state.value.page };
     return true;
   };
   /** Gives each session the sweep found a cell, but those `closed` since. Whether all it placed are to stay quiet; null when

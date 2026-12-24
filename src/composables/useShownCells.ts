@@ -23,10 +23,12 @@ interface TileInUse {
 
 const focusedTile = (): number | null => document.activeElement && tileUidOf(document.activeElement);
 
-// Not to be the ones left out: those added since the tile was first used, the latest last, and the one the grid last went to.
-const wantedBeside = ({ known, target }: TileInUse, ordered: readonly Cell[]): number[] => {
-  const added = ordered.map(({ uid }) => uid).filter((uid) => !known.has(uid) && uid !== target);
-  return [...added.sort((a, b) => a - b), ...(target === null ? [] : [target])];
+// Not to be the ones left out: those added since the tile was first used, the latest last, the one used
+// since, which can still have the keyboard, and the one the grid last went to.
+const wantedBeside = ({ known, target }: TileInUse, usedSince: TileInUse | null, ordered: readonly Cell[]): number[] => {
+  const last = [usedSince?.uid, target].filter((uid) => typeof uid === "number");
+  const added = ordered.map(({ uid }) => uid).filter((uid) => !known.has(uid) && !last.includes(uid));
+  return [...added.sort((a, b) => a - b), ...last];
 };
 
 /** Un-zoomed, `focusedCellUid` is the only notion of "the terminal I am on". */
@@ -41,7 +43,7 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   const kept = computed((): KeptTile | null => {
     const tile = tileToKeep.value;
     if (tile === null || !sorted() || tile.page !== state.value.page || tile.sortMode !== state.value.sortMode) return null;
-    return { uid: tile.uid, wanted: wantedBeside(tile, ordered.value) };
+    return { uid: tile.uid, wanted: wantedBeside(tile, usedSince.value, ordered.value) };
   });
   const displayCells = computed(() =>
     cellsToDisplay(ordered.value, state.value.page, zoomedUid(state.value) !== null, collectionTerminalClaim.value?.sessionId, kept.value),

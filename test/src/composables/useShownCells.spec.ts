@@ -82,6 +82,16 @@ describe("useShownCells", () => {
     expect(shown()).toEqual([...upTo(PAGE_SIZE - 2), PAGE_SIZE - 1, KEPT]);
   });
 
+  it("does not leave out the one gone to before, which has the keyboard, for the next one gone to", async () => {
+    const { ordered, grid, shown } = setUp();
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    await nextTick();
+    grid.goingTo(PAGE_SIZE - 1);
+    grid.onFocusCell(PAGE_SIZE - 1);
+    grid.goingTo(PAGE_SIZE - 2);
+    expect(shown()).toEqual([...upTo(PAGE_SIZE - 3), PAGE_SIZE - 2, PAGE_SIZE - 1, KEPT]);
+  });
+
   // Pressing a button in a tile focuses it before the click: a tile that moved in between would not get that click.
   it("moves no tile when another one is used, until the order changes", async () => {
     const { ordered, grid, add, shown } = setUp();

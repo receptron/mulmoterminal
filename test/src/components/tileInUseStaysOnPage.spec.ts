@@ -459,4 +459,32 @@ describe("the terminal in use on sorted tiles", () => {
     expect(shown()).toEqual(upTo(PAGE_SIZE, PAGE_SIZE + 1));
     expect(typingIn()).toBeNull();
   });
+
+  it.each([
+    { what: "alone", quiet: [] },
+    { what: "with one that stays unseen", quiet: [{ id: uuid(98, "b"), cwd: "/w/y", reveal: false }] },
+  ])("stays when a session to be shown arrives, $what, whose place is on another page", async ({ quiet }) => {
+    await open("auto", 0, 2 * PAGE_SIZE);
+    for (const uid of upTo(PAGE_SIZE)) await stops(uid);
+    typeIn(LAST);
+    await sweep({ id: ARRIVING, cwd: "/w/x" }, ...quiet);
+    expect(shown()).toContain(LAST);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("gives the keyboard to no other terminal when it is moved to the next page by hand", async () => {
+    const grid = await open("manual");
+    typeIn(LAST);
+    grid.findComponent(Grid).vm.$emit("move", LAST, 1);
+    await flushPromises();
+    expect(shown()).toEqual([...upTo(LAST), PAGE_SIZE]);
+    expect(typingIn()).toBeNull();
+  });
+
+  it("is not kept in manual order from a session to be shown, whose page is turned to", async () => {
+    await open("manual");
+    typeIn(LAST);
+    await sweep({ id: ARRIVING, cwd: "/w/x" });
+    expect(shown()).toEqual(upTo(4, PAGE_SIZE));
+  });
 });
