@@ -34,14 +34,20 @@ export interface IssueSessionCloseDeps {
   removeWorktree: (of: Pick<IssueSession, "worktree" | "branch" | "repo">) => Promise<WorktreeOutcome>;
 }
 
-async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<boolean> {
+/** `noteEnded` is called once it was ended, though it may not be certain yet that nothing of it is left. */
+async function closeOne(deps: IssueSessionCloseDeps, session: string, noteEnded = (): unknown => undefined): Promise<boolean> {
   try {
-    return deps.close(session) && (await deps.isGone(session));
+    if (!deps.close(session)) return false;
+    noteEnded();
+    return await deps.isGone(session);
   } catch (err) {
     console.error(`[closeIssueSession] could not close session ${session}: ${messageOf(err)}`);
     return false;
   }
 }
+
+/** Implementers that a close ended without being certain of it: what runs under one after that is the user's. */
+const endedUnconfirmed = new WeakSet<IssueSession>();
 
 /** The reviewers a close could not end. */
 const stillOpen = new WeakMap<IssueSession, ReviewLoop[]>();
@@ -139,14 +145,22 @@ async function whyKept(deps: IssueSessionCloseDeps, session: string): Promise<st
 }
 
 async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForced: boolean): Promise<CloseResult> {
-  const isClosedAsEnded = entry.finished === "ended" && !isForced;
+  const isClosedAsEnded = (entry.finished === "ended" || endedUnconfirmed.has(entry)) && !isForced;
   const { finished } = entry;
   deps.sessions.delete(entry.session);
   if (entry.finished === null) entry.finished = "ended";
+  // Before its reviewers too: those of a session that is the user's again are the user's.
+  const keptWhole = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
+  if (keptWhole !== null) {
+    deps.sessions.set(entry.session, Object.assign(entry, { finished }));
+    return { reviewersClosed: [], reviewersLeft: [], implementerClosed: false, kept: keptWhole, worktree: null };
+  }
   const reviewers = await closeReviewers(deps, entry);
   const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
-  const implementerClosed = kept === null && (await closeOne(deps, entry.session));
-  if (!implementerClosed) deps.sessions.set(entry.session, Object.assign(entry, { finished }));
+  const implementerClosed = kept === null && (await closeOne(deps, entry.session, () => endedUnconfirmed.add(entry)));
+  // One that was ended is not followed on, now or after a restart: its merge would end what the user has opened since.
+  const endAs = endedUnconfirmed.has(entry) ? (finished ?? "ended") : finished;
+  if (!implementerClosed) deps.sessions.set(entry.session, Object.assign(entry, { finished: endAs }));
   const worktree = implementerClosed ? await worktreeAfterClose(deps, entry) : null;
   return { reviewersClosed: reviewers.closed, reviewersLeft: reviewers.left, implementerClosed, kept, worktree };
 }

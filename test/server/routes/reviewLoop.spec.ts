@@ -43,6 +43,11 @@ const loopWith = (rounds: ReviewRound[], extra: Partial<ReviewLoop> = {}): Revie
 const request = { author: AUTHOR, reviewer: REVIEWER, head: HEAD };
 
 describe("parseReviewRequest / parseEndRequest", () => {
+  it("names another forge's repository in its commands as it is", () => {
+    const facts = { repo: "gitlab.com/group/repo", pr: 7, head: HEAD, round: 1, maxRounds: 3, skill: "s" };
+    expect(reviewPrompt(facts as Parameters<typeof reviewPrompt>[0])).toContain("gh pr diff 7 -R gitlab.com/group/repo.");
+  });
+
   it("knows a repository named with its host as the same one", () => {
     expect(parseReviewRequest({ repo: "github.com/Owner/repo", pr: 7 })).toMatchObject({ repo: "Owner/repo" });
     expect(parseEndRequest({ repo: "github.com/Owner/repo", pr: 7 })).toMatchObject({ repo: "Owner/repo" });
@@ -177,12 +182,12 @@ describe("reviewPrompt", () => {
     const prompt = reviewPrompt({ ...facts, skill: "my-plugin:deep-review" });
     expect(prompt).toContain("Follow the my-plugin:deep-review skill");
     expect(prompt).toContain("this message wins");
-    expect(prompt).toContain("gh pr comment 7 -R owner/repo");
+    expect(prompt).toContain("gh pr comment 7 -R github.com/owner/repo");
   });
 
   it("names the PR, the head, and both verdict lines in a form the parser reads", () => {
     const prompt = reviewPrompt(facts);
-    expect(prompt).toContain(`gh pr diff 7 -R owner/repo`);
+    expect(prompt).toContain(`gh pr diff 7 -R github.com/owner/repo`);
     expect(prompt).toContain(HEAD);
     const lines = [...prompt.matchAll(/REVIEW VERDICT: [A-Z ]+ \(head [0-9a-f]+\)/g)].map((match) => match[0]);
     expect(lines.map((line) => parseVerdictLine(line))).toEqual([
@@ -215,7 +220,7 @@ describe("reviewPrompt", () => {
 });
 
 describe("roundEndMessage", () => {
-  const MERGE = `gh pr merge ${loopWith([]).pr} -R ${loopWith([]).repo} --merge --match-head-commit ${HEAD}`;
+  const MERGE = `gh pr merge ${loopWith([]).pr} -R github.com/${loopWith([]).repo} --merge --match-head-commit ${HEAD}`;
   const ended = (
     rounds: ReviewRound[],
     now: { open?: boolean; head: string; ci: "passing" | "pending" | "failing" | "none" } | null,

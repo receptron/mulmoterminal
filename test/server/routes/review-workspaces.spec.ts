@@ -161,7 +161,10 @@ describe("the worktree of a pull request that gets another reviewer", () => {
     const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockResolvedValue(undefined);
     const { workspaces, present } = setup({ requireNoAgentIn });
     await workspaces.start(SPEC);
-    requireNoAgentIn.mockRejectedValueOnce(new Error("session s already works in it"));
+    requireNoAgentIn.mockImplementationOnce(async (dir) => {
+      // The clone is free: it is not the one to ask about.
+      if (dir === WORKSPACE) throw new Error("session s already works in it");
+    });
     await workspaces.drop(by("rev-1"));
     expect(present.has(WORKSPACE)).toBe(true);
     await workspaces.drop(by("rev-1"));
@@ -175,8 +178,8 @@ describe("the worktree of a pull request that gets another reviewer", () => {
         isTaken = true;
         throw new Error("session s already works in it");
       },
-      requireNoAgentIn: async () => {
-        if (isTaken) throw new Error("session s already works in it");
+      requireNoAgentIn: async (dir) => {
+        if (isTaken && dir === WORKSPACE) throw new Error("session s already works in it");
       },
     });
     expect(await workspaces.start(SPEC)).toMatch(/could not start the reviewer: session s already works/);

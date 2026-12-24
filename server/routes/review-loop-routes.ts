@@ -284,12 +284,14 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
  *  next one of the pull request has its turn. */
 async function startReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, spec: ReviewerStart): Promise<{ readTurn: RoundRun["readTurn"] } | string> {
   const name = `${spec.repo}#${spec.pr}`;
+  const isWanted = (): boolean => deps.loops.get(loopKey(loop)) === loop;
+  // It waited for the reviewer before to be closed.
+  if (!isWanted()) return `The review of ${name} ended before its reviewer was started.`;
   const started = await deps.workspaces.start(spec).catch((err: unknown) => messageOf(err));
   if (typeof started === "string") return `Could not start a ${spec.agent} reviewer for ${name}: ${started}`;
   // endReview, or another session taking over from a gone author, may have dropped the loop during
   // the start: nothing would ever end a reviewer started for it, so it is ended here.
-  if (deps.loops.get(loopKey(loop)) !== loop)
-    return `The review of ${name} ended while its reviewer was starting. ${await abandonReviewer(deps, loop, started)}`;
+  if (!isWanted()) return `The review of ${name} ended while its reviewer was starting. ${await abandonReviewer(deps, loop, started)}`;
   const readTurn = deps.turnReader(started.session);
   if (typeof readTurn === "string") return `${readTurn} ${await abandonReviewer(deps, loop, started)}`;
   Object.assign(loop, { reviewer: started.session, workspace: started.workspace });

@@ -63,9 +63,10 @@ export async function fetchIssueDetail(repo: string, issue: number): Promise<Iss
   try {
     const parsed: unknown = JSON.parse(res.stdout);
     if (gitlab) return normalizeGlabIssueDetail(parsed);
-    if (!isRecord(parsed) || typeof parsed.number !== "number") return null;
+    // One that was moved is answered with its new number, and is not the one that was asked for.
+    if (!isRecord(parsed) || parsed.number !== issue) return null;
     return {
-      number: parsed.number,
+      number: issue,
       title: typeof parsed.title === "string" ? parsed.title : "",
       // An issue with an empty body is normal — the title alone is then the whole brief.
       body: typeof parsed.body === "string" ? parsed.body : "",

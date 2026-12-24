@@ -23,6 +23,8 @@ export const ask = (issue: number, repo = "o/r"): StartRequest => ({ repo, issue
 export interface QueueWorld {
   disk: unknown;
   facts: Map<number, IssueFacts | null | typeof NO_SUCH_ISSUE>;
+  /** Of one repository's issue, `owner/repo#7`, where it is not as in the others. */
+  factsIn: Map<string, IssueFacts>;
   sessions: Map<string, IssueSession>;
   running: Set<string>;
   users: Set<string>;
@@ -79,9 +81,9 @@ export function server(): IssueQueueOnHost {
     },
     sessions: world.sessions,
     starter: () => world.starter,
-    factsOf: async (_repo, issue) => {
+    factsOf: async (repo, issue) => {
       await world.factsDelay;
-      return world.facts.get(issue) ?? null;
+      return world.factsIn.get(`${repo}#${issue}`) ?? world.facts.get(issue) ?? null;
     },
     prOf,
     lookAtSessions: async () => {
@@ -190,6 +192,7 @@ export const restart = (): void => {
 export function newWorld(): void {
   world.disk = null;
   world.facts = new Map([7, 8, 9].map((issue) => [issue, INSIDE]));
+  world.factsIn = new Map();
   world.sessions = new Map();
   world.running = new Set([USER]);
   [world.users, world.closing, world.leaving] = [new Set([USER]), new Map(), new Map()];

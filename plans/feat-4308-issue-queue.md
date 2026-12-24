@@ -30,8 +30,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **What `startIssueSession` starts is recorded too**, with its parent, so it is followed after a restart and may queue what it finds.
 - **Nothing starts before the implementers of the server before are known.** Both ways to start wait for it, and are refused while
   tmux does not say what runs. The sweep of idle sessions spares them, also at boot.
-- **Asked again right before a start**: open, no pull request, still from inside (or let through by the user), and the repository
-  still has what an implementer needs.
+- **Asked again when its turn has come**: open, no pull request, still from inside (or let through by the user), and the repository
+  still has what an implementer needs. Taking it for the start is the cutoff: what changes while its worktree is made is as if it changed right after the start.
 - **One name for a repository**, `owner/repo`, whichever way it was written.
 - **Saved before it is started**, by the queue and by `startIssueSession` alike. A server that stops in between finds the issue as `starting`. Its session, worktree and branch are
   saved right before the agent is started: when that session runs it is followed, otherwise the issue is held. An issue whose start cannot be saved is not started.

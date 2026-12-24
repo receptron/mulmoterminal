@@ -4,11 +4,14 @@ import { TERMINAL_AGENTS } from "../../../common/sessionAgent.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
 vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: () => false }));
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxHeldIfInstalled: async () => [] }));
 
 const scratch = takeScratchHome("mt-alone-");
 const { requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
 const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
-const { heldSessions, noteClientLost } = await import("../../../server/session/agents-at-work.js");
+const { heldSessions, isGoneOnHost, noteClientLost } = await import("../../../server/session/agents-at-work.js");
+const { noteEnding } = await import("../../../server/session/pty/ending-ptys.js");
+const { trackPtyExit } = await import("../../../server/session/pty/pty-kill.js");
 const { ptys } = await import("../../../server/session/registry.js");
 scratch.release();
 
@@ -41,6 +44,40 @@ it("sees one that has lost its terminal here and runs on", () => {
   const has = vi.spyOn(heldSessions, "has").mockReturnValue(false);
   expect(agentHereIn(DIR)).toBeUndefined();
   has.mockRestore();
+});
+
+it("sees one that was told to end until it has, and waits for that before it is taken for gone", async () => {
+  let exit = (): void => {};
+  const term = {
+    onExit: (done: () => void) => {
+      exit = done;
+    },
+  };
+  trackPtyExit(term as never);
+  noteEnding("slow", { agent: "codex", cwd: DIR, term } as never);
+  expect(agentHereIn(DIR)).toBe("slow");
+  let isGone: boolean | undefined;
+  const gone = isGoneOnHost("slow").then((is) => (isGone = is));
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  expect(isGone).toBeUndefined();
+  exit();
+  expect(agentHereIn(DIR)).toBeUndefined();
+  expect(await gone).toBe(true);
+});
+
+it("sees the first of two that were told to end under one session", () => {
+  noteEnding("twice", { agent: "codex", cwd: DIR, term: {} } as never);
+  noteEnding("twice", { agent: "codex", cwd: "/elsewhere", term: {} } as never);
+  expect(agentHereIn(DIR)).toBe("twice");
+});
+
+it("does not wait for ever for one that does not end", async () => {
+  vi.useFakeTimers();
+  noteEnding("never", { agent: "codex", cwd: DIR, term: {} } as never);
+  const gone = isGoneOnHost("never");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await gone).toBe(false);
+  vi.useRealTimers();
 });
 
 it("holds only the one that is to start alone, and only while it starts", async () => {

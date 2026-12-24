@@ -333,6 +333,48 @@ describe("POST /api/plugin/closeIssueSession", () => {
     expect(noteClosed).not.toHaveBeenCalled();
   });
 
+  it("does not end what the user opened after a close that was not certain of the end", async () => {
+    leftOver.add(IMPLEMENTER);
+    expect(await call({ session: IMPLEMENTER })).toContain("Could not close");
+    leftOver.clear();
+    running.add(IMPLEMENTER);
+    loops.set("owner/repo#11", loop(11, IMPLEMENTER, "r-theirs"));
+    calls = [];
+    expect(await call({ session: IMPLEMENTER })).toContain("the user has opened it again");
+    expect([calls, loops.has("owner/repo#11")]).toEqual([[], true]);
+    running.clear();
+    expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
+  });
+
+  it("follows one no more that was at work when it was ended, though that was not certain", async () => {
+    const atWork = entry({ finished: null });
+    sessions.set(IMPLEMENTER, atWork);
+    leftOver.add(IMPLEMENTER);
+    await call({ session: IMPLEMENTER, force: true });
+    expect(sessions.get(IMPLEMENTER)?.finished).toBe("ended");
+    expect(noteClosed).toHaveBeenCalledWith(expect.objectContaining({ finished: "ended" }), expect.stringContaining("Could not close"));
+  });
+
+  it("ends one that would not end the first time, though it still runs", async () => {
+    stillOpen.add(IMPLEMENTER);
+    running.add(IMPLEMENTER);
+    await call({ session: IMPLEMENTER });
+    stillOpen.clear();
+    expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
+  });
+
+  it("leaves the reviewers of one that the user has opened again before the close", async () => {
+    const ended = entry({ finished: "ended" });
+    sessions.set(IMPLEMENTER, ended);
+    running.add(IMPLEMENTER);
+    const before = new Map(loops);
+    expect(await call({ session: IMPLEMENTER })).toContain("the user has opened it again");
+    expect(calls).toEqual([]);
+    expect(dropWorkspace).not.toHaveBeenCalled();
+    expect(loops).toEqual(before);
+    expect(sessions.get(IMPLEMENTER)).toBe(ended);
+  });
+
   it.each<[string, Partial<IssueSession>, boolean]>([
     ["it is forced to", { finished: "ended" }, true],
     ["its pull request is over", { finished: "merged" }, false],

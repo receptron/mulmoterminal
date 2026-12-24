@@ -62,6 +62,7 @@ import { noteBox } from "./left-in-box.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { isKeptForWork } from "./kept-for-work.js";
+import { noteEnding } from "./pty/ending-ptys.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
 import type { OpenDialog } from "./activity/open-dialogs.js";
@@ -242,6 +243,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).
+    noteEnding(id, entry);
     killPty(entry.term, { label: `session ${id}` });
     noteBox(id, false);
   }
