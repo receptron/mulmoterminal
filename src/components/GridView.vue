@@ -678,8 +678,11 @@ const placeChat = (chat: SpawnedChatRequest): boolean => {
   }
   // One that is not running connects only when its cell is on screen.
   const swept = here !== undefined && chat.resumedIn === undefined && startedChats.show(here.uid, chat);
-  if (chat.resumedIn === undefined || chat.aside) state.value = swept ? state.value : placed;
-  else if (placed !== state.value) showCell(placed, uid);
+  if (!swept && placed !== state.value) {
+    const asInserted = chat.aside || (chat.resumedIn === undefined && !chat.turnsPage);
+    if (asInserted) state.value = placed;
+    else showCell(placed, uid);
+  }
   if (chat.behind || chat.aside) keepKeyboardInFront();
   // A collection is already waiting in this session's Canvas. The pane exists only beside an
   // ENLARGED cell, so a card in a tiled one is two gestures away and invisible until both are

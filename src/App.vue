@@ -34,6 +34,7 @@ import ServerStoppedOverlay from "./components/ServerStoppedOverlay.vue";
 import WhatsNewDialog from "./components/WhatsNewDialog.vue";
 import GridView from "./components/GridView.vue";
 import RestoreLayoutBar from "./components/RestoreLayoutBar.vue";
+import NoCellBar from "./components/NoCellBar.vue";
 import GridDeepLinkNotice from "./components/GridDeepLinkNotice.vue";
 import { useSessions } from "./composables/useSessions";
 import { useAppConfig } from "./composables/useAppConfig";
@@ -142,6 +143,8 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <OfficeDocumentsPlace />
   <!-- The screens opened so far, as tabs under the toolbar while one is in front. -->
   <ScreenTabs />
+  <!-- Sessions the full grid had no cell for (#4289). After the screens, to be over them. -->
+  <NoCellBar />
   <!-- The one hover tip every cell-header chip opens (#1235). Mounted here, and only here, so the
        document can never hold two — it teleports to <body> and positions itself against whichever
        chip the pointer is on. -->
