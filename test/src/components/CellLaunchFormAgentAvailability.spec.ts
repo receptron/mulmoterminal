@@ -111,7 +111,7 @@ describe("a worktree row", () => {
     const w = await mountForm("muse");
     await w.get('[data-testid="worktree-reuse"]').trigger("click");
     await flushPromises();
-    expect(w.emitted("resume")).toEqual([[{ id: "s-1", cwd: "/repo/.wt/fix-login", agent: "claude" }]]);
+    expect(w.emitted("resume")?.map(([value]) => value)).toEqual([{ id: "s-1", cwd: "/repo/.wt/fix-login", agent: "claude" }]);
   });
 });
 
@@ -121,7 +121,7 @@ describe("an agent that can start", () => {
     expect(w.find('[data-testid="agent-unavailable"]').exists()).toBe(false);
     await w.get('[data-testid="cell-dir-input"]').trigger("keydown.enter");
     await flushPromises();
-    expect(w.emitted("start")).toEqual([["/repo"]]);
+    expect(w.emitted("start")?.map(([value]) => value)).toEqual(["/repo"]);
   });
 
   // No answer is not a reason to block anything: the form behaves as it did before #2230.
@@ -134,6 +134,6 @@ describe("an agent that can start", () => {
     expect(w.find('[data-testid="agent-unavailable"]').exists()).toBe(false);
     await w.get('[data-testid="cell-dir-input"]').trigger("keydown.enter");
     await flushPromises();
-    expect(w.emitted("start")).toEqual([["/repo"]]);
+    expect(w.emitted("start")?.map(([value]) => value)).toEqual(["/repo"]);
   });
 });

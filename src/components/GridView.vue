@@ -29,7 +29,6 @@ import {
   insertCellAfter,
   revealCell,
   shellCell,
-  isOccupied,
   launchInCell,
   setSortMode,
   moveCell,
@@ -95,6 +94,8 @@ import { mayEnlargeTile } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
+import type { OnScreen } from "../composables/onScreen";
+import { useLaunchPlacement } from "../composables/useLaunchPlacement";
 import { withCell, withChat, withRestoredCell } from "./chatPlacement";
 import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell";
 
@@ -610,36 +611,26 @@ function toggleLaunchPanel(origin: number | null) {
 // (it emits intents and knows nothing about cells); placing one is this component's job, because
 // only it can page to the new cell — see placeCell.
 // Null is a remote start whose directory the remote could not use; it places nothing either.
-const placeFromPanel = (cell: NewCell | null) => {
-  // The empty launch cell `ensureEntry` keeps on a fresh grid renders the form and NOTHING else —
-  // no header, so no close button. Launching from the panel puts a real cell beside it rather than
-  // filling it, which would strand that tile for good. Dropped once the grid has something else.
-  //
-  // Filling it in place is not the alternative it looks like: `autoStart` runs in TerminalCell's
-  // `onMounted` and never as a watcher, so a cell already on screen would take the flag and sit there.
+const placeLaunched = useLaunchPlacement(state, { placeCell, showCell, keepKeyboardInFront: () => keepKeyboardInFront() });
+const placeFromPanel = (cell: NewCell | null, asked?: OnScreen) => {
   // An autoStart cell with no directory is the cap bug wearing a different coat: TerminalCell's
   // mount guard is `props.autoStart && !launched && props.initialCwd`, so a falsy cwd leaves a cell
   // that `isOccupied` counts against the cap and that never opens a terminal. Reachable before
   // `/api/config` answers, when `defaultCwd` is still null (codex [P1], #1890). Refused here rather
   // than in each caller: this is the one place every panel launch passes through.
   if (!cell || (cell.autoStart && !cell.cwd)) return;
-  const empty = state.value.cells.find((c) => !isOccupied(c));
   // Nothing placed: the grid filled up while the form was open. Leave the panel exactly as the user
   // left it rather than closing over work that produced no terminal.
-  const uid = placeCell(launchPanelOrigin.value ?? NO_ORIGIN_UID, cell);
-  if (uid === null) return;
-  // Shown again: the cells after the empty one move up, and the one placed can move to the page before.
-  if (empty) showCell(closeCell(state.value, empty.uid), uid);
-  closeLaunchPanel();
+  if (placeLaunched(launchPanelOrigin.value ?? NO_ORIGIN_UID, cell, asked)) closeLaunchPanel();
 };
 // `dir` stays NULL when there is none: `""` is falsy, so an autoStart cell built from it passes
 // `isOccupied` and never starts (TerminalCell guards on `initialCwd`), leaving a tile that only
 // looks like a launcher. Null lets the server pick its own default, as the in-cell form did.
-const onPanelStart = (start: PanelStart) => placeFromPanel(cellForPanelStart(start, defaultCwd.value));
-const onPanelResume = (resume: PanelResume) => placeFromPanel(cellForPanelResume(resume));
+const onPanelStart = (start: PanelStart, asked?: OnScreen) => placeFromPanel(cellForPanelStart(start, defaultCwd.value), asked);
+const onPanelResume = (resume: PanelResume, asked?: OnScreen) => placeFromPanel(cellForPanelResume(resume), asked);
 const onPanelRun = (command: RunCommand) => placeFromPanel({ session: null, cwd: null, command });
 const onPanelLaunch = (pick: LaunchPick) => placeFromPanel({ session: null, cwd: pick.cwd, launcher: pick.launcher });
-const onPanelRemoteStart = (start: RemoteStart) => placeFromPanel(cellForRemoteStart(start));
+const onPanelRemoteStart = (start: RemoteStart, asked?: OnScreen) => placeFromPanel(cellForRemoteStart(start), asked);
 const onPanelRemoteResume = (resume: RemoteResume) => placeFromPanel(cellForRemoteResume(resume));
 useCaptureKeydown(onShortcutKey);
 

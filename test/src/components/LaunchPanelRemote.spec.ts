@@ -129,7 +129,7 @@ describe("the launch panel's host picker", () => {
     await typeDir(w, "/srv/app");
     await w.find('[data-testid="remote-agent-codex"]').trigger("click");
     await w.find('[data-testid="remote-launch"]').trigger("submit");
-    expect(w.emitted("start-remote")).toEqual([[{ host: "lx", dir: "/srv/app", agent: "codex" }]]);
+    expect(w.emitted("start-remote")?.map(([value]) => value)).toEqual([{ host: "lx", dir: "/srv/app", agent: "codex" }]);
     expect(w.emitted("start")).toBeUndefined();
   });
 
@@ -301,7 +301,7 @@ describe("the launch panel's host picker", () => {
       await rows(w)[0]?.trigger("click");
       await rows(w)[1]?.trigger("click");
       await rows(w)[2]?.trigger("click");
-      expect(w.emitted("start-remote")).toEqual([[{ host: "lx", dir: "/srv/app-wt/free", agent: "claude" }]]);
+      expect(w.emitted("start-remote")?.map(([value]) => value)).toEqual([{ host: "lx", dir: "/srv/app-wt/free", agent: "claude" }]);
       expect(w.emitted("resume-remote")).toEqual([[{ host: "lx", id: SESSION, cwd: "/srv/app-wt/idle", agent: "codex" }]]);
     });
 
@@ -312,7 +312,7 @@ describe("the launch panel's host picker", () => {
       await w.find('[data-testid="remote-wt-start"]').trigger("click");
       await flushPromises();
       expect(creates).toEqual([{ url: "/remote/lx/api/worktrees/create?cwd=%2Fsrv%2Fapp", body: { repoDir: "/srv/app", task: "fix-login" } }]);
-      expect(w.emitted("start-remote")).toEqual([[{ host: "lx", dir: "/srv/app-wt/fix-login", agent: "claude" }]]);
+      expect(w.emitted("start-remote")?.map(([value]) => value)).toEqual([{ host: "lx", dir: "/srv/app-wt/fix-login", agent: "claude" }]);
       expect((w.find('[data-testid="remote-wt-task"]').element as HTMLInputElement).value).toBe("");
     });
 
