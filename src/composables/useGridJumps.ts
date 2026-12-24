@@ -10,6 +10,7 @@ import * as conn from "./useTerminalConnections";
 import { letGoOfPressed, useWentTo } from "./lateRemoteFocus";
 import { useGridSessionJump } from "./gridSessionJump";
 import { useGridDeepLink, type LinkedCells } from "./useGridDeepLink";
+import { noteTileInUse } from "./typingPlace";
 
 interface CursorCell {
   focusedCellUid: Ref<number | null>;
@@ -21,6 +22,7 @@ interface CursorCell {
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
 export function useGridJumps(state: Ref<GridState>, cursor: CursorCell, order: () => readonly number[], links: LinkedCells) {
   const { focusedCellUid, displayCells } = cursor;
+  noteTileInUse(focusedCellUid);
   const { wentTo, goingTo: noteWentTo } = useWentTo(() => state.value.cells);
   const goingTo = (uid: number): void => {
     cursor.goingTo(uid);
