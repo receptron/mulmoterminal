@@ -35,13 +35,17 @@ const Terminal = defineComponent({
     if (cell.launcher || cell.command) emit("status", "working");
     const input = ref<HTMLElement | null>(null);
     onMounted(() => input.value && attachMayTakeFocus(input.value) && input.value.focus());
-    return () => h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
+    // What a press on a terminal lands on: xterm's screen, beside its field.
+    return () => [
+      h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid }),
+      h("div", { class: "xterm" }, h("div", { "data-screen": cell.uid })),
+    ];
   },
 });
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["focus-cell", "run-spare", "cell-shortcut", "new-here", "status"],
+  emits: ["close", "focus-cell", "run-spare", "cell-shortcut", "new-here", "status"],
   setup:
     (props, { emit }) =>
     () =>
@@ -336,7 +340,7 @@ describe("typing elsewhere while the launch waited", () => {
   });
 
   const terminalOf = (uid: number | undefined): HTMLElement | null => document.querySelector(`[data-terminal="${uid}"]`);
-  const send = (target: HTMLElement | null, type: string): void => {
+  const send = (target: Element | null, type: string): void => {
     target?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
   };
 
@@ -362,14 +366,38 @@ describe("typing elsewhere while the launch waited", () => {
     expect(typingIn()).toBe(NEW);
   });
 
-  it("in the terminal used last, gone to with a key", async () => {
+  it.each(["pointerdown", "click"])("in a terminal that already had the keyboard, by a %s on its screen", async (type) => {
+    const grid = await open("manual", 0);
+    await launchAfter(grid, () => {
+      typeIn(2);
+      send(document.querySelector('[data-screen="2"]'), type);
+    });
+    expect(typingIn()).toBe(2);
+  });
+
+  // A key that moves nothing can be pressed just as a terminal takes the keyboard by itself.
+  it.each([
+    { key: "Tab", typing: 2 },
+    { key: "Shift", typing: NEW },
+  ])("in the terminal used last, which got the keyboard with $key: $typing has it", async ({ key, typing }) => {
     const grid = await open("manual", 0);
     typeIn(2);
     await launchAfter(grid, () => {
-      send(document.body, "keydown");
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
       typeIn(2);
     });
-    expect(typingIn()).toBe(2);
+    expect(typingIn()).toBe(typing);
+  });
+
+  it("in a terminal closed since: the new one has it", async () => {
+    const grid = await open("manual", 0);
+    typeIn(1);
+    await launchAfter(grid, () => {
+      send(terminalOf(1), "keydown");
+      grid.findComponent(Grid).vm.$emit("close", 1);
+    });
+    expect(shown()).not.toContain(1);
+    expect(typingIn()).toBe(NEW);
   });
 
   it.each([
@@ -425,16 +453,21 @@ describe("typing elsewhere while the launch waited", () => {
   it.each([
     { how: "gone to", going: goTypeIn, name: "collections" },
     { how: "typed in with the keyboard there already", going: (field: HTMLElement) => send(field, "keydown"), name: "collections" },
+    { how: "pressed on its screen", going: (field: HTMLElement) => send(field.nextElementSibling, "pointerdown"), name: "collections" },
+    { how: "gone since", going: (field: HTMLElement) => (send(field, "keydown"), field.remove()), name: "terminals" },
     { how: "left alone", going: () => undefined, name: "terminals" },
   ])("the terminal beside a collection, $how", async ({ going, name }) => {
     const grid = await open("manual", 0);
     await router.push("/collections");
     const beside = document.body.appendChild(document.createElement("textarea"));
     beside.className = "xterm-helper-textarea";
+    const screen = document.body.appendChild(document.createElement("div"));
+    screen.className = "xterm";
     beside.focus();
     await launchAfter(grid, () => going(beside));
     expect(stored().cells).toHaveLength(COUNT + 1);
     expect(router.currentRoute.value.name).toBe(name);
     beside.remove();
+    screen.remove();
   });
 });

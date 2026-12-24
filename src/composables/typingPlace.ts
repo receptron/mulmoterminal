@@ -62,10 +62,10 @@ function noteUse(target: EventTarget | null): void {
 
 // Until the browser is done with what the user did: the keyboard moves after the event itself, or once Vue has rendered.
 let acting = 0;
-let byKey = false;
-function noteAct({ type }: Event): void {
+let byTab = false;
+function noteAct(event: Event): void {
   acting += 1;
-  byKey = type === "keydown";
+  byTab = event instanceof KeyboardEvent && event.key === "Tab";
   setTimeout(() => (acting -= 1));
 }
 const onWindow = (type: string, heard: (event: Event) => void) => window.addEventListener(type, heard, { capture: true, passive: true });
@@ -73,8 +73,8 @@ const onWindow = (type: string, heard: (event: Event) => void) => window.addEven
 onWindow("focusin", (event) => {
   if (acting === 0) return;
   noteField(originOf(event), false);
-  // A press says itself where it is. A key only does by where it takes the keyboard.
-  if (byKey) noteUse(originOf(event));
+  // A press or a key typed says itself where it is. Tab does by where it takes the keyboard.
+  if (byTab) noteUse(originOf(event));
 });
 ["pointerdown", "click", "keydown", "input"].forEach((type) => onWindow(type, (event) => noteUse(originOf(event))));
 onWindow("keydown", (event) => noteField(originOf(event), false));
