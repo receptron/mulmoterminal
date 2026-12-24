@@ -6,7 +6,7 @@ import { mountReviewLoopRoutes, type ReviewLoopRouteDeps } from "../../../server
 import { DELIVERY_RETRY_MS } from "../../../server/routes/deliverWhenFree.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { createSpawnedSessions } from "../../../server/session/spawned-sessions.js";
-import { GivenUpError, InputBlockedError, NotTypedError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { GivenUpError, InputBlockedError, NotTypedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
 
 const AUTHOR = "1c8e3d2f-1111-4333-8444-a55566667777";
 const REVIEWER = "1c8e3d2f-2222-4333-8444-a55566667777";
@@ -27,6 +27,7 @@ let lookAtPr: () => Promise<void>;
 let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
 let reviewerGone: boolean;
 let unreadable: boolean;
+let rememberSent: ReturnType<typeof vi.spyOn>;
 /** While set, the look at the reviewer's reply does not come round again. */
 let nextLook: Promise<void> | null;
 let loops: Map<string, ReviewLoop>;
@@ -62,6 +63,7 @@ beforeEach(async () => {
   startReviewer = vi.fn();
   const spawned = createSpawnedSessions();
   spawned.recordSpawn(REVIEWER, AUTHOR);
+  rememberSent = vi.spyOn(spawned, "rememberSent");
   const deps: ReviewLoopRouteDeps = {
     spawned,
     send,
@@ -125,6 +127,25 @@ it("types no request once the review is ended while the reviewer's screen is loo
   };
   expect(await request()).toMatch(/ended before its request was typed; nothing was sent/);
   expect(loops.size).toBe(0);
+});
+
+it.each<[string, () => Promise<void>]>([
+  ["went out", async () => undefined],
+  ["may have gone out", async () => Promise.reject(new SubmitLostError(REVIEWER))],
+  ["is left in the reviewer's input box", async () => Promise.reject(new InputBlockedError("", true))],
+])("promises no result of a review that was ended after its request was pasted, when that %s", async (_what, settle) => {
+  await firstRoundOver();
+  const loop = loops.get("owner/repo#7");
+  rememberSent.mockClear();
+  head = "b".repeat(40);
+  toReviewer = async ({ isGivenUp }) => {
+    expect(isGivenUp?.()).toBe(false);
+    await call("/api/plugin/endReview");
+    return settle();
+  };
+  expect(await request()).toMatch(/ended while its request was being typed, so no result will come/);
+  expect(rememberSent).not.toHaveBeenCalled();
+  expect(loop?.launches).toBe(1);
 });
 
 it("does not say that the reviewer waits for the user once it has answered, while the PR is looked at", async () => {

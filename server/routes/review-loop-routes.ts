@@ -248,15 +248,20 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
   const droppedText = `The review of ${loop.repo}#${loop.pr} ended before its request was typed; nothing was sent.`;
   if (dropped()) return droppedText;
   const sent = roundText(deps, loop, checked);
+  // Ended since the paste: nobody waits for a result any more, though the reviewer may have been asked for one.
+  const awaited = (isWith?: string, note = ""): string =>
+    dropped()
+      ? `The review of ${loop.repo}#${loop.pr} ended while its request was being typed, so no result will come. The reviewer may still have received it.`
+      : `${launch(deps, loop, checked, sent, readTurn, isWith)}${note}`;
   try {
     await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer), isGivenUp: dropped });
   } catch (err) {
     // The reviewer may be at work on it, or will be once the user presses Enter: a second request would go in beside it.
-    if (mayBeTyped(err)) return `${launch(deps, loop, checked, sent, readTurn, "is awaited from")} ${unsubmittedNote(err)}`;
+    if (mayBeTyped(err)) return awaited("is awaited from", ` ${unsubmittedNote(err)}`);
     loop.running = false;
     return err instanceof GivenUpError ? droppedText : sendFailure(loop.reviewer, err);
   }
-  return launch(deps, loop, checked, sent, readTurn);
+  return awaited();
 }
 
 /** A round for a reviewer MulmoTerminal starts now, on the PR's head in a worktree of its own, with

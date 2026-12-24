@@ -44,7 +44,7 @@ Nothing types them again by itself:
 - a write that was refused counts as nothing typed, so an open dialog can still be answered;
 - Stop says that it may not have arrived. One whose request the chat has given up before its turn is not typed,
   and its Ctrl-C is left out once the user has typed into the terminal;
-- a review round that may have been submitted runs, and its reply is counted;
+- a review round that may have been submitted runs, and its reply is counted, unless the review was ended meanwhile;
 - the box is not emptied again, and a Ctrl-C counts as pressed.
 
 ### A dialog that is open
