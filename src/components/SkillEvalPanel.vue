@@ -165,14 +165,15 @@ async function draft(): Promise<void> {
   if (drafting.value) return;
   drafting.value = true;
   const asked = onScreenNow();
-  const chatId = await startSkillEvalAuthoring(props.source, props.skill.slug, locale.value).finally(() => (drafting.value = false));
-  if (chatId === null) {
+  const started = await startSkillEvalAuthoring(props.source, props.skill.slug, locale.value).finally(() => (drafting.value = false));
+  if (started === null) {
     notice.value = t("skillsView.eval.draftFailed");
     return;
   }
   // The skill asks before it writes anything, so the cell runs at once rather than as a draft.
-  const placed = placeStartedChat({ id: chatId, agent: "claude", draft: false }, asked);
-  notice.value = t(placed ? "skillsView.eval.draftStarted" : "skillsView.eval.draftNoCell");
+  const placed = placeStartedChat({ id: started.chatId, agent: "claude", draft: false }, asked, { cwd: started.cwd });
+  // The one without a cell is said over every screen (NoCellBar.vue).
+  notice.value = placed ? t("skillsView.eval.draftStarted") : null;
 }
 </script>
 

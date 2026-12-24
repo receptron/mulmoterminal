@@ -30,10 +30,7 @@ export const REPEAT_REFUSALS: Refusals = {
   failed: "libraryView.promote.failed",
 };
 
-/** Started, but the grid is full. */
-const NO_CELL = "libraryView.promote.noCell";
-
-/** Null when the session was started and has its cell, else the key of the sentence saying why not. */
+/** Null when the session was started and handed to the grid, else the refusal's sentence key. */
 export async function startPromote(conversation: LibraryConversation, target: PromoteTarget): Promise<string | null> {
   return placed(promoteLibraryConversation(conversation.id, conversation.cwd, target), PROMOTE_REFUSALS);
 }
@@ -53,5 +50,6 @@ async function placed(starting: Promise<LibraryPromoteResult>, refusals: Refusal
   const result = await starting;
   if (result.kind !== "started") return refusals[result.kind];
   // The seed runs at once (the skill asks before it writes anything), so the cell is no draft.
-  return placeStartedChat({ id: result.chatId, agent: "claude", draft: false }, asked) ? null : NO_CELL;
+  placeStartedChat({ id: result.chatId, agent: "claude", draft: false }, asked, { cwd: result.cwd });
+  return null;
 }

@@ -37,7 +37,6 @@ export const libraryViewZhTW = {
       gone: "此對話已不在資料庫中。",
       noDir: "此對話執行時的目錄不在這台機器上，無法開始。",
       failed: "無法開始工作階段。請稍後再試。",
-      noCell: "工作階段正在執行，但網格已滿，因此沒有終端機。請先關閉一個終端機，再從資料庫中恢復它。",
     },
     marksUnreadable: "無法讀取釘選和名稱，因此未顯示。",
     saveFailed: "無法儲存此變更。請稍後再試。",

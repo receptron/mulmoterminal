@@ -16,7 +16,8 @@ const loadCalls = { count: 0 };
 const loadCount = (): number => loadCalls.count;
 const placed: unknown[] = [];
 const authorLanguages: (string | undefined)[] = [];
-let authoring: Promise<string | null> = Promise.resolve("chat-1");
+const drafted = { chatId: "chat-1", cwd: "/h" };
+let authoring: Promise<typeof drafted | null> = Promise.resolve(drafted);
 let stopping: Promise<boolean> = Promise.resolve(true);
 let starting: Promise<{ kind: "started"; id: string }> = Promise.resolve({ kind: "started", id: "r" });
 vi.mock("../../../src/composables/skillEvalApi", () => ({
@@ -95,7 +96,7 @@ beforeEach(() => {
   placed.length = 0;
   authorLanguages.length = 0;
   loads.length = 0;
-  authoring = Promise.resolve("chat-1");
+  authoring = Promise.resolve(drafted);
   stopping = Promise.resolve(true);
   starting = Promise.resolve({ kind: "started", id: "r" });
   vi.useRealTimers();
@@ -302,14 +303,14 @@ describe("SkillEvalPanel", () => {
   });
 
   it("opens one drafting cell however often the button is pressed while it opens", async () => {
-    let answer: (id: string | null) => void = () => {};
+    let answer: (started: typeof drafted | null) => void = () => {};
     authoring = new Promise((resolve) => (answer = resolve));
     overview = { ...base, set: null, estimate: null, runs: [] };
     const wrapper = await mountPanel();
     const button = wrapper.find("[data-testid=skill-eval-draft]");
     await button.trigger("click");
     await button.trigger("click");
-    answer("chat-1");
+    answer(drafted);
     await flushPromises();
     expect(calls).toEqual(["author"]);
     expect(placed).toHaveLength(1);

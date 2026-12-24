@@ -37,7 +37,6 @@ export const libraryViewEn = {
       gone: "This conversation is no longer in the Library.",
       noDir: "The directory this conversation ran in is not on this machine, so there is nowhere to start.",
       failed: "Could not start the session. Try again in a moment.",
-      noCell: "The session is running, but the grid is full, so it has no terminal. Close one, then resume it from the Library.",
     },
     marksUnreadable: "Your pins and names could not be read, so none are shown.",
     saveFailed: "Could not save that change. Try again in a moment.",

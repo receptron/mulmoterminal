@@ -1,0 +1,47 @@
+<script setup lang="ts">
+// Sessions that started but got no terminal, as the grid was full (#4289). Over every screen: they can be started from any,
+// and the answer can come after the user has left it.
+import { computed, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { chatsWithoutCell, dismissWithoutCell, forgetWithoutCell } from "../composables/chatsWithoutCell";
+import { paletteTerminals } from "../composables/commandPalette";
+import { openWithoutCell } from "../composables/placeStartedChat";
+
+const { t } = useI18n();
+const count = computed(() => chatsWithoutCell.value.length);
+const full = computed(() => paletteTerminals.value?.full() ?? true);
+
+watch(() => paletteTerminals.value?.openSessionIds() ?? [], forgetWithoutCell);
+</script>
+
+<template>
+  <div role="status" aria-live="polite">
+    <div
+      v-if="count > 0"
+      data-testid="no-cell"
+      class="fixed bottom-14 left-1/2 z-[60] flex w-max max-w-[min(640px,calc(100vw-32px))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-border bg-panel px-4 py-2 font-sans text-[13px] text-fg shadow-lg"
+    >
+      <span class="material-symbols-outlined text-muted" aria-hidden="true">grid_view</span>
+      <span class="min-w-0 flex-1 basis-[16rem]">{{ t(full ? "noCell.full" : "noCell.room", { count }, count) }}</span>
+      <span class="flex gap-2">
+        <button
+          type="button"
+          data-testid="no-cell-open"
+          class="h-[26px] cursor-pointer rounded-md border border-accent bg-base px-2.5 py-1 text-[12px] text-fg enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40"
+          :disabled="full"
+          @click="openWithoutCell"
+        >
+          {{ t("noCell.open") }}
+        </button>
+        <button
+          type="button"
+          data-testid="no-cell-dismiss"
+          class="h-[26px] cursor-pointer rounded-md border border-border bg-base px-2.5 py-1 text-[12px] text-secondary hover:bg-hover hover:text-fg"
+          @click="dismissWithoutCell"
+        >
+          {{ t("noCell.dismiss") }}
+        </button>
+      </span>
+    </div>
+  </div>
+</template>

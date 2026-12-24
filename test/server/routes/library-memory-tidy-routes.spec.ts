@@ -50,7 +50,7 @@ describe("POST /api/library/memory/:slug/tidy", () => {
   it("starts the skill on the folder in plan mode, in the project's directory", async () => {
     const { post, spawned, slug, real } = setup();
     const answer = await post(slug);
-    expect([answer.status, answer.body]).toEqual([200, { chatId: "new-session", agent: "claude" }]);
+    expect([answer.status, answer.body]).toEqual([200, { chatId: "new-session", agent: "claude", cwd: real }]);
     expect(spawned).toEqual([["claude", real, `/mulmoterminal-library tidy ${slug}`, true, null, { claudePermissionMode: "plan" }]]);
   });
 

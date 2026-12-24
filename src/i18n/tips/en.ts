@@ -89,7 +89,6 @@ export const tipsEn = {
     issueStart: "Work on this issue",
     issueStartChoose: "Work on this issue — choose a clone",
     issueStartReading: "Checking where the clones are…",
-    issueStartNoCell: "{issue} is running, but the grid is full, so it has no terminal. Close one, then press Start on it again.",
     pin: "Pin to toolbar",
     unpin: "Unpin from toolbar",
     runsOnAccount: "Runs on the {account} account",

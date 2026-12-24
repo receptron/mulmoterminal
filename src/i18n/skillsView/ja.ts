@@ -44,7 +44,6 @@ export const skillsViewJa = {
       startFailed: "始められませんでした。{error}",
       draftFailed: "課題を作るセルを開けませんでした。",
       draftStarted: "課題を作るセルを開きました。そこで下書きを確かめて承認してください。",
-      draftNoCell: "セッションは動いていますが、グリッドが満杯なのでターミナルがありません。1 つ閉じてから、ライブラリで再開してください。",
       earlier: "前の結果（{count}）",
       withSkill: "スキルあり",
       withoutSkill: "スキルなし",

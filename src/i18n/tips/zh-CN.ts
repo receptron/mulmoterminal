@@ -87,7 +87,6 @@ export const tipsZhCN: Messages["tips"] = {
     issueStart: "处理此 issue",
     issueStartChoose: "处理此 issue — 选择一个克隆",
     issueStartReading: "正在确认克隆的位置…",
-    issueStartNoCell: "{issue} 的会话正在运行，但网格已满，因此没有终端。请先关闭一个终端，再重新点击开始。",
     pin: "固定到工具栏",
     unpin: "从工具栏取消固定",
     runsOnAccount: "在 {account} 账号上运行",

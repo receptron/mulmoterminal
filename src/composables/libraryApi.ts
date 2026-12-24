@@ -198,7 +198,7 @@ const postJson = (body: Record<string, unknown>): RequestInit => ({
 
 /** The session started to promote a conversation; or why none was: it is no longer in the index
  *  ("gone"), the directory it ran in is not on this machine ("no-dir"), or the start failed. */
-export type LibraryPromoteResult = { kind: "started"; chatId: string } | { kind: "gone" | "no-dir" | "failed" };
+export type LibraryPromoteResult = { kind: "started"; chatId: string; cwd?: string | undefined } | { kind: "gone" | "no-dir" | "failed" };
 
 /** Starts a Claude session in the conversation's directory, asking the bundled skill to promote it. */
 export async function promoteLibraryConversation(id: string, cwd: string | null, target: PromoteTarget): Promise<LibraryPromoteResult> {
@@ -233,7 +233,8 @@ async function postPromote(url: string, body: Record<string, unknown>): Promise<
     if (response.status === 404) return { kind: "gone" };
     if (response.status === 409) return { kind: "no-dir" };
     const answer = await jsonBody(response);
-    return response.ok && typeof answer.chatId === "string" ? { kind: "started", chatId: answer.chatId } : { kind: "failed" };
+    if (!response.ok || typeof answer.chatId !== "string") return { kind: "failed" };
+    return { kind: "started", chatId: answer.chatId, cwd: typeof answer.cwd === "string" ? answer.cwd : undefined };
   } catch {
     return { kind: "failed" };
   }

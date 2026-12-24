@@ -58,11 +58,16 @@ export async function stopSkillEvalRun(runId: string): Promise<boolean> {
 
 /** The id of the Claude cell that drafts the test tasks, or null when it could not be started. */
 /** Opens the cell that drafts the tasks, talking in `language`, the screen's locale. */
-export async function startSkillEvalAuthoring(source: SkillSource, slug: string, language: string): Promise<string | null> {
+export async function startSkillEvalAuthoring(
+  source: SkillSource,
+  slug: string,
+  language: string,
+): Promise<{ chatId: string; cwd: string | undefined } | null> {
   try {
     const res = await fetchWithTimeout("/api/skill-evals/author", post({ ...skillFields(source, slug), language }), SLOW_COMMAND_TIMEOUT_MS);
     const answer = await jsonBody(res);
-    return res.ok && typeof answer.chatId === "string" ? answer.chatId : null;
+    if (!res.ok || typeof answer.chatId !== "string") return null;
+    return { chatId: answer.chatId, cwd: typeof answer.cwd === "string" ? answer.cwd : undefined };
   } catch {
     return null;
   }

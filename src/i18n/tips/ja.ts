@@ -87,7 +87,6 @@ export const tipsJa: Messages["tips"] = {
     issueStart: "この issue に取りかかる",
     issueStartChoose: "この issue に取りかかる — クローンを選ぶ",
     issueStartReading: "クローンの場所を確認しています…",
-    issueStartNoCell: "{issue} の会話は動いていますが、グリッドが満杯なのでターミナルがありません。1 つ閉じてから、もう一度開始を押してください。",
     pin: "ツールバーに固定",
     unpin: "ツールバーへの固定を外す",
     runsOnAccount: "{account} のアカウントで動いています",

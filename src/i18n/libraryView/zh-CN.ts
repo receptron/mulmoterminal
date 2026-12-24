@@ -37,7 +37,6 @@ export const libraryViewZhCN = {
       gone: "此对话已不在资料库中。",
       noDir: "此对话运行时的目录不在这台机器上，无法开始。",
       failed: "无法开始会话。请稍后重试。",
-      noCell: "会话正在运行，但网格已满，因此没有终端。请先关闭一个终端，再从资料库中恢复它。",
     },
     marksUnreadable: "无法读取置顶和名称，因此未显示。",
     saveFailed: "无法保存此更改。请稍后再试。",
