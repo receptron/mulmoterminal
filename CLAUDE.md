@@ -340,6 +340,20 @@ monolith that also documented it was missed.
 section's own copy what the skill does that the controls above it can't — a button that looks like
 a slower way to do what the UI already does is not pressed.
 
+## Merging a pull request without asking
+
+The maintainer has agreed in advance to the merge of a pull request you opened yourself, when all of these hold (#4210):
+
+- **The head you merge is the head that was reviewed**: it has an LGTM and nothing was pushed after it. A merge of `main`
+  is a push too. Pass that commit: `gh pr merge <PR> --merge --match-head-commit <sha>`.
+- **CI passed on that head.** Do not wait for the Windows jobs (`test_windows`, `package-smoke (windows-latest)`) or for
+  macOS, which pull requests do not run: the daily runs cover both. One that has already failed counts as a failure.
+- **Nothing under "Items to Confirm / Review" is waiting for a person's decision.** An item that only tells the reader
+  something does not hold the merge.
+
+**Always ask first**, whatever the review said, for a release, a data migration, a change to authentication or
+permissions, and a change to Firestore rules. When it is not clear whether a change is one of these, ask.
+
 ## Publishing a release
 
 `/publish` drives the mechanics (bump, tag, npm, GitHub release). Four things are this repo's own.

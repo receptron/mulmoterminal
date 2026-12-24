@@ -5,7 +5,8 @@
 //
 // Once per entry, and only once the workspace directory is known (it arrives with
 // `/api/config`). Not a standing rule: after that the grid is the user's again, so collapsing the
-// cell or enlarging another one is not fought.
+// cell or enlarging another one is not fought. Asked again only when the cell on screen is closed:
+// the grid would enlarge the one beside it, which can be any terminal.
 //
 // A conversation the grid already holds is enlarged as soon as the office is entered. A NEW one is
 // started only when the chat is the place on screen: the office is entered at its documents, and a
@@ -18,7 +19,8 @@ import { holdGridView, officeShownLast, releaseGridView } from "./gridLayoutMirr
 import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { usePubSub } from "./usePubSub";
-import type { GridState } from "../components/gridTabs";
+import { closeCell, type GridState } from "../components/gridTabs";
+import { keyboardOutsideTile, noteEnlargedByClose } from "./sortEntrantFocus";
 
 const REPORT_RETRY_MS = 5000;
 const REPORT_TRIES = 3;
@@ -85,8 +87,18 @@ function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | nul
   );
 }
 
-/** `onChat` answers whether the office's chat is the place on screen. Absent, it always is. */
-export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>, close: (uid: number) => void, onChat: () => boolean = () => true): void {
+/** `onChat` answers whether the office's chat is the place on screen. Absent, it always is.
+ *
+ *  Answers what closes a cell of the grid, `order` being the cells on screen. The office's enlarged one is followed by a
+ *  conversation, chosen as on entry, and `keepKeyboard` is called when the user was typing somewhere else.
+ *  `startedUnasked` is told of each conversation the office starts by itself. */
+export function useOfficeCell(
+  state: Ref<GridState>,
+  workspace: Ref<string | null>,
+  close: (uid: number) => void,
+  onChat: () => boolean = () => true,
+  startedUnasked: (uid: number) => void = () => {},
+): (uid: number, order: number[], keepKeyboard: () => void) => void {
   bindOfficeGrid(state, workspace, close);
   // Whether the office has put its own conversation on screen since it was last entered.
   const entered = ref(false);
@@ -94,6 +106,14 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
   // until the chat is the place on screen.
   let waiting = false;
   reportOfficeSessions(state, workspace, entered, onChat);
+  const choose = (grid: GridState, dir: string, chat: boolean): GridState => {
+    // With nothing to show and no chat on screen, the question is asked again when there is one.
+    waiting = !chat && officeCellUid(grid.cells, dir) === null;
+    entered.value = !waiting;
+    const chosen = enterOffice(grid, dir, officeShownLast(grid), chat);
+    if (chosen.expanded !== null && !grid.cells.some(({ uid }) => uid === chosen.expanded)) startedUnasked(chosen.expanded);
+    return chosen;
+  };
   watch(
     [officeMode, workspace, onChat],
     ([on, dir, chat]) => {
@@ -114,11 +134,28 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
         entered.value = true;
         return;
       }
-      state.value = enterOffice(state.value, dir, officeShownLast(state.value), chat);
-      // With nothing to show and no chat on screen, the question is asked again when there is one.
-      waiting = !chat && officeCellUid(state.value.cells, dir) === null;
-      entered.value = !waiting;
+      state.value = choose(state.value, dir, chat);
     },
     { immediate: true },
   );
+  let broughtUp: number | null = null;
+  watch(
+    () => state.value.expanded,
+    (uid) => {
+      if (uid !== broughtUp) noteEnlargedByClose(null);
+    },
+  );
+  return (uid, order, keepKeyboard) => {
+    const closed = closeCell(state.value, uid, order);
+    const dir = workspace.value;
+    if (!officeMode.value || !(entered.value || waiting) || !dir || state.value.expanded !== uid) {
+      state.value = closed;
+      return;
+    }
+    const typingElsewhere = keyboardOutsideTile(uid);
+    state.value = choose(closed, dir, onChat());
+    broughtUp = state.value.expanded;
+    noteEnlargedByClose(broughtUp);
+    if (typingElsewhere) keepKeyboard();
+  };
 }
