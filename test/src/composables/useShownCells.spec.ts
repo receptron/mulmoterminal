@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+// What useShownCells answers between a change and the render, which its readers in GridView act on (#4288).
+import { afterEach, describe, expect, it } from "vitest";
+import { effectScope, nextTick, ref, type EffectScope } from "vue";
+import { useShownCells } from "../../../src/composables/useShownCells";
+import { PAGE_SIZE, type Cell, type GridState } from "../../../src/components/gridTabs";
+
+const cellOf = (uid: number): Cell => ({ uid, id: `c${uid}`, session: `s${uid}`, cwd: null });
+const upTo = (count: number, from = 0): number[] => Array.from({ length: count }, (_, n) => n + from);
+const KEPT = 2 * PAGE_SIZE + 1;
+
+let scope: EffectScope;
+const setUp = () => {
+  const cells = upTo(KEPT + 1).map(cellOf);
+  const state = ref<GridState>({ cells, expanded: null, page: 0, nextUid: cells.length, sortMode: "auto" });
+  const ordered = ref<Cell[]>([cellOf(KEPT), ...cells.slice(0, -1)]);
+  scope = effectScope();
+  const grid = scope.run(() => useShownCells(state, ordered, () => true));
+  if (!grid) throw new Error("no scope");
+  grid.onFocusCell(KEPT);
+  const add = async (uids: readonly number[]): Promise<void> => {
+    const added = uids.map(cellOf);
+    state.value = { ...state.value, cells: [...state.value.cells, ...added] };
+    ordered.value = [...added, ...ordered.value.filter(({ uid }) => uid !== KEPT), cellOf(KEPT)];
+    await nextTick();
+  };
+  return { state, ordered, grid, add, shown: () => grid.displayCells.value.map(({ uid }) => uid) };
+};
+afterEach(() => scope.stop());
+
+describe("useShownCells", () => {
+  it("keeps the tile in use at once when a sort moves it away", () => {
+    const { ordered, shown } = setUp();
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    expect(shown()).toEqual([...upTo(PAGE_SIZE - 1), KEPT]);
+  });
+
+  it("does not take it to another page, before any watcher has run", () => {
+    const { state, ordered, shown } = setUp();
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    state.value = { ...state.value, page: 1 };
+    expect(shown()).toEqual(upTo(PAGE_SIZE, PAGE_SIZE));
+  });
+
+  it("nor into another order", () => {
+    const { state, ordered, shown } = setUp();
+    state.value = { ...state.value, sortMode: "priority" };
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    expect(shown()).toEqual(upTo(PAGE_SIZE));
+  });
+
+  it("does not leave out a cell just added", async () => {
+    const { ordered, add, shown } = setUp();
+    await add([100]);
+    ordered.value = [...upTo(PAGE_SIZE - 1).map(cellOf), cellOf(100), cellOf(KEPT)];
+    expect(shown()).toEqual([...upTo(PAGE_SIZE - 2), 100, KEPT]);
+  });
+
+  it("does not leave out the one gone to when added ones fill the page, though it was the first of them", async () => {
+    const { grid, add, shown } = setUp();
+    const uids = upTo(PAGE_SIZE, 100);
+    await add(uids);
+    grid.goingTo(100);
+    expect(shown()).toEqual([100, ...uids.slice(2), KEPT]);
+  });
+});

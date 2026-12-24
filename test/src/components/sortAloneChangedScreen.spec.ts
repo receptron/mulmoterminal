@@ -1,6 +1,6 @@
 // #4072: only a change the sort made by itself is one whose mounts must not take the keyboard.
 import { describe, it, expect } from "vitest";
-import { broughtByAdditions, sortAloneChangedScreen, type ScreenSnapshot } from "../../../src/components/sortAloneChangedScreen";
+import { broughtByOthers, sortAloneChangedScreen, type ScreenSnapshot } from "../../../src/components/sortAloneChangedScreen";
 
 const screen = (over: Partial<ScreenSnapshot> = {}): ScreenSnapshot => ({
   page: 0,
@@ -70,22 +70,30 @@ describe("sortAloneChangedScreen with a page the sort turned", () => {
   });
 });
 
-// A cell added ahead on a sorted grid pushes others onto the page (#4288).
-describe("broughtByAdditions", () => {
+// A cell added or gone brings others onto the page (#4288).
+describe("broughtByOthers", () => {
   const added = { storedIds: ["a", "x", "b", "c", "d"], shownIds: ["d", "a"] };
+  const gone = { storedIds: ["b", "c", "d"], shownIds: ["b", "c"] };
 
   it("names the cells that were there before and are now on screen, not the added one", () => {
-    expect(broughtByAdditions(screen(), screen(added))).toEqual(["d"]);
-    expect(broughtByAdditions(screen(), screen({ ...added, shownIds: ["x", "a"] }))).toEqual([]);
+    expect(broughtByOthers(screen(), screen(added), false)).toEqual(["d"]);
+    expect(broughtByOthers(screen(), screen({ ...added, shownIds: ["x", "a"] }), true)).toEqual([]);
+  });
+
+  it("names the one that comes for a cell that is gone only while the keyboard stays in a tile", () => {
+    expect(broughtByOthers(screen(), screen(gone), true)).toEqual(["c"]);
+    expect(broughtByOthers(screen(), screen(gone), false)).toEqual([]);
+  });
+
+  it("names it when the added cell took another's place", () => {
+    expect(broughtByOthers(screen(), screen({ storedIds: ["a", "c", "d", "x"], shownIds: ["a", "c"] }), false)).toEqual(["c"]);
   });
 
   it.each([
     { name: "a page turn", after: { page: 1 } },
     { name: "a zoom", after: { zoomedUid: 3 } },
     { name: "a sort the user picked", after: { sortMode: "priority" } },
-    { name: "a cell closed with it", after: { storedIds: ["a", "x", "c", "d"] } },
-    { name: "a cell moved with it", after: { storedIds: ["b", "x", "a", "c", "d"] } },
   ])("names none for $name", ({ after }) => {
-    expect(broughtByAdditions(screen(), screen({ ...added, ...after }))).toEqual([]);
+    expect(broughtByOthers(screen(), screen({ ...added, ...after }), true)).toEqual([]);
   });
 });

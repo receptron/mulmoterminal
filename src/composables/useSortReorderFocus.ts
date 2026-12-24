@@ -1,7 +1,7 @@
 import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
-import { broughtByAdditions, sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
-import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { broughtByOthers, sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
+import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled, tileUidOf } from "./sortEntrantFocus";
 import { cellSlotKey } from "../components/cellSlotKey";
 import { holdFocusOnNextAttach } from "./useTerminalConnections";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
@@ -16,6 +16,11 @@ const hostStatusOf = (cell: Cell): RemoteHostStatus => (cell.remoteHost ? remote
 const focusWasDropped = (): boolean => document.activeElement === null || document.activeElement === document.body;
 const giveFocusBack = (typing: Element | null): void => {
   if (typing instanceof HTMLElement && typing !== document.body && typing.isConnected && focusWasDropped()) typing.focus({ preventScroll: true });
+};
+
+const keyboardIsIn = (cells: readonly Cell[]): boolean => {
+  const uid = document.activeElement && tileUidOf(document.activeElement);
+  return cells.some((cell) => cell.uid === uid);
 };
 
 type Screen = { state: Ref<GridState>; displayCells: Ref<Cell[]>; zoomedUid: Readonly<Ref<number | null>>; listMode: Readonly<Ref<boolean>> };
@@ -97,7 +102,7 @@ export function useSortReorderFocus(
     () => snapshotOf(screen),
     (after, before) => {
       if (sortAloneChangedScreen(before, after, pageTurnedBySort())) return onSortAlone((id) => !before.shownIds.includes(id));
-      const brought = broughtByAdditions(before, after);
+      const brought = broughtByOthers(before, after, keyboardIsIn(displayCells.value));
       if (brought.length > 0) onSortAlone((id) => brought.includes(id));
     },
     { flush: "pre" },

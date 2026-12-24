@@ -17,15 +17,16 @@ import { isLocalCellOf, localCellOf } from "./localSessionCell";
 // and the nearest tile there that is not `wanted` is left out, so the others keep the order the sort gives them.
 export interface KeptTile {
   uid: number;
-  wanted: ReadonlySet<number>;
+  /** The most wanted last. With a full page of them, the first is left out. */
+  wanted: readonly number[];
 }
 
-function leaveOneOut<T extends { uid: number }>(shown: readonly T[], fromStart: boolean, wanted: ReadonlySet<number>): T[] {
-  const candidates = shown.filter(({ uid }) => !wanted.has(uid));
-  if (candidates.length === 0 && shown.length < PAGE_SIZE) return [...shown];
-  const from = candidates.length > 0 ? candidates : shown;
-  const out = fromStart ? from[0] : from[from.length - 1];
-  return shown.filter((cell) => cell !== out);
+function leaveOneOut<T extends { uid: number }>(shown: readonly T[], fromStart: boolean, wanted: readonly number[]): T[] {
+  const unwanted = shown.filter(({ uid }) => !wanted.includes(uid));
+  if (unwanted.length === 0 && shown.length < PAGE_SIZE) return [...shown];
+  const nearest = fromStart ? unwanted[0] : unwanted[unwanted.length - 1];
+  const out = nearest?.uid ?? wanted.find((uid) => shown.some((cell) => cell.uid === uid));
+  return shown.filter(({ uid }) => uid !== out);
 }
 
 function pageKeeping<T extends { uid: number }>(ordered: readonly T[], page: number, kept: KeptTile | null): T[] {

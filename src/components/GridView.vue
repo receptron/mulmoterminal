@@ -663,7 +663,7 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-const startedChats = useStartedChats(state, () => orderUids.value, { ...jumps, goingTo: cellsShown.goingTo }, gridRef);
+const startedChats = useStartedChats(state, () => orderUids.value, jumps, gridRef);
 // Place a chat the server spawned, or a session it found for the user to reopen (`resumedIn`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —

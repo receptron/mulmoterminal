@@ -20,13 +20,15 @@ interface CursorCell {
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
 export function useGridJumps(state: Ref<GridState>, cursor: CursorCell, order: () => readonly number[], links: LinkedCells) {
   const { focusedCellUid } = cursor;
-  const { wentTo, goingTo } = useWentTo(() => state.value.cells);
+  const { wentTo, goingTo: noteWentTo } = useWentTo(() => state.value.cells);
+  const goingTo = (uid: number): void => {
+    cursor.goingTo(uid);
+    noteWentTo(uid);
+  };
   const focusSoon = (uid: number | null): void => {
     const slot = uid === null ? null : slotKeyOfUid(state.value.cells, uid);
     if (slot !== null) void nextTick(() => conn.focus(slot));
-    if (uid === null) return;
-    cursor.goingTo(uid);
-    goingTo(uid);
+    if (uid !== null) goingTo(uid);
   };
   const moveGridFocus = (dir: -1 | 1): void => {
     const target = moveFocusUid(state.value, order(), focusedCellUid.value, dir);

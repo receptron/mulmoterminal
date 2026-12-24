@@ -87,6 +87,9 @@ const becomes = async (uid: number, row: object): Promise<void> => {
   await flushPromises();
 };
 const stops = (uid: number): Promise<void> => becomes(uid, { working: false, waiting: false, event: null });
+const leaveTile = (): void => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+};
 const turnPage = async (page: number): Promise<void> => {
   await wrapper?.findAll('nav[aria-label="Grid tabs"] button')[page]?.trigger("click");
   await flushPromises();
@@ -179,6 +182,7 @@ describe("the terminal in use on sorted tiles", () => {
     attachesWithFocus = false;
     typeIn(LAST);
     await stops(COUNT - 1);
+    leaveTile();
     await turnPage(1);
     expect(shown()).toEqual([LAST, PAGE_SIZE, PAGE_SIZE + 1]);
     await turnPage(0);
@@ -209,6 +213,9 @@ describe("the terminal in use on sorted tiles", () => {
 
   it("stays on the page it is on after it was enlarged", async () => {
     const grid = await open();
+    attachesWithFocus = false;
+    typeIn(0);
+    leaveTile();
     grid.findComponent(Grid).vm.$emit("toggle-expand", LAST);
     await flushPromises();
     grid.findComponent(Grid).vm.$emit("toggle-expand", LAST);
@@ -322,9 +329,53 @@ describe("the terminal in use on sorted tiles", () => {
     attachesWithFocus = false;
     openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")));
     await flushPromises();
-    document.querySelector<HTMLElement>(`[data-terminal="${LAST}"]`)?.blur();
+    leaveTile();
     typeIn(LAST);
     await flushPromises();
     expect(shown().slice(-2)).toEqual([COUNT, LAST]);
+  });
+
+  it("keeps the keyboard when another terminal ends and the tile left out comes back", async () => {
+    const grid = await open();
+    typeIn(LAST);
+    await stops(COUNT - 1);
+    grid.findComponent(Grid).vm.$emit("close", 0);
+    await flushPromises();
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST - 1, 1), LAST]);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("makes way for the terminal gone to, however many arrived before", async () => {
+    await open();
+    typeIn(LAST);
+    await sweep(...upTo(LAST).map((n) => ({ id: uuid(n, "d"), cwd: "/w/x", reveal: false })));
+    expect(shown()).toEqual([...upTo(LAST, COUNT), LAST]);
+    paletteTerminals.value?.goTo(0);
+    await flushPromises();
+    expect(typingIn()).toBe(0);
+  });
+
+  it("stays after a terminal was opened that has no input yet", async () => {
+    await open();
+    typeIn(LAST);
+    attachesWithFocus = false;
+    openTerminalAt("/w/new", cellSlotKey(uuid(LAST, "c")));
+    await flushPromises();
+    await stops(COUNT - 1);
+    expect(shown()).toContain(LAST);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("is still the one in use when the office is left", async () => {
+    workspace = `/w/${PAGE_SIZE}`;
+    await open();
+    typeIn(LAST);
+    attachesWithFocus = false;
+    await router.push("/office");
+    await flushPromises();
+    await stops(COUNT - 1);
+    await router.push("/terminals");
+    await flushPromises();
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST - 1), LAST]);
   });
 });

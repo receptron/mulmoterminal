@@ -34,13 +34,12 @@ const userChangedView = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurn
 export const sortAloneChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurnedBySort = false): boolean =>
   !userChangedView(before, after, pageTurnedBySort) && sameList(before.storedIds, after.storedIds) && !sameList(before.shownIds, after.shownIds);
 
-/** The cells brought on screen by others being added ahead of them, which nobody asked to see (#4288). */
-export const broughtByAdditions = (before: ScreenSnapshot, after: ScreenSnapshot): string[] => {
+/** The cells already in the grid that come on screen with a cell added or gone, in a view that stayed: nobody asked to see
+ *  them, so their terminals leave the keyboard alone (#4288). Not when the keyboard goes with what changed, such as the
+ *  terminal in use being closed (`keyboardStays` false): one of them takes it then. */
+export const broughtByOthers = (before: ScreenSnapshot, after: ScreenSnapshot, keyboardStays: boolean): string[] => {
   const stored = new Set(before.storedIds);
-  const onlyAdded = sameList(
-    before.storedIds,
-    after.storedIds.filter((id) => stored.has(id)),
-  );
-  if (!onlyAdded || userChangedView(before, after, false)) return [];
+  const added = after.storedIds.some((id) => !stored.has(id));
+  if (userChangedView(before, after, false) || !(added || keyboardStays)) return [];
   return after.shownIds.filter((id) => stored.has(id) && !before.shownIds.includes(id));
 };
