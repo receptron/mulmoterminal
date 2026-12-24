@@ -5,7 +5,7 @@ import type { IssueFacts, NO_SUCH_ISSUE } from "../../../server/git/issue-facts.
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
 import { createIssueQueue, type IssueQueueDeps, type IssueQueueOnHost } from "../../../server/queue/issue-queue.js";
-import { closeImplementer } from "../../../server/routes/issue-session-close.js";
+import { closeImplementer, type IssueSessionCloseDeps } from "../../../server/routes/issue-session-close.js";
 import { createIssueStarter, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
 import { watchIssueSessions } from "../../../server/routes/issue-session-watch.js";
 import type { IssueSession, StartRequest } from "../../../server/routes/issueSessions.js";
@@ -135,9 +135,9 @@ export const watched = (): Promise<void> =>
     tellHeld: async () => undefined,
     noteEnded: world.queue.noteEnded,
     closeFinished: async (entry) => {
-      const close = (session: string): boolean => {
+      const close = (session: string): ReturnType<IssueSessionCloseDeps["close"]> => {
         world.running.delete(session);
-        return true;
+        return { ended: true, wasKilled: true };
       };
       const result = await closeImplementer(
         {

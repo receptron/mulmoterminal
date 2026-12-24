@@ -171,10 +171,11 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   scheduleReap(deps, id, decision.delayMs);
 }
 
-function reap(deps: SessionLifecycleDeps, id: string) {
+/** Whether what ran under it was told to end, and took it: false when it had no terminal here, or tmux did not end it. */
+function reap(deps: SessionLifecycleDeps, id: string): boolean {
   cancelReap(id);
   const entry = ptys.get(id);
-  if (!entry) return; // already reaped
+  if (!entry) return false; // already reaped
   ptys.delete(id);
   // An unpersisted new session vanishes with its pty; a persisted one stays
   // visible via its on-disk record.
@@ -229,6 +230,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
     activity.delete(id);
     hiddenSessions.delete(id); // the hidden flag rides with the record — see shouldForgetActivity
   }
+  let wasEnded = true;
   if (entry.tmux) {
     try {
       entry.term.kill();
@@ -239,7 +241,8 @@ function reap(deps: SessionLifecycleDeps, id: string) {
     // explicit close / idle reap actually stops the program (no orphan within a live
     // server). A server crash never runs this, so sessions survive that (the point).
     // One that may have survived still has its input box, and the text in it.
-    if (tmuxKillSession(id)) noteBox(id, false);
+    wasEnded = tmuxKillSession(id);
+    if (wasEnded) noteBox(id, false);
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).
@@ -265,6 +268,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   // field. Publishing a second "worker-failed" message instead let the generic teardown
   // notification race ahead of the specific one, and beeped twice for one event (Codex, #1188).
   deps.publish(SESSIONS_CHANNEL, { id, working: false, event: "closed", failed: isFailedWorker(id) });
+  return wasEnded;
 }
 
 // Publish a session's current activity (working + waiting) to subscribers.

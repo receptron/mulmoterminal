@@ -12,8 +12,9 @@ import type { ReviewLoop } from "./reviewLoop.js";
 export interface IssueSessionCloseDeps {
   sessions: Map<string, IssueSession>;
   loops: Map<string, ReviewLoop>;
-  /** End the session and close its cell; false when its tmux session is still there. */
-  close: (session: string) => boolean;
+  /** End the session and close its cell. `ended` is false when its tmux session is still there; `wasKilled` is true only when this
+   *  ended it, for a tmux that does not answer shows no session either. */
+  close: (session: string) => { ended: boolean; wasKilled: boolean };
   /** It is certain that nothing of the session is left: its worktree may go only then. */
   isGone: (session: string) => Promise<boolean>;
   /** Looks again which sessions run; false when that cannot be told now. */
@@ -34,11 +35,12 @@ export interface IssueSessionCloseDeps {
   removeWorktree: (of: Pick<IssueSession, "worktree" | "branch" | "repo">) => Promise<WorktreeOutcome>;
 }
 
-/** `noteEnded` is called once it was ended, though it may not be certain yet that nothing of it is left. */
-async function closeOne(deps: IssueSessionCloseDeps, session: string, noteEnded = (): unknown => undefined): Promise<boolean> {
+/** `noteKilled` is called once this ended it, though it may not be certain yet that nothing of it is left. */
+async function closeOne(deps: IssueSessionCloseDeps, session: string, noteKilled = (): unknown => undefined): Promise<boolean> {
   try {
-    if (!deps.close(session)) return false;
-    noteEnded();
+    const { ended, wasKilled } = deps.close(session);
+    if (!ended) return false;
+    if (wasKilled) noteKilled();
     return await deps.isGone(session);
   } catch (err) {
     console.error(`[closeIssueSession] could not close session ${session}: ${messageOf(err)}`);

@@ -8,6 +8,7 @@ import { isWithin } from "../infra/fs/path-within.js";
 import { canonicalPath } from "../infra/fs/canonical-path.js";
 import { tmuxAttachedCountsAsync, tmuxAvailable, tmuxPaneCwdsAsync } from "../infra/process/tmux.js";
 import { dirSession, survivorSnapshot } from "../session/dir-session.js";
+import { endingAgents } from "../session/pty/ending-ptys.js";
 import { ptys } from "../session/registry.js";
 import { IGNORED_LISTED_MAX, worktreeStatus, type WorktreeCleanupRow } from "../../common/worktreeCleanup.js";
 
@@ -65,8 +66,10 @@ async function repoRows(repo: string, usage: UsageFacts): Promise<WorktreeCleanu
  *  this process's terminals do not include it — so nothing can be shown to be unused. */
 async function paneCwdsOrUnknown(): Promise<readonly string[] | null> {
   const listed = await tmuxPaneCwdsAsync();
-  if (listed !== null) return listed;
-  return tmuxAvailable() ? null : [...ptys.values()].map((entry) => entry.cwd);
+  if (listed === null && tmuxAvailable()) return null;
+  // One that was told to end is in neither list, and works on until it has.
+  const ending = endingAgents().map(([, { cwd }]) => cwd);
+  return [...(listed ?? [...ptys.values()].map((entry) => entry.cwd)), ...ending];
 }
 
 async function usageFacts(): Promise<UsageFacts> {

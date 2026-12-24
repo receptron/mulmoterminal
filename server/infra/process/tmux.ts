@@ -1100,25 +1100,20 @@ export async function tmuxAgentsHeld(): Promise<string[] | null> {
 }
 
 // A session's own path moves with the client that attaches to it. An older tmux may not know the one the pane was started in.
-const AGENT_DIRS = ["pane_start_path", "pane_current_path", "session_path"].map((name) => `#{${name}}`).join("\t");
+const AGENT_DIRS = ["pane_start_path", "pane_current_path", "session_path"];
+const AGENT_DIRS_FORMAT = AGENT_DIRS.map((name) => `#{${name}}`).join("\t");
 
 /** The directories each agent whose pane is still there is known to be in, by session. Null and none as in
- *  `tmuxHeldIfInstalled`. psmux does not say, so every session it holds is in here with no directory. */
+ *  `tmuxHeldIfInstalled`, and null as well when a directory is named so that the answer cannot be read. psmux does not say, so every session it holds is in here with no directory. */
 export async function tmuxAgentDirs(): Promise<Map<string, string[]> | null> {
   tmuxAvailable();
   if (tmuxIsPsmux()) return await tmuxHeldIfInstalled().then((held) => held && new Map(held.map((id) => [id, []])));
-  const result = await tmuxAsync(["list-panes", "-a", "-F", `#{?${IS_AGENTS_PANE_FORMAT},#{session_name}\t${AGENT_DIRS},}`]);
+  const result = await tmuxAsync(["list-panes", "-a", "-F", `#{?${IS_AGENTS_PANE_FORMAT},#{session_name}\t${AGENT_DIRS_FORMAT},}`]);
   if (TMUX_NOT_INSTALLED.test(result.stderr)) return new Map();
-  const rows = tmuxSessionIdsFrom(result);
-  return (
-    rows &&
-    new Map(
-      rows.map((row) => {
-        const [session = "", ...dirs] = row.split("\t");
-        return [session, dirs.filter((dir) => dir !== "")];
-      }),
-    )
-  );
+  const rows = tmuxSessionIdsFrom(result)?.map((row) => row.split("\t"));
+  // A name with a tab or a line break in it makes more fields, or fewer.
+  if (!rows?.every((fields) => fields.length === 1 + AGENT_DIRS.length)) return null;
+  return new Map(rows.map(([session = "", ...dirs]) => [session, dirs.filter((dir) => dir !== "")]));
 }
 
 // Ids of sessions that survived (e.g. across a crash), for startup visibility. An unreadable tmux

@@ -188,6 +188,7 @@ describe("reviewPrompt", () => {
   it("names the PR, the head, and both verdict lines in a form the parser reads", () => {
     const prompt = reviewPrompt(facts);
     expect(prompt).toContain(`gh pr diff 7 -R github.com/owner/repo`);
+    expect(prompt).toContain("gh pr view 7 -R github.com/owner/repo");
     expect(prompt).toContain(HEAD);
     const lines = [...prompt.matchAll(/REVIEW VERDICT: [A-Z ]+ \(head [0-9a-f]+\)/g)].map((match) => match[0]);
     expect(lines.map((line) => parseVerdictLine(line))).toEqual([
@@ -249,6 +250,7 @@ describe("roundEndMessage", () => {
   ])("holds the merge back while CI is %s", (ci, reason) => {
     const message = ended([{ head: HEAD, verdict: "lgtm" }], { head: HEAD, ci });
     expect(message).toMatch(reason);
+    expect(message).toContain(`(gh pr checks ${loopWith([]).pr} -R github.com/owner/repo --watch)`);
     expect(message).toContain(`if its head is still ${HEAD} by then, you may merge that head (${MERGE})`);
     expect(message).not.toMatch(/Merge condition met/);
   });

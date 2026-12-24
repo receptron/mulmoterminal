@@ -27,6 +27,8 @@ const { canonicalPath } = await import("../../../server/infra/fs/canonical-path"
 // the server matches them: canonically.
 const samePath = (a: string, b: string): boolean => canonicalPath(a) === canonicalPath(b);
 const { deleteBranchIfAt, isWorktreeInUse, worktreeCleanupRows } = await import("../../../server/git/worktree-cleanup");
+const { noteEnding } = await import("../../../server/session/pty/ending-ptys");
+const { trackPtyExit } = await import("../../../server/session/pty/pty-kill");
 const { mountWorktreeRoutes } = await import("../../../server/git/worktree-routes");
 
 const NOTHING_IGNORED = { ignored: [], ignoredCount: 0 };
@@ -265,5 +267,21 @@ describe("isWorktreeInUse", () => {
   ])("while %s", async (_what, cwds, expected) => {
     paneCwds.value = cwds;
     expect(await isWorktreeInUse("/wt/7")).toBe(expected);
+  });
+
+  it.each([true, false])("while an agent that was told to end has not yet, with tmux installed: %s", async (tmuxInstalled) => {
+    [paneCwds.value, paneCwds.tmuxInstalled] = [tmuxInstalled ? [] : null, tmuxInstalled];
+    let exit = (): void => undefined;
+    const term = {
+      onExit: (done: () => void) => {
+        exit = done;
+      },
+    };
+    trackPtyExit(term as never);
+    noteEnding("slow", { agent: "codex", cwd: "/wt/7/src", term } as never);
+    expect([await isWorktreeInUse("/wt/7"), await isWorktreeInUse("/wt/8")]).toEqual([true, false]);
+    exit();
+    expect(await isWorktreeInUse("/wt/7")).toBe(false);
+    paneCwds.tmuxInstalled = true;
   });
 });

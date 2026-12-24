@@ -70,8 +70,8 @@ function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, { parent, 
 /** One look at one implementer: record what it came to, and tell its starter when that is news. */
 async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promise<void> {
   const observed = await observe(deps, entry);
-  // closeIssueSession closed it while gh was asked: its starter already knows.
-  if (deps.sessions.get(entry.session) !== entry) return;
+  // closeIssueSession closed it while gh was asked, or ended it for all it could tell: its starter already knows.
+  if (deps.sessions.get(entry.session) !== entry || entry.finished !== null) return;
   const step = watchStep(observed, entry);
   entry.blockedTold = step.blockedTold;
   entry.prUnreadable = step.prUnreadable;

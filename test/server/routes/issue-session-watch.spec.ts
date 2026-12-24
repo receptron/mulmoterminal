@@ -281,6 +281,18 @@ describe("watchIssueSessions", () => {
     ).toBe(false);
   });
 
+  it("says nothing about one that closeIssueSession ended while gh was asked, though not for certain", async () => {
+    prOf.mockImplementation(async (_repo, branch) => {
+      const one = sessions.get("s-1");
+      if (branch !== "issue/7" || one === undefined) return null;
+      one.finished = "ended";
+      return { number: 9, state: "MERGED" };
+    });
+    await watchIssueSessions(deps());
+    expect(sessions.get("s-1")?.finished).toBe("ended");
+    expect([told(), closeFinished.mock.calls]).toEqual([[], []]);
+  });
+
   it("keeps looking at the others when one look fails, or a delivery throws", async () => {
     // A gh that threw outright, not one that answered nothing readable.
     prOf.mockImplementation(async (_repo, branch) => {

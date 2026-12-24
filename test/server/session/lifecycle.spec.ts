@@ -129,7 +129,7 @@ describe("reap", () => {
     vi.mocked(killPty).mockClear();
     const direct = fakeEntry({ tmux: false });
     ptys.set(ID, direct);
-    createSessionLifecycle(makeDeps()).reap(ID);
+    expect(createSessionLifecycle(makeDeps()).reap(ID)).toBe(true);
     expect(killPty).toHaveBeenCalledTimes(1);
     expect((direct as { term: { kill: ReturnType<typeof vi.fn> } }).term.kill).not.toHaveBeenCalled();
     // It is in its directory until it has ended.
@@ -138,10 +138,13 @@ describe("reap", () => {
     vi.mocked(killPty).mockClear();
     const underTmux = fakeEntry({ tmux: true });
     ptys.set(ID, underTmux);
-    createSessionLifecycle(makeDeps()).reap(ID);
+    vi.mocked(tmuxKillSession).mockReturnValueOnce(false);
+    expect(createSessionLifecycle(makeDeps()).reap(ID)).toBe(false);
     expect(killPty).not.toHaveBeenCalled();
     expect((underTmux as { term: { kill: ReturnType<typeof vi.fn> } }).term.kill).toHaveBeenCalledTimes(1);
     expect(tmuxKillSession).toHaveBeenCalledWith(ID);
+    // There is nothing here to end any more.
+    expect(createSessionLifecycle(makeDeps()).reap(ID)).toBe(false);
   });
 
   // Restart is reap then spawn, and the spawn reads the mark to resume the conversation the cell
