@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { canonicalPath } from "../../../server/infra/fs/canonical-path.js";
@@ -34,6 +34,20 @@ it("knows those of the server before it at once, and is on disk before the agent
   expect([second.loneAgentsIn("/wt/7", "own"), second.loneAgentsIn("/wt/8", "old"), second.loneAgentsIn("/wt/7/server", "old")]).toEqual([[], [], []]);
   await second.noteLoneAgent("next", "/wt/7");
   expect((await server()).loneAgentsIn("/wt/7", "old")).toEqual(["own", "next"]);
+});
+
+it("starts nothing that it could not write down", async () => {
+  const { keepLoneAgents, loneAgentsIn } = await server();
+  const { startAlone } = await import("../../../server/session/alone-in-dir.js");
+  const { MULMOTERMINAL_HOME } = await import("../../../server/config/env.js");
+  keepLoneAgents();
+  // A file where its folder should be.
+  rmSync(MULMOTERMINAL_HOME, { recursive: true });
+  writeFileSync(MULMOTERMINAL_HOME, "");
+  const start = vi.fn(async () => undefined);
+  await expect(startAlone("own", "/wt/7", start)).rejects.toThrow();
+  expect(start).not.toHaveBeenCalled();
+  expect(loneAgentsIn("/wt/7", "old")).toEqual([]);
 });
 
 it("goes on with its own when the file is damaged", async () => {

@@ -13,8 +13,6 @@ interface LoneAgent {
   dir: string;
 }
 
-const KEPT_LONE_AGENTS = 2000;
-
 const isLoneAgent = (value: unknown): value is LoneAgent => isRecord(value) && typeof value.session === "string" && typeof value.dir === "string";
 
 const restored = (saved: unknown): Map<string, LoneAgent> =>
@@ -39,15 +37,12 @@ export function keepLoneAgents(): void {
   trackPersistQueue(kept.idle);
 }
 
-/** Resolves once it is on disk, or could not be. */
+/** Rejects when it cannot be saved: a server after this one would let another agent start beside it. None is ever forgotten, as
+ *  nothing here tells for certain that a session is over. */
 export async function noteLoneAgent(session: string, dir: string): Promise<void> {
   const agent = { session, dir: canonicalPath(dir) };
+  await kept?.change((agents) => agents.set(session, agent));
   lone.set(session, agent);
-  const noted = kept?.record((agents) => {
-    agents.set(session, agent);
-    [...agents.keys()].slice(0, -KEPT_LONE_AGENTS).forEach((oldest) => agents.delete(oldest));
-  });
-  await noted?.catch((err: unknown) => console.error(`[lone-agents] could not save session ${session}: ${messageOf(err)}`));
 }
 
 /** The others the server started alone in the very directory, at work or not. */
