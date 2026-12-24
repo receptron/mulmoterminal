@@ -72,6 +72,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   Not covered, as before: an agent that the user opens in a folder inside the worktree, for the launcher asks only about the very folder it starts in.
 - **A prompt counts as sent only when its terminal was open for all of it.** One that has closed takes what is written to it without a word.
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.
+- **An open grid is told of every session that is to get a cell** (`common/sessionUnplacedChannel.ts`): only Claude's start was announced, and nobody is
+  there to be told of one the queue starts.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
   looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.

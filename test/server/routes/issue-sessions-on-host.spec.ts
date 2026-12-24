@@ -77,6 +77,8 @@ interface Server {
   modules: { registry: typeof import("../../../server/session/registry.js") };
   /** The sessions that are still to get a cell. */
   unplaced: () => unknown[];
+  /** Those an open grid was told of. */
+  announced: string[];
   loops: Map<string, ReviewLoop>;
   exit: () => Promise<unknown>;
 }
@@ -90,6 +92,9 @@ async function server({
   dropWorkspace = async (): Promise<void> => undefined,
 }: { isUserHere?: boolean; isListening?: boolean; close?: (session: string) => boolean; dropWorkspace?: () => Promise<void> } = {}): Promise<Server> {
   vi.resetModules();
+  const { publishUnplacedOn } = await import("../../../server/session/unplaced-announce.js");
+  const announced: string[] = [];
+  publishUnplacedOn((_channel, { sessionId }) => announced.push(sessionId));
   // What a test before this one left behind reaches nothing of this one's.
   const { spawned, savedAtSpawn, held } = world;
   const loops = new Map<string, ReviewLoop>();
@@ -125,7 +130,7 @@ async function server({
     return message;
   };
   exits.push(drainPersistQueues);
-  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, modules: { registry }, loops, exit: drainPersistQueues };
+  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, announced, modules: { registry }, loops, exit: drainPersistQueues };
 }
 
 beforeEach(() => {
@@ -162,6 +167,7 @@ it("starts what the user queued on the agent they chose, writes down its session
   expect(seed).toContain("The issue queue started you");
   const session = (options as { sessionId: string }).sessionId;
   expect(world.savedAtSpawn[0]).toMatchObject({ state: "starting", run: { session, worktree: "/wt/7", branch: "issue/7" } });
+  expect(first.announced).toEqual([session]);
   expect(saved()[0]).toMatchObject({ agent: "codex", run: { session, worktree: "/wt/7", branch: "issue/7", parent: null } });
 
   await first.exit();

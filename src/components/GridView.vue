@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
-import { isSessionCreated, placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
+import { placeUnplacedRow, unplacedRows, whenOneIsToPlace } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
 import { reapSessionOnServer } from "../composables/restartSession";
@@ -777,14 +777,13 @@ watch(
 // can become unplaced. A create that arrives while the user is elsewhere in the app needs nothing
 // extra — the watcher adopts it on the way back.
 const { subscribe: subscribeSessions, onReconnect } = usePubSub();
-const unsubscribeSessions = subscribeSessions("sessions", (data) => {
-  if (isSessionCreated(data) && onTerminalsRoute()) void adoptUnplacedSessions();
-});
+const adoptOnGrid = (): void => {
+  if (onTerminalsRoute()) void adoptUnplacedSessions();
+};
+const unsubscribeSessions = whenOneIsToPlace(subscribeSessions, adoptOnGrid);
 // pub/sub replays room membership on reconnect but not the events missed while disconnected, so a
 // spawn during a dropped socket would never be swept — the same re-sync useSessions does.
-const offReconnect = onReconnect(() => {
-  if (onTerminalsRoute()) void adoptUnplacedSessions();
-});
+const offReconnect = onReconnect(adoptOnGrid);
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 const keepKeyboardInFront = useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
 useLateRemoteFocus(displayCells, expandedUid, () => listModeOn.value || officeMode.value, jumps.wentTo);
