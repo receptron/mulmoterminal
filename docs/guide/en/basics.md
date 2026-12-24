@@ -266,7 +266,9 @@ both ends.
 - Add cells from the **launch panel**: the toolbar's **＋** opens it on the workspace, and the **＋**
   on a terminal's second header row, beside the code-block copy button, opens it on that terminal's
   directory (so does the `terminal-new-here` [shortcut](config.html#keymap)).
-  The cell appears when you start something. For a plain shell in a terminal's directory, use
+  The cell appears when you start something. With another screen in front, such as Collections, the grid
+  comes back to the front with it; while something you have written is still in a text field there, that
+  screen stays, and a note says the terminal opened behind it. For a plain shell in a terminal's directory, use
   *New terminal here* in its path menu.
   Up to **9 cells** per page; overflow moves to the next page (tab).
 - The ordering button next to **+** chooses how cells are ordered: **Attention first** (cells that need you come first), **Manual** (the way you arrange them) or **Project priority** (by a rank you give each project). → [Cell order](ordering.html)

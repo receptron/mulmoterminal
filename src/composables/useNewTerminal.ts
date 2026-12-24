@@ -61,7 +61,11 @@ function deliver(request: NewTerminalRequest): void {
   // full-screen overlay, so the phone's launch (#831) would be reported as served while the new
   // terminal appeared behind the wiki or the collection browser, seen by nobody. Before the grid
   // survived an overlay, the queue-and-navigate branch did this by accident (Codex, PR #1193).
-  if (router.currentRoute.value.name === "terminals") return;
+  if (router.currentRoute.value.name !== "terminals") bringGridForward();
+}
+
+/** Brings the grid on screen at the terminal just placed in it. */
+export function bringGridForward(): void {
   gridShownAtChoice();
   void goToGrid("/terminals");
 }

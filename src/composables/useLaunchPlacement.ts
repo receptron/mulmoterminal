@@ -3,6 +3,7 @@ import type { Ref } from "vue";
 import { closeCell, isOccupied, zoomedUid, type Cell, type GridState, type NewCell } from "../components/gridTabs";
 import { withCellBehind } from "../components/chatPlacement";
 import { stillOnScreen, type OnScreen } from "./onScreen";
+import { showLaunched } from "./showLaunched";
 
 interface Grid {
   /** Answers the cell shown, or null when there was no room. */
@@ -12,7 +13,7 @@ interface Grid {
 }
 
 /** `asked` is the screen when the launch was asked for, where that was before a wait. Answers whether the cell was placed. */
-export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell, keepKeyboardInFront }: Grid) {
+export function useLaunchPlacement(state: Ref<GridState>, gridView: Ref<Element | null>, { placeCell, showCell, keepKeyboardInFront }: Grid) {
   const inView = (afterUid: number, cell: NewCell, empty: Cell | undefined): boolean => {
     const uid = placeCell(afterUid, cell);
     // Shown again: the cells after the empty one move up, and the one placed can move to the page before.
@@ -35,7 +36,10 @@ export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell,
     // Filling it in place is not the alternative it looks like: `autoStart` runs in TerminalCell's
     // `onMounted` and never as a watcher, so a cell already on screen would take the flag and sit there.
     const empty = state.value.cells.find((c) => !isOccupied(c));
-    const wentElsewhere = asked !== undefined && zoomedUid(state.value) !== null && !stillOnScreen(asked);
-    return (wentElsewhere ? behind : inView)(afterUid, cell, empty);
+    const wentElsewhere = asked !== undefined && !stillOnScreen(asked);
+    // The tiles turn to it all the same: a cell on a page not shown never starts.
+    const placed = (wentElsewhere && zoomedUid(state.value) !== null ? behind : inView)(afterUid, cell, empty);
+    if (placed && !wentElsewhere) showLaunched(gridView.value);
+    return placed;
   };
 }

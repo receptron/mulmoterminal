@@ -82,3 +82,12 @@ export const typesElsewhere = (mark: TypingMark): boolean =>
     ([field, { at, edited }]) =>
       at > mark.at && field !== mark.field && field.isConnected && (field === document.activeElement || (edited && textIn(field).trim() !== "")),
   );
+
+// What is looked for is asked again; only what was written is lost with its screen.
+const SEARCH_FIELD = 'input[type="search"], [role="searchbox"], [role="combobox"]';
+
+/** Whether something the user wrote is still in a text field outside `inside`. */
+export const textLeftOutside = (inside: Element | null): boolean =>
+  [...fields].some(
+    ([field, { edited }]) => edited && field.isConnected && !inside?.contains(field) && !field.matches(SEARCH_FIELD) && textIn(field).trim() !== "",
+  );

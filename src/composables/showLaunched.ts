@@ -1,0 +1,30 @@
+// A terminal launched by hand while another screen is in front of the grid (#4320).
+import { ref } from "vue";
+import { screenInFront } from "./gridCover";
+import { textLeftOutside } from "./typingPlace";
+import { bringGridForward } from "./useNewTerminal";
+
+const NOTICE_MS = 8000;
+
+/** True while the note that a terminal opened behind the screen in front is up. */
+export const launchedBehind = ref(false);
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+export function dropLaunchedBehind(): void {
+  clearTimeout(timer);
+  launchedBehind.value = false;
+}
+
+function noteLaunchedBehind(): void {
+  dropLaunchedBehind();
+  launchedBehind.value = true;
+  timer = setTimeout(dropLaunchedBehind, NOTICE_MS);
+}
+
+/** Brings the grid to the front for it. Not over something written in the screen in front, which would go with that screen:
+ *  the launch is noted there instead. `gridView` holds the grid and the launch panel. */
+export function showLaunched(gridView: Element | null): void {
+  if (!screenInFront.value) return;
+  if (textLeftOutside(gridView)) noteLaunchedBehind();
+  else bringGridForward();
+}
