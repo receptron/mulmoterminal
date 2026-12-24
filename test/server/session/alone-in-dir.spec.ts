@@ -65,6 +65,12 @@ it("sees one that was told to end until it has, and waits for that before it is 
   expect(await gone).toBe(true);
 });
 
+it("sees the first of two that were told to end under one session", () => {
+  noteEnding("twice", { agent: "codex", cwd: DIR, term: {} } as never);
+  noteEnding("twice", { agent: "codex", cwd: "/elsewhere", term: {} } as never);
+  expect(agentHereIn(DIR)).toBe("twice");
+});
+
 it("does not wait for ever for one that does not end", async () => {
   vi.useFakeTimers();
   noteEnding("never", { agent: "codex", cwd: DIR, term: {} } as never);

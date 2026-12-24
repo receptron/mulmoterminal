@@ -133,7 +133,7 @@ describe("reap", () => {
     expect(killPty).toHaveBeenCalledTimes(1);
     expect((direct as { term: { kill: ReturnType<typeof vi.fn> } }).term.kill).not.toHaveBeenCalled();
     // It is in its directory until it has ended.
-    expect(endingAgents().map(([session, { cwd }]) => [session, cwd])).toEqual([[ID, "/work"]]);
+    expect(endingAgents().at(-1)).toEqual([ID, expect.objectContaining({ cwd: "/work", term: (direct as { term: unknown }).term })]);
 
     vi.mocked(killPty).mockClear();
     const underTmux = fakeEntry({ tmux: true });

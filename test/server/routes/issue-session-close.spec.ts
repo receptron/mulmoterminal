@@ -346,6 +346,15 @@ describe("POST /api/plugin/closeIssueSession", () => {
     expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
   });
 
+  it("follows one no more that was at work when it was ended, though that was not certain", async () => {
+    const atWork = entry({ finished: null });
+    sessions.set(IMPLEMENTER, atWork);
+    leftOver.add(IMPLEMENTER);
+    await call({ session: IMPLEMENTER, force: true });
+    expect(sessions.get(IMPLEMENTER)?.finished).toBe("ended");
+    expect(noteClosed).toHaveBeenCalledWith(expect.objectContaining({ finished: "ended" }), expect.stringContaining("Could not close"));
+  });
+
   it("ends one that would not end the first time, though it still runs", async () => {
     stillOpen.add(IMPLEMENTER);
     running.add(IMPLEMENTER);

@@ -9,23 +9,19 @@ const LOOK_INTERVAL_MS = 50;
 // One that did not listen is killed once the grace is over.
 const LONGEST_MS = PTY_KILL_GRACE_MS + 1000;
 
-const ending = new Map<string, Ending>();
+// By the terminal: a session that is started again may be ended again before the first of the two is over.
+const ending = new Map<Ending["term"], [string, Ending]>();
 
-const isEnding = (session: string): boolean => {
-  const entry = ending.get(session);
-  if (entry === undefined) return false;
-  if (!ptyHasExited(entry.term)) return true;
-  ending.delete(session);
-  return false;
-};
-
-export function noteEnding(session: string, { agent, cwd, term }: Ending): void {
-  ending.set(session, { agent, cwd, term });
-  // Those that have ended are let go of.
-  endingAgents();
+export function endingAgents(): [string, Ending][] {
+  [...ending.keys()].filter(ptyHasExited).forEach((term) => ending.delete(term));
+  return [...ending.values()];
 }
 
-export const endingAgents = (): [string, Ending][] => [...ending].filter(([session]) => isEnding(session));
+export function noteEnding(session: string, { agent, cwd, term }: Ending): void {
+  ending.set(term, [session, { agent, cwd, term }]);
+}
+
+const isEnding = (session: string): boolean => endingAgents().some(([one]) => one === session);
 
 /** False when it goes on for longer than an end may take. */
 export async function hasEnded(session: string): Promise<boolean> {

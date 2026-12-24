@@ -158,7 +158,9 @@ async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
   const reviewers = await closeReviewers(deps, entry);
   const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
   const implementerClosed = kept === null && (await closeOne(deps, entry.session, () => endedUnconfirmed.add(entry)));
-  if (!implementerClosed) deps.sessions.set(entry.session, Object.assign(entry, { finished }));
+  // One that was ended is not followed on, now or after a restart: its merge would end what the user has opened since.
+  const endAs = endedUnconfirmed.has(entry) ? (finished ?? "ended") : finished;
+  if (!implementerClosed) deps.sessions.set(entry.session, Object.assign(entry, { finished: endAs }));
   const worktree = implementerClosed ? await worktreeAfterClose(deps, entry) : null;
   return { reviewersClosed: reviewers.closed, reviewersLeft: reviewers.left, implementerClosed, kept, worktree };
 }
