@@ -17,7 +17,7 @@ import { sanitizeTerminalLines } from "../../common/terminalLines.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { messageOf } from "../errors.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
-import { admitTypedText } from "./typedTextRequest.js";
+import { admitTypedText, hangUpOf } from "./typedTextRequest.js";
 
 export interface ChatSendRouteDeps {
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
@@ -29,8 +29,8 @@ export interface ChatSendRouteDeps {
   /** Resolves once the Enter has gone out; rejects when the session has no live terminal here, and
    *  with InputBlockedError when `blocked` says no at either write. */
   sendChat: (sessionId: string, text: string, options: SendOptions) => Promise<unknown>;
-  /** The chat's Stop, typed in the same queue as `sendChat`. Whether the Escape was written. */
-  interruptChat: (sessionId: string) => Promise<boolean>;
+  /** The chat's Stop, typed in the same queue as `sendChat`. Whether the Escape was written: never once `isGivenUp`. */
+  interruptChat: (sessionId: string, isGivenUp: () => boolean) => Promise<boolean>;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
 }
 
@@ -58,8 +58,8 @@ function mountChatInterruptRoute(app: Express, deps: ChatSendRouteDeps): void {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(HTTP_FORBIDDEN).end();
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(HTTP_BAD_REQUEST).json({ error: "invalid sessionId" });
-    if (await deps.interruptChat(sessionId)) return res.json({ ok: true });
-    res.status(HTTP_CONFLICT).json({ error: `session ${sessionId} has no live terminal on this host` });
+    if (await deps.interruptChat(sessionId, hangUpOf(res))) return res.json({ ok: true });
+    res.status(HTTP_CONFLICT).json({ error: `session ${sessionId} did not confirm the Escape` });
   });
 }
 
@@ -68,15 +68,16 @@ export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void 
   app.post("/api/terminal/:sessionId/chat", async (req, res) => {
     const request = admitTypedText(req, res, deps.isAllowedOrigin, () => readChatSendRequest(req.params.sessionId, req.body));
     if (!request) return;
+    const isGivenUp = hangUpOf(res);
     // The question lookup may read the disk, so it goes FIRST and the permission state is read after
-    // it, synchronously, as the last thing before the sender writes: a permission hook that arrives
-    // while the lookup is out is then seen, rather than missed by a check made before the wait.
+    // it: a permission hook that arrives while the lookup is out is then seen, rather than missed by a
+    // check made before the wait. The sender itself asks for any other dialog after this.
     const blocked = async (): Promise<boolean> => {
       const question = await deps.openQuestion(request.sessionId);
       return question !== null || deps.permissionPending(request.sessionId) || deps.atStartupScreen(request.sessionId);
     };
     try {
-      await deps.sendChat(request.sessionId, request.text, { blocked, multiline: true });
+      await deps.sendChat(request.sessionId, request.text, { blocked, isGivenUp, multiline: true });
       res.json({ ok: true });
     } catch (err) {
       if (err instanceof InputBlockedError) {

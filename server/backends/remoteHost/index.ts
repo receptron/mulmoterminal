@@ -124,28 +124,7 @@ export function initRemoteHostBackend(deps: RemoteHostBackendDeps): void {
     // No `expectedUndefined` on the runner options on purpose: every handler here is written to
     // omit an absent key rather than send `undefined` (#1042), so anything core reports is a
     // regression worth hearing about — declaring a path would be declaring it acceptable.
-    handlers: createRemoteHostHandlers({
-      workspace: deps.workspace,
-      spawnChat: deps.spawnChat,
-      spawnIssueSeed: deps.spawnIssueSeed,
-      ingest,
-      mobileFileStager,
-      listTerminalSessions: deps.listTerminalSessions,
-      captureTerminalScreen: deps.captureTerminalScreen,
-      captureTerminalTranscript: deps.captureTerminalTranscript,
-      listPastSessions: deps.listPastSessions,
-      readPastTranscript: deps.readPastTranscript,
-      writeToSession: deps.writeToSession,
-      canClearBox: deps.canClearBox,
-      submitSequence: deps.submitSequence,
-      sessionAgent: deps.sessionAgent,
-      launchTerminal: deps.launchTerminal,
-      openQuestion: deps.openQuestion,
-      answerQuestion: deps.answerQuestion,
-      openPermission: deps.openPermission,
-      answerPermission: deps.answerPermission,
-      botJob: deps.botJob,
-    }),
+    handlers: createRemoteHostHandlers({ ...deps, ingest, mobileFileStager }),
     log: { ...log, debug: () => undefined },
   });
 }

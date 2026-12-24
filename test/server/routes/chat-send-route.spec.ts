@@ -2,12 +2,14 @@
 // The chat view's send (#3610). A write into a live terminal the user cannot see, so what matters is
 // what is refused: a foreign origin, a malformed request, and above all a session waiting on a
 // dialog — a question OR a permission prompt, since a message typed into either picks an option.
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_MAY_BE_TYPED, CHAT_TYPED_NOT_SENT, chatInterruptPath } from "../../../common/chatSend.js";
 import { mountChatSendRoute, readChatSendRequest } from "../../../server/routes/chat-send-route.js";
-import { createTerminalInputSender, InputBlockedError, PASTE_END, PASTE_START, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { createTerminalInputSender, InputBlockedError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
+import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 import { sanitizeTerminalLines } from "../../../common/terminalLines.js";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 
@@ -19,13 +21,17 @@ const permissionPending = vi.fn<(sessionId: string) => boolean>(() => false);
 const atStartupScreen = vi.fn<(sessionId: string) => boolean>(() => false);
 const sendChat = vi.fn<(sessionId: string, text: string, options: SendOptions) => Promise<unknown>>(async () => ({ sent: true }));
 
-function mounted(allowOrigin = true) {
+function mounted(allowOrigin = true, onResponse: (res: express.Response) => void = () => undefined) {
   const app = express();
+  app.use((_req, res, next) => {
+    onResponse(res);
+    next();
+  });
   app.use(express.json());
   mountChatSendRoute(app, { openQuestion, permissionPending, atStartupScreen, sendChat, interruptChat, isAllowedOrigin: () => allowOrigin });
   return routeCall(app);
 }
-const interruptChat = vi.fn<(sessionId: string) => Promise<boolean>>(async () => true);
+const interruptChat = vi.fn<(sessionId: string, isGivenUp: () => boolean) => Promise<boolean>>(async () => true);
 const post = (call: ReturnType<typeof mounted>, body: unknown, session = SESSION) =>
   call(`/api/terminal/${session}/chat`, jsonPost(body as Record<string, unknown>));
 
@@ -38,6 +44,43 @@ beforeEach(() => {
   interruptChat.mockResolvedValue(true);
 });
 
+describe("a message whose sender hung up", () => {
+  const typedAfterHangUp = async (hangUpAt: number): Promise<string[]> => {
+    const typed: string[] = [];
+    const held: express.Response[] = [];
+    let checks = 0;
+    const writeToSession = (_id: string, chunk: string): WriteOutcome => (typed.push(chunk), "written");
+    const sender = createTerminalInputSender({ writeToSession, submitSequence: () => "\r", sessionAgent: () => "claude" });
+    const hangUp = () => held.forEach((res) => res.emit("close"));
+    if (hangUpAt === 0) sendChat.mockImplementationOnce((...sent) => (hangUp(), sender(...sent)));
+    else sendChat.mockImplementationOnce((...sent) => sender(...sent));
+    openQuestion.mockImplementation(async () => {
+      checks += 1;
+      if (checks === hangUpAt) hangUp();
+      return null;
+    });
+    await post(
+      mounted(true, (res) => held.push(res)),
+      { text: "hi" },
+    ).catch(() => undefined);
+    await vi.waitFor(() => expect(sendChat.mock.results).toHaveLength(1));
+    await Promise.resolve(sendChat.mock.results[0]?.value).catch(() => undefined);
+    return typed;
+  };
+
+  it("is not typed any more while it waited its turn", async () => {
+    expect(await typedAfterHangUp(0)).toEqual([]);
+  });
+
+  it("is not typed when it hangs up while the checks before it are out", async () => {
+    expect(await typedAfterHangUp(1)).toEqual([]);
+  });
+
+  it("gets its Enter once it is in the box", async () => {
+    expect(await typedAfterHangUp(2)).toEqual([expect.stringContaining("hi"), "\r"]);
+  });
+});
+
 // Stop, typed by the host in the sends' own queue rather than over the browser's socket (#3631).
 describe("POST /api/terminal/:sessionId/chat-interrupt", () => {
   const stop = (call: ReturnType<typeof mounted>, session = SESSION) => call(chatInterruptPath(session), jsonPost({}));
@@ -45,7 +88,20 @@ describe("POST /api/terminal/:sessionId/chat-interrupt", () => {
   it("has the host interrupt the session", async () => {
     const res = await stop(mounted());
     expect(res.status).toBe(200);
-    expect(interruptChat).toHaveBeenCalledExactlyOnceWith(SESSION);
+    expect(interruptChat).toHaveBeenCalledExactlyOnceWith(SESSION, expect.any(Function));
+  });
+
+  it("tells the queue when the caller has hung up, and not before", async () => {
+    const held: express.Response[] = [];
+    const seen: boolean[] = [];
+    interruptChat.mockImplementation(async (_session, isGivenUp) => {
+      seen.push(isGivenUp());
+      held.forEach((res) => res.emit("close"));
+      seen.push(isGivenUp());
+      return false;
+    });
+    await expect(stop(mounted(true, (res) => held.push(res)))).rejects.toThrow("destroyed");
+    expect(seen).toEqual([false, true]);
   });
 
   it("answers 409 when the session has no live terminal here, so the chat does not show it stopped", async () => {
@@ -130,7 +186,7 @@ describe("POST /api/terminal/:sessionId/chat", () => {
 describe("a permission prompt opening during a lookup, through the real sender", () => {
   function wired() {
     const writes: string[] = [];
-    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), true), scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), "written"), scheduleSubmit: (submit) => submit() });
     sendChat.mockImplementation((id, text, options) => sender(id, text, options));
     return writes;
   }
@@ -164,15 +220,18 @@ describe("a permission prompt opening during a lookup, through the real sender",
 });
 
 describe("a terminal that goes before the Enter", () => {
-  it("is told as a message that may have been typed", async () => {
-    const answers = [true, false];
-    const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? false, scheduleSubmit: (submit) => submit() });
+  it.each<WriteOutcome[]>([
+    ["written", "refused"],
+    ["written", "unsure"],
+    ["unsure", "written"],
+  ])("is told as a message that may have been typed: %s, %s", async (...answers) => {
+    const sender = createTerminalInputSender({ writeToSession: () => answers.shift() ?? "refused", scheduleSubmit: (submit) => submit() });
     sendChat.mockImplementation(sender);
     const res = await post(mounted(), { text: "yes" });
     expect([res.status, res.body]).toEqual([409, { error: expect.stringContaining("may be in its input box"), reason: CHAT_MAY_BE_TYPED }]);
   });
   it("is told as a plain failure when it was gone before anything was typed", async () => {
-    sendChat.mockImplementation(createTerminalInputSender({ writeToSession: () => false, scheduleSubmit: (submit) => submit() }));
+    sendChat.mockImplementation(createTerminalInputSender({ writeToSession: () => "refused", scheduleSubmit: (submit) => submit() }));
     expect((await post(mounted(), { text: "yes" })).body).not.toHaveProperty("reason");
   });
 });
@@ -204,7 +263,7 @@ describe("a multi-line send", () => {
     const chains = new Map<string, Promise<void>>();
     const deps = {
       chains,
-      writeToSession: (_id: string, chunk: string) => (writes.push(chunk), true),
+      writeToSession: (_id: string, chunk: string): WriteOutcome => (writes.push(chunk), "written"),
       scheduleSubmit: (submit: () => void) => pending.push(submit),
     };
     const board = createTerminalInputSender(deps);
@@ -225,7 +284,7 @@ describe("a multi-line send", () => {
   it("is typed as ONE paste, and not at all while the session is blocked", async () => {
     const writes: string[] = [];
     let blocked = false;
-    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), true), scheduleSubmit: (submit) => submit() });
+    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), "written"), scheduleSubmit: (submit) => submit() });
     await sender(SESSION, "one\ntwo", { multiline: true, blocked: async () => blocked });
     expect(writes).toEqual([`${PASTE_START}one\ntwo${PASTE_END}`, "\r"]);
     blocked = true;

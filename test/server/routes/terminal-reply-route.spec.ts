@@ -14,13 +14,25 @@ const SESSION = "0b7d2c1e-1111-4222-8333-944455556666";
 interface FakeRes {
   statusCode: number;
   payload: unknown;
+  writableEnded: boolean;
+  on(event: "close", listener: () => void): FakeRes;
+  close(): void;
   status(code: number): FakeRes;
   json(body: unknown): FakeRes;
   end(): FakeRes;
 }
+let onClose = (): void => undefined;
 const makeRes = (): FakeRes => ({
   statusCode: 200,
   payload: undefined,
+  writableEnded: false,
+  on(_event, listener) {
+    onClose = listener;
+    return this;
+  },
+  close() {
+    onClose();
+  },
   status(code) {
     this.statusCode = code;
     return this;
@@ -110,7 +122,20 @@ describe("POST /api/terminal/:sessionId/reply", () => {
     const res = makeRes();
     await routes().post(request(SESSION, { text: "yes, go ahead" }), res);
     expect(res.payload).toEqual({ ok: true });
-    expect(sendReply).toHaveBeenCalledWith(SESSION, "yes, go ahead", { blocked: expect.any(Function) });
+    expect(sendReply).toHaveBeenCalledWith(SESSION, "yes, go ahead", { blocked: expect.any(Function), isGivenUp: expect.any(Function) });
+  });
+
+  it.each([
+    ["hung up before it was answered", false, true],
+    ["was answered", true, false],
+  ])("tells the sender whether whoever asked is gone: one that %s", async (_what, writableEnded, isGone) => {
+    const res = makeRes();
+    await routes().post(request(SESSION, { text: "hi" }), res);
+    const isGivenUp = sendReply.mock.calls[0]?.[2].isGivenUp;
+    expect(isGivenUp?.()).toBe(false);
+    res.writableEnded = writableEnded;
+    res.close();
+    expect(isGivenUp?.()).toBe(isGone);
   });
 
   it("hands the sender a check that says blocked exactly while the session has a question open", async () => {
@@ -128,6 +153,16 @@ describe("POST /api/terminal/:sessionId/reply", () => {
     await routes().post(request(SESSION, { text: "into the dialog" }), res);
     expect(res.statusCode).toBe(409);
     expect(res.payload).toMatchObject({ reason: "question-open" });
+  });
+
+  it("says that the reply is in the box, not to be sent again, when a dialog opened before its Enter", async () => {
+    sendReply.mockRejectedValue(new InputBlockedError("blocked", true));
+    const res = makeRes();
+    await routes().post(request(SESSION, { text: "hi" }), res);
+    expect([res.statusCode, res.payload]).toEqual([
+      409,
+      { error: expect.stringMatching(/in its input box, not sent.*do not send it again/), reason: "question-open" },
+    ]);
   });
 
   it("403s a foreign origin before reading anything", async () => {

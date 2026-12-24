@@ -116,8 +116,11 @@ describe("every tmux target in server/infra/process/tmux.ts is built exactly", (
   });
 
   it("targets a pane exactly in a command handed to tmux as one string", () => {
-    const inString = readFileSync(TMUX_SOURCE_PATH, "utf8").match(/ -t \$\{[^}]*\}/g);
-    expect(inString).toEqual([" -t ${tmuxPaneTarget(id)}"]);
+    const source = readFileSync(TMUX_SOURCE_PATH, "utf8");
+    expect(new Set(source.match(/ -t \$\{[^}]*\}/g))).toEqual(new Set([" -t ${tmuxPaneTarget(id)}"]));
+    expect(source.match(/typingPlan\([^,]*, [^,]*,/g)).toEqual(["typingPlan(chunk, tmuxPaneTarget(id),"]);
+    const typing = readFileSync(TMUX_SOURCE_PATH.replace(/tmux\.ts$/, "tmux-typing.ts"), "utf8");
+    expect(new Set(typing.match(/ -t (?:\$\{[^}]*\}|\S+)/g))).toEqual(new Set([" -t ${pane}"]));
   });
 
   // The bare name is what the bug was. Nothing may pass it as a target again.
@@ -616,6 +619,15 @@ describe("parseTmuxSessionActivity", () => {
       new Map([
         ["a", 1700000000],
         ["b", 1700000900],
+      ]),
+    );
+  });
+
+  it("takes the later of a client's keys and what the host typed by name", () => {
+    expect(parseTmuxSessionActivity("mt-a 200 100\nmt-b 100 200\n")).toEqual(
+      new Map([
+        ["a", 200],
+        ["b", 200],
       ]),
     );
   });

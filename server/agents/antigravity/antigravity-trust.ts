@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { isRecord } from "../../../common/isRecord.js";
 import { antigravityHome } from "./antigravity-session.js";
-import { readRegularFileText } from "../../files/read-regular-file.js";
+import { readRegularFileText, readRegularFileTextSync } from "../../files/read-regular-file.js";
 
 /** The directories agy's settings list as trusted, or [] when the settings are missing or not that
  *  shape. Only absolute paths: how agy reads an empty or relative entry is not known, and resolving one
@@ -37,6 +37,16 @@ async function readSettings(file: string): Promise<unknown> {
     return JSON.parse(await readRegularFileText(file));
   } catch {
     return null;
+  }
+}
+
+/** Whether an agy started in `cwd` may ask that first, before it reports anything: asked as it is started. */
+export function antigravityMayAskTrust(cwd: string, home: string = antigravityHome()): boolean {
+  try {
+    const settings: unknown = JSON.parse(readRegularFileTextSync(path.join(home, "settings.json")));
+    return !isTrustedWorkspace(cwd, trustedWorkspacesOf(settings), resolveQuietly);
+  } catch {
+    return true;
   }
 }
 

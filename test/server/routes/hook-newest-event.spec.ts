@@ -7,8 +7,10 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
+import { waitingOnPermission } from "../../../server/routes/issueSessionWatch";
+import { dialogMark } from "../../../server/session/activity/dialog-record";
 import { noteRestoredWorking, restoredWorkingAt } from "../../../server/session/activity/restored-working";
-import { lastHookEvent, lastPrompts, openQuestions, ptys } from "../../../server/session/registry";
+import { activity, lastHookEvent, lastPrompts, openQuestions, ptys } from "../../../server/session/registry";
 
 const promptRead = vi.hoisted(() => ({ release: (): void => undefined }));
 // The real one writes the user's own activity file.
@@ -62,6 +64,7 @@ beforeEach(() => {
   ptys.set(ID, entry as unknown as NonNullable<ReturnType<typeof ptys.get>>);
   lastHookEvent.delete(ID);
   openQuestions.delete(ID);
+  activity.delete(ID);
   lastPrompts.delete(ID);
   deps.noteHookEventMoved.mockClear();
   deps.raiseDialog.mockClear();
@@ -112,6 +115,55 @@ describe("the newest hook event", () => {
       [ID, undefined, false],
       [ID, "PreToolUse", true],
     ]);
+  });
+
+  // Nothing but this says that a form was answered, and whoever was to be told of it must not be.
+  it.each(["elicitation_response", "elicitation_complete"])("no longer waits on a form once %s says that it is over", async (over) => {
+    await post({ hook_event_name: "Notification", notification_type: "elicitation_dialog" });
+    const open = dialogMark(ID);
+    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(true);
+    await post({ hook_event_name: "Notification", notification_type: over });
+    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(false);
+    expect(dialogMark(ID)).not.toBe(open);
+  });
+
+  // The chat, a covered cell and the terminal's width go by the newest hook alone.
+  it("still waits on the one form that is left of two", async () => {
+    const form = (notification_type: string, agent_id?: string) => post({ hook_event_name: "Notification", notification_type, agent_id });
+    await form("elicitation_dialog");
+    await form("elicitation_dialog", "background");
+    await form("elicitation_response", "background");
+    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(true);
+    await form("elicitation_response");
+    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(false);
+  });
+
+  it("still waits on the permission prompt a form opened over, and marks each of the two", async () => {
+    const marks = [dialogMark(ID)];
+    const notify = async (notification_type: string): Promise<void> => {
+      await post({ hook_event_name: "Notification", notification_type });
+      marks.push(dialogMark(ID));
+      expect(waitingOnPermission(lastHookEvent.get(ID)), notification_type).toBe(true);
+    };
+    await notify("permission_prompt");
+    await notify("elicitation_dialog");
+    await notify("elicitation_response");
+    expect(new Set(marks).size).toBeGreaterThanOrEqual(3);
+  });
+
+  it("marks a call that went on, which is all that says a prompt no record holds was answered", async () => {
+    await post({ hook_event_name: "Notification", notification_type: "permission_prompt" });
+    activity.delete(ID);
+    const waiting = dialogMark(ID);
+    await post({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "b1" });
+    expect(dialogMark(ID)).not.toBe(waiting);
+  });
+
+  it("marks a question that opened", async () => {
+    await post({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "b1" });
+    const before = dialogMark(ID);
+    await post({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1" });
+    expect(dialogMark(ID)).not.toBe(before);
   });
 
   it("reports nothing for a notification that does not move the newest event", async () => {

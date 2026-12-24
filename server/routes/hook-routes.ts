@@ -33,7 +33,7 @@ import { speaksForConversation } from "../session/activity/conversation-hook.js"
 import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, permissionAsks, promptCounts, ptys } from "../session/registry.js";
 import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { nextOpenQuestions } from "../session/activity/open-questions.js";
-import { noteDialogHook } from "../session/activity/dialog-record.js";
+import { noteDialogHook, openDialogsOf } from "../session/activity/dialog-record.js";
 import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../session/activity/background-tasks.js";
 import {
   clearedClaudeIdOf,
@@ -481,7 +481,7 @@ function noteHookEvent(deps: HookDeps, sessionId: string, fields: HookFields, to
   const previousQuestions = openQuestions.get(sessionId) ?? NO_QUESTIONS;
   const questions = nextOpenQuestions(previousQuestions, event, toolName, toolUseId);
   openQuestions.set(sessionId, questions);
-  const next = nextHookEvent(previous, event, notificationType) ?? previous;
+  const next = nextHookEvent(previous, event, notificationType, openDialogsOf(sessionId).length > 0) ?? previous;
   if (next !== undefined) lastHookEvent.set(sessionId, next);
   if (next !== previous || questions !== previousQuestions) deps.noteHookEventMoved?.(sessionId, previous, previousQuestions.size > 0);
 }

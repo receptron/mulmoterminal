@@ -3,6 +3,7 @@
 // all others: the bytes that reach the PTY are built from the HOST's record of the dialog and the
 // caller's option indexes — never from anything the caller sent as text. A client that could put a
 // control byte on the wire could type anything into somebody's terminal.
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { describe, it, expect, vi } from "vitest";
 import { answerPermission, answerQuestion, forgetAnsweredQuestion, type AnswerQuestionDeps } from "../../../server/session/answerQuestion";
 import type { RecordedCall } from "../../../common/askQuestion";
@@ -26,7 +27,7 @@ const CALL = (toolUseId: string, status: string, multiSelect = false): RecordedC
   },
 });
 
-const deps = (calls: RecordedCall[], write = vi.fn(() => true)): AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } => ({
+const deps = (calls: RecordedCall[], write = vi.fn((): WriteOutcome => "written")): AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } => ({
   callsOf: async () => calls,
   write,
   otherWriteCount: () => 0,
@@ -105,7 +106,7 @@ describe("answerQuestion", () => {
   it("reports a session it cannot type into", async () => {
     const d = deps(
       [CALL("t1", "running")],
-      vi.fn(() => false),
+      vi.fn((): WriteOutcome => "refused"),
     );
 
     expect(await answerQuestion(d, { sessionId: "sess5a", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "unwritable" });
@@ -114,7 +115,7 @@ describe("answerQuestion", () => {
   // A sequence that stopped part way has already moved the dialog; "unwritable" would invite a
   // retry, and a retry computes its keys from a state the dialog is no longer in.
   it("reports a part-answered dialog as partial, not as a plain failure", async () => {
-    const write = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+    const write = vi.fn().mockReturnValueOnce("written").mockReturnValue("refused");
     const d = deps([CALL("t1", "running", true)], write);
 
     expect(await answerQuestion(d, { sessionId: "sess6a", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "partial" });
@@ -124,7 +125,7 @@ describe("answerQuestion", () => {
   it("reports a dialog it could not type into at all as unwritable", async () => {
     const d = deps(
       [CALL("t1", "running")],
-      vi.fn(() => false),
+      vi.fn((): WriteOutcome => "refused"),
     );
 
     expect(await answerQuestion(d, { sessionId: "sess6c", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "unwritable" });
@@ -132,13 +133,25 @@ describe("answerQuestion", () => {
 
   // And it is CLAIMED, so no client can replay a fresh sequence over the state it left behind.
   it("claims a dialog it left part-answered", async () => {
-    const write = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+    const write = vi.fn().mockReturnValueOnce("written").mockReturnValue("refused");
     const partial = deps([CALL("t1", "running", true)], write);
     await answerQuestion(partial, { sessionId: "sess6b", toolUseId: "t1", picks: [[0]] });
 
     const retry = deps([CALL("t1", "running", true)]);
     expect(await answerQuestion(retry, { sessionId: "sess6b", toolUseId: "t1", picks: [[1]] })).toEqual({ ok: false, reason: "closed" });
     expect(retry.write).not.toHaveBeenCalled();
+  });
+
+  // Typed again, its Down would go one option further and choose what nobody chose.
+  it("claims a dialog whose first key may have arrived, and types nothing after it", async () => {
+    const d = deps(
+      [CALL("t1", "running")],
+      vi.fn((): WriteOutcome => "unsure"),
+    );
+    const request = { sessionId: "sess6d", toolUseId: "t1", picks: [[1]] };
+    expect(await answerQuestion(d, request)).toEqual({ ok: false, reason: "partial" });
+    expect(await answerQuestion(d, request)).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).toHaveBeenCalledTimes(1);
   });
 
   // THE INVARIANT. Everything written is a key this module built; nothing the caller sent appears.
@@ -180,7 +193,7 @@ describe("answerQuestion", () => {
   it("releases the lock when an answer fails", async () => {
     const d = deps(
       [CALL("t1", "running")],
-      vi.fn(() => false),
+      vi.fn((): WriteOutcome => "refused"),
     );
     expect(await answerQuestion(d, { sessionId: "sess10a", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "unwritable" });
 
@@ -192,7 +205,7 @@ describe("answerQuestion", () => {
   // dialog inside one of the pauses, and the rest of the sequence would land on the prompt beneath.
   it("stops as soon as anything else types into the session", async () => {
     let others = 0;
-    const write = vi.fn(() => true);
+    const write = vi.fn((): WriteOutcome => "written");
     const d: AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } = {
       callsOf: async () => [CALL("t1", "running", true)],
       write,
@@ -215,7 +228,7 @@ describe("answerQuestion", () => {
   // Interrupted before anything went out, the dialog is untouched — an ordinary `closed`, which the
   // pane passes over in silence.
   it("reports an interruption that beat the first key as closed", async () => {
-    const write = vi.fn(() => true);
+    const write = vi.fn((): WriteOutcome => "written");
     const d: AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } = {
       callsOf: async () => [CALL("t1", "running", true)],
       write,
@@ -235,7 +248,7 @@ describe("answerQuestion", () => {
   // read would fold it in and let the sequence carry on into a dialog the user had already closed.
   it("yields to a keystroke that lands while the dialog is being read", async () => {
     let others = 0;
-    const write = vi.fn(() => true);
+    const write = vi.fn((): WriteOutcome => "written");
     const d: AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } = {
       callsOf: async () => {
         others = 1; // the user answers in the terminal while we are reading the history
@@ -288,7 +301,7 @@ describe("answerQuestion", () => {
   // The count runs from when the DIALOG appeared, so a keystroke that landed BEFORE this request
   // reached the host is seen too — the case a watcher installed per request could never observe.
   it("refuses when the terminal was typed into before the request arrived", async () => {
-    const write = vi.fn(() => true);
+    const write = vi.fn((): WriteOutcome => "written");
     const d: AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } = {
       callsOf: async () => [CALL("t1", "running")],
       write,
@@ -309,7 +322,7 @@ describe("answerQuestion across dialogs", () => {
   // the count would say nothing happened and the rest of the keys would go into the new dialog.
   it("stops when another dialog opens mid-sequence, even though that resets the count", async () => {
     const state = { others: 0, generation: 0 };
-    const write = vi.fn(() => true);
+    const write = vi.fn((): WriteOutcome => "written");
     const d: AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } = {
       callsOf: async () => [CALL("t1", "running", true)],
       write,

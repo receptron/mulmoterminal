@@ -14,8 +14,8 @@ import type { RemoteHostHandlerDeps } from "./deps.js";
 const ANSWER_REFUSED = {
   closed: "That question was already answered.",
   "bad-picks": "Those choices do not match the question.",
-  unwritable: "This session cannot be typed into — it outlived a server restart.",
-  partial: "Part of that answer went in before it was interrupted. Finish it in the terminal.",
+  unwritable: "This session cannot be typed into from here now. Answer in the terminal itself.",
+  partial: "That answer, or part of it, may have gone in. Finish it in the terminal.",
 } as const;
 
 // The same refusals for a permission dialog, in its own words.
@@ -45,6 +45,7 @@ type TerminalSessionDeps = Pick<
   | "captureTerminalScreen"
   | "captureTerminalTranscript"
   | "writeToSession"
+  | "writeToPaneInFront"
   | "canClearBox"
   | "submitSequence"
   | "sessionAgent"
@@ -60,6 +61,7 @@ export const createTerminalSessionHandlers = ({
   captureTerminalScreen,
   captureTerminalTranscript,
   writeToSession,
+  writeToPaneInFront,
   canClearBox,
   submitSequence,
   sessionAgent,
@@ -70,7 +72,7 @@ export const createTerminalSessionHandlers = ({
   answerPermission,
 }: TerminalSessionDeps): CommandHandlers => {
   // One sender per host, so its per-session ordering actually spans every command.
-  const sendInput = createTerminalInputSender({ writeToSession, canClearBox, submitSequence, sessionAgent });
+  const sendInput = createTerminalInputSender({ writeToSession, writeToPaneInFront, canClearBox, submitSequence, sessionAgent });
   return {
     // `{ sessions, icons }` — the rows plus the directory images they point into by `iconId`,
     // deduplicated by content so a repository's worktrees send one copy between them (#1556).

@@ -14,6 +14,7 @@ import { countLiveSessions } from "./agents/token/token-assignment.js";
 import { enforceKeymap } from "./config/keymap/keymap-check.js";
 import {
   tmuxBracketedPaste,
+  tmuxClientShows,
   tmuxCancelCopyMode,
   tmuxPaneMode,
   tmuxPanePidsBySessionAsync,
@@ -46,8 +47,7 @@ import { bindSessionAccount } from "./session/session-home.js";
 import { groupsForDirectoryConfig } from "./infra/process/gui-mcp-registration.js";
 import { syncCursorDirectoryMcp } from "./agents/cursor/cursor-mcp.js";
 import { ensureWorktreeEnv } from "./config/worktree/worktree-env.js";
-import { createPaneModeWatch } from "./session/pty/pane-mode-watch.js";
-import { createPaneModePublisher } from "./session/pty/pane-mode-publish.js";
+import { startPaneModeWatch } from "./session/pty/pane-mode-on-host.js";
 import { createHeatWatch } from "./session/activity/heat-watch.js";
 import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
@@ -196,9 +196,11 @@ const tmuxSizeSync = createTmuxSizeSync({
 });
 
 // Whether the pane is in tmux copy-mode, for the banner that says why typing does nothing (#2207).
-const paneModeWatch = createPaneModeWatch({
+const paneModeWatch = startPaneModeWatch({
   modeOf: (id) => tmuxPaneMode(id),
-  publish: createPaneModePublisher({ entryOf: (id) => ptys.get(id), bracketedPasteOf: (id) => tmuxBracketedPaste(id) }),
+  entryOf: (id) => ptys.get(id),
+  bracketedPasteOf: tmuxBracketedPaste,
+  isShown: tmuxClientShows,
 });
 
 // playfulEffects: how hard each watched session is working, told to its browser.
