@@ -20,4 +20,8 @@ all go through.
 - **No conversation left, another place on screen: none starts.** A session nobody asked for is not started behind the
   documents. It starts when the chat is shown, as on entry.
 - **The keyboard.** The conversation brought up takes it only from the closed cell, or when nothing had it.
+  It can take it late, once its session has answered or its animation is over, so it is asked again right then.
+- **Closed again behind the documents**, while another conversation is being opened there: chosen again too.
+- **Closed by the server:** only the closed cell and the new one are saved, not this tab's copy of the grid. A launch
+  that reports the agent its cell already has is no longer a change (`setCellAgent`).
 - The three grid views are not touched.

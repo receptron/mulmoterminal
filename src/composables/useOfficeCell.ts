@@ -20,7 +20,7 @@ import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { usePubSub } from "./usePubSub";
 import { closeCell, type GridState } from "../components/gridTabs";
-import { keyboardOutsideTile } from "./sortEntrantFocus";
+import { keyboardOutsideTile, noteEnlargedByClose } from "./sortEntrantFocus";
 
 const REPORT_RETRY_MS = 5000;
 const REPORT_TRIES = 3;
@@ -134,15 +134,24 @@ export function useOfficeCell(
     },
     { immediate: true },
   );
+  let broughtUp: number | null = null;
+  watch(
+    () => state.value.expanded,
+    (uid) => {
+      if (uid !== broughtUp) noteEnlargedByClose(null);
+    },
+  );
   return (uid, order, keepKeyboard) => {
     const closed = closeCell(state.value, uid, order);
     const dir = workspace.value;
-    if (!officeMode.value || !entered.value || !dir || state.value.expanded !== uid) {
+    if (!officeMode.value || !(entered.value || waiting) || !dir || state.value.expanded !== uid) {
       state.value = closed;
       return;
     }
     const typingElsewhere = keyboardOutsideTile(uid);
     state.value = choose(closed, dir, onChat());
+    broughtUp = state.value.expanded;
+    noteEnlargedByClose(broughtUp);
     if (typingElsewhere) keepKeyboard();
   };
 }

@@ -29,11 +29,14 @@ function setup(cells: Cell[], workspace: string | null = WORKSPACE, onChat?: () 
   const scope = effectScope();
   scopes.push(scope);
   const closeInGrid = scope.run(() => useOfficeCell(state, dir, () => undefined, onChat));
-  const closeEnlarged = (): void => {
-    const order = state.value.cells.map(({ uid }) => uid);
-    if (state.value.expanded !== null) closeInGrid?.(state.value.expanded, order, () => undefined);
+  const close = (uid: number): void => {
+    const order = state.value.cells.map((each) => each.uid);
+    closeInGrid?.(uid, order, () => undefined);
   };
-  return { state, dir, closeEnlarged };
+  const closeEnlarged = (): void => {
+    if (state.value.expanded !== null) close(state.value.expanded);
+  };
+  return { state, dir, close, closeEnlarged };
 }
 
 afterEach(async () => {
@@ -363,6 +366,31 @@ describe("closing the conversation the office shows", () => {
     chat.value = true;
     await nextTick();
     expect(state.value.cells.find(({ uid }) => uid === state.value.expanded)).toMatchObject({ cwd: WORKSPACE, autoStart: true });
+  });
+
+  it("chooses again when the one opened behind the documents closes before the chat is shown", async () => {
+    officeMode.value = true;
+    const chat = ref(false);
+    const { state, closeEnlarged } = setup([cell(1, "/repo"), cell(2, WORKSPACE)], WORKSPACE, () => chat.value);
+    await nextTick();
+    closeEnlarged();
+    await nextTick();
+    state.value = { ...state.value, cells: [...state.value.cells, cell(3, WORKSPACE)], nextUid: 4, expanded: 3 };
+    await nextTick();
+    closeEnlarged();
+    expect(state.value.expanded).toBeNull();
+    chat.value = true;
+    await nextTick();
+    expect(state.value.cells.find(({ uid }) => uid === state.value.expanded)).toMatchObject({ cwd: WORKSPACE, autoStart: true });
+  });
+
+  it("keeps the conversation on screen when another cell closes", async () => {
+    officeMode.value = true;
+    const { state, close } = setup([cell(1, WORKSPACE), cell(2, "/repo"), cell(3, WORKSPACE)]);
+    await nextTick();
+    state.value = { ...state.value, expanded: 3 };
+    close(2);
+    expect(state.value.expanded).toBe(3);
   });
 
   it("leaves the grid to enlarge the cell beside it outside the office", async () => {

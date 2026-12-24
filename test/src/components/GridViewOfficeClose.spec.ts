@@ -1,10 +1,13 @@
 // The office shows one conversation. Closed, the grid used to enlarge the cell beside it, whatever terminal that was (#4219).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h, ref, watch, type PropType } from "vue";
+import { defineComponent, h, onMounted, ref, watch, type PropType } from "vue";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { announceClosedSlot, announceSlotSession } from "../../../src/composables/slotAnnouncements";
+import { OFFICE_SHOWN_KEY } from "../../../src/composables/gridLayoutMirror";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { router } from "../../../src/router";
 import { STATE_KEY, type Cell } from "../../../src/components/gridTabs";
-import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { enlargedMayStillTakeFocus, enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -15,26 +18,35 @@ const uuid = (n: number, digit: string): string =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
 const cellOf = (uid: number, cwd: string): Cell => ({ uid, id: uuid(uid, "c"), session: uuid(uid, "a"), cwd });
 
-// A cell takes the keyboard as it becomes the enlarged one, unless told not to: what Terminal.vue does.
+// A cell takes the keyboard as it becomes the enlarged one, and its chat does once its session is known, unless told not to:
+// what Terminal.vue and TerminalCell.vue do.
 const Tile = defineComponent({
-  props: { uid: { type: Number, required: true }, enlarged: { type: Boolean, required: true } },
+  props: { cell: { type: Object as PropType<Cell>, required: true }, enlarged: { type: Boolean, required: true } },
   setup(props) {
     const input = ref<HTMLElement | null>(null);
+    let mayFocus = false;
+    const enlarge = (): void => {
+      mayFocus = props.enlarged && enlargedMayTakeFocus(props.cell.uid);
+      if (mayFocus) input.value?.focus();
+    };
+    onMounted(enlarge);
+    watch(() => props.enlarged, enlarge);
     watch(
-      () => props.enlarged,
-      (enlarged) => enlarged && enlargedMayTakeFocus(props.uid) && input.value?.focus(),
+      () => props.cell.session,
+      () => mayFocus && enlargedMayStillTakeFocus(props.cell.uid) && input.value?.focus(),
+      { flush: "post" },
     );
-    return () => h("div", { "data-uid": props.uid }, [h("textarea", { ref: input, "data-terminal": props.uid })]);
+    return () => h("div", { "data-uid": props.cell.uid }, [h("textarea", { ref: input, "data-terminal": props.cell.uid })]);
   },
 });
 const GridStub = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as PropType<Cell[]>, required: true }, expandedUid: { type: Number as PropType<number | null>, default: null } },
-  emits: ["close"],
+  emits: ["close", "agent", "session", "cwd"],
   setup: (props) => () =>
     h(
       "div",
-      props.cells.map(({ uid }) => h(Tile, { key: uid, uid, enlarged: uid === props.expandedUid })),
+      props.cells.map((cell) => h(Tile, { key: cell.uid, cell, enlarged: cell.uid === props.expandedUid })),
     ),
 });
 
@@ -58,9 +70,25 @@ async function gridAt(path: string, cells: Cell[], expanded: number | null = nul
     grid.vm.$emit("close", enlargedCell()?.uid);
     await flushPromises();
   };
-  return { enlargedCell, closeEnlarged };
+  /** The enlarged cell starts its session, saying what TerminalCell says as it does. */
+  const startEnlarged = async (session: string): Promise<void> => {
+    const cell = enlargedCell();
+    if (!cell) throw new Error("nothing is enlarged");
+    grid.vm.$emit("agent", cell.uid, { agent: "claude", customAgent: null, account: null });
+    await flushPromises();
+    announceSlotSession(cellSlotKey(cell.id), session, WORKSPACE);
+    grid.vm.$emit("session", cell.uid, session);
+    grid.vm.$emit("cwd", cell.uid, WORKSPACE);
+    await flushPromises();
+  };
+  return { enlargedCell, closeEnlarged, startEnlarged };
 }
 const focusedTerminal = (): string | null => document.activeElement?.getAttribute("data-terminal") ?? null;
+
+const typeIn = (uid: number): void => {
+  document.querySelector<HTMLElement>(`[data-terminal="${uid}"]`)?.focus();
+  expect(focusedTerminal()).toBe(String(uid));
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -82,7 +110,7 @@ describe("a conversation closed in the office", () => {
   it("gives its place to another conversation, which takes the keyboard it had", async () => {
     const { enlargedCell, closeEnlarged } = await gridAt("/office", chats());
     expect(enlargedCell()?.session).toBe(uuid(0, "a"));
-    document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
+    typeIn(0);
     await closeEnlarged();
     expect(enlargedCell()?.session).toBe(uuid(2, "a"));
     expect(focusedTerminal()).toBe(String(enlargedCell()?.uid));
@@ -100,6 +128,46 @@ describe("a conversation closed in the office", () => {
     const { enlargedCell, closeEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE), cellOf(1, "/repo")]);
     await closeEnlarged();
     expect(enlargedCell()).toMatchObject({ cwd: WORKSPACE, session: null, autoStart: true });
+  });
+
+  it("gives a new conversation the keyboard the closed one had", async () => {
+    const { enlargedCell, closeEnlarged, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE)]);
+    typeIn(0);
+    await closeEnlarged();
+    await startEnlarged(uuid(9, "a"));
+    expect(focusedTerminal()).toBe(String(enlargedCell()?.uid));
+  });
+
+  it.each([
+    ["before it closed", true],
+    ["while the new one was starting", false],
+  ])("leaves the keyboard where the user went to type %s", async (_when, before) => {
+    const { enlargedCell, closeEnlarged, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE)]);
+    if (before) elsewhere.focus();
+    else typeIn(0);
+    await closeEnlarged();
+    if (!before) elsewhere.focus();
+    await startEnlarged(uuid(9, "a"));
+    expect(enlargedCell()?.session).toBe(uuid(9, "a"));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("closed by the server, stores the new one and nothing else over what another tab stored", async () => {
+    const { enlargedCell, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE), cellOf(1, "/repo")]);
+    const theirs = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
+    const parked = theirs.cells.map((cell: Cell) => (cell.uid === 1 ? { ...cell, parked: true } : cell));
+    localStorage.setItem(STATE_KEY, JSON.stringify({ ...theirs, cells: parked, sortMode: "auto" }));
+    localStorage.setItem(OFFICE_SHOWN_KEY, "theirs");
+    announceClosedSlot(cellSlotKey(enlargedCell()?.id ?? ""));
+    await flushPromises();
+    await startEnlarged(uuid(9, "a"));
+    const stored = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
+    expect(stored.sortMode).toBe("auto");
+    expect(stored.cells.map(({ session, parked: isParked }: Cell) => [session, isParked ?? false])).toEqual([
+      [uuid(1, "a"), true],
+      [uuid(9, "a"), false],
+    ]);
+    expect(localStorage.getItem(OFFICE_SHOWN_KEY)).toBe("theirs");
   });
 
   it("on the terminals, still gives it to the cell beside it", async () => {
