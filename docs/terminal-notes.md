@@ -77,6 +77,10 @@ server   ── node-pty  ── tmux (persistence)  ── agent (claude / code
   The default stack ends in CJK faces (JP first, then KR/SC/TC): xterm reserves exactly two cells
   for a fullwidth character, and the face a browser picks for an unnamed glyph is not required to
   be em-square, so leaving CJK to the generic `monospace` fallback tears box-drawing frames.
+- `rescaleOverlappingGlyphs` (#4306) — on. Characters of ambiguous width (`①`, `℃`, `※`) get one cell,
+  and CJK faces draw them two wide, over the next character. The canvas renderer then draws one
+  inside its cell when it is more than half a cell too wide; emoji, powerline and Nerd Font glyphs
+  are left alone. The DOM renderer has no such thing.
 
 ### Character widths — measured from tmux (#3117, #3173, #3180)
 
@@ -466,7 +470,7 @@ looking) — flag them for QA on the release.
 
 | Area | Check in code | Needs user QA |
 |---|---|---|
-| Renderer / CJK | canvas addon still **loads** (the console warns when it falls back to DOM). The peer-major mismatch is expected and is not the check — a silent fallback is, because the CJK grid goes with it | long Japanese line doesn't drift off the right edge |
+| Renderer / CJK | canvas addon still **loads** (the console warns when it falls back to DOM). The peer-major mismatch is expected and is not the check — a silent fallback is, because the CJK grid goes with it | long Japanese line doesn't drift off the right edge; `①とか②` shows each digit clear of the next character |
 | Scrollbar / selection | — (no unit coverage) | scrollbar visible + synced; Option+drag selects; selection auto-scrolls past the visible screen (#782) |
 | OSC 8 links | tmux `terminal-features '*:hyperlinks'` present; xterm `linkHandler` set | click Claude statusline `PR #NNNN` → opens the PR (no confirm dialog) |
 | OSC 52 clipboard | tmux `Ms` override + `set-clipboard on` present (`planMsOverride`) | Claude auto-copy reaches the browser clipboard |

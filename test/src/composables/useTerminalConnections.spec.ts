@@ -300,10 +300,10 @@ describe("useTerminalConnections — detached-slot state replay", () => {
     }
   });
 
-  it("configures xterm with macOptionIsMeta so macOS Option acts as Meta (Alt bindings reach the PTY)", () => {
+  it("has macOS Option act as Meta (Alt bindings reach the PTY), and keeps a glyph wider than its cell, like ①, off the next one (#4306)", () => {
     mockTermState.options = {};
     conn.attach("cell-opt", target(null), { onSession: vi.fn(), onCwd: vi.fn() }, document.createElement("div"));
-    expect(mockTermState.options.macOptionIsMeta).toBe(true);
+    expect(mockTermState.options).toMatchObject({ macOptionIsMeta: true, rescaleOverlappingGlyphs: true });
     conn.release("cell-opt");
   });
 
