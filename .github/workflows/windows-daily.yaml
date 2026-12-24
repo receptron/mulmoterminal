@@ -109,11 +109,12 @@ jobs:
       - name: Test
         run: yarn test
 
-  # A scheduled run is the only one that tests Windows lint, typecheck and build, so its failure has to reach someone:
-  # report-scheduled-failure.yaml files or comments on one issue. cancelled() covers a timeout.
+  # A scheduled run is the only daily one that tests Windows lint, typecheck and build, so its failure has to reach someone:
+  # report-scheduled-failure.yaml files or comments on one issue. always(), because a job cancelled for want of a
+  # runner makes neither failure() nor cancelled() true; that workflow decides whether there is anything to report.
   report-failure:
     needs: [lint_test_windows]
-    if: (failure() || cancelled()) && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule'
     permissions:
       actions: read
       contents: read
