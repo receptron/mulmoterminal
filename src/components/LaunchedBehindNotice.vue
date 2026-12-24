@@ -16,7 +16,7 @@ watch(() => router.currentRoute.value.fullPath, dropLaunchedBehind);
     <div
       v-if="launchedBehind !== null"
       :key="launchedBehind"
-      class="pointer-events-none fixed top-[calc(var(--screen-top)+0.5rem)] left-1/2 z-[70] max-w-[420px] -translate-x-1/2 rounded-lg border border-border bg-panel px-3 py-2 font-sans text-[12px] text-fg shadow-xl"
+      class="pointer-events-none fixed top-[calc(var(--screen-top)+0.5rem)] left-1/2 z-[100] max-w-[420px] -translate-x-1/2 rounded-lg border border-border bg-panel px-3 py-2 font-sans text-[12px] text-fg shadow-xl"
     >
       {{ t("launchedBehind.opened") }}
     </div>

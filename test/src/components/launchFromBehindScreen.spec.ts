@@ -8,7 +8,6 @@ import { dropLaunchedBehind, launchedBehind } from "../../../src/composables/sho
 import { MAX_TERMINALS } from "../../../src/components/gridTabs";
 import GridView from "../../../src/components/GridView.vue";
 import LaunchedBehindNotice from "../../../src/components/LaunchedBehindNotice.vue";
-import FullScreenOverlay from "../../../src/components/FullScreenOverlay.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
   const nothing = () => () => undefined;
@@ -141,9 +140,19 @@ describe("shows the grid", () => {
     expect(place()).toBe("terminals");
   });
 
-  it("over a screen nothing was entered in since it came in front", async () => {
+  it("over the office's documents, after something was typed in its chat, which is the grid", async () => {
     await mountGrid();
-    await goTo("/collections");
+    await goTo("/office");
+    writeIn("<textarea></textarea>");
+    await goTo("/office/documents");
+    await launch();
+    expect(launchedBehind.value).toBeNull();
+    expect(place()).toBe("terminals");
+  });
+
+  it("over a screen nothing was entered in since it came in front, though the one before keeps a draft", async () => {
+    await mountGrid();
+    await goTo("/skills");
     writeIn("<textarea></textarea>");
     await goTo("/github");
     await launch();
@@ -159,30 +168,6 @@ const writeInPlugin = (markup: string): void => {
   shadow.innerHTML = markup;
   typed(shadow.firstElementChild, markup.includes("date") ? "2026-12-24" : "half a memo");
 };
-
-it("shows the grid over a screen that is only hidden when it is closed, and what is in it stays", async () => {
-  await mountGrid();
-  await goTo("/rooms");
-  const screen = mount(FullScreenOverlay, {
-    attachTo: document.body,
-    props: { open: true, regionLabel: "Rooms", closeLabel: "Close" },
-    slots: { default: "<textarea></textarea>" },
-  });
-  const field = typed(document.querySelector("textarea"), "half a reply");
-  await launch();
-  expect(place()).toBe("terminals");
-  await screen.setProps({ open: false });
-  expect(field.isConnected).toBe(true);
-  expect(field.value).toBe("half a reply");
-  // Closed, it says nothing about the screen in front of it.
-  await goTo("/github");
-  writeIn("<textarea></textarea>");
-  wrapper.findComponent(Toolbar).vm.$emit("add-terminal");
-  await flushPromises();
-  await launch();
-  expect(place()).toBe("github");
-  screen.unmount();
-});
 
 describe("the note", () => {
   const region = () => notice.get("[data-testid=launched-behind-notice]");
@@ -242,6 +227,20 @@ it("leaves the office's chat, which is the grid itself, in front", async () => {
 });
 
 describe("leaves the screen in front", () => {
+  it.each([
+    ["is still in it, as in a screen that is only hidden when closed", true],
+    ["went with it, as in one that is made anew", false],
+  ])("on coming back to a screen when what was entered %s", async (_what, kept) => {
+    await mountGrid();
+    await goTo("/skills");
+    const field = writeIn("<textarea></textarea>");
+    await goTo("/github");
+    if (!kept) field.remove();
+    await goTo("/skills");
+    await launch();
+    expect(place()).toBe(kept ? "skills" : "terminals");
+  });
+
   const stays = async (): Promise<void> => {
     await launch();
     expect(place()).toBe("collections");
@@ -271,7 +270,7 @@ describe("leaves the screen in front", () => {
   ])("when another part of the same screen was opened since: %s", async (path, name) => {
     await mountGrid();
     await goTo("/collections");
-    writeIn("<textarea></textarea>");
+    writeIn("<textarea></textarea>").remove();
     await goTo(path);
     await launch();
     expect(place()).toBe(name);

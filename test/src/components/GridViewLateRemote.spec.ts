@@ -523,6 +523,21 @@ describe("a remote terminal started from the panel over another screen", () => {
     expect(typingIn()).toBe(2);
   });
 
+  it.each([
+    ["opened", () => openCellAt({ session: null, cwd: "/w/new", remoteHost: HOST }, null)],
+    ["reopened", () => restoreCell({ session: sessionOf(41), cwd: "/w/new", remoteHost: HOST })],
+  ])("gets it as well when its cell is %s over that screen", async (_how, place) => {
+    await open([], 2);
+    document.querySelector<HTMLElement>('[data-terminal="0"]')?.focus();
+    await router.push("/github");
+    await flushPromises();
+    place();
+    await flushPromises();
+    expect(typingIn()).toBeNull();
+    await hostsAnswer();
+    expect(typingIn()).toBe(2);
+  });
+
   it("leaves it with the terminal the user goes to before that", async () => {
     await startFromPanel("start-remote");
     paletteTerminals.value?.goTo(1);

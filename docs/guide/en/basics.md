@@ -267,8 +267,8 @@ both ends.
   on a terminal's second header row, beside the code-block copy button, opens it on that terminal's
   directory (so does the `terminal-new-here` [shortcut](config.html#keymap)).
   The cell appears when you start something. With another screen in front, such as Collections, the grid
-  comes back to the front with it; if you have entered something there that leaving would lose, that
-  screen stays, and a note says the terminal opened behind it. A start that takes a while also opens
+  comes back to the front with it; if you have entered something there, such as a half-written reply,
+  that screen stays, and a note says the terminal opened behind it. A start that takes a while also opens
   behind if you have gone to another screen meanwhile. For a plain shell in a terminal's directory, use
   *New terminal here* in its path menu.
   Up to **9 cells** per page; overflow moves to the next page (tab).
