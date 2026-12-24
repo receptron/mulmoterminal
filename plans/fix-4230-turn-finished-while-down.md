@@ -25,10 +25,12 @@ The agent's own record of its turns, read once when the session is attached agai
 - That directory is settled before the transcript is asked for, so that the conversation is resumed should tmux end meanwhile.
 - A session whose hooks go to another server on the same home is left alone. Its next turn would not be heard of here.
 - The conversation can be changed (`/clear`, `/resume`) while no server is there to be told. So Claude's own list of its running
-  sessions is asked first: it has to say that this one is in the conversation whose transcript is read.
-- Something asked after that end says that the session went on, so nothing is corrected.
+  sessions is asked first: it has to say that this one is in the conversation whose transcript is read. It is read anew, not from what was kept for the names.
+- Something asked after that end says that the session went on, so nothing is corrected. Nor is anything while a subagent's
+  question is open: the end of the main turn does not close it, and the session waits for the user.
 - A Codex record still being written behind an end can be the start of the next turn. The end waits until it is whole.
-- Where the correction makes a session idle, it can be closed by itself once nobody looks at it. One that another server or a terminal of the user's is on is left until they have left; our own tmux client may have been switched away, so whose client it is counts, not how many there are.
+- Where the correction makes a session idle, it can be closed by itself once nobody looks at it. One that another server or a terminal of the user's is on is left until they have left; our own tmux client may have been switched away, so whose client it is counts, and one that cannot be told from another counts as somebody else's. So a session that two servers
+  hold is ended by neither while both run.
 - An idle session with nobody attached is ended after a while. A turn that starts within that time now takes the timer off, and
   one that was typed into within it is given the time again: a Codex turn is heard of only when its rollout is looked at.
 - A session restored as waiting for an answer waits for none once that turn is over. A turn before it that is unread stays so.

@@ -138,6 +138,12 @@ export function processStartTimes(pids: readonly number[], spawner: typeof spawn
 
 export type StartTimes = (pids: readonly number[]) => Promise<Map<number, number> | null>;
 
+const readPeersNow = async (alive: (pid: number) => boolean, starts: StartTimes): Promise<ClaudePeer[]> => {
+  const perHome = await Promise.all(agentHomeChoices("claude").map(({ home }) => readPeersIn(home, alive)));
+  const live = perHome.flat();
+  return withVerifiedStarts(live, await starts(live.map((peer) => peer.pid)));
+};
+
 let cached: { at: number; peers: Promise<ClaudePeer[]> } | null = null;
 
 /** Every live claude peer on this machine: the default home's and each account's, each one's
@@ -148,15 +154,12 @@ export function readClaudePeers(
   starts: StartTimes = processStartTimes,
 ): Promise<ClaudePeer[]> {
   if (cached !== null && now - cached.at < PEERS_CACHE_MS) return cached.peers;
-  const peers = Promise.all(agentHomeChoices("claude").map(({ home }) => readPeersIn(home, alive)))
-    .then((perHome) => perHome.flat())
-    .then(async (live) => withVerifiedStarts(live, await starts(live.map((peer) => peer.pid))))
-    .catch((): ClaudePeer[] => {
-      // Nothing above is meant to reject, and a chip is not worth a failed detail route if something
-      // does: answer no peers, and do not keep the failure for the cells asking next.
-      if (cached?.peers === peers) cached = null;
-      return [];
-    });
+  const peers = readPeersNow(alive, starts).catch((): ClaudePeer[] => {
+    // Nothing above is meant to reject, and a chip is not worth a failed detail route if something
+    // does: answer no peers, and do not keep the failure for the cells asking next.
+    if (cached?.peers === peers) cached = null;
+    return [];
+  });
   cached = { at: now, peers };
   return peers;
 }
@@ -165,9 +168,10 @@ export function forgetClaudePeers(): void {
   cached = null;
 }
 
-/** Whether the claude running in MulmoTerminal's session `id` says that it is in `conversation`. */
+/** Whether the claude running in MulmoTerminal's session `id` says that it is in `conversation`. Read anew: what the cache
+ *  says can be from before it moved on. */
 export async function claudeIsIn(id: string, conversation: string): Promise<boolean> {
-  return isInConversation(await readClaudePeers(), tmuxSessionName(id), conversation);
+  return isInConversation(await readPeersNow(isProcessAlive, processStartTimes), tmuxSessionName(id), conversation);
 }
 
 /** What the other Claude Code sessions call MulmoTerminal's session `id`, or null when no running

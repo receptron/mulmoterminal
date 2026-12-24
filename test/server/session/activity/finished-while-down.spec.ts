@@ -31,10 +31,10 @@ const isIn = vi.fn<(conversation: string) => Promise<boolean>>();
 const deps = {
   setWorking: (...of: unknown[]) => void calls.push(["working", ...of]),
   setWaiting: (...of: unknown[]) => void calls.push(["waiting", ...of]),
-  // As the real one does, it moves the record's time on.
+  // As the real one does, it moves the record's time on and puts its own label there.
   setBackground: (id: string, count: number, event?: string) => {
     calls.push(["background", id, count, event]);
-    activity.set(id, { ...activity.get(id), background: count, at: END + 60_000 });
+    activity.set(id, { ...activity.get(id), background: count, event: event ?? null, at: END + 60_000 });
   },
 };
 mkdirSync(path.dirname(claudeTranscriptFile(CWD, ID)), { recursive: true });
@@ -127,6 +127,25 @@ it.each([
   ["a turn before it is unread", { waiting: true, event: "UserPromptSubmit" }, [OVER]],
 ])("is waiting for the user no longer when %s, and only then", async (_what, restored, expected) => {
   expect(await settle([end()], { working: true, at: END - 1000, ...restored })).toEqual(expected);
+});
+
+it("is waiting for the user no longer when what it had asked is over, though agents run on", async () => {
+  const restored = { working: true, at: END - 1000, waiting: true, event: "Notification", dialogs: [PERMISSION] };
+  expect(await settle([end({ pendingBackgroundAgentCount: 2 })], restored)).toEqual([
+    ["waiting", ID, false, "EndedWhileDown"],
+    ["background", ID, 2, "EndedWhileDown"],
+    OVER,
+  ]);
+});
+
+it.each([
+  ["alone", []],
+  ["beside one of its own", [PERMISSION]],
+])("still waits for the user on what a subagent asked, %s", async (_beside, own) => {
+  const asked = { ...PERMISSION, agentId: "sub" };
+  const restored = { working: true, at: END - 1000, waiting: true, event: "Notification", dialogs: [...own, asked] };
+  expect(await settle([end({ pendingBackgroundAgentCount: 1 })], restored)).toEqual([]);
+  expect(activity.get(ID)).toMatchObject({ waiting: true, event: "Notification", dialogs: [asked] });
 });
 
 it("goes on, for any agent, when something was asked after that end", () => {

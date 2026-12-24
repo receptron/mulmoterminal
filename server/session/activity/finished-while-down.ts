@@ -19,16 +19,17 @@ const isRestoredFrom = (sessionId: string, atMs: number): boolean => {
   return restoredAt !== null && restoredAt <= atMs;
 };
 
-// Something was asked after that end, so the session went on, and what it asks is what to show.
-const askedSince = (sessionId: string, atMs: number): boolean => openDialogsOf(sessionId).some((dialog) => dialog.at > atMs);
-
-/** The turn that ended at `atMs` is over. */
-export function noteFinishedTurn(sessionId: string, atMs: number, deps: Pick<FinishedTurnDeps, "setWorking" | "setWaiting">): void {
+/** The turn that ended at `atMs` is over, with `backgroundAgents` of its agents known to run on. */
+export function noteFinishedTurn(sessionId: string, atMs: number, deps: FinishedTurnDeps, backgroundAgents = 0): void {
+  // Asked first: each change below puts its own label where the dialog's is.
   const wasAsking = blockedOnDialog(activity.get(sessionId));
   noteDialogHook(sessionId, { event: "Stop", at: atMs });
-  if (!isRestoredFrom(sessionId, atMs) || askedSince(sessionId, atMs)) return;
+  // One that the end did not close was asked later, or by a subagent: the session waits for the user, and says so already.
+  if (!isRestoredFrom(sessionId, atMs) || openDialogsOf(sessionId).length > 0) return;
   // What it asked is over with the turn, so it is no longer waiting for the user. An unread turn before that one still is.
   if (wasAsking) deps.setWaiting(sessionId, false, ENDED_WHILE_DOWN_EVENT);
+  // Before the flag: a session that is idle with nothing in the background can be reaped.
+  if (backgroundAgents > (activity.get(sessionId)?.background ?? 0)) deps.setBackground(sessionId, backgroundAgents, ENDED_WHILE_DOWN_EVENT);
   deps.setWorking(sessionId, false, ENDED_WHILE_DOWN_EVENT);
 }
 
@@ -45,8 +46,6 @@ export async function settleFinishedClaudeTurn(sessionId: string, cwd: string, d
   const transcript = transcriptIdOf(sessionId);
   if (transcript === null || !(await claude.isIn(transcript)) || transcriptIdOf(sessionId) !== transcript) return;
   const end = lastTurnEnd(readTailRecordsToTheEnd(claudeTranscriptFile(cwd, transcript)));
-  if (end === null || !isRestoredFrom(sessionId, end.atMs) || askedSince(sessionId, end.atMs)) return;
-  // Before the flag: a session that is idle with nothing in the background can be reaped.
-  if (end.backgroundAgents > (activity.get(sessionId)?.background ?? 0)) deps.setBackground(sessionId, end.backgroundAgents, ENDED_WHILE_DOWN_EVENT);
-  noteFinishedTurn(sessionId, end.atMs, deps);
+  if (end === null || !isRestoredFrom(sessionId, end.atMs)) return;
+  noteFinishedTurn(sessionId, end.atMs, deps, end.backgroundAgents);
 }

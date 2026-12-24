@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/lifecycle.js";
+import { noteFinishedTurn } from "../../../server/session/activity/finished-while-down.js";
 import { noteRestoredWorking, restoredWorkingAt } from "../../../server/session/activity/restored-working.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
@@ -514,6 +515,21 @@ describe("the reap timer", () => {
   });
 
   // A reattach within the window is the whole point: a page reload must not cost the session.
+  // The turn ended while no server listened, on a prompt that is over with it and with agents still running.
+  it("keeps a session whose finished turn left agents running, though it had asked the user something", () => {
+    vi.useFakeTimers();
+    const END = Date.now() - 1000;
+    ptys.set(ID, fakeEntry({ ws: null, tmux: true }));
+    activity.set(ID, { working: true, waiting: true, event: "Notification", dialogs: [{ kind: "permission", at: END - 500 }] });
+    noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
+    const lifecycle = createSessionLifecycle(makeDeps());
+    noteFinishedTurn(ID, END, lifecycle, 2);
+    expect(activity.get(ID)).toMatchObject({ working: false, waiting: false, background: 2 });
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(7 * 24 * 60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+  });
+
   it("cancels a pending reap", () => {
     vi.useFakeTimers();
     const deps = makeDeps();
