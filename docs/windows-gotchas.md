@@ -5,8 +5,9 @@ debugging a Windows-only failure, and before writing a path comparison, a spawn,
 `fs.watch` that will run there.
 
 Two workflows execute any of this. `windows-pr.yaml` runs on every pull request and executes `yarn test`
-and an install of the package whenever the PR touches something other than docs, plans and markdown — so a portability regression
-is caught before it reaches `main`. (It always runs and always reports: a workflow filtered out at
+and an install of the package whenever the PR touches something other than docs, plans and markdown, so
+a portability regression can be seen early. It is not a gate: a merge does not wait for it, so a
+regression can still reach `main` and be found there. (It always runs and always reports: a workflow filtered out at
 the trigger produces no check at all, which would leave a docs-only PR waiting forever on a
 required gate.) While the pull request carries the `in-review` label those jobs are held back and one
 check fails in their place; removing the label runs them. `windows-daily.yaml` is the fuller one: lint, typecheck, build and test
