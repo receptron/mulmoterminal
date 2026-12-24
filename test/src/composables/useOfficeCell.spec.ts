@@ -28,8 +28,15 @@ function setup(cells: Cell[], workspace: string | null = WORKSPACE, onChat?: () 
   // the next test's office mode and its reconnect too.
   const scope = effectScope();
   scopes.push(scope);
-  scope.run(() => useOfficeCell(state, dir, () => undefined, onChat));
-  return { state, dir };
+  const closeInGrid = scope.run(() => useOfficeCell(state, dir, () => undefined, onChat));
+  const close = (uid: number): void => {
+    const order = state.value.cells.map((each) => each.uid);
+    closeInGrid?.(uid, order, () => undefined);
+  };
+  const closeEnlarged = (): void => {
+    if (state.value.expanded !== null) close(state.value.expanded);
+  };
+  return { state, dir, close, closeEnlarged };
 }
 
 afterEach(async () => {
@@ -323,5 +330,90 @@ describe("entering the office away from its chat", () => {
     await nextTick();
     expect(state.value.cells).toHaveLength(1);
     expect(state.value.expanded).toBe(1);
+  });
+});
+
+describe("closing the conversation the office shows", () => {
+  it("shows a conversation that is left, not the terminal beside the closed one", async () => {
+    officeMode.value = true;
+    const { state, closeEnlarged } = setup([cell(1, WORKSPACE), cell(2, "/repo"), cell(3, WORKSPACE)]);
+    await nextTick();
+    expect(state.value.expanded).toBe(1);
+    closeEnlarged();
+    expect(state.value.expanded).toBe(3);
+    expect(state.value.cells).toHaveLength(2);
+  });
+
+  it("starts a conversation when none is left and the chat is on screen", async () => {
+    officeMode.value = true;
+    const { state, closeEnlarged } = setup([cell(1, WORKSPACE), cell(2, "/repo")]);
+    await nextTick();
+    closeEnlarged();
+    const shown = state.value.cells.find(({ uid }) => uid === state.value.expanded);
+    expect(shown).toMatchObject({ cwd: WORKSPACE, autoStart: true, session: null });
+    expect(state.value.cells).toHaveLength(2);
+  });
+
+  it("reports the conversation that takes its place, and a new one once it has its session", async () => {
+    const sent = reports();
+    officeMode.value = true;
+    const { state, closeEnlarged } = setup([cell(1, WORKSPACE), cell(2, "/repo"), cell(3, WORKSPACE)]);
+    await nextTick();
+    closeEnlarged();
+    await nextTick();
+    expect(sent).toEqual(["s1", "s3"]);
+    closeEnlarged();
+    await nextTick();
+    const started = state.value.expanded;
+    state.value = { ...state.value, cells: state.value.cells.map((each) => (each.uid === started ? { ...each, session: "s-new" } : each)) };
+    await nextTick();
+    expect(sent).toEqual(["s1", "s3", "s-new"]);
+  });
+
+  it("starts none behind the documents, and one when the chat is shown", async () => {
+    officeMode.value = true;
+    const chat = ref(false);
+    const { state, closeEnlarged } = setup([cell(1, WORKSPACE), cell(2, "/repo")], WORKSPACE, () => chat.value);
+    await nextTick();
+    closeEnlarged();
+    await nextTick();
+    expect(state.value.expanded).toBeNull();
+    expect(state.value.cells.map(({ uid }) => uid)).toEqual([2]);
+    chat.value = true;
+    await nextTick();
+    expect(state.value.cells.find(({ uid }) => uid === state.value.expanded)).toMatchObject({ cwd: WORKSPACE, autoStart: true });
+  });
+
+  it("chooses again when the one opened behind the documents closes before the chat is shown", async () => {
+    officeMode.value = true;
+    const chat = ref(false);
+    const { state, closeEnlarged } = setup([cell(1, "/repo"), cell(2, WORKSPACE)], WORKSPACE, () => chat.value);
+    await nextTick();
+    closeEnlarged();
+    await nextTick();
+    state.value = { ...state.value, cells: [...state.value.cells, cell(3, WORKSPACE)], nextUid: 4, expanded: 3 };
+    await nextTick();
+    closeEnlarged();
+    expect(state.value.expanded).toBeNull();
+    chat.value = true;
+    await nextTick();
+    expect(state.value.cells.find(({ uid }) => uid === state.value.expanded)).toMatchObject({ cwd: WORKSPACE, autoStart: true });
+  });
+
+  it("keeps the conversation on screen when another cell closes", async () => {
+    officeMode.value = true;
+    const { state, close } = setup([cell(1, WORKSPACE), cell(2, "/repo"), cell(3, WORKSPACE)]);
+    await nextTick();
+    state.value = { ...state.value, expanded: 3 };
+    close(2);
+    expect(state.value.expanded).toBe(3);
+  });
+
+  it("leaves the grid to enlarge the cell beside it outside the office", async () => {
+    const { state, closeEnlarged } = setup([cell(1, WORKSPACE), cell(2, "/repo"), cell(3, WORKSPACE)]);
+    state.value = { ...state.value, expanded: 1 };
+    await nextTick();
+    closeEnlarged();
+    expect(state.value.expanded).toBe(2);
   });
 });

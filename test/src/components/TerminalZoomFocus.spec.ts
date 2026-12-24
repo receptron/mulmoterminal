@@ -20,7 +20,7 @@ vi.mock("../../../src/composables/useTerminalConnections", async () => ({
   isClaudeTarget: () => false,
 }));
 import Terminal from "../../../src/components/Terminal.vue";
-import { suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
+import { noteEnlargedByClose, suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
 import { FLIP_MS } from "../../../src/components/cellFlip";
 
 const UID = 7;
@@ -40,6 +40,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  noteEnlargedByClose(null);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -61,5 +62,29 @@ it.each([
   await nextTick();
   vi.advanceTimersByTime(FLIP_MS * 2);
   expect(focused).toHaveLength(times);
+  w.unmount();
+});
+
+// The second time is after the animation, long enough for the user to have gone somewhere else.
+it.each([
+  { by: "a closed cell", noted: UID, times: 1 },
+  { by: "the user", noted: null, times: 2 },
+])("enlarged by $by, asks again after the user went to type elsewhere: $times", async ({ noted, times }) => {
+  const w = mount(Terminal, {
+    attrs: { "data-uid": UID },
+    props: { persistKey: "cell-b", connectKey: 1, sessionId: null, zoomed: true, expanded: false },
+    attachTo: document.body,
+  });
+  await nextTick();
+  focused.length = 0;
+  noteEnlargedByClose(noted);
+  await w.setProps({ expanded: true });
+  await nextTick();
+  expect(focused).toHaveLength(1);
+  const elsewhere = document.body.appendChild(document.createElement("input"));
+  elsewhere.focus();
+  vi.advanceTimersByTime(FLIP_MS * 2);
+  expect(focused).toHaveLength(times);
+  elsewhere.remove();
   w.unmount();
 });

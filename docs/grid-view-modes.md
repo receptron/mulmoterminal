@@ -34,7 +34,8 @@ different states and only the first one is true.
 **3. Which cells reach `TerminalGrid` differs by mode.** `visibleOrdered()` orders the whole flat
 cell array, then:
 
-- **un-zoomed** -> `pageSlice()`: the active page's **<=9** cells (tabs are pages of 9)
+- **un-zoomed** -> `pageSlice()`: the active page's **<=9** cells (tabs are pages of 9). On sorted tiles the one in use
+  stays on its page in another's place (`useShownCells.ts`), so what is shown is not always that slice of the order
 - **zoomed** -> no slice: **every cell on every page**
 
 So the roster and the filmstrip list *everything you have open*, while the tiled grid shows *one

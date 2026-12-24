@@ -121,7 +121,7 @@ import { useOfficeChatDrop } from "../composables/useOfficeChatDrop";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
-import { enlargedMayTakeFocus } from "../composables/sortEntrantFocus";
+import { enlargedMayStillTakeFocus, enlargedMayTakeFocus } from "../composables/sortEntrantFocus";
 import {
   CHAT_DIALOG_OPEN,
   CHAT_MAY_BE_TYPED,
@@ -2428,7 +2428,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           v-model:draft="chatDraft"
           v-model:stopped-at="chatStoppedAt"
           :attended="chatAttended"
-          :focus-on-mount="focusChatOnMount({ expanded: enlargedByUser, toggledByUser: chatToggledOn })"
+          :focus-on-mount="focusChatOnMount({ expanded: enlargedByUser && enlargedMayStillTakeFocus(uid), toggledByUser: chatToggledOn })"
           class="absolute inset-x-0 bottom-0 z-[14]"
           :class="officeView ? 'top-0' : 'top-[34px]'"
           :session-id="sessionId"

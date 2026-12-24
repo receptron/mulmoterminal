@@ -180,7 +180,8 @@ export function saveCellChange(cell: Cell, now: Cell | null, after: GridState): 
     const change = changeStoredCell(localStorage.getItem(STATE_KEY), memory, { cell, now, zoomed, others: after.cells.filter(({ uid }) => uid !== cell.uid) });
     if (!change) return false;
     // Another tab's office may have shown a conversation since, which this cell's going says nothing of.
-    const wasShown = activityKeyOf(cell) !== null && localStorage.getItem(OFFICE_SHOWN_KEY) === activityKeyOf(cell);
+    // One shown before it had a session left nothing stored, which is then what this tab stored.
+    const wasShown = localStorage.getItem(OFFICE_SHOWN_KEY) === activityKeyOf(cell) && (activityKeyOf(cell) !== null || after.expanded === cell.uid);
     if (officeMode.value && wasShown) keepOfficeShown(after, after.expanded);
     localStorage.setItem(STATE_KEY, change.text);
     memory = change.memory;
