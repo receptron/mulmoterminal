@@ -9,6 +9,7 @@ import { parsePort, portFromArgv } from "./port-from-argv.js";
 import { agentFromArgv, declaresAgent } from "./agent/agent-from-argv.js";
 import { homeScopeSuffix } from "./home-scope.js";
 import { launchDirFromArgv } from "./launch-dir-from-argv.js";
+import { workspaceDir } from "./workspace-dir.js";
 
 // `--port` is the launcher's channel (see port-from-argv.ts for why it is not an env var).
 // `PORT` is the DEV channel and must stay: `yarn dev` runs server/index.ts directly, and
@@ -72,7 +73,7 @@ export const BIND_HOST = process.env.MULMOTERMINAL_HOST || "127.0.0.1";
 
 // The workspace used as the PTY cwd and as the root for persisted session state. index.ts
 // creates it at boot before anything spawns into it.
-export const CLAUDE_CWD = process.env.CLAUDE_CWD || path.join(os.homedir(), "mulmoclaude");
+export const CLAUDE_CWD = workspaceDir(process.env.CLAUDE_CWD, os.homedir());
 
 /**
  * Is this session running IN the workspace itself, rather than in some project directory?

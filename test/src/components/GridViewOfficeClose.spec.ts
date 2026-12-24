@@ -81,7 +81,6 @@ async function gridAt(path: string, cells: Cell[], expanded: number | null = nul
     await flushPromises();
     if (onScreen) {
       grid.vm.$emit("session", cell.uid, session);
-      await flushPromises();
       grid.vm.$emit("cwd", cell.uid, RUNS_IN);
     } else announceSlotSession(cellSlotKey(cell.id), session, RUNS_IN);
     await flushPromises();

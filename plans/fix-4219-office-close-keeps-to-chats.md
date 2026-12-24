@@ -19,6 +19,9 @@ all go through.
   terminals, which is what the issue is about.
 - **No conversation left, another place on screen: none starts.** A session nobody asked for is not started behind the
   documents. It starts when the chat is shown, as on entry.
+- **One spelling of the workspace.** A conversation is one whose directory is the workspace, compared as text. The server
+  answered `CLAUDE_CWD` as written, and a session's directory without the separator at its end, so none was found and
+  another was started. It is read in the same spelling now (`server/config/workspace-dir.ts`).
 - **The keyboard.** The conversation brought up takes it only from the closed cell, or when nothing had it.
   It can take it late, once its session has answered or its animation is over, so it is asked again right then.
 - **Closed again behind the documents**, while another conversation is being opened there: chosen again too.
