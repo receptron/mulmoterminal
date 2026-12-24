@@ -12,6 +12,7 @@ import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus"
 import { startMemoryTidy, startPromote, startRepeatPromote } from "../../../src/components/library/libraryPromoteStart";
 import { skillsViewEn } from "../../../src/i18n/skillsView/en";
 import type { LibraryConversation } from "../../../common/library";
+import { agentSessionListUrl } from "../../../common/agentSessionList";
 import { openingWithoutCell, openWithoutCell } from "../../../src/composables/openWithoutCell";
 import { currentCollectionChatKey } from "../../../src/composables/useCollectionBrowse";
 import { dismissWithoutCell } from "../../../src/composables/chatsWithoutCell";
@@ -22,13 +23,13 @@ import GridView from "../../../src/components/GridView.vue";
 import NoCellBar from "../../../src/components/NoCellBar.vue";
 import SkillEvalPanel from "../../../src/components/SkillEvalPanel.vue";
 
-const { closes } = vi.hoisted(() => ({ closes: new Set<(data: unknown) => void>() }));
-vi.mock("../../../src/composables/usePubSub", async () => {
-  const { CELL_CLOSE_CHANNEL } = await import("../../../common/cellCloseChannel");
+const { heard } = vi.hoisted(() => ({ heard: new Map<string, Set<(data: unknown) => void>>() }));
+vi.mock("../../../src/composables/usePubSub", () => {
   const nothing = () => () => undefined;
-  const subscribe = (channel: string, heard: (data: unknown) => void) => {
-    if (channel === CELL_CLOSE_CHANNEL) closes.add(heard);
-    return () => closes.delete(heard);
+  const subscribe = (channel: string, hears: (data: unknown) => void) => {
+    const all = heard.get(channel) ?? new Set();
+    heard.set(channel, all.add(hears));
+    return () => all.delete(hears);
   };
   return { usePubSub: () => ({ subscribe, onReconnect: nothing, onConnect: nothing }) };
 });
@@ -52,6 +53,7 @@ const occupancy = new Map<string, { attached: boolean; runningKey: string | null
 /** The conversations a directory lists. Null: the list cannot be read. */
 let listed: string[] | null = [];
 let listedHeld = false;
+let listUrl = "";
 /** What the server says has no cell yet. */
 let unplaced: { id: string; agent: string; cwd: string; reveal: boolean }[] = [];
 
@@ -98,7 +100,7 @@ const answerFor = async (url: string): Promise<unknown> => {
   }
   if (url.includes("/api/sessions/unplaced")) return { sessions: unplaced };
   if (url.includes("/api/dir-config")) return url.includes(encodeURIComponent("/z")) ? {} : { orderPriority: 1 };
-  if (url.includes("/api/sessions?")) return listed === null ? {} : { sessions: listed.map((id) => ({ id, title: "", mtime: 1, attached: listedHeld })) };
+  if (url.includes(listUrl)) return listed === null ? {} : { sessions: listed.map((id) => ({ id, title: "", mtime: 1, attached: listedHeld })) };
   return { sessions: [] };
 };
 
@@ -172,6 +174,7 @@ beforeEach(() => {
   occupancyKnown = Promise.resolve();
   listed = [];
   listedHeld = false;
+  listUrl = agentSessionListUrl("claude", WORKTREE);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(await answerFor(String(input))))),
@@ -385,10 +388,11 @@ describe("sessions the full grid has no cell for (#4289)", () => {
     expect(lines()).toEqual([]);
   });
 
-  it("opens an ended one the server had found for the user to reopen", async () => {
+  it.each(["claude", "codex"] as const)("opens an ended %s one the server had found for the user to reopen", async (agent) => {
+    listUrl = agentSessionListUrl(agent, WORKTREE);
     await showFull("/github");
     const finish = await start(() => issue());
-    await finish({ outcome: "resumed", worktree: WORKTREE });
+    await finish({ outcome: "resumed", worktree: WORKTREE, agent });
     occupancy.set(STARTED, { attached: false, runningKey: null });
     listed = [STARTED];
     await closeFirst();
@@ -501,6 +505,23 @@ describe("sessions the full grid has no cell for (#4289)", () => {
     expect(asked).toHaveLength(2);
   });
 
+  it.each([
+    ["sessions", { id: PROMOTED, event: "closed" }],
+    ["cell-close", { sessionId: PROMOTED }],
+  ])("opens none that ended while the server was asked, as told on %s", async (channel, data) => {
+    await waitingWithRoom();
+    let tell = (): void => {};
+    occupancyKnown = new Promise((resolve) => (tell = resolve));
+    await open().trigger("click");
+    heard.get("sessions")?.forEach((hears) => hears({ id: STARTED, event: "stop" }));
+    heard.get(channel)?.forEach((hears) => hears(data));
+    tell();
+    await vi.waitFor(() => expect(openingWithoutCell.value).toBe(false));
+    await flushPromises();
+    expect([PROMOTED, STARTED].map((id) => cellOf(id) !== undefined)).toEqual([false, true]);
+    expect(lines()).toEqual([ROOM, "1 session could not be checked, so it was not opened. Try again."]);
+  });
+
   it("opens none that were dismissed while the server was asked", async () => {
     await waitingWithRoom();
     await open().trigger("click");
@@ -585,7 +606,12 @@ describe("sessions the full grid has no cell for (#4289)", () => {
     dialog.setAttribute("aria-modal", "true");
     document.body.append(dialog);
     expect(isHidden()).toBe(true);
-    dialog.remove();
+    const covered = document.createElement("div");
+    covered.toggleAttribute("inert", true);
+    document.body.append(covered);
+    covered.append(dialog);
+    expect(isHidden()).toBe(false);
+    covered.remove();
     expect(isHidden()).toBe(false);
   });
 
