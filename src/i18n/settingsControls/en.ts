@@ -54,6 +54,12 @@ export const settingsControlsEn = {
     partOf: "{part} for “{status}”",
     reset: "Back to the theme",
   },
+  configUnread: {
+    text: "This page has not read the saved settings yet. This section opens once it has, so that a change made here cannot replace them.",
+    button: "Read again",
+    reading: "Reading…",
+    failed: "The settings could not be read.",
+  },
   configReload: {
     button: "Reload config file",
     tip: "Read ~/.mulmoterminal/config.json again after editing it by hand or with an agent. The page reloads to show it.",
