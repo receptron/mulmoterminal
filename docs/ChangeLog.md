@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- A launch from the panel that had to wait, for a new worktree or for its folder to be checked, came up over a terminal you had enlarged in the meantime (#4290). It now starts behind that terminal, which keeps the screen and the keyboard.
 - Settings → Directory appearance showed **Use a project's own favicon** as on after `autoDirIcon: false` had turned it off (#4293). The icons themselves followed the setting.
 - An entry added in Settings before the page had read the config, for example while the server was restarting, replaced the whole saved list (#4278): pull-request repositories, GitLab hosts, cell launchers, phone quick commands, MCP servers, notification and push choices, toolbar pins. A section that saves to `config.json` now opens only once it has been read, and says so until then, with a **Read again** button. The clone chosen for a repository's issues is not remembered before that either, as it replaced the choices for the others.
 - A cell launcher could run another command than its label says once the list of launchers had changed (#4280): from a page that was not reloaded after **Reload config file**, and from **Run again** on a cell started before the change. It is now looked up by its label, and refused when no launcher has it. A page you stay on after **Reload config file**, because a terminal is running or the answer was lost, now shows the new settings too.
