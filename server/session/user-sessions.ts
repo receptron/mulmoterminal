@@ -53,4 +53,7 @@ export function keepUserSessions(): UserSessions {
   return kept;
 }
 
+/** True as well while none are kept: nobody can say then that the user did not. */
+export const openedByUser = async (session: string): Promise<boolean> => kept === null || (await kept.has(session));
+
 export const noteUserSession = (session: string): void => kept?.note(session);

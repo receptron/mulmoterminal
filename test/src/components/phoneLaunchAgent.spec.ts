@@ -14,7 +14,7 @@ import { router } from "../../../src/router";
 import { PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {}, onConnect: () => () => {} }),
 }));
 // Every pre-existing cell is mid-turn ("working"), which sorts BEHIND a brand-new idle one in
 // auto mode — the condition under which the grid's display order and the manual order disagree.

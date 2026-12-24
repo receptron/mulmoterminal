@@ -42,7 +42,8 @@ vi.mock("../../../src/composables/usePubSub", () => ({
       pubsub.handlers.set(channel, set);
       return () => set.delete(cb);
     },
-    onReconnect: (cb: () => void) => {
+    onReconnect: () => () => {},
+    onConnect: (cb: () => void) => {
       pubsub.reconnects.add(cb);
       return () => pubsub.reconnects.delete(cb);
     },
@@ -1642,7 +1643,7 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
 
   // CodeRabbit, on this PR. pub/sub replays room membership on reconnect but not the events missed
   // while the socket was down, so a spawn during the outage raises no "created" anyone still hears.
-  it("sweeps on pub/sub reconnect", async () => {
+  it("sweeps on every pub/sub connection, the first included", async () => {
     const MISSED = "88888888-8888-8888-8888-888888888888";
     let rows: Array<{ id: string; agent: string; cwd: string }> = [];
     const realFetch = globalThis.fetch;

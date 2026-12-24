@@ -58,3 +58,11 @@ export function closeWithError(ws: FrameSocket, message: string): void {
     ws.close();
   }
 }
+
+/** Closes the socket with the reason why no session may start in `cwd`, if there is one. */
+export function refuseFor(ws: FrameSocket, kind: string, cwd: string, reason: string | null): boolean {
+  if (!reason) return false;
+  console.warn(`[ws/${kind}] refusing a second session in ${cwd} — ${reason}`);
+  closeWithError(ws, reason);
+  return true;
+}

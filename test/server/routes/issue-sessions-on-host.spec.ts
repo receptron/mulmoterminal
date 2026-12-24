@@ -176,6 +176,7 @@ it("starts what the user queued on the agent they chose, writes down its session
   expect(await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER)).toContain("being worked on");
   expect(await second.call("startIssueSession", ISSUE, USER)).toContain(`already being worked on by session ${session}`);
   await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "codex", reveal: false }]));
+  expect(second.announced).toEqual([session]);
   expect(world.spawned).toHaveLength(1);
 });
 
@@ -216,6 +217,7 @@ it("gives a cell to one whose server stopped before that was written down", asyn
   const second = await server();
   await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER);
   await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "claude", reveal: false }]));
+  expect(second.announced).toEqual([session]);
 });
 
 it.each<[string, object, boolean]>([

@@ -6,6 +6,7 @@
 // agent needs to get there differs (codex and copilot take a flag, cursor's file has to be written
 // and approved first), so each has its own entry, kept in step with its cell in ws-routes.ts.
 import { startAlone } from "../alone-in-dir.js";
+import { giveNoCellBeside } from "../replaced-in-dir.js";
 import { randomUUID } from "node:crypto";
 import { isTerminalAgent, type TerminalAgent } from "../../../common/sessionAgent.js";
 import { accountsForAgent, isAccountAgent, type AccountAgent, type AgentAccount } from "../../../common/agentAccounts.js";
@@ -185,6 +186,7 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
     };
     const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
     const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());
+    if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
     const { onSeedSent } = options;
     if (typedInto === null) onSeedSent?.();
     else if (onSeedSent) typedInto.onPromptSent = onSeedSent;

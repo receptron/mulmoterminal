@@ -74,6 +74,9 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.
 - **An open grid gives an implementer the queue starts a cell at once, without moving to it** (`server/session/unplaced-announce.ts`): the user is at
   something else then. Only Claude's start was announced before.
+- **An agent that ended is not started again beside the one the server put in its place** (`server/session/replaced-in-dir.ts`): a start of the
+  server's own in a worktree ends the wait for a cell of whichever ended there, and a cell that such a one has already is refused, with the
+  reason, while an agent the user did not open works there. Afterwards it may go on. The user's own sessions are left beside each other.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
   looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.
