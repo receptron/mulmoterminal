@@ -151,7 +151,12 @@ export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: str
 /** What became of the pull request of one that nobody follows any more, since its implementer had stopped. */
 export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
   if (pr === "MERGED")
-    return done(item, `It was merged after its implementer had stopped, so nothing was closed. See whether ${item.run?.worktree ?? ""} is still there.`);
+    return done(
+      item,
+      item.detail === null
+        ? `It was merged after its implementer had stopped, so nothing was closed. See whether ${item.run?.worktree ?? ""} is still there.`
+        : `It was merged after its implementer had stopped. What was left before: ${item.detail}`,
+    );
   return pr === "CLOSED" ? hold(item, "closed-unmerged", item.detail) : item;
 }
 
@@ -206,8 +211,16 @@ function lineOf(item: QueuedIssue): string {
   return `- ${nameOf(item)} ${item.state}${at}${from}${why}`;
 }
 
-/** Whether a saved queue can be taken as it is: an issue left out of it would be one that nobody follows. */
-export const isSavedQueue = (saved: unknown): boolean => isUnknownArray(saved) && saved.every(isQueuedIssue);
+const isEachOnce = (names: readonly string[]): boolean => new Set(names).size === names.length;
+
+/** Whether a saved queue can be taken as it is: an issue left out of it would be one that nobody follows, and so would one of two
+ *  under one name or with one session. */
+export function isSavedQueue(saved: unknown): boolean {
+  if (!isUnknownArray(saved)) return false;
+  const items = saved.filter(isQueuedIssue);
+  const sessions = items.flatMap(({ run }) => (run === null ? [] : [run.session]));
+  return items.length === saved.length && isEachOnce(items.map(issueKey)) && isEachOnce(sessions);
+}
 
 export const listText = (items: ReadonlyMap<string, QueuedIssue>): string =>
   items.size === 0 ? "The issue queue is empty." : [...items.values()].sort(byAge).map(lineOf).join("\n");

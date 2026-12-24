@@ -19,6 +19,8 @@ export interface StartClaim {
 /** Who starts: a session, with startIssueSession, or the queue, while the issue is as it was `seen`. */
 export interface StartedBy {
   parent: string | null;
+  /** What that session was at work on when it asked: its work may end before the answer, and must not give it a helper's say. */
+  work?: QueuedIssue | undefined;
   seen?: QueuedIssue;
 }
 
@@ -29,11 +31,13 @@ export interface StartRecords {
   /** Saved first, so that a server that stops in the middle does not start it twice. Or why it is not to be started; rejects
    *  when it cannot be saved. */
   claim: (request: StartRequest, by: StartedBy) => Promise<StartClaim | string>;
+  /** The issue whose implementer that session is this moment. */
+  workOf: (session: string) => QueuedIssue | undefined;
 }
 
 export interface ClaimDeps {
   /** The issues, by key, whose last implementer is being closed. */
-  closing: ReadonlySet<string>;
+  closing: ReadonlyMap<string, unknown>;
   /** The session's agent is started under the recorder, by which its pane is known. */
   noteRecorded: (session: string) => void;
   /** The user opened it, so what it asks for is their word. */
@@ -61,18 +65,21 @@ interface Standing {
 }
 
 /** What the session is to that start, asked of the issues as they are then. */
-async function standingOf(deps: ClaimDeps, request: StartRequest, parent: string | null, current: () => Promise<Items>): Promise<(items: Items) => Standing> {
+async function standingOf(deps: ClaimDeps, request: StartRequest, { parent, work }: StartedBy): Promise<(items: Items) => Standing> {
   if (parent === null || (await deps.isUsers(parent))) return () => ({ refusal: null, from: null });
-  const askedAs = askerOf(await current(), parent, false);
   const facts = await deps.factsOf(request.repo, request.issue);
   return (items) => {
-    // An implementer whose work ends meanwhile has asked as one all the same.
-    const asker = askedAs.kind === "implementer" ? askedAs : askerOf(items, parent, false);
+    const asker = work === undefined ? askerOf(items, parent, false) : { kind: "implementer" as const, of: work };
     return { refusal: directRefusal(request, asker, { facts, existing: items.get(issueKey(request)) }), from: originOf(asker) };
   };
 }
 
-export interface Claims extends Pick<StartRecords, "claim"> {
+function workOf(items: Items, session: string): QueuedIssue | undefined {
+  const asker = askerOf(items, session, false);
+  return asker.kind === "implementer" ? asker.of : undefined;
+}
+
+export interface Claims extends Pick<StartRecords, "claim" | "workOf"> {
   /** Once every start that was claimed is made or has failed. */
   settled: () => Promise<void>;
 }
@@ -120,9 +127,10 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
     settled: async () => {
       await Promise.all(underWay);
     },
+    workOf: (session) => workOf(saved.now(), session),
     async claim(request, by) {
       const key = issueKey(request);
-      const standing = await standingOf(deps, request, by.parent, saved.current);
+      const standing = await standingOf(deps, request, by);
       const made = await saved.change((items) => {
         const known = items.get(key);
         const { refusal: refusedToThem, from } = standing(items);

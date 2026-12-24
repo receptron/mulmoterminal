@@ -88,8 +88,7 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   const text = `${watchMessage(entry, step.event)}${closed}`;
   const parentGone = (): boolean => !deps.isRunning(parent);
   // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
-  const isOver = (): boolean => parentGone() || (step.finished === "ended" && deps.isRunning(entry.session));
-  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, isOver);
+  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
   telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));
 }
 

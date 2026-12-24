@@ -187,7 +187,7 @@ describe("a start", () => {
 
   it("waits while the implementer before it is closed, which may fail", async () => {
     await startedBy(ask(7), USER);
-    world.closing.add("o/r#7");
+    world.closing.set("o/r#7", Promise.resolve());
     world.sessions.delete("s-7");
     await world.queue.add(ask(8), USER);
     await settled();

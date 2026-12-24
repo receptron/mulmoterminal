@@ -52,7 +52,7 @@ const reviewRefusal = (settings: ReviewSettings | string): string | null => (typ
 export function mountIssueSessions(app: Express, host: IssueSessionsHost): () => void {
   const { ask, review, cloneOf } = host;
   const issueSessions = new Map<string, IssueSession>();
-  const closing = new Set<string>();
+  const closing = new Map<string, Promise<void>>();
   const queue: IssueQueueOnHost = issueQueueOnHost({
     sessions: issueSessions,
     starter: () => starter,

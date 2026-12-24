@@ -25,7 +25,7 @@ export interface QueueWorld {
   sessions: Map<string, IssueSession>;
   running: Set<string>;
   users: Set<string>;
-  closing: Set<string>;
+  closing: Map<string, Promise<void>>;
   pr: BranchPr | null | typeof PR_UNREADABLE;
   /** What GitHub takes to say what an issue is. */
   factsDelay: Promise<void>;
@@ -56,10 +56,7 @@ export const told = vi.fn<(parent: string, text: string) => void>();
 export const removeWorktree = vi.fn<(worktree: string) => Promise<void>>();
 
 export const isRunning = (session: string): boolean => world.running.has(session);
-export const prOf = async (): Promise<typeof world.pr> => {
-  await world.prDelay;
-  return world.pr;
-};
+export const prOf = vi.fn<IssueQueueDeps["prOf"]>();
 
 /** The queue of a server that starts now, on what the disk holds, with the starter it has there. */
 export function server(): IssueQueueOnHost {
@@ -175,7 +172,7 @@ export function newWorld(): void {
   world.facts = new Map([7, 8, 9].map((issue) => [issue, INSIDE]));
   world.sessions = new Map();
   world.running = new Set([USER]);
-  [world.users, world.closing] = [new Set([USER]), new Set()];
+  [world.users, world.closing] = [new Set([USER]), new Map()];
   [world.pr, world.limit, world.canLook, world.failure, world.isSavable, world.now] = [null, 1, true, null, true, NOW];
   [world.refusal, world.nextId, world.prDelay, world.factsDelay] = [null, "", Promise.resolve(), Promise.resolve()];
   usedIds.clear();
@@ -186,6 +183,10 @@ export function newWorld(): void {
     return { sessionId, agent, seedRuns: true };
   });
   [recordSpawn, noteRecorded, told, removeWorktree].forEach((fn) => fn.mockReset());
+  prOf.mockReset().mockImplementation(async () => {
+    await world.prDelay;
+    return world.pr;
+  });
   showAgain.mockReset().mockResolvedValue(undefined);
   world.sendsSeed = true;
   world.queue = server();

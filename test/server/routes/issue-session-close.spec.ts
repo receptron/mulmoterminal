@@ -44,7 +44,7 @@ let loops: Map<string, ReviewLoop>;
 let calls: string[];
 let stillOpen: Set<string>;
 let leftOver: Set<string>;
-let closing: Set<string>;
+let closing: Map<string, Promise<void>>;
 let isTakenOver: boolean;
 let canLook: boolean;
 let running: Set<string>;
@@ -81,7 +81,7 @@ beforeEach(() => {
     ["owner/repo#10", loop(10, OTHER, "r-other")],
   ]);
   calls = [];
-  [stillOpen, leftOver, closing, isTakenOver] = [new Set(), new Set(), new Set(), false];
+  [stillOpen, leftOver, closing, isTakenOver] = [new Set(), new Set(), new Map(), false];
   [canLook, running] = [true, new Set()];
   noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
@@ -157,12 +157,61 @@ describe("closeImplementer", () => {
   it("says that it closes for as long as it does, also when it fails", async () => {
     const seen: string[][] = [];
     removeWorktree.mockImplementation(async () => {
-      seen.push([...closing]);
+      seen.push([...closing.keys()]);
       throw new Error("git is busy");
     });
     await closeImplementer(deps(), entry());
     expect(seen).toEqual([["owner/repo#7"]]);
     expect(closing.size).toBe(0);
+  });
+
+  it("closes two implementers of one issue one after the other, and holds the issue's place until both are over", async () => {
+    const [earlier, later] = [entry({ session: "earlier", finished: "ended" }), entry({ finished: null })];
+    sessions = new Map([earlier, later].map((one) => [one.session, one]));
+    const seen: unknown[] = [];
+    removeWorktree.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      seen.push([...sessions.keys(), closing.has("owner/repo#7")]);
+      return { removed: true };
+    });
+    const both = [closeImplementer(deps(), later, true), closeImplementer(deps(), earlier)];
+    await Promise.all(both);
+    expect(seen).toEqual([["earlier", true], [true]]);
+    expect(closing.size).toBe(0);
+  });
+
+  it("closes one only once when it is asked twice while another of its issue is closed", async () => {
+    const [earlier, later] = [entry({ session: "earlier", finished: "ended" }), entry()];
+    sessions = new Map([earlier, later].map((one) => [one.session, one]));
+    await Promise.all([closeImplementer(deps(), later), closeImplementer(deps(), earlier), closeImplementer(deps(), earlier)]);
+    expect(calls.filter((call) => call === "close earlier")).toHaveLength(1);
+  });
+
+  it("closes the reviewers it could not close when the implementer is closed again", async () => {
+    ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
+    await closeImplementer(deps(), entry());
+    expect(noteClosed).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining("r-mine"));
+    const again = sessions.get(IMPLEMENTER) ?? entry();
+    stillOpen.delete(IMPLEMENTER);
+    expect((await closeImplementer(deps(), again)).reviewersLeft).toEqual(["r-mine"]);
+    expect([...loops.keys()]).toEqual(["owner/repo#10"]);
+    expect(noteClosed).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining("r-mine"));
+  });
+
+  it("leaves the review that began while it closed the one before", async () => {
+    ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
+    const next = loop(9, OTHER, "r-next");
+    const closingOne = closeImplementer(deps(), entry());
+    loops.set("owner/repo#9", next);
+    await closingOne;
+    expect(loops.get("owner/repo#9")).toBe(next);
+  });
+
+  it("keeps what an earlier close left in the list when the user has opened it again", async () => {
+    loops.clear();
+    running.add(IMPLEMENTER);
+    expect((await closeImplementer(deps(), entry({ finished: "ended" }))).kept).toContain("opened it again");
+    expect(noteClosed).not.toHaveBeenCalled();
   });
 
   it("notes a close that broke off, since nobody else may hear of it", async () => {
@@ -225,7 +274,7 @@ describe("POST /api/plugin/closeIssueSession", () => {
     expect(calls).toEqual(["close r-mine"]);
     expect([sessions.get(IMPLEMENTER), closing.size]).toEqual([ended, 0]);
     expect(removeWorktree).not.toHaveBeenCalled();
-    expect(noteClosed.mock.calls).toEqual([[ended, null]]);
+    expect(noteClosed).not.toHaveBeenCalled();
   });
 
   it.each<[string, Partial<IssueSession>, boolean]>([
