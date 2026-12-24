@@ -114,7 +114,7 @@ describe("startIssueSession", () => {
     const answer = await call(route(), req({ ...BODY, agent: "codex" }));
     expect(answer.chatId).toBe("s-1");
     expect(answer.message).toContain("1 of 2");
-    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { isRead: false });
+    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { title: null });
     const [agent, cwd, seed] = spawn.mock.calls[0] ?? [];
     expect([agent, cwd]).toEqual(["codex", "/wt/7"]);
     expect(seed).toContain("mulmoterminal-issue-to-merge");
@@ -237,7 +237,7 @@ describe("startIssueSession", () => {
   it("starts one for the queue only where it can be reviewed, and one for a session in any clone", async () => {
     reviewless = "no reviewer declared";
     const seen = { ...BODY } as unknown as QueuedIssue;
-    expect(await starter().start({ ...BODY, agent: "claude" }, null, seen)).toBe("no reviewer declared");
+    expect(await starter().start({ ...BODY, agent: "claude" }, null, { seen, title: "Fix it" })).toBe("no reviewer declared");
     expect(failed).toHaveBeenCalledWith("no reviewer declared");
     expect(spawn).not.toHaveBeenCalled();
     expect((await call(route(), req(BODY))).chatId).toBe("s-1");
@@ -262,7 +262,7 @@ describe("startIssueSession", () => {
   it("knows a repository by one name, however it is written", async () => {
     const handler = route();
     await call(handler, req({ repo: "github.com/owner/repo", issue: 7 }));
-    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { isRead: false });
+    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { title: null });
     expect((await call(handler, req(BODY))).message).toContain("already being worked on");
   });
 

@@ -27,6 +27,8 @@ const world = vi.hoisted(() => ({
   prAsks: 0,
   /** GitHub answers `gh issue view`, which is asked beside the facts. */
   canView: true,
+  /** What the branches are named by. */
+  titles: [] as string[],
   spawned: [] as unknown[][],
   savedAtSpawn: [] as unknown[],
 }));
@@ -58,7 +60,9 @@ vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   startIssueWork: async (repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf, fetchIssue }: StartIssueWorkDeps) => {
     const { fetchIssueDetail } = await importOriginal<typeof import("../../../server/git/issue-work.js")>();
-    if ((await (fetchIssue ?? fetchIssueDetail)(repo, issue)) === null) return { ok: false, reason: "issue-not-found" };
+    const detail = await (fetchIssue ?? fetchIssueDetail)(repo, issue);
+    world.titles.push(detail?.title ?? "none");
+    if (detail === null) return { ok: false, reason: "issue-not-found" };
     world.occupancyOf = occupancyOf;
     return {
       ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
@@ -164,7 +168,7 @@ beforeEach(() => {
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
   world.replaced = null;
   [world.reviewSettings, world.clone] = [{}, "/clone"];
-  [world.prAsks, world.canView] = [0, true];
+  [world.prAsks, world.canView, world.titles] = [0, true, []];
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
 afterEach(async () => {
@@ -220,6 +224,7 @@ it("asks GitHub once what an issue of the queue is, and does ask for one that is
   await startedOne(made);
   expect(world.spawned).toHaveLength(1);
   expect(await made.call("startIssueSession", { ...ISSUE, issue: 8 }, USER)).toContain("issue-not-found");
+  expect(world.titles).toEqual(["Fix it", "none"]);
   expect(world.spawned).toHaveLength(1);
 });
 
