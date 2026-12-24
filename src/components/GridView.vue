@@ -19,11 +19,8 @@ import { rosterRow, type RosterLookups, type RowChrome } from "./rosterRow";
 import { markUnreadSlot } from "./markUnreadKey";
 import type { BundledSkillName } from "../../common/bundledSkills";
 import {
-  setSession,
-  setCwd,
   setCellAgent,
   setCellParked,
-  closeCell,
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
@@ -47,8 +44,8 @@ import {
 } from "./gridTabs";
 import { cellSlotKey, uidOfSlotKey } from "./cellSlotKey";
 import type { AttentionStatus } from "./attentionStatus";
-import { collectionTerminalClaim, publishGridSessions } from "../composables/collectionTerminalClaim";
-import { cellsToDisplay } from "./displayCells";
+import { publishGridSessions } from "../composables/collectionTerminalClaim";
+import { useShownCells } from "../composables/useShownCells";
 import { terminalMove, type GridShortcut } from "../composables/gridShortcut";
 import { useGridKeys } from "../composables/useGridKeys";
 import { closeSettings, settingsOpen } from "../composables/settingsOpener";
@@ -135,11 +132,13 @@ const noRunningTerminals = computed(() => runningCount(state.value.cells) === 0)
 const localCells = computed(() => state.value.cells.filter((c) => !isRemoteHost(c.remoteHost)));
 const statusByUid = reactive<Record<number, AttentionStatus>>({});
 const onStatus = (uid: number, s: AttentionStatus) => (statusByUid[uid] = s);
-// Which cell the cursor is in, reported up from the grid. Un-zoomed this is the only notion of
-// "the terminal I am on", so the keyboard shortcuts rotate from it.
-const focusedCellUid = ref<number | null>(null);
 // The cell order, and every cell's status it is computed from (useGridOrder.ts).
 const { statusForSort, inBackground, orderedCells, reorderable } = useGridOrder(state, localCells, statusByUid);
+// The page on screen, the whole list while zoomed, plus whatever the collection pane claimed —
+// a cell that is not rendered cannot be teleported into it (displayCells.ts, #2001).
+// `focusedCellUid` is the cell the cursor is in, reported up from the grid: the keyboard shortcuts rotate from it.
+const cellsShown = useShownCells(state, orderedCells, () => !reorderable.value);
+const { focusedCellUid, displayCells } = cellsShown;
 // At-a-glance tally across ALL pages, for the toolbar summary.
 const statusCounts = computed(() => countByStatus(state.value.cells, statusForSort.value));
 // That order as bare uids — what every transform taking "the on-screen order" wants. The FULL list,
@@ -148,14 +147,11 @@ const orderUids = computed(() => orderedCells.value.map((c) => c.uid));
 // Links into the grid so far. What a sweep asked for before the last one is not placed: it would put other
 // cells in front of the linked one. Those sessions stay marked, for the next visit or the next push.
 let linksFollowed = 0;
-const jumps = useGridJumps(state, focusedCellUid, () => orderUids.value, {
+const jumps = useGridJumps(state, cellsShown, () => orderUids.value, {
   followed: () => (linksFollowed += 1),
   place: (session, wanted) => nextTick(() => placeLinkedSession(session, wanted)),
 });
 const expandedUid = computed(() => zoomedUid(state.value));
-// The page on screen, the whole list while zoomed, plus whatever the collection pane claimed —
-// a cell that is not rendered cannot be teleported into it (displayCells.ts, #2001).
-const displayCells = computed(() => cellsToDisplay(orderedCells.value, state.value.page, expandedUid.value !== null, collectionTerminalClaim.value?.sessionId));
 // What the grid holds, for the collection pane: a chat filed under a collection whose cell is gone
 // has nothing to be shown IN, and the pane borrows cells rather than owning terminals (#2001).
 watch(() => localSessionIds(state.value.cells), publishGridSessions, { immediate: true });
@@ -352,8 +348,7 @@ function onAddTerminal() {
   }
   toggleLaunchPanel(null); // the cap lives there now, so every entry point shares it
 }
-const onSession = (uid: number, id: string) => (state.value = setSession(state.value, uid, id));
-const onCwd = (uid: number, cwd: string) => (state.value = setCwd(state.value, uid, cwd));
+const { onSession, onCwd } = gridSaves;
 const onAgent = (uid: number, report: AgentReport) => (state.value = setCellAgent(state.value, uid, report.agent, report.customAgent, report.account));
 const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(state.value, uid, parked));
 // Pass the on-screen order so closing the zoomed cell stays zoomed on its filmstrip
@@ -382,7 +377,7 @@ const onClose = (uid: number) => {
 function dropCell(closing: GridState["cells"][number]): void {
   recordClosedCellOf(closing, sessionMeta.get(activityKeyOf(closing) ?? ""));
   const onScreenOrder = displayCells.value.map((c) => c.uid);
-  state.value = closeCell(state.value, closing.uid, onScreenOrder);
+  closeInGrid(closing.uid, onScreenOrder, keepKeyboardInFront);
 }
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
@@ -461,7 +456,7 @@ provideConfigRefresh(loadConfig);
 // Office mode's one cell (officeCell.ts).
 // Mounted only there, the document tabs keep no watchers and no rows from before.
 const onOfficeChat = computed(() => router.currentRoute.value.name === OFFICE_ROUTE);
-useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value);
+const closeInGrid = useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value, gridSaves.startedUnasked);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the
@@ -655,7 +650,7 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-const startedChats = useStartedChats(state, () => orderUids.value, jumps, gridRef);
+const startedChats = useStartedChats(state, () => orderUids.value, jumps, gridRef, reorderable);
 // Place a chat the server spawned, or a session it found for the user to reopen (`resumedIn`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
@@ -910,7 +905,7 @@ onBeforeUnmount(detachSpawnedChat);
       @toggle-expand="onToggleExpand"
       @new-here="toggleLaunchPanel"
       @cell-shortcut="(uid, action) => runCellShortcut(action, uid)"
-      @focus-cell="focusedCellUid = $event"
+      @focus-cell="cellsShown.onFocusCell"
       @run="onRun"
       @run-spare="onRunSpare"
       @launch="onLaunch"

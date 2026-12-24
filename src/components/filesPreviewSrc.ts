@@ -11,6 +11,7 @@ import type { PreviewTheme } from "../../common/previewTheme";
 import { filesPageUrl, namesOneFile, stablePageUrl } from "../../common/filesPage";
 import type { FilePreviewKind } from "./filePreviewKind";
 import { bytesPath } from "./remoteCell";
+import { isOutsidePath } from "./filesOutsidePath";
 
 /** The version of the open file ON DISK, as the pane currently knows it.
  *
@@ -97,6 +98,14 @@ export function previewTabUrl(kind: FilePreviewKind, cwd: string | null, pathRel
   const route = TAB_ROUTE_BY_KIND[kind];
   if (!route) return null;
   return `${route}?${browseQuery(cwd, pathRel)}`;
+}
+
+/** The same tab for a file on a remote host, through the byte proxy (#4211). None for what the proxy has no route
+ *  for: an HTML page, and a file outside the root. */
+export function remotePreviewTabUrl(host: string, kind: FilePreviewKind, cwd: string | null, pathRel: string): string | null {
+  if (kind === "html" || isOutsidePath(pathRel)) return null;
+  const url = previewTabUrl(kind, cwd, pathRel);
+  return url === null ? null : bytesPath(host, url);
 }
 
 /** The table and JSON routes' query: `v` and the theme for `previewQuery`'s reasons, and `embed`
