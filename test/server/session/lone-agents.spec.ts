@@ -37,17 +37,36 @@ it("knows those of the server before it at once, and is on disk before the agent
 });
 
 it("starts nothing that it could not write down", async () => {
-  const { keepLoneAgents, loneAgentsIn } = await server();
+  const { noteLoneAgent, loneAgentsIn, fileOf } = await server();
   const { startAlone } = await import("../../../server/session/alone-in-dir.js");
-  const { MULMOTERMINAL_HOME } = await import("../../../server/config/env.js");
-  keepLoneAgents();
-  // A file where its folder should be.
-  rmSync(MULMOTERMINAL_HOME, { recursive: true });
-  writeFileSync(MULMOTERMINAL_HOME, "");
+  // The file has been read by then, so it is the writing that fails: a folder is where it should be.
+  await noteLoneAgent("before", "/wt/7");
+  const file = fileOf();
+  rmSync(file);
+  mkdirSync(path.join(file, "in-the-way"), { recursive: true });
   const start = vi.fn(async () => undefined);
   await expect(startAlone("own", "/wt/7", start)).rejects.toThrow();
   expect(start).not.toHaveBeenCalled();
-  expect(loneAgentsIn("/wt/7", "old")).toEqual([]);
+  expect(loneAgentsIn("/wt/7", "old")).toEqual(["before"]);
+});
+
+it("reads again what could not be read as it began, and what the server before it wrote until it listened", async () => {
+  const first = await server();
+  await first.noteLoneAgent("own", "/wt/7");
+  const file = first.fileOf();
+  const text = readFileSync(file, "utf8");
+  rmSync(file);
+  mkdirSync(file);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const second = await server();
+  expect(second.loneAgentsIn("/wt/7", "old")).toEqual([]);
+  rmSync(file, { recursive: true });
+  writeFileSync(file, text);
+  expect(second.loneAgentsIn("/wt/7", "old")).toEqual(["own"]);
+  await first.noteLoneAgent("late", "/wt/7");
+  expect(second.loneAgentsIn("/wt/7", "old")).toEqual(["own"]);
+  second.readLoneAgentsAgain();
+  expect(second.loneAgentsIn("/wt/7", "old")).toEqual(["own", "late"]);
 });
 
 it("goes on with its own when the file is damaged", async () => {

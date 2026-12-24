@@ -60,10 +60,17 @@ describe("replacedReason", () => {
     expect(await reason()).toBeNull();
   });
 
+  it("finds the one that works among several, by tmux alone", async () => {
+    await noteLoneAgent(idOf(7), DIR);
+    await noteLoneAgent(OTHER, DIR);
+    known.agents = [OTHER];
+    expect(await reason()).toContain(`${OTHER} already works in ${DIR}`);
+  });
+
   it("holds it while tmux does not say whether that one still works, and names it when it is known all the same", async () => {
     await noteLoneAgent(OTHER, DIR);
     known.agents = null;
-    expect(await reason()).toContain(`did not say whether session ${OTHER} still works`);
+    expect(await reason()).toContain(`did not say whether ${OTHER} still works`);
     ptys.set(OTHER, { cwd: DIR, agent: "codex" } as never);
     expect(await reason()).toContain("already works in");
   });

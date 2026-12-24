@@ -81,6 +81,8 @@ interface Server {
   announced: string[];
   loops: Map<string, ReviewLoop>;
   exit: () => Promise<unknown>;
+  /** It has its address now. */
+  listen: () => void;
 }
 
 const endedIf = (ended: boolean): { ended: boolean; wasKilled: boolean } => ({ ended, wasKilled: ended });
@@ -131,7 +133,16 @@ async function server({
     return message;
   };
   exits.push(drainPersistQueues);
-  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, announced, modules: { registry, lone }, loops, exit: drainPersistQueues };
+  return {
+    call,
+    isKept: isKeptForWork,
+    unplaced: registry.unplacedSessionRows,
+    announced,
+    modules: { registry, lone },
+    loops,
+    exit: drainPersistQueues,
+    listen: startSavedWork,
+  };
 }
 
 beforeEach(() => {
@@ -237,6 +248,15 @@ it.each<[string, object, boolean]>([
   world.held = null;
   const second = await server();
   expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([isKept, false]);
+});
+
+it("knows of one that the server before it started while this one was not listening yet", async () => {
+  const first = await server();
+  const second = await server({ isListening: false });
+  await first.modules.lone.noteLoneAgent("late", "/wt/7");
+  expect(second.modules.lone.loneAgentsIn("/wt/7", STRANGER)).toEqual([]);
+  second.listen();
+  expect(second.modules.lone.loneAgentsIn("/wt/7", STRANGER)).toEqual(["late"]);
 });
 
 it("leaves the worktree to the next implementer when the one before is closed", async () => {

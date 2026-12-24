@@ -76,7 +76,9 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   something else then. Only Claude's start was announced before.
 - **No agent is started beside one the server started alone** (`server/session/lone-agents.ts`, `alone-in-dir.ts`, `replaced-in-dir.ts`): the
   server writes down which session it starts alone and where before it starts it, in a file of its own, and asks right before every start of an
-  agent. So a cell of one that ended there before is refused, with the reason, while the other works. What cannot be written down is not started. Connecting to one that runs is no start.
+  agent. So a cell of one that ended there before is refused, with the reason, while the other works. Until tmux has
+  answered for the first time, one that was ever started alone there may still work, so none is started. What cannot be written down is not
+  started. Connecting to one that runs is no start.
   The place belongs to the session, whoever opens it again, and apart from what became of its issue: a session can outlive both. Agents the
   user started are left beside each other.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.

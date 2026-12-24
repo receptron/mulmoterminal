@@ -119,7 +119,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("startAgentPty", () => {
   it("starts nothing for one that is to be alone where another has come", async () => {
-    const start = generateStart(0);
+    const start = { ...generateStart(0), cwd: "/wt/another came" };
     ptys.set("another", { cwd: start.cwd, agent: "claude" } as never);
     await expect(startAlone(start.sessionId, start.cwd, async () => startAgentPty(start))).rejects.toThrow("already works in");
     expect(spawnCalls).toEqual([]);
@@ -307,6 +307,7 @@ describe("startAgentPty beside one that the server started alone", () => {
     ["in psmux", { tmux: true, psmux: true }],
   ])("starts no agent there %s, but connects to one, and starts a shell", async (what, how) => {
     Object.assign(outcome, { reattached: false, throws: false, ...how });
+    vi.spyOn(heldSessions, "isKnown").mockReturnValue(true);
     const start = { ...generateStart(0), cwd: `/wt/lone ${what}`, agent: "cursor" as const };
     const own = { ...start, sessionId: `own ${what}` };
     await startAlone(own.sessionId, own.cwd, async () => startAgentPty(own));

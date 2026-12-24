@@ -13,6 +13,8 @@ type Client = Pick<PtyEntry, "recordsExit" | "reattached">;
 
 export interface HeldSessions {
   has: (session: string) => boolean;
+  /** False until tmux has answered once: nothing it holds is known by then. */
+  isKnown: () => boolean;
   /** Its terminal here is gone, and tmux was just seen to hold it. */
   note: (session: string) => void;
   /** Asks tmux again; false when it did not answer, and what was known stays. */
@@ -75,6 +77,7 @@ export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
   const noted = new Map<string, number>();
   return {
     has: (session) => held.has(session) || noted.has(session),
+    isKnown: () => answered > 0,
     note: (session) => noted.set(session, asked),
     noteRecorded: over.noteRecorded,
     isAgentOver: over.isAgentOver,

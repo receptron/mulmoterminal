@@ -12,8 +12,13 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", async (importOriginal) =>
   ptyWouldReattach: () => wouldReattach.value,
 }));
 
-const besides = vi.hoisted(() => ({ calls: [] as string[][] }));
-vi.mock("../../../../server/session/replaced-in-dir.js", () => ({ giveNoCellBeside: async (...of: string[]) => void besides.calls.push(of) }));
+const besides = vi.hoisted(() => ({ calls: [] as string[][], delay: undefined as Promise<void> | undefined }));
+vi.mock("../../../../server/session/replaced-in-dir.js", () => ({
+  giveNoCellBeside: async (...of: string[]) => {
+    besides.calls.push(of);
+    await besides.delay;
+  },
+}));
 
 const { createIssueSessionSpawner, requestedIssueAccount, requestedIssueAgent } = await import("../../../../server/session/spawn/issue-session-spawn.js");
 import type { AgentAccount } from "../../../../common/agentAccounts";
@@ -89,6 +94,21 @@ describe("createIssueSessionSpawner", () => {
     expect(onSeedSent).toHaveBeenCalledTimes(isTyped ? 0 : 1);
     terminals[0]?.onPromptSent?.();
     expect(onSeedSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("hears that the seed was typed while the start is still being finished", async () => {
+    let finish = (): void => undefined;
+    besides.delay = new Promise((resolve) => (finish = resolve));
+    besides.calls.length = 0;
+    const { spawn, terminals } = setup();
+    const onSeedSent = vi.fn();
+    const started = spawn("codex", CWD, SEED, true, null, { alone: true, onSeedSent });
+    await vi.waitFor(() => expect(besides.calls).toHaveLength(1));
+    terminals[0]?.onPromptSent?.();
+    expect(onSeedSent).toHaveBeenCalledTimes(1);
+    finish();
+    besides.delay = undefined;
+    await started;
   });
 
   it.each(TERMINAL_AGENTS)("starts %s through its own spawner, and nothing else", async (agent) => {

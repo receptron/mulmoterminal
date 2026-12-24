@@ -93,6 +93,23 @@ it("holds only the one that is to start alone, and only while it starts", async 
   await startAlone("second", DIR, async () => requireStillAlone("second"));
 });
 
+it("lets nobody start where one was started alone until tmux has said for the first time what runs", async () => {
+  await startAlone("own", DIR, async () => undefined);
+  expect(notBesideReason("old", DIR)).toContain("tmux did not say whether own still works");
+  expect([notBesideReason("own", DIR), notBesideReason("old", `${DIR}/server`)]).toEqual([null, null]);
+  await heldSessions.look();
+  expect(notBesideReason("old", DIR)).toBeNull();
+});
+
+it("finds the one at work among those that were started alone there one after another", async () => {
+  await heldSessions.look();
+  for (const session of ["first", "second", "third"]) await startAlone(session, DIR, async () => undefined);
+  enter("second", DIR);
+  expect(notBesideReason("old", DIR)).toBe(`session second already works in ${DIR}`);
+  ptys.clear();
+  expect(notBesideReason("old", DIR)).toBeNull();
+});
+
 it("lets nobody start beside one that was started alone, from its start on and for as long as it works", async () => {
   await startAlone("own", DIR, async () => {
     expect(notBesideReason("old", DIR)).toBeNull();

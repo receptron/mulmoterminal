@@ -3,7 +3,7 @@
 import { canonicalPath } from "../infra/fs/canonical-path.js";
 import { isWithin } from "../infra/fs/path-within.js";
 import { isTerminalAgent } from "../../common/sessionAgent.js";
-import { agentsHere, isAtWorkOnHost } from "./agents-at-work.js";
+import { agentsHere, heldSessions, isAtWorkOnHost } from "./agents-at-work.js";
 import { loneAgentsIn, noteLoneAgent } from "./lone-agents.js";
 
 export const isIn = (dir: string, cwd: string): boolean => isWithin(canonicalPath(dir), canonicalPath(cwd));
@@ -15,10 +15,16 @@ export const worksAlready = (session: string, dir: string): Error => new Error(`
 
 const startingAlone = new Map<string, string>();
 
+export const notSaid = (sessions: readonly string[], dir: string): string =>
+  `tmux did not say whether ${sessions.join(", ")} still works in ${dir}. Try again in a moment.`;
+
 /** Why `session` may not be started in `dir`: an agent that was started alone there works there. */
 export function notBesideReason(session: string, dir: string): string | null {
-  const other = loneAgentsIn(dir, session).find(isAtWorkOnHost);
-  return other === undefined ? null : worksAlready(other, dir).message;
+  const others = loneAgentsIn(dir, session);
+  const other = others.find(isAtWorkOnHost);
+  if (other !== undefined) return worksAlready(other, dir).message;
+  // Those of the server before this one, until tmux has answered for the first time.
+  return others.length > 0 && !heldSessions.isKnown() ? notSaid(others, dir) : null;
 }
 
 /** The start of `session`, which fails when an agent is in `dir` by the time its own would be started. */
