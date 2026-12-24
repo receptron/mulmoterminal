@@ -3,11 +3,11 @@
 // our own client, is either: with no PTY here, our client switched to another session, or keys not
 // reaching the pane, the digit would not land on this session's dialog.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakePtyEntry } from "../../helpers/fakePtyEntry";
+import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import type { KeyRoute } from "../../../server/infra/process/tmux-key-route";
 
-// fakePtyEntry's pid is 1.
-const OPEN: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: 1, readonly: false, keyTable: "root" }] };
+const { pid: OUR_CLIENT } = fakePty();
+const OPEN: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: OUR_CLIENT, readonly: false, keyTable: "root" }] };
 const pane = vi.hoisted(() => ({ route: null as KeyRoute | null, styled: "" as string | null, captures: 0, alone: true, recorded: [] as boolean[] }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -87,7 +87,7 @@ describe("permissionScreenText", () => {
     ptys.set(ID, fakePtyEntry({ tmux: false, buffer: MENU }));
     expect(await permissionScreenText(ID)).toBe("");
     ptys.set(ID, fakePtyEntry({ tmux: true }));
-    pane.route = { ...OPEN, clients: [{ pid: 2, readonly: false, keyTable: "root" }] };
+    pane.route = { ...OPEN, clients: [{ pid: OUR_CLIENT + 1, readonly: false, keyTable: "root" }] };
     expect(await permissionScreenText(ID)).toBe("");
     expect(pane.captures).toBe(0);
   });
@@ -98,8 +98,8 @@ describe("permissionScreenText", () => {
     const unreachable: KeyRoute[] = [
       { ...OPEN, pane: { inMode: true, inputOff: false } },
       { ...OPEN, pane: { inMode: false, inputOff: true } },
-      { ...OPEN, clients: [{ pid: 1, readonly: true, keyTable: "root" }] },
-      { ...OPEN, clients: [{ pid: 1, readonly: false, keyTable: "prefix" }] },
+      { ...OPEN, clients: [{ pid: OUR_CLIENT, readonly: true, keyTable: "root" }] },
+      { ...OPEN, clients: [{ pid: OUR_CLIENT, readonly: false, keyTable: "prefix" }] },
       { ...OPEN, pane: null },
       { ...OPEN, clients: null },
     ];
