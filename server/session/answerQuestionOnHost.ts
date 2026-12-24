@@ -72,7 +72,9 @@ export async function answerQuestionOnHost(
 ): Promise<AnswerResult> {
   const wasOnRecord = onRecord(sessionId, toolUseId);
   // A client told "closed" calls the question answered: not one that was never recorded, or that is still there and only cannot be answered from here.
-  const isUnanswered = (): boolean => !wasOnRecord || (onRecord(sessionId, toolUseId) && !isLiveQuestion(sessionId, toolUseId));
+  // What was typed may only have moved its cursor, or have gone to tmux, picking the session in another cell.
+  const isUnanswered = (): boolean =>
+    !wasOnRecord || (onRecord(sessionId, toolUseId) && (!isLiveQuestion(sessionId, toolUseId) || otherWriteCount(sessionId) !== 0));
   const refusedAs = (): AnswerFailure => (!liveOnly && isUnanswered() ? "unwritable" : "closed");
   const deps = {
     callsOf,

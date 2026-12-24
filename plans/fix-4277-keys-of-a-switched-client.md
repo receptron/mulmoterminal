@@ -19,6 +19,8 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
 - What is typed while it shows another session counts for that one as well: how much was typed since a dialog opened, and when.
   It counts at once for the session last known, and for the one tmux then names, at the time it was typed. Being told of one
   key too many only makes the host wait or refuse.
+- An answer refused for a key while its question is still on record is no longer called "already answered": the chat hid the question
+  for that, and the key may only have picked the session. It says to answer in the terminal.
 - A Ctrl-C counts as a key like any other, not as a Ctrl-C. After one the host takes the input box to be empty and sends without
   clearing it. The key may have gone to a popup over that session, and a draft would then be sent along.
 - A key does not count for a dialog that opened after it was typed, nor against a Stop or an answer the host wrote after it.
@@ -38,6 +40,8 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
 - A dialog of the other session dismissed with keys from here stays on record until its next hook, as before. The screen may close one
   (`dismissedDialog.ts`) only after a write to that session, and these keys do not count as one there: the key may have been the one
   that picked the session.
+- A permission prompt answered from the phone in the moment such a key is counted is still called no longer open. After a grant it stays
+  on record for the whole call, so "typed into, and on record" mostly means answered there.
 - A client that is not a cell's (a tmux attached in another terminal), as before.
 - Item 2 is done in #4263. Item 3 (a second server on the same home) is out of scope: the maintainer decided on #4053 that two
   servers sharing a home need not agree.
