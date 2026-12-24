@@ -52,6 +52,7 @@ let closing: Map<string, Promise<void>>;
 let leaving: Map<symbol, string>;
 let isTakenOver: boolean;
 let canLook: boolean;
+/** Something runs in its terminal, be it a shell beside the agent. */
 let running: Set<string>;
 const noteClosed = vi.fn<IssueSessionCloseDeps["noteClosed"]>();
 const takeStock = vi.fn<IssueSessionCloseDeps["takeStock"]>();
@@ -65,16 +66,18 @@ function deps(): IssueSessionCloseDeps {
     close: (session) => {
       calls.push(`close ${session}`);
       if (session === "throws") throw new Error("tmux gone");
-      return { ended: !stillOpen.has(session), wasKilled: !stillOpen.has(session) && !unanswered.has(session) };
+      const ended = !stillOpen.has(session);
+      const wasKilled = ended && !unanswered.has(session);
+      if (wasKilled && !slow.has(session)) running.delete(session);
+      return { ended, wasKilled };
     },
-    isGone: async (session) => !leftOver.has(session) && !unanswered.has(session) && !slow.has(session),
+    isGone: async (session) => !running.has(session) && !leftOver.has(session) && !unanswered.has(session) && !slow.has(session),
     isEnding: (session) => slow.has(session),
     takeStock,
     closing,
     leaving,
     isTakenOver: () => isTakenOver,
     lookAtSessions: async () => canLook,
-    isRunning: (session) => running.has(session),
     noteClosed,
     dropWorkspace,
     removeWorktree,
@@ -208,6 +211,17 @@ describe("closeImplementer", () => {
     stillOpen.delete(IMPLEMENTER);
     expect((await closeImplementer(deps(), again, { holdsPlace: true })).reviewersLeft).toEqual(["r-mine"]);
     expect(noteClosed).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining("r-mine"));
+  });
+
+  it("leaves a reviewer that would not close to the user, who may have opened it again, while something runs in it", async () => {
+    ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
+    const of = entry();
+    await closeImplementer(deps(), of);
+    stillOpen.clear();
+    running.add("r-mine");
+    calls = [];
+    expect(await closeImplementer(deps(), of)).toMatchObject({ reviewersClosed: [], reviewersLeft: ["r-mine"], implementerClosed: true });
+    expect(calls).not.toContain("close r-mine");
   });
 
   it("keeps the worktree of a reviewer it closes late while the one after it, in the same, stays open", async () => {
@@ -363,12 +377,12 @@ describe("POST /api/plugin/closeIssueSession", () => {
   it.each([
     ["tmux did not answer", (): unknown => unanswered.add(IMPLEMENTER)],
     ["it took long to end", (): unknown => slow.add(IMPLEMENTER)],
+    ["tmux refused to end it", (): unknown => stillOpen.add(IMPLEMENTER)],
   ])("does not end what the user opened after its work was over and %s", async (_what, given) => {
     given();
     expect(await call({ session: IMPLEMENTER })).toContain("Could not close");
     expect(sessions.get(IMPLEMENTER)?.finished).toBe("merged");
-    unanswered.clear();
-    slow.clear();
+    [unanswered, slow, stillOpen].forEach((these) => these.clear());
     running.add(IMPLEMENTER);
     loops.set("owner/repo#11", loop(11, IMPLEMENTER, "r-theirs"));
     calls = [];
@@ -403,12 +417,13 @@ describe("POST /api/plugin/closeIssueSession", () => {
     expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
   });
 
-  it("ends one that would not end the first time, though it still runs", async () => {
+  it("leaves one that would not end the first time to the user while it still runs, and ends it by force", async () => {
     stillOpen.add(IMPLEMENTER);
     running.add(IMPLEMENTER);
     await call({ session: IMPLEMENTER });
     stillOpen.clear();
-    expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
+    expect(await call({ session: IMPLEMENTER })).toContain("The user closes its cell");
+    expect(await call({ session: IMPLEMENTER, force: true })).toContain("Closed implementer session");
   });
 
   it("leaves the reviewers of one that the user has opened again before the close", async () => {

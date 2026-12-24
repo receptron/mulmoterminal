@@ -153,11 +153,12 @@ describe("reap", () => {
     ["still holds it", [ID], true],
     ["does not answer", null, true],
   ])("knows where the agent of a session is that it could not end, when tmux %s", (_what, held, isThere) => {
-    ptys.set(ID, fakeEntry({ tmux: true, cwd: "/survivor" }));
+    const cwd = `/survivor/${held}`;
+    ptys.set(ID, fakeEntry({ tmux: true, cwd }));
     vi.mocked(tmuxKillSession).mockReturnValueOnce(false);
     vi.mocked(tmuxHeldSessionIds).mockReturnValueOnce(held);
     createSessionLifecycle(makeDeps()).reap(ID);
-    expect(agentHereIn("/survivor")).toBe(isThere ? ID : undefined);
+    expect(agentHereIn(cwd)).toBe(isThere ? ID : undefined);
   });
 
   // Restart is reap then spawn, and the spawn reads the mark to resume the conversation the cell

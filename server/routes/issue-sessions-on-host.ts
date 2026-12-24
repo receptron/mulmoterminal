@@ -75,7 +75,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
   });
   const closeDeps: IssueSessionCloseDeps = {
     ...{ sessions: issueSessions, closing, leaving, ...review },
-    ...{ isGone: isGoneOnHost, isEnding, lookAtSessions: heldSessions.look, isRunning: isAtWorkOnHost, noteClosed: queue.noteClosed },
+    ...{ isGone: isGoneOnHost, isEnding, lookAtSessions: heldSessions.look, noteClosed: queue.noteClosed },
     takeStock: queue.notReady,
     isTakenOver: (entry) =>
       starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && other.worktree === entry.worktree),

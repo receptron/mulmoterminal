@@ -21,7 +21,6 @@ export interface IssueSessionCloseDeps {
   isEnding: (session: string) => boolean;
   /** Looks again which sessions run; false when that cannot be told now. */
   lookAtSessions: () => Promise<boolean>;
-  isRunning: (session: string) => boolean;
   /** It was closed as `finished` says, or is still at work when that says nothing, but for what `left` says. */
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
   /** Takes up the implementers of the server before this one, or says why that cannot be done now. */
@@ -37,23 +36,23 @@ export interface IssueSessionCloseDeps {
   removeWorktree: (of: Pick<IssueSession, "worktree" | "branch" | "repo">) => Promise<WorktreeOutcome>;
 }
 
-/** "unsure" when it was not seen to run any more, and yet it is not certain that nothing of it is left. */
-type Closed = "closed" | "open" | "unsure";
+const NOT_CLOSED = { isClosed: false, wasKilled: false } as const;
 
-async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<{ closed: Closed; wasKilled: boolean }> {
+/** `isClosed` once it is certain that nothing of it is left; `wasKilled` when this ended it, certain or not. */
+async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<{ isClosed: boolean; wasKilled: boolean }> {
   try {
     const { ended, wasKilled } = deps.close(session);
-    if (!ended) return { closed: "open", wasKilled: false };
-    if (await deps.isGone(session)) return { closed: "closed", wasKilled };
-    return { closed: "unsure", wasKilled: wasKilled && !deps.isEnding(session) };
+    if (!ended) return NOT_CLOSED;
+    if (await deps.isGone(session)) return { isClosed: true, wasKilled };
+    return { isClosed: false, wasKilled: wasKilled && !deps.isEnding(session) };
   } catch (err) {
     console.error(`[closeIssueSession] could not close session ${session}: ${messageOf(err)}`);
-    return { closed: "open", wasKilled: false };
+    return NOT_CLOSED;
   }
 }
 
-/** Implementers whose work is over and whose close was not certain: what runs under one after that may be the user's, so
- *  only one that runs no more is closed again. */
+/** Implementers whose work is over and that a close was tried of, in vain or without certainty. By the next one the user may
+ *  have opened it again, and nothing tells that from one that never ended: so it is closed only when nothing of it is left. */
 const maybeTheUsers = new WeakSet<IssueSession>();
 
 /** The reviewers a close could not end. */
@@ -66,9 +65,12 @@ const stillOpen = new WeakMap<IssueSession, ReviewLoop[]>();
 async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSession): Promise<{ closed: string[]; left: string[] }> {
   const authored = [...deps.loops].filter(([, loop]) => loop.author === implementer.session);
   authored.forEach(([key]) => deps.loops.delete(key));
-  const started = [...(stillOpen.get(implementer) ?? []), ...authored.map(([, loop]) => loop).filter((loop) => loop.reviewer !== "")];
-  const areClosed = await Promise.all(started.map((loop) => closeOne(deps, loop.reviewer)));
-  const closed = started.filter((_, index) => areClosed[index]?.closed === "closed");
+  const triedBefore = stillOpen.get(implementer) ?? [];
+  const started = [...triedBefore, ...authored.map(([, loop]) => loop).filter((loop) => loop.reviewer !== "")];
+  // As with the implementer: what still runs in one that was tried before may be the user's.
+  const isKept = async (loop: ReviewLoop): Promise<boolean> => triedBefore.includes(loop) && !(await deps.isGone(loop.reviewer));
+  const areClosed = await Promise.all(started.map(async (loop) => ((await isKept(loop)) ? NOT_CLOSED : closeOne(deps, loop.reviewer))));
+  const closed = started.filter((_, index) => areClosed[index]?.isClosed);
   const left = started.filter((loop) => !closed.includes(loop));
   // Two of one pull request share a worktree.
   const isEmpty = ({ workspace }: ReviewLoop): boolean => !left.some((other) => other.workspace === workspace);
@@ -149,10 +151,8 @@ async function closeNow(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
 async function whyKept(deps: IssueSessionCloseDeps, session: string): Promise<string | null> {
   if (!(await deps.lookAtSessions())) return "MulmoTerminal cannot tell now whether it runs again. Try again in a moment.";
   if (deps.isEnding(session)) return "it was told to end and has not yet. Try again in a moment.";
-  return deps.isRunning(session) ? "the user has opened it again, or it never ended. The user closes its cell." : null;
+  return (await deps.isGone(session)) ? null : "something still runs in it: the user has opened it again, or it never ended. The user closes its cell.";
 }
-
-const NOT_TRIED = { closed: "open", wasKilled: false } as const;
 
 async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForced: boolean): Promise<CloseResult> {
   const isClosedAsEnded = (entry.finished === "ended" || maybeTheUsers.has(entry)) && !isForced;
@@ -167,11 +167,10 @@ async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
   }
   const reviewers = await closeReviewers(deps, entry);
   const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
-  const { closed, wasKilled } = kept === null ? await closeOne(deps, entry.session) : NOT_TRIED;
-  const implementerClosed = closed === "closed";
+  const { isClosed: implementerClosed, wasKilled } = kept === null ? await closeOne(deps, entry.session) : NOT_CLOSED;
   // One that was ended is not followed on, now or after a restart: its merge would end what the user has opened since.
   const endAs = wasKilled && !implementerClosed ? (finished ?? "ended") : finished;
-  if (closed === "unsure" && endAs !== null) maybeTheUsers.add(entry);
+  if (!implementerClosed && endAs !== null) maybeTheUsers.add(entry);
   if (!implementerClosed) deps.sessions.set(entry.session, Object.assign(entry, { finished: endAs }));
   const worktree = implementerClosed ? await worktreeAfterClose(deps, entry) : null;
   return { reviewersClosed: reviewers.closed, reviewersLeft: reviewers.left, implementerClosed, kept, worktree };
