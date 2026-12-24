@@ -6,7 +6,6 @@
 // restart. Claude survives the same restart via its HTTP hooks; codex has only this tail.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createCodexSpawner } from "../../../../../server/session/spawn/agents/spawn-codex.js";
-import { noteClientLost } from "../../../../../server/session/agents-at-work.js";
 import { claimedCodexRollouts, ptys } from "../../../../../server/session/registry.js";
 import type { SpawnDeps } from "../../../../../server/session/spawn/spawn-deps.js";
 import { codexPermissionHookOverride } from "../../../../../server/agents/codex/codex-hook.js";
@@ -169,17 +168,6 @@ describe("createCodexSpawner", () => {
     expect(mocks.watcherCancelled?.()).toBe(true);
     ptys.delete(SID);
     expect(mocks.watcherCancelled?.()).toBe(true);
-  });
-
-  it("goes on looking for the rollout of an agent that only lost its terminal here, and tails nothing for that one", async () => {
-    mocks.found = { id: ROLLOUT_ID, file: OPEN_ROLLOUT };
-    spawn()(SID, null, null, "/w", false);
-    noteClientLost(SID);
-    ptys.delete(SID);
-    expect(mocks.watcherCancelled?.()).toBe(false);
-    await settle();
-    expect(mocks.remembered).toEqual([{ sessionId: SID, conversationId: ROLLOUT_ID, cwd: "/w" }]);
-    expect(mocks.tracked).toEqual([]);
   });
 
   it("watches for a fresh session's rollout to appear, and tails nothing yet", () => {

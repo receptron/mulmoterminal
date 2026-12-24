@@ -281,12 +281,6 @@ describe("watchIssueSessions", () => {
     ).toBe(false);
   });
 
-  it("does not ask gh about an implementer with no branch", async () => {
-    sessions.set("s-1", { ...entry("s-1", 7), branch: null });
-    await watchIssueSessions(deps());
-    expect(prOf.mock.calls.map(([, branch]) => branch)).toEqual(["issue/8"]);
-  });
-
   it("keeps looking at the others when one look fails, or a delivery throws", async () => {
     // A gh that threw outright, not one that answered nothing readable.
     prOf.mockImplementation(async (_repo, branch) => {

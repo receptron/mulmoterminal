@@ -12,7 +12,7 @@ vi.mock("../../../server/git/clone-to-work-in.js", () => ({ cloneToWorkIn: () =>
 
 const scratch = takeScratchHome("mt-review-host-");
 const { mountReviewRoutes } = await import("../../../server/routes/app-routes.js");
-const { heldSessions } = await import("../../../server/session/agents-at-work.js");
+const { noteClientLost } = await import("../../../server/session/agents-at-work.js");
 const { ptys } = await import("../../../server/session/registry.js");
 scratch.release();
 
@@ -23,14 +23,17 @@ beforeEach(() => {
 });
 
 it("goes by what tmux holds too, for authors, reviewers and those a line is typed to", () => {
-  heldSessions.note("held");
+  // It has lost its terminal here, and tmux has it still.
+  ptys.set("held", { agent: "claude" } as never);
+  noteClientLost("held");
+  ptys.delete("held");
   ptys.set("here", { agent: "codex" } as never);
   const [loops, issues] = [given.loops, given.issues] as [Given, Given];
   const asked = (ask: ((session: string) => unknown) | undefined): unknown[] => ["held", "here", "gone"].map((session) => ask?.(session));
   expect(asked(loops.isRunning)).toEqual([true, true, false]);
   expect(asked(loops.runsUnopened)).toEqual([true, false, false]);
   expect(asked(issues.ask?.runsUnopened)).toEqual([true, false, false]);
-  expect(loops.agentOf?.("here")).toBe("codex");
+  expect(asked(loops.agentOf)).toEqual(["claude", "codex", undefined]);
 });
 
 it("cuts an implementer's work only in a clone that was checked", async () => {

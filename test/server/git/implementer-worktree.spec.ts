@@ -29,8 +29,8 @@ function commit(dir: string, file: string): void {
   run(dir, "commit", "-m", file);
 }
 
-const removed = (worktree: string, branch: string | null, isInUse = false): Promise<unknown> =>
-  removeImplementerWorktree({ worktree, branch }, async () => isInUse);
+const removed = (worktree: string, branch: string, isInUse = false, repo: string | null = "o/r"): Promise<unknown> =>
+  removeImplementerWorktree({ worktree, branch, repo: "O/r" }, { isInUse: async () => isInUse, repoOf: async () => ({ repo }) });
 
 describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
   let home: string;
@@ -116,6 +116,8 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
     async () => {
       const wt = await worktreeWithPushedCommit();
       expect(await removed(wt.path, wt.branch, true)).toMatchObject({ removed: false, reason: expect.stringContaining("a terminal is open in it") });
+      expect(await removed(wt.path, wt.branch, false, "o/other")).toMatchObject({ removed: false, reason: expect.stringContaining("checkout of O/r") });
+      expect(await removed(wt.path, wt.branch, false, null)).toMatchObject({ removed: false });
       run(wt.path, "checkout", "-b", "the-users-own");
       expect(await removed(wt.path, wt.branch)).toMatchObject({ removed: false, reason: expect.stringContaining("another branch") });
       expect(existsSync(wt.path)).toBe(true);
@@ -125,13 +127,13 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
   );
 
   it("does nothing for a worktree that is already gone", async () => {
-    expect(await removed(path.join(home, "nowhere"), null)).toEqual({ removed: false, reason: "it is already gone" });
+    expect(await removed(path.join(home, "nowhere"), "issue/7")).toEqual({ removed: false, reason: "it is already gone" });
   });
 
   it("keeps a directory git cannot read", async () => {
     const plain = makeTempDir("mt-iw-plain-");
     try {
-      expect(await removed(plain, null)).toEqual({ removed: false, reason: "git could not say whether it holds unpushed work" });
+      expect(await removed(plain, "issue/7")).toEqual({ removed: false, reason: "git could not say whether it holds unpushed work" });
       expect(existsSync(plain)).toBe(true);
     } finally {
       rmDirRetrying(plain);

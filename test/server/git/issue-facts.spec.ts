@@ -6,11 +6,17 @@ const runGh = vi.hoisted(() => vi.fn<(args: string[]) => Promise<{ ok: boolean; 
 vi.mock("../../../server/git/gh.js", () => ({ runGh }));
 
 const answer = (over: object): string =>
-  JSON.stringify({ title: "Fix it", state: "open", created_at: "2026-12-01T00:00:00Z", author_association: "OWNER", ...over });
+  JSON.stringify({ number: 7, title: "Fix it", state: "open", created_at: "2026-12-01T00:00:00Z", author_association: "OWNER", ...over });
 
 it("reads who wrote an issue, when, and whether it is open", () => {
-  expect(parseIssueFacts(answer({}))).toEqual({ title: "Fix it", isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: Date.UTC(2026, 11, 1) });
-  expect(parseIssueFacts(answer({ state: "closed", pull_request: { url: "x" } }))).toMatchObject({ isOpen: false, isPullRequest: true });
+  expect(parseIssueFacts(answer({}), 7)).toEqual({
+    title: "Fix it",
+    isOpen: true,
+    isPullRequest: false,
+    isFromInside: true,
+    createdAtMs: Date.UTC(2026, 11, 1),
+  });
+  expect(parseIssueFacts(answer({ state: "closed", pull_request: { url: "x" } }), 7)).toMatchObject({ isOpen: false, isPullRequest: true });
 });
 
 it.each([
@@ -22,23 +28,27 @@ it.each([
   ["NONE", false],
   [undefined, false],
 ])("takes an author who is %s as from inside: %s", (association, isFromInside) => {
-  expect(parseIssueFacts(answer({ author_association: association }))?.isFromInside).toBe(isFromInside);
+  expect(parseIssueFacts(answer({ author_association: association }), 7)).toMatchObject({ isFromInside });
 });
 
 it.each(["", "[]", "null", answer({ state: "gone" }), answer({ created_at: "soon" }), answer({ created_at: undefined })])("says nothing from %s", (stdout) => {
-  expect(parseIssueFacts(stdout)).toBeNull();
+  expect(parseIssueFacts(stdout, 7)).toBeNull();
+});
+
+it("does not take another issue for the one asked for, which GitHub answers for one that was moved", () => {
+  expect(parseIssueFacts(answer({ number: 70 }), 7)).toBe(NO_SUCH_ISSUE);
 });
 
 it("asks for the very issue, and says nothing when gh cannot", async () => {
-  runGh.mockImplementation(async ([, address]) => ({
+  runGh.mockImplementation(async ([, , , address = ""]) => ({
     ok: address !== "repos/o/r/issues/9",
-    stdout: answer({ title: address }),
+    stdout: answer({ title: address, number: Number(address.split("/").at(-1)) }),
     stderr: "gh: Bad gateway (HTTP 502)",
   }));
   expect(await fetchIssueFacts("o/r", 7)).toMatchObject({ title: "repos/o/r/issues/7" });
   expect(await fetchIssueFacts("other/one", 8)).toMatchObject({ title: "repos/other/one/issues/8" });
   expect(await fetchIssueFacts("o/r", 9)).toBeNull();
-  expect(runGh.mock.calls[0]).toEqual([["api", "repos/o/r/issues/7"]]);
+  expect(runGh.mock.calls[0]).toEqual([["api", "--hostname", "github.com", "repos/o/r/issues/7"]]);
 });
 
 it.each([

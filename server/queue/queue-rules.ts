@@ -146,6 +146,8 @@ export function started(item: QueuedIssue, { session, parent, worktree, branch, 
 const NOT_ASSIGNED = "It is not certain that the implementer had its first prompt. Look at its cell.";
 const PROMPT_DUE_MS = 300_000;
 
+const withoutDoubt = (detail: string | null): string | null => detail?.replace(NOT_ASSIGNED, "").trim() || null;
+
 const isDoubted = ({ detail }: QueuedIssue): boolean => detail?.endsWith(NOT_ASSIGNED) === true;
 
 /** One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
@@ -162,7 +164,7 @@ export function restored(item: QueuedIssue, isRunning: (session: string) => bool
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>
-  item.run === null ? item : { ...item, detail: item.detail?.replace(NOT_ASSIGNED, "").trim() || null, run: { ...item.run, isAssigned: true } };
+  item.run === null ? item : { ...item, detail: withoutDoubt(item.detail), run: { ...item.run, isAssigned: true } };
 
 /** Its terminal here may have gone before the prompt was typed: the agent waits, and the user is told while the server runs too. */
 export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
@@ -170,9 +172,9 @@ export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
-/** Nobody is at work on it any more. */
+/** Nobody is at work on it any more, so there is no prompt left to see to. */
 export const ended = (item: QueuedIssue, end: IssueSessionEnd, detail: string | null): QueuedIssue =>
-  end === "merged" ? done(item, detail) : hold(item, HELD_FOR_END[end], detail);
+  end === "merged" ? done(item, withoutDoubt(detail)) : hold(item, HELD_FOR_END[end], withoutDoubt(detail));
 
 /** Its implementer was closed after that `end`, but for what `left` says; null when it could not be, and is still at work. */
 export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: string | null): QueuedIssue {

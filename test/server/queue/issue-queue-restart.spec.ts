@@ -219,6 +219,24 @@ describe("an implementer whose first prompt may not have been sent", () => {
     expect(await world.queue.list()).not.toContain(doubt);
   });
 
+  it.each([
+    ["ended", null, `See whether /wt/7 is still there`],
+    ["ended with something left before", "Could not close it.", "What was left before: Could not close it."],
+  ])("is not one to look at any more once it has %s", async (_what, left, onceMerged) => {
+    const [entry] = world.sessions.values();
+    if (!entry) throw new Error("none was started");
+    await world.queue.noteClosed(entry, left);
+    world.now += 300_000;
+    await settled();
+    expect(await world.queue.list()).toContain(doubt);
+    await world.queue.noteEnded(entry);
+    expect(saved()[0]).toMatchObject({ state: "held", held: "session-ended", detail: left });
+    world.pr = { number: 3, state: "MERGED" };
+    world.now += 3_600_000;
+    await settled();
+    expect(saved()[0]).toMatchObject({ state: "done", detail: expect.stringContaining(onceMerged) });
+  });
+
   it.each(["a restart", "a long time"])("is shown beside what a close could not do, after %s, and leaves that when it was sent", async (after) => {
     const [entry] = world.sessions.values();
     if (entry) await world.queue.noteClosed(entry, "Could not close it.");

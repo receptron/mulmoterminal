@@ -86,13 +86,14 @@ interface ClaimedStart {
 
 /** The implementer, recorded, or why there is none. */
 async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, claim }: ClaimedStart, dir: string): Promise<IssueSession | string> {
-  const spawnedAt = { ms: deps.now() };
+  const spawned = { atMs: deps.now(), branch: "" };
   const work = await deps.startWork(request.repo, request.issue, dir, async (cwd, _seed, branch) => {
+    if (branch === null) throw new Error(`${cwd} is on no branch`);
     // Taken as the agent is spawned, after the worktree was found or cut: an earlier attempt's PR that
     // closes while that runs is still an earlier attempt's.
-    spawnedAt.ms = deps.now();
+    Object.assign(spawned, { atMs: deps.now(), branch });
     const session = deps.newSessionId();
-    await claim.starting({ session, parent, worktree: cwd, branch, startedAtMs: spawnedAt.ms, isAssigned: false });
+    await claim.starting({ session, parent, worktree: cwd, branch, startedAtMs: spawned.atMs, isAssigned: false });
     const noteSent = (): void => {
       claim.assigned(session).catch((err: unknown) => console.error(`[startIssueSession] could not note the first prompt of ${session}: ${messageOf(err)}`));
     };
@@ -104,8 +105,8 @@ async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, 
     parent,
     ...request,
     worktree: work.worktree,
-    branch: work.branch ?? null,
-    startedAtMs: spawnedAt.ms,
+    branch: spawned.branch,
+    startedAtMs: spawned.atMs,
     finished: null,
     blockedTold: false,
     prUnreadable: 0,

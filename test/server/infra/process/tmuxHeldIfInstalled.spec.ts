@@ -50,10 +50,12 @@ it("counts a session's agent by its own pane, and not a shell left beside where 
   expect(await tmuxAgentsHeld()).toBeNull();
 });
 
-it("says where each agent was started, and nothing for a tmux that did not answer", async () => {
-  reply.now = { status: 0, stdout: `\nmt-${ID}\t/wt/a, b\n`, stderr: "" };
-  expect(await tmuxAgentDirs()).toEqual(new Map([[ID, "/wt/a, b"]]));
-  expect(reply.args.at(-1)).toBe(`#{?${LIVE_AND_RECORDED},#{session_name}\t#{session_path},}`);
+it("says where each agent is known to be, and nothing for a tmux that did not answer", async () => {
+  reply.now = { status: 0, stdout: `\nmt-${ID}\t/wt/a, b\t\t/elsewhere\n`, stderr: "" };
+  expect(await tmuxAgentDirs()).toEqual(new Map([[ID, ["/wt/a, b", "/elsewhere"]]]));
+  expect(reply.args.slice(-4, -1)).toEqual(["list-panes", "-a", "-F"]);
+  // The session's path alone would not do: attaching to it from another directory changes that.
+  expect(reply.args.at(-1)).toBe(`#{?${LIVE_AND_RECORDED},#{session_name}\t#{pane_start_path}\t#{pane_current_path}\t#{session_path},}`);
   reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
   expect(await tmuxAgentDirs()).toBeNull();
   reply.now = { status: 1, stdout: "", stderr: "spawn tmux ENOENT" };
@@ -67,5 +69,7 @@ it("asks psmux by its sessions, also as the first thing that asks for tmux at al
   reply.now = { status: 0, stdout: `mt-${ID}\n`, stderr: "" };
   expect(await fresh.tmuxAgentsHeld()).toEqual([ID]);
   expect(reply.args).toContain("list-sessions");
-  expect(await fresh.tmuxAgentDirs()).toEqual(new Map());
+  expect(await fresh.tmuxAgentDirs()).toEqual(new Map([[ID, []]]));
+  reply.now = { status: 1, stdout: "", stderr: "no answer" };
+  expect(await fresh.tmuxAgentDirs()).toBeNull();
 });

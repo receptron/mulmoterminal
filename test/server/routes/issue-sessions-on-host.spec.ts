@@ -15,7 +15,9 @@ const world = vi.hoisted(() => ({
   held: [] as string[] | null,
   /** Sessions with no agent in them any more. */
   shells: [] as string[],
-  dirs: new Map<string, string>(),
+  dirs: new Map<string, string[]>(),
+  worktreeOf: [] as unknown[][],
+  replaced: null as Error | null,
   occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
   issue: {} as object,
   prs: [] as object[],
@@ -31,9 +33,16 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
 }));
 vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  runGh: async ([kind]: string[]) => {
+  runGh: async (args: string[]) => {
+    const [kind] = args;
     if (kind === "pr") world.prAsks += 1;
-    return { ok: true, stdout: JSON.stringify(kind === "pr" ? world.prs : world.issue), stderr: "" };
+    return { ok: true, stdout: JSON.stringify(kind === "pr" ? world.prs : { ...world.issue, number: Number(args.at(-1)?.split("/").at(-1)) }), stderr: "" };
+  },
+}));
+vi.mock("../../../server/git/worktree-identity.js", () => ({
+  requireWorktreeOf: async (...of: unknown[]) => {
+    world.worktreeOf.push(of);
+    if (world.replaced) throw world.replaced;
   },
 }));
 vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
@@ -121,7 +130,8 @@ beforeEach(() => {
   home = mkdtempSync(path.join(os.tmpdir(), "mt-queue-host-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
-  [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.dirs] = [[], [], [], [], [], new Map()];
+  [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
+  world.replaced = null;
   world.prAsks = 0;
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
@@ -234,7 +244,7 @@ it("starts no other while one is being closed, which holds its place until that 
   await made.call("startIssueSession", ISSUE, USER);
   const next = saved()[0]?.run as { session: string };
   made.loops.set("o/r#4", { ...loopOf(next.session), workspace: "/wt/review" });
-  [answer, world.prs] = ["", [{ number: 3, state: "MERGED" }]];
+  [answer, world.prs] = ["", [{ isCrossRepository: false, number: 3, state: "MERGED" }]];
   await soon(() => {
     vi.advanceTimersByTime(5000);
     expect(answer).toContain("maxIssueSessions allows (1)");
@@ -256,13 +266,24 @@ it("keeps the reviewer of an implementer that has no terminal here", async () =>
 });
 
 it("starts nobody where an agent works that no list of conversations shows, and says who", async () => {
-  world.dirs.set(STRANGER, "/wt/7");
+  world.dirs.set(STRANGER, ["/wt/7"]);
   const made = await server();
   expect(await made.call("startIssueSession", ISSUE, USER)).toContain(`session ${STRANGER} already works in /wt/7`);
   expect(world.spawned).toEqual([]);
   world.dirs.clear();
   await made.call("startIssueSession", ISSUE, USER);
   expect(world.spawned).toHaveLength(1);
+});
+
+it("starts nobody in what is not the worktree of that clone any more", async () => {
+  world.replaced = new Error("/wt/7 is not a worktree of /clone");
+  const made = await server();
+  expect(await made.call("startIssueSession", ISSUE, USER)).toContain("is not a worktree of");
+  expect(world.spawned).toEqual([]);
+  world.replaced = null;
+  await made.call("startIssueSession", ISSUE, USER);
+  expect(world.spawned).toHaveLength(1);
+  expect(world.worktreeOf.at(-1)).toEqual([expect.any(String), "/wt/7", "issue/7"]);
 });
 
 it("does not take a shell that is left for the implementer of the server before", async () => {
@@ -284,7 +305,7 @@ it("takes no worktree for free while tmux does not say who runs", async () => {
 it("goes by a pull request made after its implementer was started, not by an old one of the same branch", async () => {
   const made = await server();
   await startedOne(made);
-  world.prs = [{ number: 2, state: "MERGED", mergedAt: "2001-01-01T00:00:00Z", closedAt: "2001-01-01T00:00:00Z" }];
+  world.prs = [{ isCrossRepository: false, number: 2, state: "MERGED", mergedAt: "2001-01-01T00:00:00Z", closedAt: "2001-01-01T00:00:00Z" }];
   const asks = world.prAsks;
   await soon(() => {
     vi.advanceTimersByTime(5000);
@@ -347,7 +368,7 @@ it("says in the list which reviewer could not be closed", async () => {
   const made = await server({ close: (session) => session !== STRANGER });
   const session = await startedOne(made);
   made.loops.set("o/r#3", loopOf(session));
-  world.prs = [{ number: 3, state: "MERGED" }];
+  world.prs = [{ isCrossRepository: false, number: 3, state: "MERGED" }];
   world.held?.splice(0);
   await soon(() => {
     vi.advanceTimersByTime(5000);
@@ -379,7 +400,7 @@ it("says in the list what is left of an implementer whose pull request was merge
     expect(world.prAsks).toBeGreaterThan(3);
   });
   expect(saved()[0]?.state).toBe("running");
-  world.prs = [{ number: 3, state: "MERGED" }];
+  world.prs = [{ isCrossRepository: false, number: 3, state: "MERGED" }];
   // tmux goes on holding its session, though it was closed.
   await soon(() => {
     vi.advanceTimersByTime(5000);

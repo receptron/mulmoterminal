@@ -12,7 +12,6 @@ import { readSessionMeta, snapshotSessions, watchForCodexSession } from "../../.
 import { findOpenCodexRollout } from "./codex-open-rollout-recovery.js";
 import { accountSpawnEnv, codexSessionRoot, codexSessionSkillsDir } from "../../session-home.js";
 import { codexRolloutPath } from "../../../agents/codex/codex-sessions.js";
-import { isLookOver } from "../../agents-at-work.js";
 import { trackCodexActivity } from "../../activity/codex-activity-track.js";
 import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, refreshUserScheduledSessions, rememberCodexRollout } from "../../registry.js";
 import { ptyWouldReattach } from "../../pty/pty-spawn.js";
@@ -51,20 +50,20 @@ interface RolloutSearch {
 }
 
 // codex persists its rollout only after the first user turn, so watch a FRESH session's lifetime
-// (stop once it is over, or has another pty — the watch has no deadline, so a respawn under the same
-// id must not keep it alive) and capture the minted id so a later cold reconnect can
+// (stop once ITS pty is gone — the watch has no deadline, so a respawn under the same id must not
+// keep it alive) and capture the minted id so a later cold reconnect can
 // `codex resume <id>`. Attribution is unambiguous-only (see pickFreshSession), or by `seed` when the
 // session asked for it: only the rollout whose first prompt is that seed (pickSeededSession).
 function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
   const { root, before, cwd, seed } = search;
-  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => isLookOver(sessionId, entry), seed })
+  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => ptys.get(sessionId) !== entry, seed })
     .then((meta) => {
       if (!meta) return;
       claimedCodexRollouts.add(meta.file);
       rememberCodexRollout(sessionId, meta.id, cwd);
       // A rollout only discovered now is one this session just created, so it is read
       // whole: its first turn is in there and hasn't been reported yet.
-      if (ptys.get(sessionId) === entry) trackCodexActivity(sessionId, meta.file, { startAtEnd: false }, activityDepsFor(sessionId, entry, deps));
+      trackCodexActivity(sessionId, meta.file, { startAtEnd: false }, activityDepsFor(sessionId, entry, deps));
     })
     .catch(() => {});
 }

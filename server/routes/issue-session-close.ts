@@ -31,7 +31,7 @@ export interface IssueSessionCloseDeps {
   isTakenOver: (entry: IssueSession) => boolean;
   /** Removes a closed reviewer's worktree, as endReview does. Never throws. */
   dropWorkspace: (loop: ReviewLoop) => Promise<void>;
-  removeWorktree: (of: Pick<IssueSession, "worktree" | "branch">) => Promise<WorktreeOutcome>;
+  removeWorktree: (of: Pick<IssueSession, "worktree" | "branch" | "repo">) => Promise<WorktreeOutcome>;
 }
 
 async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<boolean> {

@@ -60,7 +60,11 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **A worktree that may be taken is not free.** A start by the queue or by `startIssueSession` asks who runs in it, and does not go on when tmux or
   Copilot's sessions cannot tell. That counts as a failed start, so after a few it is the user's to look at. The launcher keeps its old rule, since a user is watching there.
   Right before the start, with the launch's claim held, no agent may be in the worktree at all, a new one included: by where tmux says that each agent's pane was started, and by the
-  terminals here. That finds one whose conversation no list has. psmux does not know an agent's pane, so the conversations alone decide there.
+  terminals here. That finds one whose conversation no list has. psmux names no
+  directory, so there it goes by the one that was remembered for the session, a shell's too, and by Cursor's own store.
+- **What is worked on is the very thing that was asked for.** Issues and pull requests are asked of github.com whatever host `gh` takes by itself, a pull request from a fork is not the
+  implementer's, and a worktree is entered, or removed, only while it still is one of that clone, on that issue's branch.
+- **A review worktree is made, moved and removed one step at a time.** So a removal and the next reviewer's checkout cannot meet.
   Not covered, as before: an agent that the user opens in a folder inside the worktree, for the launcher asks only about the very folder it starts in.
 - **A prompt counts as sent only when its terminal was open for all of it.** One that has closed takes what is written to it without a word.
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.

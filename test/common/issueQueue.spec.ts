@@ -12,7 +12,7 @@ const ITEM: QueuedIssue = {
   state: "running",
   beganAtMs: 2,
   failedStarts: 0,
-  run: { session: "s", parent: null, worktree: "/w", branch: null, startedAtMs: 2, isAssigned: true },
+  run: { session: "s", parent: null, worktree: "/w", branch: "issue/7", startedAtMs: 2, isAssigned: true },
   held: null,
   detail: null,
 };
@@ -41,6 +41,8 @@ describe("isQueuedIssue", () => {
     ["at work with no implementer", { ...ITEM, run: null }],
     ["an implementer with no session", { ...ITEM, run: { ...ITEM.run, session: 3 } }],
     ["no word on whether its implementer was told what to do", { ...ITEM, run: { ...ITEM.run, isAssigned: undefined } }],
+    ["an implementer on no branch", { ...ITEM, run: { ...ITEM.run, branch: null } }],
+    ["an implementer on a branch with no name", { ...ITEM, run: { ...ITEM.run, branch: "" } }],
     ["held for no reason", { ...ITEM, state: "held" }],
     ["a reason while it is not held", { ...ITEM, held: "outsider" }],
     ["an implementer that ended and is not named", { ...ITEM, state: "held", held: "session-ended", run: null }],

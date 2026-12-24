@@ -9,7 +9,12 @@ import path from "node:path";
 import { makeTempDir } from "../../../support/tempDir.js";
 import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "../../git/wtTestUtil.js";
 
-const known = vi.hoisted(() => ({ held: [] as string[] | null, dirs: new Map<string, string>() as Map<string, string> | null, canReadCopilot: true }));
+const known = vi.hoisted(() => ({
+  held: [] as string[] | null,
+  dirs: new Map<string, string[]>() as Map<string, string[]> | null,
+  cursorIn: "",
+  canReadCopilot: true,
+}));
 // The real tmux server must not be probed from a test: mocked to "nobody holds anything", which
 // leaves the in-process socket as the only signal — exactly the case being set up below.
 vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
@@ -26,9 +31,14 @@ vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOr
   },
 }));
 
+vi.mock("../../../../server/agents/cursor/cursor-sessions.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  cursorSessionExistsForCwd: async (id: string, cwd: string) => id === SESSION && cwd === known.cursorIn,
+}));
+
 const { certainOccupancy, claimLaunch, requireNoAgentIn, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
 const { createWorktree, gitTopLevel } = await import("../../../../server/git/worktrees.js");
-const { hiddenSessions, ptys } = await import("../../../../server/session/registry.js");
+const { hiddenSessions, markDevTerminalSession, ptys } = await import("../../../../server/session/registry.js");
 const { projectSessionsDir } = await import("../../../../server/session/project-dir.js");
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
@@ -107,11 +117,11 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
 
   it("lets nobody in beside an agent whose conversation no list has", async () => {
     await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
-    known.dirs = new Map([[SESSION, worktree]]);
+    known.dirs = new Map([[SESSION, ["/elsewhere", worktree]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow(`${SESSION} already works in`);
-    known.dirs = new Map([[SESSION, path.join(worktree, "server")]]);
+    known.dirs = new Map([[SESSION, [path.join(worktree, "server")]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
-    known.dirs = new Map([[SESSION, `${worktree}-2`]]);
+    known.dirs = new Map([[SESSION, [`${worktree}-2`]]]);
     await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
     known.dirs = null;
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("tmux did not say");
@@ -125,10 +135,30 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
   });
 
+  it("goes by what is remembered of a session that no directory is told for", async () => {
+    known.dirs = new Map([[SESSION, []]]);
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    known.cursorIn = worktree;
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    known.cursorIn = "";
+    markDevTerminalSession(SESSION, worktree);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    // With a terminal here it is known to be a shell.
+    started("shell", worktree);
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+  });
+
+  it("counts an agent that was started there, though its terminal here says another directory", async () => {
+    started("claude", "/elsewhere");
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    known.dirs = new Map([[SESSION, [worktree]]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+  });
+
   it("knows the worktree by another spelling", async () => {
     const link = path.join(home, "link");
     symlinkSync(worktree, link);
-    known.dirs = new Map([[SESSION, link]]);
+    known.dirs = new Map([[SESSION, [link]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
   });
 });
