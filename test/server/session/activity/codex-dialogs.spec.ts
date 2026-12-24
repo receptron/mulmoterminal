@@ -182,6 +182,10 @@ describe("a codex approval", () => {
 
   // Seen through the real setters: what the cell shows is the row's label, not the record of dialogs.
   it("is still what the session is stopped on when the start of its turn is read after it, once a turn before was found over", () => {
+    // Heard by this server, which a time after its start says.
+    const ASKED_AT = Date.now();
+    noteDialogHook(ID, { event: "UserPromptSubmit", at: ASKED_AT });
+    noteDialogHook(ID, { event: "Notification", notificationType: "permission_prompt", toolName: "Bash", at: ASKED_AT });
     const { setWorking, setWaiting, raiseDialog, setBackground } = createSessionLifecycle({
       publish: () => undefined,
       forgetTitle: () => undefined,
@@ -203,22 +207,30 @@ describe("a codex approval", () => {
       hooksComeHere: () => true,
     };
     const approval = openDialogsOf(ID);
-    activity.set(ID, { working: true, at: APPROVAL_AT - 9000 });
-    noteRestoredWorking([{ id: ID, working: true, at: APPROVAL_AT - 9000 }]);
-    noteFinishedTurn(ID, APPROVAL_AT - 8000, deps);
+    activity.set(ID, { working: true, at: ASKED_AT - 9000 });
+    noteRestoredWorking([{ id: ID, working: true, at: ASKED_AT - 9000 }]);
+    noteFinishedTurn(ID, ASKED_AT - 8000, deps);
     expect(activity.get(ID)).toMatchObject({ working: false });
     activity.set(ID, { ...activity.get(ID), dialogs: approval });
     raiseDialog(ID);
-    applyBoundary(ID, "started", deps, APPROVAL_AT - 1000);
+    applyBoundary(ID, "started", deps, ASKED_AT - 1000);
     expect(activity.get(ID)).toMatchObject({ working: true, waiting: true, event: "Notification" });
     expect(lastHookEvent.get(ID)).toBe("Notification");
-    noteDialogHook(ID, { event: "PermissionRequest", toolName: "Bash", agentId: "sub", at: APPROVAL_AT });
-    applyBoundary(ID, "completed", { ...deps, isActive: () => true }, APPROVAL_AT + 1000);
+    noteDialogHook(ID, { event: "PermissionRequest", toolName: "Bash", agentId: "sub", at: ASKED_AT });
+    applyBoundary(ID, "completed", { ...deps, isActive: () => true }, ASKED_AT + 1000);
     // Its end is reported as an end, whatever is still open.
     expect(lastHookEvent.get(ID)).toBe("Stop");
-    noteDialogHook(ID, { event: "UserPromptSubmit", at: APPROVAL_AT + 1500 });
-    applyBoundary(ID, "started", deps, APPROVAL_AT + 2000);
+    noteDialogHook(ID, { event: "UserPromptSubmit", at: ASKED_AT + 1500 });
+    applyBoundary(ID, "started", deps, ASKED_AT + 2000);
     expect(activity.get(ID)).toMatchObject({ working: true, event: "UserPromptSubmit" });
+  });
+
+  // Codex has no hook for an answered approval, so one on record from before a restart says nothing of now.
+  it("is not the newest hook of an open turn read after a restart, which may have gone on since", async () => {
+    const setWorking = track(rollout(row("task_started", "05")), true);
+    await vi.waitFor(() => expect(setWorking).toHaveBeenCalled(), { timeout: 5000 });
+    expect(lastHookEvent.get(ID)).toBe("UserPromptSubmit");
+    expect(setWorking.mock.calls).toEqual([[ID, true, "UserPromptSubmit"]]);
   });
 
   it("leaves a restored working alone when nothing says when the turn ended", async () => {

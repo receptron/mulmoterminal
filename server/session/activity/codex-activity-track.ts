@@ -55,6 +55,8 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
   }
 };
 
+const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
+
 // By when codex wrote it: the approval hook arrives at once and the rollout is polled, so a turn's start can
 // be read after the approval asked in it.
 const noteBoundaryForDialogs = (sessionId: string, boundary: CodexTurnBoundary, atMs: number | null): void =>
@@ -67,7 +69,9 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   noteTurnHeard(sessionId);
   noteBoundaryForDialogs(sessionId, boundary, atMs);
   // An approval asked in this turn can be here before its start: the session is still stopped on it, and has to go on saying so.
-  const event = boundary === "started" && openDialogsOf(sessionId).length > 0 ? DIALOG_EVENT : HOOK_EVENT_FOR[boundary];
+  // Not one on record from before a restart: codex reports no answer to it, so it may be long gone.
+  const isAsking = openDialogsOf(sessionId).some(({ at }) => at >= HOST_STARTED_MS);
+  const event = boundary === "started" && isAsking ? DIALOG_EVENT : HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
   lastHookEvent.set(sessionId, event);
   // BOTH boundaries, and not derived from the effects below: a `setWorking` that does not move the
@@ -95,8 +99,6 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
     );
   }
 }
-
-const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
 
 // It ended before this server looked, so only what is still shown of it is corrected.
 async function noteSkippedEnd(sessionId: string, { boundary, atMs }: TimedTurnBoundary, deps: CodexActivityTrackDeps): Promise<void> {

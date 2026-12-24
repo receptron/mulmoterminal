@@ -813,12 +813,13 @@ describe("TerminalCell", () => {
   });
 
   it.each([
-    ["takes the newer prompt from an answer overtaken by a push that said nothing of it", undefined, "water the plants"],
-    ["does not put a prompt back that a push took away", null, "77777777"],
-    ["does not put a prompt back over the one a push gave", "sweep the floor", "sweep the floor"],
-  ])("%s", async (_what, pushed, shown) => {
+    ["takes the newer prompt from an answer overtaken by a push that said nothing of it", undefined, "water the plants", "water the plants"],
+    ["takes the prompt away when such an answer says there is none", undefined, null, "77777777"],
+    ["does not put a prompt back that a push took away", null, "water the plants", "77777777"],
+    ["does not put a prompt back over the one a push gave", "sweep the floor", "water the plants", "sweep the floor"],
+  ])("%s", async (_what, pushed, answered, shown) => {
     const id = "77777777-4444-4444-4444-444444444444";
-    let prompt = "tidy the shelves";
+    let prompt: string | null = "tidy the shelves";
     let gate = Promise.resolve();
     globalThis.fetch = vi.fn(async (url: string) => {
       if (!String(url).includes(`/api/session/${id}`)) return { ok: true, json: async () => ({ sessions: [] }) };
@@ -828,7 +829,7 @@ describe("TerminalCell", () => {
     const w = mountCell(id);
     await flushPromises();
     expect(w.text()).toContain("tidy the shelves");
-    prompt = "water the plants";
+    prompt = answered;
     let answer = (): void => {};
     gate = new Promise((resolve) => (answer = resolve));
     reconnect?.();
