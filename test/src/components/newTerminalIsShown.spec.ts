@@ -298,8 +298,8 @@ describe("typing elsewhere while the launch waited", () => {
     field?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     field?.focus();
   };
-  const launchAfter = async (grid: VueWrapper, going: () => void): Promise<void> => {
-    await fromCell("new-here", undefined)(grid, 2);
+  const launchAfter = async (grid: VueWrapper, going: () => void, from = 2): Promise<void> => {
+    await fromCell("new-here", undefined)(grid, from);
     const asked = onScreenNow();
     going();
     await flushPromises();
@@ -415,13 +415,25 @@ describe("typing elsewhere while the launch waited", () => {
     expect(typingIn()).toBe(empty);
   });
 
-  it("in the last tile of a page, which the new terminal's page takes the place of: nothing typed goes to the new one", async () => {
+  it("in the last tile of a page, which goes out of sight as the new terminal's page is turned to: no terminal has it", async () => {
     const grid = await open("manual", 0);
     const last = PAGE_SIZE - 1;
     typeIn(last);
-    await launchAfter(grid, () => goTypeIn(document.querySelector(`[data-terminal="${last}"]`)));
-    expect(shown()).toContain(NEW);
-    expect(typingIn()).not.toBe(NEW);
+    await launchAfter(grid, () => goTypeIn(terminalOf(last)), last);
+    expect(shown()).toEqual([NEW, ...upTo(PAGE_SIZE - 1, PAGE_SIZE)]);
+    expect(typingIn()).toBeNaN();
+  });
+
+  it("in the terminal beside an empty tile, whose launch form closes", async () => {
+    const grid = await open("manual", 0, { count: 0 });
+    const empty = shown()[0];
+    placeSpawnedChat({ id: uuid(0, "b"), agent: "claude", draft: false, aside: true });
+    await flushPromises();
+    const other = shown().find((uid) => uid !== empty);
+    await launchAfter(grid, () => goTypeIn(terminalOf(other)));
+    expect(shown()).toHaveLength(2);
+    expect(shown()).not.toContain(empty);
+    expect(typingIn()).toBe(other);
   });
 
   it("in nothing: the new terminal has it", async () => {
