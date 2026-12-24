@@ -128,20 +128,21 @@ function liveLoop(deps: ReviewLoopRouteDeps, key: string): ReviewLoop | undefine
   const loop = deps.loops.get(key);
   if (loop === undefined || deps.isRunning(loop.author)) return loop;
   deps.loops.delete(key);
-  closeReviewer(deps, loop.reviewer, key);
-  void deps.workspaces.drop(loop);
+  if (closeReviewer(deps, loop.reviewer, key)) void deps.workspaces.drop(loop);
   return undefined;
 }
 
-/** Closes a reviewer, logging rather than throwing. A loop whose first reviewer is still starting
+/** Closes a reviewer, logging rather than throwing; false when it may still be at work in its worktree. A loop whose first reviewer is still starting
  *  names none yet (""), and that start ends its own reviewer once it sees the loop gone. */
-function closeReviewer(deps: ReviewLoopRouteDeps, reviewer: string, key: string): void {
-  if (reviewer === "") return;
+function closeReviewer(deps: ReviewLoopRouteDeps, reviewer: string, key: string): boolean {
+  if (reviewer === "") return true;
   try {
-    if (!deps.close(reviewer)) console.error(`[requestReview] reviewer session ${reviewer} of ${key} is still running after close.`);
+    if (deps.close(reviewer)) return true;
+    console.error(`[requestReview] reviewer session ${reviewer} of ${key} is still running after close.`);
   } catch (err) {
     console.error(`[requestReview] could not close reviewer session ${reviewer} of ${key}: ${messageOf(err)}`);
   }
+  return false;
 }
 
 type Checked = { settings: ReviewSettings; head: string };
@@ -208,8 +209,7 @@ function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedReq
 
 /** A reviewer started for a round that will not run: closed, and its worktree removed. */
 async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, started: { session: string; workspace: string }): Promise<void> {
-  closeReviewer(deps, started.session, loopKey(loop));
-  await deps.workspaces.drop({ ...loop, reviewer: started.session, workspace: started.workspace });
+  if (closeReviewer(deps, started.session, loopKey(loop))) await deps.workspaces.drop({ ...loop, reviewer: started.session, workspace: started.workspace });
 }
 
 /** A claim given back: a loop that never ran a round goes, so the next request starts clean. */

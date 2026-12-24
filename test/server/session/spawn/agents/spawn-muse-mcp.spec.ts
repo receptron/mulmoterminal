@@ -123,6 +123,10 @@ describe("the look for a fresh session's conversation", () => {
     noteClientLost(ID);
     ptys.delete(ID);
     expect(isOver()).toBe(false);
+    // Lost before what was there already is known.
+    spawn([]);
+    ptys.delete(ID);
+    await vi.waitFor(() => expect(watchForSession).toHaveBeenCalledTimes(3));
   });
 });
 

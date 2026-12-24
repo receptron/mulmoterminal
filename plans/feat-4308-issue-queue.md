@@ -51,7 +51,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **A place is given back once, when the end is written down.** Until then an implementer that is not seen to run keeps it, since it can be opened
   again; from then on it never takes one again. One that is being closed holds its place until that is over only if it was at work until then. The session that started it is told of the end also when the user has opened the conversation meanwhile.
 - **Two implementers of one issue are closed one after the other**, for they share its place and its worktree. A reviewer that could not be closed is
-  tried again with its implementer; its worktree stays when another reviewer of the same pull request has it by then. The list goes on saying what was left when the pull request is merged later.
+  tried again with its implementer. A pull request has one review worktree, which goes with the last reviewer that runs in it. The list goes on saying what was left when the pull request is merged later.
 - **An issue nobody can look at does not stand in the way.** While GitHub does not answer it stays in the queue, with that said in the list, and the
   others go first. When GitHub says that there is none, or none this login may see, that counts as a failed start: after a few it is held.
 - **What happened but could not be saved is saved by the next pass**, and once more when the server stops.
@@ -59,6 +59,9 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   What it is at work on is read as the request comes in, after every change asked for before, and once more when the implementers of the server before are known.
 - **A worktree that may be taken is not free.** A start by the queue or by `startIssueSession` asks who runs in it, and does not go on when tmux or
   Copilot's sessions cannot tell. That counts as a failed start, so after a few it is the user's to look at. The launcher keeps its old rule, since a user is watching there.
+  Right before the start, with the launch's claim held, no agent may be in the worktree at all, a new one included: by where tmux says that each agent's pane was started, and by the
+  terminals here. That finds one whose conversation no list has. psmux does not know an agent's pane, so the conversations alone decide there.
+- **A prompt counts as sent only when its terminal was open for all of it.** One that has closed takes what is written to it without a word.
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
