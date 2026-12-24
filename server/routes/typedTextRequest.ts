@@ -21,3 +21,10 @@ export function admitTypedText(req: Request, res: Response, isAllowedOrigin: Ori
   }
   return request;
 }
+
+/** Whether the caller hung up: "close" also ends a response that was written. */
+export function hangUpOf(res: Response): () => boolean {
+  let isClosed = false;
+  res.on("close", () => (isClosed = !res.writableEnded));
+  return () => isClosed;
+}

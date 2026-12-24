@@ -15,7 +15,7 @@
 // it waits: a background agent's hook moves the newest event off the dialog meanwhile.
 import type { Activity } from "../types.js";
 import { blockedOnDialog } from "../activity/activity-transition.js";
-import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
+import { mayHoldDialog } from "../activity/activity-hook.js";
 
 export interface PtySize {
   cols: number;
@@ -40,5 +40,5 @@ export function resizeDecision(holding: boolean, applied: PtySize | null, reques
 
 /** Whether a new width waits: in a turn, and not stopped on a dialog the user must read. */
 export function holdsWidth(activity: Activity | undefined, newestHookEvent: string | undefined, questionOpen: boolean): boolean {
-  return activity?.working === true && !blockedOnDialog(activity) && newestHookEvent !== DIALOG_EVENT && !questionOpen;
+  return activity?.working === true && !blockedOnDialog(activity) && !mayHoldDialog(newestHookEvent) && !questionOpen;
 }

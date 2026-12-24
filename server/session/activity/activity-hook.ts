@@ -1,4 +1,5 @@
 import type { PushKind } from "../../../common/pushKinds.js";
+import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 
 // Pure decision for a Claude activity hook (UserPromptSubmit / Stop / Notification).
 //
@@ -57,12 +58,26 @@ export function isActionableNotification(notificationType?: string): boolean {
  *  it holds no dialog: the input box is free, which is when a sender may type. */
 export const IDLE_PROMPT_EVENT = "Notification:idle_prompt";
 
+const FORM_NOTIFICATION = "elicitation_dialog";
+const FORM_OVER_NOTIFICATIONS: ReadonlySet<string | undefined> = new Set(["elicitation_response", "elicitation_complete"]);
+/** What `nextHookEvent` keeps while a form an MCP server asked for is open, and once it was answered: nothing else reports
+ *  that answer, and a form that is over holds nothing. */
+export const FORM_OPEN_EVENT = "Notification:elicitation_dialog";
+export const FORM_OVER_EVENT = "Notification:elicitation_over";
+
+/** The newest hook is of a dialog that may still be open. */
+export const mayHoldDialog = (newestHookEvent: string | undefined): boolean => newestHookEvent === DIALOG_EVENT || newestHookEvent === FORM_OPEN_EVENT;
+
 /** The newest hook event to keep for a session (#3413): every hook moves it on, whatever flag it
  *  moves, except a Notification that only reports something that already happened — that is not
  *  progress, and must not read as a new block or clear one. "Notification" is kept only for one that
- *  may hold a dialog open (a permission prompt, an elicitation, a type this file does not know). */
-export function nextHookEvent(previous: string | undefined, event: string, notificationType?: string): string | undefined {
+ *  may hold a dialog open (a permission prompt, an elicitation, a type this file does not know).
+ *  `anotherOpen`: a dialog is left on the session's record once this hook is counted. */
+export function nextHookEvent(previous: string | undefined, event: string, notificationType?: string, anotherOpen = false): string | undefined {
   if (event !== "Notification") return event;
+  // A permission prompt may stand under the form, and outlive it.
+  if (notificationType === FORM_NOTIFICATION) return previous === DIALOG_EVENT ? previous : FORM_OPEN_EVENT;
+  if (previous === FORM_OPEN_EVENT && FORM_OVER_NOTIFICATIONS.has(notificationType)) return anotherOpen ? previous : FORM_OVER_EVENT;
   if (!isActionableNotification(notificationType)) return previous;
   return notificationType === "idle_prompt" ? IDLE_PROMPT_EVENT : event;
 }

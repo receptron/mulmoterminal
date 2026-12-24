@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { FORM_OPEN_EVENT, FORM_OVER_EVENT } from "../../../server/session/activity/activity-hook.js";
 import { describe, it, expect } from "vitest";
 import {
   ENDED_UNREADABLE_PASSES,
@@ -69,14 +70,14 @@ describe("watchStep", () => {
     expect(merged).toMatchObject({ event: { kind: "merged", pr: 9 }, finished: "merged", prUnreadable: 0 });
     const gaveUp = watchStep(seen({ running: false, pr: PR_UNREADABLE }), memory);
     expect(gaveUp).toMatchObject({ event: { kind: "ended", pr: null, prUnread: true }, finished: "ended" });
-    expect(watchMessage(ENTRY, { kind: "ended", pr: null, prUnread: true }, 0, 2)).toContain("gh could not say how its PR stands");
+    expect(watchMessage(ENTRY, { kind: "ended", pr: null, prUnread: true })).toContain("gh could not say how its PR stands");
   });
 });
 
 describe("waitingOnPermission", () => {
   it("is a newest hook that reports a block, not a turn that ended or moved on", () => {
-    expect(waitingOnPermission("Notification")).toBe(true);
-    ["Stop", "UserPromptSubmit", "PreToolUse", "PostToolUse", "StopFailure", "Notification:idle_prompt", undefined].forEach((event) =>
+    expect(["Notification", FORM_OPEN_EVENT].map(waitingOnPermission)).toEqual([true, true]);
+    ["Stop", "UserPromptSubmit", "PreToolUse", "PostToolUse", "StopFailure", "Notification:idle_prompt", FORM_OVER_EVENT, undefined].forEach((event) =>
       expect(waitingOnPermission(event), String(event)).toBe(false),
     );
   });
@@ -84,12 +85,14 @@ describe("waitingOnPermission", () => {
 
 describe("watchMessage", () => {
   it("names the issue, the session and the PR, and says what to do next", () => {
-    const merged = watchMessage(ENTRY, { kind: "merged", pr: 9 }, 1, 2);
+    const merged = watchMessage(ENTRY, { kind: "merged", pr: 9 });
     expect(merged.startsWith("[startIssueSession] owner/repo#7 (session s-1)")).toBe(true);
     expect(merged).toContain("PR #9 was merged");
-    expect(merged).toContain("1 of 2");
-    expect(watchMessage(ENTRY, { kind: "closed", pr: null }, 0, 2)).toContain("its PR was closed without merging");
-    expect(watchMessage(ENTRY, { kind: "ended", pr: null }, 0, 2)).toContain("session ended before its PR was merged");
-    expect(watchMessage(ENTRY, { kind: "blocked" }, 1, 2)).toContain("do not answer it for them");
+    // How many run is not said: the line can wait for the starter, and be read when that has changed.
+    expect(merged).toContain("start the next issue if one is left and a place is free");
+    expect(merged).not.toMatch(/are running/);
+    expect(watchMessage(ENTRY, { kind: "closed", pr: null })).toContain("its PR was closed without merging");
+    expect(watchMessage(ENTRY, { kind: "ended", pr: null })).toContain("session ended before its PR was merged");
+    expect(watchMessage(ENTRY, { kind: "blocked" })).toContain("do not answer it for them");
   });
 });

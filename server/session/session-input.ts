@@ -16,19 +16,21 @@
 // whether its box is empty, so there is no check to make — only the choice between merging with a
 // forgotten draft and destroying a live one, and merging is the one that loses nothing.
 //
-// ORDERING. Each sender keeps its own per-session chain, so a line from here and a line from the
-// phone can in principle interleave as paste-paste-Enter-Enter on one PTY. It needs both within
-// ~150ms of each other on the same session; the watch path additionally requires the user to have
-// been silent for fifteen seconds, which is most of what would produce the phone's write. Left as
-// it is rather than made global, because a shared chain broke the sender's own specs — see
-// terminalInput.spec.ts, where senders are built per test.
+// ORDERING. The senders below share one per-session chain; the phone has its own, so a line from here and a line from the
+// phone can in principle interleave as paste-paste-Enter-Enter on one PTY. It needs both between
+// a paste and its Enter (some 150ms, and the look for a dialog) on the same session; the watch path
+// additionally requires the user to have been silent for fifteen seconds, which is most of what would
+// produce the phone's write. Left as it is for now.
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
-import { ctrlCWouldExit, writeToAgentPane, writeToSession } from "./write-to-session.js";
+import { ctrlCWouldExit, writeCount, writeForHost, writeToAgentPane } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
 import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession } from "../backends/remoteHost/terminalInput.js";
 import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
+import { mayBeAtStartup } from "./startup-over.js";
 import { inputBoxFreeAfter } from "./input-box-free.js";
+import { agentScreenText } from "./permissionPane.js";
+import { standingDialogs } from "./overview/standingDialogs.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 
 // One queue per session for everything the host types on its own account: the two senders below.
@@ -56,13 +58,26 @@ const chatClear = createChatClearGate(
 // holds the next send only until this one's Enter, not until the turn it starts has reported, so a
 // chat message queued behind a board reply would otherwise still be cleared for — a Ctrl-C into the
 // turn that reply just began.
-const hostWrite = notingPastes(writeToSession, chatClear);
+const hostWrite = notingPastes(writeForHost, chatClear);
 const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
+const recipient = (sessionId: string) => ptys.get(sessionId);
 const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
+
+// Any dialog of the session's, a subagent's too: the Enter of a message would answer it. An agent still at its trust dialog or
+// its login has reported none.
+const dialogOpen = async (sessionId: string): Promise<boolean> =>
+  (await mayBeAtStartup(sessionId, agentScreenText)) || (await standingDialogs(sessionId, agentScreenText)).length > 0;
 
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
  *  Rejects when the session has no live PTY in this process. */
-export const sendToSession = createTerminalInputSender({ chains: hostChains, writeToSession: hostWrite, submitSequence, sessionAgent });
+export const sendToSession = createTerminalInputSender({
+  chains: hostChains,
+  writeToSession: hostWrite,
+  dialogOpen,
+  recipient,
+  submitSequence,
+  sessionAgent,
+});
 
 // The chat view's sender (#3610). Unlike the one above it DOES empty the input box first: the user
 // asked for this send, from a view that shows no terminal, and a draft left in the box would be
@@ -72,12 +87,14 @@ const chatSender = {
   chains: hostChains,
   writeToSession: hostWrite,
   canClearBox: (sessionId: string) => chatClear.mayClear(sessionId),
+  recipient,
   submitSequence,
   sessionAgent,
 };
-export const sendChatToSession = createTerminalInputSender(chatSender);
+export const sendChatToSession = createTerminalInputSender({ ...chatSender, dialogOpen });
 
-/** As the chat's, for an answer given where no terminal is in sight: a popup over the pane would get it unseen. */
+/** As the chat's, for an answer given where no terminal is in sight: a popup over the pane would get it unseen.
+ *  Without `dialogOpen`: its own check (type-answer.ts) asks for dialogs first and for the user's typing last, and must stay last. */
 export const sendAnswerToSession = createTerminalInputSender({ ...chatSender, writeToSession: notingPastes(writeToAgentPane, chatClear) });
 
 const ESCAPE = "\x1b";
@@ -86,7 +103,10 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 /** Stop's Ctrl-C, CLEAR_BOX_AFTER_MS after its Escape, emptying the box an interrupted Claude puts its
  *  prompt back into. Claude only: on another TUI that key is not a clear, it is how one quits. */
 async function clearAfterInterrupt(sessionId: string): Promise<void> {
+  const written = writeCount(sessionId);
   await pause(CLEAR_BOX_AFTER_MS);
+  // The box then holds what the user has typed since.
+  if (writeCount(sessionId) !== written) return;
   // Not inside the window a Ctrl-C just armed (a send's clear, a second Stop), where this would be
   // the press that exits Claude Code. A prompt it leaves in the box merges with the next message
   // (#572); that is the smaller loss.
@@ -96,12 +116,14 @@ async function clearAfterInterrupt(sessionId: string): Promise<void> {
 /** The chat's Stop (#3631): Escape, then the Ctrl-C, typed in the queue the chat's sends go through,
  *  so a send that follows is written after that Ctrl-C and its own clear is judged knowing of it
  *  (ctrl-c-exit-window.ts). Resolves with whether the Escape was written, as soon as it is. */
-export function interruptChatSession(sessionId: string): Promise<boolean> {
+export function interruptChatSession(sessionId: string, isGivenUp: () => boolean = () => false): Promise<boolean> {
   return new Promise((resolve) => {
     void queueOnSession(hostChains, sessionId, async () => {
-      const written = hostWrite(sessionId, ESCAPE);
-      resolve(written);
-      if (written) await clearAfterInterrupt(sessionId);
+      // Whoever pressed it was told that it failed: typed now, its Ctrl-C would empty what they have typed since.
+      if (isGivenUp()) return resolve(false);
+      const escape = hostWrite(sessionId, ESCAPE);
+      resolve(escape === "written");
+      if (escape !== "refused") await clearAfterInterrupt(sessionId);
     });
   });
 }

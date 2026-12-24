@@ -1,8 +1,19 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import type { WriteOutcome } from "../../infra/process/write-outcome.js";
+import { describe, it, expect, vi } from "vitest";
 
 import type { SessionAgent } from "../../../common/sessionAgent.js";
-import { CLEAR_BOX, InputBlockedError, PASTE_END, PASTE_START, canClearInputBox, createTerminalInputSender, sanitizeTerminalInput } from "./terminalInput.js";
+import {
+  NotTypedError,
+  CLEAR_BOX,
+  InputBlockedError,
+  SubmitLostError,
+  type TerminalInputDeps,
+  canClearInputBox,
+  createTerminalInputSender,
+  sanitizeTerminalInput,
+} from "./terminalInput.js";
+import { PASTE_END, PASTE_START } from "../../../common/bracketedPaste.js";
 
 // Collects what would have reached the PTY, and runs the delayed Enter on demand
 // so the tests never wait on real time.
@@ -22,9 +33,9 @@ const recorder = (writable = true, canClearBox?: (sessionId: string) => boolean,
   const submits: Array<() => void> = [];
   const deps = {
     writeToSession: (_sessionId: string, chunk: string) => {
-      if (!writable) return false;
+      if (!writable) return "refused" as const;
       chunks.push(chunk);
-      return true;
+      return "written" as const;
     },
     canClearBox,
     sessionAgent: () => agent,
@@ -99,7 +110,7 @@ describe("sendTerminalInput", () => {
     const send = createTerminalInputSender({
       writeToSession: (_id: string, chunk: string) => {
         chunks.push(chunk);
-        return true;
+        return "written" as const;
       },
       // ESC+CR only for the Claude session; anything else (a shell) stays plain CR.
       submitSequence: (id: string) => {
@@ -159,26 +170,62 @@ describe("sendTerminalInput", () => {
     await expect(send("ghost", "ls")).rejects.toThrow(/no live terminal/);
   });
 
-  it("does not throw when the session ends before the Enter", async () => {
-    let submit: (() => void) | null = null;
-    let alive = true;
-    let writes = 0;
-    const send = createTerminalInputSender({
-      writeToSession: () => {
-        writes += 1;
-        return alive;
-      },
-      scheduleSubmit: (fn: () => void) => {
-        submit = fn;
-      },
-    });
-    const sent = send("s1", "ls");
-    await tick();
-    alive = false;
-    expect(() => submit?.()).not.toThrow();
-    await expect(sent).resolves.toEqual({ sent: true });
-    // The Enter was still attempted — it just found the pty gone.
-    expect(writes).toBe(2);
+  it.each<WriteOutcome[]>([
+    ["written", "refused"],
+    ["written", "unsure"],
+    ["unsure", "written"],
+    ["unsure", "refused"],
+  ])("says the text may be there, or sent, when it goes %s, %s, and presses Enter once", async (...outcomes) => {
+    const write = vi.fn<TerminalInputDeps["writeToSession"]>((): WriteOutcome => outcomes[write.mock.calls.length - 1] ?? "written");
+    const send = createTerminalInputSender({ writeToSession: write, scheduleSubmit: (submit) => submit() });
+    await expect(send("s1", "ls")).rejects.toThrow(SubmitLostError);
+    expect(write.mock.calls.slice(1)).toEqual([["s1", "\r"]]);
+    // The next send still gets its turn.
+    await expect(send("s1", "ls")).resolves.toEqual({ sent: true });
+  });
+
+  it("does not say the text is in the box when its paste is not certain and a dialog holds back the Enter", async () => {
+    const write = vi.fn((): WriteOutcome => "unsure");
+    const send = createTerminalInputSender({ writeToSession: write, scheduleSubmit: (submit) => submit() });
+    const blocked = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    await expect(send("s1", "ls", { blocked })).rejects.toThrow(SubmitLostError);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("types the bare text into the pane in front when that is not the agent's, and the Enter where the text went", async () => {
+    const typed: string[][] = [];
+    const says = (name: string, outcome: WriteOutcome) => (_id: string, chunk: string) => (typed.push([name, chunk]), outcome);
+    const claude = {
+      canClearBox: () => true,
+      sessionAgent: () => "claude" as const,
+      submitSequence: () => "\x1b\r",
+      scheduleSubmit: (submit: () => void) => submit(),
+    };
+    const sendWith = (agent: WriteOutcome, inFront: WriteOutcome) =>
+      createTerminalInputSender({ ...claude, writeToSession: says("agent", agent), writeToPaneInFront: says("in front", inFront) })("s1", "ls");
+    const toAgent = ["agent", `${CLEAR_BOX}\x1b[200~ls \x1b[201~`];
+    await sendWith("written", "written");
+    expect(typed.splice(0)).toEqual([toAgent, ["agent", "\x1b\r"]]);
+    await sendWith("refused", "written");
+    expect(typed.splice(0)).toEqual([toAgent, ["in front", "\x1b[200~ls\x1b[201~"], ["in front", "\r"]]);
+    await expect(sendWith("unsure", "written")).rejects.toThrow(SubmitLostError);
+    expect(typed.splice(0)).toEqual([toAgent, ["agent", "\x1b\r"]]);
+    await expect(sendWith("refused", "refused")).rejects.toThrow(NotTypedError);
+    await expect(sendWith("refused", "unsure")).rejects.toThrow(SubmitLostError);
+  });
+
+  it("asks for an open dialog before the paste and before the Enter, after the send's own check", async () => {
+    const asked: string[] = [];
+    const answers = [false, true];
+    const write = vi.fn((): WriteOutcome => "written");
+    const dialogOpen = async () => (asked.push("dialog"), answers.shift() ?? false);
+    const send = createTerminalInputSender({ writeToSession: write, dialogOpen, scheduleSubmit: (submit) => submit() });
+    const blocked = async () => (asked.push("own"), false);
+    await expect(send("s1", "ls", { blocked })).rejects.toMatchObject({ afterPaste: true });
+    expect([asked, write.mock.calls.length]).toEqual([["own", "dialog", "own", "dialog"], 1]);
+    answers.push(true);
+    await expect(send("s1", "ls")).rejects.toMatchObject({ afterPaste: false });
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   // Two sends that overlap would otherwise interleave as paste-A, paste-B, CR, CR:
@@ -269,7 +316,7 @@ describe("submitting a slash command", () => {
     const send = createTerminalInputSender({
       writeToSession: (_id: string, chunk: string) => {
         chunks.push(chunk);
-        return true;
+        return "written" as const;
       },
       submitSequence: () => "\x1b\r",
       sessionAgent: () => "claude",
@@ -346,7 +393,7 @@ describe("the completion guard is scoped to Claude sessions", () => {
     const send = createTerminalInputSender({
       writeToSession: (_id: string, chunk: string) => {
         chunks.push(chunk);
-        return true;
+        return "written" as const;
       },
       scheduleSubmit: () => {},
     });

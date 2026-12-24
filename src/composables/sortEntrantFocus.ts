@@ -37,6 +37,21 @@ export const tileUidOf = (host: Element): number | null => {
   return uid === undefined ? null : Number(uid);
 };
 
+/** Whether the user has the keyboard somewhere that is not the tile `uid`. */
+export const keyboardOutsideTile = (uid: number): boolean => {
+  const focused = document.activeElement;
+  return focused !== null && focused !== document.body && tileUidOf(focused) !== uid;
+};
+
+// The cell enlarged because the one before it closed. It can take the keyboard long after that, once its session has
+// answered or its animation is over, and the user may have gone to type somewhere else by then.
+let enlargedByClose: number | null = null;
+export const noteEnlargedByClose = (uid: number | null): void => {
+  enlargedByClose = uid;
+};
+/** Asked for the enlarged cell right before it takes the keyboard later than the patch that enlarged it. */
+export const enlargedMayStillTakeFocus = (uid: number | null): boolean => uid === null || uid !== enlargedByClose || !keyboardOutsideTile(uid);
+
 /** Asked for a cell that has just become the enlarged one, in the patch that made it so. */
 export const enlargedMayTakeFocus = (uid: number | null): boolean => uid === null || !sortEntrantUids.has(uid);
 

@@ -19,6 +19,9 @@ export const SESSION_AGENT_ENV = "MULMOTERMINAL_SESSION_AGENT";
 /** The shell the wrapper runs under. Absolute, so a pane PATH that lost `/bin` still starts it. */
 const WRAPPER_SHELL = "/bin/sh";
 
+/** The wrapper's own name in its command, by which its pane is known. */
+export const EXIT_RECORDER_NAME = "mulmoterminal-exit-recorder";
+
 /**
  * `$1` is the session name, the rest is the agent's own argv, run unquoted-safe through `"$@"`.
  *
@@ -39,7 +42,7 @@ const WRAPPER_SCRIPT = [
 
 /** The pane's program and argv with the recorder around them. */
 export function paneExitWrapped(sessionName: string, file: string, args: readonly string[]): { file: string; args: string[] } {
-  return { file: WRAPPER_SHELL, args: ["-c", WRAPPER_SCRIPT, "mulmoterminal-exit-recorder", sessionName, file, ...args] };
+  return { file: WRAPPER_SHELL, args: ["-c", WRAPPER_SCRIPT, EXIT_RECORDER_NAME, sessionName, file, ...args] };
 }
 
 /** The recorded status, or null when the record says nothing usable. */

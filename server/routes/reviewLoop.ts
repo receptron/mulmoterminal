@@ -36,6 +36,8 @@ export interface ReviewLoop {
   workspace: string | null;
   rounds: ReviewRound[];
   running: boolean;
+  /** Rounds that went to a reviewer, those that ended with no verdict to record too. */
+  launches: number;
 }
 
 /** One MulmoTerminal started, whose author is there to ask for the next round. */
@@ -180,6 +182,9 @@ function ciPhrase(ci: CiState): string {
 
 const LAST_ROUND = "That was the last round this repository allows: ask the user how to go on.";
 
+// Whole, so that it runs as it is and merges no other head.
+const mergeCommand = ({ pr, repo }: ReviewLoop, head: string): string => `gh pr merge ${pr} -R ${repo} --merge --match-head-commit ${head}`;
+
 function lgtmNext(loop: ReviewLoop, settings: ReviewSettings, now: PrNow | null): string {
   if (now === null) return "The PR could not be read to check the merge condition; check it with gh pr view before merging.";
   if (!now.open) return "The PR is no longer open, so there is nothing to merge: call endReview.";
@@ -189,8 +194,9 @@ function lgtmNext(loop: ReviewLoop, settings: ReviewSettings, now: PrNow | null)
     const again = loop.rounds.length < settings.maxRounds ? "call requestReview again for another review of this head." : LAST_ROUND;
     return `${lgtm}: ${again}`;
   }
-  if (now.ci !== "passing") return `${lgtm}, but ${ciPhrase(now.ci)}: merge once every check passes (gh pr checks --watch).`;
-  return `Merge condition met: ${lgtm} and ${ciPhrase(now.ci)}. You may merge it (merge commit), then call endReview.`;
+  if (now.ci !== "passing")
+    return `${lgtm}, but ${ciPhrase(now.ci)}: wait until every check passes (gh pr checks ${loop.pr} -R ${loop.repo} --watch); if its head is still ${now.head} by then, you may merge that head (${mergeCommand(loop, now.head)}), then call endReview.`;
+  return `Merge condition met: ${lgtm} and ${ciPhrase(now.ci)}. That was so when this was written: if its head is still ${now.head} and every check still passes, you may merge that head (${mergeCommand(loop, now.head)}), then call endReview.`;
 }
 
 function nextStep(end: RoundEnd, round: ReviewRound, readIt: string): string {

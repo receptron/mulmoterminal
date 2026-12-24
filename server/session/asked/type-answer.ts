@@ -1,4 +1,4 @@
-import { InputBlockedError, type SendOptions } from "../../backends/remoteHost/terminalInput.js";
+import { InputBlockedError, NotTypedError, type SendOptions } from "../../backends/remoteHost/terminalInput.js";
 import type { SendOutcome } from "./asked-questions.js";
 
 export interface TypeAnswerDeps {
@@ -38,7 +38,7 @@ export function typingInto(deps: TypeAnswerDeps, session: string): (text: string
       await deps.written();
       return isStillThere() ? "sent" : "unknown";
     } catch (err) {
-      return err instanceof InputBlockedError && !err.afterPaste ? "undelivered" : "unknown";
+      return err instanceof NotTypedError || (err instanceof InputBlockedError && !err.afterPaste) ? "undelivered" : "unknown";
     }
   };
 }

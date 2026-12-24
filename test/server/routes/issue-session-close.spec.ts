@@ -36,6 +36,7 @@ const loop = (pr: number, author: string, reviewer: string): ReviewLoop => ({
   workspace: null,
   rounds: [],
   running: false,
+  launches: 0,
 });
 
 let sessions: Map<string, IssueSession>;
