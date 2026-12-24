@@ -2,7 +2,7 @@
 // server, and when its client is lost.
 import { tmuxAgentsHeld, tmuxHeldIfInstalled } from "../infra/process/tmux.js";
 import type { SessionAgent } from "../../common/sessionAgent.js";
-import { endingAgents, hasEnded } from "./pty/ending-ptys.js";
+import { endingAgents, hasEnded, isEnding } from "./pty/ending-ptys.js";
 import { ptys } from "./registry.js";
 import type { PtyEntry } from "./types.js";
 
@@ -98,11 +98,12 @@ export const heldSessions = createHeldSessions({ list: () => tmuxAgentsHeld(), c
 
 export function isAtWorkOnHost(session: string): boolean {
   const client = ptys.get(session);
-  return heldSessions.has(session) || (client !== undefined && !heldSessions.isAgentOver(session, client));
+  // One that was told to end works on until it has.
+  return heldSessions.has(session) || isEnding(session) || (client !== undefined && !heldSessions.isAgentOver(session, client));
 }
 
 /** It runs in tmux with no terminal here to type into. */
-export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(session) && isAtWorkOnHost(session);
+export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(session) && heldSessions.has(session);
 
 type AgentHere = Pick<PtyEntry, "cwd"> & { agent: SessionAgent };
 const agentsWithoutClient = new Map<string, AgentHere>();
