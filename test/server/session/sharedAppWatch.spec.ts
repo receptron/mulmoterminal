@@ -110,9 +110,7 @@ describe("useSharedApp — watching a collection", () => {
     term.activity.clear();
     term.quietFor.clear();
     term.sent.length = 0;
-    term.sendFails = false;
-    term.textLeft = false;
-    term.meanwhile = null;
+    Object.assign(term, { sendFails: false, textLeft: false, meanwhile: null });
     // A session at its prompt, whose user is not typing: the ordinary case, so a test that wants a
     // hold says so rather than every test having to say it does not.
     term.ptys.set(SESSION, {});

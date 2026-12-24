@@ -2,12 +2,8 @@
 // The newest hook alone does not say: a background agent's moves it on while the dialog stays open, and none reports an Escape.
 // So the record and the screen say it, and the newest hook only where it left nothing on record.
 import { mayHoldDialog } from "../activity/activity-hook.js";
-<<<<<<< HEAD
-import { dialogMark } from "../activity/dialog-record.js";
-import { textLeftInBox } from "../left-in-box.js";
-=======
 import { dialogMark, openDialogsOf } from "../activity/dialog-record.js";
->>>>>>> 5a1e4388c57e1f9cccc0bd1eb4fb43146f4e901f
+import { textLeftInBox } from "../left-in-box.js";
 import { lastHookEvent } from "../registry.js";
 import { standingDialogs } from "./standingDialogs.js";
 
