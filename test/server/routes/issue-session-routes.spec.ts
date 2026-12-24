@@ -120,7 +120,7 @@ describe("startIssueSession", () => {
     expect(seed).toContain("mulmoterminal-issue-to-merge");
     expect(seed).not.toBe("the issue text");
     expect(recordSpawn).toHaveBeenCalledWith("s-1", PARENT);
-    expect(markVisible).toHaveBeenCalledWith("s-1", "codex");
+    expect(markVisible).toHaveBeenCalledWith("s-1", "codex", true);
     expect(sessions.get("s-1")).toMatchObject({ parent: PARENT, repo: "owner/repo", issue: 7, branch: "issue/7-thing", worktree: "/wt/7" });
     expect(sessions.get("s-1")?.startedAtMs).toBe(STARTED_AT_MS);
     expect(started).toHaveBeenCalledWith(sessions.get("s-1"), null);

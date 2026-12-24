@@ -16,13 +16,14 @@ import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
 import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { mountIssueQueueTool } from "./issue-queue-routes.js";
 import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDeps } from "./issue-session-close.js";
-import { implementerSpawn, mountIssueSessionRoutes } from "./issue-session-routes.js";
+import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps } from "./issue-session-routes.js";
 import { startIssueSessionWatch, type IssueSessionWatchDeps } from "./issue-session-watch.js";
 import { keepIssueWork } from "./issue-work-kept.js";
 import { closeSummary } from "./issueSessionClose.js";
 import type { IssueSession } from "./issueSessions.js";
 import { getMaxIssueSessions } from "../config/config-routes.js";
 import { markUnplacedSession, ptys } from "../session/registry.js";
+import { showQuietly } from "../session/unplaced-announce.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { isEnding } from "../session/pty/ending-ptys.js";
 import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
@@ -66,6 +67,12 @@ const whereNobodyWorks =
     return spawnSeeded(worktree, seed, branch);
   };
 
+const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsked) => {
+  const cwd = ptys.get(session)?.cwd;
+  if (isAsked) markUnplacedSession(session, agent, true, cwd);
+  else showQuietly(session, agent, cwd);
+};
+
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
  *  review loops so an implementer's reviewers close with it. */
 export function mountIssueSessions(app: Express, host: IssueSessionsHost): SavedIssueWork {
@@ -102,7 +109,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
       startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
-    markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
+    markVisible,
     records: queue,
     now: () => Date.now(),
   });

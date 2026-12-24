@@ -186,6 +186,8 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     idle: saved.idle,
     async stop() {
       isStopping = true;
+      // At once as well: the server does not wait for as long as what is under way may take GitHub to answer.
+      void saved.record(() => undefined).catch(() => undefined);
       await last;
       await allSaved(saved, claims);
     },

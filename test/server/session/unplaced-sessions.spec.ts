@@ -214,3 +214,32 @@ describe("unplaced sessions", () => {
     expect(registry.unplacedSessionRows().map((r) => r.id)).toEqual([]);
   });
 });
+
+describe("a session the server starts by itself", () => {
+  it("is told to an open grid once it is among those without a cell, which is not to move to it", async () => {
+    const registry = await freshRegistry();
+    const { publishUnplacedOn, showQuietly } = await import("../../../server/session/unplaced-announce.js");
+    const told: unknown[] = [];
+    publishUnplacedOn((channel, data) => told.push([channel, data, registry.unplacedSessionRows()]));
+    showQuietly(A, "codex", "/repo");
+    expect(told).toEqual([["session-unplaced", { sessionId: A }, [{ id: A, agent: "codex", reveal: false }]]]);
+    registry.markUnplacedSession(B, "codex", true, "/repo");
+    expect(told).toHaveLength(1);
+  });
+
+  it("is marked all the same when that fails", async () => {
+    const registry = await freshRegistry();
+    const { publishUnplacedOn, showQuietly } = await import("../../../server/session/unplaced-announce.js");
+    publishUnplacedOn(() => {
+      throw new Error("no pub/sub");
+    });
+    showQuietly(A, "claude", undefined);
+    expect(registry.unplacedSessionRows().map(({ id }) => id)).toEqual([A]);
+  });
+
+  it("is wired in the server that has the pub/sub", async () => {
+    const { readFileSync } = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const code = readFileSync(new URL("../../../server/index.ts", import.meta.url), "utf8").split("\n");
+    expect(code).toContain("publishUnplacedOn((channel, data) => pubsub?.publish(channel, data));");
+  });
+});
