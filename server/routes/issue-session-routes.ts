@@ -40,6 +40,8 @@ export interface IssueSessionRouteDeps {
   recordSpawn: (child: string, parent: string) => void;
   /** Give the implementer a cell, as a visible spawnBackgroundChat session gets one. */
   markVisible: (session: string, agent: FullGuiMcpAgent) => void;
+  /** Keep it running while it waits with no browser open. */
+  keep: (session: string) => void;
   now: () => number;
 }
 
@@ -90,6 +92,7 @@ async function startImplementer(deps: IssueSessionRouteDeps, parent: string, req
   };
   deps.sessions.set(entry.session, entry);
   deps.recordSpawn(entry.session, parent);
+  deps.keep(entry.session);
   deps.markVisible(entry.session, request.agent);
   return entry;
 }

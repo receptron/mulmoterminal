@@ -400,8 +400,9 @@ export function markAttachedSessionPlaced(sessionId: string, requested: string |
 /** Sessions the detached-session reaper must leave alone, whatever their activity says. A bot job's
  *  shell has no hooks, so it always reads as idle — and an idle detached session is reaped 30s after
  *  its tab closes, which would kill a Python run that has an hour to go. Held from the spawn until
- *  the job has an outcome (backends/botJobs). In memory on purpose: a restart loses the job's
- *  waiting handler anyway, and the shell left behind is then an ordinary one. */
+ *  the job has an outcome (backends/botJobs). An implementer or a reviewer (#4310) ends its turn to
+ *  wait for the other, or for the user, for hours: held until it is ended. In memory on purpose: a
+ *  restart loses what waits for either, and the session left behind is then an ordinary one. */
 const pinnedSessions = new Set<string>();
 export function pinSession(id: string): void {
   pinnedSessions.add(id);

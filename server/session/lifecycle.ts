@@ -41,6 +41,7 @@ import {
   isFailedWorker,
   isQuietSession,
   isPinnedSession,
+  unpinSession,
 } from "./registry.js";
 import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { forgetEntitledToolGroups } from "./bridge-session.js";
@@ -132,7 +133,7 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
     setTimeout(() => {
       reapTimers.delete(id);
       const entry = ptys.get(id);
-      if (entry && !entry.ws) reap(deps, id); // still detached after the grace window
+      if (entry && !entry.ws && !isPinnedSession(id)) reap(deps, id); // still detached after the grace window
     }, delay),
   );
 }
@@ -146,8 +147,8 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
 function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   const entry = ptys.get(id);
   if (!entry || entry.ws) return; // still attached: nothing to reap
-  // A running bot job (registry.ts pinSession): its shell has no activity to report, so the rule
-  // below would read it as idle and reap it mid-run.
+  // Work nobody has to be watching (registry.ts pinSession), which the rule below would read as idle or
+  // forgotten and reap in the middle.
   if (isPinnedSession(id)) {
     console.log(`[pty] keeping pinned session ${id} alive (detached)`);
     return;
@@ -172,6 +173,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   // An unpersisted new session vanishes with its pty; a persisted one stays
   // visible via its on-disk record.
   knownSessions.delete(id);
+  unpinSession(id);
   launchChoices.delete(id); // the picked backend dies with the session that used it
   // The GUI tools a muse session was entitled to die with it too: the record exists for a bridge
   // that is a child of this pty, and there is no bridge left to ask.

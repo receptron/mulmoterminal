@@ -20,6 +20,7 @@ import {
   knownSessions,
   lastPrompts,
   lastResponses,
+  isPinnedSession,
   launchChoices,
   pinSession,
   ptys,
@@ -489,6 +490,43 @@ describe("the reap timer", () => {
     lifecycle.armReapForDetached(ID);
     vi.advanceTimersByTime(31_000);
     expect(ptys.has(ID)).toBe(false);
+  });
+
+  // An implementer waits for its review round with its turn ended, and for the user with a dialog open (#4310).
+  it.each([
+    ["its turn ended", { working: false, waiting: true, event: "Stop", at: 1 }],
+    ["it asks the user", { working: true, waiting: true, event: "Notification", at: 1 }],
+  ])("keeps a pinned session past the grace of a detached one when %s", (_state, record) => {
+    vi.useFakeTimers();
+    const lifecycle = createSessionLifecycle(makeDeps());
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, record);
+    pinSession(ID);
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(24 * 60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    unpinSession(ID);
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(31 * 60_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("does not reap a session pinned during the grace", () => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
+    pinSession(ID);
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    unpinSession(ID);
+  });
+
+  it("ends a pinned session when told to, and a later one under its id is an ordinary one", () => {
+    ptys.set(ID, fakeEntry());
+    pinSession(ID);
+    createSessionLifecycle(makeDeps()).reap(ID);
+    expect(ptys.has(ID)).toBe(false);
+    expect(isPinnedSession(ID)).toBe(false);
   });
 
   // The timer fires on a session that has since reattached — it must check again, not reap.

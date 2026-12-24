@@ -230,6 +230,12 @@ These permissions are kept when its cell is reopened after codex has exited and 
 A codex cell you open yourself — or one started from the **▶** on an issue in the [GitHub
 view](github.html#start-from-issue) or on its board — keeps your own sandbox and approval settings.
 
+## With no browser open {#no-browser}
+
+Implementers and reviewers go on with no browser open, also while one of them waits for the other, for CI or
+for your answer. The dispatcher is an ordinary cell: with no browser open it is ended some time after its
+turn ends, and then nothing starts the next issue.
+
 ## Cleaning up {#cleanup}
 
 When an implementer's PR is **merged or closed**, MulmoTerminal closes, in order: its reviewer (cell and

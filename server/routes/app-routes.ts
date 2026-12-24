@@ -143,6 +143,7 @@ import {
   hookedSessions,
   markSessionPlaced,
   markUnplacedSession,
+  pinSession,
   ptys,
   sessionToolGroups,
   sessionToolGroupsHydrated,
@@ -327,6 +328,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     },
     spawn: deps.spawnIssueSession,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
+    keep: pinSession,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
   });
 }
@@ -380,6 +382,7 @@ function mountIssueSessions(
     startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
     spawn: implementerSpawn(deps.spawnIssueSession, worktreeGitRoots),
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
+    keep: pinSession,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
     now: () => Date.now(),
   });
