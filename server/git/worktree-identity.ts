@@ -12,7 +12,8 @@ async function sharedGitDir(dir: string): Promise<string | null> {
 
 /** Rejects unless `worktree` is one of `clone`, with `branch` checked out. */
 export async function requireWorktreeOf(clone: string, worktree: string, branch: string | null): Promise<void> {
-  const [ofClone, ofWorktree, head] = await Promise.all([sharedGitDir(clone), sharedGitDir(worktree), git(["symbolic-ref", "--short", "HEAD"], worktree)]);
+  const [ofClone, ofWorktree, head] = await Promise.all([sharedGitDir(clone), sharedGitDir(worktree), git(["symbolic-ref", "HEAD"], worktree)]);
   if (ofClone === null || ofClone !== ofWorktree) throw new Error(`${worktree} is not a worktree of ${clone}`);
-  if (!head.ok || head.stdout.trim() !== branch) throw new Error(`${worktree} is not on ${branch ?? "a branch"}`);
+  // In full: git lengthens the short name of a branch when a tag is called the same.
+  if (!head.ok || head.stdout.trim() !== `refs/heads/${branch}`) throw new Error(`${worktree} is not on ${branch ?? "a branch"}`);
 }

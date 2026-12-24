@@ -34,6 +34,11 @@ it("takes a worktree of the clone that is on the branch", async () => {
   await expect(requireWorktreeOf(worktree, worktree, BRANCH)).resolves.toBeUndefined();
 });
 
+it("knows the branch where a tag is called the same", async () => {
+  await git(["tag", BRANCH], clone);
+  await expect(requireWorktreeOf(clone, worktree, BRANCH)).resolves.toBeUndefined();
+});
+
 it("refuses one on another branch, or on none", async () => {
   await expect(requireWorktreeOf(clone, worktree, "issue/8")).rejects.toThrow("is not on issue/8");
   await git(["checkout", "-q", "--detach"], worktree);

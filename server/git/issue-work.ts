@@ -8,7 +8,7 @@
 import { runGh } from "./gh.js";
 import { runGlab, glabIssueViewArgs, glabTarget } from "./glab.js";
 import { normalizeGlabIssueDetail } from "./glab-items.js";
-import { forgeFromRepoEntry, projectPath } from "./forge-host.js";
+import { GITHUB_HOST, forgeFromRepoEntry, projectPath } from "./forge-host.js";
 import { createWorktree, issueWorktree } from "./worktrees.js";
 import { claimLaunch, worktreeOccupancy, type WorktreeClaim, type WorktreeOccupancy } from "../session/credentials/worktree-session-limit.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
@@ -58,7 +58,7 @@ export async function fetchIssueDetail(repo: string, issue: number): Promise<Iss
   const project = forge ? (projectPath(forge) ?? forge.path) : repo;
   const res = gitlab
     ? await runGlab(glabIssueViewArgs(glabTarget(gitlab), issue))
-    : await runGh(["issue", "view", String(issue), "--repo", project, "--json", "number,title,body"]);
+    : await runGh(["issue", "view", String(issue), "--repo", `${GITHUB_HOST}/${project}`, "--json", "number,title,body"]);
   if (!res.ok) return null;
   try {
     const parsed: unknown = JSON.parse(res.stdout);

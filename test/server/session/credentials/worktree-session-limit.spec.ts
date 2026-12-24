@@ -13,6 +13,7 @@ const known = vi.hoisted(() => ({
   held: [] as string[] | null,
   dirs: new Map<string, string[]>() as Map<string, string[]> | null,
   cursorIn: "",
+  onCursorAsked: (): void => undefined,
   canReadCopilot: true,
 }));
 // The real tmux server must not be probed from a test: mocked to "nobody holds anything", which
@@ -33,7 +34,10 @@ vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOr
 
 vi.mock("../../../../server/agents/cursor/cursor-sessions.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  cursorSessionExistsForCwd: async (id: string, cwd: string) => id === SESSION && cwd === known.cursorIn,
+  cursorSessionExistsForCwd: async (id: string, cwd: string) => {
+    known.onCursorAsked();
+    return id === SESSION && cwd === known.cursorIn;
+  },
 }));
 
 const { certainOccupancy, claimLaunch, requireNoAgentIn, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
@@ -153,6 +157,17 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
     await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
     known.dirs = new Map([[SESSION, [worktree]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+  });
+
+  it("counts an agent that loses its terminal while another session is looked up", async () => {
+    started("claude", worktree);
+    known.dirs = new Map([
+      [SESSION, [worktree]],
+      ["another", []],
+    ]);
+    known.onCursorAsked = () => void ptys.delete(SESSION);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    known.onCursorAsked = () => undefined;
   });
 
   it("knows the worktree by another spelling", async () => {

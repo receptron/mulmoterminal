@@ -57,11 +57,12 @@ export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> 
 export async function requireNoAgentIn(dir: string): Promise<void> {
   const [inTmux] = await Promise.all([tmuxAgentDirs(), devTerminalCwdsHydrated]);
   if (inTmux === null) throw new Error("tmux did not say where its agents work");
+  // Both at one moment: a session that loses its terminal while the others are looked up must be in one of the two.
+  const inTerminals = [...ptys].flatMap(([id, { agent, cwd }]) => (isTerminalAgent(agent) ? [{ id, dirs: [cwd, ...(inTmux.get(id) ?? [])] }] : []));
   const survivors = await Promise.all(
     [...inTmux].filter(([id]) => !ptys.has(id)).map(async ([id, dirs]) => ({ id, dirs: dirs.length > 0 ? dirs : await rememberedDirs(id, dir) })),
   );
   const here = canonicalPath(dir);
-  const inTerminals = [...ptys].flatMap(([id, { agent, cwd }]) => (isTerminalAgent(agent) ? [{ id, dirs: [cwd, ...(inTmux.get(id) ?? [])] }] : []));
   const worker = [...survivors, ...inTerminals].find(({ dirs }) => dirs.some((cwd) => isWithin(here, canonicalPath(cwd))));
   if (worker !== undefined) throw new Error(`session ${worker.id} already works in ${dir}`);
 }

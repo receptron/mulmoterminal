@@ -178,7 +178,7 @@ describe("boardDetail", () => {
   it("reads the issue and the PR of a configured repo, asking gh by owner/repo", async () => {
     const detail = await boardDetail("o/r", ["github.com/O/R"], 4, 5);
     expect(detail).toMatchObject({ issue: { number: 4, body: "b" }, pr: { number: 5 }, errors: [] });
-    expect(runGh).toHaveBeenCalledWith(["issue", "view", "4", "--repo", "O/R", "--json", expect.any(String)]);
+    expect(runGh).toHaveBeenCalledWith(["issue", "view", "4", "--repo", "github.com/O/R", "--json", expect.any(String)]);
   });
 
   it("still shows one part when the other cannot be read", async () => {
