@@ -20,13 +20,13 @@ import {
   knownSessions,
   lastPrompts,
   lastResponses,
-  isPinnedSession,
   launchChoices,
   pinSession,
   ptys,
   unpinSession,
 } from "../../../server/session/registry.js";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
+import { keepForWork } from "../../../server/session/kept-for-work.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
 import { tmuxKillSession } from "../../../server/infra/process/tmux.js";
 
@@ -495,38 +495,48 @@ describe("the reap timer", () => {
   // An implementer waits for its review round with its turn ended, and for the user with a dialog open (#4310).
   it.each([
     ["its turn ended", { working: false, waiting: true, event: "Stop", at: 1 }],
+    ["it was looked at since", { working: false, waiting: false, event: "Stop", at: 1 }],
     ["it asks the user", { working: true, waiting: true, event: "Notification", at: 1 }],
-  ])("keeps a pinned session past the grace of a detached one when %s", (_state, record) => {
+  ])("keeps a session at work however long it waits, when %s, and ends it once the work is over", (_state, record) => {
     vi.useFakeTimers();
-    const lifecycle = createSessionLifecycle(makeDeps());
+    let isAtWork = true;
+    keepForWork("test", (id) => id === ID && isAtWork);
     ptys.set(ID, fakeEntry());
     activity.set(ID, record);
-    pinSession(ID);
-    lifecycle.armReapForDetached(ID);
+    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
     vi.advanceTimersByTime(24 * 60 * 60_000);
     expect(ptys.has(ID)).toBe(true);
-    unpinSession(ID);
-    lifecycle.armReapForDetached(ID);
-    vi.advanceTimersByTime(31 * 60_000);
+    isAtWork = false;
+    vi.advanceTimersByTime(40 * 60_000);
     expect(ptys.has(ID)).toBe(false);
   });
 
-  it("does not reap a session pinned during the grace", () => {
+  it("gives a session whose work is over the whole grace of one that waits for the user", () => {
     vi.useFakeTimers();
+    let isAtWork = true;
+    keepForWork("test", () => isAtWork);
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, waiting: true, event: "Notification", at: 1 });
+    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
+    isAtWork = false;
+    vi.advanceTimersByTime(29 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+  });
+
+  it("keeps a session whose work became known during the grace, and leaves one that is attached", () => {
+    vi.useFakeTimers();
+    let isAtWork = false;
+    keepForWork("test", () => isAtWork);
     ptys.set(ID, fakeEntry());
     createSessionLifecycle(makeDeps()).armReapForDetached(ID);
-    pinSession(ID);
+    isAtWork = true;
     vi.advanceTimersByTime(60 * 60_000);
     expect(ptys.has(ID)).toBe(true);
-    unpinSession(ID);
-  });
-
-  it("ends a pinned session when told to, and a later one under its id is an ordinary one", () => {
-    ptys.set(ID, fakeEntry());
-    pinSession(ID);
-    createSessionLifecycle(makeDeps()).reap(ID);
-    expect(ptys.has(ID)).toBe(false);
-    expect(isPinnedSession(ID)).toBe(false);
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    isAtWork = false;
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    keepForWork("test", () => false);
   });
 
   // The timer fires on a session that has since reattached — it must check again, not reap.

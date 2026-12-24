@@ -27,7 +27,6 @@ const STARTED_AT_MS = 1_790_000_000_000;
 let clock_ms = STARTED_AT_MS;
 const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 const recordSpawn = vi.fn<IssueSessionRouteDeps["recordSpawn"]>();
-const keep = vi.fn<IssueSessionRouteDeps["keep"]>();
 const markVisible = vi.fn<IssueSessionRouteDeps["markVisible"]>();
 const startWork = vi.fn<IssueSessionRouteDeps["startWork"]>();
 
@@ -44,7 +43,6 @@ function route(): Handler {
     startWork,
     spawn,
     recordSpawn,
-    keep,
     markVisible,
   });
   if (!handler) throw new Error("route not mounted");
@@ -83,7 +81,6 @@ beforeEach(() => {
     return { sessionId, agent, seedRuns: true };
   });
   recordSpawn.mockReset();
-  keep.mockReset();
   markVisible.mockReset();
   clock_ms = STARTED_AT_MS;
   startWork.mockReset();
@@ -101,7 +98,6 @@ describe("startIssueSession", () => {
     expect(seed).toContain("mulmoterminal-issue-to-merge");
     expect(seed).not.toBe("the issue text");
     expect(recordSpawn).toHaveBeenCalledWith("s-1", PARENT);
-    expect(keep).toHaveBeenCalledWith("s-1");
     expect(markVisible).toHaveBeenCalledWith("s-1", "codex");
     expect(sessions.get("s-1")).toMatchObject({ parent: PARENT, repo: "owner/repo", issue: 7, branch: "issue/7-thing", worktree: "/wt/7" });
     expect(sessions.get("s-1")?.startedAtMs).toBe(STARTED_AT_MS);

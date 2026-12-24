@@ -19,7 +19,6 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
   const present = new Set<string>();
   const spawn = vi.fn<SpawnIssueSession>(async (agent) => ({ sessionId: "rev-1", agent, seedRuns: true }));
   const recordSpawn = vi.fn<(child: string, parent: string) => void>();
-  const keep = vi.fn();
   const markVisible = vi.fn();
   const deps: ReviewWorkspaceDeps = {
     cloneOf: async () => "/src/repo",
@@ -37,11 +36,10 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
     },
     spawn,
     recordSpawn,
-    keep,
     markVisible,
     ...overrides,
   };
-  return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, keep, markVisible };
+  return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, markVisible };
 }
 
 const loopOn = (workspace: string | null): ReviewLoop => ({
@@ -56,12 +54,11 @@ const loopOn = (workspace: string | null): ReviewLoop => ({
 
 describe("reviewWorkspaces.start", () => {
   it("checks the head out, then starts the agent there on the request, the author's and visible, with the network", async () => {
-    const { workspaces, gitCalls, spawn, recordSpawn, keep, markVisible } = setup();
+    const { workspaces, gitCalls, spawn, recordSpawn, markVisible } = setup();
     expect(await workspaces.start(SPEC)).toEqual({ session: "rev-1", workspace: WORKSPACE });
     expect(gitCalls.map(([, args]) => args)).toEqual(["fetch --quiet origin pull/7/head", `worktree add --quiet --detach ${WORKSPACE} ${HEAD}`]);
     expect(spawn).toHaveBeenCalledWith("codex", WORKSPACE, SPEC.seed, true, null, { networkAccess: true, neverAsk: true });
     expect(recordSpawn).toHaveBeenCalledWith("rev-1", AUTHOR);
-    expect(keep).toHaveBeenCalledWith("rev-1");
     expect(markVisible).toHaveBeenCalledWith("rev-1", "codex");
   });
 

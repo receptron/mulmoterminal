@@ -15,8 +15,6 @@ export interface ReviewWorkspaceDeps {
   worktree: ReviewWorktreeDeps;
   spawn: SpawnIssueSession;
   recordSpawn: (child: string, parent: string) => void;
-  /** Keep it running while it waits with no browser open. */
-  keep: (session: string) => void;
   markVisible: (session: string, agent: TerminalAgent) => void;
 }
 
@@ -46,7 +44,6 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
       try {
         const spawned = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true });
         deps.recordSpawn(spawned.sessionId, spec.author);
-        deps.keep(spawned.sessionId);
         deps.markVisible(spawned.sessionId, spec.agent);
         return { session: spawned.sessionId, workspace };
       } catch (err) {

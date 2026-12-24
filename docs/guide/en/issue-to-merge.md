@@ -232,9 +232,12 @@ view](github.html#start-from-issue) or on its board — keeps your own sandbox a
 
 ## With no browser open {#no-browser}
 
-Implementers and reviewers go on with no browser open, also while one of them waits for the other, for CI or
-for your answer. The dispatcher is an ordinary cell: with no browser open it is ended some time after its
-turn ends, and then nothing starts the next issue.
+An implementer the dispatcher started, and a reviewer MulmoTerminal started, go on with no browser open, also
+while one of them waits for the other, for CI or for your answer. That holds until the server restarts.
+
+The cell you type in is an ordinary one: with no browser open it is ended some time after its turn ends. For the
+dispatcher that means nothing starts the next issue. If you run a single issue from it, that cell is the
+implementer: keep the browser open, or hand the issue to a dispatcher.
 
 ## Cleaning up {#cleanup}
 

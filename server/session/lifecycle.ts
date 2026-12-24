@@ -41,7 +41,6 @@ import {
   isFailedWorker,
   isQuietSession,
   isPinnedSession,
-  unpinSession,
 } from "./registry.js";
 import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { forgetEntitledToolGroups } from "./bridge-session.js";
@@ -61,6 +60,7 @@ import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
+import { isKeptForWork } from "./kept-for-work.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
 
@@ -122,6 +122,9 @@ function cancelReap(id: string) {
   }
 }
 
+// How soon a session kept for its work is looked at again: nothing reports that the work is over.
+const KEPT_RECHECK_MS = 5 * 60_000;
+
 function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = REAP_GRACE_MS) {
   // null => never auto-reap; the session stays until reattached or explicitly
   // terminated (see reapTimerDelay for why a bad value must not reach setTimeout).
@@ -133,8 +136,21 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
     setTimeout(() => {
       reapTimers.delete(id);
       const entry = ptys.get(id);
-      if (entry && !entry.ws && !isPinnedSession(id)) reap(deps, id); // still detached after the grace window
+      if (!entry || entry.ws) return;
+      if (isKeptForWork(id)) armReapForDetached(deps, id);
+      else reap(deps, id); // still detached after the grace window
     }, delay),
+  );
+}
+
+/** Once its work is over it is an ordinary detached session, with the whole grace of one. */
+function recheckKept(deps: SessionLifecycleDeps, id: string) {
+  reapTimers.set(
+    id,
+    setTimeout(() => {
+      reapTimers.delete(id);
+      armReapForDetached(deps, id);
+    }, KEPT_RECHECK_MS),
   );
 }
 
@@ -147,8 +163,8 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
 function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   const entry = ptys.get(id);
   if (!entry || entry.ws) return; // still attached: nothing to reap
-  // Work nobody has to be watching (registry.ts pinSession), which the rule below would read as idle or
-  // forgotten and reap in the middle.
+  // A running bot job (registry.ts pinSession): its shell has no activity to report, so the rule
+  // below would read it as idle and reap it mid-run.
   if (isPinnedSession(id)) {
     console.log(`[pty] keeping pinned session ${id} alive (detached)`);
     return;
@@ -157,6 +173,7 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   // last arm, and a stale short timer must not survive to reap a session that now
   // needs the user. cancelReap clears it so scheduleReap re-arms with the right grace.
   cancelReap(id);
+  if (isKeptForWork(id)) return recheckKept(deps, id);
   const decision = reapDecisionFor(activity.get(id), { idleMs: REAP_GRACE_MS, waitingMs: WAIT_REAP_GRACE_MS });
   if (decision.kind === "keep") {
     console.log(`[pty] keeping working session ${id} alive (detached)`);
@@ -173,7 +190,6 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   // An unpersisted new session vanishes with its pty; a persisted one stays
   // visible via its on-disk record.
   knownSessions.delete(id);
-  unpinSession(id);
   launchChoices.delete(id); // the picked backend dies with the session that used it
   // The GUI tools a muse session was entitled to die with it too: the record exists for a bridge
   // that is a child of this pty, and there is no bridge left to ask.

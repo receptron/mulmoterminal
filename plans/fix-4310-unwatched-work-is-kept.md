@@ -9,15 +9,18 @@ asked the user something.
 
 ## Change
 
-- `startIssueSession` and `requestReview` pin the session they start, as a bot job pins its own
-  (`pinSession`). A pinned session is never ended for being detached.
-- The timer asks again when it fires: a session pinned meanwhile is kept.
-- The pin goes when the session is ended (`reap`), whoever ended it, so a later session under the same id is an
-  ordinary one.
+- `server/session/kept-for-work.ts`: whoever follows some work says which sessions are at it, and is asked each
+  time. A session at work is looked at again later instead of being ended.
+  - an implementer, for as long as `startIssueSession`'s table has it unfinished;
+  - a reviewer MulmoTerminal started, for as long as its review loop stands and its author runs.
+- Once the work is over the session is an ordinary detached one, with the whole grace of one.
+
+A mark put on the session (`pinSession`, as bot jobs use) was tried first. It has to be taken off on every way the
+work can end: the author gone, the tmux client lost, the id used again. Asking needs none of that.
 
 ## Left out
 
-- After a restart of the server nothing is pinned. Nothing follows those sessions either; the saved queue
+- After a restart of the server the tables are empty. Nothing follows those sessions either; the saved queue
   (#4308) is what takes them up again.
-- A reviewer the user named with `reviewer` is the user's own cell, and stays an ordinary one.
-- The dispatcher. #4308 moves its list into the server.
+- A reviewer the user named with `reviewer`, the dispatcher, and the cell a single issue is run from are the
+  user's own cells. #4308 moves the dispatcher's list into the server.

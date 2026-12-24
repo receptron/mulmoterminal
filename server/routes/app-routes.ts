@@ -77,7 +77,8 @@ import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
-import type { ReviewLoop } from "./reviewLoop.js";
+import { isAwaitedReviewer, type ReviewLoop } from "./reviewLoop.js";
+import { keepForWork } from "../session/kept-for-work.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
 import { defaultCloneOf } from "../../common/repoDirs.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
@@ -143,7 +144,6 @@ import {
   hookedSessions,
   markSessionPlaced,
   markUnplacedSession,
-  pinSession,
   ptys,
   sessionToolGroups,
   sessionToolGroupsHydrated,
@@ -328,7 +328,6 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     },
     spawn: deps.spawnIssueSession,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
-    keep: pinSession,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
   });
 }
@@ -347,6 +346,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
+  keepForWork("reviewer", (session) => isAwaitedReviewer(loops.values(), session, (author) => ptys.has(author)));
   const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, "close").ended;
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
@@ -370,6 +370,7 @@ function mountIssueSessions(
   review: Pick<IssueSessionCloseDeps, "loops" | "close" | "dropWorkspace">,
 ): void {
   const issueSessions = new Map<string, IssueSession>();
+  keepForWork("implementer", (session) => issueSessions.get(session)?.finished === null);
   const closeDeps = { sessions: issueSessions, ...review, removeWorktree: removeImplementerWorktree };
   mountIssueSessionCloseRoute(app, closeDeps);
   const isRunning = (session: string): boolean => ptys.has(session);
@@ -382,7 +383,6 @@ function mountIssueSessions(
     startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
     spawn: implementerSpawn(deps.spawnIssueSession, worktreeGitRoots),
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
-    keep: pinSession,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
     now: () => Date.now(),
   });
