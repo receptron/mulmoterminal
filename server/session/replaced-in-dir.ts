@@ -2,7 +2,8 @@
 // again beside it, neither for a cell it is still to get nor for one it has (#4308).
 import { tmuxHasSessionAsync } from "../infra/process/tmux.js";
 import { heldSessions } from "./agents-at-work.js";
-import { isIn, notBesideReason, startedAloneIn } from "./alone-in-dir.js";
+import { isIn, notBesideReason } from "./alone-in-dir.js";
+import { loneAgentsIn } from "./lone-agents.js";
 import { markSessionPlaced, placedSessionsHydrated, ptys, sessionCwd, unplacedSessionRows, unplacedSessionsHydrated } from "./registry.js";
 
 /** Those that still wait for a cell in `dir` get none any more, now that `session` has started alone there. */
@@ -20,7 +21,7 @@ export async function giveNoCellBeside(session: string, dir: string): Promise<vo
 /** Why a cell may not start the agent of `session` in `cwd`: one that the server started alone works there, or may. It is
  *  asked again, without waiting, right before the start (startAgentPty). */
 export async function replacedReason(session: string, cwd: string): Promise<string | null> {
-  const [other] = startedAloneIn(cwd, session);
+  const [other] = loneAgentsIn(cwd, session);
   if (other === undefined) return null;
   // It is only connected to then, also when no more than a shell beside its agent is left.
   if (ptys.has(session) || (await tmuxHasSessionAsync(session))) return null;

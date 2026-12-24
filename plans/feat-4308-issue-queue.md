@@ -74,11 +74,11 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.
 - **An open grid gives an implementer the queue starts a cell at once, without moving to it** (`server/session/unplaced-announce.ts`): the user is at
   something else then. Only Claude's start was announced before.
-- **No agent is started beside one the server started alone** (`server/session/alone-in-dir.ts`, `replaced-in-dir.ts`): the server knows which it
-  started where, those of the server before it from the saved queue, and asks right before every start of an agent. So a cell of one that
-  ended there before is refused, with the reason, until that one has ended. Connecting to one that runs is no start. An implementer
-  the user opens again after its end is theirs. Agents the user started are left beside each other. A reviewer is known only until a restart,
-  as reviews are not saved.
+- **No agent is started beside one the server started alone** (`server/session/lone-agents.ts`, `alone-in-dir.ts`, `replaced-in-dir.ts`): the
+  server writes down which session it starts alone and where before it starts it, in a file of its own, and asks right before every start of an
+  agent. So a cell of one that ended there before is refused, with the reason, while the other works. Connecting to one that runs is no start.
+  The place belongs to the session, whoever opens it again, and apart from what became of its issue: a session can outlive both. Agents the
+  user started are left beside each other.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
   looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.

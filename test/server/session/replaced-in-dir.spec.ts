@@ -13,7 +13,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
 
 const scratch = takeScratchHome("mt-replaced-");
 const { giveNoCellBeside, replacedReason } = await import("../../../server/session/replaced-in-dir.js");
-const { noteStartedAlone } = await import("../../../server/session/alone-in-dir.js");
+const { noteLoneAgent } = await import("../../../server/session/lone-agents.js");
 const { heldSessions } = await import("../../../server/session/agents-at-work.js");
 const { markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
 scratch.release();
@@ -50,7 +50,7 @@ describe("replacedReason", () => {
   const reason = () => replacedReason(ENDED, DIR);
 
   it("names the agent the server put there, with its terminal here or only in tmux, as after a restart", async () => {
-    noteStartedAlone(OTHER, DIR);
+    await noteLoneAgent(OTHER, DIR);
     ptys.set(OTHER, { cwd: DIR, agent: "codex" } as never);
     expect(await reason()).toContain(`${OTHER} already works in ${DIR}`);
     ptys.clear();
@@ -61,7 +61,7 @@ describe("replacedReason", () => {
   });
 
   it("holds it while tmux does not say whether that one still works, and names it when it is known all the same", async () => {
-    noteStartedAlone(OTHER, DIR);
+    await noteLoneAgent(OTHER, DIR);
     known.agents = null;
     expect(await reason()).toContain(`did not say whether session ${OTHER} still works`);
     ptys.set(OTHER, { cwd: DIR, agent: "codex" } as never);
@@ -70,15 +70,15 @@ describe("replacedReason", () => {
 
   it("holds nobody for an agent the user started, one elsewhere, or itself", async () => {
     ptys.set(OTHER, { cwd: DIR, agent: "codex" } as never);
-    noteStartedAlone(idOf(8), `${DIR}/server`);
+    await noteLoneAgent(idOf(8), `${DIR}/server`);
     ptys.set(idOf(8), { cwd: `${DIR}/server`, agent: "codex" } as never);
-    noteStartedAlone(ENDED, DIR);
+    await noteLoneAgent(ENDED, DIR);
     known.agents = null;
     expect(await reason()).toBeNull();
   });
 
   it("does not hold one that is only connected to, though no more than a shell of it is left", async () => {
-    noteStartedAlone(OTHER, DIR);
+    await noteLoneAgent(OTHER, DIR);
     known.agents = [OTHER];
     known.sessions = [ENDED];
     expect(await reason()).toBeNull();

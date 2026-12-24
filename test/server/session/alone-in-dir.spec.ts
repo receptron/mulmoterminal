@@ -7,7 +7,7 @@ vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: (
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxHeldIfInstalled: async () => [] }));
 
 const scratch = takeScratchHome("mt-alone-");
-const { notBesideReason, noteStarted, noteStartedAlone, requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
+const { notBesideReason, requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
 const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
 const { heldSessions, isAtWorkOnHost, isGoneOnHost, noteClientLost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { noteEnding } = await import("../../../server/session/pty/ending-ptys.js");
@@ -93,28 +93,19 @@ it("holds only the one that is to start alone, and only while it starts", async 
   await startAlone("second", DIR, async () => requireStillAlone("second"));
 });
 
-it("lets nobody start beside one that has started alone, while that one works", async () => {
-  await expect(startAlone("own", DIR, async () => Promise.reject(new Error("no")))).rejects.toThrow("no");
-  enter("own", DIR);
-  expect(notBesideReason("old", DIR)).toBeNull();
+it("lets nobody start beside one that was started alone, from its start on and for as long as it works", async () => {
   await startAlone("own", DIR, async () => {
-    noteStarted("own");
-    // At once: its first prompt may take a while to be sent.
-    expect(notBesideReason("old", DIR)).toContain("already works in");
+    expect(notBesideReason("old", DIR)).toBeNull();
+    enter("own", DIR);
+    // Its first prompt may take a while to be sent.
+    expect(notBesideReason("old", DIR)).toBe(`session own already works in ${DIR}`);
   });
-  expect(notBesideReason("old", DIR)).toBe(`session own already works in ${DIR}`);
   expect([notBesideReason("own", DIR), notBesideReason("old", `${DIR}/server`)]).toEqual([null, null]);
   ptys.clear();
   expect(notBesideReason("old", DIR)).toBeNull();
-});
-
-it("lets others beside one the user opened again after its end, and keeps them from one the server started again", async () => {
-  noteStartedAlone("own", DIR);
+  // Opened again, by a grid whose connection was cut or by the user.
   enter("own", DIR);
-  await startAlone("own", DIR, async () => noteStarted("own"));
   expect(notBesideReason("old", DIR)).toContain("already works in");
-  noteStarted("own");
-  expect(notBesideReason("old", DIR)).toBeNull();
 });
 
 /** Each spawner ends where the terminal is registered, which is where it is asked. */

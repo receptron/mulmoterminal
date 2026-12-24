@@ -17,7 +17,6 @@ import {
   noteRecorded,
   prOf,
   showAgain,
-  noteStartedAlone,
   told,
   removeWorktree,
   watched,
@@ -81,15 +80,11 @@ describe("after a restart of the server", () => {
     await settled();
     await settled();
     expect(showAgain.mock.calls).toEqual([[expect.objectContaining({ session: "s-7", worktree: "/wt/7" }), "claude"]]);
-    // Again, for a server that could not read the file as it began.
-    expect(noteStartedAlone.mock.calls).toEqual([["s-7", "/wt/7"]]);
     showAgain.mockClear();
-    noteStartedAlone.mockClear();
     world.running.delete("s-7");
     restart();
     await settled();
     expect(showAgain).not.toHaveBeenCalled();
-    expect(noteStartedAlone).not.toHaveBeenCalled();
   });
 
   it("does again a clean-up the server stopped in, and tells its starter then", async () => {

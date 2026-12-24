@@ -10,8 +10,8 @@ import { endDialogsOfOldProcess } from "../activity/dialog-record.js";
 import { noteAgentStarted, noteStillAsking, settleAttached } from "../agent-startup.js";
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
-import { heldSessions, isAtWorkOnHost } from "../agents-at-work.js";
-import { notBesideReason, noteStarted, requireStillAlone } from "../alone-in-dir.js";
+import { heldSessions } from "../agents-at-work.js";
+import { notBesideReason, requireStillAlone } from "../alone-in-dir.js";
 import type { PtyEntry } from "../types.js";
 
 const SESSION_ID_ENV = "MULMOTERMINAL_SESSION_ID";
@@ -82,14 +82,11 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const isOnlyToConnect = beside !== null && isTerminalAgent(agent);
   if (isOnlyToConnect && !ptyWouldReattach(sessionId, true)) throw new SpawnRefusedError(beside);
   const program = isOnlyToConnect ? NO_PROGRAM : { file, args };
-  // Where tmux failed to say that the session runs, `reattached` is false, and yet its agent is the one that ran before.
-  const ranBefore = isAtWorkOnHost(sessionId);
   const { term, tmux, reattached } = ptySpawn(sessionId, program.file, program.args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook));
   const spawnedAtMs = Date.now();
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
-  if (!reattached && !ranBefore) noteStarted(sessionId);
   // It may lose this terminal before anything has looked at its pane.
   if (entry.recordsExit && !reattached) heldSessions.noteRecorded(sessionId);
   noteAgentStarted(sessionId, reattached, reattached ? mayCarryMark(agent) : awaitsHook);

@@ -62,7 +62,7 @@ vi.mock("../../../../server/session/registry.js", () => ({
 }));
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
-const { noteStartedAlone, startAlone } = await import("../../../../server/session/alone-in-dir.js");
+const { startAlone } = await import("../../../../server/session/alone-in-dir.js");
 const { heldSessions } = await import("../../../../server/session/agents-at-work.js");
 const { activity, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
@@ -299,31 +299,27 @@ describe("a dialog open under this id", () => {
   });
 });
 
-// Last: what is noted as started alone stays, and the directories above would be compared with it.
+// Last: what was started alone is known for good, and the directories above would be compared with it.
 describe("startAgentPty beside one that the server started alone", () => {
-  it("starts no agent there, but connects to one, and starts a shell", () => {
-    Object.assign(outcome, { tmux: true, reattached: false, throws: false, psmux: false });
-    const start = { ...generateStart(0), cwd: "/wt/lone", agent: "cursor" as const };
-    noteStartedAlone("own", start.cwd);
-    ptys.set("own", { cwd: start.cwd, agent: "claude" } as never);
-    expect(() => startAgentPty(start)).toThrow("session own already works in /wt/lone");
-    expect(spawnCalls).toEqual([]);
+  it.each([
+    ["with no tmux", { tmux: false, psmux: false }],
+    ["in tmux", { tmux: true, psmux: false }],
+    ["in psmux", { tmux: true, psmux: true }],
+  ])("starts no agent there %s, but connects to one, and starts a shell", async (what, how) => {
+    Object.assign(outcome, { reattached: false, throws: false, ...how });
+    const start = { ...generateStart(0), cwd: `/wt/lone ${what}`, agent: "cursor" as const };
+    const own = { ...start, sessionId: `own ${what}` };
+    await startAlone(own.sessionId, own.cwd, async () => startAgentPty(own));
+    expect(() => startAgentPty(start)).toThrow(`session ${own.sessionId} already works in ${start.cwd}`);
+    expect(spawnCalls).toHaveLength(1);
     startAgentPty({ ...start, agent: "shell" });
     outcome.reattached = true;
     startAgentPty(start);
     outcome.reattached = false;
     // tmux would start what it is handed if the session went just now, so that is not the agent.
-    expect(spawnCalls.map(({ file, args }) => [file, args])).toEqual([
+    expect(spawnCalls.slice(1).map(({ file, args }) => [file, args])).toEqual([
       [start.file, start.args],
       [process.execPath, ["-e", ""]],
     ]);
-    // tmux did not say that the server's one runs, and it does.
-    startAgentPty({ ...start, sessionId: "own" });
-    expect(() => startAgentPty(start)).toThrow("already works in");
-    // The user has opened it again after its end: it is theirs.
-    ptys.delete("own");
-    startAgentPty({ ...start, sessionId: "own" });
-    startAgentPty(start);
-    expect(spawnCalls.at(-1)).toMatchObject({ sessionId: start.sessionId, file: start.file });
   });
 });
