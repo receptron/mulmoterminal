@@ -54,6 +54,12 @@ export const settingsControlsKo = {
     partOf: "“{status}”의 {part}",
     reset: "테마로 되돌리기",
   },
+  configUnread: {
+    text: "이 페이지가 저장된 설정을 아직 읽지 못했습니다. 여기서 바꾼 내용이 저장된 설정을 덮어쓰지 않도록, 읽은 뒤에 표시합니다.",
+    button: "다시 읽기",
+    reading: "읽는 중…",
+    failed: "설정을 읽지 못했습니다.",
+  },
   configReload: {
     button: "설정 파일 다시 읽기",
     tip: "직접 또는 에이전트로 ~/.mulmoterminal/config.json 을 고친 뒤 다시 읽습니다. 반영하려고 이 페이지를 새로 고칩니다.",
