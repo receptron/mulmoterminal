@@ -175,7 +175,7 @@ it("starts what the user queued on the agent they chose, writes down its session
   expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([true, false]);
   expect(await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER)).toContain("being worked on");
   expect(await second.call("startIssueSession", ISSUE, USER)).toContain(`already being worked on by session ${session}`);
-  await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "codex", reveal: true }]));
+  await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "codex", reveal: false }]));
   expect(world.spawned).toHaveLength(1);
 });
 
@@ -215,7 +215,7 @@ it("gives a cell to one whose server stopped before that was written down", asyn
   rmSync(path.join(home, ".mulmoterminal", "unplaced-sessions.json"));
   const second = await server();
   await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER);
-  await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "claude", reveal: true }]));
+  await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "claude", reveal: false }]));
 });
 
 it.each<[string, object, boolean]>([

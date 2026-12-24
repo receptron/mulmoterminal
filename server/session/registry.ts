@@ -7,7 +7,6 @@
 // writes them as maps, and wrapping ~150 of those in getters would be churn with no invariant
 // to enforce. What DOES belong here is the persistence, because "what is on disk" and "what
 // is in memory" have to agree.
-import { announceUnplaced } from "./unplaced-announce.js";
 import { appendFileSync, mkdirSync, promises as fs, readFileSync } from "node:fs";
 import path from "node:path";
 import { MULMOTERMINAL_HOME, SESSION_ID_RE } from "../config/env.js";
@@ -360,7 +359,6 @@ export function markUnplacedSession(id: string, agent: UnplacedKind = "claude", 
   const mark = { agent, reveal };
   unplacedSessions.set(id, mark);
   appendUnplacedSession(id, mark);
-  if (!placedSessions.has(id)) announceUnplaced(id);
 }
 
 /** A grid cell has taken this session — or the user closed it, or it ended in a way that would have

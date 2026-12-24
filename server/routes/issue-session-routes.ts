@@ -46,7 +46,8 @@ export interface IssueSessionRouteDeps {
   /** The parent may now sendToSession to the implementer. */
   recordSpawn: (child: string, parent: string) => void;
   /** Give the implementer a cell, as a visible spawnBackgroundChat session gets one. */
-  markVisible: (session: string, agent: FullGuiMcpAgent) => void;
+  /** `isAsked` when somebody waits for it: the queue starts one while the user may be at something else. */
+  markVisible: (session: string, agent: FullGuiMcpAgent, isAsked: boolean) => void;
   /** Each start is saved, so that it is followed after a restart of the server too. */
   records: StartRecords;
   now: () => number;
@@ -114,7 +115,7 @@ async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, 
   };
   deps.sessions.set(entry.session, entry);
   if (parent !== null) deps.recordSpawn(entry.session, parent);
-  deps.markVisible(entry.session, request.agent);
+  deps.markVisible(entry.session, request.agent, parent !== null);
   return entry;
 }
 

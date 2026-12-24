@@ -215,26 +215,25 @@ describe("unplaced sessions", () => {
   });
 });
 
-describe("telling an open grid of a session without a cell", () => {
-  it("is done once it is among them, for any agent, and once only", async () => {
+describe("a session the server starts by itself", () => {
+  it("is told to an open grid once it is among those without a cell, which is not to move to it", async () => {
     const registry = await freshRegistry();
-    const { publishUnplacedOn } = await import("../../../server/session/unplaced-announce.js");
+    const { publishUnplacedOn, showQuietly } = await import("../../../server/session/unplaced-announce.js");
     const told: unknown[] = [];
-    publishUnplacedOn((channel, data) => told.push([channel, data, registry.unplacedSessionRows().map(({ id }) => id)]));
-    registry.markUnplacedSession(A, "codex", true, "/repo");
-    registry.markUnplacedSession(A, "codex", true, "/repo");
-    registry.markSessionPlaced(B);
-    registry.markUnplacedSession(B, "copilot", true, "/repo");
-    expect(told).toEqual([["session-unplaced", { sessionId: A }, [A]]]);
+    publishUnplacedOn((channel, data) => told.push([channel, data, registry.unplacedSessionRows()]));
+    showQuietly(A, "codex", "/repo");
+    expect(told).toEqual([["session-unplaced", { sessionId: A }, [{ id: A, agent: "codex", reveal: false }]]]);
+    registry.markUnplacedSession(B, "codex", true, "/repo");
+    expect(told).toHaveLength(1);
   });
 
-  it("does not stop the mark when it fails", async () => {
+  it("is marked all the same when that fails", async () => {
     const registry = await freshRegistry();
-    const { publishUnplacedOn } = await import("../../../server/session/unplaced-announce.js");
+    const { publishUnplacedOn, showQuietly } = await import("../../../server/session/unplaced-announce.js");
     publishUnplacedOn(() => {
       throw new Error("no pub/sub");
     });
-    registry.markUnplacedSession(A);
+    showQuietly(A, "claude", undefined);
     expect(registry.unplacedSessionRows().map(({ id }) => id)).toEqual([A]);
   });
 
