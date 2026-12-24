@@ -70,13 +70,16 @@ it("goes by the newest hook where no dialog is on record", async () => {
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 /** Has the reviewer's author told that it waits. `whileChecked` runs as the author's own input is looked at. */
-async function notice(authorAway: () => boolean, whileChecked: () => void = () => undefined): Promise<{ typed: string[]; again: () => Promise<void> }> {
+async function notice(
+  authorAway: () => boolean,
+  whileChecked: () => void | Promise<void> = () => undefined,
+): Promise<{ typed: string[]; again: () => Promise<void> }> {
   const typed: string[] = [];
   const sleepers: (() => void)[] = [];
   const deps: HoldNoticeDeps = {
     ...hold,
     openQuestion: async (session) => {
-      if (session === "author") whileChecked();
+      if (session === "author") await whileChecked();
       return null;
     },
     send: async (session, text, { blocked, isGivenUp }) => {
@@ -130,6 +133,24 @@ it.each([
     },
   );
   await again();
+  await again();
+  expect(typed).toEqual([]);
+  forgetUserInputClock(REVIEWER);
+});
+
+// The Escape came before the notice asked; the screen that shows it is read by somebody else meanwhile.
+it("tells of no prompt that another read of the screen has found gone while the author's own input was looked at", async () => {
+  at = Date.now() - 1000;
+  hook({ event: "PermissionRequest", toolName: "Bash" });
+  hook(BACKGROUND_WORK);
+  noteInput(REVIEWER, "\u001b");
+  const { typed, again } = await notice(
+    () => false,
+    async () => {
+      screen = INPUT_BOX;
+      expect(await waits()).toBe(false);
+    },
+  );
   await again();
   expect(typed).toEqual([]);
   forgetUserInputClock(REVIEWER);

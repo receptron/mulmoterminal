@@ -47,12 +47,12 @@ const readPicks = (picks: unknown): number[][] | null => {
 // that ends, or a process that was replaced, leaves the call reading as running, across restarts too.
 const onRecord = (sessionId: string, toolUseId: string): boolean => openDialogsOf(sessionId).some((dialog) => dialog.toolUseId === toolUseId);
 
+/** With another agent's dialog open as well, the screen may be showing that one, and the keys would answer it. */
+const onlyOnRecord = (sessionId: string, toolUseId: string): boolean => openDialogsOf(sessionId).length === 1 && onRecord(sessionId, toolUseId);
+
 /** Whether the question is the one dialog the session is stopped on, and this process has counted what was
- *  typed since it opened. With another agent's dialog open as well, the screen may be showing that one. */
-export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean => {
-  const open = openDialogsOf(sessionId);
-  return open.length === 1 && open[0]?.toolUseId === toolUseId && watchedDialog(sessionId) === toolUseId;
-};
+ *  typed since it opened. */
+export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean => onlyOnRecord(sessionId, toolUseId) && watchedDialog(sessionId) === toolUseId;
 
 /**
  * Answer a session's live AskUserQuestion dialog with the host's own PTY and tool-call history.
@@ -68,9 +68,9 @@ export async function answerQuestionOnHost(
   text?: unknown,
   liveOnly = false,
 ): Promise<AnswerResult> {
-  const stillOpen = liveOnly ? isLiveQuestion : onRecord;
-  // Not known to be answered, only never recorded: a client told "closed" would call it answered.
-  const notOpenAs: AnswerFailure = liveOnly || onRecord(sessionId, toolUseId) ? "closed" : "unwritable";
+  const stillOpen = liveOnly ? isLiveQuestion : onlyOnRecord;
+  // Not known to be answered, only never recorded or not alone: a client told "closed" would call it answered.
+  const notOpenAs: AnswerFailure = liveOnly || onlyOnRecord(sessionId, toolUseId) ? "closed" : "unwritable";
   const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, notOpenAs, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.

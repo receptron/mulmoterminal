@@ -113,6 +113,25 @@ describe("answerQuestionOnHost for every other client", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  const WITH_ANOTHER = { dialogs: [{ kind: "permission" as const, at: 1, agentId: "sub" }, ...OPEN.dialogs] };
+
+  it("types nothing while another agent's dialog is open too, which the screen may be showing", async () => {
+    activity.set("shared", WITH_ANOTHER);
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
+    expect(await answerQuestionOnHost("shared", "t1", undefined, async () => CALLS(), "in words")).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("stops where it is when another agent's dialog opens between two keys", async () => {
+    activity.set("shared", OPEN);
+    write.mockImplementationOnce(() => {
+      activity.set("shared", WITH_ANOTHER);
+      return "written";
+    });
+    expect(await ask()).toEqual({ ok: false, reason: "partial" });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("calls one closed that left the record, or whose call ended, while it was being read", async () => {
     activity.set("shared", OPEN);
     const leaves = async () => {

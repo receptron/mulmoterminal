@@ -19,6 +19,9 @@ function isGone(screen: string | null, dialog: OpenDialog): boolean {
   return lastSeenGone.has(dialog);
 }
 
+/** Which of a session's open dialogs the screen last showed to be gone: any read of it can change that, with no key and no hook. */
+export const seenGone = (session: string): boolean[] => openDialogsOf(session).map((dialog) => lastSeenGone.has(dialog));
+
 /** The open dialogs the screen shows are gone. */
 export async function dismissedDialogs(session: string, screenOf: ScreenRead): Promise<ReadonlySet<OpenDialog>> {
   const inQuestion = openDialogsOf(session).filter((dialog) => screenDecides(dialog, clockOf(session)));

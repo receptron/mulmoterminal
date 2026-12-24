@@ -58,6 +58,8 @@ message now reaches the agent, so the senders on this host ask before the paste 
   does a session from before the recorder, whose pane cannot be told;
 - an `askUser` answer has a check of its own, which ends with whether anything was typed since its text. Nothing may be asked after it;
 - the dedicated answers to a question or a permission are typed by their own writers, not by this;
+- a question is answered from outside the terminal only while it is the one dialog on record: the keys now reach the program behind
+  history, where another agent's dialog may be the one that takes them;
 - a session whose agent may still show a screen of its start takes nothing but the user's own typing: Claude until its first hook
   (a login, folder trust), Antigravity in a folder that its settings do not trust, until its first hook, or the
   user's Enter once the screen is seen to be gone, since that Enter may have gone to a popup: an input box for Claude, the folder

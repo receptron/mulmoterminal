@@ -24,6 +24,8 @@ let toAuthor: string[];
 let reviewerHeld: boolean;
 let lookAtPr: () => Promise<void>;
 let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
+let reviewerGone: boolean;
+let unreadable: boolean;
 let loops: Map<string, ReviewLoop>;
 let routes: Record<string, Handler>;
 
@@ -52,6 +54,7 @@ beforeEach(async () => {
   toReviewer = async () => {};
   reply = lgtm();
   reviewerHeld = false;
+  [reviewerGone, unreadable] = [false, false];
   lookAtPr = async () => {};
   startReviewer = vi.fn();
   const spawned = createSpawnedSessions();
@@ -62,7 +65,7 @@ beforeEach(async () => {
     openQuestion: async () => null,
     permissionPending: (session) => session === REVIEWER && reviewerHeld,
     holdMark: () => "",
-    turnReader: () => async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply }),
+    turnReader: () => (unreadable ? "no reader" : async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply })),
     sleep: () => new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
     now: () => 0,
     nonce: () => "nonce000",
@@ -72,7 +75,7 @@ beforeEach(async () => {
       await lookAtPr();
       return { open: true, head, ci: "passing" };
     },
-    agentOf: () => "codex",
+    agentOf: (session) => (reviewerGone && session === REVIEWER ? undefined : "codex"),
     close: () => true,
     workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
@@ -154,4 +157,22 @@ it("leaves the review that took the place of one whose reviewer could not be sta
   expect(message).toMatch(/no worktree/);
   expect(taken).toHaveLength(1);
   expect(loops.get("owner/repo#7")).toBe(taken[0]);
+});
+
+it.each([
+  ["cannot be started", false],
+  ["has replies that cannot be read", true],
+])("still types that the reviewer stopped in its first round, when the one asked for in its place %s", async (_what, starts) => {
+  await call("/api/plugin/endReview");
+  reply = null;
+  expect(await request()).toMatch(/Round 1 of/);
+  reviewerGone = true;
+  await vi.waitFor(() => expect(loops.get("owner/repo#7")).toMatchObject({ running: false, rounds: [] }));
+  unreadable = starts;
+  startReviewer = async () => (starts ? { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w" } : "no worktree");
+  let message = "";
+  await routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: (body) => (message = body.message) });
+  expect(message).toMatch(/no worktree|no reader/);
+  authorAway = false;
+  await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/is no longer running/)]));
 });
