@@ -1,7 +1,7 @@
 // @vitest-environment node
 // A start that is asked for directly, of an issue the queue knows (#4308).
 import { beforeEach, describe, expect, it } from "vitest";
-import { USER, INSIDE, ask, world, spawn, watched, startedBy, startedIssues, saved, settled, looked, restart, newWorld } from "./queue-world.js";
+import { USER, INSIDE, ask, world, spawn, showAgain, watched, startedBy, startedIssues, saved, settled, looked, restart, newWorld } from "./queue-world.js";
 
 beforeEach(newWorld);
 
@@ -58,6 +58,39 @@ describe("a start that somebody else asks for", () => {
     await looked();
     expect(saved()).toEqual(before);
     expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("is for the agent that was asked for, also when the issue waits for another, and after a restart", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    world.limit = 1;
+    expect(await world.starter.start({ ...ask(7), agent: "codex" }, USER)).toMatchObject({ agent: "codex" });
+    expect(spawn.mock.calls.map(([agent]) => agent)).toEqual(["codex"]);
+    expect(saved()).toMatchObject([{ state: "running", agent: "codex" }]);
+    restart();
+    await looked();
+    expect(world.sessions.get("s-7")).toMatchObject({ agent: "codex" });
+    expect(showAgain).toHaveBeenLastCalledWith(expect.objectContaining({ session: "s-7" }), "codex");
+  });
+
+  it.each([
+    ["", () => undefined],
+    [", also after a restart", restart],
+  ])("of one that is done is new work, with no say over what was written before it%s", async (_when, first) => {
+    world.limit = 3;
+    await startedBy(ask(7), USER);
+    world.pr = { number: 3, state: "MERGED" };
+    await watched();
+    expect(saved()).toMatchObject([{ state: "done" }]);
+    world.pr = null;
+    world.facts.set(8, { ...INSIDE, createdAtMs: world.now + 1000 });
+    world.now += 5000;
+    const { session } = await startedBy(ask(7), USER);
+    first();
+    await looked();
+    expect(await world.queue.add(ask(8), session)).toContain("older than your work");
+    expect(await world.starter.start(ask(8), session)).toContain("older than your work");
   });
 
   it("does not go by an approval that was given for work that is done", async () => {

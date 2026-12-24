@@ -85,7 +85,7 @@ const generateStart = (index: number) => {
   return {
     sessionId: `11111111-2222-4333-8444-${String(index).padStart(12, "0")}`,
     ws: null,
-    cwd: pick(["/w", "/home/me/project", "/tmp/with space"]),
+    cwd: pick(["/w", "/w/me/project", "/tmp/with space"]),
     agent: pick(TERMINAL_AGENTS),
     file: pick(["claude", "ollama", "/usr/local/bin/cursor-agent"]),
     args: pick([[], ["--resume", "abc"], ["launch", "claude", "--", "--session-id", `s${index}`]]),
