@@ -142,7 +142,7 @@ export const REMOTE_ROUTES = {
   // `surface` is how the chat view names itself (CHAT_SURFACE): dropped here, a remote cell's chat
   // would be served by the pane's setting on that host and show no question.
   question: { method: "GET", path: "/api/question/:sid", key: "session", access: "read", query: ["surface"] },
-  questionAnswer: { method: "POST", path: "/api/question/:sid/answer", key: "session", access: "write", query: ["surface"] },
+  questionAnswer: { method: "POST", path: "/api/question/:sid/answer", key: "session", access: "write", query: ["surface"], wait: "slow" },
   // The launch form's worktree section: a repo's managed worktrees, and a new one, which `git worktree
   // add` checks out in full.
   worktrees: { method: "GET", path: "/api/worktrees", key: "cwd", access: "read", query: ["cwd"] },

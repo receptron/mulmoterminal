@@ -44,7 +44,7 @@ export const githubBoardZhCN = {
       questionUnknown: "正在确认是否有打开的问题——如一直如此请刷新屏幕",
       send: "发送",
       sending: "发送中…",
-      failed: "无法发送到此终端。",
+      lost: "可能已经发送，也可能还在终端的输入框中。再次发送前请先查看屏幕。",
       keysHint: "权限确认（1. Yes / 2. No）需要按键操作：请打开终端回答。",
     },
     detail: {

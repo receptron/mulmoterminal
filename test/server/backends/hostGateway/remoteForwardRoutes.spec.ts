@@ -287,4 +287,8 @@ describe("timeoutFor", () => {
     expect(timeoutFor({ ...read, wait: "slow" })).toBe(SLOW_FORWARD_TIMEOUT_MS);
     expect(timeoutFor({ ...read, method: "POST", access: "write", body: "raw" })).toBe(RAW_FORWARD_TIMEOUT_MS);
   });
+
+  it("waits for an answer to a question, typed key by key there", () => {
+    expect(timeoutFor(REMOTE_ROUTES.questionAnswer)).toBe(SLOW_FORWARD_TIMEOUT_MS);
+  });
 });

@@ -88,14 +88,15 @@ interface DirectoryMcpStart {
   args: string[];
   /** Named in the start line, so the log says which conversation a session picked up. */
   resumeConversationId: string | null;
+  asksFirst?: boolean | undefined;
 }
 
 /** Start the pty and register it (startAgentPty). */
 export function startDirectoryMcpPty(start: DirectoryMcpStart): StartedAgentPty {
-  const { sessionId, ws, cwd, agent, bin, binEnvVar, args, resumeConversationId } = start;
+  const { sessionId, ws, cwd, agent, bin, binEnvVar, args, resumeConversationId, asksFirst } = start;
   // The session id reaches the GUI MCP bridge through this environment and nowhere else — the
   // config file the agent reads is shared by every session in the directory.
   const spawnEnv = { env: guiMcpEnv(sessionId, PORT), binEnvVar };
   const note = resumeConversationId ? `resume ${resumeConversationId}` : null;
-  return startAgentPty({ sessionId, ws, cwd, agent, file: bin, args, spawnEnv, note });
+  return startAgentPty({ sessionId, ws, cwd, agent, file: bin, args, spawnEnv, note, asksFirst });
 }

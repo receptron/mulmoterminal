@@ -9,6 +9,7 @@ import {
   claimedAntigravityConversations,
   ptys,
 } from "../../../../../server/session/registry.js";
+import { atStartupScreen } from "../../../../../server/session/agent-startup.js";
 import type { SpawnDeps } from "../../../../../server/session/spawn/spawn-deps.js";
 import { cleanupSessionSettings } from "../../../../../server/session/session-settings.js";
 
@@ -46,6 +47,7 @@ const spawnMocks = vi.hoisted(() => ({ argv: [] as string[][] }));
 // read (`readable`, counted in `reads`) adds to — so a test can tell a fresh read from a stale lookup.
 const flags = vi.hoisted(() => ({
   hooksReady: false,
+  asksTrust: false,
   // The directory has no hooks file until the spawn's own sync writes it.
   installsOnSync: false,
   reattached: false,
@@ -56,6 +58,8 @@ const flags = vi.hoisted(() => ({
 }));
 type WatchOptions = { isCancelled?: () => boolean; claimed?: ReadonlySet<string> };
 const watcher = vi.hoisted(() => vi.fn<(root: string, before: ReadonlySet<string>, opts?: WatchOptions) => Promise<string | null>>());
+
+vi.mock("../../../../../server/agents/antigravity/antigravity-trust.js", () => ({ antigravityMayAskTrust: () => flags.asksTrust }));
 
 // The real readiness rule runs; only the file read under it is faked, so the path the spawner inspects
 // and what it hands the rule are both part of what these tests pin.
@@ -149,6 +153,17 @@ describe("createAntigravitySpawner", () => {
     expect(entry.agent).toBe("antigravity");
     expect(entry.cwd).toBe("/test/dir");
     expect(ptys.get("session-1")).toBe(entry);
+  });
+
+  // agy asks whether it may trust a directory it does not know, and reports nothing of that.
+  it("holds a session started in a directory agy does not trust yet, and no other", () => {
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    const held = [true, false].map((asks) => {
+      flags.asksTrust = asks;
+      spawnAntigravityPty("session-1", null, null, "/test/dir", { mcpGroups: [] });
+      return atStartupScreen("session-1");
+    });
+    expect(held).toEqual([true, false]);
   });
 
   // The seed wiring, through the REAL spawner rather than through the argument builder: a test that

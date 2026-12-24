@@ -211,7 +211,7 @@ describe("ChatView, waiting on a dialog", () => {
     await flushPromises();
     await vi.advanceTimersByTimeAsync(20_000);
     await flushPromises();
-    expect(w.get('[data-testid="question-failure"]').text()).toContain("answer in the terminal");
+    expect(w.get('[data-testid="question-failure"]').text()).toContain("Answer in the terminal");
     w.unmount();
   });
 
@@ -462,7 +462,7 @@ describe("ChatView, waiting on a dialog", () => {
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(input.element.value).toBe("go ahead");
-    expect(w.get('[data-testid="chat-send-lost"]').text()).toContain("look there before you send it again");
+    expect(w.get('[data-testid="chat-send-lost"]').text()).toMatch(/may have been sent, or may be in .*look there before you send it again/);
     // Nothing said that a dialog opened.
     expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
     w.unmount();

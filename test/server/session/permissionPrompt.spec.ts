@@ -2,28 +2,10 @@
 // A permission dialog answered from the phone (#4027). The screens below are the ones claude 2.1.346
 // drew; the property worth pinning is that a screen which does not END in such a dialog yields no
 // key at all, so nothing is typed into whatever replaced it.
+import { BASH_DIALOG } from "../../support/permissionDialog";
 import { describe, it, expect } from "vitest";
 import { askOutlivedBy, openPermissionOf, permissionKeyFor, permissionSummaryOf, type PermissionAsk } from "../../../server/session/permissionPrompt";
 import type { RecordedCall } from "../../../common/askQuestion";
-
-const BASH_DIALOG = [
-  "⏺ Creating an empty file named made_by_claude.txt",
-  "  ⎿  $ touch made_by_claude.txt",
-  "────────────────────────────────────────",
-  " Bash command",
-  " Create an empty file named made_by_claude.txt",
-  "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
-  " touch made_by_claude.txt",
-  "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
-  " Do you want to proceed?",
-  " ❯ 1. Yes",
-  "   2. Yes, and always allow access to /private/tmp/claude-501/s/883993100090/scratchpad/permrepro from this",
-  "      project",
-  "   3. Yes, and switch to auto mode · auto mode handles these prompts for you",
-  "   4. No",
-  "",
-  " tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
-].join("\n");
 
 // The bash dialog's command block and question, as in BASH_DIALOG.
 const PROCEED =

@@ -6,10 +6,12 @@
 // Host tools before the plugin catch-all. Addressing is sendToSession's rule: a reviewer the caller
 // names must be a session it started (routes/sessionAsk.ts), and the header naming the caller is an
 // assertion. Left unnamed, the reviewer is MulmoTerminal's to start, on the PR's head (#3425).
+import type { HoldNoticeDeps } from "./holdNotice.js";
 import type { Express, Request, Response } from "express";
 import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
-import { InputBlockedError } from "../backends/remoteHost/terminalInput.js";
+import { GivenUpError, InputBlockedError, mayBeTyped } from "../backends/remoteHost/terminalInput.js";
 import { deliverWhenFree, inputHeld } from "./deliverWhenFree.js";
+import { noticingHold } from "./reviewerHold.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { PrReviewState } from "../git/pr-review-state.js";
 import { messageOf } from "../errors.js";
@@ -25,7 +27,6 @@ import {
   roundEndMessage,
   roundRefusal,
   reviewerGoneMessage,
-  reviewerHeldMessage,
   reviewerRefusal,
   verdictFor,
   type ReviewLoop,
@@ -50,7 +51,7 @@ export interface ReviewWorkspaces {
   drop: (loop: ReviewLoop) => Promise<void>;
 }
 
-export interface ReviewLoopRouteDeps extends SessionAskRouteDeps {
+export interface ReviewLoopRouteDeps extends SessionAskRouteDeps, HoldNoticeDeps {
   loops: Map<string, ReviewLoop>;
   /** The repository's declared review settings, or why there are none to run a loop with. */
   settingsOf: (repo: string) => Promise<ReviewSettings | string>;
@@ -99,33 +100,23 @@ async function roundResult(deps: ReviewLoopRouteDeps, run: RoundRun, wait: Reply
 /** Waits for the reviewer in the background, records the round and tells the author — unless the
  *  loop was ended meanwhile, when nobody is waiting for the result. A reviewer that stops running
  *  ends the wait at once rather than after the whole timeout. */
-/** The reply reader, which also tells the author the first time it finds the reviewer held on the
- *  user. The notice is not awaited: a slow delivery must not stall the reply it is waiting for. */
-function noticingHold(deps: ReviewLoopRouteDeps, run: RoundRun, ended: () => boolean): RoundRun["readTurn"] {
-  let told = false;
-  const stale = (): boolean => ended() || !run.loop.running;
-  return async () => {
-    if (!told && (await inputHeld(deps, run.loop.reviewer))) {
-      told = true;
-      deliverWhenFree(deps, run.loop.author, reviewerHeldMessage(run.loop), stale, "requestReview").catch((err: unknown) =>
-        console.error(`[requestReview] could not tell ${run.loop.author} its reviewer is held: ${messageOf(err)}`),
-      );
-    }
-    return run.readTurn();
-  };
-}
-
 async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void> {
   const { loop } = run;
   const key = loopKey(loop);
   const ended = (): boolean => deps.loops.get(key) !== loop;
-  const watched = { ...run, readTurn: noticingHold(deps, run, ended) };
-  const wait = await reviewerAnswer(deps, watched, () => ended() || deps.agentOf(loop.reviewer) === undefined);
+  let answered = false;
+  const nobodyReviews = (): boolean => ended() || deps.agentOf(loop.reviewer) === undefined;
+  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, () => answered || nobodyReviews()) };
+  const wait = await reviewerAnswer(deps, watched, nobodyReviews);
+  answered = true;
   if (ended()) return;
   const text = await roundResult(deps, run, wait);
   if (ended()) return;
   loop.running = false;
-  await deliverWhenFree(deps, loop.author, text, ended, "requestReview");
+  const { launches } = loop;
+  // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
+  const superseded = (): boolean => ended() || loop.launches !== launches;
+  await deliverWhenFree(deps, loop.author, text, { ended: superseded, movedSince: () => superseded() || loop.running }, "requestReview");
 }
 
 /** The PR's loop, unless the session that ran it is no longer running here — a closed or crashed
@@ -178,11 +169,14 @@ async function roundCheck(deps: ReviewLoopRouteDeps, caller: string, request: Na
   return prCheck(deps, caller, request, settings);
 }
 
+const unsubmittedNote = (err: unknown): string =>
+  err instanceof InputBlockedError
+    ? "It is not submitted yet, though: a dialog opened there before the Enter. Ask the user to answer it, and then to press Enter on the request in that reviewer's input box."
+    : "It is not certain that it was submitted, though: if the request is still in that reviewer's input box, ask the user to press Enter there.";
+
 function sendFailure(reviewer: string, err: unknown): string {
   if (err instanceof InputBlockedError)
-    return err.afterPaste
-      ? `Reviewer session ${reviewer} opened a question dialog or a permission prompt before Enter: the review request is in its input box, not submitted. Answer the dialog there, then call requestReview again.`
-      : `Reviewer session ${reviewer} is waiting on a question dialog or a permission prompt; nothing was sent.`;
+    return `Reviewer session ${reviewer} is waiting on a question dialog, a permission prompt or a screen of its start; nothing was sent.`;
   return `Could not send to reviewer session ${reviewer}: ${messageOf(err)}`;
 }
 
@@ -195,7 +189,16 @@ function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedReq
     roundRefusal(existing, { author: caller, reviewer: request.reviewer, head: checked.head }, checked.settings) ??
     reviewerRefusal(deps.loops.values(), request, request.reviewer);
   if (refusal !== null) return refusal;
-  const loop = existing ?? { repo: request.repo, pr: request.pr, author: caller, reviewer: request.reviewer, workspace: null, rounds: [], running: false };
+  const loop = existing ?? {
+    repo: request.repo,
+    pr: request.pr,
+    author: caller,
+    reviewer: request.reviewer,
+    workspace: null,
+    rounds: [],
+    running: false,
+    launches: 0,
+  };
   loop.running = true;
   deps.loops.set(key, loop);
   return loop;
@@ -210,20 +213,21 @@ async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, star
 /** A claim given back: a loop that never ran a round goes, so the next request starts clean. */
 function releaseClaim(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   loop.running = false;
-  if (loop.rounds.length === 0 && loop.workspace === null) deps.loops.delete(loopKey(loop));
+  if (loop.launches === 0 && loop.workspace === null && deps.loops.get(loopKey(loop)) === loop) deps.loops.delete(loopKey(loop));
 }
 
 const roundText = (deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked): string =>
   `${reviewPrompt({ repo: loop.repo, pr: loop.pr, head: checked.head, round: loop.rounds.length + 1, maxRounds: checked.settings.maxRounds, skill: checked.settings.skill })}${askTag(deps.nonce())}`;
 
 /** The round is with the reviewer: wait for it in the background, and tell the caller so. */
-function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, sent: string, readTurn: RoundRun["readTurn"]): string {
+function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, sent: string, readTurn: RoundRun["readTurn"], isWith = "was sent to"): string {
   const round = loop.rounds.length + 1;
+  loop.launches += 1;
   deps.spawned.rememberSent(loop.reviewer, sent);
   runRound(deps, { loop, settings: checked.settings, head: checked.head, sent, readTurn }).catch((err: unknown) =>
     console.error(`[requestReview] round ${round} of ${loopKey(loop)} failed: ${messageOf(err)}`),
   );
-  return `Round ${round} of ${loop.repo}#${loop.pr} was sent to reviewer session ${loop.reviewer}. How it ends will be typed into this session (the reviewer has up to ${REVIEW_WAIT_MINUTES} minutes); you do not need to wait or poll.`;
+  return `Round ${round} of ${loop.repo}#${loop.pr} ${isWith} reviewer session ${loop.reviewer}. How it ends will be typed into this session (the reviewer has up to ${REVIEW_WAIT_MINUTES} minutes); you do not need to wait or poll.`;
 }
 
 /** A round for a reviewer that is already running: its worktree, if MulmoTerminal made one, is moved
@@ -240,16 +244,24 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
     loop.running = false;
     return `Could not move reviewer session ${loop.reviewer} to ${checked.head}: ${moved}`;
   }
-  if (deps.loops.get(loopKey(loop)) !== loop)
-    return `The review of ${loop.repo}#${loop.pr} ended while its reviewer's worktree was being moved; nothing was sent.`;
+  const dropped = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
+  const droppedText = `The review of ${loop.repo}#${loop.pr} ended before its request was typed; nothing was sent.`;
+  if (dropped()) return droppedText;
   const sent = roundText(deps, loop, checked);
+  // Ended since the paste: nobody waits for a result any more, though the reviewer may have been asked for one.
+  const awaited = (isWith?: string, note = ""): string =>
+    dropped()
+      ? `The review of ${loop.repo}#${loop.pr} ended while its request was being typed, so no result will come. The reviewer may still have received it.`
+      : `${launch(deps, loop, checked, sent, readTurn, isWith)}${note}`;
   try {
-    await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer) });
+    await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer), isGivenUp: dropped });
   } catch (err) {
+    // The reviewer may be at work on it, or will be once the user presses Enter: a second request would go in beside it.
+    if (mayBeTyped(err)) return awaited("is awaited from", ` ${unsubmittedNote(err)}`);
     loop.running = false;
-    return sendFailure(loop.reviewer, err);
+    return err instanceof GivenUpError ? droppedText : sendFailure(loop.reviewer, err);
   }
-  return launch(deps, loop, checked, sent, readTurn);
+  return awaited();
 }
 
 /** A round for a reviewer MulmoTerminal starts now, on the PR's head in a worktree of its own, with

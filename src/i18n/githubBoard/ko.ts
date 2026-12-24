@@ -49,7 +49,7 @@ export const githubBoardKo = {
       questionUnknown: "질문이 열려 있는지 확인 중입니다. 그대로면 화면을 새로 고치세요",
       send: "보내기",
       sending: "보내는 중…",
-      failed: "이 터미널로 보낼 수 없습니다.",
+      lost: "전송되었거나 터미널 입력란에 남아 있을 수 있습니다. 다시 보내기 전에 화면을 확인해 주세요.",
       keysHint: "권한 확인(1. Yes / 2. No)은 키 입력이 필요합니다. 터미널을 열어 답하세요.",
     },
     detail: {

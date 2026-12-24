@@ -19,7 +19,8 @@ const unusedTerminalDeps = {
   captureTerminalTranscript: async () => ({ status: "none" as const }),
   listPastSessions: async () => ({ cwd: "", sessions: [] }),
   readPastTranscript: async () => ({ view: { status: "none" as const }, older: null }),
-  writeToSession: () => false,
+  writeToSession: () => "refused" as const,
+  writeToPaneInFront: () => "refused" as const,
   canClearBox: () => false,
   submitSequence: () => "\r",
   sessionAgent: () => "claude" as const,
@@ -428,7 +429,9 @@ describe("question commands", () => {
 
     await expect(refusing("closed").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/already answered/);
     await expect(refusing("bad-picks").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/do not match/);
-    await expect(refusing("unwritable").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/outlived a server restart/);
+    await expect(refusing("unwritable").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(
+      /cannot be typed into from here now/,
+    );
     await expect(refusing("partial").answerQuestion({ sessionId: SESSION, toolUseId: "t1", picks: [] })).rejects.toThrow(/Finish it in the terminal/);
   });
 

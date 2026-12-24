@@ -116,14 +116,14 @@ describe("QuestionPane", () => {
   });
 
   // A pane that comes back with no explanation invites the same failing click again. `unwritable` is
-  // the one that cannot be retried at all — the session outlived a server restart — so it has to say
+  // the one that names nothing to put right here, so it has to say
   // where the answer CAN be given.
   it("says why the last answer did not send", async () => {
     const w = mount(QuestionPane, { props: { event: event([question("Color", ["Red", "Blue"])]), failure: "unwritable" as const } });
 
     const note = w.find('[data-testid="question-failure"]');
     expect(note.exists()).toBe(true);
-    expect(note.text()).toContain("answer in the terminal itself");
+    expect(note.text()).toContain("Answer in the terminal itself");
   });
 
   // A click after `partial` is refused by the host by design, and a refusal closes the pane without

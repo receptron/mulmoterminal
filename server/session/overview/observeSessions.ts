@@ -22,11 +22,11 @@ import {
   translationWorkerIds,
 } from "../registry.js";
 import { cwdForSession } from "../session-cwd.js";
-import { lastWriteMs, otherWriteCount } from "../write-to-session.js";
+import { otherWriteCount } from "../write-to-session.js";
 import type { AskedQuestion } from "../../../common/askUser.js";
 import { openQuestionOf, type AskQuestionEvent, type RecordedCall } from "../../../common/askQuestion.js";
 import type { ObservedSession, ProjectRepo } from "./buildOverview.js";
-import { dismissedOn, screenDecides, type DialogClock } from "./dismissedDialog.js";
+import { dismissedDialogs } from "./standingDialogs.js";
 
 /** What is read about a session beyond this process's own records. */
 export interface SessionReads {
@@ -80,33 +80,6 @@ async function runningAgentSessions(): Promise<string[]> {
   const here = [...ptys].filter(([, entry]) => entry.agent !== "shell").map(([id]) => id);
   const survivors = held.filter((id) => !ptys.has(id) && activity.has(id));
   return [...here, ...survivors].filter((id) => !isBackgroundSession(id) && !translationWorkerIds.has(id));
-}
-
-const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
-const clockOf = (session: string): DialogClock => ({ hostStartedMs: HOST_STARTED_MS, lastWriteMs: lastWriteMs(session) });
-
-// What the screen last said, for the read that cannot see it.
-const lastSeenGone = new WeakSet<OpenDialog>();
-
-function isGone(screen: string | null, dialog: OpenDialog): boolean {
-  const dismissed = dismissedOn(screen);
-  if (dismissed === true) lastSeenGone.add(dialog);
-  if (dismissed === false) lastSeenGone.delete(dialog);
-  return lastSeenGone.has(dialog);
-}
-
-/** The open dialogs the screen shows are gone. */
-async function dismissedDialogs(session: string, screenOf: SessionReads["screenOf"]): Promise<ReadonlySet<OpenDialog>> {
-  const inQuestion = openDialogsOf(session).filter((dialog) => screenDecides(dialog, clockOf(session)));
-  if (inQuestion.length === 0) return new Set();
-  const screen = await screenOf(session).catch(() => null);
-  return new Set(inQuestion.filter((dialog) => isGone(screen, dialog)));
-}
-
-/** The dialogs the session is stopped on now. */
-export async function standingDialogs(session: string, screenOf: SessionReads["screenOf"]): Promise<OpenDialog[]> {
-  const dismissed = await dismissedDialogs(session, screenOf);
-  return openDialogsOf(session).filter((dialog) => !dismissed.has(dialog));
 }
 
 /** The question on screen as its call recorded it. Another call than the dialog's is an older question. */

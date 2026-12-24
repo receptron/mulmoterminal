@@ -1,6 +1,7 @@
 // What the watch over startIssueSession's implementers tells the session that started them (#3413):
 // one line when an implementer's PR is merged or closed, when its session ends, and when it stops
 // on the user. Pure: the loop hands in what it observed, and keeps what this returns.
+import { mayHoldDialog } from "../session/activity/activity-hook.js";
 import type { IssueSession, IssueSessionEnd } from "./issueSessions.js";
 
 export type PrState = "OPEN" | "MERGED" | "CLOSED";
@@ -10,7 +11,7 @@ export type PrState = "OPEN" | "MERGED" | "CLOSED";
  *  the tool running once answered, the turn ending — moves it on. Not the `waiting` flag: that is also
  *  the unread mark, set by a turn that merely ended, while the implementer may be waiting on its
  *  review round, which the server types in. */
-export const waitingOnPermission = (newestHookEvent: string | undefined): boolean => newestHookEvent === "Notification";
+export const waitingOnPermission = (newestHookEvent: string | undefined): boolean => mayHoldDialog(newestHookEvent);
 
 /** gh could not be asked, or its answer could not be read — not the same as "no PR". */
 export const PR_UNREADABLE = "unreadable";
@@ -70,15 +71,14 @@ export function watchStep(observed: ImplementerObservation, memory: WatchMemory)
 const prText = (pr: number | null): string => (pr === null ? "its PR" : `its PR #${pr}`);
 
 /** The line typed into the session that started the implementer. */
-export function watchMessage(entry: IssueSession, event: ImplementerEvent, running: number, limit: number): string {
+export function watchMessage(entry: IssueSession, event: ImplementerEvent): string {
   const who = `[startIssueSession] ${entry.repo}#${entry.issue} (session ${entry.session})`;
-  const room = `${running} of ${limit} implementers are running`;
+  // Read when the starter is free, which can be much later: how many run by then is not known here.
+  const next = "start the next issue if one is left and a place is free";
   if (event.kind === "blocked")
     return `${who} is waiting for the user in its cell: a question or a permission prompt. Tell the user; do not answer it for them.`;
-  if (event.kind === "merged") return `${who}: ${prText(event.pr)} was merged. ${room}; start the next issue if one is left.`;
-  if (event.kind === "closed")
-    return `${who}: ${prText(event.pr)} was closed without merging. ${room}. Tell the user, and start the next issue if one is left.`;
-  if (event.prUnread)
-    return `${who}: its session ended, and gh could not say how its PR stands. ${room}. Tell the user, and start the next issue if one is left.`;
-  return `${who}: its session ended before ${prText(event.pr)} was merged. ${room}. Tell the user, and start the next issue if one is left.`;
+  if (event.kind === "merged") return `${who}: ${prText(event.pr)} was merged; ${next}.`;
+  if (event.kind === "closed") return `${who}: ${prText(event.pr)} was closed without merging. Tell the user, and ${next}.`;
+  if (event.prUnread) return `${who}: its session ended, and gh could not say how its PR stands. Tell the user, and ${next}.`;
+  return `${who}: its session ended before ${prText(event.pr)} was merged. Tell the user, and ${next}.`;
 }

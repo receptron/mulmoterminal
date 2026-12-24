@@ -71,6 +71,7 @@ describe("holdsWidth", () => {
   it("does not hold while the turn is stopped on a question or permission dialog", () => {
     expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, "Notification", false)).toBe(false);
     expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, undefined, false)).toBe(false);
+    expect(holdsWidth({ working: true }, "Notification:elicitation_dialog", false)).toBe(false);
   });
 
   // #3895: a viewed cell never raises `waiting`, and viewing one clears it; the newest hook is what

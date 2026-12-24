@@ -47,18 +47,20 @@ const readPicks = (picks: unknown): number[][] | null => {
 // that ends, or a process that was replaced, leaves the call reading as running, across restarts too.
 const onRecord = (sessionId: string, toolUseId: string): boolean => openDialogsOf(sessionId).some((dialog) => dialog.toolUseId === toolUseId);
 
+/** With another agent's dialog open as well, the screen may be showing that one, and the keys would answer it. */
+const onlyOnRecord = (sessionId: string, toolUseId: string): boolean => openDialogsOf(sessionId).length === 1 && onRecord(sessionId, toolUseId);
+
 /** Whether the question is the one dialog the session is stopped on, and this process has counted what was
- *  typed since it opened. With another agent's dialog open as well, the screen may be showing that one. */
-export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean => {
-  const open = openDialogsOf(sessionId);
-  return open.length === 1 && open[0]?.toolUseId === toolUseId && watchedDialog(sessionId) === toolUseId;
-};
+ *  typed since it opened. Without that count, as after a restart, its cursor may be on any row, and the keys of an
+ *  answer are reckoned from the first. */
+export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean => onlyOnRecord(sessionId, toolUseId) && watchedDialog(sessionId) === toolUseId;
 
 /**
  * Answer a session's live AskUserQuestion dialog with the host's own PTY and tool-call history.
  * Every client goes through here — the pane beside the terminal, and the phone — so the check and
- * the keystrokes have one implementation between them. `liveOnly` is for a client whose copy of the
- * question may be old: it is then answered only while isLiveQuestion holds.
+ * the keystrokes have one implementation between them. It is answered only while
+ * isLiveQuestion holds. `liveOnly` is for a client whose copy of the question may be old: every refusal is then
+ * "closed" to it.
  */
 export async function answerQuestionOnHost(
   sessionId: string,
@@ -68,10 +70,21 @@ export async function answerQuestionOnHost(
   text?: unknown,
   liveOnly = false,
 ): Promise<AnswerResult> {
-  const stillOpen = liveOnly ? isLiveQuestion : onRecord;
-  // Not known to be answered, only never recorded: a client told "closed" would call it answered.
-  const notOpenAs: AnswerFailure = liveOnly || onRecord(sessionId, toolUseId) ? "closed" : "unwritable";
-  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, notOpenAs, pause, gapMs: QUESTION_KEY_GAP_MS };
+  const wasOnRecord = onRecord(sessionId, toolUseId);
+  // A client told "closed" calls the question answered: not one that was never recorded, or that is still there and only cannot be answered from here.
+  const isUnanswered = (): boolean => !wasOnRecord || (onRecord(sessionId, toolUseId) && !isLiveQuestion(sessionId, toolUseId));
+  const refusedAs = (): AnswerFailure => (!liveOnly && isUnanswered() ? "unwritable" : "closed");
+  const deps = {
+    callsOf,
+    write: writeAnswerKey,
+    otherWriteCount,
+    dialogGeneration,
+    watchedDialog,
+    stillOpen: isLiveQuestion,
+    refusedAs,
+    pause,
+    gapMs: QUESTION_KEY_GAP_MS,
+  };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.
   // Without it a caller could put an ESC or a bracketed-paste terminator into somebody's terminal.

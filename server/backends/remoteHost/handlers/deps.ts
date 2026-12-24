@@ -5,6 +5,7 @@
 // and every terminal accessor are wired in server/index.ts, where the PTY table lives. So this
 // host keeps a FACTORY (see ./index.ts) and passes deps down — a deliberate divergence from the
 // reference host, forced by where the state lives rather than by taste.
+import type { WriteOutcome } from "../../../infra/process/write-outcome.js";
 import type { CommandHandler } from "@mulmoclaude/core/remote-host";
 import type { SessionAgent, TerminalAgent } from "../../../../common/sessionAgent.js";
 import type { SpawnedSession } from "../../../git/issue-work.js";
@@ -42,10 +43,11 @@ export interface RemoteHostHandlerDeps {
   // phone names the open session, never the directory — the same boundary as launchTerminal.
   listPastSessions: (sessionId: string) => Promise<{ cwd: string; sessions: PastSessionRow[] }>;
   readPastTranscript: (sessionId: string, pastSessionId: string, before: string | null) => Promise<TranscriptPage>;
-  // Type into one session's live PTY (#445). Returns false when no PTY is attached
+  // Type into one session (#445). "refused" when no PTY is attached
   // in this process — a tmux session that outlived a restart stays viewable but not
   // writable from here.
-  writeToSession: (sessionId: string, chunk: string) => boolean;
+  writeToSession: (sessionId: string, chunk: string) => WriteOutcome;
+  writeToPaneInFront: (sessionId: string, chunk: string) => WriteOutcome;
   /** The AskUserQuestion dialog this session is blocked on, or null (#1685). */
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
   /** Answer it by option index. The host owns every byte that reaches the PTY. */

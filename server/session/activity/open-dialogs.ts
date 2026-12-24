@@ -8,7 +8,7 @@ import { ASK_QUESTION_TOOL } from "../../../common/askQuestion.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { isUnknownArray } from "../../../common/isUnknownArray.js";
 import { PERMISSION_REQUEST_EVENT } from "../permissionPrompt.js";
-import { nextHookEvent } from "./activity-hook.js";
+import { FORM_OPEN_EVENT, nextHookEvent } from "./activity-hook.js";
 import { speaksForConversation } from "./conversation-hook.js";
 
 export interface OpenDialog {
@@ -58,7 +58,8 @@ const ownedBy = (agentId: string | undefined): { agentId?: string } => (agentId 
 function openedBy(open: readonly OpenDialog[], hook: DialogHook): OpenDialog | null {
   const { event, at, agentId, toolName, toolUseId } = hook;
   if (event === "PreToolUse" && toolName === ASK_QUESTION_TOOL && toolUseId) return { kind: "question", at, ...ownedBy(agentId), toolUseId };
-  const notified = event === "Notification" && nextHookEvent(undefined, event, hook.notificationType) === event;
+  const kept = nextHookEvent(undefined, event, hook.notificationType);
+  const notified = event === "Notification" && (kept === event || kept === FORM_OPEN_EVENT);
   // A question raises a permission request of its own, for the same dialog. Codex's request arrives as a
   // Notification that names its call (codex-hook.ts).
   if ((event === PERMISSION_REQUEST_EVENT || notified) && toolName && toolName !== ASK_QUESTION_TOOL)

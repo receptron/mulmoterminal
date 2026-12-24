@@ -68,9 +68,14 @@ describe("decideForward: which requests cross", () => {
       expect(decideForward(route.method, route.path, { cwd: "/srv/p", path: "src/a.ts" })).toMatchObject({ kind: "forward" });
     });
   });
-  it("ships the search, the whole index and a new worktree, alone, as routes the browser waits longer for", () => {
+  it("ships the search, the whole index, an answer to a question and a new worktree, alone, as routes the browser waits longer for", () => {
     const slow = Object.values(REMOTE_ROUTES).filter((route) => "wait" in route && route.wait === "slow");
-    expect(slow.map((route) => route.path).sort()).toEqual(["/api/files/browse/index", "/api/files/browse/search", "/api/worktrees/create"]);
+    expect(slow.map((route) => route.path).sort()).toEqual([
+      "/api/files/browse/index",
+      "/api/files/browse/search",
+      "/api/question/:sid/answer",
+      "/api/worktrees/create",
+    ]);
   });
   it("ships a table whose every route decides to forward itself", () => {
     Object.values(REMOTE_ROUTES).forEach((route) => {
