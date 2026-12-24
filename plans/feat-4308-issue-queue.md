@@ -16,11 +16,14 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 | `server/queue/queue-pass.ts` | one pass: settle what ended, follow what runs, start what is next |
 | `server/queue/issue-queue.ts` | add, drop, list, and the passes one after another |
 | `server/queue/issue-queue-on-host.ts` | the same on this server's disk, terminals and GitHub |
-| `server/session/started-sessions.ts` | which sessions another one started, kept over a restart: they do not speak for the user |
+| `server/queue/start-claims.ts` | what is saved around a start: claimed, about to run, and what came of it |
+| `server/session/user-sessions.ts` | the sessions the user opened as new ones, kept over a restart: only these speak for the user |
+| `server/session/agents-at-work.ts` | which sessions' agents run, with or without a terminal here |
+| `server/git/clone-to-work-in.ts` | the clone work starts in, with its origin read again |
 | `server/infra/fs/saved-map.ts` | records on disk by key, changed one at a time; taken out of the ask store, which uses it now |
 
-- **Who may add.** The user's own terminal: any open issue. The implementer of a running item: only an issue created after the work
-  on its own issue began, with that issue recorded as where it came from. Another session a session started: nothing.
+- **Who may add.** A terminal the user opened: any open issue. It is noted when it is opened, so one that is not known is refused rather than believed: a cell from before the update, or a resumed conversation, has to ask from a new terminal. The implementer of a running item: only an issue created after the work
+  on its own issue began, with that issue recorded as where it came from. Any other session: nothing. Such a session may still start an implementer directly on an open issue from inside, but not on one that is held.
 - **Written from outside** (`author_association` other than owner, member or collaborator): held for the user, whoever adds it.
 - **One limit.** `createIssueStarter` is shared by `startIssueSession` and the queue, so both count against `maxIssueSessions`, and
   one issue cannot be started by both at once.
@@ -30,10 +33,14 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **Asked again right before a start**: open, no pull request, still from inside (or let through by the user), and the repository
   still has what an implementer needs.
 - **One name for a repository**, `owner/repo`, whichever way it was written.
-- **Saved before it is started**, by the queue and by `startIssueSession` alike. A server that stops in between finds the issue as `starting` and holds it: an agent may be in its
-  worktree. An issue whose start cannot be saved is not started.
+- **Saved before it is started**, by the queue and by `startIssueSession` alike. A server that stops in between finds the issue as `starting`. Its session, worktree and branch are
+  saved right before the agent is started: when that session runs it is followed, otherwise the issue is held. An issue whose start cannot be saved is not started.
 - **After a restart** a session that tmux still holds counts as running, though no terminal is attached. One that is gone is judged by its
   PR: merged is done and its cells and worktree go, closed or none is held, and an answer that cannot be read is asked for again at the next pass.
+- **An issue's branch and worktree pass from one implementer to the next**, so a start waits until what became of the last one is settled
+  and its close is over. A worktree goes only when tmux says that nothing of its session is left.
+- **The file is read strictly.** One that is not as it is written stays where it is, and nothing starts until somebody has looked at it.
+- **One server for one saved queue.** Servers on other addresses that share the home each keep their own and count their own implementers.
 - **An implementer the queue started has no parent.** Nobody is told about it, and no session may close it. A merge closes its cells as before.
 
 ## Left for the next parts

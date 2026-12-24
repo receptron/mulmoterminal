@@ -1,7 +1,7 @@
 // @vitest-environment node
 // POST /api/library/conversations/:id/promote (#3334): a Claude session in the directory the index
 // holds for the conversation, never one the browser names, with the skill asked to promote it.
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import express from "express";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +9,9 @@ import path from "node:path";
 import { routeCall } from "../../helpers/routeCall";
 import { mountLibraryRoutes } from "../../../server/routes/library-routes";
 import type { LibraryConversation } from "../../../common/library";
+
+const noteUserSession = vi.hoisted(() => vi.fn());
+vi.mock("../../../server/session/user-sessions.js", () => ({ noteUserSession }));
 
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -51,6 +54,7 @@ describe("promoting a conversation", () => {
     const { dir, spawned, asked, post } = setup((here) => conversationIn(here));
     const answer = await post(ID, { cwd: "/somewhere/the/browser/said", target: "rule" });
     expect([answer.status, answer.body]).toEqual([200, { chatId: "new-session", agent: "claude" }]);
+    expect(noteUserSession.mock.calls).toEqual([["new-session"]]);
     expect(spawned).toEqual([["claude", dir, `/mulmoterminal-library promote rule ${ID}`, true, null, { claudePermissionMode: "plan" }]]);
     expect(asked).toEqual([["conversation", ID, "/somewhere/the/browser/said"]]);
   });

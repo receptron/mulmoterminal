@@ -2,12 +2,15 @@
 import { expect, it, vi } from "vitest";
 import type { Captured } from "../../../../server/infra/process/spawnCapture.js";
 
-const reply = vi.hoisted(() => ({ now: { status: 0, stdout: "", stderr: "" } as Captured }));
+const reply = vi.hoisted(() => ({ now: { status: 0, stdout: "", stderr: "" } as Captured, args: [] as string[] }));
 vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  spawnCaptureAsync: async () => reply.now,
+  spawnCaptureAsync: async (_file: string, args: string[]) => {
+    reply.args = args;
+    return reply.now;
+  },
 }));
-const { tmuxHeldIfInstalled } = await import("../../../../server/infra/process/tmux.js");
+const { tmuxAgentsHeld, tmuxHeldIfInstalled } = await import("../../../../server/infra/process/tmux.js");
 const { spawnCaptureAsync } = await vi.importActual<typeof import("../../../../server/infra/process/spawnCapture.js")>(
   "../../../../server/infra/process/spawnCapture.js",
 );
@@ -27,4 +30,14 @@ it("lists what tmux holds, and says nothing for a tmux that did not answer", asy
 it("holds none where tmux is not installed, in the words of the real spawn", async () => {
   const missing = await spawnCaptureAsync("no-such-tmux-here", []);
   expect(await heldWhen({ ...missing, stderr: missing.stderr.replace("no-such-tmux-here", "tmux") })).toEqual([]);
+});
+
+it("counts a session's agent by its own pane, and not a shell left beside where it was", async () => {
+  // One line for each pane, empty for one that is no agent's.
+  reply.now = { status: 0, stdout: `\nmt-${ID}\n\n`, stderr: "" };
+  expect(await tmuxAgentsHeld()).toEqual([ID]);
+  expect(reply.args).toContain("list-panes");
+  expect(reply.args.at(-1)).toContain("pane_start_command");
+  reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
+  expect(await tmuxAgentsHeld()).toBeNull();
 });

@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
+import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 
 // node:fs is mocked so the registry's logs never reach the real home (worker-failure-wiring.spec's pattern).
 vi.mock("node:fs", async (importOriginal) => {
@@ -39,6 +40,9 @@ vi.mock("../../../server/session/session-reads.js", async (importOriginal) => ({
   claudeCurrentTurnReply: async () => null,
   latestUserPrompt: async () => null,
 }));
+
+const noteUserSession = vi.fn();
+vi.mock("../../../server/session/user-sessions.js", () => ({ noteUserSession }));
 
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
 const { mountHookRoute } = await import("../../../server/routes/hook-routes.js");
@@ -79,8 +83,8 @@ mountHookRoute(app, {
 });
 const call = routeCall(app);
 
-async function spawn(body: Record<string, unknown>): Promise<string> {
-  const res = await call("/api/plugin/spawnBackgroundChat", jsonPost({ message: "do the thing", hidden: false, ...body }));
+async function spawn(body: Record<string, unknown>, headers: Record<string, string> = {}): Promise<string> {
+  const res = await call("/api/plugin/spawnBackgroundChat", jsonPost({ message: "do the thing", hidden: false, ...body }, headers));
   return String((res.body as { jsonData?: { chatId?: string } }).jsonData?.chatId);
 }
 
@@ -118,6 +122,18 @@ describe("the phone push for a notify:false session", () => {
     const id = await spawn({});
     await hook(id, STOP);
     await vi.waitFor(() => expect(pushes).toHaveLength(1));
+  });
+});
+
+describe("the user's own sessions (#4308)", () => {
+  const CALLER = "0b7d2c1e-1111-4222-8333-944455556666";
+
+  it("include a chat the app opened, and neither one an agent opened nor one nobody sees", async () => {
+    noteUserSession.mockClear();
+    const own = await spawn({});
+    await spawn({}, { [SESSION_HEADER]: CALLER });
+    await spawn({ hidden: true });
+    expect(noteUserSession.mock.calls).toEqual([[own]]);
   });
 });
 

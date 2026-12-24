@@ -58,7 +58,7 @@ import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountIssueSessions } from "./issue-sessions-on-host.js";
-import { isAtWorkOnHost } from "../queue/issue-queue-on-host.js";
+import { isAtWorkOnHost } from "../session/agents-at-work.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
@@ -186,6 +186,7 @@ import { mulmoterminalHome } from "../infra/fs/mulmoterminal-home.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { mountDevUiRedirect } from "../infra/http/dev-ui-redirect.js";
 import { clientPort } from "../../common/client-port.js";
+import { cloneToWorkIn } from "../git/clone-to-work-in.js";
 
 export interface AppRouteDeps extends SessionActivityDeps {
   /** Which agents could be started, as checked once at server start (#2229). */
@@ -293,11 +294,10 @@ function mountMcpAndDevUi(app: Express, deps: AppRouteDeps): void {
 }
 
 /** A repository's declared review settings, or why there are none. */
-async function reviewSettingsOf(repo: string): Promise<ReviewSettings | string> {
-  const dir = await cloneOfRepo(repo);
-  const review = dir === null ? null : loadDirConfig(dir).review;
-  return review ?? reviewSettingsAnswer(repo, dir, null).message;
-}
+const reviewSettingsIn = (repo: string, dir: string | null): ReviewSettings | string =>
+  (dir === null ? null : loadDirConfig(dir).review) ?? reviewSettingsAnswer(repo, dir, null).message;
+
+const reviewSettingsOf = async (repo: string): Promise<ReviewSettings | string> => reviewSettingsIn(repo, await cloneOfRepo(repo));
 
 /** The worktrees MulmoTerminal starts reviewers in, on the PR's head. */
 function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
@@ -347,8 +347,8 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     spawnIssueSession: deps.spawnIssueSession,
     ask,
     review: { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
-    cloneOf: cloneOfRepo,
-    reviewSettingsOf,
+    cloneOf: cloneToWorkIn(cloneOfRepo),
+    reviewSettingsIn,
   });
 }
 

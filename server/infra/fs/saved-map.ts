@@ -87,6 +87,15 @@ export function peekSaved(file: string): unknown {
   return text === null ? null : JSON.parse(text);
 }
 
+function parsedOrNothing(text: string | null): { value: unknown } | null {
+  if (text === null) return null;
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return { value: undefined };
+  }
+}
+
 /** The records in `file`. One that is no JSON is set aside rather than written over; `what` names it in the log. */
 export const savedJsonFile = <T>(file: string, what: string): SavedFile<T> => ({
   async read() {
@@ -103,6 +112,17 @@ export const savedJsonFile = <T>(file: string, what: string): SavedFile<T> => ({
     }
   },
   write: (records) => writeFileAtomic(file, JSON.stringify(records, null, 2)),
+});
+
+/** The same for records that must not be taken for none: what `isWhole` does not know is left where it is, and every read
+ *  refused until somebody has looked at it. */
+export const strictJsonFile = <T>(file: string, isWhole: (saved: unknown) => boolean): SavedFile<T> => ({
+  ...savedJsonFile<T>(file, file),
+  async read() {
+    const saved = parsedOrNothing(textOf(file));
+    if (saved === null || isWhole(saved.value)) return saved?.value ?? null;
+    throw new Error(`${file} is not as MulmoTerminal writes it. Repair it, or move it away to start with none.`);
+  },
 });
 
 const DEFAULT_BIND_HOST = "127.0.0.1";

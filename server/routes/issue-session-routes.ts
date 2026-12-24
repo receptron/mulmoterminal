@@ -6,11 +6,11 @@
 // The caller is the broker's header, an assertion rather than a credential (session-ask-routes.ts).
 import type { Express } from "express";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
-import type { SpawnedSession, StartIssueWorkResult } from "../git/issue-work.js";
+import type { SpawnedSession, SpawnSeeded, StartIssueWorkResult } from "../git/issue-work.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
 import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
-import type { StartRecords } from "../queue/issue-queue.js";
+import type { StartClaim, StartRecords } from "../queue/start-claims.js";
 import { messageOf } from "../errors.js";
 import {
   implementerSeed,
@@ -35,11 +35,14 @@ export interface IssueSessionRouteDeps {
   /** The repository's default clone here, or null when none is configured. */
   cloneOf: (repo: string) => Promise<string | null>;
   /** startIssueWork, with the spawn it seeds the worktree through. */
-  startWork: (repo: string, issue: number, dir: string, spawnSeeded: (cwd: string, seed: string) => Promise<SpawnedSession>) => Promise<StartedWork>;
-  /** Start the agent in the worktree, running `seed`, with every GUI tool. */
-  spawn: (agent: FullGuiMcpAgent, cwd: string, seed: string) => Promise<SpawnedSession>;
-  /** The parent may now sendToSession to the implementer, and it does not speak for the user. */
-  recordSpawn: (child: string, parent: string | null) => void;
+  startWork: (repo: string, issue: number, dir: string, spawnSeeded: SpawnSeeded) => Promise<StartedWork>;
+  /** Why an implementer working in this clone would stop at its review, or null. */
+  reviewRefusal: (repo: string, dir: string) => string | null;
+  newSessionId: () => string;
+  /** Start the agent as `session` in the worktree, running `seed`, with every GUI tool. */
+  spawn: (agent: FullGuiMcpAgent, cwd: string, seed: string, session: string) => Promise<SpawnedSession>;
+  /** The parent may now sendToSession to the implementer. */
+  recordSpawn: (child: string, parent: string) => void;
   /** Give the implementer a cell, as a visible spawnBackgroundChat session gets one. */
   markVisible: (session: string, agent: FullGuiMcpAgent) => void;
   /** Each start is saved, so that it is followed after a restart of the server too. */
@@ -53,8 +56,9 @@ export interface IssueSessionRouteDeps {
  *  and opens the PR, and that never stops on an approval prompt nobody is there to answer. */
 export const implementerSpawn =
   (spawnIssueSession: SpawnIssueSession, gitRootsOf: (cwd: string) => Promise<string[]>): IssueSessionRouteDeps["spawn"] =>
-  async (agent, cwd, seed) =>
+  async (agent, cwd, seed, sessionId) =>
     spawnIssueSession(agent, cwd, seed, true, null, {
+      sessionId,
       allTools: true,
       networkAccess: true,
       neverAsk: true,
@@ -71,14 +75,22 @@ function workFailure(deps: IssueSessionRouteDeps, request: StartRequest, work: S
   return `Could not start ${request.repo}#${request.issue}: ${work.reason ?? "failed"}${detail}.`;
 }
 
+interface ClaimedStart {
+  request: StartRequest;
+  parent: string | null;
+  claim: StartClaim;
+}
+
 /** The implementer, recorded, or why there is none. */
-async function startImplementer(deps: IssueSessionRouteDeps, parent: string | null, request: StartRequest, dir: string): Promise<IssueSession | string> {
-  // Taken as the agent is spawned, after the worktree was found or cut: an earlier attempt's PR that
-  // closes while that runs is still an earlier attempt's.
+async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, claim }: ClaimedStart, dir: string): Promise<IssueSession | string> {
   const spawnedAt = { ms: deps.now() };
-  const work = await deps.startWork(request.repo, request.issue, dir, (cwd) => {
+  const work = await deps.startWork(request.repo, request.issue, dir, async (cwd, _seed, branch) => {
+    // Taken as the agent is spawned, after the worktree was found or cut: an earlier attempt's PR that
+    // closes while that runs is still an earlier attempt's.
     spawnedAt.ms = deps.now();
-    return deps.spawn(request.agent, cwd, implementerSeed(request, parent));
+    const session = deps.newSessionId();
+    await claim.starting({ session, parent, worktree: cwd, branch, startedAtMs: spawnedAt.ms });
+    return deps.spawn(request.agent, cwd, implementerSeed(request, parent), session);
   });
   if (!work.ok || work.outcome === "resumed" || work.sessionId === undefined || work.worktree === undefined) return workFailure(deps, request, work);
   const entry: IssueSession = {
@@ -93,7 +105,7 @@ async function startImplementer(deps: IssueSessionRouteDeps, parent: string | nu
     prUnreadable: 0,
   };
   deps.sessions.set(entry.session, entry);
-  deps.recordSpawn(entry.session, parent);
+  if (parent !== null) deps.recordSpawn(entry.session, parent);
   deps.markVisible(entry.session, request.agent);
   return entry;
 }
@@ -102,6 +114,7 @@ async function startImplementer(deps: IssueSessionRouteDeps, parent: string | nu
 export interface IssueStarter {
   running: () => number;
   hasPlace: () => boolean;
+  isStarting: (issue: { repo: string; issue: number }) => boolean;
   /** The implementer at work on this issue. */
   atWorkOn: (issue: { repo: string; issue: number }) => IssueSession | undefined;
   /** The implementer, or why there is none. `parent` is the session told about it. The queue starts one with none, and
@@ -114,20 +127,23 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
   const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, starting.size);
-  const attempt = async (request: StartRequest, parent: string | null): Promise<IssueSession | string> => {
+  const attempt = async (start: ClaimedStart, isQueued: boolean): Promise<IssueSession | string> => {
+    const { request } = start;
     try {
       const dir = await deps.cloneOf(request.repo);
       if (dir === null) return `${request.repo} has no clone configured here, so there is nowhere to cut its worktree.`;
-      return await startImplementer(deps, parent, request, dir);
+      // Nobody watches one the queue starts, so it must not come to a review it cannot have.
+      const refusal = isQueued ? deps.reviewRefusal(request.repo, dir) : null;
+      return refusal ?? (await startImplementer(deps, start, dir));
     } catch (err) {
       return `Could not start ${request.repo}#${request.issue}: ${messageOf(err)}`;
     }
   };
   const atWorkOn: IssueStarter["atWorkOn"] = (issue) => runningFor(deps.sessions.values(), issue, deps.isRunning);
   const saveAndAttempt = async (request: StartRequest, parent: string | null, seen?: QueuedIssue): Promise<IssueSession | string> => {
-    const claim = await deps.records.claim(request, seen);
-    if (claim === null) return `${request.repo}#${request.issue} is not waiting in the queue any more.`;
-    const entry = await attempt(request, parent);
+    const claim = await deps.records.claim(request, seen === undefined ? { parent } : { parent, seen });
+    if (typeof claim === "string") return claim;
+    const entry = await attempt({ request, parent, claim }, seen !== undefined);
     await (typeof entry === "string" ? claim.failed(entry) : claim.started(entry));
     return entry;
   };
@@ -135,6 +151,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
     running,
     hasPlace: () => running() < deps.limit(),
     atWorkOn,
+    isStarting: (issue) => starting.has(issueKey(issue)),
     async start(request, parent, seen) {
       const name = `${request.repo}#${request.issue}`;
       try {
@@ -151,7 +168,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
       if (starting.has(key)) return `${name} is being started already.`;
       starting.add(key);
       return saveAndAttempt(request, parent, seen)
-        .catch((err: unknown) => `${name} was not started: that could not be saved: ${messageOf(err)}`)
+        .catch((err: unknown) => `${name} was not started: ${messageOf(err)}`)
         .finally(() => {
           starting.delete(key);
         });

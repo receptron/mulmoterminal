@@ -1,5 +1,5 @@
 // What may enter the issue queue, and what becomes of an issue in it (#4308). Pure.
-import { isQueuedIssue, issueKey, type HeldReason, type QueuedIssue } from "../../common/issueQueue.js";
+import { isQueuedIssue, issueKey, type HeldReason, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import type { IssueFacts } from "../git/issue-facts.js";
 import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issueSessions.js";
@@ -10,15 +10,17 @@ export const MAX_FAILED_STARTS = 3;
 const KEPT_DONE = 50;
 const SECOND_MS = 1000;
 
-/** Who asks for an issue: the user's own terminal, the implementer of an issue, or another session a session started. */
+/** Who asks for an issue: a terminal the user opened, the implementer of an issue, or any other session. */
 export type Asker = { kind: "user" } | { kind: "implementer"; of: QueuedIssue } | { kind: "helper" };
+
+const USERS_TERMINAL = "a terminal the user opened as a new one (one that was open before this version, or resumed, does not count)";
 
 export const nameOf = ({ repo, issue }: { repo: string; issue: number }): string => `${repo}#${issue}`;
 
-export function askerOf(items: ReadonlyMap<string, QueuedIssue>, session: string, isStartedByAnother: boolean): Asker {
+export function askerOf(items: ReadonlyMap<string, QueuedIssue>, session: string, isUsers: boolean): Asker {
   const of = [...items.values()].find((item) => item.state === "running" && item.run?.session === session);
   if (of) return { kind: "implementer", of };
-  return isStartedByAnother ? { kind: "helper" } : { kind: "user" };
+  return { kind: isUsers ? "user" : "helper" };
 }
 
 function factsRefusal(request: StartRequest, facts: IssueFacts | null): string | null {
@@ -29,7 +31,7 @@ function factsRefusal(request: StartRequest, facts: IssueFacts | null): string |
 
 /** Only what came out of the work goes in without the user: one that was there before is an old issue nobody asked for. */
 function askerRefusal(request: StartRequest, asker: Asker, facts: IssueFacts): string | null {
-  if (asker.kind === "helper") return "Only the user's own terminal, or an implementer that found the issue in its work, can queue one.";
+  if (asker.kind === "helper") return `Only ${USERS_TERMINAL}, or an implementer that found the issue in its work, can queue one.`;
   if (asker.kind === "user") return null;
   const { beganAtMs } = asker.of;
   // GitHub says the time to the second.
@@ -64,6 +66,15 @@ export function admit(request: StartRequest, asker: Asker, { facts, existing, no
   return { ok: true, item: facts.isFromInside ? item : hold(item, "outsider") };
 }
 
+/** Why a session may not start an implementer on it directly. The user's own may always: they see what they start. */
+export function directRefusal(request: StartRequest, asker: Asker, { facts, existing }: Omit<Known, "nowMs">): string | null {
+  if (asker.kind === "user") return null;
+  if (existing?.state === "held") return `${nameOf(existing)} is held for the user: ${heldText(existing)}`;
+  const refused = factsRefusal(request, facts) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
+  if (refused !== null || facts?.isFromInside || existing?.isApproved) return refused;
+  return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
+}
+
 /** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again right
  *  before the start: it can have changed since it was put in. */
 export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | null {
@@ -73,7 +84,7 @@ export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | nul
 }
 
 export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker, existing: QueuedIssue | undefined): string | null {
-  if (asker.kind !== "user") return "Only the user's own terminal can take an issue out of the queue.";
+  if (asker.kind !== "user") return `Only ${USERS_TERMINAL} can take an issue out of the queue.`;
   if (existing === undefined) return `${nameOf(issue)} is not in the queue.`;
   const isAtWork = existing.state === "starting" || existing.state === "running";
   return isAtWork ? `${nameOf(existing)} is being worked on. The user can close its cell to stop it.` : null;
@@ -95,9 +106,18 @@ export function claimed(request: StartRequest, known: QueuedIssue | undefined, n
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
-export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: IssueSession): QueuedIssue {
+export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: IssueRun): QueuedIssue {
   const run = { session, parent, worktree, branch, startedAtMs };
   return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
+}
+
+/** What it is, now that `isRunning` says which sessions run. One that a server before this one was starting was started when
+ *  its session runs, and one whose session had ended is worked on again when the user opened it once more. */
+export function takenStock(item: QueuedIssue, isRunning: (session: string) => boolean, isFirst: boolean): QueuedIssue {
+  const { state, held, run } = item;
+  const runs = run !== null && isRunning(run.session);
+  if (state === "starting" && isFirst) return runs ? started(item, run) : hold(item, "server-stopped");
+  return held === "session-ended" && runs ? resumed(item) : item;
 }
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
@@ -126,12 +146,11 @@ export function forgetOldDone(items: IssueQueue): void {
   finished.slice(0, -KEPT_DONE).forEach((item) => items.delete(issueKey(item)));
 }
 
-/** One that was being started when the server stopped may or may not have an agent in its worktree. */
 export function restoredQueue(saved: unknown): IssueQueue {
   const all = isUnknownArray(saved) ? saved : [];
   const items = all.filter(isQueuedIssue);
   if (items.length < all.length) console.error(`[issue-queue] ${all.length - items.length} saved issue(s) could not be read and are left out`);
-  return new Map(items.map((item) => [issueKey(item), item.state === "starting" ? hold(item, "server-stopped") : item]));
+  return new Map(items.map((item) => [issueKey(item), item]));
 }
 
 const HELD_TEXT: Record<HeldReason, string> = {
@@ -147,12 +166,21 @@ function heldText({ held, detail }: QueuedIssue): string {
   return detail === null ? why : `${why} ${detail}`;
 }
 
+function whyOf(item: QueuedIssue): string {
+  if (item.state === "held") return `: ${heldText(item)}`;
+  if (item.detail === null) return "";
+  return item.state === "queued" ? `; its last start failed: ${item.detail}` : `: ${item.detail}`;
+}
+
 function lineOf(item: QueuedIssue): string {
   const from = item.from === null ? "" : `, found in the work on ${item.from}`;
   const at = item.state === "running" && item.run ? ` in session ${item.run.session}` : "";
-  const why = item.state === "held" ? `: ${heldText(item)}` : "";
+  const why = whyOf(item);
   return `- ${nameOf(item)} ${item.state}${at}${from}${why}`;
 }
+
+/** Whether a saved queue can be taken as it is: an issue left out of it would be one that nobody follows. */
+export const isSavedQueue = (saved: unknown): boolean => isUnknownArray(saved) && saved.every(isQueuedIssue);
 
 export const listText = (items: ReadonlyMap<string, QueuedIssue>): string =>
   items.size === 0 ? "The issue queue is empty." : [...items.values()].sort(byAge).map(lineOf).join("\n");

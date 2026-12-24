@@ -1070,6 +1070,15 @@ export async function tmuxHeldIfInstalled(): Promise<string[] | null> {
   return TMUX_NOT_INSTALLED.test(result.stderr) ? [] : tmuxSessionIdsFrom(result);
 }
 
+/** The sessions whose agent's own pane is still there: a shell the user has beside it keeps the session after the agent has
+ *  ended. Null and none as in `tmuxHeldIfInstalled`. */
+export async function tmuxAgentsHeld(): Promise<string[] | null> {
+  // psmux starts a pane without the recorder it is known by.
+  const command = tmuxIsPsmux() ? ["list-sessions", "-F", "#{session_name}"] : ["list-panes", "-a", "-F", `#{?${IS_AGENTS_PANE_FORMAT},#{session_name},}`];
+  const result = await tmuxAsync(command);
+  return TMUX_NOT_INSTALLED.test(result.stderr) ? [] : tmuxSessionIdsFrom(result);
+}
+
 // Ids of sessions that survived (e.g. across a crash), for startup visibility. An unreadable tmux
 // reads as none here on purpose: this one only decides what to MENTION at boot.
 export function tmuxListSessionIds(): string[] {

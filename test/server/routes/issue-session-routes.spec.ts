@@ -5,8 +5,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Express } from "express";
 import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
-import type { StartClaim, StartRecords } from "../../../server/queue/issue-queue.js";
-import type { SpawnedSession, StartIssueWorkResult } from "../../../server/git/issue-work.js";
+import type { StartClaim, StartRecords } from "../../../server/queue/start-claims.js";
+import type { QueuedIssue } from "../../../common/issueQueue.js";
+import type { SpawnedSession, SpawnSeeded, StartIssueWorkResult } from "../../../server/git/issue-work.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 
 const PARENT = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -22,13 +23,15 @@ let sessions: Map<string, IssueSession>;
 let running: Set<string>;
 let limit: number;
 let clone: string | null;
-let work: (spawnSeeded: (cwd: string, seed: string) => Promise<SpawnedSession>) => Promise<StartIssueWorkResult & Partial<SpawnedSession>>;
+let work: (spawnSeeded: SpawnSeeded) => Promise<StartIssueWorkResult & Partial<SpawnedSession>>;
 let nextId: number;
+let reviewless: string | null;
 const STARTED_AT_MS = 1_790_000_000_000;
 let clock_ms = STARTED_AT_MS;
 const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 const recordSpawn = vi.fn<IssueSessionRouteDeps["recordSpawn"]>();
 const markVisible = vi.fn<IssueSessionRouteDeps["markVisible"]>();
+const starting = vi.fn<StartClaim["starting"]>();
 const started = vi.fn<StartClaim["started"]>();
 const failed = vi.fn<StartClaim["failed"]>();
 const notReady = vi.fn<StartRecords["notReady"]>();
@@ -44,6 +47,8 @@ function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
     isGitHub: (repo) => !repo.startsWith("gitlab.com/"),
     limit: () => limit,
     cloneOf: async () => clone,
+    reviewRefusal: () => reviewless,
+    newSessionId: () => `s-${nextId + 1}`,
     now: () => clock_ms,
     startWork,
     spawn,
@@ -74,8 +79,8 @@ async function call(handler: Handler, request: Req): Promise<{ message: string; 
 }
 
 /** A fresh worktree per issue, seeded through the spawn the route hands over. */
-const freshWorktree = async (spawnSeeded: (cwd: string, seed: string) => Promise<SpawnedSession>) => {
-  const spawned = await spawnSeeded("/wt/7", "the issue text");
+const freshWorktree = async (spawnSeeded: SpawnSeeded) => {
+  const spawned = await spawnSeeded("/wt/7", "the issue text", "issue/7-thing");
   return { ok: true, outcome: "created" as const, worktree: "/wt/7", branch: "issue/7-thing", ...spawned };
 };
 
@@ -84,20 +89,19 @@ beforeEach(() => {
   running = new Set([PARENT]);
   limit = 2;
   clone = "/repo";
-  nextId = 0;
+  [nextId, reviewless] = [0, null];
   work = freshWorktree;
   spawn.mockReset();
-  spawn.mockImplementation(async (agent) => {
+  spawn.mockImplementation(async (agent, _cwd, _seed, sessionId) => {
     nextId += 1;
-    const sessionId = `s-${nextId}`;
     running.add(sessionId);
     return { sessionId, agent, seedRuns: true };
   });
   recordSpawn.mockReset();
   markVisible.mockReset();
-  [started, failed].forEach((fn) => fn.mockReset().mockResolvedValue(undefined));
+  [starting, started, failed].forEach((fn) => fn.mockReset().mockResolvedValue(undefined));
   notReady.mockReset().mockResolvedValue(null);
-  claim.mockReset().mockResolvedValue({ started, failed });
+  claim.mockReset().mockResolvedValue({ starting, started, failed });
   clock_ms = STARTED_AT_MS;
   startWork.mockReset();
   startWork.mockImplementation(async (_repo, _issue, _dir, spawnSeeded) => work(spawnSeeded));
@@ -196,14 +200,14 @@ describe("startIssueSession", () => {
   it("starts one for the issue queue with no session behind it, and says so to the implementer", async () => {
     const entry = await starter().start({ ...BODY, agent: "claude" }, null);
     expect(entry).toMatchObject({ session: "s-1", parent: null });
-    expect(recordSpawn).toHaveBeenCalledWith("s-1", null);
+    expect(recordSpawn).not.toHaveBeenCalled();
     expect(started).toHaveBeenCalledWith(entry);
     expect(spawn.mock.calls[0]?.[2]).toContain("The issue queue started you");
   });
 
   it("saves that it starts before it touches anything, and what came of it", async () => {
     startWork.mockImplementationOnce(async () => {
-      expect(claim).toHaveBeenCalledWith(expect.objectContaining(BODY), undefined);
+      expect(claim).toHaveBeenCalledWith(expect.objectContaining(BODY), { parent: PARENT });
       throw new Error("boom");
     });
     await call(route(), req(BODY));
@@ -211,11 +215,30 @@ describe("startIssueSession", () => {
     expect(started).not.toHaveBeenCalled();
   });
 
+  it("writes down which session it starts, where and when, before the agent runs, and starts none that is not written down", async () => {
+    starting.mockImplementationOnce(async () => expect(spawn).not.toHaveBeenCalled());
+    await call(route(), req(BODY));
+    const run = { session: "s-1", parent: PARENT, worktree: "/wt/7", branch: "issue/7-thing", startedAtMs: STARTED_AT_MS };
+    expect(starting).toHaveBeenCalledWith(run);
+    starting.mockRejectedValueOnce(new Error("no space"));
+    expect((await call(route(), req({ ...BODY, issue: 8 }))).message).toContain("no space");
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts one for the queue only where it can be reviewed, and one for a session in any clone", async () => {
+    reviewless = "no reviewer declared";
+    const seen = { ...BODY } as unknown as QueuedIssue;
+    expect(await starter().start({ ...BODY, agent: "claude" }, null, seen)).toBe("no reviewer declared");
+    expect(failed).toHaveBeenCalledWith("no reviewer declared");
+    expect(spawn).not.toHaveBeenCalled();
+    expect((await call(route(), req(BODY))).chatId).toBe("s-1");
+  });
+
   it.each<[string, () => unknown, string]>([
     ["nothing says yet which implementers run", () => notReady.mockResolvedValue("not known yet"), "not known yet"],
     ["the saved issues cannot be read", () => notReady.mockRejectedValue(new Error("disk gone")), "disk gone"],
     ["the start cannot be saved", () => claim.mockRejectedValue(new Error("no space")), "no space"],
-    ["the issue left the queue meanwhile", () => claim.mockResolvedValue(null), "not waiting"],
+    ["the issue left the queue meanwhile", () => claim.mockResolvedValue("not waiting any more"), "not waiting"],
   ])("starts nothing while %s, and holds no place", async (_what, given, said) => {
     limit = 1;
     const handler = route();
@@ -223,7 +246,7 @@ describe("startIssueSession", () => {
     expect((await call(handler, req(BODY))).message).toContain(said);
     expect(startWork).not.toHaveBeenCalled();
     notReady.mockReset().mockResolvedValue(null);
-    claim.mockReset().mockResolvedValue({ started, failed });
+    claim.mockReset().mockResolvedValue({ starting, started, failed });
     expect((await call(handler, req(BODY))).chatId).toBe("s-1");
   });
 
@@ -261,8 +284,9 @@ describe("implementerSpawn", () => {
   it("runs the seed at once, on the default login, with every GUI tool, the network, no approval prompts and the worktree's git metadata", async () => {
     const spawnIssueSession = vi.fn(async () => ({ sessionId: "s-1", agent: "codex" as const, seedRuns: true }));
     const gitRootsOf = vi.fn(async (cwd: string) => [`${cwd}.git`]);
-    await implementerSpawn(spawnIssueSession, gitRootsOf)("codex", "/wt/7", "the seed");
+    await implementerSpawn(spawnIssueSession, gitRootsOf)("codex", "/wt/7", "the seed", "s-1");
     expect(spawnIssueSession).toHaveBeenCalledWith("codex", "/wt/7", "the seed", true, null, {
+      sessionId: "s-1",
       allTools: true,
       networkAccess: true,
       neverAsk: true,

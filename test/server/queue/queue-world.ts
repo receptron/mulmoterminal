@@ -1,0 +1,178 @@
+// A server with an issue queue (#4308) whose disk, GitHub, terminals and agents the specs set.
+import { vi } from "vitest";
+import type { QueuedIssue } from "../../../common/issueQueue.js";
+import type { IssueFacts } from "../../../server/git/issue-facts.js";
+import type { BranchPr } from "../../../server/git/pr-of-branch.js";
+import { createIssueQueue, type IssueQueueDeps, type IssueQueueOnHost } from "../../../server/queue/issue-queue.js";
+import { closeImplementer } from "../../../server/routes/issue-session-close.js";
+import { createIssueStarter, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
+import { watchIssueSessions } from "../../../server/routes/issue-session-watch.js";
+import type { IssueSession, StartRequest } from "../../../server/routes/issueSessions.js";
+import type { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
+
+export const USER = "user-cell";
+export const NOW = 1_790_000_000_000;
+export const INSIDE: IssueFacts = { title: "Fix it", isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: NOW - 1000 };
+export const OTHER: IssueSession = {
+  ...{ session: "other", parent: USER, repo: "o/r", issue: 99, agent: "claude", worktree: "/wt/99", branch: null },
+  ...{ startedAtMs: NOW, finished: null, blockedTold: false, prUnreadable: 0 },
+};
+export const ask = (issue: number, repo = "o/r"): StartRequest => ({ repo, issue, agent: "claude" });
+
+export interface QueueWorld {
+  disk: unknown;
+  facts: Map<number, IssueFacts | null>;
+  sessions: Map<string, IssueSession>;
+  running: Set<string>;
+  users: Set<string>;
+  closing: Set<string>;
+  pr: BranchPr | null | typeof PR_UNREADABLE;
+  /** What GitHub takes to say it. */
+  prDelay: Promise<void>;
+  limit: number;
+  canLook: boolean;
+  failure: string | null;
+  isSavable: boolean;
+  now: number;
+  queue: IssueQueueOnHost;
+  starter: IssueStarter;
+  refusal: string | null;
+  ids: number;
+}
+
+/** What the server under test stands on, and the server itself. */
+export const world: QueueWorld = {} as QueueWorld;
+export const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
+export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
+export const told = vi.fn<(parent: string, text: string) => void>();
+export const removeWorktree = vi.fn<(worktree: string) => void>();
+
+export const isRunning = (session: string): boolean => world.running.has(session);
+export const prOf = async (): Promise<typeof world.pr> => {
+  await world.prDelay;
+  return world.pr;
+};
+
+/** The queue of a server that starts now, on what the disk holds, with the starter it has there. */
+export function server(): IssueQueueOnHost {
+  const made: IssueQueueOnHost = createIssueQueue({
+    file: {
+      read: async () => structuredClone(world.disk),
+      write: async (records) => {
+        if (!world.isSavable) throw new Error("no space");
+        world.disk = structuredClone(records);
+      },
+    },
+    sessions: world.sessions,
+    starter: () => world.starter,
+    factsOf: async (_repo, issue) => world.facts.get(issue) ?? null,
+    prOf,
+    lookAtSessions: async () => world.canLook,
+    isRunning,
+    isUsers: async (session) => world.users.has(session),
+    closing: world.closing,
+    recordSpawn,
+    repoRefusal: async (repo) => (repo === "o/none" ? "o/none has no clone" : null),
+    now: () => world.now,
+  });
+  world.starter = createIssueStarter({
+    sessions: world.sessions,
+    isRunning,
+    isGitHub: () => true,
+    limit: () => world.limit,
+    cloneOf: async () => "/clone",
+    startWork: async (_repo, issue, _dir, spawnSeeded) => {
+      if (world.failure !== null) return { ok: false, reason: "worktree-failed", detail: world.failure };
+      const worktree = `/wt/${issue}`;
+      return { ok: true, outcome: "created", worktree, branch: `issue/${issue}`, ...(await spawnSeeded(worktree, "", `issue/${issue}`)) };
+    },
+    spawn,
+    recordSpawn: () => undefined,
+    reviewRefusal: () => world.refusal,
+    newSessionId: () => {
+      world.ids += 1;
+      return `new-${world.ids}`;
+    },
+    markVisible: () => undefined,
+    records: made,
+    now: () => world.now,
+  });
+  return made;
+}
+
+/** One look of the watch over the implementers. */
+export const watched = (): Promise<void> =>
+  watchIssueSessions({
+    sessions: world.sessions,
+    isRunning,
+    lookAtSessions: async () => world.canLook,
+    prOf,
+    blocked: async () => false,
+    deliver: async (parent, text) => told(parent, text),
+    tellHeld: async () => undefined,
+    noteEnded: world.queue.noteEnded,
+    closeFinished: async (entry) => {
+      const close = (session: string): boolean => {
+        world.running.delete(session);
+        return true;
+      };
+      const result = await closeImplementer(
+        {
+          ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
+          ...{ closing: world.closing, isGone: async () => true, takeStock: async () => undefined, isTakenOver: () => false },
+          removeWorktree: async (worktree) => {
+            removeWorktree(worktree);
+            return { removed: true };
+          },
+        },
+        entry,
+      );
+      return JSON.stringify(result);
+    },
+  });
+
+export async function startedBy(request: StartRequest, parent: string | null): Promise<IssueSession> {
+  const entry = await world.starter.start(request, parent);
+  if (typeof entry === "string") throw new Error(entry);
+  return entry;
+}
+
+export const saved = (): QueuedIssue[] => world.disk as QueuedIssue[];
+export const stateOf = (issue: number): string | undefined => saved().find((item) => item.issue === issue)?.state;
+export const heldAs = (issue: number): string | null | undefined => saved().find((item) => item.issue === issue)?.held;
+export const startedIssues = (): number[] => spawn.mock.calls.map(([, cwd]) => Number(cwd.split("/").at(-1)));
+export const settled = async (): Promise<void> => {
+  await world.queue.pass();
+  await world.queue.idle();
+};
+/** What a server does on its own: it takes up what ran before it, looks at each implementer, and passes over the queue. */
+export const looked = async (): Promise<void> => {
+  await world.queue.notReady();
+  await watched();
+  await settled();
+};
+export const restart = (): void => {
+  world.sessions.clear();
+  world.queue = server();
+};
+
+/** A new home, with nobody at work but the user. */
+export function newWorld(): void {
+  world.disk = null;
+  world.facts = new Map([7, 8, 9].map((issue) => [issue, INSIDE]));
+  world.sessions = new Map();
+  world.running = new Set([USER]);
+  [world.users, world.closing] = [new Set([USER]), new Set()];
+  [world.pr, world.limit, world.canLook, world.failure, world.isSavable, world.now] = [null, 1, true, null, true, NOW];
+  [world.refusal, world.ids, world.prDelay] = [null, 0, Promise.resolve()];
+  const usedIds = new Set<string>();
+  spawn.mockReset().mockImplementation(async (agent, cwd) => {
+    const issue = cwd.split("/").at(-1);
+    const sessionId = [`s-${issue}`, `s-${issue}-again`].find((id) => !world.running.has(id) && !usedIds.has(id)) ?? "";
+    world.running.add(sessionId);
+    usedIds.add(sessionId);
+    return { sessionId, agent, seedRuns: true };
+  });
+  [recordSpawn, told, removeWorktree].forEach((fn) => fn.mockReset());
+  world.queue = server();
+}

@@ -60,7 +60,7 @@ const isIssueRun = (value: unknown): value is IssueRun =>
 
 const isWhole = ({ state, run, held }: Record<string, unknown>): boolean => {
   if ((state === "held") !== (held !== null)) return false;
-  return state === "running" ? run !== null : state === "held" || state === "done" || run === null;
+  return state === "running" ? run !== null : state !== "queued" || run === null;
 };
 
 export const isQueuedIssue = (value: unknown): value is QueuedIssue =>

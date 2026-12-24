@@ -1,0 +1,167 @@
+// @vitest-environment node
+// The issue queue as the server puts it together (#4308), on a home of its own, with tmux, GitHub and the agents stood in for.
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Express } from "express";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
+import type { SpawnSeeded } from "../../../server/git/issue-work.js";
+
+const USER = "0b7d2c1e-1111-4222-8333-944455556666";
+const STRANGER = "2d9f4e3a-3333-4444-8555-b66677778888";
+const world = vi.hoisted(() => ({
+  held: [] as string[] | null,
+  issue: {} as object,
+  prs: [] as object[],
+  prAsks: 0,
+  spawned: [] as unknown[][],
+  savedAtSpawn: [] as unknown[],
+}));
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  tmuxAgentsHeld: async () => world.held,
+  tmuxHeldIfInstalled: async () => world.held,
+}));
+vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  runGh: async ([kind]: string[]) => {
+    if (kind === "pr") world.prAsks += 1;
+    return { ok: true, stdout: JSON.stringify(kind === "pr" ? world.prs : world.issue), stderr: "" };
+  },
+}));
+vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  startIssueWork: async (_repo: string, issue: number, _dir: string, { spawnSeeded }: { spawnSeeded: SpawnSeeded }) => ({
+    ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
+    ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`)),
+  }),
+}));
+
+let home: string;
+const queueFile = (): string =>
+  path.join(home, ".mulmoterminal", readdirSync(path.join(home, ".mulmoterminal")).find((name) => name.startsWith("issue-queue")) ?? "none");
+const saved = (): Array<Record<string, unknown>> => JSON.parse(readFileSync(queueFile(), "utf8"));
+
+type Handler = (req: unknown, res: { json: (body: { message: string }) => void }) => unknown;
+
+/** A server that starts now on that home: the modules hold what a process does. */
+async function server(
+  isUserHere = true,
+): Promise<{ call: (tool: string, body: object, caller: string) => Promise<string>; isKept: (session: string) => boolean; exit: () => Promise<unknown> }> {
+  vi.resetModules();
+  const { mountIssueSessions } = await import("../../../server/routes/issue-sessions-on-host.js");
+  const { noteUserSession } = await import("../../../server/session/user-sessions.js");
+  const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
+  const { drainPersistQueues } = await import("../../../server/session/reaping/persist-drain.js");
+  const handlers = new Map<string, Handler>();
+  const app = { post: (route: string, handler: Handler) => handlers.set(route, handler) } as unknown as Express;
+  mountIssueSessions(app, {
+    spawnIssueSession: async (...args) => {
+      world.spawned.push(args);
+      world.savedAtSpawn.push(saved()[0]);
+      const sessionId = args[5]?.sessionId ?? "";
+      world.held?.push(sessionId);
+      return { sessionId, agent: args[0], seedRuns: true };
+    },
+    ask: {
+      ...{ permissionPending: async () => false, openQuestion: async () => null, send: async () => undefined },
+      ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
+    },
+    review: { loops: new Map(), close: () => true, dropWorkspace: async () => undefined },
+    cloneOf: async () => "/clone",
+    reviewSettingsIn: () => ({}) as never,
+  });
+  if (isUserHere) noteUserSession(USER);
+  const call = async (tool: string, body: object, caller: string): Promise<string> => {
+    let message = "";
+    const req = { body, get: (name: string) => (name.toLowerCase() === SESSION_HEADER ? caller : undefined) };
+    await handlers.get(`/api/plugin/${tool}`)?.(req, { json: (answer) => (message = answer.message) });
+    return message;
+  };
+  return { call, isKept: isKeptForWork, exit: drainPersistQueues };
+}
+
+beforeEach(() => {
+  home = mkdtempSync(path.join(os.tmpdir(), "mt-queue-host-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+  [world.held, world.prs, world.spawned, world.savedAtSpawn] = [[], [], [], []];
+  world.prAsks = 0;
+  world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
+});
+
+const ISSUE = { repo: "o/r", issue: 7 };
+// The machine can be slow, so this waits longer than the default.
+const soon = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 10_000 });
+
+it("starts what the user queued on the agent they chose, writes down its session first, and follows it over a restart", async () => {
+  const first = await server();
+  expect(await first.call("manageIssueQueue", { ...ISSUE, action: "add", agent: "codex" }, USER)).toContain("is in the queue");
+  await soon(() => expect(saved()[0]?.state).toBe("running"));
+  const [agent, cwd, , run, account, options] = world.spawned[0] ?? [];
+  expect([agent, cwd, run, account]).toEqual(["codex", "/wt/7", true, null]);
+  const session = (options as { sessionId: string }).sessionId;
+  expect(world.savedAtSpawn[0]).toMatchObject({ state: "starting", run: { session, worktree: "/wt/7", branch: "issue/7" } });
+  expect(saved()[0]).toMatchObject({ agent: "codex", run: { session, worktree: "/wt/7", branch: "issue/7", parent: null } });
+
+  await first.exit();
+  const second = await server(false);
+  expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([true, false]);
+  expect(await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER)).toContain("being worked on");
+  expect(await second.call("startIssueSession", ISSUE, USER)).toContain(`already being worked on by session ${session}`);
+  expect(world.spawned).toHaveLength(1);
+});
+
+it("takes nobody's word for the user's but that of a session noted as theirs", async () => {
+  const { call } = await server();
+  expect(await call("manageIssueQueue", { ...ISSUE, action: "add" }, STRANGER)).toContain("Only a terminal the user opened");
+  world.issue = { ...world.issue, author_association: "NONE" };
+  expect(await call("startIssueSession", ISSUE, STRANGER)).toContain("somebody outside");
+  expect(world.spawned).toEqual([]);
+});
+
+it.each(["[{ torn", '[{ "some": "other" }]'])("starts nothing on a queue that holds %j, names the file, and keeps every session", async (text) => {
+  const { call } = await server();
+  await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
+  await soon(() => expect(saved()[0]?.state).toBe("running"));
+  const file = queueFile();
+  writeFileSync(file, text);
+  const after = await server();
+  expect(await after.call("startIssueSession", { repo: "o/r", issue: 8 }, USER)).toContain(file);
+  expect(await after.call("manageIssueQueue", { action: "list" }, USER)).toContain(file);
+  expect(after.isKept(STRANGER)).toBe(true);
+  expect(readFileSync(file, "utf8")).toBe(text);
+  expect(world.spawned).toHaveLength(1);
+});
+
+it("says in the list what is left of an implementer whose pull request was merged", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { call } = await server();
+  await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
+  await soon(() => expect(saved()[0]?.state).toBe("running"));
+  // Looked at again and again while it has no terminal here, and no pull request yet.
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(world.prAsks).toBeGreaterThan(3);
+  });
+  expect(saved()[0]?.state).toBe("running");
+  world.prs = [{ number: 3, state: "MERGED" }];
+  // tmux goes on holding its session, though it was closed.
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(saved()[0]).toMatchObject({ state: "done", detail: expect.stringContaining("Could not close implementer session") });
+  });
+  expect(await call("manageIssueQueue", { action: "list" }, USER)).toContain("o/r#7 done: Could not close");
+});
+
+it("goes down only once the user's session is noted", async () => {
+  const { exit } = await server();
+  await exit();
+  expect(readdirSync(path.join(home, ".mulmoterminal")).filter((name) => name.startsWith("user-sessions"))).toHaveLength(1);
+});
