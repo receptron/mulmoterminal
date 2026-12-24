@@ -4,7 +4,6 @@
 import { NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { IssueSessionEnd } from "../../../server/routes/issueSessions.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_FAILED_STARTS } from "../../../common/issueQueue.js";
 import {
   USER,
   NOW,
@@ -142,11 +141,27 @@ describe("what enters", () => {
 });
 
 describe("a start", () => {
-  it("is tried a few times, then left to the user with the reason", async () => {
-    world.failure = "no worktree could be cut";
+  const failedTwice = async (): Promise<void> => {
+    world.limit = 0;
     await world.queue.add(ask(7), USER);
     await settled();
-    for (let pass = 1; pass < MAX_FAILED_STARTS; pass += 1) await settled();
+    [world.limit, world.failure] = [1, "no worktree could be cut"];
+    await settled();
+    await settled();
+    expect(saved()[0]).toMatchObject({ state: "queued", failedStarts: 2 });
+  };
+
+  it("that failed twice is tried a third time", async () => {
+    await failedTwice();
+    world.failure = null;
+    await settled();
+    expect([stateOf(7), startedIssues()]).toEqual(["running", [7]]);
+  });
+
+  it("is tried three times, then left to the user with the reason", async () => {
+    await failedTwice();
+    await settled();
+    expect(saved()[0]).toMatchObject({ state: "held", failedStarts: 3 });
     world.failure = null;
     await settled();
     expect(spawn).not.toHaveBeenCalled();
