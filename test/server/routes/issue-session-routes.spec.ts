@@ -282,6 +282,16 @@ describe("startIssueSession", () => {
   });
 });
 
+it("says of a worktree whose implementer had stopped to open its conversation again, and of one at work that it is", async () => {
+  work = async () => ({ ok: true, outcome: "resumed", sessionId: "s-7", agent: "claude", seedRuns: false, worktree: "/wt/7" });
+  // Under another issue: one on this very issue is refused before its worktree is looked at.
+  const known = { session: "s-7", parent: PARENT, repo: "owner/other", issue: 9, agent: "claude", worktree: "/wt/7", branch: null, startedAtMs: 0 } as const;
+  sessions.set("s-7", { ...known, finished: "ended", blockedTold: false, prUnreadable: 0 });
+  expect((await call(route(), req(BODY))).message).toContain("open that conversation again");
+  sessions.set("s-7", { ...known, finished: null, blockedTold: false, prUnreadable: 0 });
+  expect((await call(route(), req(BODY))).message).toContain("already being worked on by session s-7");
+});
+
 // The wiring app-routes uses: without `allTools` the implementer is a project cell, and the review
 // loop's tools never reach it.
 describe("implementerSpawn", () => {

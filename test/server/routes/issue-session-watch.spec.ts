@@ -211,6 +211,16 @@ describe("watchIssueSessions", () => {
     expect(ended?.()).toBe(false);
   });
 
+  it("lets go of the line that one ended once it runs again, and not of the line that its PR is over", async () => {
+    running.delete("s-1");
+    prs.set("issue/8", { number: 10, state: "MERGED" });
+    await watchIssueSessions(deps());
+    const isOver = (issue: string): boolean | undefined => deliver.mock.calls.find(([, text]) => text.includes(issue))?.[2]();
+    expect([isOver("#7"), isOver("#8")]).toEqual([false, false]);
+    running.add("s-1");
+    expect([isOver("#7"), isOver("#8")]).toEqual([true, false]);
+  });
+
   it("closes an implementer once its PR is merged or closed, and says so in the line", async () => {
     prs.set("issue/7", { number: 9, state: "MERGED" });
     prs.set("issue/8", { number: 10, state: "CLOSED" });
