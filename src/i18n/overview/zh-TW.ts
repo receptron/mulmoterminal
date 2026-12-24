@@ -27,6 +27,8 @@ export const overviewZhTW = {
       foundIn: "來自 {from} 的工作",
       start: "開始處理",
       takeOut: "從清單中移除",
+      seen: "它正在工作",
+      untold: "MulmoTerminal 恰好在那時停止，代理可能沒有收到最初的指示。請查看它的終端機：如果它停在空的輸入框，請告訴它處理這個 issue。",
       sending: "正在儲存…",
       sent: "已儲存。",
       refused: "操作未成功。議題的狀態可能已經改變，請再看一次。",

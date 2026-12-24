@@ -54,9 +54,15 @@ export interface CloseResult {
   reviewersClosed: string[];
   reviewersLeft: string[];
   implementerClosed: boolean;
+  /** Why it was not even tried to close the implementer; null when it was. */
+  kept: string | null;
   /** Null when the worktree was not touched because the implementer's cell is still open. */
   worktree: WorktreeOutcome | null;
 }
+
+/** Something of it that was to go is still there. */
+export const isLeft = ({ implementerClosed, kept, reviewersLeft, worktree }: CloseResult): boolean =>
+  kept === null && (!implementerClosed || reviewersLeft.length > 0 || worktree?.removed === false);
 
 function reviewerText(result: CloseResult): string[] {
   const lines: string[] = [];
@@ -76,14 +82,13 @@ function worktreeText(entry: IssueSession, outcome: WorktreeOutcome | null): str
 export const closeAgainText = ({ parent }: IssueSession): string =>
   parent === null ? "the user can close its cell." : "call closeIssueSession again, or close its cell by hand.";
 
+function implementerText(entry: IssueSession, { implementerClosed, kept }: CloseResult): string {
+  if (kept !== null) return `Did not close implementer session ${entry.session}: ${kept}`;
+  return implementerClosed ? `Closed implementer session ${entry.session}.` : `Could not close implementer session ${entry.session}: ${closeAgainText(entry)}`;
+}
+
 /** What was closed and what was kept, after the implementer line. */
 export function closeSummary(entry: IssueSession, result: CloseResult): string {
-  const lines = [
-    result.implementerClosed
-      ? `Closed implementer session ${entry.session}.`
-      : `Could not close implementer session ${entry.session}: ${closeAgainText(entry)}`,
-    ...reviewerText(result),
-    worktreeText(entry, result.worktree),
-  ];
+  const lines = [implementerText(entry, result), ...reviewerText(result), worktreeText(entry, result.worktree)];
   return lines.join(" ");
 }

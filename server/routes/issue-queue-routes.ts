@@ -6,6 +6,7 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import { isRecord } from "../../common/isRecord.js";
 import { messageOf } from "../errors.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
+import type { IssueDecision } from "../../common/issueQueue.js";
 import { isIssueNumber } from "../../common/prPhase.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
 import { parseStartRequest } from "./issueSessions.js";
@@ -37,7 +38,7 @@ export function mountIssueQueueTool(app: Express, queue: AskedQueue): void {
   });
 }
 
-export type IssueQueuePage = Pick<IssueQueueOnHost, "items" | "startHeld" | "takeOut">;
+export type IssueQueuePage = Pick<IssueQueueOnHost, "items" | "startHeld" | "takeOut" | "markSeen">;
 
 export interface IssueQueuePageDeps {
   queue: IssueQueuePage;
@@ -50,7 +51,7 @@ const readIssue = ({ body }: Request): { repo: string; issue: number } | null =>
   isRecord(body) && typeof body.repo === "string" && isIssueNumber(body.issue) ? { repo: body.repo, issue: body.issue } : null;
 
 export function mountIssueQueuePage(app: Express, { queue, isAllowedOrigin }: IssueQueuePageDeps): void {
-  const mount = (act: "start" | "drop", apply: IssueQueuePage["startHeld"]): void => {
+  const mount = (act: IssueDecision, apply: IssueQueuePage["startHeld"]): void => {
     app.post(`/api/issue-queue/${act}`, async (req, res) => {
       if (!requestOriginAllowed(req, isAllowedOrigin)) return res.status(HTTP.forbidden).end();
       const issue = readIssue(req);
@@ -65,4 +66,5 @@ export function mountIssueQueuePage(app: Express, { queue, isAllowedOrigin }: Is
   };
   mount("start", queue.startHeld);
   mount("drop", queue.takeOut);
+  mount("seen", queue.markSeen);
 }

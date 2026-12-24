@@ -2,7 +2,7 @@
 // The issue queue (#4308) for a look, with nothing to do here: what is worked on, what is next, and what was done last.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { issueKey, type QueuedIssue, type QueuedIssueState } from "../../../common/issueQueue";
+import { issueKey, needsUser, type QueuedIssue, type QueuedIssueState } from "../../../common/issueQueue";
 import IssueName from "./IssueName.vue";
 
 const props = defineProps<{ issues: readonly QueuedIssue[] | null }>();
@@ -10,7 +10,7 @@ const { t } = useI18n();
 
 const SHOWN_DONE = 5;
 const shown = computed(() => {
-  const all = props.issues ?? [];
+  const all = (props.issues ?? []).filter((item) => !needsUser(item));
   const those = (state: QueuedIssueState): QueuedIssue[] => all.filter((item) => item.state === state);
   return [...those("running"), ...those("starting"), ...those("queued"), ...those("done").slice(-SHOWN_DONE).reverse()];
 });

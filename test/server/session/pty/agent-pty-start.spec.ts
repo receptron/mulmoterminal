@@ -54,13 +54,13 @@ vi.mock("../../../../server/infra/process/tmux.js", () => ({ tmuxIsPsmux: () => 
 
 // Only the tables: the real registry hydrates its logs from the user's home on import.
 vi.mock("../../../../server/session/registry.js", () => ({
-  ...{ ptys: new Map(), activity: new Map(), openQuestions: new Map(), permissionAsks: new Map(), hiddenSessions: new Set() },
+  ...{ ptys: new Map(), activity: new Map(), permissionAsks: new Map(), hiddenSessions: new Set() },
   claimActivityOwnership: () => undefined,
   persistActivityState: () => undefined,
 }));
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
-const { activity, openQuestions, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
+const { activity, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
 
 const { noteBox, textLeftInBox } = await import("../../../../server/session/left-in-box.js");
@@ -250,7 +250,6 @@ describe("a dialog open under this id", () => {
   const start = (reattached: boolean): void => {
     Object.assign(outcome, { reattached, throws: false });
     activity.set("left", { working: true, presumedIdle: true, dialogs: [{ kind: "question", at: 1, toolUseId: "q1" }] });
-    openQuestions.set("left", new Set(["q1"]));
     permissionAsks.set("left", { toolName: "Bash", toolInput: {} });
     watchOtherWrites("left", "q1");
     noteOtherWrite("left");
@@ -271,6 +270,6 @@ describe("a dialog open under this id", () => {
     start(false);
     // Not that it is idle by its record alone: tmux may not have answered in time, and it is the old process after all.
     expect(activity.get("left")).toEqual({ working: true, presumedIdle: true });
-    expect([openQuestions.has("left"), permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, false, undefined, 0]);
+    expect([permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, undefined, 0]);
   });
 });

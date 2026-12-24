@@ -7,10 +7,10 @@ import { router } from "../../../../src/router";
 
 const OverviewPane = (await import("../../../../src/components/overview/OverviewPane.vue")).default;
 
-const RUN = { session: "11111111-2222-4333-8444-555555555555", parent: null, worktree: "/wt/7", branch: "issue/7", startedAtMs: 1 };
+const RUN = { session: "11111111-2222-4333-8444-555555555555", parent: null, worktree: "/wt/7", branch: "issue/7", startedAtMs: 1, isAssigned: true };
 const issue = (number: number, over: Partial<QueuedIssue> = {}): QueuedIssue => ({
   ...{ repo: "me/app", issue: number, title: `Title ${number}`, agent: "claude", from: null, queuedAtMs: number, isApproved: false },
-  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
+  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, isClosePending: false, detail: null },
   ...over,
 });
 const heldFor = (held: HeldReason, over: Partial<QueuedIssue> = {}): QueuedIssue => issue(7, { state: "held", held, ...over });
@@ -43,6 +43,7 @@ const shown = async (issues: QueuedIssue[] | null) => {
 const START = "[data-testid=overview-issue-start]";
 const DROP = "[data-testid=overview-issue-drop]";
 const TERMINAL = "[data-testid=overview-issue-terminal]";
+const SEEN = "[data-testid=overview-issue-seen]";
 const CARD = "[data-testid=overview-held-issue]";
 
 it("asks about what is held, counts it as waiting, and lists the rest: at work, next, and done last, newest first", async () => {
@@ -74,6 +75,25 @@ it.each<[HeldReason, boolean]>([
   await wrapper.get(TERMINAL).trigger("click");
   await flushPromises();
   expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: RUN.session } });
+});
+
+it.each([
+  ["may lack its first prompt, in the user's own language", { ...RUN, isAssigned: false }, "may not have been told", false],
+  ["could not be closed, in the server's words", RUN, "as the server says it", true],
+])("asks the user to look at one at work that %s, until they say that all is well", async (_what, run, said, isDetailShown) => {
+  const asked = issue(7, { state: "running", run, detail: "as the server says it" });
+  const wrapper = await shown([asked, issue(8, { state: "running", run: RUN })]);
+  expect(waitingCount.value).toBe(1);
+  expect(wrapper.get(CARD).text()).toContain(said);
+  expect(wrapper.get(CARD).text().includes("as the server says it")).toBe(isDetailShown);
+  expect([START, DROP].map((button) => wrapper.find(button).exists())).toEqual([false, false]);
+  expect(wrapper.find(TERMINAL).exists()).toBe(true);
+  expect(wrapper.findAll("[data-testid=overview-issue]")).toHaveLength(1);
+  served = [issue(7, { state: "running", run: RUN })];
+  await wrapper.get(SEEN).trigger("click");
+  await flushPromises();
+  expect(posts).toEqual([{ url: "/api/issue-queue/seen", body: { repo: "me/app", issue: 7 } }]);
+  expect(wrapper.find(CARD).exists()).toBe(false);
 });
 
 it.each([

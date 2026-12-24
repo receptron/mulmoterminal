@@ -7,17 +7,19 @@ import { jsonPost, routeCall } from "../../helpers/routeCall";
 
 const startHeld = vi.fn<IssueQueuePage["startHeld"]>();
 const takeOut = vi.fn<IssueQueuePage["takeOut"]>();
+const markSeen = vi.fn<IssueQueuePage["markSeen"]>();
 
 beforeEach(() => {
   startHeld.mockReset().mockResolvedValue(true);
   takeOut.mockReset().mockResolvedValue(true);
+  markSeen.mockReset().mockResolvedValue(true);
 });
 
 function served() {
   const app = express();
   app.use(express.json());
   mountIssueQueuePage(app, {
-    queue: { items: async () => [], startHeld, takeOut },
+    queue: { items: async () => [], startHeld, takeOut, markSeen },
     isAllowedOrigin: (origin?: string) => origin !== "https://elsewhere.example",
   });
   return routeCall(app);
@@ -25,13 +27,16 @@ function served() {
 
 const ISSUE = { repo: "o/r", issue: 7 };
 
-it("starts one, and takes one out", async () => {
+it("starts one, takes one out, and notes one as seen", async () => {
   const call = served();
   expect((await call("/api/issue-queue/start", jsonPost(ISSUE))).status).toBe(200);
   expect(startHeld).toHaveBeenCalledWith(ISSUE);
   expect(takeOut).not.toHaveBeenCalled();
   expect((await call("/api/issue-queue/drop", jsonPost(ISSUE))).status).toBe(200);
   expect(takeOut).toHaveBeenCalledWith(ISSUE);
+  expect(markSeen).not.toHaveBeenCalled();
+  expect((await call("/api/issue-queue/seen", jsonPost(ISSUE))).status).toBe(200);
+  expect(markSeen).toHaveBeenCalledWith(ISSUE);
 });
 
 it("says that the issue has moved on, and that the queue could not be saved", async () => {
@@ -51,5 +56,6 @@ it("refuses another site's page", async () => {
   const call = served();
   expect((await call("/api/issue-queue/start", jsonPost(ISSUE, { origin: "https://elsewhere.example" }))).status).toBe(403);
   expect((await call("/api/issue-queue/drop", jsonPost(ISSUE, { origin: "https://elsewhere.example" }))).status).toBe(403);
-  expect([startHeld, takeOut].flatMap((fn) => fn.mock.calls)).toEqual([]);
+  expect((await call("/api/issue-queue/seen", jsonPost(ISSUE, { origin: "https://elsewhere.example" }))).status).toBe(403);
+  expect([startHeld, takeOut, markSeen].flatMap((fn) => fn.mock.calls)).toEqual([]);
 });

@@ -8,7 +8,7 @@ import OverviewIssues from "./OverviewIssues.vue";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
-import { heldIssues, overview, overviewFailed, refreshOverview, waitingCount } from "../../composables/overviewStore";
+import { issuesForUser, overview, overviewFailed, refreshOverview, waitingCount } from "../../composables/overviewStore";
 import { useSettledClicks } from "../../composables/useSettledClicks";
 import { issueKey } from "../../../common/issueQueue";
 import type { OverviewProject } from "../../../common/overview";
@@ -30,7 +30,7 @@ function projectText(project: OverviewProject): string {
 const list = useTemplateRef("list");
 const listTitle = useTemplateRef("listTitle");
 watch(
-  [waiting, heldIssues],
+  [waiting, issuesForUser],
   async () => {
     if (!list.value?.contains(document.activeElement)) return;
     await nextTick();
@@ -65,7 +65,7 @@ whileOverlayVisible(() => void refreshOverview());
             <AskedCard v-if="item.asked" :item="item" :asked="item.asked" />
             <OverviewWaitingCard v-else :item="item" />
           </template>
-          <HeldIssueCard v-for="item in heldIssues" :key="issueKey(item)" :item="item" />
+          <HeldIssueCard v-for="item in issuesForUser" :key="issueKey(item)" :item="item" />
         </section>
         <OverviewIssues :issues="overview.issues" />
         <section class="flex flex-col gap-1">

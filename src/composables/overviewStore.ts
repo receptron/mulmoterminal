@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { ASK_QUESTION_CHANNEL } from "../../common/askQuestion";
 import { ASKED_CHANNEL } from "../../common/askUser";
+import { needsUser } from "../../common/issueQueue";
 import { readOverviewBody, type Overview } from "../../common/overview";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
@@ -19,9 +20,9 @@ let reading: Promise<void> | null = null;
 let askedMeanwhile = false;
 
 export const overview = computed(() => current.value);
-export const heldIssues = computed(() => (current.value?.issues ?? []).filter(({ state }) => state === "held"));
-/** Everything that needs the user: the sessions stopped on them, and the issues held for them. */
-export const waitingCount = computed(() => (current.value?.waiting.length ?? 0) + heldIssues.value.length);
+export const issuesForUser = computed(() => (current.value?.issues ?? []).filter(needsUser));
+/** Everything that needs the user: the sessions stopped on them, and the issues that wait for their word. */
+export const waitingCount = computed(() => (current.value?.waiting.length ?? 0) + issuesForUser.value.length);
 export const overviewFailed = computed(() => failed.value);
 
 async function fetchOverview(): Promise<Overview | null> {

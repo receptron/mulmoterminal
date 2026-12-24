@@ -19,6 +19,9 @@ export interface IssueRun {
   worktree: string;
   branch: string | null;
   startedAtMs: number;
+  /** Its first prompt was sent. The server sends it a while after the start, and one that stops before leaves an agent that
+   *  waits at an empty prompt. */
+  isAssigned: boolean;
 }
 
 export interface QueuedIssue {
@@ -39,14 +42,22 @@ export interface QueuedIssue {
   failedStarts: number;
   run: IssueRun | null;
   held: HeldReason | null;
+  /** Its pull request ended, and what its implementer leaves is still being closed. */
+  isClosePending: boolean;
   /** What was reported with the last failure, for a reader. */
   detail: string | null;
 }
+
+/** What the user can say of one that needs them, on the page. */
+export type IssueDecision = "start" | "drop" | "seen";
 
 /** Those that were never worked on, or not far: the queue can start them once the user says so. The others have a
  *  session with their work in it, which the user opens. */
 const CAN_START: readonly (HeldReason | null)[] = ["outsider", "start-failed", "server-stopped"];
 export const canStartHeld = ({ held }: Pick<QueuedIssue, "held">): boolean => CAN_START.includes(held);
+
+/** Only the user moves it on: it is held, or something about the one at work has to be looked at. */
+export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail">): boolean => state === "held" || (state === "running" && detail !== null);
 
 /** By `owner/repo`, which GitHub takes in any case. */
 export const issueKey = ({ repo, issue }: { repo: string; issue: number }): string => `${repo.toLowerCase()}#${issue}`;
@@ -61,7 +72,8 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   isTextOrNull(value.parent) &&
   typeof value.worktree === "string" &&
   isTextOrNull(value.branch) &&
-  isTime(value.startedAtMs);
+  isTime(value.startedAtMs) &&
+  typeof value.isAssigned === "boolean";
 
 const isWhole = ({ state, run, held }: Record<string, unknown>): boolean => {
   if ((state === "held") !== (held !== null)) return false;
@@ -83,5 +95,6 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   isTime(value.failedStarts) &&
   (value.run === null || isIssueRun(value.run)) &&
   (value.held === null || isOneOf(HELD_REASONS, value.held)) &&
+  typeof value.isClosePending === "boolean" &&
   isTextOrNull(value.detail) &&
   isWhole(value);

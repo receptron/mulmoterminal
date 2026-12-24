@@ -91,6 +91,7 @@ import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
 import { codexSessionGrantsHydrated } from "../session/spawn/agents/codex-session-grants.js";
 import { noteUserSession } from "../session/user-sessions.js";
+import { workSessionOf } from "../session/work-session.js";
 
 const sessionConnects = createKeySerializer();
 
@@ -705,14 +706,16 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
   // grants a server-started codex was spawned with (#3464), or its resume comes back without them.
   // And the remembered session directories, which admitInSessionDir reads.
   await Promise.all([codexRolloutsHydrated, guiGroupRestrictionsHydrated, codexSessionGrantsHydrated, devTerminalCwdsHydrated]);
+  // A list names a stopped conversation by its rollout, and an implementer's is followed by the session it was started as.
+  const wanted = await workSessionOf(requested);
   // Same order and rule as the claude handler: bind where an existing rollout is, and give only a
   // newly minted key the picked account.
   const rolloutOf = (key: string) => codexRollouts.get(key)?.conversationId ?? key;
-  const resolved = await resolveCodexWithAccount(requested, url.searchParams, rolloutOf, () => resolveCodexSession(requested));
+  const resolved = await resolveCodexWithAccount(wanted, url.searchParams, rolloutOf, () => resolveCodexSession(wanted));
   const { sessionId, live: resolvedLive, resumeRolloutId } = resolved;
   await sessionConnects(sessionId, async () => {
     // In the session's own directory, not the request's: see admitInSessionDir (#4076).
-    const admitted = await admitInSessionDir(ws, "codex", { requested, sessionId, resolvedLive, cwd, devTerminal: !attachGuiMcp }, early);
+    const admitted = await admitInSessionDir(ws, "codex", { requested: wanted, sessionId, resolvedLive, cwd, devTerminal: !attachGuiMcp }, early);
     if (!admitted) return;
     const { live, sessionDir } = admitted;
 
@@ -732,10 +735,9 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
     const handed = await codexCellMcpGroups(sessionDir, attachGuiMcp, !!live);
     if (!clientStillConnected(ws, "codex", sessionId, early)) return;
 
-    const startFailureMessage = startFailureMessageFor("codex");
     const settled = settledEntry(ws, "codex", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "codex", early, startFailureMessage, size }, () =>
+    startAndWire(deps, ws, { id: sessionId, tag: "codex", early, startFailureMessage: startFailureMessageFor("codex"), size }, () =>
       startCodexEntry(deps, ws, { sessionId, live: settled.entry, resumeRolloutId, cwd: sessionDir, attachGuiMcp, handed }),
     );
   });

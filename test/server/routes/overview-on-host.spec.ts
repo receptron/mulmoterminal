@@ -84,7 +84,7 @@ function serve() {
     toolStores: { toolCallsStore: { get: async (session: string) => (session === S ? calls : []) } },
   };
   mountPaneAndAskTools(app, deps);
-  mountOverview(app, { ...deps, issueQueue: { items: queued, startHeld: async () => false, takeOut: async () => false } });
+  mountOverview(app, { ...deps, issueQueue: { items: queued, startHeld: async () => false, takeOut: async () => false, markSeen: async () => false } });
   const nothing = () => undefined;
   const later = async () => undefined;
   mountHookRoute(app, {

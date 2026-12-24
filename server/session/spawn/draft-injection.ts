@@ -12,7 +12,7 @@ import { submittableLineForAgent } from "../../../common/terminalSubmit.js";
 
 // All a session needs to be typed into: where the bytes go, and which agent reads them
 // (both the submit mapping and the completion-menu guard are Claude Code's behaviour).
-type DraftTarget = Pick<PtyEntry, "agent"> & { term: Pick<IPty, "write"> };
+type DraftTarget = Pick<PtyEntry, "agent" | "onPromptSent"> & { term: Pick<IPty, "write"> };
 
 // Claude must have its input box + bracketed-paste mode up before it will capture a
 // typed `draft`; too early and the bytes are echoed into the scrollback instead. We
@@ -105,6 +105,7 @@ export function attachDraftInjection(
         setTimeout(() => {
           try {
             entry.term.write(submitSequence());
+            entry.onPromptSent?.();
           } catch {
             // pty already gone — nothing to submit
           }
@@ -176,6 +177,7 @@ export function attachCodexAutoRun(entry: PtyEntry, prompt: string): (data: stri
           // Plain CR, not the configured sequence: `terminalSubmit` describes the user's CLAUDE
           // keymap, and every other agent submits on CR (submitSequenceForAgent's rule).
           entry.term.write("\r");
+          entry.onPromptSent?.();
         } catch {
           // pty already gone — nothing to submit
         }

@@ -27,6 +27,9 @@ export const overviewKo = {
       foundIn: "{from} 작업에서 나온 이슈",
       start: "작업 시작",
       takeOut: "목록에서 빼기",
+      seen: "작업이 진행 중임",
+      untold:
+        "마침 그때 MulmoTerminal이 멈춰서 에이전트에게 첫 지시가 전달되지 않았을 수 있습니다. 터미널을 보고, 빈 입력란에서 기다리고 있으면 이 이슈를 작업하라고 알려 주세요.",
       sending: "저장하는 중…",
       sent: "저장했습니다.",
       refused: "처리하지 못했습니다. 그사이 상태가 바뀌었을 수 있으니 다시 확인해 주세요.",

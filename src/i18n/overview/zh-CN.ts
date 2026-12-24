@@ -27,6 +27,8 @@ export const overviewZhCN = {
       foundIn: "来自 {from} 的工作",
       start: "开始处理",
       takeOut: "从列表中移除",
+      seen: "它正在工作",
+      untold: "MulmoTerminal 恰好在那时停止，代理可能没有收到最初的指示。请查看它的终端：如果它停在空的输入框，请告诉它处理这个 issue。",
       sending: "正在保存…",
       sent: "已保存。",
       refused: "操作未成功。议题的状态可能已经变化，请再看一下。",

@@ -1,10 +1,8 @@
 // @vitest-environment node
-import { FORM_OPEN_EVENT, FORM_OVER_EVENT } from "../../../server/session/activity/activity-hook.js";
 import { describe, it, expect } from "vitest";
 import {
   ENDED_UNREADABLE_PASSES,
   PR_UNREADABLE,
-  waitingOnPermission,
   watchMessage,
   watchStep,
   type ImplementerObservation,
@@ -71,15 +69,6 @@ describe("watchStep", () => {
     const gaveUp = watchStep(seen({ running: false, pr: PR_UNREADABLE }), memory);
     expect(gaveUp).toMatchObject({ event: { kind: "ended", pr: null, prUnread: true }, finished: "ended" });
     expect(watchMessage(ENTRY, { kind: "ended", pr: null, prUnread: true })).toContain("gh could not say how its PR stands");
-  });
-});
-
-describe("waitingOnPermission", () => {
-  it("is a newest hook that reports a block, not a turn that ended or moved on", () => {
-    expect(["Notification", FORM_OPEN_EVENT].map(waitingOnPermission)).toEqual([true, true]);
-    ["Stop", "UserPromptSubmit", "PreToolUse", "PostToolUse", "StopFailure", "Notification:idle_prompt", FORM_OVER_EVENT, undefined].forEach((event) =>
-      expect(waitingOnPermission(event), String(event)).toBe(false),
-    );
   });
 });
 

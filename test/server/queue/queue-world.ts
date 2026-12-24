@@ -33,19 +33,24 @@ export interface QueueWorld {
   prDelay: Promise<void>;
   limit: number;
   canLook: boolean;
+  /** The first prompt of what is started is sent. */
+  sendsSeed: boolean;
   failure: string | null;
   isSavable: boolean;
   now: number;
   queue: IssueQueueOnHost;
   starter: IssueStarter;
   refusal: string | null;
-  ids: number;
+  /** Of the session that is started next. */
+  nextId: string;
 }
 
+const usedIds = new Set<string>();
 /** What the server under test stands on, and the server itself. */
 export const world: QueueWorld = {} as QueueWorld;
 export const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
+export const noteRecorded = vi.fn<IssueQueueDeps["noteRecorded"]>();
 export const showAgain = vi.fn<IssueQueueDeps["showAgain"]>();
 export const told = vi.fn<(parent: string, text: string) => void>();
 export const removeWorktree = vi.fn<(worktree: string) => void>();
@@ -78,6 +83,7 @@ export function server(): IssueQueueOnHost {
     isUsers: async (session) => world.users.has(session),
     closing: world.closing,
     recordSpawn,
+    noteRecorded,
     showAgain,
     repoRefusal: async (repo) => (repo === "o/none" ? "o/none has no clone" : null),
     now: () => world.now,
@@ -91,15 +97,13 @@ export function server(): IssueQueueOnHost {
     startWork: async (_repo, issue, _dir, spawnSeeded) => {
       if (world.failure !== null) return { ok: false, reason: "worktree-failed", detail: world.failure };
       const worktree = `/wt/${issue}`;
+      world.nextId = [`s-${issue}`, `s-${issue}-again`].find((id) => !world.running.has(id) && !usedIds.has(id)) ?? "";
       return { ok: true, outcome: "created", worktree, branch: `issue/${issue}`, ...(await spawnSeeded(worktree, "", `issue/${issue}`)) };
     },
     spawn,
     recordSpawn: () => undefined,
     reviewRefusal: () => world.refusal,
-    newSessionId: () => {
-      world.ids += 1;
-      return `new-${world.ids}`;
-    },
+    newSessionId: () => world.nextId,
     markVisible: () => undefined,
     records: made,
     now: () => world.now,
@@ -127,6 +131,7 @@ export const watched = (): Promise<void> =>
         {
           ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
           ...{ closing: world.closing, isGone: async () => true, takeStock: async () => null, isTakenOver: () => false },
+          ...{ lookAtSessions: async () => world.canLook, isRunning, noteClosed: world.queue.noteClosed },
           removeWorktree: async ({ worktree }) => {
             removeWorktree(worktree);
             return { removed: true };
@@ -171,16 +176,16 @@ export function newWorld(): void {
   world.running = new Set([USER]);
   [world.users, world.closing] = [new Set([USER]), new Set()];
   [world.pr, world.limit, world.canLook, world.failure, world.isSavable, world.now] = [null, 1, true, null, true, NOW];
-  [world.refusal, world.ids, world.prDelay, world.factsDelay] = [null, 0, Promise.resolve(), Promise.resolve()];
-  const usedIds = new Set<string>();
-  spawn.mockReset().mockImplementation(async (agent, cwd) => {
-    const issue = cwd.split("/").at(-1);
-    const sessionId = [`s-${issue}`, `s-${issue}-again`].find((id) => !world.running.has(id) && !usedIds.has(id)) ?? "";
+  [world.refusal, world.nextId, world.prDelay, world.factsDelay] = [null, "", Promise.resolve(), Promise.resolve()];
+  usedIds.clear();
+  spawn.mockReset().mockImplementation(async (agent, _cwd, _seed, sessionId, onSeedSent) => {
     world.running.add(sessionId);
     usedIds.add(sessionId);
+    if (world.sendsSeed) onSeedSent();
     return { sessionId, agent, seedRuns: true };
   });
-  [recordSpawn, told, removeWorktree].forEach((fn) => fn.mockReset());
+  [recordSpawn, noteRecorded, told, removeWorktree].forEach((fn) => fn.mockReset());
   showAgain.mockReset().mockResolvedValue(undefined);
+  world.sendsSeed = true;
   world.queue = server();
 }

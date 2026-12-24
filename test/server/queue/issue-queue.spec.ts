@@ -359,8 +359,8 @@ describe("the list", () => {
   it("says what of an implementer could not be cleaned up", async () => {
     const entry = await startedBy(ask(7), USER);
     world.queue.noteEnded(entry, "merged");
-    world.queue.noteLeft(entry, "Kept its worktree /wt/7: it has uncommitted changes.");
-    world.queue.noteLeft({ ...entry, session: "an earlier one" }, "nothing of this one");
+    world.queue.noteClosed(entry, "Kept its worktree /wt/7: it has uncommitted changes.");
+    world.queue.noteClosed({ ...entry, session: "an earlier one" }, "nothing of this one");
     expect(await world.queue.list()).toBe("- o/r#7 done: Kept its worktree /wt/7: it has uncommitted changes.");
   });
 
@@ -431,7 +431,7 @@ describe("taking one out", () => {
 it("keeps the newest of what is done", async () => {
   world.disk = Array.from({ length: 60 }, (_, index) => ({
     ...{ repo: "o/r", issue: index + 1, agent: "claude", from: null, queuedAtMs: index, state: "done", beganAtMs: null },
-    ...{ title: null, isApproved: false, failedStarts: 0, run: null, held: null, detail: null },
+    ...{ title: null, isApproved: false, failedStarts: 0, run: null, held: null, isClosePending: false, detail: null },
   }));
   await settled();
   expect(saved()).toHaveLength(50);

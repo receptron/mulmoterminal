@@ -44,6 +44,7 @@ it("counts a session's agent by its own pane, and not a shell left beside where 
   expect(await tmuxAgentsHeld()).toEqual([ID]);
   expect(reply.args).toContain("list-panes");
   expect(reply.args.at(-1)).toContain("pane_start_command");
+  expect(reply.args.at(-1)).toContain("pane_dead");
   reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
   expect(await tmuxAgentsHeld()).toBeNull();
 });

@@ -63,6 +63,7 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
     isRunning: isAtWorkOnHost,
     isUsers: keepUserSessions().has,
     showAgain,
+    noteRecorded: heldSessions.noteRecorded,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     now: () => Date.now(),
   });

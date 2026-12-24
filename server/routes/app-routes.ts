@@ -51,15 +51,13 @@ import { mountRepoInsights, mountRepoRoutes } from "../routes/repo-routes.js";
 import { mountAgentAvailabilityRoutes } from "../routes/agent-availability-routes.js";
 import type { AgentAvailability } from "../../common/agentAvailability.js";
 import { mountIssueWorkRoutes } from "../routes/issue-work-routes.js";
-import { waitingOnPermission } from "./issueSessionWatch.js";
 import { IDLE_PROMPT_EVENT } from "../session/activity/activity-hook.js";
 import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
 import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
-import { mountIssueSessions } from "./issue-sessions-on-host.js";
+import { mountIssueSessions, type SavedIssueWork } from "./issue-sessions-on-host.js";
 import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
-import type { IssueQueueOnHost } from "../queue/issue-queue.js";
 import { agentAtWorkOnHost, isAtWorkOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
@@ -72,6 +70,7 @@ import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { agentScreenText } from "../session/permissionPane.js";
 import { holdOnHost } from "../session/overview/waitsOnDialog.js";
+import type { OpenDialog } from "../session/activity/open-dialogs.js";
 import { agentHeard, atStartupScreen } from "../session/agent-startup.js";
 import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
@@ -200,8 +199,8 @@ export interface AppRouteDeps extends SessionActivityDeps {
   onRateLimited?: (sessionId: string) => void;
   /** A live session's turn ended: move it if its credential is at the switch line (#2919). */
   onTurnEnded?: (sessionId: string) => void;
-  /** The newest hook event moved on from `previous` (see HookDeps). */
-  noteHookEventMoved: (sessionId: string, previous: string | undefined, previousQuestionOpen: boolean) => void;
+  /** The dialogs on record moved on from `previous` (see HookDeps). */
+  noteDialogsMoved: (sessionId: string, previous: readonly OpenDialog[]) => void;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   /** How much of a session's output the screen capture reads (the PTY buffer's cap). */
   outputBufferLimit: number;
@@ -267,7 +266,7 @@ function mountTerminalTyping(app: Express, deps: AppRouteDeps): void {
   // The chat view's send: refused while the session waits on a dialog of either kind (#3610).
   mountChatSendRoute(app, {
     openQuestion: openQuestionIn(deps),
-    permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+    permissionPending: holdOnHost(agentScreenText).permissionPending,
     atStartupScreen,
     sendChat: (sessionId, text, options) => sendChatToSession(sessionId, text, options),
     interruptChat: interruptChatSession,
@@ -318,7 +317,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
   });
 }
 
-export function mountReviewRoutes(app: Express, deps: AppRouteDeps): IssueQueueOnHost {
+export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueWork {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
   const ask = {
     spawned: spawnedSessions,
@@ -364,7 +363,8 @@ function mountRawBodyRoutes(app: Express): void {
   mountRemoteRawForwardRoutes(app, { remoteHosts: () => loadRemoteHosts(APP_CONFIG_FILE).hosts });
 }
 
-export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
+/** Answers what is to be called once the server listens. */
+export function mountAppRoutes(app: Express, deps: AppRouteDeps): () => void {
   // FIRST, before any route, parser or static file (request-gates.ts).
   mountRequestGates(app, deps);
   mountRawBodyRoutes(app);
@@ -398,7 +398,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
 
   // sendToSession / waitForSessionReply / reviewSettings / requestReview / endReview (#3404, #3407, #3409):
   // host tools, before the catch-all.
-  const issueQueue = mountReviewRoutes(app, deps);
+  const { queue: issueQueue, start: startSavedWork } = mountReviewRoutes(app, deps);
 
   mountPaneAndAskTools(app, deps);
 
@@ -432,10 +432,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // shared workspace, backing the @mulmoclaude/collection-plugin presentCollection
   // card and (later) the collections toolbar. The engine itself is configured below
   // once CLAUDE_CWD is the confirmed workspace.
-  mountCollectionRoutes(app);
-  mountCollectionActionIndex(app);
-  mountSelfContainmentRoutes(app);
-  mountSharedAppPreviewRoutes(app);
+  [mountCollectionRoutes, mountCollectionActionIndex, mountSelfContainmentRoutes, mountSharedAppPreviewRoutes].forEach((mount) => mount(app));
 
   // Read-only wiki routes (GET /api/wiki[?slug=] + /graph + /lint) over the shared
   // workspace, thin consumers of @mulmoclaude/core/wiki/server. Claude authors the wiki
@@ -549,6 +546,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   mountProcessesPageRoutes(app, deps);
   mountOverview(app, { ...deps, issueQueue });
   mountGridLayoutRoutes(app, { file: GRID_LAYOUT_FILE, isAllowedOrigin: deps.isAllowedOrigin, attachedSessionIds });
+  return startSavedWork;
 }
 
 // The session-facing half: hooks, tool history, and everything the browser asks about a
@@ -575,7 +573,7 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   publish: (c, d) => deps.publish(c, d),
   sessionChannel: deps.sessionChannel,
   questionPaneEnabled: getQuestionPaneEnabled,
-  permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+  permissionPending: holdOnHost(agentScreenText).permissionPending,
   idleNudge: (session) => lastHookEvent.get(session) === IDLE_PROMPT_EVENT,
   started: agentHeard,
   atStartupScreen,
@@ -659,7 +657,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
     setWaiting: deps.setWaiting,
     raiseDialog: deps.raiseDialog,
     setBackground: deps.setBackground,
-    noteHookEventMoved: deps.noteHookEventMoved,
+    noteDialogsMoved: deps.noteDialogsMoved,
     publishActivity: deps.publishActivity,
     forgetTitle: deps.forgetTitle,
     noteTitleTurn: deps.noteTitleTurn,

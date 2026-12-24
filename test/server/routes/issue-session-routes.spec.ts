@@ -32,6 +32,7 @@ const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 const recordSpawn = vi.fn<IssueSessionRouteDeps["recordSpawn"]>();
 const markVisible = vi.fn<IssueSessionRouteDeps["markVisible"]>();
 const starting = vi.fn<StartClaim["starting"]>();
+const assigned = vi.fn<StartClaim["assigned"]>();
 const started = vi.fn<StartClaim["started"]>();
 const failed = vi.fn<StartClaim["failed"]>();
 const notReady = vi.fn<StartRecords["notReady"]>();
@@ -99,9 +100,9 @@ beforeEach(() => {
   });
   recordSpawn.mockReset();
   markVisible.mockReset();
-  [starting, started, failed].forEach((fn) => fn.mockReset().mockResolvedValue(undefined));
+  [starting, assigned, started, failed].forEach((fn) => fn.mockReset().mockResolvedValue(undefined));
   notReady.mockReset().mockResolvedValue(null);
-  claim.mockReset().mockResolvedValue({ starting, started, failed });
+  claim.mockReset().mockResolvedValue({ starting, assigned, started, failed });
   clock_ms = STARTED_AT_MS;
   startWork.mockReset();
   startWork.mockImplementation(async (_repo, _issue, _dir, spawnSeeded) => work(spawnSeeded));
@@ -122,6 +123,9 @@ describe("startIssueSession", () => {
     expect(sessions.get("s-1")).toMatchObject({ parent: PARENT, repo: "owner/repo", issue: 7, branch: "issue/7-thing", worktree: "/wt/7" });
     expect(sessions.get("s-1")?.startedAtMs).toBe(STARTED_AT_MS);
     expect(started).toHaveBeenCalledWith(sessions.get("s-1"), null);
+    expect([starting.mock.calls[0]?.[0].isAssigned, assigned.mock.calls]).toEqual([false, []]);
+    spawn.mock.calls[0]?.[4]();
+    expect(assigned.mock.calls).toEqual([["s-1"]]);
   });
 
   // #3440: finding or cutting the worktree takes time, and an earlier attempt's PR may close meanwhile.
@@ -218,7 +222,7 @@ describe("startIssueSession", () => {
   it("writes down which session it starts, where and when, before the agent runs, and starts none that is not written down", async () => {
     starting.mockImplementationOnce(async () => expect(spawn).not.toHaveBeenCalled());
     await call(route(), req(BODY));
-    const run = { session: "s-1", parent: PARENT, worktree: "/wt/7", branch: "issue/7-thing", startedAtMs: STARTED_AT_MS };
+    const run = { session: "s-1", parent: PARENT, worktree: "/wt/7", branch: "issue/7-thing", startedAtMs: STARTED_AT_MS, isAssigned: false };
     expect(starting).toHaveBeenCalledWith(run);
     starting.mockRejectedValueOnce(new Error("no space"));
     expect((await call(route(), req({ ...BODY, issue: 8 }))).message).toContain("no space");
@@ -246,7 +250,7 @@ describe("startIssueSession", () => {
     expect((await call(handler, req(BODY))).message).toContain(said);
     expect(startWork).not.toHaveBeenCalled();
     notReady.mockReset().mockResolvedValue(null);
-    claim.mockReset().mockResolvedValue({ starting, started, failed });
+    claim.mockReset().mockResolvedValue({ starting, assigned, started, failed });
     expect((await call(handler, req(BODY))).chatId).toBe("s-1");
   });
 
@@ -278,15 +282,27 @@ describe("startIssueSession", () => {
   });
 });
 
+it("says of a worktree whose implementer had stopped to open its conversation again, and of one at work that it is", async () => {
+  work = async () => ({ ok: true, outcome: "resumed", sessionId: "s-7", agent: "claude", seedRuns: false, worktree: "/wt/7" });
+  // Under another issue: one on this very issue is refused before its worktree is looked at.
+  const known = { session: "s-7", parent: PARENT, repo: "owner/other", issue: 9, agent: "claude", worktree: "/wt/7", branch: null, startedAtMs: 0 } as const;
+  sessions.set("s-7", { ...known, finished: "ended", blockedTold: false, prUnreadable: 0 });
+  expect((await call(route(), req(BODY))).message).toContain("open that conversation again");
+  sessions.set("s-7", { ...known, finished: null, blockedTold: false, prUnreadable: 0 });
+  expect((await call(route(), req(BODY))).message).toContain("already being worked on by session s-7");
+});
+
 // The wiring app-routes uses: without `allTools` the implementer is a project cell, and the review
 // loop's tools never reach it.
 describe("implementerSpawn", () => {
   it("runs the seed at once, on the default login, with every GUI tool, the network, no approval prompts and the worktree's git metadata", async () => {
     const spawnIssueSession = vi.fn(async () => ({ sessionId: "s-1", agent: "codex" as const, seedRuns: true }));
     const gitRootsOf = vi.fn(async (cwd: string) => [`${cwd}.git`]);
-    await implementerSpawn(spawnIssueSession, gitRootsOf)("codex", "/wt/7", "the seed", "s-1");
+    const onSeedSent = (): void => undefined;
+    await implementerSpawn(spawnIssueSession, gitRootsOf)("codex", "/wt/7", "the seed", "s-1", onSeedSent);
     expect(spawnIssueSession).toHaveBeenCalledWith("codex", "/wt/7", "the seed", true, null, {
       sessionId: "s-1",
+      onSeedSent,
       allTools: true,
       networkAccess: true,
       neverAsk: true,

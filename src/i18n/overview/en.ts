@@ -28,6 +28,9 @@ export const overviewEn = {
       foundIn: "Came out of the work on {from}",
       start: "Start work on it",
       takeOut: "Take it off the list",
+      seen: "It is working, all is well",
+      untold:
+        "The agent may not have been told what to do, because MulmoTerminal stopped at that moment. Look at its terminal: if it is waiting at an empty prompt, tell it to work on this issue.",
       sending: "Saving…",
       sent: "Saved.",
       refused: "That did not go through. The issue may have moved on meanwhile: look again.",

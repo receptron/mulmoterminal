@@ -1,7 +1,7 @@
 // @vitest-environment node
 // closeIssueSession's pure half (#3428): who may close whom, and when a worktree may go.
 import { describe, it, expect } from "vitest";
-import { closeRefusal, closeSummary, parseCloseRequest, worktreeVerdict, type CloseResult } from "../../../server/routes/issueSessionClose.js";
+import { closeRefusal, closeSummary, isLeft, parseCloseRequest, worktreeVerdict, type CloseResult } from "../../../server/routes/issueSessionClose.js";
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
 
 const PARENT = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -84,7 +84,7 @@ describe("worktreeVerdict", () => {
 });
 
 describe("closeSummary", () => {
-  const closed: CloseResult = { reviewersClosed: [], reviewersLeft: [], implementerClosed: true, worktree: { removed: true } };
+  const closed: CloseResult = { reviewersClosed: [], reviewersLeft: [], implementerClosed: true, kept: null, worktree: { removed: true } };
 
   it("names the worktree and local branch removed, and says the remote branch stays", () => {
     expect(closeSummary(entry(), closed)).toBe(
@@ -119,5 +119,19 @@ describe("closeSummary", () => {
 
   it("leaves the branch out when there is none", () => {
     expect(closeSummary(entry({ branch: null }), closed)).toContain("Removed its worktree /wt/7.");
+  });
+});
+
+describe("isLeft", () => {
+  const whole = { reviewersClosed: ["r"], reviewersLeft: [], implementerClosed: true, kept: null, worktree: { removed: true as const } };
+
+  it.each<[string, Partial<CloseResult>, boolean]>([
+    ["everything is gone", {}, false],
+    ["a reviewer is still there", { reviewersLeft: ["r"] }, true],
+    ["its worktree is still there", { worktree: { removed: false, reason: "it has uncommitted changes" } }, true],
+    ["its cell is still open", { implementerClosed: false, worktree: null }, true],
+    ["it works again, and is followed", { implementerClosed: false, worktree: null, kept: "it runs again" }, false],
+  ])("is asked when %s", (_what, over, expected) => {
+    expect(isLeft({ ...whole, ...over })).toBe(expected);
   });
 });

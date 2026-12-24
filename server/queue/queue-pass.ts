@@ -27,9 +27,9 @@ export interface QueuePassDeps {
 type Change = (item: QueuedIssue) => QueuedIssue;
 
 // Only while it is as it was looked at: the user, an agent or startIssueSession may have changed it meanwhile.
-const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change): Promise<void> =>
+const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change, holds = (): boolean => true): Promise<void> =>
   saved.record((items) => {
-    if (items.get(issueKey(seen)) === seen) items.set(issueKey(seen), change(seen));
+    if (items.get(issueKey(seen)) === seen && holds()) items.set(issueKey(seen), change(seen));
   });
 
 /** Hands the implementer of a running item to the watch. */
@@ -44,20 +44,22 @@ export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, it
  *  may have given up on a GitHub that did not answer, so it is asked until it does. */
 async function settle(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { run } = item;
-  const entry = run && deps.sessions.get(run.session);
-  if (!run || entry?.finished === null) return;
-  // No entry while it still runs: it is being closed.
-  if (entry === undefined && deps.isRunning(run.session)) return;
+  if (run === null) return;
+  const entry = deps.sessions.get(run.session);
+  // What is saved is settled only by an end that still stands: the watch has the same entry, and nothing runs, neither one
+  // that is being closed nor one the user has opened again. Asked once more when GitHub has answered.
+  const isStillOver = (): boolean => deps.sessions.get(run.session) === entry && entry?.finished !== null && !deps.isRunning(run.session);
+  if (!isStillOver()) return;
   const pr = run.branch === null ? null : await deps.prOf(item.repo, run.branch, run.startedAtMs);
   if (pr === PR_UNREADABLE) return;
   if (entry?.finished === "ended" && (pr?.state === "MERGED" || pr?.state === "CLOSED")) {
     // The watch had given up on GitHub's answer. It looks once more, tells its starter and closes what is left.
     const isCurrent = (await deps.saved.current()).get(issueKey(item)) === item;
-    if (isCurrent) entry.finished = null;
+    if (isCurrent && isStillOver()) entry.finished = null;
     return;
   }
-  if (pr?.state === "MERGED") return record(deps, item, (seen) => ended(seen, "merged"));
-  return record(deps, item, (seen) => ended(seen, pr?.state === "CLOSED" ? "closed" : "ended"));
+  if (pr?.state === "MERGED") return record(deps, item, (seen) => ended(seen, "merged"), isStillOver);
+  return record(deps, item, (seen) => ended(seen, pr?.state === "CLOSED" ? "closed" : "ended"), isStillOver);
 }
 
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
@@ -80,8 +82,8 @@ const itemsThat = async ({ saved }: QueuePassDeps, holds: (item: QueuedIssue) =>
   [...(await saved.current()).values()].filter(holds);
 
 export async function passOverQueue(deps: QueuePassDeps): Promise<void> {
-  const running = await itemsThat(deps, ({ state }) => state === "running");
-  await Promise.all(running.map((item) => settle(deps, item)));
+  const followedOnes = await itemsThat(deps, ({ state }) => state === "running");
+  await Promise.all(followedOnes.map((item) => settle(deps, item)));
   await startWaiting(deps);
   await deps.saved.change(forgetOldDone);
 }
