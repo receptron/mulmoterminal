@@ -13,17 +13,19 @@ const SURVIVOR_SESSION = "22222222-2222-4222-8222-222222222222";
 const LIVE_CWD = "/repo/live";
 const REMEMBERED_CWD = "/repo/remembered";
 
-const { typed, initRemoteHostBackend, sessionCwd, markUnplacedSession, tmuxHeldSessionIdsAsync } = vi.hoisted(() => ({
+const { typed, initRemoteHostBackend, sessionCwd, markUnplacedSession, noteUserSession, tmuxHeldSessionIdsAsync } = vi.hoisted(() => ({
   typed: { agentInFront: true, chunks: [] as string[][] },
   initRemoteHostBackend: vi.fn(),
   sessionCwd: vi.fn<(id: string) => string | null>(() => null),
   markUnplacedSession: vi.fn(),
+  noteUserSession: vi.fn(),
   // The EXACT list of session ids tmux holds. `tmuxHasSession` is deliberately not used by the
   // code under test: tmux resolves `-t NAME` by prefix, so probing cannot answer "this one".
   tmuxHeldSessionIdsAsync: vi.fn<() => Promise<string[] | null>>(async () => []),
 }));
 
 vi.mock("../../../../server/backends/remoteHost/index.js", () => ({ initRemoteHostBackend }));
+vi.mock("../../../../server/session/user-sessions.js", () => ({ noteUserSession }));
 // Only the session listing is stubbed; shelling out to the real tmux would make this spec depend
 // on whatever sessions happen to be running on the machine it is executed on.
 vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
@@ -181,6 +183,17 @@ describe("initRemoteHost — issue start wiring", () => {
     // The phone offers no account, so its issue sessions run on the default login (#2226).
     expect(spawnIssueSession).toHaveBeenCalledWith("codex", "/wt/7-x", "GitHub issue #7", false, null);
     expect(markUnplacedSession).toHaveBeenCalledWith("s-issue", "codex", true, "/wt/7-x");
+    expect(noteUserSession).toHaveBeenCalledWith("s-issue");
+  });
+});
+
+describe("initRemoteHost — a chat from the phone", () => {
+  it("is one the user opened (#4308)", () => {
+    initRemoteHostBackend.mockClear();
+    noteUserSession.mockClear();
+    initRemoteHost({ spawnClaudePty: vi.fn(), toolStores: { toolCallsStore: { get: vi.fn() } }, outputBufferLimit: 1024 } as never);
+    const { chatId } = initRemoteHostBackend.mock.calls[0][0].spawnChat("hello");
+    expect(noteUserSession.mock.calls).toEqual([[chatId]]);
   });
 });
 

@@ -90,6 +90,7 @@ import { reclaimBeforeResolving } from "./ws-psmux-reclaim.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
 import { codexSessionGrantsHydrated } from "../session/spawn/agents/codex-session-grants.js";
+import { noteUserSession } from "../session/user-sessions.js";
 
 const sessionConnects = createKeySerializer();
 
@@ -270,6 +271,8 @@ export async function admitAgentSession(
   if (closedBeforeTold(ws, sessionId, early)) return false;
   if (devTerminal) markDevTerminalSession(sessionId, effectiveSessionCwd(live?.cwd, cwd));
   markAttachedSessionPlaced(sessionId, requested);
+  // Not one that takes the place of a session that is gone: the browser asks for that by itself, whoever opened the first.
+  if (requested === null) noteUserSession(sessionId);
   // The EFFECTIVE cwd, not this request's: on a reattach the live PTY's own directory is where the
   // agent really runs, and the request's `?cwd=` is ignored by everything downstream.
   announceSession(ws, sessionId, live?.cwd ?? cwd);

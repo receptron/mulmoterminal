@@ -25,6 +25,7 @@ let sessions: Map<string, IssueSession>;
 let running: Set<string>;
 let prs: Map<string, BranchPr | null>;
 let blockedSessions: Set<string>;
+let canLook: boolean;
 const tellHeld = vi.fn<IssueSessionWatchDeps["tellHeld"]>();
 const deliver = vi.fn<IssueSessionWatchDeps["deliver"]>();
 const prOf = vi.fn<IssueSessionWatchDeps["prOf"]>();
@@ -35,6 +36,7 @@ function deps(): IssueSessionWatchDeps {
   return {
     sessions,
     isRunning: (session) => running.has(session),
+    lookAtSessions: async () => canLook,
     prOf,
     blocked: async (session) => blockedSessions.has(session),
     deliver,
@@ -54,7 +56,7 @@ beforeEach(() => {
   ]);
   running = new Set(["parent", "s-1", "s-2"]);
   prs = new Map();
-  blockedSessions = new Set();
+  [blockedSessions, canLook] = [new Set(), true];
   tellHeld.mockReset();
   tellHeld.mockImplementation(async () => undefined);
   deliver.mockReset();
@@ -76,6 +78,15 @@ describe("watchIssueSessions", () => {
     expect(sessions.get("s-1")?.finished).toBe("merged");
     expect(closeFinished).toHaveBeenCalledTimes(1);
     expect([told(), toldHeld()]).toEqual([[], []]);
+  });
+
+  it("takes none for ended while nothing says which sessions run", async () => {
+    [running, canLook] = [new Set(), false];
+    await watchIssueSessions(deps());
+    expect([...sessions.values()].map(({ finished }) => finished)).toEqual([null, null]);
+    canLook = true;
+    await watchIssueSessions(deps());
+    expect(sessions.get("s-1")?.finished).toBe("ended");
   });
 
   it("tells the starter nothing while its implementers work", async () => {

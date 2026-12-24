@@ -4,8 +4,6 @@
 //
 // Process lifetime on purpose: a restart forgets it, and a session started before then can no
 // longer be sent to. The refusal says so (routes/sessionAsk.ts).
-import { startedSessions } from "./started-sessions.js";
-
 export interface SpawnedSessions {
   recordSpawn: (child: string, parent: string) => void;
   parentOf: (child: string) => string | undefined;
@@ -13,14 +11,12 @@ export interface SpawnedSessions {
   lastSentTo: (child: string) => string | undefined;
 }
 
-/** `onSpawn` hears of each child: that it was started by a session outlives this process (started-sessions.ts). */
-export function createSpawnedSessions(onSpawn: (child: string) => void = () => undefined): SpawnedSessions {
+export function createSpawnedSessions(): SpawnedSessions {
   const parents = new Map<string, string>();
   const lastSent = new Map<string, string>();
   return {
     recordSpawn: (child, parent) => {
       parents.set(child, parent);
-      onSpawn(child);
     },
     parentOf: (child) => parents.get(child),
     rememberSent: (child, text) => {
@@ -30,4 +26,4 @@ export function createSpawnedSessions(onSpawn: (child: string) => void = () => u
   };
 }
 
-export const spawnedSessions = createSpawnedSessions(startedSessions.note);
+export const spawnedSessions = createSpawnedSessions();

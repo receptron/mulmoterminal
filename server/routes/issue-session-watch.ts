@@ -13,6 +13,8 @@ export const ISSUE_WATCH_INTERVAL_MS = 30_000;
 export interface IssueSessionWatchDeps {
   sessions: Map<string, IssueSession>;
   isRunning: (session: string) => boolean;
+  /** Looks again which sessions run; false when that cannot be told now. */
+  lookAtSessions: () => Promise<boolean>;
   /** The newest PR from the branch that was not already over at `sinceMs`. */
   prOf: (repo: string, branch: string, sinceMs: number) => Promise<BranchPr | null | typeof PR_UNREADABLE>;
   /** A question dialog is open, or the agent reported it is waiting on a permission prompt. */
@@ -92,6 +94,8 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
  *  implementers are still followed, so the place each holds is given back when it finishes. */
 export async function watchIssueSessions(deps: IssueSessionWatchDeps): Promise<void> {
   const atWork = [...deps.sessions.values()].filter((entry) => entry.finished === null);
+  // One that is only not seen to run has not ended.
+  if (atWork.length === 0 || !(await deps.lookAtSessions())) return;
   await Promise.all(
     atWork.map((entry) =>
       watchOne(deps, entry).catch((err: unknown) => console.error(`[startIssueSession] could not look at ${entry.repo}#${entry.issue}: ${messageOf(err)}`)),

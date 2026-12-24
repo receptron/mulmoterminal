@@ -39,6 +39,8 @@ export interface IssueSessionSpawnDeps {
 /** `claudePermissionMode` starts a Claude session in that `--permission-mode` instead of the
  *  server's; the other agents have no such mode to start in, and start as they always do. */
 export interface IssueSessionOptions {
+  /** The new session's id, for a caller that has to write it down before the session is there. */
+  sessionId?: string;
   claudePermissionMode?: string;
   /** More `--allowedTools` entries for a Claude session (permission rules such as `Write(//dir/**)`).
    *  The other agents ignore it. */
@@ -156,7 +158,7 @@ const AGENT_SPAWN: Record<TerminalAgent, AgentSpawn> = {
 export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIssueSession {
   const newSessionId = deps.newSessionId ?? randomUUID;
   return async (agent, cwd, seed, run, account, options = {}) => {
-    const sessionId = newSessionId();
+    const sessionId = options.sessionId ?? newSessionId();
     // Always a fresh session (a new id), so never the reattach a cell skips this for.
     await deps.reserveWorktreeEnv(cwd);
     // Bound BEFORE the spawn: the spawn reads the binding to choose the login it runs under.

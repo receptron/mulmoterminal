@@ -48,7 +48,7 @@ export const MANAGE_ISSUE_QUEUE: ToolDefinition = {
     "The issues MulmoTerminal works off on its own: it starts an implementer on the next one when a place is free (maxIssueSessions), follows it until its PR is merged, and goes on after a restart of the server. `add` puts an issue in, `list` shows every one with its state, `drop` takes out one that is not being worked on. Nothing is typed into your session about them.",
   prompt:
     "Use `manageIssueQueue` with action add for an issue the user asked to have done, and, when startIssueSession or the queue started you on an issue, for one you filed yourself because it came out of that work. In a terminal the user opened, ask them first. Never add an old issue nobody asked for. " +
-    "An issue somebody outside the repository wrote is held until the user decides: say so, and do not work around it. Do not poll the queue.",
+    "An issue somebody outside the repository wrote is held until the user decides: say so, and do not work around it. When it answers that only a terminal the user opened may do that, tell the user to open a new terminal and ask there. Do not poll the queue.",
   parameters: {
     type: "object",
     properties: {

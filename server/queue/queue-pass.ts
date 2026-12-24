@@ -7,7 +7,7 @@ import type { BranchPr } from "../git/pr-of-branch.js";
 import type { IssueStarter } from "../routes/issue-session-routes.js";
 import type { IssueSession } from "../routes/issueSessions.js";
 import { PR_UNREADABLE } from "../routes/issueSessionWatch.js";
-import { ended, followed, forgetOldDone, resumed, startFailed, stopped, waiting, type IssueQueue } from "./queue-rules.js";
+import { ended, followed, forgetOldDone, stopped, waiting } from "./queue-rules.js";
 
 export interface QueuePassDeps {
   saved: SavedMap<QueuedIssue>;
@@ -16,8 +16,6 @@ export interface QueuePassDeps {
   starter: () => IssueStarter;
   /** Null when GitHub did not say. */
   factsOf: (repo: string, issue: number) => Promise<IssueFacts | null>;
-  /** Why no implementer could take an issue of this repository to merge, or null. */
-  repoRefusal: (repo: string) => Promise<string | null>;
   prOf: (repo: string, branch: string, sinceMs: number) => Promise<BranchPr | null | typeof PR_UNREADABLE>;
   isRunning: (session: string) => boolean;
   /** Its starter may send to it again. */
@@ -29,19 +27,9 @@ export interface QueuePassDeps {
 type Change = (item: QueuedIssue) => QueuedIssue;
 
 // Only while it is as it was looked at: the user, an agent or startIssueSession may have changed it meanwhile.
-const applyTo =
-  (seen: QueuedIssue, change: Change) =>
-  (items: IssueQueue): QueuedIssue | null => {
-    const key = issueKey(seen);
-    if (items.get(key) !== seen) return null;
-    const next = change(seen);
-    items.set(key, next);
-    return next;
-  };
-
 const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change): Promise<void> =>
   saved.record((items) => {
-    applyTo(seen, change)(items);
+    if (items.get(issueKey(seen)) === seen) items.set(issueKey(seen), change(seen));
   });
 
 /** Hands the implementer of a running item to the watch. */
@@ -64,26 +52,19 @@ async function settle(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   if (pr === PR_UNREADABLE) return;
   if (entry?.finished === "ended" && (pr?.state === "MERGED" || pr?.state === "CLOSED")) {
     // The watch had given up on GitHub's answer. It looks once more, tells its starter and closes what is left.
-    entry.finished = null;
+    const isCurrent = (await deps.saved.current()).get(issueKey(item)) === item;
+    if (isCurrent) entry.finished = null;
     return;
   }
   if (pr?.state === "MERGED") return record(deps, item, (seen) => ended(seen, "merged"));
   return record(deps, item, (seen) => ended(seen, pr?.state === "CLOSED" ? "closed" : "ended"));
 }
 
-/** The user opened it again after it had ended. */
-const isBackAtWork = (deps: QueuePassDeps, { held, run }: QueuedIssue): boolean => held === "session-ended" && run !== null && deps.isRunning(run.session);
-
-async function takeUpAgain(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
-  const running = await deps.saved.change(applyTo(item, resumed));
-  if (running !== null) follow(deps, running);
-}
-
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { repo, issue, agent } = item;
-  const [facts, refusal] = await Promise.all([deps.factsOf(repo, issue), deps.repoRefusal(repo)]);
+  const facts = await deps.factsOf(repo, issue);
   if (facts === null) return;
-  const instead = stopped(item, facts) ?? (refusal === null ? null : startFailed(item, refusal));
+  const instead = stopped(item, facts);
   if (instead !== null) return record(deps, item, () => instead);
   await deps.starter().start({ repo, issue, agent }, null, item);
 }
@@ -101,8 +82,6 @@ const itemsThat = async ({ saved }: QueuePassDeps, holds: (item: QueuedIssue) =>
 export async function passOverQueue(deps: QueuePassDeps): Promise<void> {
   const running = await itemsThat(deps, ({ state }) => state === "running");
   await Promise.all(running.map((item) => settle(deps, item)));
-  const back = await itemsThat(deps, (item) => isBackAtWork(deps, item));
-  await Promise.all(back.map((item) => takeUpAgain(deps, item)));
   await startWaiting(deps);
   await deps.saved.change(forgetOldDone);
 }

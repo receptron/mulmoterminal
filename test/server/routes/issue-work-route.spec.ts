@@ -37,6 +37,9 @@ vi.mock("../../../server/git/issue-work.js", () => ({
 const forgetSessionClosed = vi.fn();
 vi.mock("../../../server/session/closed-sessions.js", async (actual) => ({ ...(await actual<object>()), forgetSessionClosed }));
 
+const noteUserSession = vi.fn();
+vi.mock("../../../server/session/user-sessions.js", () => ({ noteUserSession }));
+
 const { mountIssueWorkRoutes } = await import("../../../server/routes/issue-work-routes.js");
 const { clearRepoDirsCache } = await import("../../../server/git/repo-dirs.js");
 
@@ -108,6 +111,7 @@ describe("POST /api/issues/start", () => {
     spawnIssueSession.mockClear();
     issueWork.start.mockReset();
     forgetSessionClosed.mockClear();
+    noteUserSession.mockClear();
     issueWork.start.mockResolvedValue({ ok: true, sessionId: "s-1", worktree: "/wt/x", branch: "issue/7-x" });
     if (!hasGit) return;
     clone = makeClone("acme/web");
@@ -146,14 +150,15 @@ describe("POST /api/issues/start", () => {
 
   // Its cell can connect long after this answer, when a close since then has to win over it (#4281).
   it.skipIf(!hasGit).each([
-    ["a session found", { ok: true, outcome: "resumed", sessionId: "s-1" }, [["s-1"]]],
-    ["a session just started", { ok: true, outcome: "created", sessionId: "s-1" }, []],
-    ["one started in the worktree there was", { ok: true, outcome: "reused", sessionId: "s-1" }, []],
-    ["a worktree somebody is in", { ok: false, reason: "worktree-busy" }, []],
-  ])("takes back an earlier close only for a session it found: %s", async (_case, result, takenBack) => {
+    ["a session found", { ok: true, outcome: "resumed", sessionId: "s-1" }, [["s-1"]], []],
+    ["a session just started", { ok: true, outcome: "created", sessionId: "s-1" }, [], [["s-1"]]],
+    ["one started in the worktree there was", { ok: true, outcome: "reused", sessionId: "s-1" }, [], [["s-1"]]],
+    ["a worktree somebody is in", { ok: false, reason: "worktree-busy" }, [], []],
+  ])("takes back an earlier close only for a session it found, and takes only one it started for the user's: %s", async (_case, result, takenBack, users) => {
     issueWork.start.mockResolvedValue(result);
     await post({ repo: "acme/web", issue: 7, dir: clone });
     expect(forgetSessionClosed.mock.calls).toEqual(takenBack);
+    expect(noteUserSession.mock.calls).toEqual(users);
   });
 
   // The guard. Without it a request could start an agent in any directory on the machine.

@@ -3,6 +3,7 @@
 // the plugin catch-all; the caller is the broker's header, an assertion rather than a credential.
 import type { Express } from "express";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
+import { issueKey } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import type { IssueSession } from "./issueSessions.js";
 import { closeRefusal, closeSummary, parseCloseRequest, type CloseResult, type WorktreeOutcome } from "./issueSessionClose.js";
@@ -13,14 +14,22 @@ export interface IssueSessionCloseDeps {
   loops: Map<string, ReviewLoop>;
   /** End the session and close its cell; false when its tmux session is still there. */
   close: (session: string) => boolean;
+  /** It is certain that nothing of the session is left: its worktree may go only then. */
+  isGone: (session: string) => Promise<boolean>;
+  /** Notices one that ended and that the user has opened again. */
+  takeStock: () => Promise<unknown>;
+  /** The issues, by key, whose implementer is being closed: none is started on them meanwhile. */
+  closing: Set<string>;
+  /** An implementer after this one works, or is about to, in the same worktree. */
+  isTakenOver: (entry: IssueSession) => boolean;
   /** Removes a closed reviewer's worktree, as endReview does. Never throws. */
   dropWorkspace: (loop: ReviewLoop) => Promise<void>;
   removeWorktree: (worktree: string) => Promise<WorktreeOutcome>;
 }
 
-function closeOne(deps: IssueSessionCloseDeps, session: string): boolean {
+async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<boolean> {
   try {
-    return deps.close(session);
+    return deps.close(session) && (await deps.isGone(session));
   } catch (err) {
     console.error(`[closeIssueSession] could not close session ${session}: ${messageOf(err)}`);
     return false;
@@ -34,14 +43,16 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: string):
   const authored = [...deps.loops].filter(([, loop]) => loop.author === implementer);
   authored.forEach(([key]) => deps.loops.delete(key));
   const started = authored.map(([, loop]) => loop).filter((loop) => loop.reviewer !== "");
-  const closed = started.filter((loop) => closeOne(deps, loop.reviewer));
+  const areClosed = await Promise.all(started.map((loop) => closeOne(deps, loop.reviewer)));
+  const closed = started.filter((_, index) => areClosed[index]);
   await Promise.all(closed.map((loop) => deps.dropWorkspace(loop)));
   return { closed: closed.map((loop) => loop.reviewer), left: started.filter((loop) => !closed.includes(loop)).map((loop) => loop.reviewer) };
 }
 
-async function worktreeAfterClose(deps: IssueSessionCloseDeps, worktree: string): Promise<WorktreeOutcome> {
+async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<WorktreeOutcome> {
+  if (deps.isTakenOver(entry)) return { removed: false, reason: "another implementer works in it now" };
   try {
-    return await deps.removeWorktree(worktree);
+    return await deps.removeWorktree(entry.worktree);
   } catch (err) {
     return { removed: false, reason: messageOf(err) };
   }
@@ -51,12 +62,18 @@ async function worktreeAfterClose(deps: IssueSessionCloseDeps, worktree: string)
  *  remembered again when its cell would not close, so the starter can try again. The worktree goes
  *  only once the cell is gone: its shell stands in it. */
 export async function closeImplementer(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<CloseResult> {
+  const key = issueKey(entry);
+  deps.closing.add(key);
+  return closeAll(deps, entry).finally(() => deps.closing.delete(key));
+}
+
+async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<CloseResult> {
   deps.sessions.delete(entry.session);
   if (entry.finished === null) entry.finished = "ended";
   const reviewers = await closeReviewers(deps, entry.session);
-  const implementerClosed = closeOne(deps, entry.session);
+  const implementerClosed = await closeOne(deps, entry.session);
   if (!implementerClosed) deps.sessions.set(entry.session, entry);
-  const worktree = implementerClosed ? await worktreeAfterClose(deps, entry.worktree) : null;
+  const worktree = implementerClosed ? await worktreeAfterClose(deps, entry) : null;
   return { reviewersClosed: reviewers.closed, reviewersLeft: reviewers.left, implementerClosed, worktree };
 }
 
@@ -66,6 +83,7 @@ export function mountIssueSessionCloseRoute(app: Express, deps: IssueSessionClos
     if (!request.ok) return res.json({ message: `closeIssueSession: ${request.error}` });
     const caller = sessionIdFromHeader(req.get(SESSION_HEADER));
     if (!caller) return res.json({ message: "closeIssueSession works only from a MulmoTerminal terminal." });
+    await deps.takeStock().catch((err: unknown) => console.error(`[closeIssueSession] ${messageOf(err)}`));
     const entry = deps.sessions.get(request.session);
     const refusal = closeRefusal(entry, request, caller);
     if (refusal !== null || entry === undefined) return res.json({ message: refusal });

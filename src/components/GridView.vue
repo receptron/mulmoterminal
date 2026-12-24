@@ -22,8 +22,8 @@ import {
   setCellAgent,
   setCellParked,
   runCommand,
-  runScriptInNewCell,
-  insertCellAfter,
+  runsAtOnce,
+  spareScriptCell,
   revealCell,
   shellCell,
   launchInCell,
@@ -391,7 +391,7 @@ function enlargeForPane(uid: number): void {
 useRevealOnPaneCommand({ expandedUid, uidOfSession: (id) => localCellOf(state.value.cells, id)?.uid, onTerminalsRoute, enlarge: enlargeForPane });
 const onRun = (uid: number, command: RunCommand) => (state.value = runCommand(state.value, uid, command));
 // A running cell's header Run menu: launch in a spare cell (next to it) so the session survives.
-const onRunSpare = (uid: number, command: RunCommand) => (state.value = runScriptInNewCell(state.value, uid, command));
+const onRunSpare = (uid: number, command: RunCommand) => placeCell(uid, spareScriptCell(state.value.cells, uid, command));
 // The empty cell launcher picked a program — a configured launch command, or the OS default
 // shell: turn it into a persistent launcher cell. Its session id arrives later via onSession.
 const onLaunch = (uid: number, pick: LaunchPick) => (state.value = launchInCell(state.value, uid, pick.launcher, pick.cwd));
@@ -409,7 +409,7 @@ const { takePending } = usePendingScript();
 const NO_ORIGIN_UID = -1; // no triggering cell (uids are >= 0) → insertCellAfter appends at the end
 onMounted(() => {
   const command = takePending();
-  if (command) state.value = runScriptInNewCell(state.value, NO_ORIGIN_UID, command);
+  if (command) onRunSpare(NO_ORIGIN_UID, command);
 });
 
 // The header "new terminal" button ($SHELL) opens a cell next to the one that triggered it.
@@ -428,10 +428,12 @@ let offNewTerminal: (() => void) | null = null;
 function placeCell(afterUid: number, cell: NewCell, restored = false): number | null {
   const placed = (restored ? withRestoredCell : withCell)(state.value, afterUid, cell);
   if (!placed) return null;
+  // As its cell reports while it is set up, before its terminal is there: sorted by another status until then, it would leave
+  // the page turned to at once.
+  if (placed.uid === state.value.nextUid && runsAtOnce(cell)) statusByUid[placed.uid] = "working";
   showCell(placed.grid, placed.uid);
   // Every terminal of the page it turns to takes the keyboard as it mounts, and the last to mount is any of them.
-  if (cell.session !== null) jumps.jumpToTerminal(placed.uid);
-  else jumps.goingTo(placed.uid);
+  jumps.jumpToTerminal(placed.uid);
   return placed.uid;
 }
 /** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
@@ -533,7 +535,7 @@ function newTerminalFrom(origin: number | null) {
   if (actionAllowedOn(state.value.cells, origin, "terminal-new-here")) toggleLaunchPanel(origin);
 }
 function newShellBeside(uid: number) {
-  if (actionAllowedOn(state.value.cells, uid, "terminal-new-adjacent")) state.value = insertCellAfter(state.value, uid, shellCell(adjacentCwd(uid)));
+  if (actionAllowedOn(state.value.cells, uid, "terminal-new-adjacent")) placeCell(uid, shellCell(adjacentCwd(uid)));
 }
 
 // The half that acts on a CELL rather than on the zoom. Its own function so neither grows past

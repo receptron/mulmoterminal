@@ -43,6 +43,7 @@ import type {
   SpawnCopilotPty,
   SpawnCursorPty,
 } from "../session/spawn/spawners.js";
+import { noteUserSession } from "../session/user-sessions.js";
 
 export interface PluginRouteDeps {
   spawnClaudePty: SpawnClaudePty;
@@ -187,6 +188,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
       // The session that asked is the one sendToSession lets talk to this one (#3404).
       const caller = sessionIdFromHeader(req.get(SESSION_HEADER));
       if (caller) spawnedSessions.recordSpawn(sessionId, caller);
+      else if (!hidden) noteUserSession(sessionId);
       // Visible: somebody should be able to SEE this session. The browser that asked for it
       // places it immediately (useChatLauncher), and this covers every other caller — an agent
       // calling the tool from another session, with no tab open at all. The mark is cleared the

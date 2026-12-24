@@ -43,6 +43,10 @@ let sessions: Map<string, IssueSession>;
 let loops: Map<string, ReviewLoop>;
 let calls: string[];
 let stillOpen: Set<string>;
+let leftOver: Set<string>;
+let closing: Set<string>;
+let isTakenOver: boolean;
+const takeStock = vi.fn<IssueSessionCloseDeps["takeStock"]>();
 const removeWorktree = vi.fn<IssueSessionCloseDeps["removeWorktree"]>();
 const dropWorkspace = vi.fn<IssueSessionCloseDeps["dropWorkspace"]>();
 
@@ -55,6 +59,10 @@ function deps(): IssueSessionCloseDeps {
       if (session === "throws") throw new Error("tmux gone");
       return !stillOpen.has(session);
     },
+    isGone: async (session) => !leftOver.has(session),
+    takeStock,
+    closing,
+    isTakenOver: () => isTakenOver,
     dropWorkspace,
     removeWorktree,
   };
@@ -67,7 +75,8 @@ beforeEach(() => {
     ["owner/repo#10", loop(10, OTHER, "r-other")],
   ]);
   calls = [];
-  stillOpen = new Set();
+  [stillOpen, leftOver, closing, isTakenOver] = [new Set(), new Set(), new Set(), false];
+  takeStock.mockReset().mockResolvedValue(null);
   dropWorkspace.mockReset();
   dropWorkspace.mockImplementation(async (dropped) => void calls.push(`drop ${dropped.reviewer}`));
   removeWorktree.mockReset();
@@ -121,6 +130,31 @@ describe("closeImplementer", () => {
     expect((await closeImplementer(deps(), entry())).worktree).toEqual({ removed: false, reason: "git missing" });
   });
 
+  it("removes no worktree while it is not certain that its session is gone", async () => {
+    [IMPLEMENTER, "r-mine"].forEach((session) => leftOver.add(session));
+    const result = await closeImplementer(deps(), entry());
+    expect(result).toMatchObject({ implementerClosed: false, reviewersLeft: ["r-mine"], worktree: null });
+    expect([removeWorktree, dropWorkspace].some((removed) => removed.mock.calls.length > 0)).toBe(false);
+    expect(sessions.has(IMPLEMENTER)).toBe(true);
+  });
+
+  it("leaves a worktree the next implementer works in", async () => {
+    isTakenOver = true;
+    expect((await closeImplementer(deps(), entry())).worktree).toMatchObject({ removed: false });
+    expect(removeWorktree).not.toHaveBeenCalled();
+  });
+
+  it("says that it closes for as long as it does, also when it fails", async () => {
+    const seen: string[][] = [];
+    removeWorktree.mockImplementation(async () => {
+      seen.push([...closing]);
+      throw new Error("git is busy");
+    });
+    await closeImplementer(deps(), entry());
+    expect(seen).toEqual([["owner/repo#7"]]);
+    expect(closing.size).toBe(0);
+  });
+
   it("records a forced close of one still at work as ended", async () => {
     const working = entry({ finished: null });
     await closeImplementer(deps(), working);
@@ -154,6 +188,12 @@ describe("POST /api/plugin/closeIssueSession", () => {
     const message = await call({ session: IMPLEMENTER });
     expect(message).toContain(`owner/repo#7: Closed implementer session ${IMPLEMENTER}.`);
     expect(calls).toContain(`close ${IMPLEMENTER}`);
+  });
+
+  it("asks for force once the user has opened the ended one again", async () => {
+    takeStock.mockImplementation(async () => sessions.set(IMPLEMENTER, entry({ finished: null })));
+    expect(await call({ session: IMPLEMENTER })).toContain("still working");
+    expect(calls).toEqual([]);
   });
 
   it("refuses another session, and closes nothing", async () => {

@@ -261,9 +261,10 @@ view](github.html#start-from-issue) or on its board — keeps your own sandbox a
 
 ## With no browser open {#no-browser}
 
-An implementer the dispatcher started, and a reviewer MulmoTerminal started, go on with no browser open, also
-while one of them waits for the other, for CI or for your answer. A reviewer goes on for as long as its implementer
-does. That holds until the server restarts. A reviewer you named yourself is an ordinary cell.
+An implementer that the dispatcher or the queue started, and a reviewer MulmoTerminal started, go on with no browser
+open, also while one of them waits for the other, for CI or for your answer. A reviewer goes on for as long as its
+implementer does. After the server restarts, the implementers are followed again; a review that was under way is not,
+and its implementer has to ask for it again. A reviewer you named yourself is an ordinary cell.
 
 The cell you type in is an ordinary one: with no browser open it is ended some time after its turn ends. For the
 dispatcher that means nothing starts the next issue. If you run a single issue from it, that cell is the
@@ -292,8 +293,11 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | A start is refused for the limit, and nothing of yours is running | Other sessions on this machine hold the places. Wait, raise `maxIssueSessions`, or ask the dispatcher to try again later. |
 | A start is refused: the issue already has a session | That issue's worktree is already occupied. Finish or close that session first. |
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |
+| The queue says only a terminal the user opened may do that | The cell was started by an agent, or was open before the update. Open a new terminal and ask there. |
+| A start is refused: the last implementer is being settled | It has just ended and is being looked at or closed. Try again in a moment. |
+| Nothing starts, and the answer names a file | The saved queue cannot be read. Repair the file, or move it away to start with an empty queue. |
 | The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
-| A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers the dispatcher starts for you get the permissions described [above](#codex). |
+| A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers that the dispatcher or the queue starts get the permissions described [above](#codex). |
 
 ## Tools, for the curious {#tools}
 

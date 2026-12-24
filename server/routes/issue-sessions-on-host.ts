@@ -1,11 +1,12 @@
 // startIssueSession, closeIssueSession, the issue queue and the watch over their implementers, on this server.
+import { randomUUID } from "node:crypto";
 import type { Express } from "express";
 import { forgeFromRepoEntry } from "../git/forge-host.js";
 import { removeImplementerWorktree } from "../git/implementer-worktree.js";
 import { startIssueWork } from "../git/issue-work.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
 import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
-import { issueQueueOnHost, isAtWorkOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
+import { issueQueueOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
 import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
@@ -15,13 +16,13 @@ import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDe
 import { implementerSpawn, mountIssueSessionRoutes } from "./issue-session-routes.js";
 import { startIssueSessionWatch } from "./issue-session-watch.js";
 import { keepIssueWork } from "./issue-work-kept.js";
-import { closeSummary } from "./issueSessionClose.js";
+import { closeSummary, type CloseResult } from "./issueSessionClose.js";
 import type { IssueSession } from "./issueSessions.js";
 import { getMaxIssueSessions } from "../config/config-routes.js";
 import { markUnplacedSession } from "../session/registry.js";
 import { ptys } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
-import { startedSessions } from "../session/started-sessions.js";
+import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 
 export interface IssueSessionsHost {
@@ -29,27 +30,45 @@ export interface IssueSessionsHost {
   ask: HoldNoticeDeps;
   review: Pick<IssueSessionCloseDeps, "loops" | "close" | "dropWorkspace">;
   cloneOf: (repo: string) => Promise<string | null>;
-  /** A repository's declared review settings, or why there are none. */
-  reviewSettingsOf: (repo: string) => Promise<ReviewSettings | string>;
+  /** The review settings a repository's clone declares, or why there are none. */
+  reviewSettingsIn: (repo: string, dir: string) => ReviewSettings | string;
 }
 
 const isGitHub = (repo: string): boolean => forgeFromRepoEntry(repo)?.kind === "github";
 
 /** Why the issue queue takes no issue of this repository: its implementer would have nowhere to work, or stop at its review. */
-async function queueRefusal(repo: string, { cloneOf, reviewSettingsOf }: IssueSessionsHost): Promise<string | null> {
+async function queueRefusal(repo: string, { cloneOf, reviewSettingsIn }: IssueSessionsHost): Promise<string | null> {
   if (!isGitHub(repo)) return `${repo} is not a GitHub repository; the implementer's skill reads issues and pull requests with gh.`;
-  if ((await cloneOf(repo)) === null) return `${repo} has no clone configured here, so there is nowhere to cut a worktree.`;
-  const settings = await reviewSettingsOf(repo);
-  return typeof settings === "string" ? settings : null;
+  const dir = await cloneOf(repo);
+  if (dir === null) return `${repo} has no clone configured here, so there is nowhere to cut a worktree.`;
+  return reviewRefusal(reviewSettingsIn(repo, dir));
 }
+
+const reviewRefusal = (settings: ReviewSettings | string): string | null => (typeof settings === "string" ? settings : null);
+
+/** An implementer that is not closed whole: nobody hears of it when the queue started it, so it is said in the queue's list. */
+const isLeft = ({ implementerClosed, worktree }: CloseResult): boolean => !implementerClosed || worktree?.removed === false;
 
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
  *  review loops so an implementer's reviewers close with it. */
 export function mountIssueSessions(app: Express, host: IssueSessionsHost): IssueQueueOnHost {
   const { ask, review, cloneOf } = host;
   const issueSessions = new Map<string, IssueSession>();
-  const queue: IssueQueueOnHost = issueQueueOnHost({ sessions: issueSessions, starter: () => starter, repoRefusal: (repo) => queueRefusal(repo, host) });
-  const closeDeps = { sessions: issueSessions, ...review, removeWorktree: removeImplementerWorktree };
+  const closing = new Set<string>();
+  const queue: IssueQueueOnHost = issueQueueOnHost({
+    sessions: issueSessions,
+    starter: () => starter,
+    repoRefusal: (repo) => queueRefusal(repo, host),
+    closing,
+  });
+  const closeDeps: IssueSessionCloseDeps = {
+    ...{ sessions: issueSessions, closing, ...review },
+    isGone: isGoneOnHost,
+    takeStock: queue.notReady,
+    isTakenOver: (entry) =>
+      starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && other.worktree === entry.worktree),
+    removeWorktree: removeImplementerWorktree,
+  };
   mountIssueSessionCloseRoute(app, closeDeps);
   keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning: isAtWorkOnHost });
   const starter = mountIssueSessionRoutes(app, {
@@ -58,9 +77,11 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Issue
     isGitHub,
     limit: getMaxIssueSessions,
     cloneOf,
+    reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
+    newSessionId: randomUUID,
     startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
-    recordSpawn: (child, parent) => (parent === null ? startedSessions.note(child) : spawnedSessions.recordSpawn(child, parent)),
+    recordSpawn: spawnedSessions.recordSpawn,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
     records: queue,
     now: () => Date.now(),
@@ -70,12 +91,18 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Issue
   startIssueSessionWatch({
     sessions: issueSessions,
     isRunning: isAtWorkOnHost,
+    lookAtSessions: heldSessions.look,
     prOf: fetchBranchPr,
     blocked: (session) => inputHeld(ask, session),
     deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     noteEnded: queue.noteEnded,
-    closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
+    async closeFinished(entry) {
+      const result = await closeImplementer(closeDeps, entry);
+      const summary = closeSummary(entry, result);
+      if (isLeft(result)) queue.noteLeft(entry, summary);
+      return summary;
+    },
   });
   return queue;
 }

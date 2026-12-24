@@ -113,8 +113,11 @@ export interface StartIssueWorkDeps {
   claim?: (dir: string) => WorktreeClaim;
   /** Spawn the session in the worktree with the issue as its seed. Says which agent it started, so
    *  the reply names it rather than this module assuming one. */
-  spawnSeeded: (cwd: string, seed: string) => Promise<SpawnedSession>;
+  spawnSeeded: SpawnSeeded;
 }
+
+/** `branch` is the worktree's, null when it is on none. */
+export type SpawnSeeded = (cwd: string, seed: string, branch: string | null) => Promise<SpawnedSession>;
 
 export interface SpawnedSession {
   sessionId: string;
@@ -157,7 +160,7 @@ async function reopenIssueWorktree(
     // it is what the launcher's resume row does. No spawn, and no seed: it has its own history,
     // and the issue text would be typed over whatever the user left in the box.
     if (action === "resume" && session) return { ok: true, outcome: "resumed", sessionId: session.id, agent: session.agent, ...found };
-    return { ok: true, outcome: "reused", ...(await deps.spawnSeeded(worktree.path, issueSeedPrompt(repo, detail))), ...found };
+    return { ok: true, outcome: "reused", ...(await deps.spawnSeeded(worktree.path, issueSeedPrompt(repo, detail), worktree.branch)), ...found };
   } finally {
     // Released once the spawn has returned: from then on the pty occupies the worktree on its own
     // account, which is what the next reader sees.
@@ -220,7 +223,7 @@ async function seedNewWorktree(
   const claim = deps.claim(worktree.path);
   try {
     if (claim.contended) return { ok: false, reason: "worktree-busy", detail: WORKTREE_LAUNCH_IN_FLIGHT, ...found };
-    return { ok: true, outcome: "created", ...(await deps.spawnSeeded(worktree.path, issueSeedPrompt(repo, detail))), ...found };
+    return { ok: true, outcome: "created", ...(await deps.spawnSeeded(worktree.path, issueSeedPrompt(repo, detail), worktree.branch)), ...found };
   } finally {
     claim.release();
   }
