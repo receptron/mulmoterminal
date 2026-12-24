@@ -33,6 +33,8 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
 - The cell's own session is still counted for keys that went to the other, as before, a Ctrl-C included.
 - A message sent to the other session within the moment after a Ctrl-C typed there may clear its box with a second one, which exits
   the agent, as before.
+- Keys that switch the cell away again count for the session it showed. Pressed right after a Stop there, they keep the prompt it
+  gave back in the input box, as anything typed in that session's own cell does.
 - A client that is not a cell's (a tmux attached in another terminal), as before.
 - Item 2 is done in #4263. Item 3 (a second server on the same home) is out of scope: the maintainer decided on #4053 that two
   servers sharing a home need not agree.

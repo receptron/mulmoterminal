@@ -107,8 +107,14 @@ describe("keys typed in a cell", () => {
     await reply(OTHER);
     expect(typed).toEqual([[OTHER, 1]]);
     await pass();
-    await reply(CELL);
-    expect([asked.length, typed]).toEqual([2, [[OTHER, 1]]]);
+    await reply(THIRD);
+    expect([asked.length, typed]).toEqual([
+      2,
+      [
+        [OTHER, 1],
+        [THIRD, 2],
+      ],
+    ]);
   });
 
   it.each([

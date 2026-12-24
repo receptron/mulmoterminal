@@ -23,6 +23,7 @@ const {
   watchOtherWrites,
   writeCount,
 } = await import("../../../server/session/write-to-session.js");
+const { endDialogsOfOldProcess } = await import("../../../server/session/activity/dialog-record.js");
 const { interruptChatSession } = await import("../../../server/session/session-input.js");
 const { typingInto } = await import("../../../server/session/asked/type-answer.js");
 const { typingOnHost } = await import("../../../server/routes/ask-user-on-host.js");
@@ -96,7 +97,7 @@ it("counts from when it was typed: not for a dialog that opened since", async ()
   await vi.advanceTimersByTimeAsync(60);
   watchOtherWrites(OTHER, "opened since");
   await settle();
-  expect([otherWriteCount(OTHER), lastWriteMs(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([0, typedAt, typedAt]);
+  expect([otherWriteCount(OTHER), lastWriteMs(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([0, null, typedAt]);
   noteInput(CELL, "\u001b[B", CLIENT);
   expect(otherWriteCount(OTHER)).toBe(1);
 });
@@ -105,11 +106,23 @@ it("tells a key from the dialog that opened in the same tick, and with the clock
   noteInput(CELL, "\u001b[B", CLIENT);
   watchOtherWrites(OTHER, "opened since");
   await settle();
-  expect(otherWriteCount(OTHER)).toBe(0);
+  // The time would let the screen close it: overview/dismissedDialog.ts takes the same tick for one after it.
+  expect([otherWriteCount(OTHER), lastWriteMs(OTHER)]).toEqual([0, null]);
   vi.setSystemTime(Date.now() - 100_000);
   noteInput(OTHER, "\u001b[B");
   noteInput(CELL, "\u001b[B", CLIENT);
   expect([otherWriteCount(OTHER), lastWriteMs(OTHER)]).toEqual([2, Date.now()]);
+});
+
+it("counts nothing for a new process under the other's id, whatever ended the old one", async () => {
+  noteInput(CELL, "x", CLIENT);
+  await settle();
+  endDialogsOfOldProcess(OTHER);
+  watchOtherWrites(OTHER, "of the new one");
+  tmux.shown = null;
+  noteInput(CELL, "x", CLIENT);
+  await settle();
+  expect(otherWriteCount(OTHER)).toBe(0);
 });
 
 it("does not take back what was typed in the other's own cell since", async () => {

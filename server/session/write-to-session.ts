@@ -86,12 +86,13 @@ export const watchedDialog = (sessionId: string): string | undefined => owner.ge
 /** Bumped each time a dialog opens in this session: an answer started under one must not finish under the next. */
 export const dialogGeneration = (sessionId: string): number => opened.get(sessionId) ?? 0;
 
-/** Stop counting, and forget the session. */
+/** Stop counting, and forget the session, also as what another cell shows: it ended, or its process is a new one. */
 export const stopWatchingOtherWrites = (sessionId: string): void => {
   watched.delete(sessionId);
   opened.delete(sessionId);
   owner.delete(sessionId);
   partialReply.delete(sessionId);
+  shownSessions.forget(sessionId);
 };
 
 export const otherWriteCount = (sessionId: string): number => watched.get(sessionId)?.count ?? 0;
@@ -190,11 +191,12 @@ const shownSessions = createShownSessionWatch({
   shownBy: (clientPid) => tmuxSessionShownBy(clientPid),
   noteTyped: (sessionId, { at, typedAs }: LateKey) => {
     setLatest(lastUserInputAt, sessionId, at);
-    setLatest(lastWriteAt, sessionId, at);
     // Whoever wrote there since must not take it for something typed after that.
     if (typedAs > (newestWrite.get(sessionId) ?? 0)) countWrite(sessionId);
     // What was typed before the dialog opened did nothing to it.
-    if (typedAs > (watched.get(sessionId)?.openedAs ?? 0)) countForDialog(sessionId);
+    if (typedAs < (watched.get(sessionId)?.openedAs ?? 0)) return;
+    setLatest(lastWriteAt, sessionId, at);
+    countForDialog(sessionId);
   },
 });
 
@@ -219,7 +221,6 @@ export const forgetUserInputClock = (sessionId: string): void => {
   writeCounts.delete(sessionId);
   newestWrite.delete(sessionId);
   lastCtrlCAt.delete(sessionId);
-  shownSessions.forget(sessionId);
 };
 
 function counted(sessionId: string, chunk: string, via: (sessionId: string, chunk: string) => WriteOutcome): WriteOutcome {
