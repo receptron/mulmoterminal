@@ -1,5 +1,6 @@
 import { CanvasAddon } from "@xterm/addon-canvas";
 import type { Terminal } from "@xterm/xterm";
+import { keepCursorGlyphInCell } from "./terminalCursorGlyph";
 
 // The canvas renderer's whole lifecycle: how a terminal gets one, and the order the two have to be
 // taken apart in.
@@ -162,7 +163,10 @@ export function loadCanvasRenderer(term: Terminal): CanvasAddon | null {
     const renderer = attachRenderer(term, new CanvasAddon());
     // Only a terminal that really has the canvas renderer: the DOM renderer draws no atlas, and
     // `clearTextureAtlas()` on it is a call with nothing behind it.
-    if (renderer) trackTextureAtlas(term);
+    if (renderer) {
+      trackTextureAtlas(term);
+      keepCursorGlyphInCell(renderer, term);
+    }
     return renderer;
   } catch (err) {
     console.warn("[terminal] canvas renderer could not be constructed — using the DOM renderer", err);

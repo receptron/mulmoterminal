@@ -11,7 +11,7 @@ regression can still reach `main` and be found there. (It always runs and always
 the trigger produces no check at all, which would leave a docs-only PR waiting forever on a
 required gate.) While the pull request carries the `in-review` label those jobs are held back and one
 check fails in their place; removing the label runs them. `windows-daily.yaml` is the fuller one: lint, typecheck, build and test
-across Node 24 and 26, daily and on pushes to `main`. Dispatch that one on a branch with
+across Node 24 and 26, daily and when `yarn.lock` changes on `main`. Dispatch that one on a branch with
 `gh workflow run windows-daily.yaml --ref <branch>` when a change needs the wider check before
 merging.
 
