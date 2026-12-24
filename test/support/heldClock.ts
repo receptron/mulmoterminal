@@ -2,12 +2,10 @@
 // machine the process can be held up between them for longer than the window under test.
 import { onTestFinished, vi } from "vitest";
 
-/** Past any window measured from zero, which is where "never happened" is recorded. */
-const HELD_AT_MS = 1_000_000;
-
-/** Holds the clock until the test ends. Time passes only through `advance`. */
+/** Holds the clock until the test ends. Time passes only through `advance`. Held at the real time: a moment recorded under it
+ *  must not lie in the future for the tests after this one. */
 export function holdClock(): { advance: (ms: number) => void } {
-  let nowMs = HELD_AT_MS;
+  let nowMs = performance.now();
   const held = vi.spyOn(performance, "now").mockImplementation(() => nowMs);
   onTestFinished(() => held.mockRestore());
   return {

@@ -1,6 +1,6 @@
 // Editing a memory in place (#3331): ⌘Enter saves over the text it opened, a change made since is
 // refused and said, Esc stops editing without closing the Library, and a running session is warned of.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { mountUnderOverlay } from "../underOverlay";
 import { holdClock } from "../../../support/heldClock";
@@ -31,6 +31,7 @@ const LibraryMemoryEditor = (await import("../../../../src/components/library/Li
 const { dropMemoryDraft } = await import("../../../../src/components/library/memoryDrafts");
 const { resetImeComposition } = await import("../../../../src/composables/imeComposition");
 
+afterEach(() => resetImeComposition());
 beforeEach(() => {
   dropMemoryDraft("-w-app/a.md"); // drafts outlive an editor, by design: not a test
   result = { kind: "saved", version: "v2" };
@@ -175,7 +176,7 @@ describe("LibraryMemoryEditor", () => {
     expect(((await mountEditor()).find("[data-testid=memory-editor-field]").element as HTMLTextAreaElement).value).not.toBe("half-written");
   });
 
-  it("leaves Esc and ⌘Enter to an IME composition, Safari's late compositionend included", async () => {
+  it("leaves Esc and ⌘Enter to an IME composition, Safari's compositionend before the key included", async () => {
     holdClock();
     const wrapper = await mountEditor();
     const field = wrapper.find("[data-testid=memory-editor-field]");
@@ -191,7 +192,6 @@ describe("LibraryMemoryEditor", () => {
     await field.trigger("keydown", { key: "Escape", keyCode: 229 });
     expect(wrapper.emitted("cancel")).toBeUndefined();
     expect(saves).toEqual([]);
-    resetImeComposition();
   });
 
   it("saves an untouched file with mixed line endings exactly as it was", async () => {

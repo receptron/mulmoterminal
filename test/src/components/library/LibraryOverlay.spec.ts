@@ -1,6 +1,6 @@
 // The Library screen (#3329), mounted with its reads stubbed: the list and the reader, search and its
 // empty answer, the keys, and what Enter resumes — or why it will not.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ref } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 import { holdClock } from "../../../support/heldClock";
@@ -134,6 +134,7 @@ const press = async (key: string) => {
   await flushPromises();
 };
 
+afterEach(() => resetImeComposition());
 beforeEach(() => {
   requested = null;
   memoryProjects = [];
@@ -623,7 +624,7 @@ describe("LibraryOverlay", () => {
     const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
     wrapper.findAll("[data-testid=memory-row]")[0]?.element.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(false);
-    // Not the Enter that confirms an IME candidate, Safari's late compositionend included.
+    // Not the Enter that confirms an IME candidate, Safari's compositionend before the key included.
     holdClock();
     window.dispatchEvent(new CompositionEvent("compositionstart"));
     window.dispatchEvent(new CompositionEvent("compositionend"));
