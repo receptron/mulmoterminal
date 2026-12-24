@@ -286,3 +286,20 @@ it("starts no reviewer for a review that ended while it waited for the one befor
   expect(message).toContain("ended before its reviewer was started");
   expect(start).not.toHaveBeenCalled();
 });
+
+it("starts the reviewer of another pull request while one waits for the reviewer before it to be closed", async () => {
+  await firstRoundOver();
+  let closed = (): void => {};
+  close = () => new Promise((resolve) => (closed = () => resolve(true)));
+  const ending = call("/api/plugin/endReview");
+  const next = routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: () => undefined });
+  await vi.waitFor(() => expect(loops.size).toBe(1));
+  const start = vi.fn<ReviewLoopRouteDeps["workspaces"]["start"]>(async () => "no worktree");
+  startReviewer = start;
+  let message = "";
+  await routes["/api/plugin/requestReview"]?.({ body: { ...TARGET, pr: TARGET.pr + 1 }, get: () => AUTHOR }, { json: (body) => (message = body.message) });
+  expect(message).toContain("no worktree");
+  expect(start).toHaveBeenCalledTimes(1);
+  closed();
+  await Promise.all([ending, next]);
+});
