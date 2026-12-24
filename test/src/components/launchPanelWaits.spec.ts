@@ -154,3 +154,24 @@ it.each(WAITS)("the new terminal is shown when nothing else was gone to: $wait",
     .find((cell: Shown) => cell.uid === grid().props("expandedUid"));
   expect(shown).toMatchObject(made);
 });
+
+it.each(WAITS)("a screen gone to during it stays: $wait", async ({ ask, made }) => {
+  await ask();
+  document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  await router.push("/github");
+  release();
+  await vi.waitFor(() => expect(grid().props("cells")).toHaveLength(3));
+  await flushPromises();
+  expect(grid().props("cells")).toContainEqual(expect.objectContaining(made));
+  expect(router.currentRoute.value.name).toBe("github");
+});
+
+it.each(WAITS)("asked for over another screen, the grid comes to the front: $wait", async ({ ask }) => {
+  await router.push("/github");
+  await ask();
+  document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(router.currentRoute.value.name).toBe("github");
+  release();
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("terminals"));
+  expect(grid().props("cells")).toHaveLength(3);
+});

@@ -92,7 +92,7 @@ import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTim
 import { isFilesPaneAction } from "./filesPaneActions";
 import { actionAllowedOn, activityKeyOf, drawChannelOf, isRemoteHost, sessionDetailPath } from "./remoteCell";
 import type { OnScreen } from "../composables/onScreen";
-import { useLaunchPlacement } from "../composables/useLaunchPlacement";
+import { showOverScreenInFront, useLaunchPlacement } from "../composables/useLaunchPlacement";
 import { withCell, withChat, withRestoredCell } from "./chatPlacement";
 import { localCellOf, localOpenCwds, localSessionIds } from "./localSessionCell";
 
@@ -391,7 +391,7 @@ function enlargeForPane(uid: number): void {
 useRevealOnPaneCommand({ expandedUid, uidOfSession: (id) => localCellOf(state.value.cells, id)?.uid, onTerminalsRoute, enlarge: enlargeForPane });
 const onRun = (uid: number, command: RunCommand) => (state.value = runCommand(state.value, uid, command));
 // A running cell's header Run menu: launch in a spare cell (next to it) so the session survives.
-const onRunSpare = (uid: number, command: RunCommand) => placeCell(uid, spareScriptCell(state.value.cells, uid, command));
+const onRunSpare = (uid: number, command: RunCommand) => placeChosen(uid, spareScriptCell(state.value.cells, uid, command));
 // The empty cell launcher picked a program — a configured launch command, or the OS default
 // shell: turn it into a persistent launcher cell. Its session id arrives later via onSession.
 const onLaunch = (uid: number, pick: LaunchPick) => (state.value = launchInCell(state.value, uid, pick.launcher, pick.cwd));
@@ -435,6 +435,10 @@ function placeCell(afterUid: number, cell: NewCell, restored = false): number | 
   // Every terminal of the page it turns to takes the keyboard as it mounts, and the last to mount is any of them.
   jumps.jumpToTerminal(placed.uid);
   return placed.uid;
+}
+/** One chosen from a cell or the palette, where another screen can be in front of the grid. */
+function placeChosen(afterUid: number, cell: NewCell): void {
+  if (placeCell(afterUid, cell) !== null) showOverScreenInFront();
 }
 /** `next`, on the page that shows the cell `uid`. Stored before it is ordered: the status a sort reads is of the stored cells. */
 function showCell(next: GridState, uid: number): void {
@@ -535,7 +539,7 @@ function newTerminalFrom(origin: number | null) {
   if (actionAllowedOn(state.value.cells, origin, "terminal-new-here")) toggleLaunchPanel(origin);
 }
 function newShellBeside(uid: number) {
-  if (actionAllowedOn(state.value.cells, uid, "terminal-new-adjacent")) placeCell(uid, shellCell(adjacentCwd(uid)));
+  if (actionAllowedOn(state.value.cells, uid, "terminal-new-adjacent")) placeChosen(uid, shellCell(adjacentCwd(uid)));
 }
 
 // The half that acts on a CELL rather than on the zoom. Its own function so neither grows past

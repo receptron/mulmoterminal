@@ -203,3 +203,72 @@ describe("a terminal in a directory whose priority is already known", () => {
     expect(typingIn()).toBe(NEW);
   });
 });
+
+// The grid goes on running under a full-screen view, and the launch panel stays open over one (#4320).
+describe("chosen with another screen in front of the grid", () => {
+  const inFront = () => router.currentRoute.value.name;
+  const fromOpenPanel =
+    (event: string, payload: unknown): Start =>
+    async (grid) => {
+      grid.findComponent(LaunchPanel).vm.$emit(event, payload);
+      await flushPromises();
+    };
+  const openPanelOver = async (grid: VueWrapper, screen: string): Promise<void> => {
+    await fromCell("new-here", undefined)(grid, 2);
+    await router.push(screen);
+    await flushPromises();
+  };
+  const PANEL_STARTS: Record<string, Start> = {
+    "an agent": fromOpenPanel("start", { dir: "/w", pick: { agent: "claude", customAgent: null }, choice: null, account: null }),
+    "a conversation": fromOpenPanel("resume", { id: uuid(1, "b"), cwd: "/w", agent: "claude" }),
+    "a launcher": fromOpenPanel("launch", { launcher: { shell: true, label: "shell" }, cwd: "/w" }),
+    "a script": fromOpenPanel("run", SCRIPT),
+  };
+
+  it.each(Object.entries(PANEL_STARTS))("%s from the panel brings the grid to the front with it", async (_name, start) => {
+    const grid = await open("manual", 0);
+    await openPanelOver(grid, "/github");
+    await start(grid, 2);
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(inFront()).toBe("terminals");
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it.each(["a terminal beside this one", "a script from the Run menu"])("%s brings the grid to the front with it", async (name) => {
+    const grid = await open("manual", 0);
+    await router.push("/collections");
+    await STARTS[name]?.(grid, 2);
+    expect(inFront()).toBe("terminals");
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it.each(["a terminal beside this one", "a script from the Run menu"])("%s leaves the screen when the grid is full", async (name) => {
+    const grid = await open("manual", 0, { count: MAX_TERMINALS });
+    await router.push("/github");
+    await STARTS[name]?.(grid, 2);
+    expect(stored().cells).toHaveLength(MAX_TERMINALS);
+    expect(inFront()).toBe("github");
+  });
+
+  it("the panel leaves the screen, and stays open, when the grid filled up meanwhile", async () => {
+    const grid = await open("manual", 0, { count: MAX_TERMINALS - 1 });
+    await fromCell("new-here", undefined)(grid, 2);
+    placeSpawnedChat({ id: uuid(0, "b"), agent: "claude", draft: false, aside: true });
+    await router.push("/github");
+    await flushPromises();
+    await PANEL_STARTS["a launcher"]?.(grid, 2);
+    expect(stored().cells).toHaveLength(MAX_TERMINALS);
+    expect(inFront()).toBe("github");
+    expect(grid.findComponent(LaunchPanel).exists()).toBe(true);
+  });
+
+  it("a script picked in the office's chat stays in the office", async () => {
+    const grid = await open("manual", 0, { expanded: 2 });
+    await router.push("/office");
+    await flushPromises();
+    await STARTS["a script from the Run menu"]?.(grid, 2);
+    expect(inFront()).toBe("office");
+  });
+});
