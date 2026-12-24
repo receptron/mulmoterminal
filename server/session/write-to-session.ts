@@ -1,9 +1,10 @@
-import { tmuxIsPsmux, tmuxTypeBesideAgent, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } from "../infra/process/tmux.js";
+import { tmuxIsPsmux, tmuxSessionShownBy, tmuxTypeBesideAgent, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } from "../infra/process/tmux.js";
 import type { WriteOutcome } from "../infra/process/write-outcome.js";
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
 import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
 import { noteUserTypedAtStartup } from "./agent-startup.js";
+import { createShownSessionWatch, type Typed } from "./pty/shown-session.js";
 
 // Write a chunk to a session's live PTY: the phone's typing (#445), and question answers (#1685).
 // Only sessions attached in THIS process are writable: a tmux session that outlived a restart is
@@ -158,8 +159,18 @@ export const ctrlCWouldExit = (sessionId: string, now = Date.now()): boolean => 
   return insideCtrlCExitWindow(at === undefined ? Number.POSITIVE_INFINITY : now - at);
 };
 
-/** Classify one chunk of terminal input and count it if the user produced it. */
-export const noteInput = (sessionId: string, data: string): void => {
+// Typed into this session from the cell of another one, whose tmux client was switched to it. An Enter among it is left out of
+// the startup hold: it may have been tmux's own, picking the session.
+const noteTypedFromElsewhere = (sessionId: string, { at, ctrlCAt }: Typed): void => {
+  if (!ptys.has(sessionId)) return;
+  lastUserInputAt.set(sessionId, Math.max(at, lastUserInputAt.get(sessionId) ?? 0));
+  if (ctrlCAt !== null) lastCtrlCAt.set(sessionId, Math.max(ctrlCAt, lastCtrlCAt.get(sessionId) ?? 0));
+  noteOtherWrite(sessionId);
+};
+const shownSessions = createShownSessionWatch({ shownBy: tmuxSessionShownBy, noteTyped: noteTypedFromElsewhere });
+
+/** Classify one chunk of terminal input and count it if the user produced it. `clientPid` is the tmux client it goes through. */
+export const noteInput = (sessionId: string, data: string, clientPid?: number): void => {
   noteCtrlC(sessionId, data);
   const { fromUser, pending } = scanForUserInput(partialReply.get(sessionId) ?? "", data);
   if (pending) partialReply.set(sessionId, pending);
@@ -168,6 +179,7 @@ export const noteInput = (sessionId: string, data: string): void => {
     lastUserInputAt.set(sessionId, Date.now());
     noteOtherWrite(sessionId);
     noteUserTypedAtStartup(sessionId, data);
+    if (clientPid !== undefined) shownSessions.typedIn(sessionId, clientPid, { at: Date.now(), ctrlCAt: carriesCtrlC(data) ? Date.now() : null });
   }
 };
 
@@ -177,6 +189,7 @@ export const forgetUserInputClock = (sessionId: string): void => {
   lastWriteAt.delete(sessionId);
   writeCounts.delete(sessionId);
   lastCtrlCAt.delete(sessionId);
+  shownSessions.forget(sessionId);
 };
 
 function counted(sessionId: string, chunk: string, via: (sessionId: string, chunk: string) => WriteOutcome): WriteOutcome {

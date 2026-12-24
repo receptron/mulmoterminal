@@ -764,14 +764,29 @@ const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
 /** The key route right now, synchronously and time-bounded: for the check beside a write. */
 export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
 
+const CLIENT_SESSION_FORMAT = "#{client_pid}|#{session_name}";
+
 /** Whether our client is on this session, which its browser then shows: it can be switched to another. Null for one that
  *  is not attached yet, and when tmux does not say. psmux cannot be asked. */
 export const tmuxClientShows = (id: string, clientPid: number): boolean | null => {
   if (tmuxIsPsmux()) return true;
-  const clients = tmuxQuick(["list-clients", "-F", "#{client_pid}|#{session_name}"]);
+  const clients = tmuxQuick(["list-clients", "-F", CLIENT_SESSION_FORMAT]);
   const ours = clients.stdout.split("\n").find((line) => line.startsWith(`${clientPid}|`));
   if (clients.status !== 0 || ours === undefined) return null;
   return ours.trim() === `${clientPid}|${tmuxSessionName(id)}`;
+};
+
+/** The session a client shows, by our id, or null: not one of ours, not attached, or tmux does not say. psmux cannot be asked. */
+export const tmuxSessionShownBy = async (clientPid: number): Promise<string | null> => {
+  if (tmuxIsPsmux()) return null;
+  const clients = await tmuxAsync(["list-clients", "-F", CLIENT_SESSION_FORMAT]);
+  if (clients.status !== 0) return null;
+  const shows = `${clientPid}|${SESSION_PREFIX}`;
+  return (
+    splitLines(clients.stdout)
+      .find((line) => line.startsWith(shows))
+      ?.slice(shows.length) ?? null
+  );
 };
 
 const SERVER_PORT_ENV = "MULMOTERMINAL_PORT";

@@ -142,7 +142,7 @@ function applyAttentionFrame(sessionId: string, waiting: boolean, deps: Pick<Con
 //
 // Input is also the only thing that moves a tmux pane in or out of copy-mode (#2207), so it asks.
 function applyInputFrame(entry: PtyEntry, sessionId: string, data: string, deps: Pick<ConnectionDeps, "checkPaneMode">): void {
-  noteInput(sessionId, data);
+  noteInput(sessionId, data, entry.tmux ? entry.term.pid : undefined);
   entry.term.write(data);
   if (entry.tmux) deps.checkPaneMode(sessionId);
 }
