@@ -32,6 +32,7 @@ import {
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
 import { noteBox, textLeftInBox } from "../../../server/session/left-in-box.js";
 import { keepForWork } from "../../../server/session/kept-for-work.js";
+import { endingAgents } from "../../../server/session/pty/ending-ptys.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
 import { tmuxKillSession } from "../../../server/infra/process/tmux.js";
 
@@ -131,6 +132,8 @@ describe("reap", () => {
     createSessionLifecycle(makeDeps()).reap(ID);
     expect(killPty).toHaveBeenCalledTimes(1);
     expect((direct as { term: { kill: ReturnType<typeof vi.fn> } }).term.kill).not.toHaveBeenCalled();
+    // It is in its directory until it has ended.
+    expect(endingAgents().map(([session, { cwd }]) => [session, cwd])).toEqual([[ID, "/work"]]);
 
     vi.mocked(killPty).mockClear();
     const underTmux = fakeEntry({ tmux: true });

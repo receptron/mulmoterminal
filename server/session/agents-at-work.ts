@@ -2,6 +2,7 @@
 // server, and when its client is lost.
 import { tmuxAgentsHeld, tmuxHeldIfInstalled } from "../infra/process/tmux.js";
 import type { SessionAgent } from "../../common/sessionAgent.js";
+import { endingAgents, hasEnded } from "./pty/ending-ptys.js";
 import { ptys } from "./registry.js";
 import type { PtyEntry } from "./types.js";
 
@@ -117,11 +118,12 @@ export function noteClientLost(session: string): void {
 export const agentAtWorkOnHost = (session: string): SessionAgent | undefined =>
   isAtWorkOnHost(session) ? (ptys.get(session) ?? agentsWithoutClient.get(session))?.agent : undefined;
 
-/** What had a terminal here, and is at work now, also while it has lost that. */
-export const agentsHere = (): [string, AgentHere][] => [...agentsWithoutClient, ...ptys].filter(([session]) => isAtWorkOnHost(session));
+/** What had a terminal here, and is at work now, also while it has lost that or takes its time to end. */
+export const agentsHere = (): [string, AgentHere][] => [...[...agentsWithoutClient, ...ptys].filter(([session]) => isAtWorkOnHost(session)), ...endingAgents()];
 
 /** Whether it is certain that nothing of the session is left, a shell beside the agent included. */
 export async function isGoneOnHost(session: string): Promise<boolean> {
+  if (!(await hasEnded(session))) return false;
   const left = await tmuxHeldIfInstalled();
   return left !== null && !left.includes(session) && !ptys.has(session);
 }

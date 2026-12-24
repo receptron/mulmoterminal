@@ -333,6 +333,27 @@ describe("POST /api/plugin/closeIssueSession", () => {
     expect(noteClosed).not.toHaveBeenCalled();
   });
 
+  it("does not end what the user opened after a close that was not certain of the end", async () => {
+    leftOver.add(IMPLEMENTER);
+    expect(await call({ session: IMPLEMENTER })).toContain("Could not close");
+    leftOver.clear();
+    running.add(IMPLEMENTER);
+    loops.set("owner/repo#11", loop(11, IMPLEMENTER, "r-theirs"));
+    calls = [];
+    expect(await call({ session: IMPLEMENTER })).toContain("the user has opened it again");
+    expect([calls, loops.has("owner/repo#11")]).toEqual([[], true]);
+    running.clear();
+    expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
+  });
+
+  it("ends one that would not end the first time, though it still runs", async () => {
+    stillOpen.add(IMPLEMENTER);
+    running.add(IMPLEMENTER);
+    await call({ session: IMPLEMENTER });
+    stillOpen.clear();
+    expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
+  });
+
   it("leaves the reviewers of one that the user has opened again before the close", async () => {
     const ended = entry({ finished: "ended" });
     sessions.set(IMPLEMENTER, ended);

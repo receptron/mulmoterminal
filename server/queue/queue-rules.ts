@@ -99,8 +99,8 @@ export function directRefusal(request: StartRequest, asker: Asker, { facts: look
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
 }
 
-/** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again right
- *  before the start: it can have changed since it was put in. */
+/** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again when
+ *  its turn has come: it can have changed since it was put in. */
 export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | null {
   if (!facts.isOpen) return done(item, "it was closed before it was started.");
   if (facts.isPullRequest) return hold(item, "start-failed", "It is a pull request, not an issue.");

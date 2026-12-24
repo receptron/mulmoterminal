@@ -232,6 +232,10 @@ it("starts no other while one is being closed, which holds its place until that 
   writeFileSync(path.join(home, ".mulmoterminal", "config.json"), JSON.stringify({ maxIssueSessions: 1 }));
   let answer = "";
   const made: Server = await server({
+    close: (session) => {
+      world.held = world.held?.filter((id) => id !== session) ?? null;
+      return true;
+    },
     dropWorkspace: async () => {
       answer = await made.call("startIssueSession", { repo: "o/r", issue: 8 }, USER);
     },
