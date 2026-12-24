@@ -12,7 +12,7 @@ import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus"
 import { startMemoryTidy, startPromote, startRepeatPromote } from "../../../src/components/library/libraryPromoteStart";
 import { skillsViewEn } from "../../../src/i18n/skillsView/en";
 import type { LibraryConversation } from "../../../common/library";
-import { openingWithoutCell } from "../../../src/composables/openWithoutCell";
+import { openingWithoutCell, openWithoutCell } from "../../../src/composables/openWithoutCell";
 import { currentCollectionChatKey } from "../../../src/composables/useCollectionBrowse";
 import { dismissWithoutCell } from "../../../src/composables/chatsWithoutCell";
 import { MAX_TERMINALS } from "../../../src/components/gridTabs";
@@ -454,6 +454,51 @@ describe("sessions the full grid has no cell for (#4289)", () => {
     await pressOpen();
     expect([PROMOTED, STARTED].map((id) => cellOf(id) !== undefined)).toEqual([false, true]);
     expect(lines()).toEqual([ROOM, "1 session could not be checked, so it was not opened. Try again."]);
+  });
+
+  it("asks no more to try again for one that got its cell since, but does for another", async () => {
+    const again = "1 session could not be checked, so it was not opened. Try again.";
+    await waitingWithRoom();
+    [PROMOTED, STARTED].forEach((id) => occupancy.set(id, null));
+    await pressOpen();
+    await goTo("/github");
+    await (
+      await start(() => issue())
+    )({ outcome: "resumed", worktree: WORKTREE });
+    expect(cellOf(STARTED)).toBeDefined();
+    expect(lines()).toEqual([ROOM, again]);
+    unplaced = [{ id: PROMOTED, agent: "claude", cwd: "/w", reveal: false }];
+    await goTo("/wiki");
+    await goTo("/terminals");
+    await vi.waitFor(() => expect(lines()).toEqual([]));
+  });
+
+  it("goes on with the conversation one had left when it was started again", async () => {
+    await twoOverOneFree();
+    await (
+      await start(() => issue())
+    )({ outcome: "resumed", worktree: WORKTREE });
+    occupancy.set(STARTED, { attached: false, runningKey: null });
+    listed = [STARTED];
+    await closeFirst();
+    await closeFirst();
+    await pressOpen();
+    expect(cellOf(STARTED)).toMatchObject({ cwd: WORKTREE, opened: true });
+    expect(sessions().slice(-2)).toEqual([PROMOTED, STARTED]);
+  });
+
+  it("asks once however often it is told to open", async () => {
+    await waitingWithRoom();
+    let tell = (): void => {};
+    occupancyKnown = new Promise((resolve) => (tell = resolve));
+    await open().trigger("click");
+    expect(open().element.disabled).toBe(true);
+    void openWithoutCell();
+    tell();
+    await vi.waitFor(() => expect(openingWithoutCell.value).toBe(false));
+    await flushPromises();
+    const asked = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/sessions/occupancy"));
+    expect(asked).toHaveLength(2);
   });
 
   it("opens none that were dismissed while the server was asked", async () => {

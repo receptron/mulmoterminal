@@ -1,6 +1,6 @@
 // Opens the sessions the full grid had no cell for (NoCellBar.vue).
 import { ref } from "vue";
-import { chatsWithoutCell, couldNotCheck, forgetNotOpened, giveUpOpening, type WaitingChat } from "./chatsWithoutCell";
+import { chatsWithoutCell, forgetNotOpened, giveUpOpening, uncheckedChats, type WaitingChat } from "./chatsWithoutCell";
 import { onScreenNow, stillOnScreen } from "./onScreen";
 import { placeStartedChat } from "./placeStartedChat";
 import { readResumableList, readSessionOccupancy } from "./useDirLists";
@@ -36,7 +36,7 @@ export async function openWithoutCell(): Promise<void> {
   // One of them given its cell or dismissed meanwhile. By the entry, as the same session can be waiting anew.
   const waiting = answers.filter(({ chat }) => chatsWithoutCell.value.includes(chat));
   waiting.forEach(({ chat, state }) => (state === "ended" || state === "elsewhere") && giveUpOpening(chat, state));
-  couldNotCheck(waiting.filter(({ state }) => state === "unchecked").length);
+  uncheckedChats.value = waiting.filter(({ state }) => state === "unchecked").map(({ chat }) => chat);
   const here = stillOnScreen(screen);
   // Each one shown changes the screen, which is not the user going elsewhere.
   waiting.filter(({ state }) => state === "open").every(({ chat }) => placeStartedChat(chat.request, here ? onScreenNow() : screen, chat));

@@ -9,18 +9,17 @@ export interface WaitingChat {
   filingKey: string | null;
 }
 
-/** Sessions the user asked to open that were not: they ended, another window or tab has them, or the server did not say. */
+/** Sessions the user asked to open that were not: they ended, or another window or tab has them. */
 export interface NotOpened {
   ended: number;
   elsewhere: number;
-  unchecked: number;
 }
-const NONE: NotOpened = { ended: 0, elsewhere: 0, unchecked: 0 };
+const NONE: NotOpened = { ended: 0, elsewhere: 0 };
 
 export const chatsWithoutCell = shallowRef<readonly WaitingChat[]>([]);
+/** Those of them the server did not answer for when they were to be opened. */
+export const uncheckedChats = shallowRef<readonly WaitingChat[]>([]);
 export const chatsNotOpened = shallowRef<NotOpened>(NONE);
-
-const isWaiting = (id: string): boolean => chatsWithoutCell.value.some(({ request }) => request.id === id);
 
 const removeWaiting = (ids: readonly string[]): readonly WaitingChat[] => {
   const removed = chatsWithoutCell.value.filter(({ request }) => ids.includes(request.id));
@@ -33,9 +32,16 @@ export function gotCell(ids: readonly string[]): void {
   removeWaiting(ids).forEach(({ request, filingKey }) => filingKey && holdCollectionChat(filingKey, request, { show: false }));
 }
 
-/** One already waiting keeps its place. It is shown when it is opened, wherever it was started from. */
-export function keepWithoutCell(request: SpawnedChatRequest, filingKey: string | null): void {
-  if (!isWaiting(request.id)) chatsWithoutCell.value = [...chatsWithoutCell.value, { request: { ...request, behind: false, turnsPage: true }, filingKey }];
+/** One already waiting keeps its place, and goes on from where it was found since. It is shown when it is opened, wherever it was
+ *  started from. */
+export function keepWithoutCell(started: SpawnedChatRequest, filingKey: string | null): void {
+  const request = { ...started, behind: false, turnsPage: true };
+  const known = chatsWithoutCell.value.find((chat) => chat.request.id === request.id);
+  if (!known) chatsWithoutCell.value = [...chatsWithoutCell.value, { request, filingKey }];
+  else if (request.resumedIn !== undefined && request.resumedIn !== known.request.resumedIn) {
+    const found = { request, filingKey: filingKey ?? known.filingKey };
+    chatsWithoutCell.value = chatsWithoutCell.value.map((chat) => (chat === known ? found : chat));
+  }
 }
 
 export function giveUpOpening(chat: WaitingChat, why: "ended" | "elsewhere"): void {
@@ -43,12 +49,9 @@ export function giveUpOpening(chat: WaitingChat, why: "ended" | "elsewhere"): vo
   chatsNotOpened.value = { ...chatsNotOpened.value, [why]: chatsNotOpened.value[why] + 1 };
 }
 
-export function couldNotCheck(unchecked: number): void {
-  chatsNotOpened.value = { ...chatsNotOpened.value, unchecked };
-}
-
 export function forgetNotOpened(): void {
   chatsNotOpened.value = NONE;
+  uncheckedChats.value = [];
 }
 
 export function dismissWithoutCell(): void {
