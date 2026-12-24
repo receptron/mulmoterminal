@@ -9,6 +9,9 @@
 // sandbox loosened past what the remote ever sends: `allow-same-origin` beside `allow-scripts` would
 // run the remote's document as THIS origin.
 
+import { MD_PREVIEW_EMBED_PARAM } from "../../../common/mdPreviewMessage.js";
+import { wantsMdPreviewEmbed } from "../../files/mdPreviewEmbed.js";
+
 export const BYTES_SEGMENT = "/bytes";
 
 /** The response headers carried back, and nothing else of the remote's (no cookie, no cache rule). */
@@ -65,22 +68,30 @@ export function bytesPlan(header: (name: string) => string | null): BytesPlan {
 // they would load this machine's file at the same path.
 const RAW_LINK = /(["'(])\/api\/files\/raw\?/g;
 
-// A document in a tab of its own carries the file's source too, for the reader to see and to copy as it is: from its toolbar,
-// which holds the text copied, to the end of the <pre> beside it. Both come before the rendering and hold no tag of the
-// file's (server/files/renderedTabTools.ts).
-const SOURCE_OPENS = '<div class="tab-tools"';
+const BROWSE_ROUTES = "/api/files/browse/";
+
+/** Whether this path of the remote answers a document for a tab of its own, with a toolbar, and not one for the pane's frame. */
+export function isTabDocument(path: string): boolean {
+  const { pathname, searchParams } = new URL(path, "https://remote.invalid");
+  return pathname.startsWith(BROWSE_ROUTES) && !wantsMdPreviewEmbed(searchParams.get(MD_PREVIEW_EMBED_PARAM));
+}
+
+// Such a document carries the file's source too, for the reader to see and to copy as it is: from its toolbar, which holds
+// the text copied, to the end of the <pre> beside it. They open the <body> and hold no tag of the file's
+// (server/files/renderedTabTools.ts). In any other document these marks can only be the file's own HTML.
+const SOURCE_OPENS = /<body><div class="tab-tools"/;
 const SOURCE_CLOSES = "</pre>";
 
-/** Where the file's source is in the document, as `[from, to)`: empty when it carries none. */
+/** Where the file's source is in a tab's document, as `[from, to)`: empty when it carries none. */
 function sourceIn(html: string): [number, number] {
-  const from = html.indexOf(SOURCE_OPENS);
+  const from = html.search(SOURCE_OPENS);
   const closes = from < 0 ? -1 : html.indexOf(SOURCE_CLOSES, from);
   return closes < 0 ? [0, 0] : [from, closes];
 }
 
-/** A rendered document from `host`, with its links to the remote's files kept on that host. */
-export function rewriteRenderedDoc(html: string, host: string): string {
+/** A rendered document from `host`, with its links to the remote's files kept on that host. `isTab`: see `isTabDocument`. */
+export function rewriteRenderedDoc(html: string, host: string, isTab: boolean): string {
   const onHost = (part: string): string => part.replace(RAW_LINK, `$1/remote/${host}${BYTES_SEGMENT}/api/files/raw?`);
-  const [from, to] = sourceIn(html);
+  const [from, to] = isTab ? sourceIn(html) : [0, 0];
   return [onHost(html.slice(0, from)), html.slice(from, to), onHost(html.slice(to))].join("");
 }

@@ -128,8 +128,8 @@ route or the raw route, whose base is the workspace or a live session's director
 which send it under the same sandbox CSP — or, for a file outside the root, its one-file grant.
 
 For a file on a remote host the tab is the same document through the byte proxy
-(`/remote/<id>/bytes/…`, #4211), which refuses a response the remote did not sandbox, so opening it
-top-level gives it nothing the frame did not have. An HTML page and a file outside the root have no
+(`/remote/<id>/bytes/…`, #4211), which refuses a response the remote did not sandbox, so it
+keeps the opaque origin the frame gives it. It can navigate itself, as any tab can. An HTML page and a file outside the root have no
 tab there: the proxy has no route for them.
 
 A mermaid fence is the one diagram the preview draws itself (#2991), and how it does so is set by

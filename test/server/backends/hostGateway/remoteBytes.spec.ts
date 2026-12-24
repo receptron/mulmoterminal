@@ -4,7 +4,7 @@
 // policy, so the policy must be there, and nothing else of the remote's headers crosses.
 import { describe, it, expect } from "vitest";
 import { renderedTabDoc, tabToolLabelsFor } from "../../../../server/files/renderedTabTools";
-import { bytesPlan, rewriteRenderedDoc, sandboxes } from "../../../../server/backends/hostGateway/remoteBytes";
+import { bytesPlan, isTabDocument, rewriteRenderedDoc, sandboxes } from "../../../../server/backends/hostGateway/remoteBytes";
 
 const headersOf =
   (given: Record<string, string>) =>
@@ -105,10 +105,22 @@ describe("bytesPlan", () => {
   });
 });
 
+describe("isTabDocument", () => {
+  it.each([
+    ["/api/files/browse/md?cwd=%2Fp&path=a.md", true],
+    ["/api/files/browse/table?cwd=%2Fp&path=a.csv", true],
+    ["/api/files/browse/md?cwd=%2Fp&path=a.md&embed=1", false],
+    ["/htmlfile/abs/p/a.html", false],
+    ["/artifacts/html/a.html", false],
+  ])("%s: %s", (path, isTab) => {
+    expect(isTabDocument(path)).toBe(isTab);
+  });
+});
+
 describe("rewriteRenderedDoc", () => {
   it("points the document's pictures at the host's bytes", () => {
     const html = `<img src="/api/files/raw?cwd=%2Fsrv&amp;path=a.png"><img src='/api/files/raw?path=b.png'><div style="background:url(/api/files/raw?path=c.png)">`;
-    expect(rewriteRenderedDoc(html, "lx")).toBe(
+    expect(rewriteRenderedDoc(html, "lx", false)).toBe(
       `<img src="/remote/lx/bytes/api/files/raw?cwd=%2Fsrv&amp;path=a.png"><img src='/remote/lx/bytes/api/files/raw?path=b.png'><div style="background:url(/remote/lx/bytes/api/files/raw?path=c.png)">`,
     );
   });
@@ -122,12 +134,21 @@ describe("rewriteRenderedDoc", () => {
       nonce: "n",
       labels: tabToolLabelsFor("en", "markdown"),
     });
-    const rewritten = rewriteRenderedDoc(doc, "lx");
+    const rewritten = rewriteRenderedDoc(doc, "lx", true);
     expect(rewritten).toBe(doc.replace('<img src="/api', '<img src="/remote/lx/bytes/api'));
     expect(rewritten.split(source)).toHaveLength(doc.split(source).length);
   });
+
+  // Raw HTML in a Markdown file can say anything the toolbar does, and its pictures are still the remote's.
+  it.each([
+    ["the pane's frame", false, ""],
+    ["a tab, further down", true, "<p>x</p>"],
+  ])("rewrites past the file's own imitation of the toolbar in %s", (_where, isTab, before) => {
+    const imitation = `<body>${before}<div class="tab-tools"></div><img src="/api/files/raw?path=a.png"><pre>x</pre>`;
+    expect(rewriteRenderedDoc(imitation, "lx", isTab)).toContain(`<img src="/remote/lx/bytes/api/files/raw?path=a.png">`);
+  });
   it("leaves every other link alone", () => {
     const html = `<a href="/api/files/rawx?a">x</a> text /api/files/raw?path=a <script src="/api/files/mermaid/1/m.mjs"></script> <img src="https://example.com/api/files/raw?x">`;
-    expect(rewriteRenderedDoc(html, "lx")).toBe(html);
+    expect(rewriteRenderedDoc(html, "lx", false)).toBe(html);
   });
 });
