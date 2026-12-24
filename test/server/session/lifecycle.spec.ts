@@ -26,6 +26,7 @@ import {
   unpinSession,
 } from "../../../server/session/registry.js";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
+import { noteBox, textLeftInBox } from "../../../server/session/left-in-box.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
 import { tmuxKillSession } from "../../../server/infra/process/tmux.js";
 
@@ -176,6 +177,13 @@ describe("reap", () => {
     expect(activity.has(ID)).toBe(false);
   });
 });
+
+  it("forgets text that was left in the session's input box", () => {
+    ptys.set(ID, fakeEntry());
+    noteBox(ID, true);
+    createSessionLifecycle(makeDeps()).reap(ID);
+    expect(textLeftInBox(ID)).toBe(false);
+  });
 
 describe("setWorking / setWaiting", () => {
   // #3413: the newest hook event is kept where hooks come in; a flag set from anywhere else — the
