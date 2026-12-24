@@ -1,4 +1,4 @@
-import { pageSlice } from "./gridTabs";
+import { PAGE_SIZE, pageSlice } from "./gridTabs";
 import { isLocalCellOf, localCellOf } from "./localSessionCell";
 
 // Which cells the grid actually renders.
@@ -12,15 +12,25 @@ import { isLocalCellOf, localCellOf } from "./localSessionCell";
 // is not rendered cannot do. So the claimed one is rendered wherever it sits in the paging;
 // appended rather than substituted, because the page is what the user arranged and the extra cell
 // is invisible behind the overlay that asked for it.
+//
+// The fourth (#4288): the tile in use, `keptUid`, stays on the page when a sort puts it on another one. It takes the place of
+// the tile at that end of the page, so the others stay where the sort has them.
+function pageKeeping<T extends { uid: number }>(ordered: readonly T[], page: number, keptUid: number | null): T[] {
+  const shown = pageSlice([...ordered], page);
+  const kept = ordered.find(({ uid }) => uid === keptUid);
+  if (!kept || shown.length === 0 || shown.includes(kept)) return shown;
+  return ordered.indexOf(kept) < page * PAGE_SIZE ? [kept, ...shown.slice(1)] : [...shown.slice(0, -1), kept];
+}
 
-export function cellsToDisplay<T extends { session: string | null; remoteHost?: string | undefined }>(
+export function cellsToDisplay<T extends { uid: number; session: string | null; remoteHost?: string | undefined }>(
   ordered: readonly T[],
   page: number,
   zoomed: boolean,
   claimedSession: string | null | undefined,
+  keptUid: number | null = null,
 ): T[] {
   if (zoomed) return [...ordered];
-  const shown = pageSlice([...ordered], page);
+  const shown = pageKeeping(ordered, page, keptUid);
   if (!claimedSession || shown.some((cell) => isLocalCellOf(cell, claimedSession))) return shown;
   const claimed = localCellOf(ordered, claimedSession);
   return claimed ? [...shown, claimed] : shown;

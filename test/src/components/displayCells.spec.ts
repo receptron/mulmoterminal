@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { cellsToDisplay } from "../../../src/components/displayCells";
 
-const cells = (count: number) => Array.from({ length: count }, (_, i) => ({ session: `s${i}` }));
+const cells = (count: number) => Array.from({ length: count }, (_, i) => ({ uid: i, session: `s${i}` }));
 const sessions = (rows: { session: string | null }[]) => rows.map((r) => r.session);
 
 describe("cellsToDisplay", () => {
@@ -41,13 +41,51 @@ describe("cellsToDisplay", () => {
   // The claim names this machine's session (#4157): a remote cell carrying the same id on the page
   // is another conversation, and the local one is still added.
   it("adds the local claimed cell when a remote cell on the page carries the same id", () => {
-    const rows = [{ session: "s11", remoteHost: "box" }, ...cells(11).slice(1), { session: "s11" }];
+    const rows = [{ uid: 0, session: "s11", remoteHost: "box" }, ...cells(11).slice(1), { uid: 11, session: "s11" }];
     const shown = cellsToDisplay(rows, 0, false, "s11");
     expect(shown).toHaveLength(10);
-    expect(shown[9]).toEqual({ session: "s11" });
+    expect(shown[9]).toEqual({ uid: 11, session: "s11" });
   });
 
   it("never hands back the array it was given", () => {
     expect(cellsToDisplay(twelve, 0, true, null)).not.toBe(twelve);
+  });
+});
+
+// The tile in use stays on its page when a sort puts it on another one (#4288).
+describe("cellsToDisplay with a tile to keep", () => {
+  const rows = cells(21);
+  const uids = (page: number, kept: number | null, claimed: string | null = null) => cellsToDisplay(rows, page, false, claimed, kept).map(({ uid }) => uid);
+  const pageOf = (page: number) => uids(page, null);
+
+  it("puts it last when it is sorted after the page, first when before, in the place of the tile there", () => {
+    expect(uids(1, 20)).toEqual([...pageOf(1).slice(0, -1), 20]);
+    expect(uids(1, 2)).toEqual([2, ...pageOf(1).slice(1)]);
+  });
+
+  it("changes nothing when it is on the page, or gone", () => {
+    [0, 4, 8, 99].forEach((kept) => expect(uids(0, kept)).toEqual(pageOf(0)));
+  });
+
+  it("never changes how many tiles a page has, nor moves another tile", () => {
+    const cases = [0, 1, 2].flatMap((page) => rows.map(({ uid }) => ({ page, uid })));
+    cases.forEach(({ page, uid }) => {
+      const sorted = pageOf(page);
+      const shown = uids(page, uid);
+      expect(shown).toContain(uid);
+      expect(shown.map((other, at) => (other === uid ? sorted[at] : other))).toEqual(sorted);
+    });
+  });
+
+  it("shows an empty page as empty", () => {
+    expect(uids(3, 2)).toEqual([]);
+  });
+
+  it("keeps the order while zoomed", () => {
+    expect(cellsToDisplay(rows, 0, true, null, 20)).toEqual(rows);
+  });
+
+  it("adds a claimed cell that the kept one left out", () => {
+    expect(uids(0, 20, "s8")).toEqual([...pageOf(0).slice(0, -1), 20, 8]);
   });
 });

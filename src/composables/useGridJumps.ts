@@ -11,13 +11,22 @@ import { letGoOfPressed, useWentTo } from "./lateRemoteFocus";
 import { useGridSessionJump } from "./gridSessionJump";
 import { useGridDeepLink, type LinkedCells } from "./useGridDeepLink";
 
+interface CursorCell {
+  focusedCellUid: Ref<number | null>;
+  /** Hears which cell the grid is going to. */
+  goingTo: (uid: number) => void;
+}
+
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
-export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number | null>, order: () => readonly number[], links: LinkedCells) {
+export function useGridJumps(state: Ref<GridState>, cursor: CursorCell, order: () => readonly number[], links: LinkedCells) {
+  const { focusedCellUid } = cursor;
   const { wentTo, goingTo } = useWentTo(() => state.value.cells);
   const focusSoon = (uid: number | null): void => {
     const slot = uid === null ? null : slotKeyOfUid(state.value.cells, uid);
     if (slot !== null) void nextTick(() => conn.focus(slot));
-    if (uid !== null) goingTo(uid);
+    if (uid === null) return;
+    cursor.goingTo(uid);
+    goingTo(uid);
   };
   const moveGridFocus = (dir: -1 | 1): void => {
     const target = moveFocusUid(state.value, order(), focusedCellUid.value, dir);

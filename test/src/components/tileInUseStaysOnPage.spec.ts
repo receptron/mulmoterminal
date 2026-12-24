@@ -1,0 +1,240 @@
+// Sorted tiles with a full page: the terminal in use is not moved to another page by the sort (#4288). Through the grid the
+// app mounts and with real focus.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, onMounted, ref } from "vue";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { router } from "../../../src/router";
+import { PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
+import { paletteTerminals } from "../../../src/composables/commandPalette";
+import { placeSpawnedChat } from "../../../src/composables/useSpawnedChat";
+import { openTerminalAt } from "../../../src/composables/useNewTerminal";
+import { setActiveKeymap } from "../../../src/composables/activeKeymap";
+
+const { heard } = vi.hoisted(() => ({ heard: new Map<string, Set<(data: unknown) => void>>() }));
+vi.mock("../../../src/composables/usePubSub", () => {
+  const nothing = () => () => undefined;
+  const subscribe = (channel: string, hears: (data: unknown) => void) => {
+    const all = heard.get(channel) ?? new Set();
+    heard.set(channel, all.add(hears));
+    return () => all.delete(hears);
+  };
+  return { usePubSub: () => ({ subscribe, onReconnect: nothing, onConnect: nothing }) };
+});
+vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  focus: (key: string) => document.querySelector<HTMLElement>(`[data-slot="${key}"]`)?.focus(),
+}));
+
+const LAST = PAGE_SIZE - 1;
+const COUNT = PAGE_SIZE + 3;
+const uuid = (n: number, digit: string): string =>
+  `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
+const sessionOf = (uid: number): string => uuid(uid, "a");
+const ARRIVING = uuid(99, "b");
+
+// False for tiles that have no terminal yet, and so take no keyboard as they come on screen.
+let attachesWithFocus = true;
+// It focuses itself as it attaches unless told not to, the line attach() runs.
+const Terminal = defineComponent({
+  props: { cell: { type: Object as () => Cell, required: true } },
+  setup({ cell }) {
+    const input = ref<HTMLElement | null>(null);
+    onMounted(() => {
+      if (!input.value || takeAttachFocusHold(cellSlotKey(cell.id))) return;
+      if (attachesWithFocus && attachMayTakeFocus(input.value)) input.value.focus();
+    });
+    return () => h("textarea", { ref: input, class: "xterm-helper-textarea", "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
+  },
+});
+const Grid = defineComponent({
+  name: "TerminalGrid",
+  props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
+  emits: ["toggle-expand", "cwd", "close", "move", "focus-cell"],
+  setup:
+    (props, { emit }) =>
+    () =>
+      h(
+        "div",
+        props.cells.map((cell) => h("div", { key: cell.uid, "data-uid": cell.uid, onFocusin: () => emit("focus-cell", cell.uid) }, [h(Terminal, { cell })])),
+      ),
+});
+const GridView = (await import("../../../src/components/GridView.vue")).default;
+
+let wrapper: VueWrapper | null = null;
+let rows: Record<string, object> = {};
+const working = { working: true, waiting: false, event: null };
+const open = async (sortMode = "auto", page = 0): Promise<VueWrapper> => {
+  const cells = Array.from({ length: COUNT }, (_, uid) => ({ uid, id: uuid(uid, "c"), session: sessionOf(uid), cwd: `/w/${uid}` }));
+  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page, nextUid: COUNT, sortMode }));
+  wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
+  await flushPromises();
+  return wrapper;
+};
+const shown = (): number[] => [...document.querySelectorAll<HTMLElement>("[data-uid]")].map((tile) => Number(tile.dataset.uid));
+const typingIn = (): number | null => {
+  const uid = document.activeElement?.getAttribute("data-terminal");
+  return uid ? Number(uid) : null;
+};
+const typeIn = (uid: number): void => document.querySelector<HTMLElement>(`[data-terminal="${uid}"]`)?.focus();
+const becomes = async (uid: number, row: object): Promise<void> => {
+  rows[sessionOf(uid)] = row;
+  heard.get("sessions")?.forEach((hears) => hears({ id: sessionOf(uid), ...row }));
+  await flushPromises();
+};
+const stops = (uid: number): Promise<void> => becomes(uid, { working: false, waiting: false, event: null });
+const turnPage = async (page: number): Promise<void> => {
+  await wrapper?.findAll('nav[aria-label="Grid tabs"] button')[page]?.trigger("click");
+  await flushPromises();
+};
+const upTo = (count: number, from = 0): number[] => Array.from({ length: count }, (_, n) => n + from);
+
+beforeEach(async () => {
+  localStorage.clear();
+  heard.clear();
+  attachesWithFocus = true;
+  rows = Object.fromEntries(upTo(COUNT).map((uid) => [sessionOf(uid), working]));
+  await router.replace("/terminals");
+  globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+    if (String(url).includes("/api/activity")) return Response.json(rows);
+    if (String(url).includes("/api/config")) return Response.json({ cwd: "/w/0" });
+    if (String(url).includes("/api/sessions/unplaced")) return Response.json({ sessions: [] });
+    return Response.json({});
+  });
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  setActiveKeymap({});
+});
+
+describe("the terminal in use on sorted tiles", () => {
+  it("stays on the page when a session arrives ahead of it, and keeps the keyboard", async () => {
+    await open();
+    typeIn(LAST);
+    placeSpawnedChat({ id: ARRIVING, agent: "claude", draft: false, aside: true }, { reveal: false });
+    await flushPromises();
+    expect(shown()).toEqual([COUNT, ...upTo(LAST - 1), LAST]);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("stays when another terminal calls ahead of it", async () => {
+    await open();
+    typeIn(LAST);
+    await stops(COUNT - 1);
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST - 1), LAST]);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("stays on a later page when it would come up to an earlier one, and moves none of the others", async () => {
+    await open("auto", 1);
+    typeIn(PAGE_SIZE + 1);
+    await stops(PAGE_SIZE + 1);
+    expect(shown()).toEqual([PAGE_SIZE + 1, PAGE_SIZE, PAGE_SIZE + 2]);
+    expect(typingIn()).toBe(PAGE_SIZE + 1);
+  });
+
+  it("stays while another screen is in front of the grid", async () => {
+    await open();
+    typeIn(LAST);
+    await router.push("/github");
+    await stops(COUNT - 1);
+    await router.push("/terminals");
+    await flushPromises();
+    expect(shown()).toContain(LAST);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("moves within the page as the sort says", async () => {
+    await open();
+    typeIn(LAST);
+    await stops(LAST);
+    expect(shown()).toEqual([LAST, ...upTo(LAST)]);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("takes its sorted place once another terminal is used, and no other tile moves", async () => {
+    await open();
+    typeIn(LAST);
+    await stops(COUNT - 1);
+    typeIn(2);
+    await flushPromises();
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST)]);
+    expect(typingIn()).toBe(2);
+  });
+
+  it("takes its sorted place when the page is turned, and is there", async () => {
+    await open();
+    attachesWithFocus = false;
+    typeIn(LAST);
+    await stops(COUNT - 1);
+    await turnPage(1);
+    expect(shown()).toEqual([LAST, PAGE_SIZE, PAGE_SIZE + 1]);
+    await turnPage(0);
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST)]);
+  });
+
+  it("makes way for the terminal gone to, when that is the one left out", async () => {
+    await open();
+    typeIn(LAST);
+    await stops(COUNT - 1);
+    expect(shown()).not.toContain(LAST - 1);
+    paletteTerminals.value?.goTo(LAST - 1);
+    await flushPromises();
+    expect(typingIn()).toBe(LAST - 1);
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST)]);
+  });
+
+  it("makes way for a terminal opened here, when that is the one left out", async () => {
+    await open();
+    typeIn(LAST);
+    for (const uid of upTo(LAST)) await stops(uid);
+    // Idle, and after the other idle ones: the last place of the page.
+    openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")));
+    await flushPromises();
+    expect(shown()).toEqual([...upTo(LAST), COUNT]);
+    expect(typingIn()).toBe(COUNT);
+  });
+
+  it("stays on the page it is on after it was enlarged", async () => {
+    const grid = await open();
+    grid.findComponent(Grid).vm.$emit("toggle-expand", LAST);
+    await flushPromises();
+    grid.findComponent(Grid).vm.$emit("toggle-expand", LAST);
+    await flushPromises();
+    expect(shown()).toEqual(upTo(PAGE_SIZE));
+    await stops(COUNT - 1);
+    expect(shown()).toContain(LAST);
+  });
+
+  it("goes where a sort just picked puts it", async () => {
+    const grid = await open("manual");
+    attachesWithFocus = false;
+    typeIn(LAST);
+    await stops(COUNT - 1);
+    expect(shown()).toEqual(upTo(PAGE_SIZE));
+    grid.findComponent({ name: "AppToolbar" }).vm.$emit("set-sort", "auto");
+    await flushPromises();
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST)]);
+  });
+
+  it("does not come back to a page it was opened from in manual order", async () => {
+    await open("manual");
+    typeIn(0);
+    openTerminalAt("/w/new", cellSlotKey(uuid(0, "c")));
+    await flushPromises();
+    expect(shown()).toHaveLength(PAGE_SIZE);
+    expect(shown()).toEqual([0, COUNT, ...upTo(PAGE_SIZE - 2, 1)]);
+  });
+
+  it("goes to the next page in manual order when it is moved there", async () => {
+    const grid = await open("manual");
+    attachesWithFocus = false;
+    typeIn(LAST);
+    grid.findComponent(Grid).vm.$emit("move", LAST, 1);
+    await flushPromises();
+    expect(shown()).toEqual([...upTo(LAST), PAGE_SIZE]);
+  });
+});

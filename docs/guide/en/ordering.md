@@ -52,6 +52,9 @@ Empty cells, where nothing has been started yet, always come last.
   stay put.
 - A page holds 9 cells, but the order is worked out across all pages. A cell on page 3 that calls you
   moves ahead of every cell that does not need you, so it comes up toward page 1.
+- The terminal you are using is not moved to another page. Sorted onto one, it stays at the edge of the
+  page you are on, in the place of one other cell, until you use another terminal, go to another page or
+  pick another order. The other cells are sorted as usual. This holds for every order except **Manual**.
 - In this order you cannot move cells by hand (the move buttons are hidden).
 
 ## Manual {#manual}
