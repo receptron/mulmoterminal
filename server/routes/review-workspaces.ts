@@ -18,6 +18,8 @@ export interface ReviewWorkspaceDeps {
   recordSpawn: (child: string, parent: string) => void;
   markVisible: (session: string, agent: TerminalAgent) => void;
   isRunning: (session: string) => boolean;
+  /** Rejects unless it is certain that no agent works in the directory. */
+  requireNoAgentIn: (dir: string) => Promise<void>;
 }
 
 const NOT_OURS = "its worktree is not one this server made";
@@ -44,11 +46,13 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
     }
   };
   const startIn = async (workspace: string, clone: string, spec: Parameters<ReviewWorkspaces["start"]>[0]): ReturnType<ReviewWorkspaces["start"]> => {
+    // The checkout below throws away what is there. One could not be closed, was left by a server before, or is the user's.
+    await deps.requireNoAgentIn(workspace);
     const placed = await checkoutReviewHead(deps.worktree, clone, workspace, spec.pr, spec.head);
     if (placed !== null) return placed;
     cloneOfWorkspace.set(workspace, clone);
     try {
-      const { sessionId } = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true });
+      const { sessionId } = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true, alone: true });
       putIn.set(workspace, new Set(putIn.get(workspace)).add(sessionId));
       deps.recordSpawn(sessionId, spec.author);
       deps.markVisible(sessionId, spec.agent);

@@ -12,8 +12,6 @@ import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "../../git/wtTestUtil.js";
 const known = vi.hoisted(() => ({
   held: [] as string[] | null,
   dirs: new Map<string, string[]>() as Map<string, string[]> | null,
-  cursorIn: "",
-  onCursorAsked: (): void => undefined,
   canReadCopilot: true,
 }));
 // The real tmux server must not be probed from a test: mocked to "nobody holds anything", which
@@ -29,14 +27,6 @@ vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOr
   certainCopilotSessionsForCwd: async () => {
     if (!known.canReadCopilot) throw new Error("copilot's sessions could not be read");
     return [];
-  },
-}));
-
-vi.mock("../../../../server/agents/cursor/cursor-sessions.js", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  cursorSessionExistsForCwd: async (id: string, cwd: string) => {
-    known.onCursorAsked();
-    return id === SESSION && cwd === known.cursorIn;
   },
 }));
 
@@ -141,10 +131,10 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
 
   it("goes by what is remembered of a session that no directory is told for", async () => {
     known.dirs = new Map([[SESSION, []]]);
+    // It could be anywhere: a hidden session gets no cell, and with it no remembered directory.
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow(`it is not known where session ${SESSION} works`);
+    markDevTerminalSession(SESSION, "/elsewhere");
     await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
-    known.cursorIn = worktree;
-    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
-    known.cursorIn = "";
     markDevTerminalSession(SESSION, worktree);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
     // With a terminal here it is known to be a shell.
@@ -157,17 +147,6 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
     await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
     known.dirs = new Map([[SESSION, [worktree]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
-  });
-
-  it("counts an agent that loses its terminal while another session is looked up", async () => {
-    started("claude", worktree);
-    known.dirs = new Map([
-      [SESSION, [worktree]],
-      ["another", []],
-    ]);
-    known.onCursorAsked = () => void ptys.delete(SESSION);
-    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
-    known.onCursorAsked = () => undefined;
   });
 
   it("knows the worktree by another spelling", async () => {

@@ -320,6 +320,7 @@ describe("implementerSpawn", () => {
       allTools: true,
       networkAccess: true,
       neverAsk: true,
+      alone: true,
       writableRoots: ["/wt/7.git"],
     });
   });

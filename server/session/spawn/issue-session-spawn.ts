@@ -5,6 +5,7 @@
 // GUI-started chat gets, which is why spawnSeededSession is not reused as it stands. What each
 // agent needs to get there differs (codex and copilot take a flag, cursor's file has to be written
 // and approved first), so each has its own entry, kept in step with its cell in ws-routes.ts.
+import { startAlone } from "../alone-in-dir.js";
 import { randomUUID } from "node:crypto";
 import { isTerminalAgent, type TerminalAgent } from "../../../common/sessionAgent.js";
 import { accountsForAgent, isAccountAgent, type AccountAgent, type AgentAccount } from "../../../common/agentAccounts.js";
@@ -59,6 +60,8 @@ export interface IssueSessionOptions {
   /** More paths codex's sandbox may write (the worktree's git metadata, for an implementer). The
    *  other agents ignore it. */
   writableRoots?: readonly string[];
+  /** Fail rather than start beside another agent in the directory. */
+  alone?: boolean;
 }
 
 /** `account` is an id `requestedIssueAccount` accepted for this agent, or null for the default login. */
@@ -168,21 +171,20 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
     await deps.reserveWorktreeEnv(cwd);
     // Bound BEFORE the spawn: the spawn reads the binding to choose the login it runs under.
     if (account !== null && isAccountAgent(agent)) await deps.bindAccount(agent, sessionId, account);
-    const typedInto = await AGENT_SPAWN[agent](
-      {
-        sessionId,
-        cwd,
-        seed,
-        run,
-        claudePermissionMode: options.claudePermissionMode,
-        claudeAllowedTools: options.claudeAllowedTools ?? [],
-        allTools: options.allTools === true,
-        networkAccess: options.networkAccess === true,
-        neverAsk: options.neverAsk === true,
-        writableRoots: options.writableRoots ?? [],
-      },
-      deps,
-    );
+    const request: SpawnRequest = {
+      sessionId,
+      cwd,
+      seed,
+      run,
+      claudePermissionMode: options.claudePermissionMode,
+      claudeAllowedTools: options.claudeAllowedTools ?? [],
+      allTools: options.allTools === true,
+      networkAccess: options.networkAccess === true,
+      neverAsk: options.neverAsk === true,
+      writableRoots: options.writableRoots ?? [],
+    };
+    const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
+    const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());
     const { onSeedSent } = options;
     if (typedInto === null) onSeedSent?.();
     else if (onSeedSent) typedInto.onPromptSent = onSeedSent;

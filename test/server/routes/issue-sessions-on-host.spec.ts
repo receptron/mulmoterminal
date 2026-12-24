@@ -18,6 +18,7 @@ const world = vi.hoisted(() => ({
   dirs: new Map<string, string[]>(),
   worktreeOf: [] as unknown[][],
   replaced: null as Error | null,
+  reviewSettings: {} as object | string,
   occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
   issue: {} as object,
   prs: [] as object[],
@@ -39,7 +40,8 @@ vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
     return { ok: true, stdout: JSON.stringify(kind === "pr" ? world.prs : { ...world.issue, number: Number(args.at(-1)?.split("/").at(-1)) }), stderr: "" };
   },
 }));
-vi.mock("../../../server/git/worktree-identity.js", () => ({
+vi.mock("../../../server/git/worktree-identity.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   requireWorktreeOf: async (...of: unknown[]) => {
     world.worktreeOf.push(of);
     if (world.replaced) throw world.replaced;
@@ -109,7 +111,7 @@ async function server({
     },
     review: { loops, close, dropWorkspace },
     cloneOf: async () => "/clone",
-    reviewSettingsIn: () => ({}) as never,
+    reviewSettingsIn: () => world.reviewSettings as never,
   });
   if (isListening) startSavedWork();
   if (isUserHere) noteUserSession(USER);
@@ -132,6 +134,7 @@ beforeEach(() => {
   vi.stubEnv("USERPROFILE", home);
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
   world.replaced = null;
+  world.reviewSettings = {};
   world.prAsks = 0;
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
@@ -275,6 +278,19 @@ it("starts nobody where an agent works that no list of conversations shows, and 
   expect(world.spawned).toHaveLength(1);
 });
 
+it("starts nothing that waited once its reviewer is no longer declared, and says so", async () => {
+  world.held = null;
+  const made = await server();
+  await made.call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
+  world.reviewSettings = "o/r declares no reviewer";
+  world.held = [];
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(JSON.stringify(saved()[0])).toContain("declares no reviewer");
+  });
+  expect(world.spawned).toEqual([]);
+});
+
 it("starts nobody in what is not the worktree of that clone any more", async () => {
   world.replaced = new Error("/wt/7 is not a worktree of /clone");
   const made = await server();
@@ -283,7 +299,7 @@ it("starts nobody in what is not the worktree of that clone any more", async () 
   world.replaced = null;
   await made.call("startIssueSession", ISSUE, USER);
   expect(world.spawned).toHaveLength(1);
-  expect(world.worktreeOf.at(-1)).toEqual([expect.any(String), "/wt/7", "issue/7"]);
+  expect(world.worktreeOf.at(-1)).toEqual([{ clone: "/clone", repo: "o/r", branch: "issue/7" }, "/wt/7"]);
 });
 
 it("does not take a shell that is left for the implementer of the server before", async () => {

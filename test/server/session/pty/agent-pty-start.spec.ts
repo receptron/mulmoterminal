@@ -60,6 +60,7 @@ vi.mock("../../../../server/session/registry.js", () => ({
 }));
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
+const { startAlone } = await import("../../../../server/session/alone-in-dir.js");
 const { heldSessions } = await import("../../../../server/session/agents-at-work.js");
 const { activity, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
@@ -115,6 +116,14 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("startAgentPty", () => {
+  it("starts nothing for one that is to be alone where another has come", async () => {
+    const start = generateStart(0);
+    ptys.set("another", { cwd: start.cwd, agent: "claude" } as never);
+    await expect(startAlone(start.sessionId, start.cwd, async () => startAgentPty(start))).rejects.toThrow("already works in");
+    expect(spawnCalls).toEqual([]);
+    expect(ptys.has(start.sessionId)).toBe(false);
+  });
+
   // It can lose this terminal before anything has looked, and a shell left beside it must not count as the agent for ever.
   it.each([
     ["started under the recorder", { reattached: false, psmux: false }, true],

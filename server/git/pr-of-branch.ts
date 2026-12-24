@@ -16,7 +16,7 @@ export interface BranchPr {
 
 const FIELDS = "number,state,closedAt,mergedAt,isCrossRepository";
 // Enough that those of forks do not crowd out the one from the repository.
-const MAX_ROWS = "100";
+export const MAX_ROWS = 100;
 
 const isPrState = (value: string): value is PrState => value === "OPEN" || value === "MERGED" || value === "CLOSED";
 
@@ -36,7 +36,7 @@ const endedBefore = (row: Record<string, unknown>, sinceMs: number): boolean => 
 
 /** `gh pr list` output with `FIELDS`, newest first, as the newest PR from the repository itself that was
  *  not already over before `sinceMs` — null when there is none, PR_UNREADABLE when the answer is not
- *  a list at all. */
+ *  a list at all, or a full one without it: it may be behind those listed. */
 export function parseBranchPr(stdout: string, sinceMs: number): BranchPr | null | typeof PR_UNREADABLE {
   let parsed: unknown;
   try {
@@ -51,14 +51,14 @@ export function parseBranchPr(stdout: string, sinceMs: number): BranchPr | null 
     (row) =>
       isRecord(row) && row.isCrossRepository === false && typeof row.number === "number" && isPrState(readString(row.state)) && !endedBefore(row, sinceMs),
   );
-  if (!isRecord(newest) || typeof newest.number !== "number") return null;
+  if (!isRecord(newest) || typeof newest.number !== "number") return rows.length < MAX_ROWS ? null : PR_UNREADABLE;
   const state = readString(newest.state);
   return isPrState(state) ? { number: newest.number, state } : null;
 }
 
 /** Null when there is no PR yet; PR_UNREADABLE when gh could not be asked, which is not the same. */
 export async function fetchBranchPr(repo: string, branch: string, sinceMs: number): Promise<BranchPr | null | typeof PR_UNREADABLE> {
-  const args = ["pr", "list", "--repo", `${GITHUB_HOST}/${repo}`, "--head", branch, "--state", "all", "--json", FIELDS, "--limit", MAX_ROWS];
+  const args = ["pr", "list", "--repo", `${GITHUB_HOST}/${repo}`, "--head", branch, "--state", "all", "--json", FIELDS, "--limit", String(MAX_ROWS)];
   const result = await runGh(args);
   return result.ok ? parseBranchPr(result.stdout, sinceMs) : PR_UNREADABLE;
 }

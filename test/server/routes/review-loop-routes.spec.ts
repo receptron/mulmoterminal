@@ -96,7 +96,7 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
     isRunning: (session) => running.has(session),
     runsUnopened: (session) => unopened.has(session),
     agentOf,
-    close,
+    close: async (session) => close(session),
     workspaces: { start: startReviewer, move: moveReviewer, drop: dropWorkspace },
   });
   const requestRoute = map["/api/plugin/requestReview"];
@@ -420,7 +420,7 @@ describe("endReview", () => {
     await call(requestRoute, req(BODY));
     await roundsEnded(1);
     const message = await call(endRoute, req({ repo: "owner/repo", pr: 7 }));
-    expect(message).toMatch(/could not be closed: it is still running/);
+    expect(message).toMatch(/could not be closed: it may still be running/);
     expect(message).not.toMatch(/and closed reviewer/);
   });
 
@@ -545,7 +545,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     expect(await call(endRoute, req(UNNAMED))).toMatch(/while its reviewer was starting/);
     expect(close).not.toHaveBeenCalled();
     finish();
-    expect(await starting).toMatch(/ended while its reviewer was starting, so the reviewer was closed/);
+    expect(await starting).toMatch(/ended while its reviewer was starting\. The reviewer was closed/);
     expect(close).toHaveBeenCalledWith(REVIEWER2);
     expect(dropWorkspace).toHaveBeenCalledWith(expect.objectContaining({ reviewer: REVIEWER2, workspace: WORKSPACE }));
     expect(loops.size).toBe(0);
@@ -579,7 +579,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     });
     unreadable.add(OTHER);
     close.mockImplementationOnce(() => false);
-    expect(await call(requestRoute, req(UNNAMED))).toMatch(/cannot be read/);
+    expect(await call(requestRoute, req(UNNAMED))).toMatch(/cannot be read.*could not be closed/);
     // It may be at work there still.
     expect(dropWorkspace).not.toHaveBeenCalled();
     expect(await call(requestRoute, req(UNNAMED))).toMatch(/cannot be read/);
@@ -592,7 +592,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     await call(routes().requestRoute, req(UNNAMED));
     await roundsEnded(1);
     close.mockImplementation(() => false);
-    expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/still running/);
+    expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/may still be running/);
     expect(dropWorkspace).not.toHaveBeenCalled();
     loops.set("owner/repo#7", {
       ...{ repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER2 },

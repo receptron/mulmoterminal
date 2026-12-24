@@ -5,14 +5,26 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
 type Given = Record<string, (session: string) => unknown> & { ask?: Given };
-const given = vi.hoisted(() => ({ loops: {} as object, issues: {} as object }));
+const held = vi.hoisted(() => ({ now: null as string[] | null }));
+const given = vi.hoisted(() => ({ loops: {} as object, issues: {} as object, workspaces: {} as object }));
 vi.mock("../../../server/routes/review-loop-routes.js", () => ({ mountReviewLoopRoutes: (_app: unknown, deps: object) => (given.loops = deps) }));
 vi.mock("../../../server/routes/issue-sessions-on-host.js", () => ({ mountIssueSessions: (_app: unknown, deps: object) => (given.issues = deps) }));
+vi.mock("../../../server/routes/review-workspaces.js", () => ({ reviewWorkspaces: (deps: object) => (given.workspaces = deps) }));
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  tmuxHeldIfInstalled: async () => held.now,
+}));
+vi.mock("../../../server/infra/process/tmux-routes.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  // As when tmux gave no answer: it says that the session has ended.
+  endTmuxSession: () => ({ ended: true }),
+}));
 vi.mock("../../../server/git/clone-to-work-in.js", () => ({ cloneToWorkIn: () => async () => "checked" }));
 
 const scratch = takeScratchHome("mt-review-host-");
 const { mountReviewRoutes } = await import("../../../server/routes/app-routes.js");
 const { noteClientLost } = await import("../../../server/session/agents-at-work.js");
+const { requireNoAgentIn } = await import("../../../server/session/credentials/worktree-session-limit.js");
 const { ptys } = await import("../../../server/session/registry.js");
 scratch.release();
 
@@ -34,6 +46,19 @@ it("goes by what tmux holds too, for authors, reviewers and those a line is type
   expect(asked(loops.runsUnopened)).toEqual([true, false, false]);
   expect(asked(issues.ask?.runsUnopened)).toEqual([true, false, false]);
   expect(asked(loops.agentOf)).toEqual(["claude", "codex", undefined]);
+});
+
+it("takes a reviewer for closed only when it is certain to be gone", async () => {
+  const { close } = given.loops as Given;
+  expect(await close?.("s")).toBe(false);
+  held.now = ["s"];
+  expect(await close?.("s")).toBe(false);
+  held.now = [];
+  expect(await close?.("s")).toBe(true);
+});
+
+it("puts a reviewer only where nobody works", () => {
+  expect((given.workspaces as Given).requireNoAgentIn).toBe(requireNoAgentIn);
 });
 
 it("cuts an implementer's work only in a clone that was checked", async () => {

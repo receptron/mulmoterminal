@@ -68,6 +68,8 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
     "removes a pushed worktree and its local branch, and leaves the remote branch",
     async () => {
       const wt = await worktreeWithPushedCommit();
+      // Git tells the two apart by a longer name of the branch.
+      run(repo, "tag", wt.branch);
       expect(await worktreeFacts(wt.path)).toEqual({ exists: true, dirty: false, unpushed: 0 });
       expect(await removed(wt.path, wt.branch)).toEqual({ removed: true });
       expect(existsSync(wt.path)).toBe(false);

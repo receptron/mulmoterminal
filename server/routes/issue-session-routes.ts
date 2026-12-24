@@ -65,6 +65,7 @@ export const implementerSpawn =
       allTools: true,
       networkAccess: true,
       neverAsk: true,
+      alone: true,
       writableRoots: await gitRootsOf(cwd),
     });
 

@@ -4,7 +4,7 @@
 import type { CiState } from "../../common/ghItems.js";
 import type { CodexVerdict } from "../../common/githubBoard.js";
 import { isRecord } from "../../common/isRecord.js";
-import { isRepoEntry } from "../../common/repoEntry.js";
+import { githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { parseVerdictLine } from "../git/codexVerdict.js";
@@ -56,7 +56,7 @@ function targetOf(record: Record<string, unknown>): ReviewTarget | null {
   const repo = typeof record.repo === "string" ? record.repo.trim() : "";
   const pr = record.pr;
   if (!isRepoEntry(repo) || repo.length > MAX_REPO_CHARS || typeof pr !== "number" || !Number.isInteger(pr) || pr < 1) return null;
-  return { repo, pr };
+  return { repo: githubRepoName(repo) ?? repo, pr };
 }
 
 const TARGET_REQUIRED = "`repo` must be owner/repo and `pr` a pull request number.";

@@ -89,7 +89,7 @@ beforeEach(async () => {
       const hasNoTerminal = session === REVIEWER ? reviewerGone : authorUnopened;
       return hasNoTerminal ? undefined : "codex";
     },
-    close: () => true,
+    close: async () => true,
     workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
   const app = { post: (path: string, handler: Handler) => (routes[path] = handler) } as unknown as Express;
