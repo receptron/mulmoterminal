@@ -296,10 +296,11 @@ jobs:
         if: steps.scope.outputs.code == 'true'
 
   # A scheduled run is the only one that tests macOS, so its failure has to reach someone:
-  # report-scheduled-failure.yaml files or comments on one issue. cancelled() covers a timeout.
+  # report-scheduled-failure.yaml files or comments on one issue. always(), because a job cancelled for want of a
+  # runner makes neither failure() nor cancelled() true; that workflow decides whether there is anything to report.
   report-failure:
     needs: [checks, test, package-smoke]
-    if: (failure() || cancelled()) && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule'
     permissions:
       actions: read
       contents: read

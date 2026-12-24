@@ -1,4 +1,4 @@
-# Called by the last job of a scheduled workflow when that run failed or was cancelled. macOS (ci.yml)
+# Called by the last job of every scheduled run; files nothing when each job succeeded or was skipped. macOS (ci.yml)
 # and Windows lint/typecheck/build (windows-daily.yaml) run only on a schedule, so without this a red
 # night is seen only by whoever opens the Actions tab.
 #
@@ -31,10 +31,15 @@ jobs:
         run: |
           set -euo pipefail
           title="${WORKFLOW_NAME}: scheduled run failed"
-          # The run is still in progress (this job is part of it); every job it waited on has finished.
+          # Whatever is not known to be fine is reported, so an outcome nobody listed here is not a silent one.
+          # The caller's own job is left out by name: it is this one, still running.
           jobs=$(gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json jobs \
-            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | "- \(.name): \(.conclusion)"')
-          body=$(printf '%s\n\n%s\n' "$RUN_URL" "${jobs:-"(no job reported failure; the run itself was cancelled)"}")
+            --jq '.jobs[] | select((.name | startswith("report-failure") | not) and .conclusion != "success" and .conclusion != "skipped") | "- \(.name): \(if (.conclusion // "") == "" then .status else .conclusion end)"')
+          if [ -z "$jobs" ]; then
+            echo "Every job succeeded or was skipped."
+            exit 0
+          fi
+          body=$(printf '%s\n\n%s\n' "$RUN_URL" "$jobs")
           # --search is fuzzy, so the exact title is checked again here.
           number=$(TITLE="$title" gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
             --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
