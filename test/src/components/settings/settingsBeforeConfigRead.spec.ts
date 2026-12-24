@@ -122,7 +122,10 @@ describe("Settings before the config has been read", () => {
     answer = () => new Response(JSON.stringify(FILE));
     await readAgain();
     expect(w.find(UNREAD).exists()).toBe(false);
-    expect(document.activeElement).toBe(w.get('[data-testid="settings-pane"]').element);
+    const panel = w.get<HTMLElement>('[data-testid="settings-pane"]').element;
+    expect(document.activeElement).toBe(panel);
+    // Not -1: Tab would pass it by, and a section without a control could not be scrolled from the keyboard.
+    expect(panel.tabIndex).toBe(0);
     const section = w.get(pane("prRepos"));
     await section.get("input[type=text]").setValue("o/a");
     await section

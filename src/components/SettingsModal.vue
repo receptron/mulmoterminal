@@ -342,7 +342,7 @@ useModalKeyboard({
         <div
           :id="SETTINGS_PANE_ID"
           ref="paneEl"
-          tabindex="-1"
+          tabindex="0"
           class="min-w-0 flex-1 overflow-y-auto px-4 pb-4"
           role="tabpanel"
           :aria-labelledby="`settings-tab-${activeTab}`"
