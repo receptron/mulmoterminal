@@ -91,6 +91,7 @@ export function server(): IssueQueueOnHost {
   world.starter = createIssueStarter({
     sessions: world.sessions,
     isRunning,
+    closing: world.closing,
     isGitHub: () => true,
     limit: () => world.limit,
     cloneOf: async () => "/clone",

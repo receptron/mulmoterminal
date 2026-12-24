@@ -71,6 +71,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
   keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning: isAtWorkOnHost });
   const starter = mountIssueSessionRoutes(app, {
     sessions: issueSessions,
+    closing,
     isRunning: isAtWorkOnHost,
     isGitHub,
     limit: getMaxIssueSessions,

@@ -184,6 +184,18 @@ describe("a start", () => {
     expect(startedIssues()).toEqual([9]);
   });
 
+  it("waits while the implementer before it is closed, which may fail", async () => {
+    await startedBy(ask(7), USER);
+    world.closing.add("o/r#7");
+    world.sessions.delete("s-7");
+    await world.queue.add(ask(8), USER);
+    await settled();
+    expect(stateOf(8)).toBe("queued");
+    world.closing.clear();
+    await settled();
+    expect(stateOf(8)).toBe("running");
+  });
+
   it("is made at once for one that was just added, without waiting for the next pass", async () => {
     await world.queue.add(ask(7), USER);
     await vi.waitFor(() => expect(startedIssues()).toEqual([7]));
