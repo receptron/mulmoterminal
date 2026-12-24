@@ -33,15 +33,20 @@ runs:
           echo "$EVENT_NAME is not a pull request — nothing to narrow against."
           exit 0
         fi
-        if ! changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"; then
+        # --no-renames, so moving a code file into docs/ still lists the path it left.
+        if ! changed="$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA")"; then
           echo "code=true" >> "$GITHUB_OUTPUT"
           echo "Could not diff $BASE_SHA..$HEAD_SHA — running everything."
           exit 0
         fi
         printf '%s\n' "$changed"
-        if printf '%s\n' "$changed" | grep -qvE '^(docs/|plans/)|\.md$'; then
-          echo "code=true" >> "$GITHUB_OUTPUT"
-        else
+        # Only grep's "no line selected" (1) narrows; any other failure runs everything. Not `grep -q`:
+        # it stops reading at the first match, which kills printf on a list larger than the pipe (#4304).
+        status=0
+        printf '%s\n' "$changed" | grep -vE '^(docs/|plans/)|\.md$' > /dev/null || status=$?
+        if [ "$status" -eq 1 ]; then
           echo "code=false" >> "$GITHUB_OUTPUT"
           echo "Only docs, plans and markdown changed."
+        else
+          echo "code=true" >> "$GITHUB_OUTPUT"
         fi

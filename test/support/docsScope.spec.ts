@@ -163,7 +163,7 @@ describe("judgeSpec", () => {
 describe("the repository", () => {
   it("decides docs-only with the same pattern as the changed-scope action", () => {
     const action = fs.readFileSync(path.join(REPO_ROOT, ".github/actions/changed-scope/action.yml"), "utf8");
-    expect(action).toContain(`grep -qvE '${DOCS_SCOPE_PATTERN.source.replaceAll("\\/", "/")}'`);
+    expect(action).toContain(`grep -vE '${DOCS_SCOPE_PATTERN.source.replaceAll("\\/", "/")}'`);
   });
 
   it("imports no docs file from any module a spec can import", () => {
