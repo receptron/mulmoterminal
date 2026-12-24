@@ -62,6 +62,14 @@ it("says where each agent is known to be, and nothing for a tmux that did not an
   expect(await tmuxAgentDirs()).toEqual(new Map());
 });
 
+it.each([
+  ["a tab", `mt-${ID}\t/wt/a\tb\t/wt/a\tb\t/wt/a\tb\n`],
+  ["a line break", `mt-${ID}\t/wt/a\nb\t/wt/a\nb\t/wt/a\nb\n`],
+])("says nothing rather than something wrong when a directory has %s in its name", async (_what, stdout) => {
+  reply.now = { status: 0, stdout, stderr: "" };
+  expect(await tmuxAgentDirs()).toBeNull();
+});
+
 it("asks psmux by its sessions, also as the first thing that asks for tmux at all", async () => {
   which.version = "tmux 3.4\npsmux 3.4.0 (abc)\n";
   vi.resetModules();

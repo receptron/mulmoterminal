@@ -11,7 +11,7 @@ import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import { heldSessions, isAtWorkOnHost } from "../session/agents-at-work.js";
 import { messageOf } from "../errors.js";
 import { keepForWork } from "../session/kept-for-work.js";
-import { markUnplacedSession, placedSessionsHydrated, unplacedSessionsHydrated } from "../session/registry.js";
+import { devTerminalCwdsHydrated, markUnplacedSession, placedSessionsHydrated, unplacedSessionsHydrated } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { keepUserSessions } from "../session/user-sessions.js";
 import { createIssueQueue, type IssueQueueOnHost } from "./issue-queue.js";
@@ -46,7 +46,7 @@ function savedImplementers(file: string): (session: string) => boolean {
 
 /** For a server that stopped before it had written down that the session is still to get its cell. One that had one stays as it is. */
 async function showAgain({ session, worktree }: IssueRun, agent: TerminalAgent): Promise<void> {
-  await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated]);
+  await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated, devTerminalCwdsHydrated]);
   markUnplacedSession(session, agent, true, worktree);
 }
 

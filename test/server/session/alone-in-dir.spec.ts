@@ -9,7 +9,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ..
 const scratch = takeScratchHome("mt-alone-");
 const { requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
 const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
-const { heldSessions, isGoneOnHost, noteClientLost } = await import("../../../server/session/agents-at-work.js");
+const { heldSessions, isAtWorkOnHost, isGoneOnHost, noteClientLost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { noteEnding } = await import("../../../server/session/pty/ending-ptys.js");
 const { trackPtyExit } = await import("../../../server/session/pty/pty-kill.js");
 const { ptys } = await import("../../../server/session/registry.js");
@@ -56,11 +56,14 @@ it("sees one that was told to end until it has, and waits for that before it is 
   trackPtyExit(term as never);
   noteEnding("slow", { agent: "codex", cwd: DIR, term } as never);
   expect(agentHereIn(DIR)).toBe("slow");
+  // It works on, and there is no tmux to type into it by.
+  expect([isAtWorkOnHost("slow"), runsUnopenedOnHost("slow")]).toEqual([true, false]);
   let isGone: boolean | undefined;
   const gone = isGoneOnHost("slow").then((is) => (isGone = is));
   await new Promise((resolve) => setTimeout(resolve, 120));
   expect(isGone).toBeUndefined();
   exit();
+  expect(isAtWorkOnHost("slow")).toBe(false);
   expect(agentHereIn(DIR)).toBeUndefined();
   expect(await gone).toBe(true);
 });

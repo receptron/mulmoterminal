@@ -24,6 +24,7 @@ import type { IssueSession } from "./issueSessions.js";
 import { getMaxIssueSessions } from "../config/config-routes.js";
 import { markUnplacedSession, ptys } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
+import { isEnding } from "../session/pty/ending-ptys.js";
 import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
 import { certainOccupancy, requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
@@ -80,7 +81,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
   });
   const closeDeps: IssueSessionCloseDeps = {
     ...{ sessions: issueSessions, closing, leaving, ...review },
-    ...{ isGone: isGoneOnHost, lookAtSessions: heldSessions.look, isRunning: isAtWorkOnHost, noteClosed: queue.noteClosed },
+    ...{ isGone: isGoneOnHost, isEnding, lookAtSessions: heldSessions.look, isRunning: isAtWorkOnHost, noteClosed: queue.noteClosed },
     takeStock: queue.notReady,
     isTakenOver: (entry) =>
       starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && other.worktree === entry.worktree),

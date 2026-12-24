@@ -31,6 +31,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   tmuxAgentsHeld: async () => world.held?.filter((id) => !world.shells.includes(id)) ?? null,
   tmuxAgentDirs: async () => world.dirs,
   tmuxHeldIfInstalled: async () => world.held,
+  tmuxAttachedCountsAsync: async () => null,
 }));
 vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -80,6 +81,8 @@ interface Server {
   exit: () => Promise<unknown>;
 }
 
+const endedIf = (ended: boolean): { ended: boolean; wasKilled: boolean } => ({ ended, wasKilled: ended });
+
 async function server({
   isUserHere = true,
   isListening = true,
@@ -109,7 +112,7 @@ async function server({
       ...{ permissionPending: async () => false, openQuestion: async () => null, textLeft: () => false, send: async () => undefined },
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
-    review: { loops, close, dropWorkspace },
+    review: { loops, close: (session) => endedIf(close(session)), dropWorkspace },
     cloneOf: async () => "/clone",
     reviewSettingsIn: () => world.reviewSettings as never,
   });
@@ -185,6 +188,16 @@ async function startedOne({ call }: Server): Promise<string> {
   await soon(() => expect(saved()[0]?.state).toBe("running"));
   return (saved()[0]?.run as { session: string }).session;
 }
+
+it("gives a cell its directory again when only the mark for the cell was written down", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  expect(first.modules.registry.sessionCwd(session)).toBeNull();
+  const second = await server();
+  await second.call("manageIssueQueue", { action: "list" }, USER);
+  await soon(() => expect(second.modules.registry.sessionCwd(session)).toBe("/wt/7"));
+});
 
 it("gives a cell to one whose server stopped before that was written down", async () => {
   const first = await server();

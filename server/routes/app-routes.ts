@@ -224,7 +224,7 @@ export interface AppRouteDeps extends SessionActivityDeps {
   spawnIssueSession: SpawnIssueSession;
   translateViaHiddenChat: ReturnType<typeof createTranslationWorker>["translateViaHiddenChat"];
   freshenRosterTitle: ReturnType<typeof createTitleManager>["freshenRosterTitle"];
-  reap: (id: string) => void;
+  reap: (id: string) => boolean;
   registerBackgroundSession: (id: string) => void;
 }
 
@@ -334,7 +334,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
-  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, "close").ended;
+  const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
     ...ask,
@@ -343,7 +343,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
     agentOf: agentAtWorkOnHost,
-    close: async (session) => close(session) && (await isGoneOnHost(session)),
+    close: async (session) => close(session).ended && (await isGoneOnHost(session)),
     workspaces,
   });
   return mountIssueSessions(app, {
