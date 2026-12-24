@@ -125,8 +125,10 @@ const NOT_ASSIGNED = "MulmoTerminal stopped before it was certain that the imple
 const takenUp = (item: QueuedIssue): QueuedIssue => (item.run?.isAssigned === false ? { ...item, detail: NOT_ASSIGNED } : item);
 
 /** What it is, now that `isRunning` says which sessions run. One that a server before this one was starting was started when
- *  its session runs, and one whose session had ended is worked on again when the user opened it once more. */
-export function takenStock(item: QueuedIssue, isRunning: (session: string) => boolean, isFirst: boolean): QueuedIssue {
+ *  its session runs, and one whose session had ended is worked on again when the user opened it once more. An end whose
+ *  clean-up a server before this one did not finish is taken back: how the pull request stands now decides anew. */
+export function takenStock(saved: QueuedIssue, isRunning: (session: string) => boolean, isFirst: boolean): QueuedIssue {
+  const item = isFirst && saved.isClosePending ? resumed(saved) : saved;
   const { state, held, run } = item;
   const runs = run !== null && isRunning(run.session);
   if (state === "starting" && isFirst) return runs ? takenUp(started(item, run)) : hold(item, "server-stopped");
@@ -145,7 +147,7 @@ const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as co
 
 export const ended = (item: QueuedIssue, end: IssueSessionEnd): QueuedIssue => (end === "merged" ? done(item) : hold(item, HELD_FOR_END[end]));
 
-export const resumed = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running", held: null, detail: null });
+export const resumed = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running", held: null, isClosePending: false, detail: null });
 
 /** The implementer as the watch follows it, from what was saved of it. */
 export const followed = (item: QueuedIssue): IssueSession | null =>

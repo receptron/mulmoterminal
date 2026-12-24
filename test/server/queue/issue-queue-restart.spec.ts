@@ -93,13 +93,11 @@ describe("after a restart of the server", () => {
     await world.queue.idle();
     expect(saved()[0]).toMatchObject({ state: "done", isClosePending: true });
     world.pr = { number: 3, state: "MERGED" };
-    showAgain.mockClear();
     restart();
     await looked();
     expect(saved()[0]).toMatchObject({ state: "done", isClosePending: false });
     expect(removeWorktree).toHaveBeenCalledWith("/wt/7");
     expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("was merged"));
-    expect(showAgain).not.toHaveBeenCalled();
     restart();
     await looked();
     expect([told.mock.calls.length, world.sessions.size]).toEqual([1, 0]);
@@ -116,12 +114,31 @@ describe("after a restart of the server", () => {
     await world.queue.notReady();
     for (let look = 0; look < ENDED_UNREADABLE_PASSES; look += 1) await watched();
     await settled();
-    expect([heldAs(7), saved()[0]?.isClosePending]).toEqual(["closed-unmerged", true]);
+    expect([stateOf(7), saved()[0]?.isClosePending]).toEqual(["running", false]);
     world.pr = { number: 3, state: "CLOSED" };
     await settled();
     await looked();
     expect([heldAs(7), saved()[0]?.isClosePending]).toEqual(["closed-unmerged", false]);
     expect(removeWorktree).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, boolean, string, string | null]>([
+    ["does not run", false, "held", "session-ended"],
+    ["runs", true, "running", null],
+  ])("takes the end back when the pull request was opened again before the clean-up, and the session %s", async (_what, runs, state, held) => {
+    const entry = await world.queue.notReady().then(() => world.sessions.get("s-7"));
+    if (entry === undefined) throw new Error("not followed");
+    world.queue.noteEnded(entry, "closed");
+    await world.queue.idle();
+    if (!runs) world.running.delete("s-7");
+    world.pr = { number: 3, state: "OPEN" };
+    restart();
+    await looked();
+    expect(saved()[0]).toMatchObject({ state, held, isClosePending: false });
+    expect(removeWorktree).not.toHaveBeenCalled();
+    world.running.add("s-7");
+    await looked();
+    expect([stateOf(7), world.sessions.get("s-7")?.finished]).toEqual(["running", null]);
   });
 
   it("knows each session's agent as a recorded one before it asks which of them run", async () => {
@@ -198,6 +215,14 @@ describe("after a restart of the server", () => {
   });
 });
 
+it("knows the agent of a new implementer as a recorded one before it runs", async () => {
+  spawn.mockImplementationOnce(async (agent, _cwd, _seed, sessionId) => {
+    expect(noteRecorded).toHaveBeenCalledWith("s-7");
+    return { sessionId, agent, seedRuns: true };
+  });
+  await startedBy(ask(7), USER);
+});
+
 describe("an implementer whose first prompt may not have been sent", () => {
   beforeEach(async () => {
     world.sendsSeed = false;
@@ -268,6 +293,28 @@ describe("the end of an implementer", () => {
     await looked();
     await looked();
     expect([stateOf(7), saved()[0]?.isClosePending]).toEqual(["done", false]);
+  });
+
+  it("is not taken back while this server is about to clean up after it", async () => {
+    const entry = await startedBy(ask(7), USER);
+    world.queue.noteEnded(entry, "merged");
+    await settled();
+    expect(saved()[0]).toMatchObject({ state: "done", isClosePending: true });
+  });
+
+  it("stays as it is for a close that began while GitHub was asked", async () => {
+    await startedBy(ask(7), USER);
+    world.running.delete("s-7");
+    await watched();
+    const entry = world.sessions.get("s-7");
+    world.pr = { number: 3, state: "MERGED" };
+    const answer = heldBack();
+    const passing = world.queue.pass();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    world.sessions.delete("s-7");
+    answer();
+    await passing;
+    expect(entry?.finished).toBe("ended");
   });
 
   it("is not settled by what an earlier look at the same one had seen", async () => {

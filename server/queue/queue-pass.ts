@@ -58,7 +58,6 @@ async function settle(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
     if (isCurrent && isStillOver()) entry.finished = null;
     return;
   }
-  if (item.state !== "running") return;
   if (pr?.state === "MERGED") return record(deps, item, (seen) => ended(seen, "merged"), isStillOver);
   return record(deps, item, (seen) => ended(seen, pr?.state === "CLOSED" ? "closed" : "ended"), isStillOver);
 }
@@ -83,7 +82,7 @@ const itemsThat = async ({ saved }: QueuePassDeps, holds: (item: QueuedIssue) =>
   [...(await saved.current()).values()].filter(holds);
 
 export async function passOverQueue(deps: QueuePassDeps): Promise<void> {
-  const followedOnes = await itemsThat(deps, ({ state, isClosePending }) => state === "running" || isClosePending);
+  const followedOnes = await itemsThat(deps, ({ state }) => state === "running");
   await Promise.all(followedOnes.map((item) => settle(deps, item)));
   await startWaiting(deps);
   await deps.saved.change(forgetOldDone);

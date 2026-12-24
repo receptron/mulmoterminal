@@ -76,9 +76,9 @@ function recovery(deps: IssueQueueDeps, saved: SavedMap<QueuedIssue>, isStopping
         items.set(key, now);
         // At first those that ended meanwhile too: the watch tells their starters and closes what they left.
         const isRunning = now.state === "running";
-        if (isFirst ? !isRunning && !now.isClosePending : !isRunning || (now === item && !isBack(deps, now))) return;
+        if (!isRunning || (!isFirst && now === item && !isBack(deps, now))) return;
         follow(deps, now);
-        if (isFirst && isRunning) showRunning(deps, now);
+        if (isFirst) showRunning(deps, now);
       });
     });
     return null;

@@ -165,6 +165,13 @@ describe("closeImplementer", () => {
     expect(closing.size).toBe(0);
   });
 
+  it("notes a close that broke off, since nobody else may hear of it", async () => {
+    const broken = { ...deps(), lookAtSessions: () => Promise.reject(new Error("tmux is gone")) };
+    await expect(closeImplementer(broken, entry({ finished: "ended" }))).rejects.toThrow("tmux is gone");
+    expect(noteClosed.mock.calls).toEqual([[entry({ finished: "ended" }), expect.stringContaining("Could not close session")]]);
+    expect(closing.size).toBe(0);
+  });
+
   it("records a forced close of one still at work as ended", async () => {
     const working = entry({ finished: null });
     await closeImplementer(deps(), working);

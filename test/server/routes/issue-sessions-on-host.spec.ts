@@ -258,8 +258,9 @@ it("opens an implementer's conversation under its session, until its issue is do
   expect([await work.workSessionOf(STRANGER), await work.workSessionOf(USER), await work.workSessionOf(null)]).toEqual([session, USER, null]);
   await first.exit();
   leaveSaved({ state: "done" });
-  const { work: later } = (await server()).modules;
-  expect(await later.workSessionOf(STRANGER)).toBe(STRANGER);
+  const later = (await server({ isListening: false })).modules;
+  later.registry.rememberCodexRollout(session, STRANGER, "/wt/7");
+  expect(await later.work.workSessionOf(STRANGER)).toBe(STRANGER);
 });
 
 it("says in the list which reviewer could not be closed", async () => {
