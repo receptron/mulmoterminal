@@ -20,6 +20,7 @@ import {
   restoredQueue,
   restored,
   type Admission,
+  put,
 } from "./queue-rules.js";
 
 export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, ClaimDeps {
@@ -107,7 +108,7 @@ function notes(saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Pick<Is
   const note = (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): Promise<void> => {
     const noted = saved.record((items) => {
       const item = items.get(issueKey(entry));
-      if (item?.run?.session === entry.session) items.set(issueKey(entry), change(item));
+      if (item?.run?.session === entry.session) put(items, change(item));
     });
     return noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
   };
