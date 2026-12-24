@@ -17,10 +17,11 @@ only when the newest hook says that it is free, as the chat's is.
 From a paste until its Enter is confirmed, the box holds text of the host's (`left-in-box.ts`). It holds none any more once
 
 - the Enter was confirmed, or the chat's Stop emptied the box,
-- the session ended, or another process was started under its id,
+- the session was ended, and tmux confirmed that,
 - five minutes have gone by. Then it is a forgotten draft, like one the user left.
 
-A key of the user's and a prompt the agent reports do not end it. The key may have gone to a pane beside the agent's, and the
+A tmux that does not answer in time looks like a new start while the old box is still there, so a start does not end it.
+A key of the user's and a prompt the agent reports do not end it either. The key may have gone to a pane beside the agent's, and the
 prompt may be the message before. Taking either for the end would send the text along with the next line; not taking it costs a
 wait of five minutes at most, which is not counted against the attempts a line of the host's has.
 

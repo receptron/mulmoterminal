@@ -502,8 +502,7 @@ describe("the host's own writes start the window too", () => {
   });
 });
 
-// The phone's sender is handed this as its `canClearBox` (hostBindings.ts), and the chat's gate
-// starts from it.
+// The gate of the chat's and the phone's senders starts from this.
 describe("hostMayClearBox", () => {
   it("lets an idle Claude's box be cleared", () => {
     const { id } = idleClaude();

@@ -192,7 +192,6 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   forgetAnsweredQuestion(id);
   stopWatchingOtherWrites(id);
   forgetUserInputClock(id);
-  noteBox(id, false);
   // Shared-app watches are the session's, and only the session's (#1843 follow-up). Each holds live
   // Firestore listeners billed for as long as they are attached, and there is nothing left to type
   // a change into — so they are detached here rather than left to a reconnect that will not come.
@@ -240,11 +239,13 @@ function reap(deps: SessionLifecycleDeps, id: string) {
     // Killing the pty only DETACHES a tmux client — end the tmux session too so an
     // explicit close / idle reap actually stops the program (no orphan within a live
     // server). A server crash never runs this, so sessions survive that (the point).
-    tmuxKillSession(id);
+    // One that may have survived still has its input box, and the text in it.
+    if (tmuxKillSession(id)) noteBox(id, false);
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).
     killPty(entry.term, { label: `session ${id}` });
+    noteBox(id, false);
   }
   // A provider session's settings file holds its token — drop it with the session (#579).
   cleanupSessionSettings(id);

@@ -235,15 +235,13 @@ describe("startAgentPty", () => {
   });
 });
 
-it.each([
-  ["a new process, whose input box is empty", false],
-  ["one that is still running", true],
-])("counts text left under this id for %s: %s", (_what, reattached) => {
-  Object.assign(outcome, { tmux: true, reattached, throws: false, psmux: false });
+// "Not attached" is also what a tmux that did not answer in time gives, and the session may be there after all.
+it("does not take a start for the end of text that was left in the box under this id", () => {
+  Object.assign(outcome, { tmux: true, reattached: false, throws: false, psmux: false });
   const start = generateStart(1);
   noteBox(start.sessionId, true);
   startAgentPty(start);
-  expect(textLeftInBox(start.sessionId)).toBe(reattached);
+  expect(textLeftInBox(start.sessionId)).toBe(true);
   noteBox(start.sessionId, false);
 });
 

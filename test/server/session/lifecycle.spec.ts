@@ -184,11 +184,18 @@ describe("reap", () => {
   });
 });
 
-it("forgets text that was left in the session's input box", () => {
-  ptys.set(ID, fakeEntry());
+it.each([
+  ["forgets", "a program it ran itself", false, false],
+  ["forgets", "a tmux session that was ended", true, true],
+  ["keeps", "a tmux session that may have survived", true, false],
+])("%s text that was left in the input box of %s", (what, _whose, tmux, ended) => {
+  vi.mocked(tmuxKillSession).mockReturnValueOnce(ended);
+  ptys.set(ID, { ...fakeEntry(), tmux });
   noteBox(ID, true);
   createSessionLifecycle(makeDeps()).reap(ID);
-  expect(textLeftInBox(ID)).toBe(false);
+  expect(textLeftInBox(ID)).toBe(what === "keeps");
+  noteBox(ID, false);
+  vi.mocked(tmuxKillSession).mockReset();
 });
 
 describe("setWorking / setWaiting", () => {

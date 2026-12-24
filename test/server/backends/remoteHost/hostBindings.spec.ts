@@ -260,6 +260,18 @@ describe("initRemoteHost — what the phone types", () => {
   });
 
   it.each([
+    ["its newest hook does not say that the box is free", "PreToolUse", {}],
+    ["only its own record calls it idle", "Stop", { presumedIdle: true }],
+  ])("does not empty the box of a Claude that is not working when %s", async (_why, hook, record) => {
+    const send = phone();
+    const id = idleClaude();
+    lastHookEvent.set(id, hook);
+    activity.set(id, { working: false, at: Date.now(), ...record });
+    await send(id, "x");
+    expect(written().join("")).not.toContain("\x03");
+  });
+
+  it.each([
     ["is left in the agent's box when its Enter was refused", "refused", true],
     ["is not left there once that was confirmed", "written", false],
   ])("%s", async (_what, enter, left) => {

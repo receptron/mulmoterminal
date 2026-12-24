@@ -10,7 +10,6 @@ import { endDialogsOfOldProcess } from "../activity/dialog-record.js";
 import { noteAgentStarted, noteStillAsking, settleAttached } from "../agent-startup.js";
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
-import { noteBox } from "../left-in-box.js";
 import type { PtyEntry } from "../types.js";
 
 const SESSION_ID_ENV = "MULMOTERMINAL_SESSION_ID";
@@ -81,9 +80,6 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   noteAgentStarted(sessionId, reattached, reattached ? mayCarryMark(agent) : awaitsHook);
   if (reattached && asksFirst && mayCarryMark(agent)) noteStillAsking(sessionId);
   if (reattached) settleOnFirstOutput(sessionId, term);
-  else {
-    endDialogsOfOldProcess(sessionId);
-    noteBox(sessionId, false);
-  }
+  else endDialogsOfOldProcess(sessionId);
   return { entry, spawnedAtMs, reattached };
 }
