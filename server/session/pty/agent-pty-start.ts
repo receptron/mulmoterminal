@@ -11,7 +11,7 @@ import { noteAgentStarted, noteStillAsking, settleAttached } from "../agent-star
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
 import { heldSessions } from "../agents-at-work.js";
-import { notBesideReason, requireStillAlone } from "../alone-in-dir.js";
+import { notBesideReason, noteStarted, requireStillAlone } from "../alone-in-dir.js";
 import type { PtyEntry } from "../types.js";
 
 const SESSION_ID_ENV = "MULMOTERMINAL_SESSION_ID";
@@ -69,6 +69,9 @@ function settleOnFirstOutput(sessionId: string, term: PtyEntry["term"]): void {
   });
 }
 
+// A session that goes before tmux has connected to it is created anew, with this in place of the agent: it ends at once.
+const NO_PROGRAM = { file: process.execPath, args: ["-e", ""] };
+
 /** Start the pty and register it. A caller that wrote session files first calls this inside its
  *  `withSettingsCleanup` (Claude: `withOwnFiles`), so a spawn that throws takes those files with it. */
 export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
@@ -76,12 +79,15 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const awaitsHook = agent === "claude" || asksFirst;
   requireStillAlone(sessionId);
   const beside = notBesideReason(sessionId, cwd);
-  if (beside !== null && isTerminalAgent(agent) && !ptyWouldReattach(sessionId, true)) throw new SpawnRefusedError(beside);
-  const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook));
+  const isOnlyToConnect = beside !== null && isTerminalAgent(agent);
+  if (isOnlyToConnect && !ptyWouldReattach(sessionId, true)) throw new SpawnRefusedError(beside);
+  const program = isOnlyToConnect ? NO_PROGRAM : { file, args };
+  const { term, tmux, reattached } = ptySpawn(sessionId, program.file, program.args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook));
   const spawnedAtMs = Date.now();
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
+  if (!reattached) noteStarted(sessionId);
   // It may lose this terminal before anything has looked at its pane.
   if (entry.recordsExit && !reattached) heldSessions.noteRecorded(sessionId);
   noteAgentStarted(sessionId, reattached, reattached ? mayCarryMark(agent) : awaitsHook);

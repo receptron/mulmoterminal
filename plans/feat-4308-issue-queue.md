@@ -76,8 +76,9 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   something else then. Only Claude's start was announced before.
 - **No agent is started beside one the server started alone** (`server/session/alone-in-dir.ts`, `replaced-in-dir.ts`): the server knows which it
   started where, those of the server before it from the saved queue, and asks right before every start of an agent. So a cell of one that
-  ended there before is refused, with the reason, until that one has ended. Connecting to one that runs is no start. Agents the user started
-  are left beside each other. A reviewer is known only until a restart, as reviews are not saved.
+  ended there before is refused, with the reason, until that one has ended. Connecting to one that runs is no start. An implementer
+  the user opens again after its end is theirs. Agents the user started are left beside each other. A reviewer is known only until a restart,
+  as reviews are not saved.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
   looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.

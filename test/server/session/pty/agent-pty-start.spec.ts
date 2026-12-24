@@ -312,6 +312,14 @@ describe("startAgentPty beside one that the server started alone", () => {
     outcome.reattached = true;
     startAgentPty(start);
     outcome.reattached = false;
-    expect(spawnCalls).toHaveLength(2);
+    // tmux would start what it is handed if the session went just now, so that is not the agent.
+    expect(spawnCalls.map(({ file, args }) => [file, args])).toEqual([
+      [start.file, start.args],
+      [process.execPath, ["-e", ""]],
+    ]);
+    // The user has opened the server's one again after its end: it is theirs.
+    startAgentPty({ ...start, sessionId: "own" });
+    startAgentPty(start);
+    expect(spawnCalls.at(-1)).toMatchObject({ sessionId: start.sessionId, file: start.file });
   });
 });

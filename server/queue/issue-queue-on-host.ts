@@ -1,5 +1,5 @@
 // The issue queue on this server's own disk, terminals and GitHub (#4308).
-import type { IssueRun } from "../../common/issueQueue.js";
+import type { IssueRun, QueuedIssue } from "../../common/issueQueue.js";
 import type { TerminalAgent } from "../../common/sessionAgent.js";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { perServerFile, readWhole, strictJsonFile } from "../infra/fs/saved-map.js";
@@ -30,14 +30,16 @@ export interface QueueHost {
 
 const queueFile = (): string => perServerFile(MULMOTERMINAL_HOME, "issue-queue", BIND_HOST, PORT);
 
+const mayRunIn = (file: string): QueuedIssue[] =>
+  [...restoredQueue(readWhole(file, isSavedQueue)).values()].filter(({ state }) => state === "starting" || state === "running");
+
 /** The implementers of the server before this one, which the sweep of idle sessions at boot must find before the queue has
  *  taken them up. Every session, when the file cannot be read. */
 function savedImplementers(file: string): (session: string) => boolean {
   let known: ReadonlySet<string> | null = null;
   const read = (): ReadonlySet<string> | null => {
     try {
-      const mayRun = [...restoredQueue(readWhole(file, isSavedQueue)).values()].filter(({ state }) => state === "starting" || state === "running");
-      return new Set(mayRun.flatMap(({ run }) => (run ? [run.session] : [])));
+      return new Set(mayRunIn(file).flatMap(({ run }) => (run ? [run.session] : [])));
     } catch {
       return null;
     }
@@ -51,9 +53,9 @@ function savedImplementers(file: string): (session: string) => boolean {
 /** Before the first cell can connect: nobody starts beside one that still runs. */
 function noteSavedAlone(file: string): void {
   try {
-    restoredQueue(readWhole(file, isSavedQueue)).forEach(({ run }) => run?.worktree && noteStartedAlone(run.session, run.worktree));
+    mayRunIn(file).forEach(({ run }) => run?.worktree && noteStartedAlone(run.session, run.worktree));
   } catch {
-    // The queue says of a file that cannot be read what it is, and starts nothing.
+    // The queue notes them once it has read the file, and starts nothing before.
   }
 }
 
@@ -74,6 +76,7 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
     isRunning: isAtWorkOnHost,
     isUsers: keepUserSessions().has,
     showAgain,
+    noteStartedAlone,
     noteRecorded: heldSessions.noteRecorded,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     now: () => Date.now(),

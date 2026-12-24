@@ -58,6 +58,7 @@ export const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
 export const noteRecorded = vi.fn<IssueQueueDeps["noteRecorded"]>();
 export const showAgain = vi.fn<IssueQueueDeps["showAgain"]>();
+export const noteStartedAlone = vi.fn<IssueQueueDeps["noteStartedAlone"]>();
 export const told = vi.fn<(parent: string, text: string) => void>();
 export const removeWorktree = vi.fn<(worktree: string) => Promise<void>>();
 
@@ -96,6 +97,7 @@ export function server(): IssueQueueOnHost {
     recordSpawn,
     noteRecorded,
     showAgain,
+    noteStartedAlone,
     repoRefusal: async (repo) => (repo === "o/none" ? "o/none has no clone" : null),
     now: () => world.now,
   });

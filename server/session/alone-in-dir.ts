@@ -20,6 +20,11 @@ export function noteStartedAlone(session: string, dir: string): void {
   startedAlone.set(session, dir);
 }
 
+/** A new agent has started in the session: unless the server started it alone, it is the user's own, whoever started the first. */
+export function noteStarted(session: string): void {
+  if (!startingAlone.has(session)) startedAlone.delete(session);
+}
+
 /** The others that were started alone in the very directory, at work or not. */
 export function startedAloneIn(dir: string, session: string): string[] {
   const others = [...startedAlone].filter(([other]) => other !== session);

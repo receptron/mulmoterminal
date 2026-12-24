@@ -7,7 +7,7 @@ vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: (
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxHeldIfInstalled: async () => [] }));
 
 const scratch = takeScratchHome("mt-alone-");
-const { notBesideReason, requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
+const { notBesideReason, noteStarted, noteStartedAlone, requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
 const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
 const { heldSessions, isAtWorkOnHost, isGoneOnHost, noteClientLost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { noteEnding } = await import("../../../server/session/pty/ending-ptys.js");
@@ -101,6 +101,15 @@ it("lets nobody start beside one that has started alone, while that one works", 
   expect(notBesideReason("old", DIR)).toBe(`session own already works in ${DIR}`);
   expect([notBesideReason("own", DIR), notBesideReason("old", `${DIR}/server`)]).toEqual([null, null]);
   ptys.clear();
+  expect(notBesideReason("old", DIR)).toBeNull();
+});
+
+it("lets others beside one the user opened again after its end, and keeps them from one the server started again", async () => {
+  noteStartedAlone("own", DIR);
+  enter("own", DIR);
+  await startAlone("own", DIR, async () => noteStarted("own"));
+  expect(notBesideReason("old", DIR)).toContain("already works in");
+  noteStarted("own");
   expect(notBesideReason("old", DIR)).toBeNull();
 });
 

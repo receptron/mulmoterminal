@@ -14,6 +14,8 @@ export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStoppin
   lookAtSessions: () => Promise<boolean>;
   /** Sees to it that the session of an earlier server gets its cell, unless it had one. */
   showAgain: (run: IssueRun, agent: QueuedIssue["agent"]) => Promise<void>;
+  /** Nobody else is started in its worktree while it works. */
+  noteStartedAlone: (session: string, worktree: string) => void;
   /** Why no implementer could take an issue of this repository to merge, or null. */
   repoRefusal: (repo: string) => Promise<string | null>;
 }
@@ -41,6 +43,7 @@ const NOT_KNOWN = "MulmoTerminal cannot tell yet which implementers are still ru
 
 function showRunning(deps: IssueQueueDeps, { run, agent }: QueuedIssue): void {
   if (run === null || !deps.isRunning(run.session)) return;
+  deps.noteStartedAlone(run.session, run.worktree);
   deps.showAgain(run, agent).catch((err: unknown) => console.error(`[issue-queue] session ${run.session} may get no cell: ${messageOf(err)}`));
 }
 
