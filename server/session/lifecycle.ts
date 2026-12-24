@@ -122,9 +122,6 @@ function cancelReap(id: string) {
   }
 }
 
-// How soon a session kept for its work is looked at again: nothing reports that the work is over.
-const KEPT_RECHECK_MS = 5 * 60_000;
-
 function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = REAP_GRACE_MS) {
   // null => never auto-reap; the session stays until reattached or explicitly
   // terminated (see reapTimerDelay for why a bad value must not reach setTimeout).
@@ -137,20 +134,10 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
       reapTimers.delete(id);
       const entry = ptys.get(id);
       if (!entry || entry.ws) return;
-      if (isKeptForWork(id)) armReapForDetached(deps, id);
+      if (isKeptForWork(id))
+        armReapForDetached(deps, id); // nothing reports that its work is over: asked again then
       else reap(deps, id); // still detached after the grace window
     }, delay),
-  );
-}
-
-/** Once its work is over it is an ordinary detached session, with the whole grace of one. */
-function recheckKept(deps: SessionLifecycleDeps, id: string) {
-  reapTimers.set(
-    id,
-    setTimeout(() => {
-      reapTimers.delete(id);
-      armReapForDetached(deps, id);
-    }, KEPT_RECHECK_MS),
   );
 }
 
@@ -173,7 +160,6 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   // last arm, and a stale short timer must not survive to reap a session that now
   // needs the user. cancelReap clears it so scheduleReap re-arms with the right grace.
   cancelReap(id);
-  if (isKeptForWork(id)) return recheckKept(deps, id);
   const decision = reapDecisionFor(activity.get(id), { idleMs: REAP_GRACE_MS, waitingMs: WAIT_REAP_GRACE_MS });
   if (decision.kind === "keep") {
     console.log(`[pty] keeping working session ${id} alive (detached)`);

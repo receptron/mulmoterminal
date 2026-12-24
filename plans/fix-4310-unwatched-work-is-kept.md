@@ -10,10 +10,10 @@ asked the user something.
 ## Change
 
 - `server/session/kept-for-work.ts`: whoever follows some work says which sessions are at it, and is asked each
-  time. A session at work is looked at again later instead of being ended.
+  time a detached session's grace is over. One at work is given the grace again instead of being ended.
   - an implementer, for as long as `startIssueSession`'s table has it unfinished;
   - a reviewer MulmoTerminal started, for as long as its review loop stands and its author runs.
-- Once the work is over the session is an ordinary detached one, with the whole grace of one.
+- Once the work is over the session is an ordinary detached one.
 
 A mark put on the session (`pinSession`, as bot jobs use) was tried first. It has to be taken off on every way the
 work can end: the author gone, the tmux client lost, the id used again. Asking needs none of that.

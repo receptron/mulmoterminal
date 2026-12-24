@@ -511,18 +511,6 @@ describe("the reap timer", () => {
     expect(ptys.has(ID)).toBe(false);
   });
 
-  it("gives a session whose work is over the whole grace of one that waits for the user", () => {
-    vi.useFakeTimers();
-    let isAtWork = true;
-    keepForWork("test", () => isAtWork);
-    ptys.set(ID, fakeEntry());
-    activity.set(ID, { working: false, waiting: true, event: "Notification", at: 1 });
-    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
-    isAtWork = false;
-    vi.advanceTimersByTime(29 * 60_000);
-    expect(ptys.has(ID)).toBe(true);
-  });
-
   it("keeps a session whose work became known during the grace, and leaves one that is attached", () => {
     vi.useFakeTimers();
     let isAtWork = false;
