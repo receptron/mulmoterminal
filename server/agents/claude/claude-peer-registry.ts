@@ -8,7 +8,7 @@ import path from "node:path";
 import { hasErrnoCode } from "../../errors.js";
 import { agentHomeChoices } from "../../session/session-home.js";
 import { tmuxSessionName } from "../../infra/process/tmux.js";
-import { parseClaudePeer, parsePsStartTimes, peerNameFor, withVerifiedStarts, type ClaudePeer } from "./claude-peers.js";
+import { isInConversation, parseClaudePeer, parsePsStartTimes, peerNameFor, withVerifiedStarts, type ClaudePeer } from "./claude-peers.js";
 
 const SESSIONS_DIR = "sessions";
 /** The registry's own naming: one `<pid>.json` per process. Anything else in the folder — the
@@ -163,6 +163,11 @@ export function readClaudePeers(
 
 export function forgetClaudePeers(): void {
   cached = null;
+}
+
+/** Whether the claude running in MulmoTerminal's session `id` says that it is in `conversation`. */
+export async function claudeIsIn(id: string, conversation: string): Promise<boolean> {
+  return isInConversation(await readClaudePeers(), tmuxSessionName(id), conversation);
 }
 
 /** What the other Claude Code sessions call MulmoTerminal's session `id`, or null when no running

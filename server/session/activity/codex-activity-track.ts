@@ -94,6 +94,7 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
 // It ended before this server looked, so only what is still shown of it is corrected.
 async function noteSkippedEnd(sessionId: string, boundary: CodexTurnBoundary, atMs: number | null, deps: CodexActivityTrackDeps): Promise<void> {
   await activityStateHydrated;
+  if (!deps.isAlive()) return; // attached anew meanwhile: that watcher's to say
   if (atMs === null) noteBoundaryForDialogs(sessionId, boundary, atMs);
   else noteFinishedTurn(sessionId, atMs, deps);
 }

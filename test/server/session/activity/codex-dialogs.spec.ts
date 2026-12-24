@@ -27,12 +27,12 @@ const row = (type: string, second: string): string => {
 
 let alive = true;
 let others = vi.fn();
-const track = (file: string, startAtEnd: boolean) => {
+const track = (file: string, startAtEnd: boolean, isAlive = () => alive) => {
   const setWorking = vi.fn();
   const nothing = vi.fn();
   others = nothing;
   const flags = { setWorking, setWaiting: nothing, raiseDialog: nothing, setBackground: nothing, publishPromptSubmitted: nothing };
-  trackCodexActivity(ID, file, { startAtEnd, restoreOpenTurn: startAtEnd }, { ...flags, isActive: () => false, uiPort: "1", isAlive: () => alive });
+  trackCodexActivity(ID, file, { startAtEnd, restoreOpenTurn: startAtEnd }, { ...flags, isActive: () => false, uiPort: "1", isAlive });
   return setWorking;
 };
 const rollout = (...rows: string[]): string => {
@@ -83,6 +83,17 @@ describe("a codex approval", () => {
     expect(setWorking.mock.calls).toEqual(calls);
     // It is told as history: no unread mark, no prompt, no background count.
     expect(others).not.toHaveBeenCalled();
+  });
+
+  it("is left to the watcher of the process attached meanwhile", async () => {
+    let checks = 0;
+    track(rollout(row("task_started", "05"), row("task_complete", "20")), true, () => {
+      checks += 1;
+      return checks === 1;
+    });
+    await vi.waitFor(() => expect(checks).toBeGreaterThan(1), { timeout: 5000 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(openDialogsOf(ID)).toHaveLength(1);
   });
 
   it("keeps the working and the approval when it was asked after that end", async () => {

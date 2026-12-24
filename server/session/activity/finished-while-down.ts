@@ -8,10 +8,11 @@ import { transcriptIdOf } from "../transcript/cleared-transcripts.js";
 import { lastTurnEnd } from "../transcript/turn-end.js";
 import { readTailRecordsToTheEnd } from "../../infra/fs/jsonl-file.js";
 import { noteDialogHook, openDialogsOf } from "./dialog-record.js";
+import { blockedOnDialog } from "./activity-transition.js";
 import { restoredWorkingAt } from "./restored-working.js";
 import type { ActivityEffectDeps } from "./apply-activity-effects.js";
 
-export type FinishedTurnDeps = Pick<ActivityEffectDeps, "setWorking" | "setBackground">;
+export type FinishedTurnDeps = Pick<ActivityEffectDeps, "setWorking" | "setWaiting" | "setBackground">;
 
 const isRestoredFrom = (sessionId: string, atMs: number): boolean => {
   const restoredAt = restoredWorkingAt(sessionId);
@@ -22,17 +23,28 @@ const isRestoredFrom = (sessionId: string, atMs: number): boolean => {
 const askedSince = (sessionId: string, atMs: number): boolean => openDialogsOf(sessionId).some((dialog) => dialog.at > atMs);
 
 /** The turn that ended at `atMs` is over. */
-export function noteFinishedTurn(sessionId: string, atMs: number, deps: Pick<FinishedTurnDeps, "setWorking">): void {
+export function noteFinishedTurn(sessionId: string, atMs: number, deps: Pick<FinishedTurnDeps, "setWorking" | "setWaiting">): void {
+  const wasAsking = blockedOnDialog(activity.get(sessionId));
   noteDialogHook(sessionId, { event: "Stop", at: atMs });
-  if (isRestoredFrom(sessionId, atMs) && !askedSince(sessionId, atMs)) deps.setWorking(sessionId, false, ENDED_WHILE_DOWN_EVENT);
+  if (!isRestoredFrom(sessionId, atMs) || askedSince(sessionId, atMs)) return;
+  // What it asked is over with the turn, so it is no longer waiting for the user. An unread turn before that one still is.
+  if (wasAsking) deps.setWaiting(sessionId, false, ENDED_WHILE_DOWN_EVENT);
+  deps.setWorking(sessionId, false, ENDED_WHILE_DOWN_EVENT);
 }
 
-/** For a Claude session just attached to, started in `cwd`. Not for one whose hooks go to another server: its next turn
- *  would not be heard of here, and it could be ended as idle in the middle of it. */
-export function settleFinishedClaudeTurn(sessionId: string, cwd: string, deps: FinishedTurnDeps, hooksComeHere: () => boolean): void {
-  if (restoredWorkingAt(sessionId) === null || !hooksComeHere()) return;
+export interface AttachedClaude {
+  /** Its hooks come to this server. If not, its next turn would not be heard of here, and it could be ended as idle in the middle of it. */
+  hooksComeHere: () => boolean;
+  /** It says that it is in this conversation: it may have moved on to another while no server was there to be told. */
+  isIn: (conversation: string) => Promise<boolean>;
+}
+
+/** For a Claude session just attached to, started in `cwd`. */
+export async function settleFinishedClaudeTurn(sessionId: string, cwd: string, deps: FinishedTurnDeps, claude: AttachedClaude): Promise<void> {
+  if (restoredWorkingAt(sessionId) === null || !claude.hooksComeHere()) return;
   const transcript = transcriptIdOf(sessionId);
-  const end = transcript === null ? null : lastTurnEnd(readTailRecordsToTheEnd(claudeTranscriptFile(cwd, transcript)));
+  if (transcript === null || !(await claude.isIn(transcript)) || transcriptIdOf(sessionId) !== transcript) return;
+  const end = lastTurnEnd(readTailRecordsToTheEnd(claudeTranscriptFile(cwd, transcript)));
   if (end === null || !isRestoredFrom(sessionId, end.atMs) || askedSince(sessionId, end.atMs)) return;
   // Before the flag: a session that is idle with nothing in the background can be reaped.
   if (end.backgroundAgents > (activity.get(sessionId)?.background ?? 0)) deps.setBackground(sessionId, end.backgroundAgents, ENDED_WHILE_DOWN_EVENT);

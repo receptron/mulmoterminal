@@ -120,6 +120,12 @@ const latestOf = (peers: readonly ClaudePeer[]): ClaudePeer | null =>
 
 const runsTheTerminal = (peer: ClaudePeer): boolean => peer.startedBy !== "program";
 
+/** Whether the claude in this tmux session says that it is in `conversation`. False when none does, and when two disagree. */
+export function isInConversation(peers: readonly ClaudePeer[], tmuxSession: string, conversation: string): boolean {
+  const here = peers.filter((peer) => peer.tmuxSession === tmuxSession && runsTheTerminal(peer));
+  return here.length > 0 && here.every((peer) => peer.sessionId === conversation);
+}
+
 /** The name of the peer running this cell's session: the one in its tmux session, else — for a
  *  claude started without tmux, which names no tmux session at all — the one claude knows by its
  *  id. A peer that names ANOTHER tmux session is another cell's whatever its id says: the same

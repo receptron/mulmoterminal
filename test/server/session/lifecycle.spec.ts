@@ -29,9 +29,10 @@ import {
 } from "../../../server/session/registry.js";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
-import { tmuxAttachedClientCount, tmuxKillSession } from "../../../server/infra/process/tmux.js";
+import { noteOtherWrite } from "../../../server/session/write-to-session.js";
+import { tmuxKillSession, tmuxSomebodyElseOn } from "../../../server/infra/process/tmux.js";
 
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn(), tmuxAttachedClientCount: vi.fn(() => 1) }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn(), tmuxSomebodyElseOn: vi.fn(() => false) }));
 vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/pty/pty-kill.js")>()),
   killPty: vi.fn(),
@@ -464,11 +465,24 @@ describe("the reap timer", () => {
   it("leaves a session that somebody else is on too, until they have left", () => {
     vi.useFakeTimers();
     ptys.set(ID, fakeEntry({ tmux: true }));
-    vi.mocked(tmuxAttachedClientCount).mockReturnValue(2);
+    vi.mocked(tmuxSomebodyElseOn).mockReturnValue(true);
     createSessionLifecycle(makeDeps()).armReapForDetached(ID);
     vi.advanceTimersByTime(60 * 60_000);
     expect(ptys.has(ID)).toBe(true);
-    vi.mocked(tmuxAttachedClientCount).mockReturnValue(1);
+    expect(tmuxSomebodyElseOn).toHaveBeenCalledWith(ID, ptys.get(ID)?.term.pid);
+    vi.mocked(tmuxSomebodyElseOn).mockReturnValue(false);
+    vi.advanceTimersByTime(31_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("gives one that was typed into since it was left the grace again: its turn may not have been heard of yet", () => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
+    vi.advanceTimersByTime(29_500);
+    noteOtherWrite(ID);
+    vi.advanceTimersByTime(29_000);
+    expect(ptys.has(ID)).toBe(true);
     vi.advanceTimersByTime(31_000);
     expect(ptys.has(ID)).toBe(false);
   });

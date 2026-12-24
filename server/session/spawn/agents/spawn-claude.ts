@@ -20,6 +20,7 @@ import { refuseUnsupportedPermissionMode } from "../../../agents/claude/claude-h
 import { claudeAdapter } from "../../../agents/claude/claude.js";
 import { appendedSystemPrompt } from "../../../agents/appended-prompt.js";
 import { customAgentSessions, hookedSessions, knownSessions, launchChoices, rememberCustomAgentSession, resetSessionToolGroups } from "../../registry.js";
+import { claudeIsIn } from "../../../agents/claude/claude-peer-registry.js";
 import { tmuxStartedHere } from "../../../infra/process/tmux.js";
 import { ptyWouldReattach, type PtySpawnEnv } from "../../pty/pty-spawn.js";
 import { ptyExitLine } from "../../pty/pty-exit-log.js";
@@ -312,8 +313,9 @@ function handedGroupsJson(
 /** What the turn before this spawn left. A scheduled run still waiting under this id has lost its process, and a new
  *  one must not report for it; the process attached to can have finished its turn while no server listened. */
 function settleEarlierTurn(sessionId: string, cwd: string, reattached: boolean, deps: SpawnDeps): void {
-  if (reattached) settleFinishedClaudeTurn(sessionId, cwd, deps, () => tmuxStartedHere(sessionId));
-  else void settleOnNewProcess(sessionId).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+  const claude = { hooksComeHere: () => tmuxStartedHere(sessionId), isIn: (conversation: string) => claudeIsIn(sessionId, conversation) };
+  const settled = reattached ? settleFinishedClaudeTurn(sessionId, cwd, deps, claude) : settleOnNewProcess(sessionId);
+  void settled.catch((err) => console.error(`[${reattached ? "finished-while-down" : "completion-hook"}] ${messageOf(err)}`));
 }
 
 /** Brand-new (or restarted-idle) session: surface it in the sidebar before it's persisted. */

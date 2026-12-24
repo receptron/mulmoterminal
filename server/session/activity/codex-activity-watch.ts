@@ -96,7 +96,9 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     const range = nextReadRange(offset, size);
     if (!range) continue;
     if (range.from === 0 && offset > 0) [pending, heldEnd] = ["", undefined]; // the file restarted — what is kept of it is stale
-    const taken = takeCompleteLines(pending, await deps.readSlice(range.from, range.to));
+    const text = await deps.readSlice(range.from, range.to);
+    if (!deps.isAlive()) return;
+    const taken = takeCompleteLines(pending, text);
     pending = taken.pending;
     offset = range.to;
     heldEnd = reportLines(deps, taken, heldEnd);

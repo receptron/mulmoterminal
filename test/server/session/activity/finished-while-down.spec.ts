@@ -10,7 +10,7 @@ const { activity, activityStateHydrated } = await import("../../../../server/ses
 await activityStateHydrated;
 const { claudeTranscriptFile } = await import("../../../../server/session/session-home.js");
 const { noteRestoredWorking, noteTurnHeard } = await import("../../../../server/session/activity/restored-working.js");
-const { settleFinishedClaudeTurn } = await import("../../../../server/session/activity/finished-while-down.js");
+const { noteFinishedTurn, settleFinishedClaudeTurn } = await import("../../../../server/session/activity/finished-while-down.js");
 const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
 afterAll(async () => {
@@ -27,26 +27,29 @@ const end = (rest: object = {}) => ({ type: "system", subtype: "turn_duration", 
 
 const calls: unknown[][] = [];
 let hooksComeHere = true;
+const isIn = vi.fn<(conversation: string) => Promise<boolean>>();
 const deps = {
   setWorking: (...of: unknown[]) => void calls.push(["working", ...of]),
+  setWaiting: (...of: unknown[]) => void calls.push(["waiting", ...of]),
   // As the real one does, it moves the record's time on.
   setBackground: (id: string, count: number, event?: string) => {
     calls.push(["background", id, count, event]);
     activity.set(id, { ...activity.get(id), background: count, at: END + 60_000 });
   },
 };
-const settle = (
+mkdirSync(path.dirname(claudeTranscriptFile(CWD, ID)), { recursive: true });
+const attached = { hooksComeHere: () => hooksComeHere, isIn };
+const settle = async (
   records: object[],
   restored: { working: boolean; at?: number; [rest: string]: unknown } = { working: true, at: END - 1000 },
   since: () => void = () => {},
 ) => {
   const file = claudeTranscriptFile(CWD, ID);
-  mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, records.map((record) => `${JSON.stringify(record)}\n`).join(""));
   activity.set(ID, restored);
   noteRestoredWorking([{ id: ID, working: restored.working, at: restored.at }]);
   since();
-  settleFinishedClaudeTurn(ID, CWD, deps, () => hooksComeHere);
+  await settleFinishedClaudeTurn(ID, CWD, deps, attached);
   return calls;
 };
 const OVER = ["working", ID, false, "EndedWhileDown"];
@@ -54,6 +57,7 @@ const OVER = ["working", ID, false, "EndedWhileDown"];
 beforeEach(() => {
   calls.length = 0;
   hooksComeHere = true;
+  isIn.mockReset().mockResolvedValue(true);
 });
 afterEach(() => {
   activity.delete(ID);
@@ -61,18 +65,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("is no longer working, and its dialog is over", () => {
+it("is no longer working, and its dialog is over", async () => {
   const question = { kind: "question", at: END - 500, toolUseId: "q" };
-  expect(settle([prompt, end()], { working: true, at: END - 1000, dialogs: [question] })).toEqual([OVER]);
+  expect(await settle([prompt, end()], { working: true, at: END - 1000, dialogs: [question] })).toEqual([OVER]);
   expect(activity.get(ID)?.dialogs).toBeUndefined();
 });
 
-it("is given the agents it left running first, since an idle session with none can be ended", () => {
-  expect(settle([prompt, end({ pendingBackgroundAgentCount: 2 })])).toEqual([["background", ID, 2, "EndedWhileDown"], OVER]);
+it("is given the agents it left running first, since an idle session with none can be ended", async () => {
+  expect(await settle([prompt, end({ pendingBackgroundAgentCount: 2 })])).toEqual([["background", ID, 2, "EndedWhileDown"], OVER]);
 });
 
-it("keeps a count that is known already", () => {
-  expect(settle([end({ pendingBackgroundAgentCount: 1 })], { working: true, at: END - 1000, background: 3 })).toEqual([OVER]);
+it("keeps a count that is known already", async () => {
+  expect(await settle([end({ pendingBackgroundAgentCount: 1 })], { working: true, at: END - 1000, background: 3 })).toEqual([OVER]);
 });
 
 it.each([
@@ -80,18 +84,18 @@ it.each([
   ["the flag was set after that end", [end()], { working: true, at: END + 1 }],
   ["it was not working", [end({ pendingBackgroundAgentCount: 1 })], { working: false, at: END - 1000 }],
   ["nothing was written", [], undefined],
-])("is left as it is when %s", (_name, records, restored) => {
-  expect(settle(records, restored)).toEqual([]);
+])("is left as it is when %s", async (_name, records, restored) => {
+  expect(await settle(records, restored)).toEqual([]);
 });
 
-it("is left as it is when its hooks go to another server", () => {
+it("is left as it is when its hooks go to another server", async () => {
   hooksComeHere = false;
-  expect(settle([end()])).toEqual([]);
+  expect(await settle([end()])).toEqual([]);
 });
 
-it("is left as it is, its count too, when something was asked after that end", () => {
+it("is left as it is, its count too, when something was asked after that end", async () => {
   const dialogs = [{ kind: "permission", at: END + 1 }];
-  expect(settle([end({ pendingBackgroundAgentCount: 1 })], { working: true, at: END - 1000, dialogs })).toEqual([]);
+  expect(await settle([end({ pendingBackgroundAgentCount: 1 })], { working: true, at: END - 1000, dialogs })).toEqual([]);
   expect(activity.get(ID)?.dialogs).toEqual(dialogs);
 });
 
@@ -103,31 +107,56 @@ it.each([
   writeFileSync(claudeTranscriptFile(CWD, next), records.map((record) => `${JSON.stringify(record)}\n`).join(""));
   await markTranscriptCleared(ID, CWD, next);
   const left = expected.length === 0 ? [prompt, end()] : [end(), prompt];
-  expect(settle(left)).toEqual(expected);
+  expect(await settle(left)).toEqual(expected);
   await forgetClearedTranscript(ID);
 });
 
-it("is left to its hooks once one was heard", () => {
-  expect(settle([end()], undefined, () => noteTurnHeard(ID))).toEqual([]);
+it.each([
+  ["it says that it is in another conversation", async () => false],
+  ["it moved on while it was asked", async () => (await markTranscriptCleared(ID, CWD, "11111111-2222-4333-8444-555555555559"), true)],
+  ["it was heard while it was asked", async () => (noteTurnHeard(ID), true)],
+])("is left as it is when %s", async (_what, says) => {
+  isIn.mockImplementation(says);
+  expect(await settle([end()])).toEqual([]);
+  await forgetClearedTranscript(ID);
 });
 
-it("is corrected though something else about it changed since, which is what the record's own time says", () => {
-  expect(settle([end()], undefined, () => activity.set(ID, { working: true, waiting: false, at: END + 60_000 }))).toEqual([OVER]);
+const PERMISSION = { kind: "permission", at: END - 500 };
+it.each([
+  ["what it had asked is over", { waiting: true, event: "Notification", dialogs: [PERMISSION] }, [["waiting", ID, false, "EndedWhileDown"], OVER]],
+  ["a turn before it is unread", { waiting: true, event: "UserPromptSubmit" }, [OVER]],
+])("is waiting for the user no longer when %s, and only then", async (_what, restored, expected) => {
+  expect(await settle([end()], { working: true, at: END - 1000, ...restored })).toEqual(expected);
 });
 
-it("is corrected when the file kept no time", () => {
-  expect(settle([end()], { working: true })).toEqual([OVER]);
+it("goes on, for any agent, when something was asked after that end", () => {
+  activity.set(ID, { working: true, waiting: true, event: "Notification", dialogs: [{ kind: "permission", at: END + 1 }] });
+  noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
+  noteFinishedTurn(ID, END, deps);
+  expect(calls).toEqual([]);
 });
 
-it("is left as it is when the last thing written was cut short: a turn may have begun after that end", () => {
+it("is left to its hooks once one was heard", async () => {
+  expect(await settle([end()], undefined, () => noteTurnHeard(ID))).toEqual([]);
+});
+
+it("is corrected though something else about it changed since, which is what the record's own time says", async () => {
+  expect(await settle([end()], undefined, () => activity.set(ID, { working: true, waiting: false, at: END + 60_000 }))).toEqual([OVER]);
+});
+
+it("is corrected when the file kept no time", async () => {
+  expect(await settle([end()], { working: true })).toEqual([OVER]);
+});
+
+it("is left as it is when the last thing written was cut short: a turn may have begun after that end", async () => {
   const whole = `${JSON.stringify(end())}\n`;
   const file = claudeTranscriptFile(CWD, ID);
-  expect(settle([end()], undefined, () => writeFileSync(file, `${whole}{"type":"user","mess`))).toEqual([]);
+  expect(await settle([end()], undefined, () => writeFileSync(file, `${whole}{"type":"user","mess`))).toEqual([]);
 });
 
-it("is left as it is when it has no transcript", () => {
+it("is left as it is when it has no transcript", async () => {
   activity.set(ID, { working: true, at: END - 1000 });
   noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
-  settleFinishedClaudeTurn(ID, path.join(home.path, "elsewhere"), deps, () => true);
+  await settleFinishedClaudeTurn(ID, path.join(home.path, "elsewhere"), deps, attached);
   expect(calls).toEqual([]);
 });

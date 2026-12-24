@@ -56,11 +56,10 @@ import { cleanupSessionSettings } from "./session-settings.js";
 import { cleanupSessionDrops } from "./session-drops.js";
 import { runCompletionHook } from "./activity/completion-hooks.js";
 import { messageOf } from "../errors.js";
-import { heldByAnotherProcess } from "./scheduled/scheduled-sessions.js";
-import { tmuxAttachedClientCount, tmuxKillSession } from "../infra/process/tmux.js";
+import { tmuxKillSession, tmuxSomebodyElseOn } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
-import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
+import { forgetUserInputClock, lastWriteMs, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
@@ -136,7 +135,9 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
       const entry = ptys.get(id);
       if (!entry || entry.ws) return;
       // Another server, or a terminal of the user's, is on it: the program is not ours alone to end.
-      if (entry.tmux && heldByAnotherProcess(tmuxAttachedClientCount(id), true)) armReapForDetached(deps, id);
+      const isShared = entry.tmux && tmuxSomebodyElseOn(id, entry.term.pid);
+      // Just typed into, from the phone for one: the turn that starts may not have been heard of yet.
+      if (isShared || Date.now() - (lastWriteMs(id) ?? 0) < REAP_GRACE_MS) armReapForDetached(deps, id);
       else reap(deps, id);
     }, delay),
   );

@@ -812,6 +812,14 @@ export function tmuxAttachedClientCount(id: string): number | null {
   return r.status === 0 ? parseAttachedClientCount(r.stdout) : null;
 }
 
+/** Whether a client other than ours is on the session. Ours may not be: it can be switched to another session, and one that
+ *  is there then is somebody else's. psmux does not say which client is which, so there the count has to do. */
+export function tmuxSomebodyElseOn(id: string, ourClientPid: number): boolean {
+  const clients = tmuxIsPsmux() ? null : tmuxKeyRouteNow(id).clients;
+  if (clients !== null) return clients.some((client) => client.pid !== ourClientPid);
+  return (tmuxAttachedClientCount(id) ?? 0) > 1;
+}
+
 // `list-clients -F '#{session_name}'` → how many clients each of OUR sessions carries. One line
 // per client, so a session with two holders appears twice and one with none does not appear at
 // all. Names outside our prefix belong to nobody here.

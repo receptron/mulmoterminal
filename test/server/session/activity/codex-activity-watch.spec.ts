@@ -139,6 +139,20 @@ describe("watchCodexActivity", () => {
     expect(skipped).toEqual([]);
   });
 
+  it("leaves a held end alone when the session was attached anew while more was read", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let isAlive = true;
+    const count = `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`;
+    const h = harness(complete("old") + count.slice(0, 20), true, true);
+    h.appendAt(2, count.slice(20));
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      isAlive = from === 0;
+      return h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, isAlive: () => isAlive, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual([]);
+  });
+
   it("joins a record split across two polls", async () => {
     const whole = complete();
     const h = harness("", false);
