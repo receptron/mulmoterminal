@@ -18,6 +18,7 @@ const ADDON_MAP: string = "../../../node_modules/@xterm/addon-canvas/lib/addon-c
 
 const CELL = 10;
 const CELL_HEIGHT = 20;
+const CHAR_WIDTH = 9;
 const WIDE = 18;
 const COLS = 5;
 
@@ -50,6 +51,7 @@ describe("isNarrowed", () => {
 
 type Box = number[];
 interface Drawn {
+  row: number;
   clip: Box[];
   from: number;
   to: number;
@@ -107,7 +109,7 @@ function fakeAddon(glyph: Glyph) {
     _deviceCellWidth: CELL,
     _deviceCellHeight: CELL_HEIGHT,
     _deviceCharLeft: glyph.charLeft ?? 0,
-    _deviceCharWidth: CELL,
+    _deviceCharWidth: CHAR_WIDTH,
     // The addon draws this character in the regular face, whatever the cell's style.
     _getFont: (isBold: boolean, isItalic: boolean) => (isBold || isItalic ? "another face" : FONT),
     // The result is one object, written over by each resolve, as in the addon.
@@ -125,14 +127,14 @@ function fakeAddon(glyph: Glyph) {
     _renderBlockCursor(x: number, y: number) {
       const { chars, cells = 1 } = glyph;
       // xterm gives a combined character the code of its last UTF-16 unit.
-      const code = chars === "" ? 0 : chars.charCodeAt(chars.length - 1);
+      const code = [...chars].length === 1 ? (chars.codePointAt(0) ?? 0) : chars.charCodeAt(chars.length - 1) || 0;
       const cell = { fg: 1, bg: 2, extended: { ext: 3 }, getChars: () => chars, getCode: () => code, getWidth: () => cells };
       this._fillCharTrueColor(cell, x, y);
     },
     _fillCharTrueColor(_cell: unknown, x: number, y: number) {
       this._clipRow(y);
       const place = (offset: number) => (x * CELL + this._deviceCharLeft + offset) * state.scale + state.shift;
-      drawn.push({ clip: state.clip, from: place(inkFrom), to: place(inkTo) });
+      drawn.push({ row: y, clip: state.clip, from: place(inkFrom), to: place(inkTo) });
     },
   };
   return { layer, drawn, rasterized, resolvedFor, unrestored: () => saved.length };
@@ -167,6 +169,7 @@ describe("the character under a block cursor", () => {
 
   it("is narrowed to fit its cell when it is wider", () => {
     const { drawn, unrestored } = drawCursor(circled, [3, 2]);
+    expect(drawn[0].row).toBe(2);
     expect(drawn[0].clip).toEqual(inCell(3, 2));
     expect(drawn[0].from).toBeCloseTo(31);
     expect(drawn[0].to).toBeCloseTo(40);
@@ -201,9 +204,19 @@ describe("the character under a block cursor", () => {
   });
 
   it("is narrowed before an empty cell too when only its ink is wide", () => {
-    const { drawn, rasterized } = drawCursor({ chars: "a\u0361", ink: [0, WIDE], advance: CELL + 0.5 }, [0, 0], [X]);
+    const { drawn, rasterized } = drawCursor({ chars: "a\u0361", ink: [0, WIDE], advance: CHAR_WIDTH + 0.5 }, [0, 0], [X]);
     expect(drawn[0].to).toBeCloseTo(CELL - 1);
     expect(rasterized).toEqual([["a\u0361", 11, 12, 13, true]]);
+  });
+
+  it("is not narrowed before an empty cell when it is wider than the font's characters, if not than the cell", () => {
+    const { drawn } = drawCursor({ ...circled, advance: CELL + 0.5 }, [0, 0], [X]);
+    expect(drawn[0].to).toBe(1 + WIDE);
+  });
+
+  it("is not narrowed when it is an emoji", () => {
+    const { drawn } = drawCursor({ chars: "\u{1f600}", ink: [1, 1 + WIDE] }, [0, 0]);
+    expect(drawn[0].to).toBe(1 + WIDE);
   });
 
   it("is a space, as in the text, where nothing was written", () => {
@@ -221,7 +234,7 @@ describe("the character under a block cursor", () => {
 
   it("keeps both cells when it is a full-width one", () => {
     const { drawn } = drawCursor({ chars: "と", cells: 2, ink: [0, 19] }, [0, 0]);
-    expect(drawn[0]).toEqual({ clip: inCell(0, 0, 2), from: 0, to: 19 });
+    expect(drawn[0]).toMatchObject({ clip: inCell(0, 0, 2), from: 0, to: 19 });
   });
 
   it("is still held in its cell while there is no atlas", () => {
@@ -229,7 +242,7 @@ describe("the character under a block cursor", () => {
     shipped.renderer = { _renderLayers: [Object.assign(addon.layer, { _charAtlas: undefined })] };
     loadCanvasRenderer(termWith(WRITTEN));
     addon.layer._renderBlockCursor(0, 0);
-    expect(addon.drawn[0]).toEqual({ clip: inCell(0, 0), from: 1, to: 1 + WIDE });
+    expect(addon.drawn[0]).toMatchObject({ clip: inCell(0, 0), from: 1, to: 1 + WIDE });
   });
 });
 
@@ -248,5 +261,7 @@ describe("an addon that is not the one we know", () => {
     const { layer } = fakeAddon({ chars: "x", ink: [0, 1] });
     const names = ["_renderer", "_renderLayers", "getRasterizedGlyph", "getRasterizedGlyphCombinedChar", ...Object.keys(layer)];
     expect(names.filter((name) => !new RegExp(`\\b${name}\\b`).test(addon))).toEqual([]);
+    const resolver = ["resolve(", "result.bg", "result.fg", "result.ext"];
+    expect(resolver.filter((member) => !addon.includes(`_cellColorResolver.${member}`))).toEqual([]);
   });
 });
