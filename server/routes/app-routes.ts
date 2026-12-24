@@ -51,7 +51,6 @@ import { mountRepoInsights, mountRepoRoutes } from "../routes/repo-routes.js";
 import { mountAgentAvailabilityRoutes } from "../routes/agent-availability-routes.js";
 import type { AgentAvailability } from "../../common/agentAvailability.js";
 import { mountIssueWorkRoutes } from "../routes/issue-work-routes.js";
-import { waitingOnPermission } from "./issueSessionWatch.js";
 import { IDLE_PROMPT_EVENT } from "../session/activity/activity-hook.js";
 import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
 import { randomUUID } from "node:crypto";
@@ -70,6 +69,7 @@ import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { agentScreenText } from "../session/permissionPane.js";
 import { holdOnHost } from "../session/overview/waitsOnDialog.js";
+import type { OpenDialog } from "../session/activity/open-dialogs.js";
 import { agentHeard, atStartupScreen } from "../session/agent-startup.js";
 import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
@@ -198,8 +198,8 @@ export interface AppRouteDeps extends SessionActivityDeps {
   onRateLimited?: (sessionId: string) => void;
   /** A live session's turn ended: move it if its credential is at the switch line (#2919). */
   onTurnEnded?: (sessionId: string) => void;
-  /** The newest hook event moved on from `previous` (see HookDeps). */
-  noteHookEventMoved: (sessionId: string, previous: string | undefined, previousQuestionOpen: boolean) => void;
+  /** The dialogs on record moved on from `previous` (see HookDeps). */
+  noteDialogsMoved: (sessionId: string, previous: readonly OpenDialog[]) => void;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   /** How much of a session's output the screen capture reads (the PTY buffer's cap). */
   outputBufferLimit: number;
@@ -265,7 +265,7 @@ function mountTerminalTyping(app: Express, deps: AppRouteDeps): void {
   // The chat view's send: refused while the session waits on a dialog of either kind (#3610).
   mountChatSendRoute(app, {
     openQuestion: openQuestionIn(deps),
-    permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+    permissionPending: holdOnHost(agentScreenText).permissionPending,
     atStartupScreen,
     sendChat: (sessionId, text, options) => sendChatToSession(sessionId, text, options),
     interruptChat: interruptChatSession,
@@ -573,7 +573,7 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   publish: (c, d) => deps.publish(c, d),
   sessionChannel: deps.sessionChannel,
   questionPaneEnabled: getQuestionPaneEnabled,
-  permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+  permissionPending: holdOnHost(agentScreenText).permissionPending,
   idleNudge: (session) => lastHookEvent.get(session) === IDLE_PROMPT_EVENT,
   started: agentHeard,
   atStartupScreen,
@@ -657,7 +657,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
     setWaiting: deps.setWaiting,
     raiseDialog: deps.raiseDialog,
     setBackground: deps.setBackground,
-    noteHookEventMoved: deps.noteHookEventMoved,
+    noteDialogsMoved: deps.noteDialogsMoved,
     publishActivity: deps.publishActivity,
     forgetTitle: deps.forgetTitle,
     noteTitleTurn: deps.noteTitleTurn,

@@ -68,9 +68,9 @@ export interface ToolRouteDeps {
   sessionChannel: (id: string) => string;
   /** Whether the question pane is switched on — the same gate the publisher uses. */
   questionPaneEnabled: () => boolean;
-  /** Whether the session's newest hook says it is waiting on a dialog, as opposed to merely having
+  /** Whether the session is stopped on a dialog its agent reported, as opposed to merely having
    *  nudged an idle user. Reported beside the question; absent means the answer is not known. */
-  permissionPending?: (sessionId: string) => boolean;
+  permissionPending?: (sessionId: string) => Promise<boolean>;
   /** The session's newest hook is Claude Code's idle nudge: it is waiting for a message, and no
    *  turn is running. Reported beside `dialogPending`; absent means the answer is not known. */
   idleNudge?: (sessionId: string) => boolean;
@@ -195,7 +195,7 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
     // idle: after a dialog is answered the turn resumes, and the flag that read "blocked" may stay
     // set through it. Only the nudge itself means nothing is running.
     const startup = deps.atStartupScreen?.(sessionId) === true;
-    const dialogPending = startup || deps.permissionPending?.(sessionId);
+    const dialogPending = startup || (await deps.permissionPending?.(sessionId));
     const idleNudge = deps.idleNudge?.(sessionId);
     const question = openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId);
     const started = deps.started?.(sessionId);

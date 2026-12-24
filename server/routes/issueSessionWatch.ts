@@ -1,17 +1,9 @@
 // What the watch over startIssueSession's implementers tells the session that started them (#3413):
 // one line when an implementer's PR is merged or closed, when its session ends, and when it stops
 // on the user. Pure: the loop hands in what it observed, and keeps what this returns.
-import { mayHoldDialog } from "../session/activity/activity-hook.js";
 import type { IssueSession, IssueSessionEnd } from "./issueSessions.js";
 
 export type PrState = "OPEN" | "MERGED" | "CLOSED";
-
-/** The agent's newest hook says it is blocked on the user: claude's Notification, and codex's
- *  PermissionRequest, which arrives under the same name (agents/codex/codex-hook.ts). Any later hook —
- *  the tool running once answered, the turn ending — moves it on. Not the `waiting` flag: that is also
- *  the unread mark, set by a turn that merely ended, while the implementer may be waiting on its
- *  review round, which the server types in. */
-export const waitingOnPermission = (newestHookEvent: string | undefined): boolean => mayHoldDialog(newestHookEvent);
 
 /** gh could not be asked, or its answer could not be read — not the same as "no PR". */
 export const PR_UNREADABLE = "unreadable";

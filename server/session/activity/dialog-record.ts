@@ -1,6 +1,6 @@
 // The open dialogs of this server's sessions (#4225): the rule is open-dialogs.ts, the record rides on the
 // session's activity, which is what a restart restores.
-import { activity, claimActivityOwnership, hiddenSessions, lastHookEvent, openQuestions, permissionAsks, persistActivityState } from "../registry.js";
+import { activity, claimActivityOwnership, hiddenSessions, lastHookEvent, permissionAsks, persistActivityState } from "../registry.js";
 import type { Activity } from "../types.js";
 import { stopWatchingOtherWrites, writeCount } from "../write-to-session.js";
 import { nextOpenDialogs, type DialogHook, type OpenDialog } from "./open-dialogs.js";
@@ -38,7 +38,6 @@ export function dropDialogs(sessionId: string): void {
 /** A new process was started under this id: every dialog of the old one went with it. Its question's
  *  call can still read as running, so an answer is held to this record (answerQuestionOnHost.ts). */
 export function endDialogsOfOldProcess(sessionId: string): void {
-  openQuestions.delete(sessionId);
   permissionAsks.delete(sessionId);
   stopWatchingOtherWrites(sessionId);
   if (openDialogsOf(sessionId).length > 0) setAndPersist(sessionId, NONE);
