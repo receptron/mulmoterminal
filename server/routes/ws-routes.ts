@@ -53,7 +53,7 @@ import { groupsForDirectoryConfig, registeredGuiMcpGroups } from "../infra/proce
 import { TOOL_GROUPS } from "../../common/toolGroups.js";
 import type { TerminalSize } from "../../common/terminalSize.js";
 import { handleCommandFrame } from "../session/pty/pty-connection.js";
-import { closeWithError } from "../session/ws-frames.js";
+import { closeWithError, refuseFor } from "../session/ws-frames.js";
 import { settleCredential } from "../session/credentials/credential-announce.js";
 import { sessionExistsOnDisk } from "../session/session-reads.js";
 import { claudeDirs } from "../session/session-cwd.js";
@@ -91,6 +91,7 @@ import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
 import { codexSessionGrantsHydrated } from "../session/spawn/agents/codex-session-grants.js";
 import { noteUserSession } from "../session/user-sessions.js";
+import { replacedReason } from "../session/replaced-in-dir.js";
 
 const sessionConnects = createKeySerializer();
 
@@ -186,7 +187,7 @@ function applyClientSize(term: IPty, size: TerminalSize | null, tag: string, ses
  * Refuse a FRESH agent session in a worktree that already has one (#1207).
  *
  * Only a fresh one: reattaching or resuming a session that already exists is the whole point of
- * the rule, not a violation of it. The refusal has to happen before the browser is told a session
+ * the rule, not a violation of it. Unless the server has put another agent in its place (replacedReason). The refusal has to happen before the browser is told a session
  * id, or a cell adopts an id for a terminal that is about to be closed under it.
  *
  * "Fresh" is read off the id the resolver settled on rather than re-listing the ways a session can
@@ -201,7 +202,7 @@ async function refuseSecondWorktreeSession(
   cwd: string,
   session: { requested: string | null; sessionId: string },
 ): Promise<boolean> {
-  if (isContinuingSession(session.requested, session.sessionId)) return false;
+  if (isContinuingSession(session.requested, session.sessionId)) return refuseFor(ws, kind, cwd, await replacedReason(session.sessionId, cwd));
   // Claimed BEFORE the occupancy read, which is asynchronous: two launches aimed at one worktree
   // would otherwise both read it as free and both spawn (#1208, found by Codex). The claim is
   // dropped with the socket, which covers every early return below as well as a client that leaves
@@ -213,11 +214,7 @@ async function refuseSecondWorktreeSession(
   releaseOnClose(ws, claim.release);
   const { isWorktree, session: occupied } = await worktreeOccupancy(cwd);
   if (!isWorktree) return false;
-  const reason = worktreeRefusal(occupied, claim.contended);
-  if (!reason) return false;
-  console.warn(`[ws/${kind}] refusing a second session in ${cwd} — ${reason}`);
-  closeWithError(ws, reason);
-  return true;
+  return refuseFor(ws, kind, cwd, worktreeRefusal(occupied, claim.contended));
 }
 
 /**

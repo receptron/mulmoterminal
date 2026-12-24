@@ -8,7 +8,9 @@ import { settingsOpen } from "../../../src/composables/settingsOpener";
 import { copyOnSelect, saveCopyOnSelect } from "../../../src/composables/copyOnSelect";
 import GridView from "../../../src/components/GridView.vue";
 
-vi.mock("../../../src/composables/usePubSub", () => ({ usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }) }));
+vi.mock("../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {}, onConnect: () => () => {} }),
+}));
 // Staying on the page: the reload was asked for and did not happen.
 const page = vi.hoisted(() => ({ reloads: 0 }));
 vi.mock("../../../src/utils/reloadPage", () => ({ reloadPage: () => (page.reloads += 1) }));

@@ -60,7 +60,7 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     reapSession: vi.fn(),
     hasTmux: () => false,
     killTmux: vi.fn(),
-    requestCellClose: vi.fn(),
+    requestCellClose: vi.fn(() => () => undefined),
     markPlaced: vi.fn(),
     // The announcement asks whether the session is still closed.
     rememberClosed: vi.fn(rememberSessionEnded),
@@ -217,7 +217,10 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
   it("asks for the cell to close BEFORE it reaps, then marks the session placed", async () => {
     const order: string[] = [];
     const deps = baseDeps({
-      requestCellClose: vi.fn(() => void order.push("requestCellClose")),
+      requestCellClose: vi.fn(() => {
+        order.push("requestCellClose");
+        return () => void order.push("withdrawn");
+      }),
       reapSession: vi.fn(() => order.push("reap") > 0),
       markPlaced: vi.fn(() => void order.push("markPlaced")),
     });
@@ -227,6 +230,15 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(order).toEqual(["requestCellClose", "reap", "markPlaced"]);
     expect(deps.requestCellClose).toHaveBeenCalledWith(UUID);
     expect(res.payload).toEqual({ ok: true, ended: true });
+  });
+
+  it("leaves one that could not be ended its cell, or its wait for one", async () => {
+    const withdraw = vi.fn();
+    const deps = baseDeps({ hasTmux: () => true, requestCellClose: vi.fn(() => withdraw) });
+    const { close } = mountAndCapture(deps);
+    await close({ headers: {}, params: { id: UUID } }, makeRes());
+    expect(withdraw).toHaveBeenCalledTimes(1);
+    expect(deps.markPlaced).not.toHaveBeenCalled();
   });
 
   it("kills a leftover tmux orphan, and says so only when it is gone", async () => {

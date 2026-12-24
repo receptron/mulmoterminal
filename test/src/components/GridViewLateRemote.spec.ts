@@ -23,7 +23,8 @@ const { sweeps } = vi.hoisted(() => ({ sweeps: new Set<() => void>() }));
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({
     subscribe: () => () => {},
-    onReconnect: (sweep: () => void) => {
+    onReconnect: () => () => {},
+    onConnect: (sweep: () => void) => {
       sweeps.add(sweep);
       return () => sweeps.delete(sweep);
     },

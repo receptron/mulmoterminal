@@ -12,6 +12,9 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", async (importOriginal) =>
   ptyWouldReattach: () => wouldReattach.value,
 }));
 
+const besides = vi.hoisted(() => ({ calls: [] as string[][] }));
+vi.mock("../../../../server/session/replaced-in-dir.js", () => ({ giveNoCellBeside: async (...of: string[]) => void besides.calls.push(of) }));
+
 const { createIssueSessionSpawner, requestedIssueAccount, requestedIssueAgent } = await import("../../../../server/session/spawn/issue-session-spawn.js");
 import type { AgentAccount } from "../../../../common/agentAccounts";
 
@@ -67,6 +70,17 @@ beforeEach(() => {
 });
 
 describe("createIssueSessionSpawner", () => {
+  it("takes the place of whichever ended there only when it starts alone, and has started", async () => {
+    besides.calls.length = 0;
+    const { spawn, bindAccount } = setup();
+    await spawn("codex", CWD, SEED, true, null);
+    bindAccount.mockRejectedValueOnce(new Error("no"));
+    await expect(spawn("codex", CWD, SEED, true, "work", { alone: true })).rejects.toThrow("no");
+    expect(besides.calls).toEqual([]);
+    await spawn("codex", CWD, SEED, true, null, { alone: true });
+    expect(besides.calls).toEqual([["s-1", CWD]]);
+  });
+
   it.each(TERMINAL_AGENTS)("says that %s was given its seed when it was: with the start, or once it is typed", async (agent) => {
     const { spawn, terminals } = setup();
     const onSeedSent = vi.fn();

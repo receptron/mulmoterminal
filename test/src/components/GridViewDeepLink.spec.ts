@@ -7,8 +7,16 @@ import { router } from "../../../src/router";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 
+const connected = vi.hoisted(() => ({ now: (): void => undefined }));
 vi.mock("../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+  usePubSub: () => ({
+    subscribe: () => () => {},
+    onReconnect: () => () => {},
+    onConnect: (cb: () => void) => {
+      connected.now = cb;
+      return () => {};
+    },
+  }),
 }));
 
 const uuid = (n: number, digit: string): string =>
@@ -145,6 +153,17 @@ describe("a link to a session the server started, which no cell holds", () => {
     await flushPromises();
     expect(enlarged()).toBe(uuid(2, "b"));
     expect(shownCells()).toHaveLength(COUNT + 1);
+  });
+
+  it("places no other when the first connection comes after an arrival by a link, but does at the next", async () => {
+    serve([started(1, true), started(2, false)]);
+    await open(`/terminals?session=${uuid(2, "b")}`, 0);
+    connected.now();
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 1);
+    connected.now();
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 2);
   });
 
   it("drops what an ordinary visit had asked for before the link, and what waited behind it", async () => {

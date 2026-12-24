@@ -24,6 +24,15 @@ export function whenOneIsToPlace(subscribe: Subscribe, place: () => void): () =>
   return () => stops.forEach((stop) => stop());
 }
 
+/** `place` for each connection, but the first when the page was opened by a link. */
+export function afterArrival(byLink: boolean, place: () => void): () => void {
+  let isToSkip = byLink;
+  return () => {
+    if (!isToSkip) place();
+    isToSkip = false;
+  };
+}
+
 export async function unplacedRows(): Promise<UnplacedRow[]> {
   const res = await fetchWithTimeout("/api/sessions/unplaced");
   if (!res.ok) return [];

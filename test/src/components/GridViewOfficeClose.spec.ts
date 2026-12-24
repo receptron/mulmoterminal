@@ -10,7 +10,7 @@ import { STATE_KEY, type Cell } from "../../../src/components/gridTabs";
 import { enlargedMayStillTakeFocus, enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {}, onConnect: () => () => {} }),
 }));
 
 const WORKSPACE = "/w";

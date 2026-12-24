@@ -71,6 +71,14 @@ vi.mock("../../../server/agents/cursor/cursor-mcp.js", async (importOriginal) =>
   syncCursorDirectoryMcp,
 }));
 
+const replaced = vi.hoisted(() => ({ reason: null as string | null, asked: [] as string[][] }));
+vi.mock("../../../server/session/replaced-in-dir.js", () => ({
+  replacedReason: async (...of: string[]) => {
+    replaced.asked.push(of);
+    return replaced.reason;
+  },
+}));
+
 const { handleCursorConnection } = await import("../../../server/routes/ws-routes.js");
 const registration = await import("../../../server/infra/process/gui-mcp-registration.js");
 
@@ -116,6 +124,17 @@ describe("handleCursorConnection", () => {
     sessionCwd.mockReturnValue(rememberedDir);
     await handleCursorConnection(deps, fakeWs(), { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&session=${ID}&gui=0` } as never);
     expect(markDevTerminalSession).toHaveBeenCalledWith(ID, rememberedDir);
+  });
+
+  it("does not start an ended one again beside the agent put in its place, and says why", async () => {
+    replaced.reason = "session B already works in it";
+    const ws = fakeWs();
+    sessionCwd.mockReturnValue(rememberedDir);
+    await handleCursorConnection(deps, ws, { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&session=${ID}&gui=0` } as never);
+    replaced.reason = null;
+    expect(replaced.asked.at(-1)).toEqual([ID, rememberedDir]);
+    expect(spawnCursorPty).not.toHaveBeenCalled();
+    expect(vi.mocked(ws.send).mock.calls.join()).toContain("session B already works in it");
   });
 
   it("marks a GRID cell INACTIVE, so a finished turn raises the attention flag", async () => {

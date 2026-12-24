@@ -32,6 +32,7 @@ vi.mock("../../../src/composables/usePubSub", () => ({
       return () => set.delete(cb);
     },
     onReconnect: () => () => {},
+    onConnect: () => () => {},
   }),
 }));
 
