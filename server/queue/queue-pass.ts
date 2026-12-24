@@ -13,6 +13,7 @@ import {
   isPromptOverdue,
   noSuchText,
   notStarted,
+  put,
   standing,
   startFailed,
   stopped,
@@ -42,7 +43,7 @@ type Change = (item: QueuedIssue) => QueuedIssue;
 // Only while it is as it was looked at: the user, an agent or startIssueSession may have changed it meanwhile.
 const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change): Promise<void> =>
   saved.record((items) => {
-    if (items.get(issueKey(seen)) === seen) items.set(issueKey(seen), change(seen));
+    if (items.get(issueKey(seen)) === seen) put(items, change(seen));
   });
 
 /** Hands the implementer of a running item to the watch. */

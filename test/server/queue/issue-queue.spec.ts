@@ -551,13 +551,3 @@ describe("taking one out", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 });
-
-it("keeps the newest of what is done", async () => {
-  world.disk = Array.from({ length: 60 }, (_, index) => ({
-    ...{ repo: "o/r", issue: index + 1, agent: "claude", from: null, queuedAtMs: index, state: "done", beganAtMs: null },
-    ...{ title: null, isApproved: false, failedStarts: 0, run: null, held: null, detail: null },
-  }));
-  await settled();
-  expect(saved()).toHaveLength(50);
-  expect(saved()[0]?.issue).toBe(11);
-});

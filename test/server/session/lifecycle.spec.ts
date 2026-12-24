@@ -33,11 +33,12 @@ import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } fr
 import { noteBox, textLeftInBox } from "../../../server/session/left-in-box.js";
 import { keepForWork } from "../../../server/session/kept-for-work.js";
 import { agentHereIn } from "../../../server/session/alone-in-dir.js";
+import { heldSessions } from "../../../server/session/agents-at-work.js";
 import { endingAgents } from "../../../server/session/pty/ending-ptys.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
-import { tmuxHeldSessionIds, tmuxKillSession } from "../../../server/infra/process/tmux.js";
+import { tmuxAgentsHeld, tmuxKill } from "../../../server/infra/process/tmux.js";
 
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKillSession: vi.fn(), tmuxHeldSessionIds: vi.fn(() => []) }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxKill: vi.fn(() => "ended"), tmuxAgentsHeld: vi.fn() }));
 vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/pty/pty-kill.js")>()),
   killPty: vi.fn(),
@@ -53,6 +54,8 @@ vi.mock("../../../server/session/session-reads.js", () => ({
 }));
 
 const ID = "11111111-2222-4333-8444-555555555555";
+// Not one that another case has left ending.
+const SURVIVOR = "99999999-2222-4333-8444-555555555555";
 
 const makeDeps = (workPhase: WorkPhase | null = null) => ({
   publish: vi.fn(),
@@ -139,26 +142,35 @@ describe("reap", () => {
     vi.mocked(killPty).mockClear();
     const underTmux = fakeEntry({ tmux: true });
     ptys.set(ID, underTmux);
-    vi.mocked(tmuxKillSession).mockReturnValueOnce(false);
+    vi.mocked(tmuxKill).mockReturnValueOnce("unknown");
     expect(createSessionLifecycle(makeDeps()).reap(ID)).toBe(false);
     expect(killPty).not.toHaveBeenCalled();
     expect((underTmux as { term: { kill: ReturnType<typeof vi.fn> } }).term.kill).toHaveBeenCalledTimes(1);
-    expect(tmuxKillSession).toHaveBeenCalledWith(ID);
+    expect(tmuxKill).toHaveBeenCalledWith(ID);
     // There is nothing here to end any more.
     expect(createSessionLifecycle(makeDeps()).reap(ID)).toBe(false);
   });
 
   it.each<[string, string[] | null, boolean]>([
-    ["says that it is gone", [], false],
-    ["still holds it", [ID], true],
-    ["does not answer", null, true],
-  ])("knows where the agent of a session is that it could not end, when tmux %s", (_what, held, isThere) => {
+    ["says that it does not hold it", [], false],
+    ["says that it still holds it", [SURVIVOR], true],
+    ["still does not answer", null, true],
+  ])("knows where the agent of a session is that tmux may not have ended, until it %s", async (_what, held, isThere) => {
     const cwd = `/survivor/${held}`;
-    ptys.set(ID, fakeEntry({ tmux: true, cwd }));
-    vi.mocked(tmuxKillSession).mockReturnValueOnce(false);
-    vi.mocked(tmuxHeldSessionIds).mockReturnValueOnce(held);
-    createSessionLifecycle(makeDeps()).reap(ID);
-    expect(agentHereIn(cwd)).toBe(isThere ? ID : undefined);
+    ptys.set(SURVIVOR, fakeEntry({ tmux: true, cwd }));
+    vi.mocked(tmuxKill).mockReturnValueOnce("unknown");
+    createSessionLifecycle(makeDeps()).reap(SURVIVOR);
+    expect(agentHereIn(cwd)).toBe(SURVIVOR);
+    vi.mocked(tmuxAgentsHeld).mockResolvedValueOnce(held);
+    await heldSessions.look();
+    expect(agentHereIn(cwd)).toBe(isThere ? SURVIVOR : undefined);
+  });
+
+  it("knows of no agent in a session that tmux says it does not hold", () => {
+    ptys.set(ID, fakeEntry({ tmux: true, cwd: "/gone" }));
+    vi.mocked(tmuxKill).mockReturnValueOnce("absent");
+    expect(createSessionLifecycle(makeDeps()).reap(ID)).toBe(false);
+    expect(agentHereIn("/gone")).toBeUndefined();
   });
 
   // Restart is reap then spawn, and the spawn reads the mark to resume the conversation the cell
@@ -206,13 +218,13 @@ it.each([
   ["forgets", "a tmux session that was ended", true, true],
   ["keeps", "a tmux session that may have survived", true, false],
 ])("%s text that was left in the input box of %s", (what, _whose, tmux, ended) => {
-  vi.mocked(tmuxKillSession).mockReturnValueOnce(ended);
+  vi.mocked(tmuxKill).mockReturnValueOnce(ended ? "ended" : "unknown");
   ptys.set(ID, fakeEntry({ tmux }));
   noteBox(ID, true);
   createSessionLifecycle(makeDeps()).reap(ID);
   expect(textLeftInBox(ID)).toBe(what === "keeps");
   noteBox(ID, false);
-  vi.mocked(tmuxKillSession).mockReset();
+  vi.mocked(tmuxKill).mockReset();
 });
 
 describe("setWorking / setWaiting", () => {

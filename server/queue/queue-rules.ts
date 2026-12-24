@@ -192,7 +192,7 @@ export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
         ? `It was merged after its implementer had stopped, so nothing was closed. See whether ${item.run?.worktree ?? ""} is still there.`
         : `It was merged after its implementer had stopped. What was left before: ${item.detail}`,
     );
-  return pr === "CLOSED" ? hold(item, "closed-unmerged", item.detail) : item;
+  return pr === "CLOSED" && item.held !== "closed-unmerged" ? hold(item, "closed-unmerged", item.detail) : item;
 }
 
 /** The implementer as the watch follows it, from what was saved of it. */
@@ -209,9 +209,16 @@ const byAge = (a: QueuedIssue, b: QueuedIssue): number => a.queuedAtMs - b.queue
 
 export const waiting = (items: ReadonlyMap<string, QueuedIssue>): QueuedIssue[] => [...items.values()].filter((item) => item.state === "queued").sort(byAge);
 
-/** The issues that are done stay for a while, so that the user sees them. */
+/** The issues are kept, and saved, in this order: one that is done now goes last. */
+export function put(items: IssueQueue, item: QueuedIssue): void {
+  const key = issueKey(item);
+  if (item.state === "done" && items.get(key)?.state !== "done") items.delete(key);
+  items.set(key, item);
+}
+
+/** Those that were done last stay for a while, so that the user sees them. */
 export function forgetOldDone(items: IssueQueue): void {
-  const finished = [...items.values()].filter((item) => item.state === "done").sort(byAge);
+  const finished = [...items.values()].filter((item) => item.state === "done");
   finished.slice(0, -KEPT_DONE).forEach((item) => items.delete(issueKey(item)));
 }
 

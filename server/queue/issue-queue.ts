@@ -5,7 +5,7 @@ import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
 import { askedDuring, createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
-import { addedText, admit, askerOf, dropRefusal, listText, nameOf, restoredQueue, restored, type Admission, closed, ended } from "./queue-rules.js";
+import { addedText, admit, askerOf, dropRefusal, listText, nameOf, restoredQueue, restored, type Admission, closed, ended, put } from "./queue-rules.js";
 
 export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, ClaimDeps {
   file: SavedFile<QueuedIssue>;
@@ -84,7 +84,7 @@ function notes(saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Pick<Is
   const note = (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): Promise<void> => {
     const noted = saved.record((items) => {
       const item = items.get(issueKey(entry));
-      if (item?.run?.session === entry.session) items.set(issueKey(entry), change(item));
+      if (item?.run?.session === entry.session) put(items, change(item));
     });
     return noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
   };

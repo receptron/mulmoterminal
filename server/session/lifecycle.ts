@@ -55,7 +55,7 @@ import { cleanupSessionSettings } from "./session-settings.js";
 import { cleanupSessionDrops } from "./session-drops.js";
 import { runCompletionHook } from "./activity/completion-hooks.js";
 import { messageOf } from "../errors.js";
-import { tmuxHeldSessionIds, tmuxKillSession } from "../infra/process/tmux.js";
+import { tmuxKill } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { noteBox } from "./left-in-box.js";
@@ -242,10 +242,11 @@ function reap(deps: SessionLifecycleDeps, id: string): boolean {
     // explicit close / idle reap actually stops the program (no orphan within a live
     // server). A server crash never runs this, so sessions survive that (the point).
     // One that may have survived still has its input box, and the text in it.
-    wasEnded = tmuxKillSession(id);
+    const kill = tmuxKill(id);
+    wasEnded = kill === "ended";
     if (wasEnded) noteBox(id, false);
-    // It works on where it was, unless tmux says that it holds no such session.
-    else if (tmuxHeldSessionIds()?.includes(id) !== false) noteClientLost(id, entry);
+    // It may work on where it was. tmux is not asked here, for it may not answer: the next look at the sessions tells.
+    else if (kill === "unknown") noteClientLost(id, entry);
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).

@@ -578,9 +578,17 @@ export function tmuxReclaimUnansweringSession(id: string, cell: PsmuxReclaimCell
 // sweep cannot — it reports what it ended, and `server/index.ts` then deletes the settings file of
 // every session it was told about. A kill that failed silently would take a live session's file,
 // which can hold a provider's API token (CodeRabbit on #1486).
-export function tmuxKillSession(id: string): boolean {
-  return tmux(["kill-session", "-t", tmuxSessionTarget(id)]).status === 0;
+export const tmuxKillSession = (id: string): boolean => tmuxKill(id) === "ended";
+
+const NO_SUCH_SESSION = /^can't find session\b/im;
+
+/** "absent" when tmux said that it holds no such session, "unknown" when it did not end it and that is all there is to know. */
+export function tmuxKillFrom(result: { status: number | null; stderr: string }): "ended" | "absent" | "unknown" {
+  if (result.status === 0) return "ended";
+  return tmuxHoldsNothing(result) || (result.status === TMUX_USAGE_ERROR_STATUS && NO_SUCH_SESSION.test(result.stderr)) ? "absent" : "unknown";
 }
+
+export const tmuxKill = (id: string): ReturnType<typeof tmuxKillFrom> => tmuxKillFrom(tmux(["kill-session", "-t", tmuxSessionTarget(id)]));
 
 // The rendered contents of a session's pane — the visible screen plus `historyLines` of
 // scrollback above it — available even while the session is DETACHED and across a server
