@@ -1126,6 +1126,10 @@ export const activityStateHydrated: Promise<void> = (async () => {
   }
 })();
 
+/** What a published row reads synchronously. Awaited before the server listens: until then a row would say of a session what
+ *  is only not read yet, that it has no memo or that it is not a quiet one. */
+export const publishedRowsHydrated: Promise<unknown> = Promise.all([quietSessionsHydrated, activityStateHydrated, sessionMemosHydrated]);
+
 // The sessions THIS process drives (every id it has flagged working/waiting). The file is
 // shared with any other server rooted at the same MULMOTERMINAL_HOME, and hydration pulls the
 // other instance's ids into `activity` too — so a snapshot of the whole map is not this

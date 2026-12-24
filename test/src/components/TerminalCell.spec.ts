@@ -812,6 +812,33 @@ describe("TerminalCell", () => {
     expect(dotClass(w)).not.toContain("is-working");
   });
 
+  it.each([
+    ["takes the newer prompt from an answer overtaken by a push that said nothing of it", undefined, "water the plants"],
+    ["does not put a prompt back that a push took away", null, "77777777"],
+    ["does not put a prompt back over the one a push gave", "sweep the floor", "sweep the floor"],
+  ])("%s", async (_what, pushed, shown) => {
+    const id = "77777777-4444-4444-4444-444444444444";
+    let prompt = "tidy the shelves";
+    let gate = Promise.resolve();
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (!String(url).includes(`/api/session/${id}`)) return { ok: true, json: async () => ({ sessions: [] }) };
+      await gate;
+      return { ok: true, json: async () => ({ working: true, waiting: false, lastPrompt: prompt, aiTitle: null, memo: null }) };
+    }) as unknown as typeof fetch;
+    const w = mountCell(id);
+    await flushPromises();
+    expect(w.text()).toContain("tidy the shelves");
+    prompt = "water the plants";
+    let answer = (): void => {};
+    gate = new Promise((resolve) => (answer = resolve));
+    reconnect?.();
+    captured?.({ id, working: false, waiting: false, event: "EndedWhileDown", ...(pushed === undefined ? {} : { lastPrompt: pushed }) });
+    answer();
+    await flushPromises();
+    expect(w.text()).toContain(shown);
+    expect(w.text()).not.toContain("tidy the shelves");
+  });
+
   it("does not let an older seed clobber a newer one when two reconnect re-seeds overlap", async () => {
     // seed-vs-seed (reconnect flaps): the OLDER seed resolves FIRST with a now-stale snapshot,
     // the NEWER one resolves LAST with the current one. Without a per-request token the older

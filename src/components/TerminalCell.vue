@@ -439,6 +439,8 @@ const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "object" &&
 // moment it ASKED; a live push that lands while it is in flight is newer, so the seed must
 // not overwrite it — the #620 race, scoped to one cell.
 let activityGen = 0;
+// Bumped by the pushes that say what the prompt is, "there is none" (null) included. Not all of them do.
+let promptGen = 0;
 // Bumped when a `/clear` ends the conversation. A detail read that began before it describes the
 // ended conversation, so its name must not be applied after it.
 let clearGen = 0;
@@ -452,6 +454,7 @@ let latestSeed = 0;
 let latestBadgeReq = 0;
 function applyActivity(d: ActivityPush) {
   activityGen++;
+  if (d.lastPrompt !== undefined) promptGen++;
   // `/clear` publishes an empty prompt (hook-routes.ts), and the name was given to the conversation
   // it ended. Waiting for the next fetch would leave the old name on an idle cell.
   if (d.lastPrompt === "") {
@@ -568,6 +571,7 @@ async function loadInitial(id: string) {
   const badgeReq = ++latestBadgeReq;
   const genBeforeFetch = activityGen;
   const clearGenBeforeFetch = clearGen;
+  const promptGenBeforeFetch = promptGen;
   const data = await fetchSessionDetail(id);
   // A newer seed superseded this one while it was in flight: its answer is the current one,
   // so this stale snapshot applies neither activity nor badges.
@@ -576,8 +580,8 @@ async function loadInitial(id: string) {
   // and don't let a stale seed put the cell back to idle. Badges have no such push, so they
   // always refresh — unless a newer badge fetch has since superseded this one.
   if (activityGen === genBeforeFetch) applyActivity(activityPushOf(data));
-  // That push may have said nothing of a prompt, and then this answer is the only one there is.
-  else if (lastPrompt.value === null && typeof data.lastPrompt === "string") lastPrompt.value = data.lastPrompt;
+  // A push that said nothing of the prompt leaves this answer the newest there is on it.
+  else if (promptGen === promptGenBeforeFetch && typeof data.lastPrompt === "string") lastPrompt.value = data.lastPrompt;
   if (badgeReq === latestBadgeReq) {
     applyBadges(data);
     // The name is read off the transcript like the badges, and can change between two reads, so it
