@@ -21,6 +21,7 @@ import {
 } from "../../infra/process/tmux.js";
 import { reapIdleSeconds, reapSweepEnabled } from "../../../common/sessionReap.js";
 import { SESSION_ID_RE } from "../../config/env.js";
+import { isKeptForWork } from "../kept-for-work.js";
 import { ptys } from "../registry.js";
 
 export interface ReapSweepResult {
@@ -127,7 +128,7 @@ function liveSweep(reads: TmuxReads, nowMs: number, idleDays: number): ReapSweep
     idleDays,
     // At boot this is empty, and that is not something to rely on: the sweep is written to be safe
     // whenever it runs, so a later caller (a timer, a button) cannot turn it into a session killer.
-    liveHere: (id) => ptys.has(id),
+    liveHere: (id) => ptys.has(id) || isKeptForWork(id),
     validId: (id) => SESSION_ID_RE.test(id),
     kill: tmuxKillSession,
   });

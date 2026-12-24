@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Express } from "express";
 import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
+import type { StartClaim, StartRecords } from "../../../server/queue/issue-queue.js";
 import type { SpawnedSession, StartIssueWorkResult } from "../../../server/git/issue-work.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 
@@ -28,7 +29,10 @@ let clock_ms = STARTED_AT_MS;
 const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 const recordSpawn = vi.fn<IssueSessionRouteDeps["recordSpawn"]>();
 const markVisible = vi.fn<IssueSessionRouteDeps["markVisible"]>();
-const noteStarted = vi.fn<IssueSessionRouteDeps["noteStarted"]>();
+const started = vi.fn<StartClaim["started"]>();
+const failed = vi.fn<StartClaim["failed"]>();
+const notReady = vi.fn<StartRecords["notReady"]>();
+const claim = vi.fn<StartRecords["claim"]>();
 const startWork = vi.fn<IssueSessionRouteDeps["startWork"]>();
 
 function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
@@ -45,7 +49,7 @@ function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
     spawn,
     recordSpawn,
     markVisible,
-    noteStarted,
+    records: { notReady, claim },
   });
   return { handler, starter: issueStarter };
 }
@@ -91,7 +95,9 @@ beforeEach(() => {
   });
   recordSpawn.mockReset();
   markVisible.mockReset();
-  noteStarted.mockReset();
+  [started, failed].forEach((fn) => fn.mockReset().mockResolvedValue(undefined));
+  notReady.mockReset().mockResolvedValue(null);
+  claim.mockReset().mockResolvedValue({ started, failed });
   clock_ms = STARTED_AT_MS;
   startWork.mockReset();
   startWork.mockImplementation(async (_repo, _issue, _dir, spawnSeeded) => work(spawnSeeded));
@@ -111,7 +117,7 @@ describe("startIssueSession", () => {
     expect(markVisible).toHaveBeenCalledWith("s-1", "codex");
     expect(sessions.get("s-1")).toMatchObject({ parent: PARENT, repo: "owner/repo", issue: 7, branch: "issue/7-thing", worktree: "/wt/7" });
     expect(sessions.get("s-1")?.startedAtMs).toBe(STARTED_AT_MS);
-    expect(noteStarted).toHaveBeenCalledWith(sessions.get("s-1"));
+    expect(started).toHaveBeenCalledWith(sessions.get("s-1"));
   });
 
   // #3440: finding or cutting the worktree takes time, and an earlier attempt's PR may close meanwhile.
@@ -190,9 +196,42 @@ describe("startIssueSession", () => {
   it("starts one for the issue queue with no session behind it, and says so to the implementer", async () => {
     const entry = await starter().start({ ...BODY, agent: "claude" }, null);
     expect(entry).toMatchObject({ session: "s-1", parent: null });
-    expect(recordSpawn).not.toHaveBeenCalled();
-    expect(noteStarted).toHaveBeenCalledWith(entry);
+    expect(recordSpawn).toHaveBeenCalledWith("s-1", null);
+    expect(started).toHaveBeenCalledWith(entry);
     expect(spawn.mock.calls[0]?.[2]).toContain("The issue queue started you");
+  });
+
+  it("saves that it starts before it touches anything, and what came of it", async () => {
+    startWork.mockImplementationOnce(async () => {
+      expect(claim).toHaveBeenCalledWith(expect.objectContaining(BODY), undefined);
+      throw new Error("boom");
+    });
+    await call(route(), req(BODY));
+    expect(failed).toHaveBeenCalledWith(expect.stringContaining("boom"));
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => unknown, string]>([
+    ["nothing says yet which implementers run", () => notReady.mockResolvedValue("not known yet"), "not known yet"],
+    ["the saved issues cannot be read", () => notReady.mockRejectedValue(new Error("disk gone")), "disk gone"],
+    ["the start cannot be saved", () => claim.mockRejectedValue(new Error("no space")), "no space"],
+    ["the issue left the queue meanwhile", () => claim.mockResolvedValue(null), "not waiting"],
+  ])("starts nothing while %s, and holds no place", async (_what, given, said) => {
+    limit = 1;
+    const handler = route();
+    given();
+    expect((await call(handler, req(BODY))).message).toContain(said);
+    expect(startWork).not.toHaveBeenCalled();
+    notReady.mockReset().mockResolvedValue(null);
+    claim.mockReset().mockResolvedValue({ started, failed });
+    expect((await call(handler, req(BODY))).chatId).toBe("s-1");
+  });
+
+  it("knows a repository by one name, however it is written", async () => {
+    const handler = route();
+    await call(handler, req({ repo: "github.com/owner/repo", issue: 7 }));
+    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function));
+    expect((await call(handler, req(BODY))).message).toContain("already being worked on");
   });
 
   it("refuses a repository that is not on GitHub", async () => {

@@ -81,6 +81,12 @@ function textOf(file: string): string | null {
   }
 }
 
+/** What `file` holds now, or null when there is none. Throws when that cannot be told. */
+export function peekSaved(file: string): unknown {
+  const text = textOf(file);
+  return text === null ? null : JSON.parse(text);
+}
+
 /** The records in `file`. One that is no JSON is set aside rather than written over; `what` names it in the log. */
 export const savedJsonFile = <T>(file: string, what: string): SavedFile<T> => ({
   async read() {

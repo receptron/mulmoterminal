@@ -179,17 +179,21 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
   the next issue in its own cell. Nothing is typed into the cell you asked from, and you can close it.
 - After a restart of MulmoTerminal it goes on: an implementer that still runs is followed again, and one whose
   PR was merged meanwhile counts as done.
-- Ask *what is in the issue queue* to see every issue as `queued`, `running`, `held` or `done`, and *take #15 out
+- Ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
   of the queue* for one that is not being worked on.
 
 **What starts by itself is only what you asked for, and what came out of it.** An implementer may queue an issue
-it filed itself during its work; one that is older than that work is refused. An issue written by somebody outside
+it filed itself during its work, as long as MulmoTerminal started it; one that is older than that work is refused. An issue written by somebody outside
 the repository is **held** until you decide, whoever queues it. To have a held issue done after all, ask an agent
 to start it with `startIssueSession`.
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
 without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
+
+**Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
+its own cell. When its session ended before the merge, close its cell yourself. When MulmoTerminal stopped just as an
+issue was being started, look at the issue's worktree before you start it again: an agent may be at work there.
 
 ## What you will see {#what-you-see}
 
@@ -242,7 +246,7 @@ exact head being merged.
 
 ## Codex as implementer or reviewer {#codex}
 
-A codex session MulmoTerminal starts for this — an implementer the dispatcher started, or a reviewer
+A codex session MulmoTerminal starts for this — an implementer the dispatcher or the queue started, or a reviewer
 started for a review round — runs unattended. Its sandbox stays on, widened only where the job needs it:
 
 - **Network**, because it talks to GitHub with `gh`.

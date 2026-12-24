@@ -28,6 +28,7 @@ let blockedSessions: Set<string>;
 const tellHeld = vi.fn<IssueSessionWatchDeps["tellHeld"]>();
 const deliver = vi.fn<IssueSessionWatchDeps["deliver"]>();
 const prOf = vi.fn<IssueSessionWatchDeps["prOf"]>();
+const noteEnded = vi.fn<IssueSessionWatchDeps["noteEnded"]>();
 const closeFinished = vi.fn<IssueSessionWatchDeps["closeFinished"]>();
 
 function deps(): IssueSessionWatchDeps {
@@ -38,6 +39,7 @@ function deps(): IssueSessionWatchDeps {
     blocked: async (session) => blockedSessions.has(session),
     deliver,
     tellHeld,
+    noteEnded,
     closeFinished,
   };
 }
@@ -59,6 +61,7 @@ beforeEach(() => {
   deliver.mockImplementation(async () => undefined);
   prOf.mockReset();
   prOf.mockImplementation(async (_repo, branch) => prs.get(branch) ?? null);
+  noteEnded.mockReset();
   closeFinished.mockReset();
   closeFinished.mockImplementation(async (closing) => `Closed implementer session ${closing.session}.`);
 });
@@ -99,6 +102,18 @@ describe("watchIssueSessions", () => {
     await watchIssueSessions(deps());
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(prOf.mock.calls.map(([, branch]) => branch)).toEqual(["issue/8"]);
+  });
+
+  it("notes how the pull request ended before anything is closed, and nothing for a session that only ended", async () => {
+    prs.set("issue/7", { number: 9, state: "CLOSED" });
+    running.delete("s-2");
+    closeFinished.mockImplementation(async (closing) => {
+      expect(noteEnded).toHaveBeenCalledWith(closing, "closed");
+      return "";
+    });
+    await watchIssueSessions(deps());
+    expect(closeFinished).toHaveBeenCalledTimes(1);
+    expect(noteEnded).toHaveBeenCalledTimes(1);
   });
 
   it("does not finish an ended implementer on a pass gh could not answer, and sees its merge later", async () => {

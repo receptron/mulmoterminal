@@ -21,7 +21,7 @@ beforeEach(() => {
 async function call(body: unknown, caller: string | undefined = CALLER): Promise<string> {
   const handlers = new Map<string, Handler>();
   const app = { post: (path: string, handler: Handler) => handlers.set(path, handler) } as unknown as Express;
-  mountIssueQueueTool(app, { add, drop, list, noteStarted: vi.fn(), pass: vi.fn(), idle: vi.fn() });
+  mountIssueQueueTool(app, { add, drop, list });
   let said = "";
   await handlers.get("/api/plugin/manageIssueQueue")?.({ body, get: () => caller }, { json: ({ message }) => (said = message) });
   return said;

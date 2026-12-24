@@ -3,7 +3,7 @@
 import { isRecord } from "../../common/isRecord.js";
 import { issueKey } from "../../common/issueQueue.js";
 import { isIssueNumber } from "../../common/prPhase.js";
-import { isRepoEntry } from "../../common/repoEntry.js";
+import { githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
 import { agentCarriesFullGuiMcp, FULL_GUI_MCP_AGENTS, type FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
 import { isTerminalAgent } from "../../common/sessionAgent.js";
 import type { Parsed } from "./sessionAsk.js";
@@ -52,7 +52,8 @@ export function parseStartRequest(body: unknown): Parsed<StartRequest> {
   if (!isIssueNumber(issue)) return { ok: false, error: "`issue` must be the issue number." };
   const agent = agentOf(record.agent);
   if (agent === null) return { ok: false, error: `\`agent\` must be one of ${AGENTS_TEXT}, or left out for claude.` };
-  return { ok: true, repo, issue, agent };
+  // One name for one repository, however it was written: it is compared, saved and put into GitHub's addresses.
+  return { ok: true, repo: githubRepoName(repo) ?? repo.trim(), issue, agent };
 }
 
 /** Still working on its issue: running here, and not yet merged, closed or ended. */

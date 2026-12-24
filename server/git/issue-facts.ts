@@ -3,6 +3,7 @@ import { isRecord } from "../../common/isRecord.js";
 import { runGh } from "./gh.js";
 
 export interface IssueFacts {
+  title: string;
   isOpen: boolean;
   isPullRequest: boolean;
   /** Its author belongs to the repository. GitHub says so; nothing in the issue's text can. */
@@ -23,6 +24,7 @@ export function parseIssueFacts(stdout: string): IssueFacts | null {
   const createdAtMs = Date.parse(parsed.created_at);
   if (Number.isNaN(createdAtMs) || (parsed.state !== "open" && parsed.state !== "closed")) return null;
   return {
+    title: typeof parsed.title === "string" ? parsed.title : "",
     isOpen: parsed.state === "open",
     isPullRequest: isRecord(parsed.pull_request),
     isFromInside: INSIDE.includes(parsed.author_association),

@@ -2,6 +2,7 @@
 import { FULL_GUI_MCP_AGENTS, type FullGuiMcpAgent } from "./guiMcpAgents.js";
 import { isRecord } from "./isRecord.js";
 import { isIssueNumber } from "./prPhase.js";
+import { githubRepoName } from "./repoEntry.js";
 
 const STATES = ["queued", "starting", "running", "held", "done"] as const;
 export type QueuedIssueState = (typeof STATES)[number];
@@ -23,10 +24,14 @@ export interface IssueRun {
 export interface QueuedIssue {
   repo: string;
   issue: number;
+  /** As its author wrote it: for the user's eyes, told to no agent. Null when it is not known. */
+  title: string | null;
   agent: FullGuiMcpAgent;
   /** The issue whose work it came out of, as `owner/repo#12`; null when the user asked for it. */
   from: string | null;
   queuedAtMs: number;
+  /** The user let it start though somebody outside the repository wrote it. */
+  isApproved: boolean;
   state: QueuedIssueState;
   /** When work on it first began: an issue written after that can have come out of it. */
   beganAtMs: number | null;
@@ -38,7 +43,7 @@ export interface QueuedIssue {
   detail: string | null;
 }
 
-/** GitHub takes a repository's name in any case. */
+/** By `owner/repo`, which GitHub takes in any case. */
 export const issueKey = ({ repo, issue }: { repo: string; issue: number }): string => `${repo.toLowerCase()}#${issue}`;
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => values.some((one) => one === value);
@@ -53,15 +58,21 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   isTextOrNull(value.branch) &&
   isTime(value.startedAtMs);
 
-const isWhole = ({ state, run, held }: Record<string, unknown>): boolean => (state !== "running" || run !== null) && (state === "held") === (held !== null);
+const isWhole = ({ state, run, held }: Record<string, unknown>): boolean => {
+  if ((state === "held") !== (held !== null)) return false;
+  return state === "running" ? run !== null : state === "held" || state === "done" || run === null;
+};
 
 export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   isRecord(value) &&
   typeof value.repo === "string" &&
+  githubRepoName(value.repo) === value.repo &&
   isIssueNumber(value.issue) &&
+  isTextOrNull(value.title) &&
   isOneOf(FULL_GUI_MCP_AGENTS, value.agent) &&
   isTextOrNull(value.from) &&
   isTime(value.queuedAtMs) &&
+  typeof value.isApproved === "boolean" &&
   isOneOf(STATES, value.state) &&
   (value.beganAtMs === null || isTime(value.beganAtMs)) &&
   isTime(value.failedStarts) &&

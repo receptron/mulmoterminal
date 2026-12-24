@@ -40,6 +40,12 @@ export interface DeliveryReason {
 /** For a reason that can be asked at any moment. */
 export const until = (gone: () => boolean): DeliveryReason => ({ ended: gone, movedSince: gone });
 
+/** Waits for a session that runs with no terminal here, as after a restart of the server: nothing can be typed into it until
+ *  somebody opens it, however long that takes. */
+export async function untilOpen(isOpen: () => boolean, ended: DeliveryReason["ended"], sleep: DeliveryDeps["sleep"]): Promise<void> {
+  while (!isOpen() && !(await ended())) await sleep(DELIVERY_RETRY_MS);
+}
+
 /** `label` names the sender in the log when what holds the line back outlasts every attempt. */
 export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, reason: DeliveryReason, label: string): Promise<void> {
   for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS; attempt += 1) {
