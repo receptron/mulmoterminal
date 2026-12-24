@@ -29,6 +29,8 @@ const world = vi.hoisted(() => ({
   canView: true,
   /** What the branches are named by. */
   titles: [] as string[],
+  /** How often it was asked for the facts. */
+  factsAsks: 0,
   spawned: [] as unknown[][],
   savedAtSpawn: [] as unknown[],
 }));
@@ -46,6 +48,7 @@ vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
     if (kind === "issue" && what === "view")
       return { ok: world.canView, stdout: JSON.stringify({ number: Number(number), title: "Fix it", body: "" }), stderr: "" };
     if (kind === "pr") world.prAsks += 1;
+    else world.factsAsks += 1;
     return { ok: true, stdout: JSON.stringify(kind === "pr" ? world.prs : { ...world.issue, number: Number(args.at(-1)?.split("/").at(-1)) }), stderr: "" };
   },
 }));
@@ -168,7 +171,7 @@ beforeEach(() => {
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
   world.replaced = null;
   [world.reviewSettings, world.clone] = [{}, "/clone"];
-  [world.prAsks, world.canView, world.titles] = [0, true, []];
+  [world.prAsks, world.factsAsks, world.canView, world.titles] = [0, 0, true, []];
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
 afterEach(async () => {
@@ -226,6 +229,19 @@ it("asks GitHub once what an issue of the queue is, and does ask for one that is
   expect(await made.call("startIssueSession", { ...ISSUE, issue: 8 }, USER)).toContain("issue-not-found");
   expect(world.titles).toEqual(["Fix it", "none"]);
   expect(world.spawned).toHaveLength(1);
+});
+
+it("names the branch by what the issue is called when its turn comes, and asks no more than once then", async () => {
+  [world.held, world.canView] = [null, false];
+  const made = await server();
+  await made.call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
+  world.issue = { ...world.issue, title: "Fix it well" };
+  [world.held, world.factsAsks] = [[], 0];
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(world.titles).toEqual(["Fix it well"]);
+  });
+  expect(world.factsAsks).toBe(1);
 });
 
 it("keeps to the names of the files that servers before it left", async () => {
