@@ -3,6 +3,7 @@
 // Only what follows from something they do counts: a terminal also takes the keyboard by itself, when a remote host answers
 // late for example.
 import type { Ref } from "vue";
+import { isOccupied } from "../components/gridTabs";
 import { router } from "../router";
 import { officeGrid } from "./officeChats";
 import { isGridScreen } from "./officeMode";
@@ -90,3 +91,11 @@ export const typesElsewhere = (mark: TypingMark): boolean =>
  *  asked for there comes into the pane that terminal is in. */
 export const typesInLentTerminal = (mark: TypingMark): boolean =>
   lastLent !== null && lastLent.at > mark.at && lastLent.terminal !== mark.field && lastLent.terminal.isConnected;
+
+/** Whether the user has gone to type in a tile since `mark`, the one in use then included. Not part of `typesElsewhere`: a chat's
+ *  button can be in the tile typed in. A launch form does not count: its tile closes for the new terminal. */
+export function typesInTile(mark: TypingMark): boolean {
+  const tile = lastTile;
+  if (!tile || tile.at <= mark.at) return false;
+  return officeGrid()?.state.value.cells.some((cell) => cell.uid === tile.uid && isOccupied(cell)) === true;
+}

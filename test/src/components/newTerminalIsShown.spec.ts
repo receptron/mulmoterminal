@@ -310,6 +310,52 @@ describe("typing elsewhere while the launch waited", () => {
     expect(typingIn()).toBe(1);
   });
 
+  // The panel had the keyboard when the launch was asked for, so this is going somewhere too (#4326).
+  it("in the terminal used last, which keeps it with the new one beside it", async () => {
+    const grid = await open("manual", 0);
+    typeIn(2);
+    await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="2"]')));
+    expect(shown()).toEqual([0, 1, 2, NEW, ...upTo(PAGE_SIZE - 4, 3)]);
+    expect(typingIn()).toBe(2);
+  });
+
+  it("in the enlarged terminal used last, which stays enlarged", async () => {
+    const grid = await open("manual", 0, { expanded: 2 });
+    typeIn(2);
+    await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="2"]')));
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(stored().expanded).toBe(2);
+    expect(typingIn()).toBe(2);
+  });
+
+  it.each([{}, { expanded: 2 }])("not in the terminal used last, only before the launch: the new one has it (%o)", async (more) => {
+    const grid = await open("manual", 0, more);
+    goTypeIn(document.querySelector('[data-terminal="2"]'));
+    await launchAfter(grid, () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(typingIn()).toBe(NEW);
+  });
+
+  // Its tile closes for the new terminal, so there is nothing left to type in.
+  it("in the launch form of the empty tile: the new terminal has it", async () => {
+    const grid = await open("manual", 0, { count: 0 });
+    const empty = shown()[0];
+    const form = document.querySelector<HTMLElement>(`[data-terminal="${empty}"]`);
+    form?.focus();
+    await launchAfter(grid, () => goTypeIn(form));
+    expect(shown()).not.toContain(empty);
+    expect(shown()).toHaveLength(1);
+    expect(typingIn()).toBe(shown()[0]);
+  });
+
+  it("in the last tile of a page, which the new terminal's page takes the place of: nothing typed goes to the new one", async () => {
+    const grid = await open("manual", 0);
+    const last = PAGE_SIZE - 1;
+    typeIn(last);
+    await launchAfter(grid, () => goTypeIn(document.querySelector(`[data-terminal="${last}"]`)));
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).not.toBe(NEW);
+  });
+
   it("in nothing: the new terminal has it", async () => {
     const grid = await open("manual", 0);
     await launchAfter(grid, () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
