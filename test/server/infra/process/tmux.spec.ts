@@ -668,11 +668,17 @@ describe("parseTmuxPanePids", () => {
 describe("parseTmuxPaneCwds", () => {
   it("keeps our panes' directories whole, spaces included", () => {
     const stdout = ["mt-aaaa\t/repo/wt one", "other\t/elsewhere", "mt-bbbb\t/repo/wt-two"].join("\n");
-    expect(parseTmuxPaneCwds(stdout)).toEqual(["/repo/wt one", "/repo/wt-two"]);
+    expect(parseTmuxPaneCwds(stdout)).toEqual([
+      { session: "aaaa", cwd: "/repo/wt one" },
+      { session: "bbbb", cwd: "/repo/wt-two" },
+    ]);
   });
 
-  it("ignores a row without a tab or without a path", () => {
-    expect(parseTmuxPaneCwds(["", "mt-aaaa /no/tab", "mt-bbbb\t", "mt-cccc\t  "].join("\n"))).toEqual([]);
+  it("ignores a row without a tab, and says of which pane no directory is named", () => {
+    expect(parseTmuxPaneCwds(["", "mt-aaaa /no/tab", "mt-bbbb\t", "mt-cccc\t  "].join("\n"))).toEqual([
+      { session: "bbbb", cwd: null },
+      { session: "cccc", cwd: null },
+    ]);
   });
 });
 

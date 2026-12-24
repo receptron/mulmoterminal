@@ -361,6 +361,30 @@ describe("POST /api/plugin/closeIssueSession", () => {
   });
 
   it.each([
+    ["tmux did not answer", (): unknown => unanswered.add(IMPLEMENTER)],
+    ["it took long to end", (): unknown => slow.add(IMPLEMENTER)],
+  ])("does not end what the user opened after its work was over and %s", async (_what, given) => {
+    given();
+    expect(await call({ session: IMPLEMENTER })).toContain("Could not close");
+    expect(sessions.get(IMPLEMENTER)?.finished).toBe("merged");
+    unanswered.clear();
+    slow.clear();
+    running.add(IMPLEMENTER);
+    loops.set("owner/repo#11", loop(11, IMPLEMENTER, "r-theirs"));
+    calls = [];
+    expect(await call({ session: IMPLEMENTER })).toContain("the user has opened it again");
+    expect([calls, loops.has("owner/repo#11")]).toEqual([[], true]);
+    running.clear();
+    expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
+  });
+
+  it("says of one that still takes its time to end that it does", async () => {
+    slow.add(IMPLEMENTER);
+    await call({ session: IMPLEMENTER });
+    expect(await call({ session: IMPLEMENTER })).toContain("has not yet. Try again in a moment");
+  });
+
+  it.each([
     ["when tmux did not answer, for then nothing ended it", (): unknown => unanswered.add(IMPLEMENTER)],
     ["and that does not end though it was told to", (): unknown => slow.add(IMPLEMENTER)],
   ])("goes on following one that was at work %s", async (_what, given) => {

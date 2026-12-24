@@ -22,7 +22,7 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
     if (!nextSpawn) throw new Error("the spec did not prepare a spawn");
     return nextSpawn;
   },
-  spawnPty: vi.fn(),
+  spawnPty: () => nextSpawn?.term,
 }));
 vi.mock("../../../../server/session/registry.js", () => ({ ptys: new Map() }));
 vi.mock("../../../../server/session/pty/pty-exit.js", () => ({
@@ -45,6 +45,7 @@ vi.mock("../../../../server/config/config-routes.js", () => ({
   ],
 }));
 
+const { commandDirs } = await import("../../../../server/session/pty/command-ptys.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 const { createShellSpawners } = await import("../../../../server/session/spawn/spawn-shell.js");
 
@@ -122,6 +123,14 @@ describe("resolveLauncher", () => {
     expect(spawners.resolveLauncher(0, "gone")).toBeNull();
     expect(spawners.resolveLauncher(0, null)).toEqual({ label: "B", command: "run-b" });
   });
+});
+
+it("says where a command of the Run menu runs, until it has ended", () => {
+  const pty = prepare(false);
+  spawners.spawnCommandPty("make", "/tmp/built", attachedSocket());
+  expect(commandDirs()).toEqual(["/tmp/built"]);
+  pty.exit({ exitCode: 0 });
+  expect(commandDirs()).toEqual([]);
 });
 
 describe("the persistent shell ptys", () => {

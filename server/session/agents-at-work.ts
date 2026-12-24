@@ -108,9 +108,8 @@ export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(sessio
 type AgentHere = Pick<PtyEntry, "cwd"> & { agent: SessionAgent };
 const agentsWithoutClient = new Map<string, AgentHere>();
 
-/** Its terminal here has exited, and tmux still holds it. Asked for before the terminal is forgotten. */
-export function noteClientLost(session: string): void {
-  const client = ptys.get(session);
+/** Its terminal here is gone, and tmux still holds it. The terminal has to be given once it is forgotten. */
+export function noteClientLost(session: string, client: AgentHere | undefined = ptys.get(session)): void {
   if (client !== undefined) agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd });
   heldSessions.note(session);
 }

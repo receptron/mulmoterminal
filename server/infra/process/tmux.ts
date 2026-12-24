@@ -974,20 +974,25 @@ export async function tmuxPanePidsBySessionAsync(): Promise<Map<string, number[]
   return bySession;
 }
 
-/** Parse `#{session_name}<TAB>#{pane_current_path}` rows into the directories our panes stand in.
+/** Where one of our panes stands: null when the multiplexer names no directory for it. */
+export interface PaneCwd {
+  session: string;
+  cwd: string | null;
+}
+
+/** Parse `#{session_name}<TAB>#{pane_current_path}` rows into where our panes stand.
  *  The path is last and tab-separated because it may contain spaces. */
-export function parseTmuxPaneCwds(stdout: string): string[] {
+export function parseTmuxPaneCwds(stdout: string): PaneCwd[] {
   return stdout.split("\n").flatMap((line) => {
     const tab = line.indexOf("\t");
     if (tab === -1 || !line.slice(0, tab).startsWith(SESSION_PREFIX)) return [];
-    const cwd = line.slice(tab + 1).trim();
-    return cwd ? [cwd] : [];
+    return [{ session: line.slice(SESSION_PREFIX.length, tab), cwd: line.slice(tab + 1).trim() || null }];
   });
 }
 
 /** Where every pane of ours is standing now — a plain shell included, which no agent record knows
  *  about. Null when tmux could not answer; empty when it holds nothing. */
-export async function tmuxPaneCwdsAsync(): Promise<string[] | null> {
+export async function tmuxPaneCwdsAsync(): Promise<PaneCwd[] | null> {
   const r = await tmuxAsync(["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}"]);
   if (tmuxHoldsNothing(r)) return [];
   return r.status === 0 ? parseTmuxPaneCwds(r.stdout) : null;

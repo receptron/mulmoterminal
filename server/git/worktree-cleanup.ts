@@ -8,8 +8,9 @@ import { isWithin } from "../infra/fs/path-within.js";
 import { canonicalPath } from "../infra/fs/canonical-path.js";
 import { tmuxAttachedCountsAsync, tmuxHeldIfInstalled, tmuxPaneCwdsAsync } from "../infra/process/tmux.js";
 import { dirSession, survivorSnapshot } from "../session/dir-session.js";
+import { commandDirs } from "../session/pty/command-ptys.js";
 import { endingAgents } from "../session/pty/ending-ptys.js";
-import { ptys } from "../session/registry.js";
+import { devTerminalCwdsHydrated, ptys, sessionCwd } from "../session/registry.js";
 import { IGNORED_LISTED_MAX, worktreeStatus, type WorktreeCleanupRow } from "../../common/worktreeCleanup.js";
 
 // Each repo is a handful of git calls; a few at once keeps a long cwd history from forking dozens.
@@ -61,16 +62,24 @@ async function repoRows(repo: string, usage: UsageFacts): Promise<WorktreeCleanu
   return mapConcurrent(worktrees, GIT_CONCURRENCY, (worktree) => rowOf(repo, base, startPoint, worktree, usage));
 }
 
-/** Without tmux nothing outlives a restart, so this process's own terminals are every pane there is.
- *  With tmux and no answer from it, a shell that survived a restart could be standing anywhere, and
- *  this process's terminals do not include it — so nothing can be shown to be unused. */
-async function paneCwdsOrUnknown(): Promise<readonly string[] | null> {
+/** Where tmux's panes stand. Null when that cannot be told of one: it could be standing anywhere, and nothing can be shown to be
+ *  unused. */
+async function tmuxDirsOrUnknown(): Promise<readonly string[] | null> {
   const listed = await tmuxPaneCwdsAsync();
   // Not by whether tmux was found at the start: a look that failed then says nothing of what runs in it.
-  if (listed === null && (await tmuxHeldIfInstalled())?.length !== 0) return null;
-  // One that was told to end is in neither list, and works on until it has.
-  const ending = endingAgents().map(([, { cwd }]) => cwd);
-  return [...(listed ?? [...ptys.values()].map((entry) => entry.cwd)), ...ending];
+  if (listed === null) return (await tmuxHeldIfInstalled())?.length === 0 ? [] : null;
+  await devTerminalCwdsHydrated;
+  const dirs = listed.map(({ session, cwd }) => cwd ?? sessionCwd(session));
+  return dirs.every((dir) => dir !== null) ? dirs : null;
+}
+
+/** Everywhere a program of ours may stand, or null when that cannot be told. A terminal that is not tmux's is in no list of
+ *  tmux's, whether or not tmux answers; and one that was told to end works on until it has. */
+async function paneCwdsOrUnknown(): Promise<readonly string[] | null> {
+  const inTmux = await tmuxDirsOrUnknown();
+  if (inTmux === null) return null;
+  const direct = [...ptys.values()].filter(({ tmux }) => !tmux).map(({ cwd }) => cwd);
+  return [...inTmux, ...direct, ...endingAgents().map(([, { cwd }]) => cwd), ...commandDirs()];
 }
 
 async function usageFacts(): Promise<UsageFacts> {
