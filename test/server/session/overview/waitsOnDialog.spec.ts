@@ -12,6 +12,7 @@ const { nextHookEvent } = await import("../../../../server/session/activity/acti
 const { noteDialogHook, openDialogsOf } = await import("../../../../server/session/activity/dialog-record.js");
 const { holdOnHost } = await import("../../../../server/session/overview/waitsOnDialog.js");
 const { forgetUserInputClock, noteInput } = await import("../../../../server/session/write-to-session.js");
+const { noteBox } = await import("../../../../server/session/left-in-box.js");
 const { noticingHold } = await import("../../../../server/routes/reviewerHold.js");
 const { NotTypedError } = await import("../../../../server/backends/remoteHost/terminalInput.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
@@ -110,6 +111,16 @@ it("keeps a notice that the reviewer waits, while a background agent of it works
   const { typed, again } = await notice(() => authorAway);
   hook(BACKGROUND_WORK);
   authorAway = false;
+  await again();
+  expect(typed).toHaveLength(1);
+});
+
+it("keeps that notice back while text of the host's is left in the author's input box", async () => {
+  hook(FORM);
+  noteBox("author", true);
+  const { typed, again } = await notice(() => false);
+  expect(typed).toEqual([]);
+  noteBox("author", false);
   await again();
   expect(typed).toHaveLength(1);
 });

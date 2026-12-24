@@ -92,6 +92,13 @@ describe("closeSummary", () => {
     );
   });
 
+  it("sends nobody to closeIssueSession for one that no session started", () => {
+    const left: CloseResult = { ...closed, implementerClosed: false, worktree: null };
+    expect(closeSummary(entry(), left)).toContain("call closeIssueSession again");
+    expect(closeSummary(entry({ parent: null }), left)).not.toContain("closeIssueSession");
+    expect(closeSummary(entry({ parent: null }), left)).toContain("the user can close its cell");
+  });
+
   it("says why a worktree was kept", () => {
     expect(closeSummary(entry(), { ...closed, worktree: { removed: false, reason: "it has uncommitted changes" } })).toContain(
       "Kept its worktree /wt/7: it has uncommitted changes.",

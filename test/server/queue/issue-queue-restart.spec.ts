@@ -11,6 +11,7 @@ import {
   world,
   spawn,
   recordSpawn,
+  showAgain,
   told,
   removeWorktree,
   watched,
@@ -66,6 +67,17 @@ describe("after a restart of the server", () => {
     await settled();
     expect(stateOf(7)).toBe("running");
     expect(world.sessions.get("s-7")?.finished).toBeNull();
+  });
+
+  it("gives one that still runs its cell, and nothing to one that does not", async () => {
+    await settled();
+    await looked();
+    expect(showAgain.mock.calls).toEqual([[expect.objectContaining({ session: "s-7", worktree: "/wt/7" }), "claude"]]);
+    showAgain.mockClear();
+    world.running.delete("s-7");
+    restart();
+    await settled();
+    expect(showAgain).not.toHaveBeenCalled();
   });
 
   it("starts nothing, for startIssueSession either, before it knows which implementers still run", async () => {
@@ -137,6 +149,35 @@ describe("after a restart of the server", () => {
 });
 
 describe("the end of an implementer", () => {
+  it("is taken back once the user has opened it again, before the queue has looked too", async () => {
+    await startedBy(ask(7), USER);
+    world.running.delete("s-7");
+    world.pr = { number: 3, state: "OPEN" };
+    await watched();
+    expect([world.sessions.get("s-7")?.finished, stateOf(7)]).toEqual(["ended", "running"]);
+    world.running.add("s-7");
+    expect(await world.starter.start(ask(8), USER)).toContain("maxIssueSessions");
+    expect(world.sessions.get("s-7")?.finished).toBeNull();
+  });
+
+  it("is not seen in one that was opened again while GitHub was asked, and one being closed is not followed again", async () => {
+    await startedBy(ask(7), USER);
+    world.running.delete("s-7");
+    let answer: () => void = () => undefined;
+    world.prDelay = new Promise<void>((resolve) => (answer = resolve));
+    const watching = watched();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    world.running.add("s-7");
+    answer();
+    await watching;
+    const entry = world.sessions.get("s-7");
+    expect(entry?.finished).toBeNull();
+    if (entry) entry.finished = "ended";
+    world.closing.add("o/r#7");
+    await world.queue.notReady();
+    expect(world.sessions.get("s-7")).toBe(entry);
+  });
+
   it("is left to its close while that goes on, and an earlier one's says nothing about the next", async () => {
     const first = await startedBy(ask(7), USER);
     world.sessions.delete("s-7");
@@ -214,5 +255,27 @@ describe("a start by a session that is not known to be the user's", () => {
     expect(await world.starter.start(ask(8), "s-7")).toContain("older than your work");
     world.facts.set(9, { ...INSIDE, createdAtMs: NOW });
     expect(await world.starter.start(ask(9), "s-7")).toMatchObject({ issue: 9, parent: "s-7" });
+    expect(saved().map(({ issue, from }) => [issue, from])).toEqual([
+      [7, null],
+      [9, "o/r#7"],
+    ]);
+  });
+});
+
+describe("a server that is stopping", () => {
+  it("changes nothing for what was asked before and is answered only then", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    let answer: () => void = () => undefined;
+    world.factsDelay = new Promise<void>((resolve) => (answer = resolve));
+    const adding = world.queue.add(ask(8), USER);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await world.queue.stop();
+    const before = structuredClone(world.disk);
+    answer();
+    expect(await adding).toContain("stopping");
+    expect(await world.queue.drop(ask(7), USER)).toContain("stopping");
+    expect(world.disk).toEqual(before);
   });
 });

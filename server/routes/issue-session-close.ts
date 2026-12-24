@@ -16,15 +16,15 @@ export interface IssueSessionCloseDeps {
   close: (session: string) => boolean;
   /** It is certain that nothing of the session is left: its worktree may go only then. */
   isGone: (session: string) => Promise<boolean>;
-  /** Notices one that ended and that the user has opened again. */
-  takeStock: () => Promise<unknown>;
+  /** Notices one that ended and that the user has opened again, or says why that cannot be told now. */
+  takeStock: () => Promise<string | null>;
   /** The issues, by key, whose implementer is being closed: none is started on them meanwhile. */
   closing: Set<string>;
   /** An implementer after this one works, or is about to, in the same worktree. */
   isTakenOver: (entry: IssueSession) => boolean;
   /** Removes a closed reviewer's worktree, as endReview does. Never throws. */
   dropWorkspace: (loop: ReviewLoop) => Promise<void>;
-  removeWorktree: (worktree: string) => Promise<WorktreeOutcome>;
+  removeWorktree: (of: Pick<IssueSession, "worktree" | "branch">) => Promise<WorktreeOutcome>;
 }
 
 async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<boolean> {
@@ -52,7 +52,7 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: string):
 async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<WorktreeOutcome> {
   if (deps.isTakenOver(entry)) return { removed: false, reason: "another implementer works in it now" };
   try {
-    return await deps.removeWorktree(entry.worktree);
+    return await deps.removeWorktree(entry);
   } catch (err) {
     return { removed: false, reason: messageOf(err) };
   }
@@ -83,7 +83,9 @@ export function mountIssueSessionCloseRoute(app: Express, deps: IssueSessionClos
     if (!request.ok) return res.json({ message: `closeIssueSession: ${request.error}` });
     const caller = sessionIdFromHeader(req.get(SESSION_HEADER));
     if (!caller) return res.json({ message: "closeIssueSession works only from a MulmoTerminal terminal." });
-    await deps.takeStock().catch((err: unknown) => console.error(`[closeIssueSession] ${messageOf(err)}`));
+    // One that runs again must not be ended as one that has stopped.
+    const unknown = await deps.takeStock().catch((err: unknown) => messageOf(err));
+    if (unknown !== null) return res.json({ message: `Session ${request.session} was not closed: ${unknown}` });
     const entry = deps.sessions.get(request.session);
     const refusal = closeRefusal(entry, request, caller);
     if (refusal !== null || entry === undefined) return res.json({ message: refusal });

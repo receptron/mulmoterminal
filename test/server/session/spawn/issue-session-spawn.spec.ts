@@ -71,6 +71,13 @@ describe("createIssueSessionSpawner", () => {
     expect(session).toMatchObject({ sessionId: "s-1", agent });
   });
 
+  it.each(TERMINAL_AGENTS)("starts %s under the id the caller has written down already", async (agent) => {
+    const { spawn, calls } = setup();
+    expect(await spawn(agent, CWD, SEED, true, null, { sessionId: "s-known" })).toMatchObject({ sessionId: "s-known" });
+    expect(JSON.stringify(calls[0]?.args)).toContain("s-known");
+    expect(JSON.stringify(calls[0]?.args)).not.toContain("s-1");
+  });
+
   // The desktop's draft, the phone's run (#1253): Claude's two shapes, never both keys at once.
   it("gives Claude the seed as a draft, or as a first turn when asked to run", async () => {
     const { spawn, calls } = setup();

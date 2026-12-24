@@ -16,16 +16,14 @@ import type { SpawnIssueSession } from "../../session/spawn/issue-session-spawn.
 import type { SpawnedSession } from "../../git/issue-work.js";
 import { sessionTranscriptView } from "../../session/transcript/transcript-view-read.js";
 import { listPastSessions, pastTranscriptPage } from "../../session/list/past-sessions.js";
-import { writeBesideAgent, writeForHost } from "../../session/write-to-session.js";
-import { hostMayClearBox } from "../../session/session-input.js";
+import { writeBesideAgent } from "../../session/write-to-session.js";
+import { usersSender } from "../../session/session-input.js";
 import { answerPermissionOnHost, answerQuestionOnHost, openPermissionOnHost } from "../../session/answerQuestionOnHost.js";
 import type { SpawnClaudePty } from "../../session/spawn/agents/spawn-claude.js";
 import type { createToolStores } from "../../session/tool-store.js";
 import { openQuestionOf } from "../../../common/askQuestion.js";
 import type { TerminalAgent } from "../../../common/sessionAgent.js";
-import { submitSequenceForAgent } from "../../../common/terminalSubmit.js";
 import { LAUNCH_TERMINAL_CHANNEL } from "../../../common/launchAgent.js";
-import { getTerminalSubmit } from "../../config/config-routes.js";
 import { CLAUDE_CWD, SESSION_ID_RE } from "../../config/env.js";
 import { hostBotJobHandler, type SpawnBotJobPty } from "../botJobs/index.js";
 import { noteUserSession } from "../../session/user-sessions.js";
@@ -132,7 +130,9 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     },
     readPastTranscript: async (sessionId, pastSessionId, before) => pastTranscriptPage(await knownCwdOf(sessionId), pastSessionId, before),
     // The phone shows the pane the user is on and types there; what only the agent understands goes to the agent alone.
-    writeToSession: writeForHost,
+    // It types as the chat does, in the same queue: which box may be emptied (#572), which key submits (#772), and what
+    // Claude Code's completion menu needs (#1142) are decided once.
+    ...usersSender,
     writeToPaneInFront: writeBesideAgent,
     // The same two functions the browser's pane reaches through /api/question (#1685): one place
     // decides whether a dialog is still open, and one place decides which bytes reach the PTY.
@@ -146,18 +146,6 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     // denial or an Esc — neither sends a hook.
     openPermission: (id) => openPermissionOnHost(id, (sid) => toolStores.toolCallsStore.get(sid), screenText),
     answerPermission: (id, toolUseId, allow) => answerPermissionOnHost(id, toolUseId, allow, (sid) => toolStores.toolCallsStore.get(sid), screenText),
-    // Whether the phone's typing may empty the input box before pasting, so only the phone's text
-    // is submitted (#572). The same rule as the chat sender's (hostMayClearBox), which also skips it
-    // right after another Ctrl-C: that one emptied the box, and a second would exit Claude Code.
-    canClearBox: hostMayClearBox,
-    // The byte(s) that submit for this session (#772), resolved live from config so the phone's
-    // "send" commits the paste the same way the keyboard does. Scoped to the session's agent — the
-    // mapping is Claude's binding, so a shell/codex session in the picker keeps plain CR (same
-    // agent lookup as canClearBox above).
-    submitSequence: (sessionId) => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit()),
-    // Which agent the typed text is going to, for the completion-menu guard (#1142) — same lookup
-    // again, because that guard is Claude Code's behaviour and nobody else's.
-    sessionAgent: (sessionId) => ptys.get(sessionId)?.agent,
     botJob: hostBotJobHandler(deps),
   });
 }

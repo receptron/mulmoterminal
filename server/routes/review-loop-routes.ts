@@ -237,6 +237,8 @@ function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, s
 async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedRequest): Promise<string> {
   const checked = await roundCheck(deps, caller, request);
   if (typeof checked === "string") return checked;
+  if (deps.runsUnopened(request.reviewer))
+    return `Reviewer session ${request.reviewer} still runs, but its terminal here was lost, so nothing can be typed into it. Ask the user to open its cell, then request the review again.`;
   const readTurn = deps.turnReader(request.reviewer);
   if (typeof readTurn === "string") return readTurn;
   const loop = claimRound(deps, caller, request, checked);

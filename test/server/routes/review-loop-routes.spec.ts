@@ -52,6 +52,7 @@ let pr: PrReviewState | string;
 let prGate: (() => Promise<void>) | null;
 let sleep: (ms: number) => Promise<void>;
 let agent: string | undefined;
+let unopened = new Set<string>();
 /** Sessions other than the reviewer that are running here. */
 let running: Set<string>;
 let spawned: SpawnedSessions;
@@ -81,6 +82,7 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
     send,
     openQuestion,
     permissionPending: (session) => permissionPending.has(session),
+    textLeft: () => false,
     holdMark: () => "",
     turnReader: (session) => (unreadable.has(session) ? `Replies from session ${session} cannot be read yet.` : readTurn),
     sleep: (ms) => sleep(ms),
@@ -93,7 +95,7 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
       return pr;
     },
     isRunning: (session) => running.has(session),
-    runsUnopened: () => false,
+    runsUnopened: (session) => unopened.has(session),
     agentOf,
     close,
     workspaces: { start: startReviewer, move: moveReviewer, drop: dropWorkspace },
@@ -120,6 +122,7 @@ const roundsEnded = (count: number): Promise<void> => vi.waitFor(() => expect(ty
 beforeEach(() => {
   // Ends any round a previous test left waiting: its watcher stops once its loop is gone.
   loops.clear();
+  unopened = new Set();
   send.mockReset();
   send.mockImplementation(async () => undefined);
   openQuestion.mockReset();
@@ -487,6 +490,16 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     pr = { open: true, head: NEXT, ci: "passing" };
     expect(await call(routes().requestRoute, req(UNNAMED))).toMatch(new RegExp(`Round 2 of owner/repo#7 was sent to reviewer session ${REVIEWER}`));
     expect(loops.get("owner/repo#7")?.reviewer).toBe(REVIEWER);
+  });
+
+  it("starts no second reviewer beside one that only lost its terminal here, and asks for its cell to be opened", async () => {
+    reply = "REVIEW VERDICT: CHANGES REQUESTED (head aaaaaaa)";
+    await call(routes().requestRoute, req(UNNAMED));
+    await roundsEnded(1);
+    unopened.add(REVIEWER2);
+    pr = { open: true, head: NEXT, ci: "passing" };
+    expect(await call(routes().requestRoute, req(UNNAMED))).toMatch(/still runs, but its terminal here was lost.*open its cell/);
+    expect([startReviewer.mock.calls.length, moveReviewer.mock.calls.length]).toEqual([1, 0]);
   });
 
   it("tells the author to ask again without a reviewer when the one it started stops mid-round", async () => {

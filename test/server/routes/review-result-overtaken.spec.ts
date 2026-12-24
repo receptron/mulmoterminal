@@ -72,6 +72,7 @@ beforeEach(async () => {
     openQuestion: async () => null,
     permissionPending: (session) => session === REVIEWER && reviewerHeld,
     holdMark: () => "",
+    textLeft: () => false,
     turnReader: () => (unreadable ? "no reader" : async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply })),
     sleep: (ms) => (ms !== DELIVERY_RETRY_MS && nextLook) || new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
     now: () => 0,

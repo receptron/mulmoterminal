@@ -1,17 +1,23 @@
 // @vitest-environment node
-import { beforeEach, expect, it } from "vitest";
-import { createHeldSessions } from "../../../server/session/agents-at-work.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createHeldSessions, type HeldSessions } from "../../../server/session/agents-at-work.js";
 
 type Answer = readonly string[] | null;
 let answers: Array<(held: Answer) => void>;
 const asked = (): Promise<Answer> => new Promise((resolve) => answers.push(resolve));
 
+type Client = { recordsExit?: boolean; reattached?: boolean };
+let clients: Map<string, Client>;
+let clock_ms: number;
+const heldNow = (): HeldSessions => createHeldSessions({ list: asked, clients: () => clients, now: () => clock_ms });
+
 beforeEach(() => {
   answers = [];
+  [clients, clock_ms] = [new Map(), 0];
 });
 
 it("goes by the newest look, in whatever order they answer", async () => {
-  const held = createHeldSessions(asked);
+  const held = heldNow();
   const [first, second] = [held.look(), held.look()];
   answers[1]?.(["new"]);
   await second;
@@ -21,7 +27,7 @@ it("goes by the newest look, in whatever order they answer", async () => {
 });
 
 it("keeps what it knew when tmux does not answer, and says so", async () => {
-  const held = createHeldSessions(asked);
+  const held = heldNow();
   const first = held.look();
   answers[0]?.(["s"]);
   await first;
@@ -31,7 +37,7 @@ it("keeps what it knew when tmux does not answer, and says so", async () => {
 });
 
 it("keeps one that was noted since a look was asked for, until a later one says it is gone", async () => {
-  const held = createHeldSessions(asked);
+  const held = heldNow();
   const before = held.look();
   held.note("s");
   answers[0]?.([]);
@@ -41,4 +47,41 @@ it("keeps one that was noted since a look was asked for, until a later one says 
   answers[1]?.([]);
   await after;
   expect(held.has("s")).toBe(false);
+});
+
+describe("a terminal here whose agent has ended", () => {
+  const MINUTE_MS = 60_000;
+  /** What a look says after a minute more. */
+  const lookAfterAMinute = async (held: HeldSessions, listed: Answer): Promise<void> => {
+    clock_ms += MINUTE_MS;
+    const looking = held.look();
+    answers.at(-1)?.(listed);
+    await looking;
+  };
+
+  it("is told from one that has only just started, and from one that tmux said nothing of", async () => {
+    const [held, client] = [heldNow(), { recordsExit: true }];
+    clients.set("s", client);
+    await lookAfterAMinute(held, []);
+    expect(held.isAgentOver(client)).toBe(false);
+    await lookAfterAMinute(held, null);
+    expect(held.isAgentOver(client)).toBe(false);
+    await lookAfterAMinute(held, []);
+    expect(held.isAgentOver(client)).toBe(true);
+    await lookAfterAMinute(held, ["s"]);
+    expect(held.isAgentOver(client)).toBe(false);
+  });
+
+  it.each<[string, Client, boolean, boolean]>([
+    ["started without the recorder", {}, true, false],
+    ["attached to and never seen", { recordsExit: true, reattached: true }, false, false],
+    ["attached to and seen", { recordsExit: true, reattached: true }, true, true],
+  ])("is seen for an agent %s: only where its pane can be known", async (_what, client, isSeen, isOver) => {
+    const held = heldNow();
+    clients.set("s", client);
+    if (isSeen) await lookAfterAMinute(held, ["s"]);
+    await lookAfterAMinute(held, []);
+    await lookAfterAMinute(held, []);
+    expect(held.isAgentOver(client)).toBe(isOver);
+  });
 });

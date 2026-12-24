@@ -3,11 +3,13 @@ import { randomUUID } from "node:crypto";
 import type { Express } from "express";
 import { forgeFromRepoEntry } from "../git/forge-host.js";
 import { removeImplementerWorktree } from "../git/implementer-worktree.js";
+import { isWorktreeInUse } from "../git/worktree-cleanup.js";
 import { startIssueWork } from "../git/issue-work.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
 import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
 import { issueQueueOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
+import { messageOf } from "../errors.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
 import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
 import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
@@ -47,7 +49,8 @@ async function queueRefusal(repo: string, { cloneOf, reviewSettingsIn }: IssueSe
 const reviewRefusal = (settings: ReviewSettings | string): string | null => (typeof settings === "string" ? settings : null);
 
 /** An implementer that is not closed whole: nobody hears of it when the queue started it, so it is said in the queue's list. */
-const isLeft = ({ implementerClosed, worktree }: CloseResult): boolean => !implementerClosed || worktree?.removed === false;
+const isLeft = ({ implementerClosed, reviewersLeft, worktree }: CloseResult): boolean =>
+  !implementerClosed || reviewersLeft.length > 0 || worktree?.removed === false;
 
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
  *  review loops so an implementer's reviewers close with it. */
@@ -67,7 +70,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Issue
     takeStock: queue.notReady,
     isTakenOver: (entry) =>
       starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && other.worktree === entry.worktree),
-    removeWorktree: removeImplementerWorktree,
+    removeWorktree: (of) => removeImplementerWorktree(of, isWorktreeInUse),
   };
   mountIssueSessionCloseRoute(app, closeDeps);
   keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning: isAtWorkOnHost });
@@ -98,7 +101,10 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Issue
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     noteEnded: queue.noteEnded,
     async closeFinished(entry) {
-      const result = await closeImplementer(closeDeps, entry);
+      const result = await closeImplementer(closeDeps, entry).catch((err: unknown) => {
+        queue.noteLeft(entry, `Could not close session ${entry.session}: ${messageOf(err)}. Close its cell.`);
+        throw err;
+      });
       const summary = closeSummary(entry, result);
       if (isLeft(result)) queue.noteLeft(entry, summary);
       return summary;

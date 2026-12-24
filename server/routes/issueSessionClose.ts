@@ -72,12 +72,16 @@ function worktreeText(entry: IssueSession, outcome: WorktreeOutcome | null): str
   return `Removed its worktree ${entry.worktree}${branch}.`;
 }
 
+/** Who can still close it: nobody but the user, when no session started it. */
+export const closeAgainText = ({ parent }: IssueSession): string =>
+  parent === null ? "the user can close its cell." : "call closeIssueSession again, or close its cell by hand.";
+
 /** What was closed and what was kept, after the implementer line. */
 export function closeSummary(entry: IssueSession, result: CloseResult): string {
   const lines = [
     result.implementerClosed
       ? `Closed implementer session ${entry.session}.`
-      : `Could not close implementer session ${entry.session}: call closeIssueSession again, or close its cell by hand.`,
+      : `Could not close implementer session ${entry.session}: ${closeAgainText(entry)}`,
     ...reviewerText(result),
     worktreeText(entry, result.worktree),
   ];

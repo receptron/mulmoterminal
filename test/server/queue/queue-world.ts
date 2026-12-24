@@ -27,6 +27,8 @@ export interface QueueWorld {
   users: Set<string>;
   closing: Set<string>;
   pr: BranchPr | null | typeof PR_UNREADABLE;
+  /** What GitHub takes to say what an issue is. */
+  factsDelay: Promise<void>;
   /** What GitHub takes to say it. */
   prDelay: Promise<void>;
   limit: number;
@@ -44,6 +46,7 @@ export interface QueueWorld {
 export const world: QueueWorld = {} as QueueWorld;
 export const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
 export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
+export const showAgain = vi.fn<IssueQueueDeps["showAgain"]>();
 export const told = vi.fn<(parent: string, text: string) => void>();
 export const removeWorktree = vi.fn<(worktree: string) => void>();
 
@@ -65,13 +68,17 @@ export function server(): IssueQueueOnHost {
     },
     sessions: world.sessions,
     starter: () => world.starter,
-    factsOf: async (_repo, issue) => world.facts.get(issue) ?? null,
+    factsOf: async (_repo, issue) => {
+      await world.factsDelay;
+      return world.facts.get(issue) ?? null;
+    },
     prOf,
     lookAtSessions: async () => world.canLook,
     isRunning,
     isUsers: async (session) => world.users.has(session),
     closing: world.closing,
     recordSpawn,
+    showAgain,
     repoRefusal: async (repo) => (repo === "o/none" ? "o/none has no clone" : null),
     now: () => world.now,
   });
@@ -119,8 +126,8 @@ export const watched = (): Promise<void> =>
       const result = await closeImplementer(
         {
           ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
-          ...{ closing: world.closing, isGone: async () => true, takeStock: async () => undefined, isTakenOver: () => false },
-          removeWorktree: async (worktree) => {
+          ...{ closing: world.closing, isGone: async () => true, takeStock: async () => null, isTakenOver: () => false },
+          removeWorktree: async ({ worktree }) => {
             removeWorktree(worktree);
             return { removed: true };
           },
@@ -164,7 +171,7 @@ export function newWorld(): void {
   world.running = new Set([USER]);
   [world.users, world.closing] = [new Set([USER]), new Set()];
   [world.pr, world.limit, world.canLook, world.failure, world.isSavable, world.now] = [null, 1, true, null, true, NOW];
-  [world.refusal, world.ids, world.prDelay] = [null, 0, Promise.resolve()];
+  [world.refusal, world.ids, world.prDelay, world.factsDelay] = [null, 0, Promise.resolve(), Promise.resolve()];
   const usedIds = new Set<string>();
   spawn.mockReset().mockImplementation(async (agent, cwd) => {
     const issue = cwd.split("/").at(-1);
@@ -174,5 +181,6 @@ export function newWorld(): void {
     return { sessionId, agent, seedRuns: true };
   });
   [recordSpawn, told, removeWorktree].forEach((fn) => fn.mockReset());
+  showAgain.mockReset().mockResolvedValue(undefined);
   world.queue = server();
 }
