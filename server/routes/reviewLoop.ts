@@ -187,8 +187,9 @@ function lgtmNext(loop: ReviewLoop, settings: ReviewSettings, now: PrNow | null)
     const again = loop.rounds.length < settings.maxRounds ? "call requestReview again for another review of this head." : LAST_ROUND;
     return `${lgtm}: ${again}`;
   }
-  if (now.ci !== "passing") return `${lgtm}, but ${ciPhrase(now.ci)}: merge once every check passes (gh pr checks --watch).`;
-  return `Merge condition met: ${lgtm} and ${ciPhrase(now.ci)}. You may merge it (merge commit), then call endReview.`;
+  if (now.ci !== "passing")
+    return `${lgtm}, but ${ciPhrase(now.ci)}: wait until every check passes (gh pr checks --watch); if its head is still ${now.head} by then, you may merge that head (gh pr merge --merge --match-head-commit), then call endReview.`;
+  return `Merge condition met: ${lgtm} and ${ciPhrase(now.ci)}. That was so when this was written: if its head is still ${now.head} and every check still passes, you may merge that head (gh pr merge --merge --match-head-commit), then call endReview.`;
 }
 
 function nextStep(end: RoundEnd, round: ReviewRound, readIt: string): string {

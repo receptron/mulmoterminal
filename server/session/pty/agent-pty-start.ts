@@ -26,6 +26,8 @@ export interface AgentPtyStart {
   spawnEnv: PtySpawnEnv;
   /** Trailing text on the start line: which conversation was resumed, which custom agent ran it. */
   note: string | null;
+  /** It may ask something before it reports anything, though nothing says so but the directory. */
+  asksFirst?: boolean | undefined;
 }
 
 /** `spawnedAtMs` comes back because the caller wires the relay (and may have its own work to do
@@ -38,20 +40,23 @@ export interface StartedAgentPty {
 }
 
 /** Every agent is started under the exit recorder (#3272), and its session names the agent, since
- *  its pane's running command is now the recorder's shell. A Claude session is also created with
- *  the mark that its agent has posted no hook yet (session/agent-startup.ts). Every agent cell knows
+ *  its pane's running command is now the recorder's shell. A session whose agent may show a screen
+ *  before its first hook is created with the mark that it has posted none yet (session/agent-startup.ts). Every agent cell knows
  *  its own session, so `mulmoterminal app` run from it reaches its Canvas whatever the agent; a
  *  spawner's own value wins. */
-const recordingSpawnEnv = (spawnEnv: PtySpawnEnv, agent: SessionAgent, sessionId: string): PtySpawnEnv => ({
+const recordingSpawnEnv = (spawnEnv: PtySpawnEnv, agent: SessionAgent, sessionId: string, awaitsHook: boolean): PtySpawnEnv => ({
   ...spawnEnv,
   env: {
     [SESSION_ID_ENV]: sessionId,
     ...spawnEnv.env,
     [SESSION_AGENT_ENV]: agent,
-    ...(agent === "claude" ? { [STARTUP_MARK_ENV]: "1" } : {}),
+    ...(awaitsHook ? { [STARTUP_MARK_ENV]: "1" } : {}),
   },
   recordExit: true,
 });
+
+// psmux does not say whether an Antigravity session carries it, and its hooks do not run on Windows: held there, it would stay so.
+const mayCarryMark = (agent: SessionAgent): boolean => agent === "claude" || (agent === "antigravity" && !tmuxIsPsmux());
 
 /** Ask an attached session for its mark at the client's first output: only then is the client on a
  *  session, and on the one it will stay on. */
@@ -65,13 +70,14 @@ function settleOnFirstOutput(sessionId: string, term: PtyEntry["term"]): void {
 /** Start the pty and register it. A caller that wrote session files first calls this inside its
  *  `withSettingsCleanup` (Claude: `withOwnFiles`), so a spawn that throws takes those files with it. */
 export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
-  const { sessionId, ws, cwd, agent, file, args, spawnEnv, note } = start;
-  const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId));
+  const { sessionId, ws, cwd, agent, file, args, spawnEnv, note, asksFirst = false } = start;
+  const awaitsHook = agent === "claude" || asksFirst;
+  const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook));
   const spawnedAtMs = Date.now();
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
-  noteAgentStarted(sessionId, agent, reattached);
+  noteAgentStarted(sessionId, reattached, reattached ? mayCarryMark(agent) : awaitsHook);
   if (reattached) settleOnFirstOutput(sessionId, term);
   else endDialogsOfOldProcess(sessionId);
   return { entry, spawnedAtMs, reattached };

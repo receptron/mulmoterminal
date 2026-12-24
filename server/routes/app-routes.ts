@@ -86,6 +86,7 @@ import { liveTurnReader } from "../session/live-last-turn.js";
 import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
+import { dialogMark } from "../session/activity/dialog-record.js";
 import { agentHeard, atStartupScreen } from "../session/agent-startup.js";
 import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
@@ -141,7 +142,6 @@ import type { FileIdentity } from "../files/fileIdentity.js";
 import { mountFileGrantRoutes } from "../backends/files/fileGrants.js";
 import {
   lastHookEvent,
-  openQuestions,
   hookedSessions,
   markSessionPlaced,
   markUnplacedSession,
@@ -340,7 +340,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     send: (sessionId: string, text: string, options: SendOptions) => sendToSession(sessionId, text, options),
     openQuestion: openQuestionIn(deps),
     permissionPending: (session: string) => waitingOnPermission(lastHookEvent.get(session)),
-    holdMark: (session: string) => [lastHookEvent.get(session), ...(openQuestions.get(session) ?? [])].join(" "),
+    holdMark: dialogMark,
     turnReader: liveTurnReader,
     sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
@@ -393,7 +393,6 @@ function mountIssueSessions(
     blocked: (session) => inputHeld(ask, session),
     deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
-    limit: getMaxIssueSessions,
     closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
   });
 }

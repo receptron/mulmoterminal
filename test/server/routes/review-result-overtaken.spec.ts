@@ -21,6 +21,9 @@ let asked: string;
 let authorAway: boolean;
 let toReviewer: (options: SendOptions) => Promise<void>;
 let toAuthor: string[];
+let reviewerHeld: boolean;
+let lookAtPr: () => Promise<void>;
+let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
 let loops: Map<string, ReviewLoop>;
 let routes: Record<string, Handler>;
 
@@ -48,13 +51,16 @@ beforeEach(async () => {
   [head, asked, authorAway, toAuthor, loops, routes] = ["a".repeat(40), "", true, [], new Map(), {}];
   toReviewer = async () => {};
   reply = lgtm();
+  reviewerHeld = false;
+  lookAtPr = async () => {};
+  startReviewer = vi.fn();
   const spawned = createSpawnedSessions();
   spawned.recordSpawn(REVIEWER, AUTHOR);
   const deps: ReviewLoopRouteDeps = {
     spawned,
     send,
     openQuestion: async () => null,
-    permissionPending: () => false,
+    permissionPending: (session) => session === REVIEWER && reviewerHeld,
     holdMark: () => "",
     turnReader: () => async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply }),
     sleep: () => new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
@@ -62,10 +68,13 @@ beforeEach(async () => {
     nonce: () => "nonce000",
     loops,
     settingsOf: async () => ({ reviewer: "codex", ci: "ignore", maxRounds: 3, requiredLgtm: 1, skill: "s", merge: "ask" }),
-    prState: async () => ({ open: true, head, ci: "passing" }),
+    prState: async () => {
+      await lookAtPr();
+      return { open: true, head, ci: "passing" };
+    },
     agentOf: () => "codex",
     close: () => true,
-    workspaces: { start: vi.fn(), move: async () => null, drop: async () => {} },
+    workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
   const app = { post: (path: string, handler: Handler) => (routes[path] = handler) } as unknown as Express;
   mountReviewLoopRoutes(app, deps);
@@ -110,4 +119,39 @@ it("types no request once the review is ended while the reviewer's screen is loo
   };
   expect(await request()).toMatch(/ended before its request was typed; nothing was sent/);
   expect(loops.size).toBe(0);
+});
+
+it("does not say that the reviewer waits for the user once it has answered, while the PR is looked at", async () => {
+  await firstRoundOver();
+  head = "b".repeat(40);
+  reply = null;
+  expect(await request()).toMatch(/Round 2 of/);
+  reviewerHeld = true;
+  await aWhile();
+  let looked = (): void => {};
+  lookAtPr = () => new Promise((resolve) => (looked = () => resolve()));
+  reply = lgtm();
+  await aWhile();
+  authorAway = false;
+  await aWhile();
+  expect(toAuthor).toEqual([]);
+  looked();
+  await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/round 2\/3/)]));
+});
+
+it("leaves the review that took the place of one whose reviewer could not be started", async () => {
+  await firstRoundOver();
+  await call("/api/plugin/endReview");
+  const taken: ReviewLoop[] = [];
+  startReviewer = async () => {
+    const own = loops.get("owner/repo#7");
+    if (own) taken.push({ ...own });
+    taken.forEach((loop) => loops.set("owner/repo#7", loop));
+    throw new Error("no worktree");
+  };
+  let message = "";
+  await routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: (body) => (message = body.message) });
+  expect(message).toMatch(/no worktree/);
+  expect(taken).toHaveLength(1);
+  expect(loops.get("owner/repo#7")).toBe(taken[0]);
 });

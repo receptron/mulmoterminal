@@ -33,7 +33,7 @@ Without them a line break in the message would submit the first half.
 
 ### Three outcomes
 
-A write is `written`, `refused` or `unsure`. `refused` needs evidence: tmux said so, reached no server, or never started. The last is one that tmux did not reliably confirm, mostly because it did not answer in
+A write is `written`, `refused` or `unsure`. `refused` needs evidence: tmux said so, reached no server, or never started. `unsure` is one that tmux did not reliably confirm, mostly because it did not answer in
 time: the keys may have arrived.
 Nothing types them again by itself:
 
@@ -58,7 +58,11 @@ message now reaches the agent, so the senders on this host ask before the paste 
   does a session from before the recorder, whose pane cannot be told;
 - an `askUser` answer has a check of its own, which ends with whether anything was typed since its text. Nothing may be asked after it;
 - the dedicated answers to a question or a permission are typed by their own writers, not by this;
-- a session whose agent has reported nothing since it started (a login, folder trust) takes nothing but the user's own typing;
+- a session whose agent may still show a screen of its start takes nothing but the user's own typing: Claude until its first hook
+  (a login, folder trust), Antigravity in a folder that its settings do not trust, until its first hook, or the
+  user's Enter once the screen is seen to be gone, since that Enter may have gone to a popup: an input box for Claude, the folder
+  trusted for Antigravity. The
+  other agents say nothing of such a screen, so for them nothing is held;
 - what the host sends by itself carries its reason, asked again right before the paste, after everything that takes time;
 - the phone is not asked: it shows the program's own screen, dialog included, and types into what it shows;
 - a delivery that was refused, for a dialog or another pane in front, is tried again. One that may be in the box is not: a board
@@ -101,5 +105,4 @@ The same run of tmux that types makes sure that the pane is not the agent's, so 
 On a real tmux with its own absolute socket: the marks, the cursor keys, history shown, split, and each refusal.
 With tmux replaced: each outcome, which writer takes which way, and what each sender makes of it. In the app: a chat message and a dialog's answer with a popup open.
 
-What the checks before a write do not know (keys typed through a client switched to another session, an Enter in a popup over
-the agent's first screen, the dialogs of an agent another server started) is as on `main` and is #4277.
+What the checks before a write do not know (keys typed through a client switched to another session, the dialogs of an agent another server started) is as on `main` and is #4277.

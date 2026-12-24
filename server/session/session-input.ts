@@ -27,7 +27,7 @@ import { getTerminalSubmit } from "../config/config-routes.js";
 import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession } from "../backends/remoteHost/terminalInput.js";
 import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
-import { atStartupScreen } from "./agent-startup.js";
+import { mayBeAtStartup } from "./startup-over.js";
 import { inputBoxFreeAfter } from "./input-box-free.js";
 import { agentScreenText } from "./permissionPane.js";
 import { standingDialogs } from "./overview/standingDialogs.js";
@@ -62,18 +62,17 @@ const hostWrite = notingPastes(writeForHost, chatClear);
 const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
 const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
 
-// Any dialog of the session's, a subagent's too: the Enter of a message would answer it.
-const dialogOpen = async (sessionId: string): Promise<boolean> => (await standingDialogs(sessionId, agentScreenText)).length > 0;
-
-// Its senders do not look first: an agent still at its trust dialog or its login has reported none, and the Enter would answer it.
-const heldOrStarting = async (sessionId: string): Promise<boolean> => atStartupScreen(sessionId) || dialogOpen(sessionId);
+// Any dialog of the session's, a subagent's too: the Enter of a message would answer it. An agent still at its trust dialog or
+// its login has reported none.
+const dialogOpen = async (sessionId: string): Promise<boolean> =>
+  (await mayBeAtStartup(sessionId, agentScreenText)) || (await standingDialogs(sessionId, agentScreenText)).length > 0;
 
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
  *  Rejects when the session has no live PTY in this process. */
 export const sendToSession = createTerminalInputSender({
   chains: hostChains,
   writeToSession: hostWrite,
-  dialogOpen: heldOrStarting,
+  dialogOpen,
   submitSequence,
   sessionAgent,
 });

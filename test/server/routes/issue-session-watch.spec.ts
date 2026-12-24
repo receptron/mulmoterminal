@@ -38,7 +38,6 @@ function deps(): IssueSessionWatchDeps {
     blocked: async (session) => blockedSessions.has(session),
     deliver,
     tellHeld,
-    limit: () => 2,
     closeFinished,
   };
 }
@@ -84,7 +83,7 @@ describe("watchIssueSessions", () => {
     prs.set("issue/7", { number: 9, state: "MERGED" });
     await watchIssueSessions(deps());
     expect(sessions.get("s-1")?.finished).toBe("merged");
-    expect(told()).toEqual([["parent", expect.stringContaining("PR #9 was merged. 1 of 2 implementers are running")]]);
+    expect(told()).toEqual([["parent", expect.stringContaining("PR #9 was merged; start the next issue if one is left and a place is free.")]]);
     prOf.mockClear();
     await watchIssueSessions(deps());
     expect(deliver).toHaveBeenCalledTimes(1);
@@ -147,6 +146,10 @@ describe("watchIssueSessions", () => {
     tellHeld.mock.calls[0]?.[0].answered();
     await watchIssueSessions(deps());
     expect(tellHeld).toHaveBeenCalledTimes(2);
+    // Said once more by the first, it is not about the second.
+    tellHeld.mock.calls[0]?.[0].answered();
+    await watchIssueSessions(deps());
+    expect(tellHeld).toHaveBeenCalledTimes(2);
   });
 
   // The place is the machine's: it is given back even when nobody is left to hear about it.
@@ -168,7 +171,7 @@ describe("watchIssueSessions", () => {
     expect(closeFinished.mock.calls.map(([closing]) => closing.session).sort()).toEqual(["s-1", "s-2"]);
     expect(told().map(([, text]) => text)).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/was merged\. .* Closed implementer session s-1\.$/),
+        expect.stringMatching(/was merged; .* Closed implementer session s-1\.$/),
         expect.stringMatching(/Closed implementer session s-2\.$/),
       ]),
     );
@@ -185,7 +188,7 @@ describe("watchIssueSessions", () => {
     prs.set("issue/7", { number: 9, state: "MERGED" });
     closeFinished.mockRejectedValue(new Error("tmux gone"));
     await watchIssueSessions(deps());
-    expect(told()[0]?.[1]).toContain("was merged. 1 of 2 implementers are running; start the next issue if one is left. Could not close it: tmux gone.");
+    expect(told()[0]?.[1]).toContain("was merged; start the next issue if one is left and a place is free. Could not close it: tmux gone.");
   });
 
   it("says nothing about an implementer closeIssueSession closed while gh was asked", async () => {

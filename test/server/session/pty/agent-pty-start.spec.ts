@@ -41,8 +41,9 @@ const onData = (listener: () => void) => {
   };
 };
 const settled: string[] = [];
+const noted: unknown[][] = [];
 vi.mock("../../../../server/session/agent-startup.js", () => ({
-  noteAgentStarted: () => undefined,
+  noteAgentStarted: (...of: unknown[]) => void noted.push(of),
   settleAttached: async (sessionId: string) => void settled.push(sessionId),
 }));
 
@@ -61,7 +62,7 @@ const { activity, openQuestions, permissionAsks, ptys } = await import("../../..
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
 
 const GENERATED_STARTS = 200;
-/** Only a Claude session is created with the mark: only its first hook can be waited for. */
+/** Every Claude session is created with the mark, and no other unless its spawner says that it may ask something first. */
 const markFor = (agent: string): Record<string, string> => (agent === "claude" ? { MARK: "1" } : {});
 const random = seededRandom(1);
 const { pick } = random;
@@ -95,6 +96,7 @@ beforeEach(() => {
   firstOutput.listeners.length = 0;
   firstOutput.disposed = 0;
   settled.length = 0;
+  noted.length = 0;
   vi.spyOn(console, "log").mockImplementation((line: string) => {
     order.push("log");
     logged.push(line);
@@ -157,6 +159,33 @@ describe("startAgentPty", () => {
     }
     // Every agent the picker knows, or one spawner's choices went unchecked.
     expect(agents.size).toBe(TERMINAL_AGENTS.length);
+  });
+
+  it.each([
+    ["claude", false, false, { MARK: "1" }, true],
+    ["antigravity", true, false, { MARK: "1" }, true],
+    ["antigravity", false, false, {}, false],
+    ["codex", false, false, {}, false],
+    ["antigravity", true, true, { MARK: "1" }, true],
+  ] as const)("creates a session of %s with the mark when it may show a screen first (%s, psmux %s)", (agent, asksFirst, psmux, mark, awaited) => {
+    Object.assign(outcome, { tmux: true, reattached: false, throws: false, psmux });
+    const start = { ...generateStart(1), agent, spawnEnv: {}, asksFirst };
+    startAgentPty(start);
+    expect(spawnCalls[0]?.options?.env).toEqual({ MULMOTERMINAL_SESSION_ID: start.sessionId, MULMOTERMINAL_SESSION_AGENT: agent, ...mark });
+    expect(noted).toEqual([[start.sessionId, false, awaited]]);
+  });
+
+  it.each([
+    ["claude", false, true],
+    ["claude", true, true],
+    ["antigravity", false, true],
+    ["antigravity", true, false],
+    ["codex", false, false],
+  ] as const)("asks an attached session of %s whether it carries the mark, on psmux %s: %s", (agent, psmux, asked) => {
+    Object.assign(outcome, { tmux: true, reattached: true, throws: false, psmux });
+    const start = { ...generateStart(1), agent, asksFirst: agent === "antigravity" };
+    startAgentPty(start);
+    expect(noted).toEqual([[start.sessionId, true, asked]]);
   });
 
   it("asks an attached session for its mark at the pty's first output, once", () => {

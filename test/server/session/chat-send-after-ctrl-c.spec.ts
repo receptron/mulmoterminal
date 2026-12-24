@@ -263,11 +263,32 @@ describe("a message, while a permission is on record that the user has typed int
 
 it("types no reply over a screen the agent shows before its first hook, and types it after", async () => {
   const { id, written } = idleClaude();
-  noteAgentStarted(id, "claude", false);
+  noteAgentStarted(id, false, true);
   await expect(sendToSession(id, "x")).rejects.toThrow(InputBlockedError);
   expect(written).toEqual([]);
   noteAgentHook(id);
   const sent = sendToSession(id, "x");
+  await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+  await sent;
+  expect(written.at(-1)).toBe("\r");
+  forgetUserInputClock(id);
+  forgetAgentStartup(id);
+});
+
+it.each([
+  ["the chat", sendChatToSession],
+  ["everyone else", sendToSession],
+])("takes nothing from %s after an Enter that may have gone to a popup, until the startup screen is gone", async (_who, sender) => {
+  const { id, written } = idleClaude();
+  host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+  pane.write = (chunk) => (written.push(chunk), "written");
+  pane.screen = "Trust this folder?\n❯ 1. Yes\n  2. No";
+  noteAgentStarted(id, false, true);
+  noteInput(id, "\r");
+  await expect(sender(id, "x")).rejects.toThrow(InputBlockedError);
+  expect(written).toEqual([]);
+  pane.screen = "❯ \n  ? for shortcuts";
+  const sent = sender(id, "x");
   await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
   await sent;
   expect(written.at(-1)).toBe("\r");

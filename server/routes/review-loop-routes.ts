@@ -104,8 +104,10 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const { loop } = run;
   const key = loopKey(loop);
   const ended = (): boolean => deps.loops.get(key) !== loop;
-  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, ended) };
+  let answered = false;
+  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, () => answered || ended()) };
   const wait = await reviewerAnswer(deps, watched, () => ended() || deps.agentOf(loop.reviewer) === undefined);
+  answered = true;
   if (ended()) return;
   const text = await roundResult(deps, run, wait);
   if (ended()) return;
@@ -210,7 +212,7 @@ async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, star
 /** A claim given back: a loop that never ran a round goes, so the next request starts clean. */
 function releaseClaim(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   loop.running = false;
-  if (loop.rounds.length === 0 && loop.workspace === null) deps.loops.delete(loopKey(loop));
+  if (loop.rounds.length === 0 && loop.workspace === null && deps.loops.get(loopKey(loop)) === loop) deps.loops.delete(loopKey(loop));
 }
 
 const roundText = (deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked): string =>

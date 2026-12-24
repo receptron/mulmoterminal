@@ -29,6 +29,8 @@ vi.mock("../../../../../server/agents/antigravity/antigravity-mcp.js", () => ({
   syncAntigravityMcpConfig: (cwd: string, groups: readonly string[]) => syncAntigravityMcpConfig(cwd, groups),
 }));
 
+vi.mock("../../../../../server/agents/antigravity/antigravity-trust.js", () => ({ antigravityMayAskTrust: () => false }));
+
 // The conversation-id watcher reads the real brain directory and would outlive the test.
 vi.mock("../../../../../server/agents/antigravity/antigravity-session.js", () => ({
   antigravityBrainRoot: () => `${CWD}/.antigravity/brain`,

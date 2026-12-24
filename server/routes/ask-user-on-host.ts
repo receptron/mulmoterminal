@@ -1,6 +1,6 @@
 import type { AskUserRouteDeps } from "./ask-user-routes.js";
 import { SUBMIT_DELAY_MS } from "../backends/remoteHost/terminalInput.js";
-import { atStartupScreen } from "../session/agent-startup.js";
+import { mayBeAtStartup } from "../session/startup-over.js";
 import { askedQuestions, conversationOf } from "../session/asked/asked-on-host.js";
 import { typingInto, type TypeAnswerDeps } from "../session/asked/type-answer.js";
 import { standingDialogs } from "../session/overview/standingDialogs.js";
@@ -30,7 +30,7 @@ export const typingOnHost = (
     return entry && entry.agent !== "shell" && isTerminalOpen(entry.term) ? entry : null;
   },
   // The dialogs as the Overview shows them, so it never says that one waits while an answer is typed into it.
-  blocked: async (session) => (await standingDialogs(session, screenOf)).length > 0 || atStartupScreen(session) || !takesKeys(session),
+  blocked: async (session) => (await standingDialogs(session, screenOf)).length > 0 || (await mayBeAtStartup(session, screenOf)) || !takesKeys(session),
 });
 
 /** An agent runs there. One a restart left in tmux has no terminal here yet, and is known by its turns, which are also

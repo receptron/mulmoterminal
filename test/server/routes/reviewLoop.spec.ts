@@ -225,15 +225,19 @@ describe("roundEndMessage", () => {
     const message = ended([{ head: HEAD, verdict: "lgtm" }], { head: HEAD, ci: "passing" });
     expect(message).toMatch(/Merge condition met: 1\/1 LGTM on the current head/);
     expect(message).toMatch(/endReview/);
+    // It can be read much later, when the PR has moved: it names what may be merged, and what has to hold still.
+    expect(message).toContain(`if its head is still ${HEAD} and every check still passes, you may merge that head`);
+    expect(message).toContain("--match-head-commit");
   });
 
   it.each<["passing" | "pending" | "failing" | "none", RegExp]>([
-    ["pending", /CI is pending: merge once every check passes/],
-    ["failing", /CI is failing: merge once every check passes/],
+    ["pending", /CI is pending: wait until every check passes/],
+    ["failing", /CI is failing: wait until every check passes/],
     ["none", /no CI checks are reported yet/],
   ])("holds the merge back while CI is %s", (ci, reason) => {
     const message = ended([{ head: HEAD, verdict: "lgtm" }], { head: HEAD, ci });
     expect(message).toMatch(reason);
+    expect(message).toContain(`if its head is still ${HEAD} by then, you may merge that head (gh pr merge --merge --match-head-commit)`);
     expect(message).not.toMatch(/Merge condition met/);
   });
 
