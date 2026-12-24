@@ -9,7 +9,8 @@ import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
-import { activityStateHydrated, lastHookEvent } from "../registry.js";
+import { activity, activityStateHydrated, lastHookEvent } from "../registry.js";
+import { blockedOnDialog } from "./activity-transition.js";
 import { noteTurnHeard, restoredWorkingAt } from "./restored-working.js";
 import { noteDialogHook, openDialogsOf } from "./dialog-record.js";
 import { noteFinishedTurn } from "./finished-while-down.js";
@@ -34,14 +35,21 @@ export interface CodexActivityTrackDeps extends ActivityEffectDeps {
   hooksComeHere: () => boolean;
 }
 
-const readSliceOf =
+// A read may bring less than was asked for. Taken for the whole, what is there could end on a turn that is long over.
+// A file that has got shorter says nothing: the next poll starts it over.
+export const readSliceOf =
   (file: string) =>
   async (from: number, to: number): Promise<string> => {
     const handle = await fs.open(file, "r");
     try {
       const buf = Buffer.alloc(to - from);
-      const { bytesRead } = await handle.read(buf, 0, buf.length, from);
-      return buf.subarray(0, bytesRead).toString("utf8");
+      let filled = 0;
+      while (filled < buf.length) {
+        const { bytesRead } = await handle.read(buf, filled, buf.length - filled, from + filled);
+        if (bytesRead === 0) return "";
+        filled += bytesRead;
+      }
+      return buf.toString("utf8");
     } finally {
       await handle.close();
     }
@@ -55,8 +63,6 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
   }
 };
 
-const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
-
 // By when codex wrote it: the approval hook arrives at once and the rollout is polled, so a turn's start can
 // be read after the approval asked in it.
 const noteBoundaryForDialogs = (sessionId: string, boundary: CodexTurnBoundary, atMs: number | null): void =>
@@ -68,12 +74,8 @@ const noteBoundaryForDialogs = (sessionId: string, boundary: CodexTurnBoundary, 
 export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps, atMs: number | null = null): void {
   noteTurnHeard(sessionId);
   noteBoundaryForDialogs(sessionId, boundary, atMs);
-  // An approval asked in this turn can be here before its start: the session is still stopped on it, and has to go on saying so.
-  // Not one on record from before a restart: codex reports no answer to it, so it may be long gone.
-  const isAsking = openDialogsOf(sessionId).some(({ at }) => at >= HOST_STARTED_MS);
-  const event = boundary === "started" && isAsking ? DIALOG_EVENT : HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
-  lastHookEvent.set(sessionId, event);
+  lastHookEvent.set(sessionId, HOOK_EVENT_FOR[boundary]);
   // BOTH boundaries, and not derived from the effects below: a `setWorking` that does not move the
   // flag publishes nothing, so reading the pane's signal off the activity row loses the prompt that
   // starts a turn while one is already open (#1749).
@@ -87,7 +89,9 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   // read of a file it was going to read anyway (Codex).
   deps.publishPromptSubmitted(sessionId);
   const { effects, push } = boundaryOutcome(boundary, deps.isActive());
-  applyActivityEffects(deps, sessionId, effects, event);
+  // An approval asked in this turn can be here before its start is read: a row that shows the session stopped on it goes on doing so.
+  const label = boundary === "started" && blockedOnDialog(activity.get(sessionId)) ? DIALOG_EVENT : HOOK_EVENT_FOR[boundary];
+  applyActivityEffects(deps, sessionId, effects, label);
   // Nothing to hand over: a blocked turn arrives through the hook route instead (codex-hook.ts),
   // and a finished turn's reply is read back out of the rollout.
   if (push) void notifyTaskFinished(sessionId, push, { message: "" }, deps.uiPort);
@@ -99,6 +103,8 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
     );
   }
 }
+
+const HOST_STARTED_MS = Date.now() - process.uptime() * 1000;
 
 // It ended before this server looked, so only what is still shown of it is corrected.
 async function noteSkippedEnd(sessionId: string, { boundary, atMs }: TimedTurnBoundary, deps: CodexActivityTrackDeps): Promise<void> {

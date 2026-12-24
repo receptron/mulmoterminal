@@ -153,6 +153,23 @@ describe("watchCodexActivity", () => {
     expect(skipped).toEqual([]);
   });
 
+  // The watcher that takes its place skips the file as it is by then, so nobody else would report this end.
+  it("reports an end that was being read when its client was lost", async () => {
+    let isAlive = true;
+    const h = harness("", false);
+    h.appendAt(1, started());
+    h.appendAt(2, complete());
+    let reads = 0;
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      reads += 1;
+      isAlive = reads < 2;
+      return h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, isAlive: () => isAlive });
+    expect(h.boundaries).toEqual(["started", "completed"]);
+    expect(reads).toBe(2);
+  });
+
   it("joins a record split across two polls", async () => {
     const whole = complete();
     const h = harness("", false);

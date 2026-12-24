@@ -73,7 +73,8 @@ function reportLines(
   const told = timedTurnBoundaries(taken.lines);
   told.forEach(({ boundary, atMs }) => deps.onBoundary(boundary, atMs));
   if (told.length > 0) return undefined;
-  if (taken.pending.trim()) return heldEnd;
+  // Attached anew meanwhile, what was skipped is the new watcher's to say. What came since is not: it skips that too.
+  if (taken.pending.trim() || !deps.isAlive()) return heldEnd;
   reportSkipped(deps, heldEnd);
   return undefined;
 }
@@ -96,9 +97,7 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     const range = nextReadRange(offset, size);
     if (!range) continue;
     if (range.from === 0 && offset > 0) [pending, heldEnd] = ["", undefined]; // the file restarted — what is kept of it is stale
-    const text = await deps.readSlice(range.from, range.to);
-    if (!deps.isAlive()) return;
-    const taken = takeCompleteLines(pending, text);
+    const taken = takeCompleteLines(pending, await deps.readSlice(range.from, range.to));
     pending = taken.pending;
     offset = range.to;
     heldEnd = reportLines(deps, taken, heldEnd);
