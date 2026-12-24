@@ -30,6 +30,7 @@ import {
   unpinSession,
 } from "../../../server/session/registry.js";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts.js";
+import { keepForWork } from "../../../server/session/kept-for-work.js";
 import { killPty } from "../../../server/session/pty/pty-kill.js";
 import { tmuxKillSession } from "../../../server/infra/process/tmux.js";
 
@@ -612,6 +613,41 @@ describe("the reap timer", () => {
     lifecycle.armReapForDetached(ID);
     vi.advanceTimersByTime(31_000);
     expect(ptys.has(ID)).toBe(false);
+  });
+
+  // An implementer waits for its review round with its turn ended, and for the user with a dialog open (#4310).
+  it.each([
+    ["its turn ended", { working: false, waiting: true, event: "Stop", at: 1 }],
+    ["it was looked at since", { working: false, waiting: false, event: "Stop", at: 1 }],
+    ["it asks the user", { working: true, waiting: true, event: "Notification", at: 1 }],
+  ])("keeps a session at work however long it waits, when %s, and ends it once the work is over", (_state, record) => {
+    vi.useFakeTimers();
+    let isAtWork = true;
+    keepForWork("test", (id) => id === ID && isAtWork);
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, record);
+    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
+    vi.advanceTimersByTime(24 * 60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    isAtWork = false;
+    vi.advanceTimersByTime(40 * 60_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("keeps a session whose work became known during the grace, and leaves one that is attached", () => {
+    vi.useFakeTimers();
+    let isAtWork = false;
+    keepForWork("test", () => isAtWork);
+    ptys.set(ID, fakeEntry());
+    createSessionLifecycle(makeDeps()).armReapForDetached(ID);
+    isAtWork = true;
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    isAtWork = false;
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    keepForWork("test", () => false);
   });
 
   // The timer fires on a session that has since reattached — it must check again, not reap.

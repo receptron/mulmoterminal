@@ -62,6 +62,7 @@ import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
+import { isKeptForWork } from "./kept-for-work.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
 
@@ -134,7 +135,10 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
     setTimeout(() => {
       reapTimers.delete(id);
       const entry = ptys.get(id);
-      if (entry && !entry.ws) reap(deps, id); // still detached after the grace window
+      if (!entry || entry.ws) return;
+      if (isKeptForWork(id))
+        armReapForDetached(deps, id); // nothing reports that its work is over: asked again then
+      else reap(deps, id); // still detached after the grace window
     }, delay),
   );
 }

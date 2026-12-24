@@ -4,6 +4,7 @@
 // head and every CI check passing, and nothing less.
 import { describe, it, expect } from "vitest";
 import {
+  isAwaitedReviewer,
   lgtmCountOn,
   loopKey,
   parseEndRequest,
@@ -293,5 +294,21 @@ describe("roundEndMessage", () => {
 
   it("is one line", () => {
     expect(ended([{ head: HEAD, verdict: "changes" }], { head: HEAD, ci: "passing" })).not.toMatch(/\n/);
+  });
+});
+
+// Such a reviewer is kept running with no browser open (#4310).
+describe("isAwaitedReviewer", () => {
+  const started = loopWith([], { workspace: "/review/7" });
+  const everyone = (): boolean => true;
+  it.each([
+    ["one MulmoTerminal started, its author running", [started], REVIEWER, everyone, true],
+    ["one whose author is gone", [started], REVIEWER, (id: string) => id !== AUTHOR, false],
+    ["the user's own session", [loopWith([], { workspace: null })], REVIEWER, everyone, false],
+    ["another session", [started], OTHER, everyone, false],
+    ["the author", [started], AUTHOR, everyone, false],
+    ["one whose review has ended", [], REVIEWER, everyone, false],
+  ])("%s", (_what, loops, session, isRunning, expected) => {
+    expect(isAwaitedReviewer(loops, session, isRunning)).toBe(expected);
   });
 });

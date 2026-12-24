@@ -40,6 +40,10 @@ export interface ReviewLoop {
   launches: number;
 }
 
+/** One MulmoTerminal started, whose author is there to ask for the next round. */
+export const isAwaitedReviewer = (loops: Iterable<ReviewLoop>, session: string, isRunning: (session: string) => boolean): boolean =>
+  [...loops].some((loop) => loop.reviewer === session && loop.workspace !== null && isRunning(loop.author));
+
 export interface ReviewTarget {
   repo: string;
   pr: number;
