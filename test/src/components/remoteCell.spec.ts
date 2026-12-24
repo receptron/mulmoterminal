@@ -122,7 +122,7 @@ describe("terminal paths", () => {
     { ...base, agent: "codex" },
     { ...base, agent: "cursor", account: "work" },
     { ...base, launcher: { shell: true } },
-    { ...base, launcher: { index: 2 } },
+    { ...base, launcher: { index: 2, label: "zsh" } },
     { ...base, cwd: null, devTerminal: true },
     { ...base, customAgent: "nemo", launch: { provider: "ollama", model: "x y" } },
   ];

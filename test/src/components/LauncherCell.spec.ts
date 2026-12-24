@@ -38,7 +38,7 @@ describe("LauncherCell header zoom", () => {
     const w = mountCell();
     expect(w.find(".cell-cmd").text()).toContain("zsh");
     const term = w.findComponent({ name: "TerminalView" });
-    expect(term.props("launcher")).toEqual({ index: 1 });
+    expect(term.props("launcher")).toEqual({ index: 1, label: "zsh" });
     expect(term.props("cwd")).toBe("/work/proj");
   });
 

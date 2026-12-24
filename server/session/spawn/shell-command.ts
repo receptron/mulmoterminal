@@ -1,8 +1,8 @@
 // The decisions spawn-shell.ts and the launch route make before they touch a PTY: which shell
 // invocation runs a command, what a Shell cell runs when no launcher is configured, and which
-// configured launcher an index refers to. All pure and all load-bearing — the invocation differs
-// per platform (and only Windows CI would catch a mistake), and the index guard is what stops a
-// browser-supplied number from reaching outside the configured allowlist.
+// configured launcher a request refers to. All pure and all load-bearing — the invocation differs
+// per platform (and only Windows CI would catch a mistake), and the lookup is what stops a
+// browser-supplied label or number from reaching outside the configured allowlist.
 import { envValue } from "../../infra/process/pty-env.js";
 import { runExecutableCommand } from "../../infra/process/shell-quote.js";
 
@@ -74,9 +74,10 @@ export function launchInvocation(target: LaunchTarget, platform: string, shellPa
 /** What the start/exit log line names. A launcher's own text, or the file we picked for it. */
 export const launchTargetLabel = (target: LaunchTarget): string => (target.kind === "program" ? target.file : target.command);
 
-/** The entry at `index`, or null when the index is not a real position in the list. The
- *  browser sends only an index — the configured list is the allowlist — so a fractional,
- *  negative, or past-the-end index has to resolve to nothing rather than to undefined. */
-export function launcherAt<T>(list: readonly T[], index: number): T | null {
+/** Which configured launcher a page asked for. By its label, which the config keeps unique: the page's
+ *  list may be older than this one, and a position in it then names another command. A page too old to
+ *  send the label is still taken at its position. */
+export function launcherFor<T extends { label: string }>(list: readonly T[], index: number, label: string | null): T | null {
+  if (label !== null) return list.find((launcher) => launcher.label === label) ?? null;
   return Number.isInteger(index) && index >= 0 && index < list.length ? (list[index] ?? null) : null;
 }

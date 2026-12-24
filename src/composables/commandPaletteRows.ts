@@ -20,7 +20,7 @@ import type { PaletteChoice } from "./paletteChoices";
 import type { PaletteCommand } from "./paletteCommandList";
 import type { PaletteCollectionAction } from "./paletteCollectionActionList";
 import type { PaletteLaunchDir } from "./paletteLaunchDirs";
-import { paletteStartId, type PaletteStart } from "./paletteStarts";
+import { isSameStart, paletteStartId, type PaletteStart } from "./paletteStarts";
 import { paletteResumeId, type PaletteResume } from "./paletteResumes";
 import { closedCellId, type ClosedCell } from "./recentlyClosed";
 import type { PaletteWikiPage } from "./paletteWikiPages";
@@ -251,6 +251,10 @@ export const rowKey = (row: PaletteRow): string => {
   if (isMenuRow(row)) return menuRowKey(row);
   return row.kind === "screen" ? `screen:${row.screen}` : `terminal:${row.uid}`;
 };
+
+/** Whether two rows, taken from the list at different times, run the same thing. */
+export const isSameRow = (one: PaletteRow, other: PaletteRow): boolean =>
+  one.kind === "start" && other.kind === "start" ? isSameStart(one.start, other.start) : rowKey(one) === rowKey(other);
 
 export interface PaletteText {
   label: (action: KeymapAction) => string;
