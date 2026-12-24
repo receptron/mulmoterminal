@@ -193,11 +193,12 @@ const shownSessions = createShownSessionWatch({
     setLatest(lastUserInputAt, sessionId, at);
     // Whoever wrote there since must not take it for something typed after that.
     if (typedAs > (newestWrite.get(sessionId) ?? 0)) countWrite(sessionId);
-    // A dialog opened in the same tick may have come after the key, and the screen must not close it for that (dismissedDialog.ts).
-    setLatest(lastWriteAt, sessionId, at - 1);
     // What was typed before the dialog opened did nothing to it.
     if (typedAs > (watched.get(sessionId)?.openedAs ?? 0)) countForDialog(sessionId);
   },
+  // The screen may close a dialog older than this (dismissedDialog.ts): so not on a guess, nor for one opened in the same tick,
+  // which may have come after the key.
+  noteReached: (sessionId, { at }) => setLatest(lastWriteAt, sessionId, at - 1),
 });
 
 /** Classify one chunk of terminal input and count it if the user produced it. `clientPid` is the tmux client it goes through. */

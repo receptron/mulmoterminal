@@ -11,6 +11,7 @@ let shown: string | null;
 let answer: (clientPid: number) => Promise<string | null>;
 let asked: number[];
 let typed: [string, number][];
+let reached: [string, number][];
 const watch = () => {
   const { typedIn, forget } = createShownSessionWatch({
     shownBy: (clientPid) => {
@@ -18,6 +19,7 @@ const watch = () => {
       return answer(clientPid);
     },
     noteTyped: (session, { at }) => typed.push([session, at - started]),
+    noteReached: (session, { at }) => reached.push([session, at - started]),
     settleMs: SETTLE,
     maxWaitMs: MAX_WAIT,
   });
@@ -38,7 +40,7 @@ const held = (): ((session: string | null) => Promise<void>) => {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(started);
-  [shown, asked, typed] = [OTHER, [], []];
+  [shown, asked, typed, reached] = [OTHER, [], [], []];
   answer = async () => shown;
 });
 afterEach(() => vi.useRealTimers());
@@ -230,5 +232,34 @@ describe("keys typed in a cell", () => {
     type(2);
     type(2, CLIENT + 1, THIRD);
     expect([asked.length, typed]).toEqual([2, []]);
+  });
+
+  it("have reached a session only once tmux says so, also one that was known", async () => {
+    const reply = held();
+    const { type } = watch();
+    type(1);
+    await pass();
+    expect(reached).toEqual([]);
+    await reply(OTHER);
+    type(2);
+    await pass();
+    expect([typed, reached]).toEqual([
+      [
+        [OTHER, 1],
+        [OTHER, 2],
+      ],
+      [[OTHER, 1]],
+    ]);
+    await reply(OTHER);
+    type(3);
+    await pass();
+    await reply(CELL);
+    expect([typed.length, reached]).toEqual([
+      3,
+      [
+        [OTHER, 1],
+        [OTHER, 2],
+      ],
+    ]);
   });
 });

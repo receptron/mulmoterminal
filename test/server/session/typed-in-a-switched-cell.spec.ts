@@ -10,6 +10,11 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
     return tmux.shown;
   },
 }));
+// The real one writes the user's own activity file.
+vi.mock("../../../server/session/registry.js", async (original) => ({
+  ...(await original<typeof import("../../../server/session/registry.js")>()),
+  persistActivityState: () => undefined,
+}));
 const { ptys } = await import("../../../server/session/registry.js");
 const { atStartupScreen, forgetAgentStartup, noteAgentStarted } = await import("../../../server/session/agent-startup.js");
 const {
@@ -140,6 +145,13 @@ it.each([
   await settle();
   const standing = async () => (await standingDialogs(OTHER, async () => INPUT_BOX)).length;
   expect(await standing()).toBe(1);
+  // Known to show it still, though the cell was switched back: only a guess, and a wrong one.
+  tmux.shown = CELL;
+  noteInput(CELL, "x", CLIENT);
+  expect(await standing()).toBe(1);
+  await settle();
+  expect(await standing()).toBe(1);
+  tmux.shown = OTHER;
   noteInput(CELL, "\u001b", CLIENT);
   await settle();
   expect(await standing()).toBe(0);

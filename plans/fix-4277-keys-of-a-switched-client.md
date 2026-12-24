@@ -21,6 +21,8 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
   key too many only makes the host wait or refuse.
 - A Ctrl-C counts as a key like any other, not as a Ctrl-C. After one the host takes the input box to be empty and sends without
   clearing it. The key may have gone to a popup over that session, and a draft would then be sent along.
+- Whether the screen may close a dialog (`dismissedDialog.ts`) goes by the last write. A key moves that only once tmux has said where
+  the client is, not on what was last known: this one would release something rather than hold it.
 - A key does not count for a dialog that opened after it was typed, nor against a Stop or an answer the host wrote after it.
 - The other session need not have a terminal here: it can have lost its own client and still hold its dialog.
 - The cell's own session is counted as before.

@@ -8,6 +8,8 @@ export interface ShownSessionDeps<K extends Key> {
   /** The user typed into `session` from another session's cell, `key` last. Told on what was last known as well, so it can
    *  be one key too many: only for what makes the host wait. */
   noteTyped: (session: string, key: K) => void;
+  /** tmux has said that the client shows `session`, `key` being the last one typed before it was asked. */
+  noteReached: (session: string, key: K) => void;
   settleMs?: number;
   maxWaitMs?: number;
 }
@@ -37,7 +39,7 @@ const DEFAULT_SETTLE_MS = 120;
 const DEFAULT_MAX_WAIT_MS = 480;
 
 export function createShownSessionWatch<K extends Key>(deps: ShownSessionDeps<K>) {
-  const { shownBy, noteTyped, settleMs = DEFAULT_SETTLE_MS, maxWaitMs = DEFAULT_MAX_WAIT_MS } = deps;
+  const { shownBy, noteTyped, noteReached, settleMs = DEFAULT_SETTLE_MS, maxWaitMs = DEFAULT_MAX_WAIT_MS } = deps;
   const cells = new Map<string, Cell<K>>();
   // For each question tmux has not answered yet, the sessions that ended meanwhile.
   const endedDuring = new Set<Set<string>>();
@@ -55,6 +57,7 @@ export function createShownSessionWatch<K extends Key>(deps: ShownSessionDeps<K>
     Object.assign(cell, { burst: null, isAsking: true });
     const session = await lookElsewhere(id, clientPid);
     if (session !== null && session !== lastCountedFor) noteTyped(session, last);
+    if (session !== null) noteReached(session, last);
     Object.assign(cell, { elsewhere: session === null ? null : { clientPid, session }, isAsking: false });
     if (cell.burst && cells.get(id) === cell) askSoon(id, cell, cell.burst, Date.now());
   }
