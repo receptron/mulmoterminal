@@ -121,6 +121,7 @@ describe("watchCodexActivity", () => {
     const h = harness(complete("old") + count.slice(0, 20), true, true);
     h.appendAt(2, count.slice(20) + next.slice(0, 25));
     h.appendAt(3, next.slice(25));
+    h.appendAt(4, count);
     await watchCodexActivity({ ...h.deps, onSkippedEnd: (boundary) => skipped.push(boundary) });
     expect(skipped).toEqual([]);
     expect(h.boundaries).toEqual(["started"]);

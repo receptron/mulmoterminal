@@ -37,6 +37,11 @@ vi.mock("../../../../server/agents/claude/claude-help-probe.js", () => ({ refuse
 vi.mock("../../../../server/session/spawn/agents/claude-fullscreen-env.js", () => ({ claudeRendererEnv: () => ({}) }));
 vi.mock("../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
 const settled = vi.fn();
+const startedHere = vi.fn<(id: string) => boolean>(() => false);
+vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
+  tmuxStartedHere: (id: string) => startedHere(id),
+}));
 vi.mock("../../../../server/session/activity/finished-while-down.js", () => ({ settleFinishedClaudeTurn: (...of: unknown[]) => settled(...of) }));
 vi.mock("../../../../server/session/registry.js", () => ({
   knownSessions: new Map(),
@@ -141,6 +146,10 @@ it("looks for a turn that ended while no server listened only on a session it at
     [id, process.cwd(), deps, expect.any(Function)],
     [elsewhere, "/started/here", deps, expect.any(Function)],
   ]);
+  // Whose hooks come here is asked of the session itself.
+  const hooksComeHere: unknown = settled.mock.calls[0]?.[3];
+  expect(typeof hooksComeHere === "function" && hooksComeHere()).toBe(false);
+  expect(startedHere).toHaveBeenCalledWith(id);
   // "Created" says idle, so it comes before what was found out.
   expect(deps.publishSessionCreated.mock.invocationCallOrder.at(-1)).toBeLessThan(settled.mock.invocationCallOrder.at(-1) ?? 0);
 });
