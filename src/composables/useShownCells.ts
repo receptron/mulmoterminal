@@ -53,14 +53,16 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   };
 
   const view = [() => state.value.page, () => state.value.sortMode, () => zoomedUid(state.value)] as const;
-  // Leaving the office brings back the page it was entered from, and the tile in use there, not its chat.
+  // Leaving the office brings back the page it was entered from. The tile in use there still is, unless the chat had the
+  // keyboard since: it gets it back in its tile.
   let enlargedByOffice = officeMode.value;
   // Turning the page or picking a sort is asking for what the sort says. Back in tiles, the page is the enlarged cell's.
   watch(view, ([page, , enlarged], [, , enlargedBefore]) => {
     if (enlarged !== null) {
       if (enlarged !== enlargedBefore) enlargedByOffice = officeMode.value;
     } else if (enlargedBefore === null) setInUse(null);
-    else if (!enlargedByOffice && pageSlice([...ordered.value], page).some(({ uid }) => uid === enlargedBefore)) use(enlargedBefore);
+    else if (enlargedByOffice && focusedCellUid.value !== enlargedBefore) return;
+    else if (pageSlice([...ordered.value], page).some(({ uid }) => uid === enlargedBefore)) use(enlargedBefore);
   });
   // The keyboard can come through that without moving, and then nothing says again which tile has it.
   watch(

@@ -2,6 +2,7 @@
 // What useShownCells answers between a change and the render, which its readers in GridView act on (#4288).
 import { afterEach, describe, expect, it } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
+import { officeMode } from "../../../src/composables/officeMode";
 import { useShownCells } from "../../../src/composables/useShownCells";
 import { PAGE_SIZE, type Cell, type GridState } from "../../../src/components/gridTabs";
 
@@ -62,5 +63,22 @@ describe("useShownCells", () => {
     await add(uids);
     grid.goingTo(100);
     expect(shown()).toEqual([100, ...uids.slice(2), KEPT]);
+  });
+
+  // Settled in the patch that leaves the office, where the terminals that mount are held back from the keyboard.
+  it.each([
+    { chatHadKeyboard: true, last: PAGE_SIZE - 1 },
+    { chatHadKeyboard: false, last: KEPT },
+  ])("leaves the office with $last on the page when its chat had the keyboard: $chatHadKeyboard", async ({ chatHadKeyboard, last }) => {
+    const { state, ordered, grid, shown } = setUp();
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    officeMode.value = true;
+    state.value = { ...state.value, expanded: 0 };
+    await nextTick();
+    if (chatHadKeyboard) grid.onFocusCell(0);
+    officeMode.value = false;
+    state.value = { ...state.value, expanded: null };
+    await nextTick();
+    expect(shown()).toEqual([...upTo(PAGE_SIZE - 1), last]);
   });
 });

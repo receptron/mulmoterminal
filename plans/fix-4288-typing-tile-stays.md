@@ -24,10 +24,12 @@ hold back the cells that call for attention, which is what the sort is for.
   a tile in the document drops it too.
 - It is kept on the page and in the order it was used in, so it ends when the page is turned or another order picked,
   and when another tile takes the keyboard. If the keyboard is still in a tile on screen after such a turn, that tile
-  is the one in use. Back from an enlarged cell it is that cell, if it is on the page. Leaving the office is not going
-  back to its chat: the tile in use before is still the one.
+  is the one in use. Back from an enlarged cell it is that cell, if it is on the page. Leaving the office brings back
+  the tile in use before it, unless the chat had the keyboard there. The chat gets it back in its tile, as before, so
+  then it is the one in use.
 - A cell added or closed brings others onto the page. Those did not come because someone asked, so they do not take
-  the keyboard as they mount (`broughtByOthers`), as #4072 has it for a sort. This holds in manual order too. When the
+  the keyboard as they mount (`broughtByOthers`), as #4072 has it for a sort. This holds in manual order too, and
+  when the close leaves no last page and the one before comes instead. When the
   terminal with the keyboard is the one closed, the one that comes still takes it, as before.
 
 ## Not changed

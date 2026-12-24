@@ -1,12 +1,12 @@
 // Sorted tiles with a full page: the terminal in use is not moved to another page by the sort (#4288). Through the grid the
 // app mounts and with real focus.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h, onMounted, ref } from "vue";
+import { defineComponent, h, nextTick, onMounted, ref, watch } from "vue";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
-import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { attachMayTakeFocus, enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 import { paletteTerminals } from "../../../src/composables/commandPalette";
 import { placeSpawnedChat } from "../../../src/composables/useSpawnedChat";
@@ -37,11 +37,22 @@ const ARRIVING = uuid(99, "b");
 
 // False for tiles that have no terminal yet, and so take no keyboard as they come on screen.
 let attachesWithFocus = true;
+let refocusesOnZoom = false;
 // It focuses itself as it attaches unless told not to, the line attach() runs.
 const Terminal = defineComponent({
-  props: { cell: { type: Object as () => Cell, required: true } },
-  setup({ cell }) {
+  props: { cell: { type: Object as () => Cell, required: true }, expanded: Boolean, zoomed: Boolean },
+  setup(props) {
+    const { cell } = props;
     const input = ref<HTMLElement | null>(null);
+    // Moving to the enlarged place or back drops the keyboard, and then it takes it again, as Terminal.vue does.
+    watch(
+      () => props.expanded,
+      (expanded) => {
+        if (!refocusesOnZoom) return;
+        input.value?.blur();
+        if ((expanded || !props.zoomed) && enlargedMayTakeFocus(cell.uid)) void nextTick(() => input.value?.focus());
+      },
+    );
     onMounted(() => {
       if (!input.value || takeAttachFocusHold(cellSlotKey(cell.id))) return;
       if (attachesWithFocus && attachMayTakeFocus(input.value)) input.value.focus();
@@ -58,7 +69,11 @@ const Grid = defineComponent({
     () =>
       h(
         "div",
-        props.cells.map((cell) => h("div", { key: cell.uid, "data-uid": cell.uid, onFocusin: () => emit("focus-cell", cell.uid) }, [h(Terminal, { cell })])),
+        props.cells.map((cell) =>
+          h("div", { key: cell.uid, "data-uid": cell.uid, onFocusin: () => emit("focus-cell", cell.uid) }, [
+            h(Terminal, { cell, expanded: props.expandedUid === cell.uid, zoomed: props.expandedUid !== null }),
+          ]),
+        ),
       ),
 });
 const GridView = (await import("../../../src/components/GridView.vue")).default;
@@ -105,6 +120,7 @@ beforeEach(async () => {
   localStorage.clear();
   heard.clear();
   attachesWithFocus = true;
+  refocusesOnZoom = false;
   unplaced = [];
   workspace = "/w/0";
   rows = Object.fromEntries(upTo(COUNT).map((uid) => [sessionOf(uid), working]));
@@ -367,20 +383,21 @@ describe("the terminal in use on sorted tiles", () => {
   });
 
   it.each([
-    { office: "/office", chat: PAGE_SIZE },
-    { office: "/office", chat: 0 },
-    { office: "/office/documents", chat: 0 },
-  ])("is still the one in use when $office is left, its chat being $chat", async ({ office, chat }) => {
+    { office: "/office", chat: PAGE_SIZE, chatTakesKeyboard: true, kept: LAST },
+    { office: "/office", chat: 0, chatTakesKeyboard: true, kept: LAST - 1 },
+    { office: "/office/documents", chat: 0, chatTakesKeyboard: false, kept: LAST },
+  ])("is $kept once $office is left, its chat being $chat with the keyboard: $chatTakesKeyboard", async ({ office, chat, chatTakesKeyboard, kept }) => {
     workspace = `/w/${chat}`;
     await open();
     typeIn(LAST);
     attachesWithFocus = false;
+    refocusesOnZoom = chatTakesKeyboard;
     await router.push(office);
     await flushPromises();
     await stops(COUNT - 1);
     await router.push("/terminals");
     await flushPromises();
-    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST - 1), LAST]);
+    expect(shown()).toEqual([COUNT - 1, ...upTo(LAST - 1), kept]);
   });
 
   it("is still the one the keys act on after going to it on its own page", async () => {
@@ -392,5 +409,21 @@ describe("the terminal in use on sorted tiles", () => {
     await flushPromises();
     expect(typingIn()).toBe(LAST);
     expect(paletteTerminals.value?.currentSlotKey()).toBe(cellSlotKey(uuid(LAST, "c")));
+  });
+
+  it("keeps the keyboard when a terminal ends and takes the last page with it", async () => {
+    const grid = await open("auto", 1);
+    const end = async (uid: number): Promise<void> => {
+      grid.findComponent(Grid).vm.$emit("close", uid);
+      await flushPromises();
+    };
+    typeIn(PAGE_SIZE);
+    await end(COUNT - 1);
+    await end(COUNT - 2);
+    await stops(PAGE_SIZE);
+    expect(shown()).toEqual([PAGE_SIZE]);
+    await end(0);
+    expect(shown()).toEqual([PAGE_SIZE, ...upTo(LAST, 1)]);
+    expect(typingIn()).toBe(PAGE_SIZE);
   });
 });

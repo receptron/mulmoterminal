@@ -1,6 +1,7 @@
 // #4072: only a change the sort made by itself is one whose mounts must not take the keyboard.
 import { describe, it, expect } from "vitest";
 import { broughtByOthers, sortAloneChangedScreen, type ScreenSnapshot } from "../../../src/components/sortAloneChangedScreen";
+import { PAGE_SIZE } from "../../../src/components/gridTabs";
 
 const screen = (over: Partial<ScreenSnapshot> = {}): ScreenSnapshot => ({
   page: 0,
@@ -83,6 +84,16 @@ describe("broughtByOthers", () => {
   it("names the one that comes for a cell that is gone only while the keyboard stays in a tile", () => {
     expect(broughtByOthers(screen(), screen(gone), true)).toEqual(["c"]);
     expect(broughtByOthers(screen(), screen(gone), false)).toEqual([]);
+  });
+
+  it("names those of the page before when the last one is gone, and not when that page was gone to", () => {
+    const ids = Array.from({ length: PAGE_SIZE + 1 }, (_, n) => `c${n}`);
+    const before = screen({ page: 1, storedIds: ids, shownIds: ["c9"] });
+    const closed = screen({ storedIds: ids.slice(1), shownIds: ["c9", "c1"] });
+    expect(broughtByOthers(before, closed, true)).toEqual(["c1"]);
+    expect(broughtByOthers(before, closed, false)).toEqual([]);
+    const turned = screen({ storedIds: ids, shownIds: ["c9", "c1"] });
+    expect(broughtByOthers(before, turned, true)).toEqual([]);
   });
 
   it("names it when the added cell took another's place", () => {

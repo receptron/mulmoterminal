@@ -6,6 +6,8 @@
 // inside a cell already on screen, is not ruled out here: a cell ENTERING the screen is held, and so is
 // one already on it whose terminal an earlier sort left waiting for its host list (#4097).
 
+import { pageCount } from "./gridTabs";
+
 /** What the screen shows, and everything a user action would change on the way. */
 export interface ScreenSnapshot {
   page: number;
@@ -34,12 +36,18 @@ const userChangedView = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurn
 export const sortAloneChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurnedBySort = false): boolean =>
   !userChangedView(before, after, pageTurnedBySort) && sameList(before.storedIds, after.storedIds) && !sameList(before.shownIds, after.shownIds);
 
+// Closing the last cell of the last page turns to the page before, which nobody asked for either.
+const lastPageGone = (before: ScreenSnapshot, after: ScreenSnapshot): boolean => {
+  const last = pageCount(after.storedIds.length) - 1;
+  return before.page > last && after.page === last;
+};
+
 /** The cells already in the grid that come on screen with a cell added or gone, in a view that stayed: nobody asked to see
  *  them, so their terminals leave the keyboard alone (#4288). Not when the keyboard goes with what changed, such as the
  *  terminal in use being closed (`keyboardStays` false): one of them takes it then. */
 export const broughtByOthers = (before: ScreenSnapshot, after: ScreenSnapshot, keyboardStays: boolean): string[] => {
   const stored = new Set(before.storedIds);
   const added = after.storedIds.some((id) => !stored.has(id));
-  if (userChangedView(before, after, false) || !(added || keyboardStays)) return [];
+  if (userChangedView(before, after, lastPageGone(before, after)) || !(added || keyboardStays)) return [];
   return after.shownIds.filter((id) => stored.has(id) && !before.shownIds.includes(id));
 };
