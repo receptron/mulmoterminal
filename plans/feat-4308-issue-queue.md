@@ -13,12 +13,11 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 |---|---|
 | `common/issueQueue.ts` | one issue of the queue, as it is saved |
 | `server/queue/queue-rules.ts` | what may enter, and what becomes of an issue. Pure |
-| `server/queue/queue-pass.ts` | one pass: settle what ended, follow what runs, start what is next |
+| `server/queue/queue-pass.ts` | one pass: look at what stopped, start what is next |
 | `server/queue/issue-queue.ts` | add, drop, list, and the passes one after another |
 | `server/queue/issue-queue-on-host.ts` | the same on this server's disk, terminals and GitHub |
 | `server/queue/start-claims.ts` | what is saved around a start: claimed, about to run, and what came of it |
 | `server/session/user-sessions.ts` | the sessions the user opened as new ones, kept over a restart: only these speak for the user |
-| `server/session/work-session.ts` | the session that a stopped conversation, opened from a list, is followed by |
 | `server/session/agents-at-work.ts` | which sessions' agents run, with or without a terminal here |
 | `server/git/clone-to-work-in.ts` | the clone work starts in, with its origin read again |
 | `server/infra/fs/saved-map.ts` | records on disk by key, changed one at a time; taken out of the ask store, which uses it now |
@@ -40,14 +39,14 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   place, and the list asks the user to look at its cell. Sent means written to the terminal; whether the agent took it is not known.
 - **Nothing is taken up before the server has its address**, since another server may own the same saved file until then.
 - **After a restart** a session that tmux still holds counts as running, though no terminal is attached. One that is gone is judged by its
-  PR: merged is done and its cells and worktree go, closed or none is held, and an answer that cannot be read is asked for again at the next pass.
-- **An implementer that ended and is opened again is followed again**, as the same one: its end is taken back, unless it is being closed.
-  A codex conversation opened from a list goes on under the session its work is followed by.
-- **An end counts only while it stands.** What is saved is settled by an end only if the same implementer is still over when that is written, asked
-  again after GitHub answered. One that is closed because it had ended is looked at once more right before its cell is closed, and kept when it runs.
-- **A clean-up is saved as pending together with the end that caused it**, and as over once the cells and the worktree were seen to. A server that stops
-  in between leaves it to the next one, which takes that end back and decides anew from the pull request: it cleans up and tells the starter, or follows one that
-  was opened again. Reviewers of such an implementer are not known to the next server: review loops are in memory.
+  PR: merged is done and its cells and worktree go, closed or none is held, and an answer that cannot be read is asked for again.
+- **An issue is at work until its implementer was closed.** A merge is written down only when the cells and the worktree were seen to, with what is
+  left of them. Until then the issue cannot be started, taken out or forgotten, and a server that stops in between leaves it as one at work: the next one
+  finds the merge and does the clean-up again. Reviewers of such an implementer are not known to it: review loops are in memory.
+- **An implementer that stopped is not followed again.** Its issue is held, and whoever opens the conversation again does so as the user: it takes no
+  place and nobody closes it. A session that comes and goes has no moment at which it is certainly one or the other. Starting it again is the
+  server's to do, by the same way in as every start (part 3).
+- **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
   looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.
 - **An issue's branch and worktree pass from one implementer to the next**, so a start waits until what became of the last one is settled
@@ -61,7 +60,6 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 ## Left for the next parts
 
 - The Overview's part, with a held issue's start and drop.
-- Starting a stopped implementer again, and waking one whose review round was lost with the old server. An issue held because its
-  session ended, whose PR is merged later by hand, stays held until then.
+- Starting a stopped implementer again, and waking one whose review round was lost with the old server.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.
 - An issue's title and the user's approval of an outsider's issue are saved already; the Overview shows and sets them.

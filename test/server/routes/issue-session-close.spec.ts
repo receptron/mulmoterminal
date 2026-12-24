@@ -169,13 +169,20 @@ describe("closeImplementer", () => {
     const broken = { ...deps(), lookAtSessions: () => Promise.reject(new Error("tmux is gone")) };
     await expect(closeImplementer(broken, entry({ finished: "ended" }))).rejects.toThrow("tmux is gone");
     expect(noteClosed.mock.calls).toEqual([[entry({ finished: "ended" }), expect.stringContaining("Could not close session")]]);
+    expect(sessions.get(IMPLEMENTER)?.finished).toBe("ended");
     expect(closing.size).toBe(0);
   });
 
-  it("records a forced close of one still at work as ended", async () => {
+  it("records a forced close of one still at work as ended, and one that would not close as still at work", async () => {
     const working = entry({ finished: null });
+    const noted: unknown[] = [];
+    noteClosed.mockImplementation((of) => void noted.push(of.finished));
+    stillOpen.add(IMPLEMENTER);
     await closeImplementer(deps(), working);
-    expect(working.finished).toBe("ended");
+    expect([sessions.get(IMPLEMENTER)?.finished, ...noted]).toEqual([null, null]);
+    stillOpen.delete(IMPLEMENTER);
+    await closeImplementer(deps(), working);
+    expect(noted).toEqual([null, "ended"]);
   });
 });
 
@@ -208,9 +215,9 @@ describe("POST /api/plugin/closeIssueSession", () => {
   });
 
   it.each<[string, () => unknown, string]>([
-    ["was opened again", () => running.add(IMPLEMENTER), "it runs again"],
+    ["was opened again", () => running.add(IMPLEMENTER), "the user has opened it again"],
     ["may have been opened again", () => (canLook = false), "cannot tell now"],
-  ])("does not end one that %s while its reviewers were closed, and goes on following it", async (_what, meanwhile, said) => {
+  ])("does not end one that %s while its reviewers were closed", async (_what, meanwhile, said) => {
     const ended = entry({ finished: "ended" });
     sessions.set(IMPLEMENTER, ended);
     dropWorkspace.mockImplementation(async () => void meanwhile());
@@ -228,15 +235,6 @@ describe("POST /api/plugin/closeIssueSession", () => {
     sessions.set(IMPLEMENTER, entry(over));
     running.add(IMPLEMENTER);
     expect(await call({ session: IMPLEMENTER, force })).toContain("Closed implementer session");
-  });
-
-  it("asks for force once the user has opened the ended one again", async () => {
-    takeStock.mockImplementation(async () => {
-      sessions.set(IMPLEMENTER, entry({ finished: null }));
-      return null;
-    });
-    expect(await call({ session: IMPLEMENTER })).toContain("still working");
-    expect(calls).toEqual([]);
   });
 
   it.each<[string, () => unknown]>([

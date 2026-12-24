@@ -32,9 +32,7 @@ function savedImplementers(file: string): (session: string) => boolean {
   let known: ReadonlySet<string> | null = null;
   const read = (): ReadonlySet<string> | null => {
     try {
-      const mayRun = [...restoredQueue(readWhole(file, isSavedQueue)).values()].filter(
-        ({ state, held }) => state === "starting" || state === "running" || held === "session-ended",
-      );
+      const mayRun = [...restoredQueue(readWhole(file, isSavedQueue)).values()].filter(({ state }) => state === "starting" || state === "running");
       return new Set(mayRun.flatMap(({ run }) => (run ? [run.session] : [])));
     } catch {
       return null;

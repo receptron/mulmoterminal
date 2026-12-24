@@ -21,6 +21,7 @@ import {
   looked,
   restart,
   newWorld,
+  removeWorktree,
 } from "./queue-world.js";
 
 beforeEach(newWorld);
@@ -99,13 +100,13 @@ describe("what enters", () => {
     expect(await world.queue.add(ask(8), "s-7")).toContain("is in the queue");
   });
 
-  it("takes one from an implementer the user opened again before the queue has looked", async () => {
+  it("takes nothing from a session whose issue is held, though the user goes on in it", async () => {
     await startedBy(ask(7), USER);
     world.running.delete("s-7");
     await looked();
     world.running.add("s-7");
     world.facts.set(8, { ...INSIDE, createdAtMs: NOW + 1000 });
-    expect(await world.queue.add(ask(8), "s-7")).toContain("is in the queue");
+    expect(await world.queue.add(ask(8), "s-7")).toContain("Only a terminal the user opened");
   });
 
   it.each<[string, () => Promise<unknown>]>([
@@ -344,17 +345,37 @@ describe("the list", () => {
 
   it("says what of an implementer could not be cleaned up", async () => {
     const entry = await startedBy(ask(7), USER);
-    world.queue.noteEnded(entry, "merged");
-    world.queue.noteClosed(entry, "Kept its worktree /wt/7: it has uncommitted changes.");
-    world.queue.noteClosed({ ...entry, session: "an earlier one" }, "nothing of this one");
-    expect(await world.queue.list()).toBe("- o/r#7 done: Kept its worktree /wt/7: it has uncommitted changes.");
+    const left = "Kept its worktree /wt/7: it has uncommitted changes.";
+    world.queue.noteClosed({ ...entry, finished: "merged" }, left);
+    world.queue.noteClosed({ ...entry, finished: "merged", session: "an earlier one" }, "nothing of this one");
+    expect(await world.queue.list()).toBe(`- o/r#7 done: ${left}`);
+    restart();
+    await settled();
+    expect(await world.queue.list()).toBe(`- o/r#7 done: ${left}`);
+    world.queue.noteClosed({ ...entry, finished: "merged" }, null);
+    expect(await world.queue.list()).toBe("- o/r#7 done");
+  });
+
+  it("says what is left of one its starter closed before the pull request ended", async () => {
+    const entry = await startedBy(ask(7), USER);
+    world.queue.noteClosed({ ...entry, finished: "ended" }, "Kept its worktree /wt/7: it has uncommitted changes.");
+    await settled();
+    expect(heldAs(7)).toBe("session-ended");
+    expect(await world.queue.list()).toContain("uncommitted changes");
+  });
+
+  it("goes on showing one at work that could not be closed, with what went wrong", async () => {
+    await startedBy(ask(7), USER);
+    world.queue.noteClosed(world.sessions.get("s-7") ?? OTHER, "Could not close it.");
+    await settled();
+    expect(await world.queue.list()).toBe("- o/r#7 running in session s-7: Could not close it.");
   });
 
   it("puts one that is asked for again after it was done behind the others", async () => {
-    const entry = await startedBy(ask(7), USER);
-    world.queue.noteEnded(entry, "merged");
-    world.running.delete("s-7");
-    world.sessions.clear();
+    await startedBy(ask(7), USER);
+    world.pr = { number: 3, state: "MERGED" };
+    await watched();
+    world.pr = null;
     world.limit = 0;
     world.now += 1;
     await world.queue.add(ask(8), USER);
@@ -369,13 +390,17 @@ describe("the list", () => {
 });
 
 describe("taking one out", () => {
-  it("is refused for one the user has opened again, before the queue has looked too", async () => {
+  it("is refused while an implementer is closed after its merge, and before it is known who runs", async () => {
     await startedBy(ask(7), USER);
-    world.running.delete("s-7");
-    await looked();
-    world.running.add("s-7");
-    expect(await world.queue.drop(ask(7), USER)).toContain("being worked on");
-    expect(world.sessions.get("s-7")?.finished).toBeNull();
+    world.pr = { number: 3, state: "MERGED" };
+    const said: unknown[] = [];
+    removeWorktree.mockImplementation(async () => {
+      said.push(await world.queue.drop(ask(7), USER), await world.queue.add(ask(7), USER), await world.starter.start(ask(7), USER));
+    });
+    await watched();
+    await world.queue.idle();
+    expect(said).toEqual([expect.stringContaining("being worked on"), expect.stringContaining("already"), expect.stringContaining("is being settled")]);
+    expect(stateOf(7)).toBe("done");
     world.canLook = false;
     expect(await world.queue.drop(ask(7), USER)).toContain("cannot tell yet");
   });
@@ -411,7 +436,7 @@ describe("taking one out", () => {
 it("keeps the newest of what is done", async () => {
   world.disk = Array.from({ length: 60 }, (_, index) => ({
     ...{ repo: "o/r", issue: index + 1, agent: "claude", from: null, queuedAtMs: index, state: "done", beganAtMs: null },
-    ...{ title: null, isApproved: false, failedStarts: 0, run: null, held: null, isClosePending: false, detail: null },
+    ...{ title: null, isApproved: false, failedStarts: 0, run: null, held: null, detail: null },
   }));
   await settled();
   expect(saved()).toHaveLength(50);

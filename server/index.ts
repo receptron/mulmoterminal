@@ -581,8 +581,7 @@ await publishedRowsHydrated;
 // Number(): PORT comes from the environment as a string, and the (port, host, cb) overload
 // takes a number — the (port, cb) form we used before accepted either.
 server.listen(Number(PORT), BIND_HOST, () => {
-  onListening({ server, loopbackServers, browserHostnames });
-  startSavedWork();
+  onListening({ server, loopbackServers, browserHostnames, startSavedWork });
   // A gateway's way in, when this server is someone's remote host (#3620).
   startTokenPort(APP_CONFIG_FILE, Number(PORT), BIND_HOST);
 });

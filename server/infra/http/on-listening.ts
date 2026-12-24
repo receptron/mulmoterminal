@@ -26,6 +26,8 @@ export interface ListeningDeps {
   loopbackServers: readonly http.Server[];
   /** The origin set the boot decided on, so the warning describes the rule actually enforced. */
   browserHostnames: ReadonlySet<string>;
+  /** Goes on with the work this server's address names on disk. */
+  startSavedWork: () => void;
 }
 
 function announce({ server, loopbackServers, browserHostnames }: ListeningDeps): void {
@@ -96,6 +98,7 @@ export function onListening(deps: ListeningDeps): void {
   pruneOrphansOfDeadServers(liveSessionIds);
   // Only now is the address, and so the file, known to be this server's.
   void forgetQuestionsOfClosed();
+  deps.startSavedWork();
   // Run the update check for the header badge, at startup and on a timer (best-effort,
   // non-blocking). Works under `yarn dev` too, where the launcher — which used to be the only
   // checker — isn't involved.

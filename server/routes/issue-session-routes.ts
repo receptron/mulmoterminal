@@ -71,7 +71,7 @@ function workFailure(deps: IssueSessionRouteDeps, request: StartRequest, work: S
   if (work.ok && work.outcome === "resumed" && work.sessionId !== undefined && deps.sessions.get(work.sessionId)?.finished === null)
     return `${request.repo}#${request.issue} is already being worked on by session ${work.sessionId}.`;
   if (work.ok && work.outcome === "resumed")
-    return `${request.repo}#${request.issue}'s worktree ${work.worktree ?? ""} already has session ${work.sessionId ?? ""}, so no new one is started. Ask the user to open that conversation again and to go on there; an implementer that had stopped is followed again once it is open.`;
+    return `${request.repo}#${request.issue}'s worktree ${work.worktree ?? ""} already has session ${work.sessionId ?? ""}, so no new one is started. Ask the user to open that conversation again and to go on there.`;
   const detail = work.detail ? ` (${work.detail})` : "";
   return `Could not start ${request.repo}#${request.issue}: ${work.reason ?? "failed"}${detail}.`;
 }

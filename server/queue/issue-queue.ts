@@ -2,25 +2,12 @@
 import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
-import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issueSessions.js";
-import { createClaims, STOPPING, type ClaimDeps, type StartRecords } from "./start-claims.js";
+import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
+import { createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
-import {
-  addedText,
-  admit,
-  askerOf,
-  dropRefusal,
-  ended,
-  listText,
-  nameOf,
-  restoredQueue,
-  takenStock,
-  type Admission,
-  cleanedUp,
-  implementerIn,
-} from "./queue-rules.js";
+import { addedText, admit, askerOf, dropRefusal, listText, nameOf, restoredQueue, restored, type Admission, closed, ended } from "./queue-rules.js";
 
-export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, Omit<ClaimDeps, "sessions"> {
+export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, ClaimDeps {
   file: SavedFile<QueuedIssue>;
   /** Looks again which sessions run; false when that cannot be told now. */
   lookAtSessions: () => Promise<boolean>;
@@ -37,24 +24,21 @@ export interface IssueQueueOnHost extends StartRecords {
   add: (request: StartRequest, askedBy: string) => Promise<string>;
   drop: (issue: { repo: string; issue: number }, askedBy: string) => Promise<string>;
   list: () => Promise<string>;
-  /** The watch saw how the pull request of an implementer ended. */
-  noteEnded: (entry: IssueSession, end: IssueSessionEnd) => void;
-  /** What the implementer leaves was closed, but for what `left` says, which the user reads in the list. */
+  /** The session of an implementer ended before its pull request did: it is the user's from then on. */
+  noteEnded: (entry: IssueSession) => void;
+  /** An implementer was closed, but for what `left` says, which the user reads in the list: only then its issue is settled. */
   noteClosed: (entry: IssueSession, left: string | null) => void;
-  /** The implementer whose session `holds`, unless its issue is done. */
-  implementerThat: (holds: (session: string) => boolean) => Promise<string | null>;
-  /** Settles what ended and starts what is next. One at a time. */
+  /** Looks at what stopped, and starts what is next. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
   /** Starts nothing more, and resolves once what is under way is saved. */
   stop: () => Promise<void>;
 }
 
-const NOT_KNOWN = "MulmoTerminal cannot tell yet which implementers are still running. Try again in a moment.";
+/** They stay for as long as the user leaves them, so GitHub is asked about them seldom. */
+export const STOPPED_LOOK_INTERVAL_MS = 600_000;
 
-/** It was seen to have ended, and the user has opened it again. */
-const isBack = ({ sessions, isRunning }: IssueQueueDeps, { run }: QueuedIssue): boolean =>
-  run !== null && sessions.get(run.session)?.finished === "ended" && isRunning(run.session);
+const NOT_KNOWN = "MulmoTerminal cannot tell yet which implementers are still running. Try again in a moment.";
 
 function showRunning(deps: IssueQueueDeps, { run, agent }: QueuedIssue): void {
   if (run === null || !deps.isRunning(run.session)) return;
@@ -66,24 +50,32 @@ function recovery(deps: IssueQueueDeps, saved: SavedMap<QueuedIssue>, isStopping
   const notReady = async (): Promise<string | null> => {
     if (!(await deps.lookAtSessions())) return NOT_KNOWN;
     if (isStopping()) return STOPPING;
+    if (isRecovered) return null;
     await saved.record((items) => {
-      const isFirst = !isRecovered;
+      if (isRecovered) return;
       isRecovered = true;
-      if (isFirst) items.forEach(({ run }) => run && deps.noteRecorded(run.session));
+      items.forEach(({ run }) => run && deps.noteRecorded(run.session));
       [...items].forEach(([key, item]) => {
-        if (deps.closing.has(key)) return;
-        const now = takenStock(item, deps.isRunning, isFirst);
+        const now = restored(item, deps.isRunning);
         items.set(key, now);
-        // At first those that ended meanwhile too: the watch tells their starters and closes what they left.
-        const isRunning = now.state === "running";
-        if (!isRunning || (!isFirst && now === item && !isBack(deps, now))) return;
+        // Those that ended meanwhile too: the watch tells their starters and closes what they left.
+        if (now.state !== "running") return;
         follow(deps, now);
-        if (isFirst) showRunning(deps, now);
+        showRunning(deps, now);
       });
     });
     return null;
   };
   return { notReady, isRecovered: () => isRecovered };
+}
+
+function every(intervalMs: number, now: () => number): () => boolean {
+  let lastMs = -Infinity;
+  return () => {
+    const isDue = now() - lastMs >= intervalMs;
+    if (isDue) lastMs = now();
+    return isDue;
+  };
 }
 
 const noter =
@@ -96,17 +88,25 @@ const noter =
     noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
   };
 
+async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<void> {
+  // What was asked for before is claimed or refused by then, and nothing is claimed after it.
+  await saved.idle();
+  await claims.settled();
+  await saved.idle();
+}
+
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const saved = createSavedMap<QueuedIssue>({ file: deps.file, restore: restoredQueue, unsaved: "[issue-queue] could not save what became of an issue" });
   const note = noter(saved);
   let isStopping = false;
+  const isLookDue = every(STOPPED_LOOK_INTERVAL_MS, deps.now);
   const recovered = recovery(deps, saved, () => isStopping);
   const claims = createClaims(deps, saved, () => isStopping);
   const notReady = async (): Promise<string | null> => (isStopping ? STOPPING : recovered.notReady());
   let last: Promise<void> = Promise.resolve();
   const onePass = async (): Promise<void> => {
     if ((await notReady()) !== null) return;
-    await passOverQueue({ ...deps, saved, isStopping: () => isStopping });
+    await passOverQueue({ ...deps, saved, isStopping: () => isStopping }, isLookDue());
   };
   const pass = (): Promise<void> => {
     last = last.then(onePass).catch((err: unknown) => console.error(`[issue-queue] ${messageOf(err)}`));
@@ -121,17 +121,17 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     async stop() {
       isStopping = true;
       await last;
-      // What was asked for before is claimed or refused by then, and nothing is claimed after it.
-      await saved.idle();
-      await claims.settled();
-      await saved.idle();
+      await allSaved(saved, claims);
     },
     list: async () => listText(await saved.current()),
-    noteEnded: (entry, end) => note(entry, (item) => (item.state === "running" ? { ...ended(item, end), isClosePending: true } : item)),
-    noteClosed: (entry, left) => note(entry, (item) => cleanedUp(item, left)),
-    implementerThat: async (holds) => implementerIn(await saved.current(), holds),
+    // A server that stops takes sessions with it: the next one looks what became of them.
+    noteEnded: (entry) => note(entry, (item) => (item.state === "running" && !isStopping ? ended(item, "ended") : item)),
+    noteClosed: (entry, left) => {
+      const end = entry.finished;
+      note(entry, (item) => closed(item, end, left));
+    },
     async add(request, session) {
-      // Whatever it says: an implementer the user opened again asks as one.
+      // Whatever it says: an implementer of the server before this one asks as one.
       await notReady();
       const [facts, refusal, isUsers] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), deps.isUsers(session)]);
       if (refusal !== null) return refusal;

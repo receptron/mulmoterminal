@@ -36,11 +36,13 @@ export interface WorktreeFacts {
   unpushed: number | null;
 }
 
+const ALREADY_GONE = "it is already gone";
+
 export type WorktreeVerdict = { remove: true } | { remove: false; reason: string };
 
 /** Removed only when nothing in it would be lost: the PR may have been closed on unfinished work. */
 export function worktreeVerdict(facts: WorktreeFacts): WorktreeVerdict {
-  if (!facts.exists) return { remove: false, reason: "it is already gone" };
+  if (!facts.exists) return { remove: false, reason: ALREADY_GONE };
   if (facts.dirty === null || facts.unpushed === null) return { remove: false, reason: "git could not say whether it holds unpushed work" };
   if (facts.dirty) return { remove: false, reason: "it has uncommitted changes" };
   if (facts.unpushed > 0) return { remove: false, reason: `it has commits no remote has (${facts.unpushed})` };
@@ -62,7 +64,7 @@ export interface CloseResult {
 
 /** Something of it that was to go is still there. */
 export const isLeft = ({ implementerClosed, kept, reviewersLeft, worktree }: CloseResult): boolean =>
-  kept === null && (!implementerClosed || reviewersLeft.length > 0 || worktree?.removed === false);
+  reviewersLeft.length > 0 || (kept === null && (!implementerClosed || (worktree?.removed === false && worktree.reason !== ALREADY_GONE)));
 
 function reviewerText(result: CloseResult): string[] {
   const lines: string[] = [];

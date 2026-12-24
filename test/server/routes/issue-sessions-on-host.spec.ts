@@ -54,7 +54,7 @@ type Handler = (req: unknown, res: { json: (body: { message: string }) => void }
 interface Server {
   call: (tool: string, body: object, caller: string) => Promise<string>;
   isKept: (session: string) => boolean;
-  modules: { registry: typeof import("../../../server/session/registry.js"); work: typeof import("../../../server/session/work-session.js") };
+  modules: { registry: typeof import("../../../server/session/registry.js") };
   /** The sessions that are still to get a cell. */
   unplaced: () => unknown[];
   loops: Map<string, ReviewLoop>;
@@ -74,7 +74,6 @@ async function server({
   const { noteUserSession } = await import("../../../server/session/user-sessions.js");
   const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
   const registry = await import("../../../server/session/registry.js");
-  const work = await import("../../../server/session/work-session.js");
   const { drainPersistQueues } = await import("../../../server/session/reaping/persist-drain.js");
   const handlers = new Map<string, Handler>();
   const app = { post: (route: string, handler: Handler) => handlers.set(route, handler) } as unknown as Express;
@@ -103,7 +102,7 @@ async function server({
     return message;
   };
   exits.push(drainPersistQueues);
-  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, modules: { registry, work }, loops, exit: drainPersistQueues };
+  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, modules: { registry }, loops, exit: drainPersistQueues };
 }
 
 beforeEach(() => {
@@ -179,7 +178,7 @@ it("gives a cell to one whose server stopped before that was written down", asyn
 it.each<[string, object, boolean]>([
   ["was being started", { state: "starting" }, true],
   ["was at work", {}, true],
-  ["had ended, and may be open again", { state: "held", held: "session-ended" }, true],
+  ["had ended, and is the user's", { state: "held", held: "session-ended" }, false],
   ["is done", { state: "done" }, false],
 ])("keeps the session of one that %s, before tmux has said what runs", async (_what, over, isKept) => {
   const first = await server();
@@ -248,19 +247,6 @@ it("gives its place back when only a shell is left in the terminal that was open
     expect(saved()[0]).toMatchObject({ state: "held", held: "session-ended" });
   });
   expect(await call("manageIssueQueue", { ...ISSUE, action: "list" }, USER)).toContain("session ended before");
-});
-
-it("opens an implementer's conversation under its session, until its issue is done", async () => {
-  const first = await server();
-  const session = await startedOne(first);
-  const { registry, work } = first.modules;
-  registry.rememberCodexRollout(session, STRANGER, "/wt/7");
-  expect([await work.workSessionOf(STRANGER), await work.workSessionOf(USER), await work.workSessionOf(null)]).toEqual([session, USER, null]);
-  await first.exit();
-  leaveSaved({ state: "done" });
-  const later = (await server({ isListening: false })).modules;
-  later.registry.rememberCodexRollout(session, STRANGER, "/wt/7");
-  expect(await later.work.workSessionOf(STRANGER)).toBe(STRANGER);
 });
 
 it("says in the list which reviewer could not be closed", async () => {
