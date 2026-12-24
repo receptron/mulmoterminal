@@ -105,7 +105,9 @@ export const lastWriteMs = (sessionId: string): number | null => lastWriteAt.get
 const writeCounts = new Map<string, number>();
 export const writeCount = (sessionId: string): number => writeCounts.get(sessionId) ?? 0;
 
-const countWrite = (sessionId: string): void => void writeCounts.set(sessionId, writeCount(sessionId) + 1);
+const countWrite = (sessionId: string): void => {
+  writeCounts.set(sessionId, writeCount(sessionId) + 1);
+};
 
 const noteWrite = (sessionId: string): void => {
   lastWriteAt.set(sessionId, Date.now());
