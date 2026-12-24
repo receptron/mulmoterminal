@@ -133,6 +133,8 @@ export const pageSlice = <T>(cells: T[], page: number) => cells.slice(page * PAG
 // session id arrives: it is about to run, and `switchPage` discards a trailing LAUNCH cell.
 // A launch cell is the other side of that — the empty launcher, waiting to be told what to run.
 export const isOccupied = (c: Cell) => c.session !== null || c.command != null || c.launcher != null || c.autoStart === true;
+/** Its cell counts as working from the start, whatever the terminal does: LauncherCell and CommandCell. */
+export const runsAtOnce = (c: NewCell): boolean => c.launcher != null || c.command != null;
 const isLaunchCell = (c: Cell | undefined) => !!c && !isOccupied(c);
 export const runningCount = (cells: Cell[]) => cells.filter(isOccupied).length;
 

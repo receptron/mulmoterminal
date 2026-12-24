@@ -22,6 +22,7 @@ import {
   setCellAgent,
   setCellParked,
   runCommand,
+  runsAtOnce,
   spareScriptCell,
   revealCell,
   shellCell,
@@ -427,6 +428,9 @@ let offNewTerminal: (() => void) | null = null;
 function placeCell(afterUid: number, cell: NewCell, restored = false): number | null {
   const placed = (restored ? withRestoredCell : withCell)(state.value, afterUid, cell);
   if (!placed) return null;
+  // As its cell reports while it is set up, before its terminal is there: sorted by another status until then, it would leave
+  // the page turned to at once.
+  if (placed.uid === state.value.nextUid && runsAtOnce(cell)) statusByUid[placed.uid] = "working";
   showCell(placed.grid, placed.uid);
   // Every terminal of the page it turns to takes the keyboard as it mounts, and the last to mount is any of them.
   jumps.jumpToTerminal(placed.uid);

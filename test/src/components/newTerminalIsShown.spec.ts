@@ -26,7 +26,10 @@ const uuid = (n: number, digit: string): string =>
 // It focuses itself as it attaches, the line attach() runs.
 const Terminal = defineComponent({
   props: { cell: { type: Object as () => Cell, required: true } },
-  setup({ cell }) {
+  emits: ["status"],
+  setup({ cell }, { emit }) {
+    // A launcher and a script report "working" in their own setup, before the terminal attaches.
+    if (cell.launcher || cell.command) emit("status", "working");
     const input = ref<HTMLElement | null>(null);
     onMounted(() => input.value && attachMayTakeFocus(input.value) && input.value.focus());
     return () => h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
@@ -35,13 +38,17 @@ const Terminal = defineComponent({
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["focus-cell", "run-spare", "cell-shortcut", "new-here"],
+  emits: ["focus-cell", "run-spare", "cell-shortcut", "new-here", "status"],
   setup:
     (props, { emit }) =>
     () =>
       h(
         "div",
-        props.cells.map((cell) => h("div", { key: cell.uid, "data-uid": cell.uid, onFocusin: () => emit("focus-cell", cell.uid) }, [h(Terminal, { cell })])),
+        props.cells.map((cell) =>
+          h("div", { key: cell.uid, "data-uid": cell.uid, onFocusin: () => emit("focus-cell", cell.uid) }, [
+            h(Terminal, { cell, onStatus: (status: string) => emit("status", cell.uid, status) }),
+          ]),
+        ),
       ),
 });
 const GridView = (await import("../../../src/components/GridView.vue")).default;
@@ -102,21 +109,31 @@ afterEach(() => {
 });
 
 describe.each(Object.entries(STARTS))("%s", (_name, start) => {
-  it("stays on the page of the sorted tiles that has it", async () => {
-    idle = upTo(PAGE_SIZE, PAGE_SIZE);
-    const grid = await open("auto", 0);
-    typeIn(PAGE_SIZE + 2);
-    await start(grid, PAGE_SIZE + 2);
-    expect(shown()).toEqual([...upTo(3, PAGE_SIZE), NEW, ...upTo(PAGE_SIZE - 4, PAGE_SIZE + 3)]);
+  // It is sorted among the working ones, after the one it was opened from.
+  it("is on the page of the sorted tiles that has it", async () => {
+    idle = [15, 16, 17];
+    const grid = await open("auto", 1);
+    typeIn(7);
+    await start(grid, 7);
+    expect(shown()).toEqual([6, 7, NEW, 8, 9, 10, 11, 12, 13]);
     expect(typingIn()).toBe(NEW);
   });
 
   it("has the keyboard on a page turned to, where it is neither the first nor the last", async () => {
-    idle = [...upTo(3), ...upTo(6, PAGE_SIZE + 3)];
-    const grid = await open("auto", 1);
-    typeIn(5);
-    await start(grid, 5);
-    expect(shown()).toEqual([0, 1, 2, NEW, ...upTo(5, PAGE_SIZE + 3)]);
+    idle = [7, 16, 17];
+    const grid = await open("auto", 0);
+    typeIn(7);
+    await start(grid, 7);
+    expect(shown()).toEqual([6, NEW, 8, 9, 10, 11, 12, 13, 14]);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it("has the keyboard on a page of its own, after the idle ones", async () => {
+    idle = upTo(COUNT);
+    const grid = await open("auto", 0);
+    typeIn(2);
+    await start(grid, 2);
+    expect(shown()).toEqual([NEW]);
     expect(typingIn()).toBe(NEW);
   });
 

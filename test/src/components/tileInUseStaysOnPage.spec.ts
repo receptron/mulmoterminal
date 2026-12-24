@@ -226,7 +226,7 @@ describe("the terminal in use on sorted tiles", () => {
     typeIn(LAST);
     for (const uid of upTo(LAST)) await stops(uid);
     // Idle, and after the other idle ones: the last place of the page.
-    openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")));
+    openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")), "claude");
     await flushPromises();
     expect(shown()).toEqual([...upTo(LAST - 1), COUNT, LAST]);
     expect(typingIn()).toBe(COUNT);
@@ -260,7 +260,7 @@ describe("the terminal in use on sorted tiles", () => {
   it("does not come back to a page it was opened from in manual order", async () => {
     await open("manual");
     typeIn(0);
-    openTerminalAt("/w/new", cellSlotKey(uuid(0, "c")));
+    openTerminalAt("/w/new", cellSlotKey(uuid(0, "c")), "claude");
     await flushPromises();
     expect(shown()).toHaveLength(PAGE_SIZE);
     expect(shown()).toEqual([0, COUNT, ...upTo(PAGE_SIZE - 2, 1)]);
@@ -279,7 +279,7 @@ describe("the terminal in use on sorted tiles", () => {
     await open("auto", 1);
     typeIn(PAGE_SIZE + 1);
     await stops(PAGE_SIZE + 1);
-    openTerminalAt("/w/new", cellSlotKey(uuid(COUNT - 1, "c")));
+    openTerminalAt("/w/new", cellSlotKey(uuid(COUNT - 1, "c")), "claude");
     await stops(COUNT - 1);
     await flushPromises();
     expect(shown()).toContain(COUNT);
@@ -348,7 +348,7 @@ describe("the terminal in use on sorted tiles", () => {
     await stops(COUNT - 1);
     for (const uid of upTo(LAST)) await stops(uid);
     attachesWithFocus = false;
-    openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")));
+    openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")), "claude");
     await flushPromises();
     leaveTile();
     typeIn(LAST);
@@ -380,7 +380,7 @@ describe("the terminal in use on sorted tiles", () => {
     await open();
     typeIn(LAST);
     attachesWithFocus = false;
-    openTerminalAt("/w/new", cellSlotKey(uuid(LAST, "c")));
+    openTerminalAt("/w/new", cellSlotKey(uuid(LAST, "c")), "claude");
     await flushPromises();
     await stops(COUNT - 1);
     expect(shown()).toContain(LAST);
