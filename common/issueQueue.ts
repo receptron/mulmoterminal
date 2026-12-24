@@ -57,6 +57,12 @@ export const canStartHeld = ({ held }: Pick<QueuedIssue, "held">): boolean => CA
 /** Only the user moves it on: it is held, or something about the one at work has to be looked at. */
 export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail">): boolean => state === "held" || (state === "running" && detail !== null);
 
+/** The last of the detail of one at work whose first prompt may not have been sent. */
+export const PROMPT_UNSURE = "It is not certain that the implementer had its first prompt. Look at its cell.";
+export const isPromptUnsure = ({ detail }: Pick<QueuedIssue, "detail">): boolean => detail?.endsWith(PROMPT_UNSURE) === true;
+/** What else there is to say of it. */
+export const withoutPromptUnsure = ({ detail }: Pick<QueuedIssue, "detail">): string | null => detail?.replace(PROMPT_UNSURE, "").trim() || null;
+
 /** By `owner/repo`, which GitHub takes in any case. */
 export const issueKey = ({ repo, issue }: { repo: string; issue: number }): string => `${repo.toLowerCase()}#${issue}`;
 

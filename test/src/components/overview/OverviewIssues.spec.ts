@@ -1,7 +1,7 @@
 // The issue queue on the Overview (#4308): what is held asks the user, the rest is a list to look at.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import type { HeldReason, QueuedIssue } from "../../../../common/issueQueue";
+import { PROMPT_UNSURE, type HeldReason, type QueuedIssue } from "../../../../common/issueQueue";
 import { refreshOverview, waitingCount } from "../../../../src/composables/overviewStore";
 import { registerNewTerminalHandler } from "../../../../src/composables/useNewTerminal";
 import { router } from "../../../../src/router";
@@ -136,13 +136,15 @@ describe("the terminal of an implementer that has stopped", () => {
 });
 
 it.each([
-  ["may lack its first prompt, in the user's own language", { ...RUN, isAssigned: false }, "may not have been told", false],
-  ["could not be closed, in the server's words", RUN, "as the server says it", true],
-])("asks the user to look at one at work that %s, until they say that all is well", async (_what, run, said, isDetailShown) => {
-  const asked = issue(7, { state: "running", run, detail: "as the server says it" });
+  ["may lack its first prompt, in the user's own language", PROMPT_UNSURE, true, false],
+  ["could not be closed, in the server's words", "as the server says it", false, true],
+  ["may lack its first prompt and could not be closed", `as the server says it ${PROMPT_UNSURE}`, true, true],
+])("asks the user to look at one at work that %s, until they say that all is well", async (_what, detail, isUntold, isDetailShown) => {
+  const asked = issue(7, { state: "running", run: { ...RUN, isAssigned: false }, detail });
   const wrapper = await shown([asked, issue(8, { state: "running", run: RUN })]);
   expect(waitingCount.value).toBe(1);
-  expect(wrapper.get(CARD).text()).toContain(said);
+  expect(wrapper.get(CARD).text().includes("may not have been told")).toBe(isUntold);
+  expect(wrapper.get(CARD).text()).not.toContain(PROMPT_UNSURE);
   expect(wrapper.get(CARD).text().includes("as the server says it")).toBe(isDetailShown);
   expect([START, DROP].map((button) => wrapper.find(button).exists())).toEqual([false, false]);
   expect(wrapper.find(TERMINAL).exists()).toBe(true);

@@ -2,7 +2,7 @@
 // An issue of the queue that waits for the user (#4308): to say what becomes of it, or to look at the one at work on it.
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { canStartHeld, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
+import { canStartHeld, isPromptUnsure, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
 import { decideIssue } from "../../composables/issueQueueApi";
 import { openImplementer, type OpenedImplementer } from "../../composables/openImplementer";
 import { overviewFailed, refreshOverview } from "../../composables/overviewStore";
@@ -15,7 +15,8 @@ type Phase = "asking" | "sending" | "sent";
 const phase = ref<Phase>("asking");
 const isRefused = ref(false);
 const name = computed(() => `${props.item.repo}#${props.item.issue}`);
-const isUntold = computed(() => props.item.state === "running" && props.item.run?.isAssigned === false);
+const isUntold = computed(() => props.item.state === "running" && isPromptUnsure(props.item));
+const detail = computed(() => withoutPromptUnsure(props.item));
 const labelOf = (text: string): string => `${text}${t("overview.separator")}${name.value}`;
 
 // One at work cannot be taken off the list: the user closes its cell to stop it.
@@ -50,7 +51,7 @@ async function openTerminal(): Promise<void> {
     </header>
     <p v-if="item.held" class="m-0 text-[14px] text-fg">{{ t(`overview.issues.held.${item.held}`) }}</p>
     <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t("overview.issues.untold") }}</p>
-    <p v-else-if="item.detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ item.detail }}</p>
+    <p v-if="detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ detail }}</p>
     <p v-if="phase !== 'asking'" class="m-0 text-[14px] text-secondary" role="status">{{ t(`overview.issues.${phase}`) }}</p>
     <p v-if="isRefused && phase === 'asking'" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-refused">
       {{ t("overview.issues.refused") }}

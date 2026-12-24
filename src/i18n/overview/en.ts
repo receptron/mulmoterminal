@@ -30,7 +30,7 @@ export const overviewEn = {
       takeOut: "Take it off the list",
       seen: "It is working, all is well",
       untold:
-        "The agent may not have been told what to do, because MulmoTerminal stopped at that moment. Look at its terminal: if it is waiting at an empty prompt, tell it to work on this issue.",
+        "The agent may not have been told what to do: MulmoTerminal stopped, or lost its terminal, at that moment. Look at its terminal: if it is waiting at an empty prompt, tell it to work on this issue.",
       sending: "Saving…",
       sent: "Saved.",
       missing: "There is no conversation left to go on with in {place}. Open a new terminal there, or take the issue off the list.",
