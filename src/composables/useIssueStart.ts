@@ -141,7 +141,7 @@ async function requestStart(repo: string, issue: number, dir: string, options: I
       ...(options.reveal === false ? { behind: true } : {}),
     },
     asked,
-    { reveal: options.reveal !== false, cwd: typeof data.worktree === "string" ? data.worktree : undefined },
+    { reveal: options.reveal !== false },
   );
   return true;
 }

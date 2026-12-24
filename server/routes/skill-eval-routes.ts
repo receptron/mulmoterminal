@@ -132,7 +132,7 @@ async function startAuthoring(ctx: Context, body: Record<string, unknown>, res: 
     const turn = authorTurn(skill, await conversationsOf(ctx, skill), languageOf(body));
     const options = { claudePermissionMode: AUTHOR_PERMISSION_MODE, claudeAllowedTools: await authorWriteRules(skill.evalDir, ctx.root) };
     const spawned = await ctx.spawnSession("claude", cwd, turn, true, null, options);
-    res.json({ chatId: spawned.sessionId, agent: spawned.agent, cwd });
+    res.json({ chatId: spawned.sessionId, agent: spawned.agent });
   } catch (err) {
     fail(res, 500, err instanceof Error ? err.message : "the session could not be started");
   }

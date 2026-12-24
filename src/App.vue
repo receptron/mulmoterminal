@@ -105,7 +105,6 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <RestoreLayoutBar />
   <!-- A link into the grid named a cell it does not hold (#4123). -->
   <GridDeepLinkNotice />
-  <NoCellBar />
   <!-- The full-screen overlays, on TOP of the grid rather than instead of it. Each is route-driven
        and starts below the header (`--screen-top`), so the toolbar stays on screen and the view beneath
        one does not change while it is open (#1193). -->
@@ -144,6 +143,8 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <OfficeDocumentsPlace />
   <!-- The screens opened so far, as tabs under the toolbar while one is in front. -->
   <ScreenTabs />
+  <!-- Sessions the full grid had no cell for (#4289). After the screens, to be over them. -->
+  <NoCellBar />
   <!-- The one hover tip every cell-header chip opens (#1235). Mounted here, and only here, so the
        document can never hold two — it teleports to <body> and positions itself against whichever
        chip the pointer is on. -->

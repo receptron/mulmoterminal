@@ -126,7 +126,7 @@ describe("POST /api/library/repeats/:id/promote", () => {
     const { request, post, spawned, project } = setup();
     const id = await mergeId(request);
     const answer = await post(id, { target: "rule" });
-    expect([answer.status, answer.body]).toEqual([200, { chatId: "new-session", agent: "claude", cwd: project }]);
+    expect([answer.status, answer.body]).toEqual([200, { chatId: "new-session", agent: "claude" }]);
     expect(spawned).toEqual([["claude", project, `/mulmoterminal-library repeat rule ${id}`, true, null, { claudePermissionMode: "plan" }]]);
   });
 

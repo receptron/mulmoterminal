@@ -366,7 +366,7 @@ describe("/api/skill-evals", () => {
       library: () => Promise.resolve([]),
     });
     const answer = await routeCall(server)("/api/skill-evals/author", jsonPost({ slug: "weekly", dir: projectDir }));
-    expect(answer.body).toEqual({ chatId: "s1", agent: "claude", cwd: projectDir });
+    expect(answer.body).toEqual({ chatId: "s1", agent: "claude" });
     const file = path.join(projectDir, ".claude", "skills", "weekly", "SKILL.md");
     expect(spawned).toEqual([
       [

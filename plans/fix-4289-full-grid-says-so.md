@@ -12,10 +12,15 @@ something else, and the way back differs: the board drops its Start button once 
 conversations in temporary directories.
 
 - `placeStartedChat` keeps what the grid refused (`chatsWithoutCell.ts`), so every start through it is covered.
-- **Open** places the same sessions again, in the order they were started, as many as there is room for. It is off while the grid is full.
-- A kept session is opened as one the user reopens (`resumedIn`): it can have ended by then, and its conversation is found only from the
-  directory it ran in. So the promote, tidy and skill evaluation routes answer with that directory too.
-- One that gets a cell any other way is forgotten, and Dismiss forgets them all.
+- **Open** (`openWithoutCell.ts`) places the same sessions again, in the order the grid refused them, as many as there is room for. It
+  is off while the grid is full.
+- Each is asked about first. One that another window or tab has is left there: attaching would take it away. One that ended is not
+  opened: the server would start an empty session in its place. The bar says so for both. One the server does not answer for stays.
+- A session runs on without a terminal, so the same request is enough, with no directory to resume it from. An issue's session that was
+  there already carries its directory, and is opened even if it does not run.
+- One that gets a cell any other way is forgotten, and Dismiss forgets them all. A chat started from a collection is listed in that
+  collection's pane once it has a cell.
+- The bar is over every screen, and hidden during a modal dialog.
 
 Judged after the start, not before: the grid can fill up, or get room, during the wait.
 

@@ -50,6 +50,6 @@ async function placed(starting: Promise<LibraryPromoteResult>, refusals: Refusal
   const result = await starting;
   if (result.kind !== "started") return refusals[result.kind];
   // The seed runs at once (the skill asks before it writes anything), so the cell is no draft.
-  placeStartedChat({ id: result.chatId, agent: "claude", draft: false }, asked, { cwd: result.cwd });
+  placeStartedChat({ id: result.chatId, agent: "claude", draft: false }, asked);
   return null;
 }
