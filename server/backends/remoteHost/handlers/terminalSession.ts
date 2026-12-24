@@ -46,6 +46,9 @@ type TerminalSessionDeps = Pick<
   | "captureTerminalTranscript"
   | "writeToSession"
   | "writeToPaneInFront"
+  | "chains"
+  | "noteBox"
+  | "recipient"
   | "canClearBox"
   | "submitSequence"
   | "sessionAgent"
@@ -60,19 +63,15 @@ export const createTerminalSessionHandlers = ({
   listTerminalSessions,
   captureTerminalScreen,
   captureTerminalTranscript,
-  writeToSession,
-  writeToPaneInFront,
-  canClearBox,
-  submitSequence,
-  sessionAgent,
   launchTerminal,
   openQuestion,
   answerQuestion,
   openPermission,
   answerPermission,
+  ...typing
 }: TerminalSessionDeps): CommandHandlers => {
   // One sender per host, so its per-session ordering actually spans every command.
-  const sendInput = createTerminalInputSender({ writeToSession, writeToPaneInFront, canClearBox, submitSequence, sessionAgent });
+  const sendInput = createTerminalInputSender(typing);
   return {
     // `{ sessions, icons }` — the rows plus the directory images they point into by `iconId`,
     // deduplicated by content so a repository's worktrees send one copy between them (#1556).
