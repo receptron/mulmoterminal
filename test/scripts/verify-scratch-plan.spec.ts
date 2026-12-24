@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { homeScopeSuffix } from "../../server/config/home-scope.js";
 import {
   DROPPED_ENV_VARS,
+  firstLauncherRecord,
   groupToSignal,
   isClientBuildStale,
   isSupportedPlatform,
@@ -106,6 +107,54 @@ describe("launcherMatches", () => {
   it("refuses a record naming another checkout's launcher", () => {
     const elsewhere = ["/usr/bin/node", ...launcherArgs("/other/checkout", 47411, `${HOME}/work`)].join(" ");
     expect(launcherMatches({ ...recorded, command: elsewhere }, { ...observed, command: elsewhere }, identity)).toBe(false);
+  });
+});
+
+describe("firstLauncherRecord", () => {
+  const PORT = 47411;
+  const TITLE = `mulmoterminal :${PORT}`;
+  const args = launcherArgs("/work/mulmoterminal", PORT, "/private/tmp/verify-home/work");
+  const spawned = { execPath: "/usr/bin/node", args, port: PORT };
+  const spawnedCommand = ["/usr/bin/node", ...args].join(" ");
+  // What `ps` prints need not be the spawned command word for word.
+  const asPsShowsIt = ["node", ...args].join(" ");
+  const identity = { logPath: "/private/tmp/verify-home/server.log", launcherScript: args[0], launcherTitle: TITLE };
+  const PARENT = seen("/usr/bin/node --import tsx scripts/verify-scratch.ts start --port 47411");
+
+  function seen(command: string): ProcessFacts {
+    return { pid: 900, pgid: 900, startedAt: "Sat Nov 28 09:02:45 2026", command, stdoutPath: "/private/tmp/verify-home/server.log" };
+  }
+  /** One look per entry of `looks`, then no time left; the child exits after `exitsAfter` looks. */
+  const recordAfter = (looks: (ProcessFacts | null)[], exitsAfter = Infinity) => {
+    let taken = 0;
+    return firstLauncherRecord(spawned, { look: () => looks[taken++], hasExited: () => taken >= exitsAfter, wait: async () => taken < looks.length });
+  };
+
+  it("keeps what ps shows of the launcher, which it matches before and after the rename", async () => {
+    const record = await recordAfter([null, PARENT, seen(asPsShowsIt)]);
+    expect(record).toEqual({ pid: 900, startedAt: "Sat Nov 28 09:02:45 2026", command: asPsShowsIt });
+    expect([asPsShowsIt, TITLE].map((command) => record && launcherMatches(record, seen(command), identity))).toEqual([true, true]);
+  });
+
+  it("records a launcher first seen after the rename, still tied to the checkout that spawned it", async () => {
+    const record = await recordAfter([seen(TITLE)]);
+    expect(record).toEqual({ pid: 900, startedAt: "Sat Nov 28 09:02:45 2026", command: spawnedCommand });
+    const elsewhere = { ...identity, launcherScript: "/other/checkout/bin/mulmoterminal.js" };
+    expect([identity, elsewhere].map((each) => record && launcherMatches(record, seen(TITLE), each))).toEqual([true, false]);
+  });
+
+  it("looks no more once the child has exited, when the pid can be another checkout's launcher", async () => {
+    expect(await recordAfter([PARENT, seen(TITLE)], 1)).toBeNull();
+    expect(await recordAfter([seen(TITLE)], 0)).toBeNull();
+  });
+
+  it.each([
+    ["no such process", null],
+    ["the parent's command line, before the exec", PARENT],
+    ["a launcher titled for another port", seen("mulmoterminal :47412")],
+    ["a launcher titled without a port", seen("mulmoterminal")],
+  ])("records nothing when all it sees is %s", async (_label, facts) => {
+    expect(await recordAfter([facts, facts])).toBeNull();
   });
 });
 
