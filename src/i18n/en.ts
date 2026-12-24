@@ -26,6 +26,7 @@ import { screenTabsEn } from "./screenTabs/en";
 import { requestTimeoutEn } from "./requestTimeout/en";
 import { appLauncherEn } from "./appLauncher/en";
 import { gridRestoreEn } from "./gridRestore/en";
+import { noCellEn } from "./noCell/en";
 import { gridDeepLinkEn } from "./gridDeepLink/en";
 import { fileHistoryEn } from "./fileHistory/en";
 import { filesRecentEn } from "./filesRecent/en";
@@ -653,6 +654,7 @@ export const en = {
   requestTimeout: requestTimeoutEn,
   appLauncher: appLauncherEn,
   gridRestore: gridRestoreEn,
+  noCell: noCellEn,
   gridDeepLink: gridDeepLinkEn,
   settingsControls: settingsControlsEn,
   ...filesTreeEn,
