@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { promptCounts } from "../../../server/session/registry.js";
 import { LEFT_TEXT_HOLD_MS, noteBox, textLeftInBox } from "../../../server/session/left-in-box.js";
-import { noteInput, noteOtherWrite } from "../../../server/session/write-to-session.js";
+import { forgetUserInputClock, noteInput, noteOtherWrite } from "../../../server/session/write-to-session.js";
 
 const ID = "11111111-2222-4333-8444-555555555564";
 
@@ -16,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   noteBox(ID, false);
   promptCounts.delete(ID);
+  forgetUserInputClock(ID);
   vi.useRealTimers();
 });
 
