@@ -20,6 +20,7 @@ Since #4320 every launch over another screen brings the grid to the front, and a
 ## Where
 
 - `src/composables/leavingScreen.ts` holds the rule, `launchedBehind.ts` the note, shown by `LaunchedBehindNotice.vue`.
+- Entered is an `input` event, or a character typed in a field: a date sends no `input` until it is whole.
 - The editor of a file takes Enter, Delete and a paste itself, with no `input` event, so `useOpenFile.ts` tells of its edits.
 - `showOverScreenInFront` in `useLaunchPlacement.ts` asks it: every launch of the panel, a script, and "new terminal beside this
   one" go through there. Going to a terminal that is already open does not ask.

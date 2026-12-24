@@ -32,6 +32,7 @@ it("every screen is beside the grid, with nothing around it", async () => {
   const root = app.findComponent({ name: "GridView" }).element.parentElement;
   expect(root?.hasAttribute("data-v-app")).toBe(true);
   SCREENS.forEach((name) => expect(app.findComponent({ name }).element.parentElement, name).toBe(root));
+  expect(app.findComponent({ name: "LaunchedBehindNotice" }).exists()).toBe(true);
   app.unmount();
   vi.unstubAllGlobals();
 });

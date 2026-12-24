@@ -230,7 +230,7 @@ describe("the note", () => {
     expect(shown()).toBe("");
     await runScript();
     expect(place()).toBe("github");
-    expect(shown()).toContain("opened in the grid");
+    expect(shown()).toContain("is in the grid");
     await vi.advanceTimersByTimeAsync(7_999);
     expect(shown()).not.toBe("");
     await vi.advanceTimersByTimeAsync(1);
@@ -336,6 +336,53 @@ describe("leaves the screen in front", () => {
     await goTo("/collections");
     writeInPlugin(markup);
     await stays();
+  });
+
+  it("once something is picked from a list in it", async () => {
+    await mountGrid();
+    await goTo("/collections");
+    const list = document.createElement("select");
+    added.push(list);
+    screenShown().append(list);
+    list.dispatchEvent(new Event("input", { bubbles: true }));
+    await launch();
+    expect(place()).toBe("collections");
+  });
+
+  // A date tells nothing until it is whole.
+  it.each([
+    { markup: '<input type="date">', init: { key: "1" }, name: "collections" },
+    { markup: '<input type="datetime-local">', init: { key: "ArrowUp" }, name: "collections" },
+    { markup: '<input type="date">', init: { key: "Tab" }, name: "terminals" },
+    { markup: '<input type="date">', init: { key: "c", metaKey: true }, name: "terminals" },
+    { markup: '<input type="date">', init: { key: "c", ctrlKey: true }, name: "terminals" },
+    { markup: '<input type="date">', init: { key: "c", altKey: true }, name: "terminals" },
+    { markup: '<input type="text">', init: { key: "ArrowUp" }, name: "terminals" },
+    { markup: "<button></button>", init: { key: "1" }, name: "terminals" },
+  ])("$name, after $init in $markup with no input event", async ({ markup, init, name }) => {
+    await mountGrid();
+    await goTo("/collections");
+    const host = screenShown().appendChild(document.createElement("div"));
+    added.push(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = markup;
+    shadow.firstElementChild?.dispatchEvent(new KeyboardEvent("keydown", { ...init, bubbles: true, composed: true }));
+    await launch();
+    expect(place()).toBe(name);
+  });
+
+  it("not for a key event without a key, as a browser filling in a form sends", async () => {
+    await mountGrid();
+    await goTo("/collections");
+    const field = screenShown().appendChild(document.createElement("input"));
+    added.push(field);
+    const failed = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener("error", failed);
+    field.dispatchEvent(new Event("keydown", { bubbles: true }));
+    window.removeEventListener("error", failed);
+    expect(failed).not.toHaveBeenCalled();
+    await launch();
+    expect(place()).toBe("terminals");
   });
 
   it("though the field it was entered in is gone, as when a row before it is removed", async () => {
