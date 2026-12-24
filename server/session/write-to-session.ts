@@ -63,7 +63,7 @@ const writeToWhoeverRuns = (sessionId: string, chunk: string): WriteOutcome =>
 // One entry per session with a live question, reset when the next one opens and dropped when the
 // session is reaped.
 const watched = new Map<string, { openedAs: number; count: number }>();
-// Orders the dialogs and the keys heard of late: a clock can be set back, and two of them can share its tick.
+// Orders the dialogs, the writes and the keys heard of late: a clock can be set back, and two of them can share its tick.
 let order = 0;
 const nextInOrder = (): number => (order += 1);
 // Which dialog the count belongs to. Opening the next one resets the count, so an answer paused
@@ -109,8 +109,11 @@ const countWrite = (sessionId: string): void => {
   writeCounts.set(sessionId, writeCount(sessionId) + 1);
 };
 
+const newestWrite = new Map<string, number>();
+
 const noteWrite = (sessionId: string): void => {
   lastWriteAt.set(sessionId, Date.now());
+  newestWrite.set(sessionId, nextInOrder());
   countWrite(sessionId);
 };
 
@@ -188,7 +191,8 @@ const shownSessions = createShownSessionWatch({
   noteTyped: (sessionId, { at, typedAs }: LateKey) => {
     setLatest(lastUserInputAt, sessionId, at);
     setLatest(lastWriteAt, sessionId, at);
-    countWrite(sessionId);
+    // Whoever wrote there since must not take it for something typed after that.
+    if (typedAs > (newestWrite.get(sessionId) ?? 0)) countWrite(sessionId);
     // What was typed before the dialog opened did nothing to it.
     if (typedAs > (watched.get(sessionId)?.openedAs ?? 0)) countForDialog(sessionId);
   },
@@ -213,6 +217,7 @@ export const forgetUserInputClock = (sessionId: string): void => {
   lastUserInputAt.delete(sessionId);
   lastWriteAt.delete(sessionId);
   writeCounts.delete(sessionId);
+  newestWrite.delete(sessionId);
   lastCtrlCAt.delete(sessionId);
   shownSessions.forget(sessionId);
 };

@@ -21,7 +21,7 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
   key too many only makes the host wait or refuse.
 - A Ctrl-C counts as a key like any other, not as a Ctrl-C. After one the host takes the input box to be empty and sends without
   clearing it. The key may have gone to a popup over that session, and a draft would then be sent along.
-- A key does not count for a dialog that opened after it was typed.
+- A key does not count for a dialog that opened after it was typed, nor against a Stop or an answer the host wrote after it.
 - The other session need not have a terminal here: it can have lost its own client and still hold its dialog.
 - The cell's own session is counted as before.
 - An Enter is not taken for an answer to the other session's startup screen: it may have been the one that picked the session.

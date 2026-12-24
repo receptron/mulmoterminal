@@ -23,6 +23,10 @@ const {
   watchOtherWrites,
   writeCount,
 } = await import("../../../server/session/write-to-session.js");
+const { interruptChatSession } = await import("../../../server/session/session-input.js");
+const { typingInto } = await import("../../../server/session/asked/type-answer.js");
+const { typingOnHost } = await import("../../../server/routes/ask-user-on-host.js");
+const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { createConnectionHandlers } = await import("../../../server/session/pty/pty-connection.js");
 const { fakePty, fakePtyEntry } = await import("../../helpers/fakePtyEntry");
 
@@ -48,21 +52,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("counts for both, but a Ctrl-C only as a key: it may have gone to a popup over the other", async () => {
+it("counts for both", async () => {
   noteInput(CELL, "\u001b[B", CLIENT);
   await settle();
   expect([seenBy(CELL), seenBy(OTHER)]).toEqual([
     [true, true, true, false],
     [true, true, true, false],
   ]);
-  noteInput(CELL, "\u0003", CLIENT);
-  await settle();
-  noteInput(CELL, "\u0003", CLIENT);
-  await settle();
-  expect([seenBy(CELL), seenBy(OTHER)]).toEqual([
-    [true, true, true, true],
-    [true, true, true, false],
-  ]);
+});
+
+it("counts a Ctrl-C for the other only as a key: it may have gone to a popup over it", async () => {
+  for (const count of [1, 2]) {
+    noteInput(CELL, "\u0003", CLIENT);
+    const typedAt = Date.now();
+    await settle();
+    expect([otherWriteCount(OTHER), writeCount(OTHER), lastWriteMs(OTHER)]).toEqual([count, count, typedAt]);
+  }
+  expect([ctrlCWouldExit(CELL), ctrlCWouldExit(OTHER)]).toEqual([true, false]);
 });
 
 it.each([
@@ -113,6 +119,48 @@ it("does not take back what was typed in the other's own cell since", async () =
   const last = Date.now();
   await settle();
   expect([lastWriteMs(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([last, last]);
+});
+
+const typedInto = (id: string): string[] => {
+  const written: string[] = [];
+  ptys.set(id, fakePtyEntry({ agent: "claude", tmux: false, recordsExit: false, term: { ...fakePty(), write: (chunk: string) => void written.push(chunk) } }));
+  return written;
+};
+const [BEFORE, AFTER] = ["before the host wrote", "after"];
+
+// tmux says where a key went only after a moment, in which the host may write there itself.
+it.each([
+  [BEFORE, ["\u001b", "\u0003"]],
+  [AFTER, ["\u001b"]],
+])("keeps Stop from emptying the other's input box only of a key typed %s", async (when, keys) => {
+  const written = typedInto(OTHER);
+  if (when === BEFORE) noteInput(CELL, "x", CLIENT);
+  await vi.advanceTimersByTimeAsync(50);
+  await interruptChatSession(OTHER);
+  if (when === AFTER) noteInput(CELL, "x", CLIENT);
+  await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+  expect(written).toEqual(keys);
+});
+
+it.each([
+  [BEFORE, "sent"],
+  [AFTER, "unknown"],
+])("holds back an answer's Enter only for a key typed %s", async (when, outcome) => {
+  const written = typedInto(OTHER);
+  if (when === BEFORE) noteInput(CELL, "x", CLIENT);
+  await vi.advanceTimersByTimeAsync(50);
+  const typed = typingInto(
+    typingOnHost(
+      undefined,
+      async () => null,
+      () => true,
+    ),
+    OTHER,
+  )("an answer");
+  await vi.advanceTimersByTimeAsync(20);
+  if (when === AFTER) noteInput(CELL, "x", CLIENT);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([await typed, written.length]).toEqual([outcome, outcome === "sent" ? 2 : 1]);
 });
 
 it("does not take an Enter for an answer to the other one's startup screen", async () => {
