@@ -22,6 +22,7 @@ all go through.
 - **The keyboard.** The conversation brought up takes it only from the closed cell, or when nothing had it.
   It can take it late, once its session has answered or its animation is over, so it is asked again right then.
 - **Closed again behind the documents**, while another conversation is being opened there: chosen again too.
-- **Closed by the server:** only the closed cell and the new one are saved, not this tab's copy of the grid. A launch
-  that reports the agent its cell already has is no longer a change (`setCellAgent`).
+- **What is saved.** A conversation the office starts by itself, however the last one closed, is answered for some time
+  later. That answer is saved as one cell, not as this tab's copy of the grid, which another tab may have changed since.
+  A launch that reports the agent its cell already has is no longer a change (`setCellAgent`).
 - The three grid views are not touched.

@@ -90,12 +90,14 @@ function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | nul
 /** `onChat` answers whether the office's chat is the place on screen. Absent, it always is.
  *
  *  Answers what closes a cell of the grid, `order` being the cells on screen. The office's enlarged one is followed by a
- *  conversation, chosen as on entry, and `keepKeyboard` is called when the user was typing somewhere else. */
+ *  conversation, chosen as on entry, and `keepKeyboard` is called when the user was typing somewhere else.
+ *  `startedUnasked` is told of each conversation the office starts by itself. */
 export function useOfficeCell(
   state: Ref<GridState>,
   workspace: Ref<string | null>,
   close: (uid: number) => void,
   onChat: () => boolean = () => true,
+  startedUnasked: (uid: number) => void = () => {},
 ): (uid: number, order: number[], keepKeyboard: () => void) => void {
   bindOfficeGrid(state, workspace, close);
   // Whether the office has put its own conversation on screen since it was last entered.
@@ -108,7 +110,9 @@ export function useOfficeCell(
     // With nothing to show and no chat on screen, the question is asked again when there is one.
     waiting = !chat && officeCellUid(grid.cells, dir) === null;
     entered.value = !waiting;
-    return enterOffice(grid, dir, officeShownLast(grid), chat);
+    const chosen = enterOffice(grid, dir, officeShownLast(grid), chat);
+    if (chosen.expanded !== null && !grid.cells.some(({ uid }) => uid === chosen.expanded)) startedUnasked(chosen.expanded);
+    return chosen;
   };
   watch(
     [officeMode, workspace, onChat],

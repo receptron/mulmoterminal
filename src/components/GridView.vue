@@ -457,7 +457,7 @@ provideConfigRefresh(loadConfig);
 // Office mode's one cell (officeCell.ts).
 // Mounted only there, the document tabs keep no watchers and no rows from before.
 const onOfficeChat = computed(() => router.currentRoute.value.name === OFFICE_ROUTE);
-const closeInGrid = useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value);
+const closeInGrid = useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value, gridSaves.startedUnasked);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the

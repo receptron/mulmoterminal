@@ -157,28 +157,42 @@ describe("a conversation closed in the office", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  // The answer comes a while after the close, and another tab stores its own changes in between or before.
+  const anotherTabStores = (): void => {
+    const theirs = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
+    const parked = theirs.cells.map((cell: Cell) => (cell.cwd === "/repo" ? { ...cell, parked: true } : cell));
+    localStorage.setItem(STATE_KEY, JSON.stringify({ ...theirs, cells: parked, sortMode: "auto" }));
+    localStorage.setItem(OFFICE_SHOWN_KEY, "theirs");
+  };
+  const inStorage = () => {
+    const { sortMode, cells } = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
+    const rows: string[] = cells.map(({ session, cwd, parked }: Cell) => [session, cwd, parked ? "parked" : ""].join(" "));
+    return { sortMode, cells: rows.sort(), shown: localStorage.getItem(OFFICE_SHOWN_KEY) };
+  };
+  const BOTH = { sortMode: "auto", cells: [`${uuid(1, "a")} /repo parked`, `${uuid(9, "a")} ${RUNS_IN} `], shown: "theirs" };
+
   it.each([
     ["on screen", true],
     ["off screen", false],
   ])("closed by the server, stores the new one, answered %s, and nothing else over what another tab stored", async (_where, onScreen) => {
     const { enlargedCell, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE), cellOf(1, "/repo")]);
-    const theirs = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
-    const parked = theirs.cells.map((cell: Cell) => (cell.uid === 1 ? { ...cell, parked: true } : cell));
-    localStorage.setItem(STATE_KEY, JSON.stringify({ ...theirs, cells: parked, sortMode: "auto" }));
-    localStorage.setItem(OFFICE_SHOWN_KEY, "theirs");
+    anotherTabStores();
     announceClosedSlot(cellSlotKey(enlargedCell()?.id ?? ""));
     await flushPromises();
     await startEnlarged(uuid(9, "a"), onScreen);
-    const stored = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
-    expect(stored.sortMode).toBe("auto");
-    expect(stored.cells.map(({ session, cwd, parked: isParked }: Cell) => [session, cwd, isParked ?? false])).toEqual([
-      [uuid(1, "a"), "/repo", true],
-      [uuid(9, "a"), RUNS_IN, false],
-    ]);
-    expect(localStorage.getItem(OFFICE_SHOWN_KEY)).toBe("theirs");
+    expect(inStorage()).toEqual(BOTH);
   });
 
-  it("closed by the user, remembers the new one as the conversation the office showed", async () => {
+  // The button, an agent that ended, and one ended on request while it is connected all come this way.
+  it("closed by its own cell, stores the new one and nothing else over what another tab stored since", async () => {
+    const { closeEnlarged, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE), cellOf(1, "/repo")]);
+    await closeEnlarged();
+    anotherTabStores();
+    await startEnlarged(uuid(9, "a"));
+    expect(inStorage()).toEqual(BOTH);
+  });
+
+  it("remembers the new one as the conversation the office showed", async () => {
     const { closeEnlarged, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE)]);
     await closeEnlarged();
     await startEnlarged(uuid(9, "a"));

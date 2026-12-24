@@ -354,6 +354,22 @@ describe("closing the conversation the office shows", () => {
     expect(state.value.cells).toHaveLength(2);
   });
 
+  it("reports the conversation that takes its place, and a new one once it has its session", async () => {
+    const sent = reports();
+    officeMode.value = true;
+    const { state, closeEnlarged } = setup([cell(1, WORKSPACE), cell(2, "/repo"), cell(3, WORKSPACE)]);
+    await nextTick();
+    closeEnlarged();
+    await nextTick();
+    expect(sent).toEqual(["s1", "s3"]);
+    closeEnlarged();
+    await nextTick();
+    const started = state.value.expanded;
+    state.value = { ...state.value, cells: state.value.cells.map((each) => (each.uid === started ? { ...each, session: "s-new" } : each)) };
+    await nextTick();
+    expect(sent).toEqual(["s1", "s3", "s-new"]);
+  });
+
   it("starts none behind the documents, and one when the chat is shown", async () => {
     officeMode.value = true;
     const chat = ref(false);
