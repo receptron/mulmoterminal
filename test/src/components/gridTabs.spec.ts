@@ -678,6 +678,14 @@ describe("autoStart (a cell told to run on mount)", () => {
 // JSON, where `agent: undefined` and no key are indistinguishable on the way out but only the
 // latter can be written; exactOptionalPropertyTypes is what makes the difference expressible.
 describe("setCellAgent", () => {
+  it("changes nothing when the cell already runs that agent", () => {
+    const claude = make([cell(0, U(0))]);
+    expect(setCellAgent(claude, 0, "claude")).toBe(claude);
+    const codex = setCellAgent(claude, 0, "codex", null, "work");
+    expect(setCellAgent(codex, 0, "codex", null, "work")).toBe(codex);
+    expect(setCellAgent(codex, 0, "codex").cells[0].account).toBeUndefined();
+  });
+
   it("records codex on the matching cell", () => {
     expect(setCellAgent(make([cell(0, U(0)), cell(1, U(1))]), 0, "codex").cells[0].agent).toBe("codex");
   });

@@ -18,8 +18,9 @@ interface Canvases {
 export function useStartedChats(
   state: Ref<GridState>,
   order: () => readonly number[],
-  { jumpToTerminal }: { jumpToTerminal: (uid: number) => void },
+  { jumpToTerminal, goingTo }: { jumpToTerminal: (uid: number) => void; goingTo: (uid: number) => void },
   grid: Readonly<Ref<Canvases | null>>,
+  inManualOrder: Readonly<Ref<boolean>>,
 ) {
   let notShown: number[] = [];
   const inGrid = (uid: number): boolean => state.value.cells.some((cell) => cell.uid === uid);
@@ -29,7 +30,8 @@ export function useStartedChats(
     if (placed === state.value) return false;
     // One another window started is never asked for here: it is forgotten with its cell.
     if (isQuiet(row)) notShown = [...notShown.filter(inGrid), state.value.nextUid];
-    state.value = placed;
+    // The page `placed` names is the one in manual order. Sorted, it holds other cells, which nobody asked to see.
+    state.value = inManualOrder.value ? placed : { ...placed, page: state.value.page };
     return true;
   };
   /** Gives each session the sweep found a cell, but those `closed` since. Whether all it placed are to stay quiet; null when
@@ -54,7 +56,10 @@ export function useStartedChats(
     if (aside) return true;
     // The sweep kept the keyboard from it, so it is handed over here.
     if (!behind && isGridScreen(router.currentRoute.value.name)) jumpToTerminal(uid);
-    else state.value = jumpTo(state.value, uid, order());
+    else {
+      state.value = jumpTo(state.value, uid, order());
+      goingTo(uid);
+    }
     return true;
   };
   /** The Canvas beside the cell `uid`, once it is rendered. Opening it can wait for a file to be saved: not over what the

@@ -3,7 +3,7 @@ import type { CellCredential } from "../composables/cellCredential";
 import type { SessionExit } from "../composables/serverMessage";
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
 import { type ITheme } from "@xterm/xterm";
-import { enlargedMayTakeFocus, tileUidOf } from "../composables/sortEntrantFocus";
+import { enlargedMayStillTakeFocus, enlargedMayTakeFocus, tileUidOf } from "../composables/sortEntrantFocus";
 import { FLIP_MS, shouldRefocusOnZoomChange } from "./cellFlip";
 import { isRemoteServer } from "../composables/remoteServer";
 import { terminalManagesAttention, terminalViewActive } from "./terminalViewActive";
@@ -515,8 +515,11 @@ watch(
     clearTimeout(refocusTimer);
     if (!shouldRefocusOnZoomChange(!!expanded, props.zoomed)) return;
     if (attachedHost && !enlargedMayTakeFocus(tileUidOf(attachedHost))) return;
-    void nextTick(() => conn.focus(slotKey));
-    refocusTimer = setTimeout(() => conn.focus(slotKey), FLIP_MS + 30);
+    const refocus = (): void => {
+      if (!attachedHost || enlargedMayStillTakeFocus(tileUidOf(attachedHost))) conn.focus(slotKey);
+    };
+    void nextTick(refocus);
+    refocusTimer = setTimeout(refocus, FLIP_MS + 30);
   },
 );
 onUnmounted(() => clearTimeout(refocusTimer));
