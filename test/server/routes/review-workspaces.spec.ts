@@ -195,13 +195,18 @@ describe("the worktree of a pull request with two reviewers", () => {
   });
 
   it("is not kept by one whose head could not be checked out", async () => {
-    const { workspaces, present } = setup();
+    const world = setup();
+    let canFetch = true;
+    const git: ReviewWorkspaceDeps["worktree"]["git"] = async ([kind, what]) => {
+      if (what === "remove") world.present.delete(WORKSPACE);
+      return { ok: kind !== "fetch" || canFetch, stdout: `worktree ${WORKSPACE}` };
+    };
+    const { workspaces } = setup({ worktree: { git, exists: () => world.present.has(WORKSPACE), isSymlink: () => false, realpath: (dir) => dir } });
+    world.present.add(WORKSPACE);
     await workspaces.start(SPEC);
-    present.delete(WORKSPACE);
-    const failing = setup({
-      worktree: { git: async ([kind]) => ({ ok: kind !== "fetch", stdout: "" }), exists: () => true, isSymlink: () => false, realpath: (dir) => dir },
-    });
-    expect(await failing.workspaces.start(SPEC)).toMatch(/could not fetch/);
-    expect(await failing.workspaces.start(SPEC)).toMatch(/could not fetch/);
+    canFetch = false;
+    expect(await workspaces.start(SPEC)).toMatch(/could not fetch/);
+    await workspaces.drop(by("rev-1"));
+    expect(world.present.has(WORKSPACE)).toBe(false);
   });
 });

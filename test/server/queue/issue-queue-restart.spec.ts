@@ -330,6 +330,7 @@ describe("a server that stops while an end is being noted", () => {
     expect(await noting).toBe(false);
     await stopping;
     expect(await world.queue.noteEnded(other)).toBe(false);
+    expect(await world.queue.noteEnded({ ...other, issue: 9 })).toBe(false);
     expect(saved().find(({ issue }) => issue === 8)?.state).toBe("running");
   });
 });
