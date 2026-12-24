@@ -49,6 +49,8 @@ const term = vi.hoisted(() => ({
   sent: [] as { sessionId: string; text: string }[],
   sendFails: false,
   mayBeTyped: null as Error | null,
+  /** What happens while the send looks at the screen, right before it would type. */
+  meanwhile: null as (() => void) | null,
 }));
 
 vi.mock("firebase/firestore", async () => (await import("../../support/participateHarness.js")).firestoreMock(bag));
@@ -58,7 +60,9 @@ vi.mock("../../../server/session/write-to-session.js", () => ({
   msSinceUserInput: (sessionId: string) => term.quietFor.get(sessionId) ?? Number.POSITIVE_INFINITY,
 }));
 vi.mock("../../../server/session/session-input.js", () => ({
-  sendToSession: (sessionId: string, text: string) => {
+  sendToSession: (sessionId: string, text: string, options?: { isGivenUp?: () => boolean }) => {
+    term.meanwhile?.();
+    if (options?.isGivenUp?.()) return Promise.reject(new Error("given up"));
     if (term.mayBeTyped) return Promise.reject(term.mayBeTyped);
     if (term.sendFails) return Promise.reject(new Error("no live terminal"));
     term.sent.push({ sessionId, text });
@@ -103,6 +107,7 @@ describe("useSharedApp — watching a collection", () => {
     term.quietFor.clear();
     term.sent.length = 0;
     term.sendFails = false;
+    term.meanwhile = null;
     // A session at its prompt, whose user is not typing: the ordinary case, so a test that wants a
     // hold says so rather than every test having to say it does not.
     term.ptys.set(SESSION, {});
@@ -357,6 +362,23 @@ describe("useSharedApp — watching a collection", () => {
     term.quietFor.set(SESSION, 60_000);
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     expect(term.sent).toHaveLength(1);
+  });
+
+  it.each([
+    ["a change", (listener: Bag["listeners"][number]) => listener.fire(1), "1 record changed"],
+    ["the end of the watch", (listener: Bag["listeners"][number]) => listener.fail(new Error("unavailable")), "has ENDED"],
+  ])("waits too when the user starts typing while the send looks at the screen: %s", async (_what, happen, expected) => {
+    publish();
+    await watch();
+    settle();
+    term.meanwhile = () => term.quietFor.set(SESSION, 0);
+    happen(bag.listeners[0]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS + HOLD_MS);
+    expect(term.sent).toHaveLength(0);
+    term.meanwhile = null;
+    term.quietFor.set(SESSION, 60_000);
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(texts()).toEqual([expect.stringContaining(expected)]);
   });
 
   it("holds while the session has no live pty, and keeps the count", async () => {

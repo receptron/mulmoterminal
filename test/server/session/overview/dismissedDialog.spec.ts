@@ -1,6 +1,7 @@
 // @vitest-environment node
 // When the screen may say that a dialog no hook has ended is gone (#4225).
 import { describe, expect, it } from "vitest";
+import { BASH_DIALOG } from "../../../support/permissionDialog";
 import type { OpenDialog } from "../../../../server/session/activity/open-dialogs.js";
 import { dismissedOn, screenDecides } from "../../../../server/session/overview/dismissedDialog.js";
 
@@ -42,15 +43,27 @@ describe("dismissedOn", () => {
   it.each([
     ["claude's input box under a list it wrote", "  1. first\n  2. second\n\n❯ \n  ? for shortcuts"],
     ["one with a draft in it", "❯ do it\n  1. first\n\n❯ and then"],
-    ["a draft that starts like a choice", "❯ 1. first draft"],
     ["a draft that starts like a button", "  1. first\n\n❯ Next steps"],
-    ["a draft that is a button's word, with no choices", "❯ Submit"],
     ["codex's input", "✔ You approved codex to run touch zz.txt this time\n\n• Done.\n\n› Ask Codex to do anything"],
   ])("is true on %s", (_name, screen) => {
     expect(dismissedOn(screen)).toBe(true);
   });
 
-  it.each([null, "", " \n"])("cannot tell from %j", (screen) => {
+  it.each([
+    null,
+    "",
+    " \n",
+    // Drafts, or what is left of a menu.
+    "❯ 1. first draft",
+    "❯ 3. No\n\n Esc to cancel",
+    "❯ Submit",
+    "• Working",
+  ])("cannot tell from %j", (screen) => {
     expect(dismissedOn(screen)).toBeNull();
+  });
+
+  it("never takes a dialog for gone, however few of its last rows the window shows", () => {
+    const rows = BASH_DIALOG.split("\n");
+    expect(rows.map((_row, cut) => dismissedOn(rows.slice(cut).join("\n")))).not.toContain(true);
   });
 });

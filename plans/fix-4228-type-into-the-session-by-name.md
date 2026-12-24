@@ -52,14 +52,17 @@ Nothing types them again by itself:
 A message ends in an Enter, which answers whatever dialog is open. A dialog can be out of sight behind history or a popup, where a
 message now reaches the agent, so the senders on this host ask before the paste and again before the Enter:
 
-- any dialog on the session's record, a subagent's too, refuses a message unless the screen shows it to be gone. Only the agent's own
+- any dialog on the session's record, a subagent's too, refuses a message unless the screen shows it to be gone, which only an input box where the menu
+  was does: a menu that a low window cuts off, or a draft that reads like a choice, leaves it open. Only the agent's own
   pane has a say, asked in the run that captures it and in a short time: another pane's screen, or none, leaves the dialog open. So
   does a session from before the recorder, whose pane cannot be told;
 - an `askUser` answer has a check of its own, which ends with whether anything was typed since its text. Nothing may be asked after it;
 - the dedicated answers to a question or a permission are typed by their own writers, not by this;
 - the phone is not asked: it shows the program's own screen, dialog included, and types into what it shows;
 - a delivery that was refused, for a dialog or another pane in front, is tried again. One that may be in the box is not: a board
-  reply says that it is there, and a review round runs, since its request goes out with the Enter that is still to come.
+  reply says that it is there, and a review round runs, since its request goes out with the Enter that is still to come;
+- what the host sends by itself is looked at again right before the paste: a watch waits if the user has begun to type meanwhile, and
+  the notice that a reviewer waits for the user is dropped once the user has answered it or its round has ended.
 
 ### The phone
 

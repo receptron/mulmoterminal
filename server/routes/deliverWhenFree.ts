@@ -28,11 +28,22 @@ export interface DeliveryDeps extends InputHoldDeps {
 }
 
 /** `label` names the sender in the log when what holds the line back outlasts every attempt. */
-export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, ended: () => boolean, label: string): Promise<void> {
-  // Asked before the paste and again before the Enter, like every other send.
-  const blocked = async (): Promise<boolean> => ended() || (await inputHeld(deps, session));
+export async function deliverWhenFree(
+  deps: DeliveryDeps,
+  session: string,
+  text: string,
+  ended: () => boolean | Promise<boolean>,
+  label: string,
+): Promise<void> {
   for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS; attempt += 1) {
-    if (ended()) return;
+    if (await ended()) return;
+    // Asked before the paste and again before the Enter. By then the line is in the box, so a reason that has gone since no longer stops it.
+    let typed = false;
+    const blocked = async (): Promise<boolean> => {
+      if (!typed && (await ended())) return true;
+      typed = true;
+      return inputHeld(deps, session);
+    };
     try {
       await deps.send(session, sanitizeTerminalInput(text), { blocked });
       return;

@@ -99,7 +99,8 @@ interface Watch {
  *  minutes after the tool call that started it and never at all for a watch nothing changes. */
 const deliver = async (sessionId: string, text: string): Promise<void> => {
   const { sendToSession } = await import("./session-input.js");
-  await sendToSession(sessionId, text);
+  // Asked again right before it is typed: the send may wait its turn and look at the screen first.
+  await sendToSession(sessionId, text, { isGivenUp: () => !deliverable(sessionId) });
 };
 
 const bySession = new Map<string, Map<string, Watch>>();

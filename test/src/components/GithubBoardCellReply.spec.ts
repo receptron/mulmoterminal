@@ -193,11 +193,17 @@ describe("one write at a time", () => {
       .get('[data-testid="board-cell-reply"] section')
       .findAll("button")
       .find((button) => button.text().includes("Right"));
-    await right?.trigger("click");
+    expect(w.get("fieldset").attributes("disabled")).toBeDefined();
+    if (right?.element instanceof HTMLButtonElement) right.element.click();
     await flushPromises();
+    expect(right?.attributes("aria-pressed")).toBe("false");
     expect(urls()).not.toContain(`/api/question/${SESSION}/answer`);
     releaseReply?.();
     await flushPromises();
+    expect(w.get("fieldset").attributes("disabled")).toBeUndefined();
+    await right?.trigger("click");
+    await flushPromises();
+    expect(urls()).toContain(`/api/question/${SESSION}/answer`);
   });
 });
 

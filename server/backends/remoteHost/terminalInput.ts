@@ -155,7 +155,8 @@ const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): Pasted
   const clear = deps.canClearBox?.(sessionId) ? CLEAR_BOX : "";
   const line = submittableLineForAgent(deps.sessionAgent?.(sessionId), safe);
   const outcome = deps.writeToSession(sessionId, `${clear}${PASTE_START}${line}${PASTE_END}`);
-  if (outcome !== "refused") return { outcome, submit: () => deps.writeToSession(sessionId, deps.submitSequence?.(sessionId) ?? "\r") };
+  const enter = deps.submitSequence?.(sessionId) ?? "\r";
+  if (outcome !== "refused") return { outcome, submit: () => deps.writeToSession(sessionId, enter) };
   const { writeToPaneInFront } = deps;
   const inFront = writeToPaneInFront?.(sessionId, `${PASTE_START}${safe}${PASTE_END}`) ?? "refused";
   if (!writeToPaneInFront || inFront === "refused") throw new NotTypedError(sessionId);
