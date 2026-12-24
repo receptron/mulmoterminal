@@ -175,3 +175,17 @@ it.each(WAITS)("asked for over another screen, the grid comes to the front: $wai
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("terminals"));
   expect(grid().props("cells")).toHaveLength(3);
 });
+
+// On the tiles too, where the new terminal's page is turned to under that screen.
+it.each(WAITS)("a screen gone to during it stays over the tiles: $wait", async ({ ask }) => {
+  grid().vm.$emit("toggle-expand", 0);
+  await flushPromises();
+  expect(grid().props("expandedUid")).toBeNull();
+  await ask();
+  document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  await router.push("/github");
+  release();
+  await vi.waitFor(() => expect(grid().props("cells")).toHaveLength(3));
+  await flushPromises();
+  expect(router.currentRoute.value.name).toBe("github");
+});

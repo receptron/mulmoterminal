@@ -8,6 +8,7 @@ import { gridSessionJump, openSessionInGrid, useGridSessionJump } from "../../..
 import { paletteTerminals } from "../../../src/composables/commandPalette";
 import { usePaletteTerminals } from "../../../src/composables/usePaletteTerminals";
 import { claimCollectionTerminal, releaseCollectionTerminal } from "../../../src/composables/collectionTerminalClaim";
+import { resetConfiguredRemoteHosts } from "../../../src/composables/configuredRemoteHosts";
 import { goToGrid } from "../../../src/composables/gridCover";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
@@ -150,4 +151,42 @@ it("gives the keyboard to the enlarged cell's own terminal", async () => {
   expect(focus).toHaveBeenCalledWith(cellSlotKey(cell.id));
   focus.mockRestore();
   grid.unmount();
+});
+
+it.each([
+  { gone: "a remote cell its host has not answered for", goneTo: 2, keeps: false },
+  { gone: "a cell of this machine", goneTo: 1, keeps: true },
+])("gives the keyboard back to the terminal that had it, or not, after going to $gone", async ({ goneTo, keeps }) => {
+  resetConfiguredRemoteHosts();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => undefined)),
+  );
+  await router.push("/terminals");
+  const TerminalCell = defineComponent(() => () => h("textarea", { class: "xterm-helper-textarea" }));
+  const grid = mount(TerminalGrid, {
+    attachTo: document.body,
+    props: {
+      cells: [cellOf(1, "one"), { ...cellOf(2, "two"), remoteHost: "far" }],
+      expandedUid: null,
+      listRows: [rosterRow(1), rosterRow(2)],
+      defaultCwd: "/w",
+      presets: [],
+      launchers: [],
+      home: "/w",
+      openSessionIds: [],
+      openCwds: [],
+      listMode: true,
+      goneTo,
+    },
+    global: { stubs: { TerminalCell } },
+  });
+  const before = grid.get<HTMLElement>("textarea").element;
+  before.focus();
+  await router.push("/github/board");
+  await goToGrid("/terminals");
+  await flushPromises();
+  expect(document.activeElement === before).toBe(keeps);
+  grid.unmount();
+  vi.unstubAllGlobals();
 });

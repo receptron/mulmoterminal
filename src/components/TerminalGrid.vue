@@ -100,6 +100,7 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { useI18n } from "vue-i18n";
 import { officeMode } from "../composables/officeMode";
 import { useInertWhileCovered } from "../composables/useInertWhileCovered";
+import { waitsForHost } from "../composables/lateRemoteFocus";
 import type { FilesPaneAction, FilesTabAction } from "./filesPaneActions";
 import { givesBackEnlargement, keptPaneEnlargement } from "./paneEnlargement";
 
@@ -165,6 +166,8 @@ const props = defineProps<{
   // While a cell is zoomed: cockpit roster (true) vs thumbnail strip (false). Owned by GridView
   // so the toggle can live in the global toolbar rather than float over the stage.
   listMode: boolean;
+  // The cell last gone to, whose terminal can still be waiting for its host.
+  goneTo?: number | null;
 }>();
 
 // The slot key of the cell numbered `uid` in this grid, or null when it holds no such cell.
@@ -1606,6 +1609,7 @@ useInertWhileCovered(stage, {
   enlargedUid: () => props.expandedUid,
   lentUid: () => props.cells.find((cell) => placementOf(cell) === "collection")?.uid ?? null,
   allUids: () => props.listRows.map((row) => row.uid),
+  awaited: () => waitsForHost(props.cells, props.goneTo ?? null),
   focus: (uid) => {
     const key = slotOf(uid);
     if (key !== null) conn.focus(key);

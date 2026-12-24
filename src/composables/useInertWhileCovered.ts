@@ -10,6 +10,8 @@ interface GridCells {
   /** The cell shown in the pane beside a collection. It mounts again when it comes back. */
   lentUid: () => number | null;
   allUids: () => number[];
+  /** Whether the cell last gone to has no terminal yet, and takes the keyboard when it does. */
+  awaited: () => boolean;
   focus: (uid: number) => void;
 }
 
@@ -82,6 +84,7 @@ function keyboardReturn(cells: GridCells) {
     const enlarged = cells.enlargedUid();
     const target = chosen ?? (enlarged === enlargedBefore ? null : enlarged);
     if (target !== null) return cells.focus(target);
+    if (picked && cells.awaited()) return;
     if (held?.isConnected) return held.focus({ preventScroll: true });
     // Its cell can have mounted again since, with another message box.
     const again = inSight(heldUid);

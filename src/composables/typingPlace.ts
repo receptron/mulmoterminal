@@ -22,6 +22,8 @@ export function noteTileInUse(uid: Readonly<Ref<number | null>>): void {
 
 let count = 0;
 let lastTile: { uid: number; at: number } | null = null;
+/** The terminal last typed in outside the tiles: the one in the pane beside a collection. */
+let lastLent: { terminal: Element; at: number } | null = null;
 /** The text fields outside the tiles. All of them: a reply left in one is lost with the screen, whatever is gone to next. */
 const fields = new Map<Element, { at: number; edited: boolean }>();
 
@@ -41,7 +43,7 @@ function noteField(target: EventTarget | null, edits: boolean): void {
   count += 1;
   const uid = tileOf(target);
   if (uid !== null) lastTile = { uid, at: count };
-  // Beside a collection the chat asked for comes into the pane this terminal is in.
+  else if (target.matches(TERMINAL_INPUT)) lastLent = { terminal: target, at: count };
   if (uid !== null || target.matches(TERMINAL_INPUT)) return;
   [...fields.keys()].filter((field) => !field.isConnected).forEach((field) => fields.delete(field));
   fields.set(target, { at: count, edited: edits || fields.get(target)?.edited === true });
@@ -82,3 +84,8 @@ export const typesElsewhere = (mark: TypingMark): boolean =>
     ([field, { at, edited }]) =>
       at > mark.at && field !== mark.field && field.isConnected && (field === document.activeElement || (edited && textIn(field).trim() !== "")),
   );
+
+/** Whether the user has gone to type in the terminal beside a collection since `mark`. Not part of `typesElsewhere`: a chat
+ *  asked for there comes into the pane that terminal is in. */
+export const typesInLentTerminal = (mark: TypingMark): boolean =>
+  lastLent !== null && lastLent.at > mark.at && lastLent.terminal !== mark.field && lastLent.terminal.isConnected;

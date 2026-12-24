@@ -425,7 +425,7 @@ let offNewTerminal: (() => void) | null = null;
 // the cap, so a caller that assumes success closes a form over a launch that never happened — the
 // cap can be reached by another terminal between opening the panel and pressing Start, which is
 // why checking it once at open time is not enough.
-function placeCell(afterUid: number, cell: NewCell, restored = false): number | null {
+function placeCell(afterUid: number, cell: NewCell, { restored = false, quiet = false } = {}): number | null {
   const placed = (restored ? withRestoredCell : withCell)(state.value, afterUid, cell);
   if (!placed) return null;
   // As its cell reports while it is set up, before its terminal is there: sorted by another status until then, it would leave
@@ -433,7 +433,7 @@ function placeCell(afterUid: number, cell: NewCell, restored = false): number | 
   if (placed.uid === state.value.nextUid && runsAtOnce(cell)) statusByUid[placed.uid] = "working";
   showCell(placed.grid, placed.uid);
   // Every terminal of the page it turns to takes the keyboard as it mounts, and the last to mount is any of them.
-  jumps.jumpToTerminal(placed.uid);
+  if (!quiet) jumps.jumpToTerminal(placed.uid);
   return placed.uid;
 }
 /** One chosen from a cell or the palette, where another screen can be in front of the grid. */
@@ -447,7 +447,7 @@ function showCell(next: GridState, uid: number): void {
 }
 const openNewTerminal = ({ cwd, afterSlotKey, agent, cell, restored }: NewTerminalRequest) => {
   const after = afterSlotKey === null ? null : uidOfSlotKey(state.value.cells, afterSlotKey);
-  placeCell(after ?? NO_ORIGIN_UID, cell ?? cellForAgent(cwd, agent), restored);
+  placeCell(after ?? NO_ORIGIN_UID, cell ?? cellForAgent(cwd, agent), { restored });
 };
 onMounted(() => (offNewTerminal = registerNewTerminalHandler(openNewTerminal)));
 onBeforeUnmount(() => offNewTerminal?.());
@@ -900,6 +900,7 @@ onBeforeUnmount(detachSpawnedChat);
       :open-session-ids="openSessionIds"
       :open-cwds="openCwds"
       :list-mode="listModeOn"
+      :gone-to="jumps.wentTo.value"
       @session="onSession"
       @agent="onAgent"
       @park="onPark"
