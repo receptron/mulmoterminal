@@ -1,0 +1,35 @@
+// @vitest-environment node
+// A start that is asked for directly, of an issue the queue knows (#4308).
+import { beforeEach, describe, expect, it } from "vitest";
+import { USER, INSIDE, ask, world, spawn, watched, startedBy, saved, settled, looked, restart, newWorld } from "./queue-world.js";
+
+beforeEach(newWorld);
+
+describe("a start that somebody else asks for", () => {
+  it("does not count its failure against the agent the issue waits for, but does for the same one", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    world.limit = 1;
+    const waiting = structuredClone(saved()[0]);
+    spawn.mockRejectedValueOnce(new Error("codex refused"));
+    expect(await world.starter.start({ ...ask(7), agent: "codex" }, USER)).toContain("codex refused");
+    expect(saved()[0]).toEqual(waiting);
+    spawn.mockRejectedValueOnce(new Error("claude refused"));
+    await world.starter.start(ask(7), USER);
+    expect(saved()[0]).toMatchObject({ state: "queued", agent: "claude", failedStarts: 1 });
+  });
+
+  it("does not go by an approval that was given for work that is done", async () => {
+    await startedBy(ask(7), USER);
+    world.pr = { number: 3, state: "MERGED" };
+    await watched();
+    world.disk = saved().map((item) => ({ ...item, isApproved: true }));
+    world.facts.set(7, { ...INSIDE, isFromInside: false });
+    restart();
+    await looked();
+    spawn.mockClear();
+    expect(await world.starter.start(ask(7), "helper")).toContain("o/r#7");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});

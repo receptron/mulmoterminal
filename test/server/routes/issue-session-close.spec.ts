@@ -333,6 +333,18 @@ describe("POST /api/plugin/closeIssueSession", () => {
     expect(noteClosed).not.toHaveBeenCalled();
   });
 
+  it("leaves the reviewers of one that the user has opened again before the close", async () => {
+    const ended = entry({ finished: "ended" });
+    sessions.set(IMPLEMENTER, ended);
+    running.add(IMPLEMENTER);
+    const before = new Map(loops);
+    expect(await call({ session: IMPLEMENTER })).toContain("the user has opened it again");
+    expect(calls).toEqual([]);
+    expect(dropWorkspace).not.toHaveBeenCalled();
+    expect(loops).toEqual(before);
+    expect(sessions.get(IMPLEMENTER)).toBe(ended);
+  });
+
   it.each<[string, Partial<IssueSession>, boolean]>([
     ["it is forced to", { finished: "ended" }, true],
     ["its pull request is over", { finished: "merged" }, false],

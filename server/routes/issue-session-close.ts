@@ -143,6 +143,12 @@ async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
   const { finished } = entry;
   deps.sessions.delete(entry.session);
   if (entry.finished === null) entry.finished = "ended";
+  // Before its reviewers too: those of a session that is the user's again are the user's.
+  const keptWhole = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
+  if (keptWhole !== null) {
+    deps.sessions.set(entry.session, Object.assign(entry, { finished }));
+    return { reviewersClosed: [], reviewersLeft: [], implementerClosed: false, kept: keptWhole, worktree: null };
+  }
   const reviewers = await closeReviewers(deps, entry);
   const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
   const implementerClosed = kept === null && (await closeOne(deps, entry.session));

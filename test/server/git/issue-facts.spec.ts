@@ -67,3 +67,8 @@ it.each(["o/r", "github.com/o/r"])("reads the text of an issue of %s on github.c
   expect(await fetchIssueDetail(repo, 7)).toMatchObject({ number: 7, title: "Fix it" });
   expect(runGh.mock.lastCall?.[0]).toEqual(["issue", "view", "7", "--repo", "github.com/o/r", "--json", "number,title,body"]);
 });
+
+it("reads no issue to work on from the answer about another one", async () => {
+  runGh.mockResolvedValue({ ok: true, stdout: JSON.stringify({ number: 70, title: "Moved", body: "" }), stderr: "" });
+  expect(await fetchIssueDetail("o/r", 7)).toBeNull();
+});

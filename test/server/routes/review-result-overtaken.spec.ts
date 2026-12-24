@@ -269,3 +269,20 @@ it("ends a reviewer that no review waits for any more before the next one is sta
   await Promise.all([first, next]);
   expect(order).toEqual(["start", "closed", "start"]);
 });
+
+it("starts no reviewer for a review that ended while it waited for the one before to be closed", async () => {
+  await firstRoundOver();
+  let closed = (): void => {};
+  close = () => new Promise((resolve) => (closed = () => resolve(true)));
+  const ending = call("/api/plugin/endReview");
+  const start = vi.fn<ReviewLoopRouteDeps["workspaces"]["start"]>(async () => "no worktree");
+  startReviewer = start;
+  let message = "";
+  const next = routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: (body) => (message = body.message) });
+  await vi.waitFor(() => expect(loops.size).toBe(1));
+  const endingToo = call("/api/plugin/endReview");
+  closed();
+  await Promise.all([ending, endingToo, next]);
+  expect(message).toContain("ended before its reviewer was started");
+  expect(start).not.toHaveBeenCalled();
+});

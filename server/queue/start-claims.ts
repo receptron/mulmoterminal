@@ -129,7 +129,8 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
         saved
           .record((items) => {
             if (known === undefined) items.delete(key);
-            else put(items, known.state === "queued" ? startFailed(known, why) : known);
+            // One of another agent, started directly, says nothing of the agent it waits for.
+            else put(items, known.state === "queued" && known.agent === item.agent ? startFailed(known, why) : known);
           })
           .finally(settle),
     };

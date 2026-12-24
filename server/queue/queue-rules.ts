@@ -95,7 +95,7 @@ export function directRefusal(request: StartRequest, asker: Asker, { facts: look
   // Its implementer has stopped or is being closed, or this would not be asked.
   if (existing?.state === "running") return settlingText(existing);
   const refused = factsRefusal(request, looked) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
-  if (refused !== null || facts?.isFromInside || existing?.isApproved) return refused;
+  if (refused !== null || facts?.isFromInside || (existing?.state === "queued" && existing.isApproved)) return refused;
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
 }
 
