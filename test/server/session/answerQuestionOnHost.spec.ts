@@ -97,8 +97,7 @@ describe("answerQuestionOnHost for every other client", () => {
     typing.dialog = undefined;
   });
   afterEach(() => {
-    typing.dialog = "t1";
-    typing.generation = 0;
+    Object.assign(typing, { dialog: "t1", generation: 0, others: 0 });
     activity.delete("shared");
     forgetAnsweredQuestion("shared");
   });
@@ -124,6 +123,26 @@ describe("answerQuestionOnHost for every other client", () => {
     typing.dialog = "permission";
     expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["before it was asked", 0],
+    ["in the pause before the first key", 5],
+  ])("does not call it answered when something was typed %s", async (_when, afterMs) => {
+    [typing.dialog, typing.others] = ["t1", afterMs === 0 ? 1 : 0];
+    activity.set("shared", OPEN);
+    const whileRead = async () => {
+      if (afterMs > 0) setTimeout(() => Object.assign(typing, { others: 1 }), afterMs);
+      return CALLS();
+    };
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], whileRead)).toEqual({ ok: false, reason: "unwritable" });
+    typing.others = 1;
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], async () => CALLS(), undefined, true)).toEqual({ ok: false, reason: "closed" });
+    expect(write).not.toHaveBeenCalled();
+    // One it left the record of has been answered, or is over.
+    activity.set("shared", OPEN);
+    const leaves = async () => (activity.set("shared", { working: true }), CALLS());
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], leaves)).toEqual({ ok: false, reason: "closed" });
   });
 
   const WITH_ANOTHER = { dialogs: [{ kind: "permission" as const, at: 1, agentId: "sub" }, ...OPEN.dialogs] };

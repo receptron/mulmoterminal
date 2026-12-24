@@ -126,6 +126,14 @@ describe("tmuxReclaimUnansweringSession on a real tmux", () => {
   });
 });
 
+describe("tmuxSessionShownBy on psmux", () => {
+  it("asks nothing, since it cannot be asked", async () => {
+    const { tmuxSessionShownBy } = await load();
+    expect(await tmuxSessionShownBy(41)).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+});
+
 // Before 3.3.8 psmux kept a target's `=`, so the read names no session and could come back empty
 // from a server that answers perfectly well.
 describe("tmuxReclaimUnansweringSession on a psmux older than 3.3.8", () => {

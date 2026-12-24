@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createConnectionHandlers, handleCommandFrame } from "../../../../server/session/pty/pty-connection.js";
 import type { PtyEntry } from "../../../../server/session/types.js";
 import { TerminalModeTracker } from "../../../../server/session/pty/terminal-mode-tracker.js";
@@ -9,6 +9,8 @@ import { otherWriteCount, stopWatchingOtherWrites, watchOtherWrites } from "../.
 const OPEN = 1;
 const CLOSED = 3;
 const SESSION = "11111111-2222-3333-4444-555555555555";
+// Input to a tmux cell has the real tmux asked where it goes, a moment later.
+afterEach(() => stopWatchingOtherWrites(SESSION));
 // Bigger than anything these specs replay, so the bound never truncates what they assert.
 const OUTPUT_BUFFER_LIMIT = 64 * 1024;
 
