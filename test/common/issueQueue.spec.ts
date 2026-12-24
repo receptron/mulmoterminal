@@ -20,7 +20,7 @@ const ITEM: QueuedIssue = {
 describe("isQueuedIssue", () => {
   it("takes what the server writes", () => {
     expect(isQueuedIssue(ITEM)).toBe(true);
-    expect(isQueuedIssue({ ...ITEM, state: "held", held: "outsider", run: null })).toBe(true);
+    expect(isQueuedIssue({ ...ITEM, state: "held", held: "outsider", beganAtMs: null, run: null })).toBe(true);
   });
   it.each([
     ["no record", null],
@@ -39,6 +39,13 @@ describe("isQueuedIssue", () => {
     ["no word on whether its implementer was told what to do", { ...ITEM, run: { ...ITEM.run, isAssigned: undefined } }],
     ["held for no reason", { ...ITEM, state: "held" }],
     ["a reason while it is not held", { ...ITEM, held: "outsider" }],
+    ["an implementer that ended and is not named", { ...ITEM, state: "held", held: "session-ended", run: null }],
+    ["work that began on what waits for the user to let it", { ...ITEM, state: "held", held: "outsider" }],
+    ["at work since no known time", { ...ITEM, beganAtMs: null }],
+    ["work that began while it waits", { ...ITEM, state: "queued", run: null }],
+    ["fewer than no failed starts", { ...ITEM, failedStarts: -1 }],
+    ["half a failed start", { ...ITEM, failedStarts: 0.5 }],
+    ["a time before all others", { ...ITEM, beganAtMs: -1 }],
     ["a time that is none", { ...ITEM, queuedAtMs: "1" }],
   ])("refuses one with %s", (_what, value) => {
     expect(isQueuedIssue(value)).toBe(false);

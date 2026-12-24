@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
-import { fetchIssueFacts, parseIssueFacts } from "../../../server/git/issue-facts.js";
+import { fetchIssueFacts, NO_SUCH_ISSUE, parseIssueFacts } from "../../../server/git/issue-facts.js";
 
-const runGh = vi.hoisted(() => vi.fn<(args: string[]) => Promise<{ ok: boolean; stdout: string }>>());
+const runGh = vi.hoisted(() => vi.fn<(args: string[]) => Promise<{ ok: boolean; stdout: string; stderr: string }>>());
 vi.mock("../../../server/git/gh.js", () => ({ runGh }));
 
 const answer = (over: object): string =>
@@ -30,9 +30,23 @@ it.each(["", "[]", "null", answer({ state: "gone" }), answer({ created_at: "soon
 });
 
 it("asks for the very issue, and says nothing when gh cannot", async () => {
-  runGh.mockImplementation(async ([, address]) => ({ ok: address !== "repos/o/r/issues/9", stdout: answer({ title: address }) }));
-  expect((await fetchIssueFacts("o/r", 7))?.title).toBe("repos/o/r/issues/7");
-  expect((await fetchIssueFacts("other/one", 8))?.title).toBe("repos/other/one/issues/8");
+  runGh.mockImplementation(async ([, address]) => ({
+    ok: address !== "repos/o/r/issues/9",
+    stdout: answer({ title: address }),
+    stderr: "gh: Bad gateway (HTTP 502)",
+  }));
+  expect(await fetchIssueFacts("o/r", 7)).toMatchObject({ title: "repos/o/r/issues/7" });
+  expect(await fetchIssueFacts("other/one", 8)).toMatchObject({ title: "repos/other/one/issues/8" });
   expect(await fetchIssueFacts("o/r", 9)).toBeNull();
   expect(runGh.mock.calls[0]).toEqual([["api", "repos/o/r/issues/7"]]);
+});
+
+it.each([
+  ["gh: Not Found (HTTP 404)", NO_SUCH_ISSUE],
+  ["gh: This issue was deleted (HTTP 410)", NO_SUCH_ISSUE],
+  ["gh not found (install the GitHub CLI and run `gh auth login`)", null],
+  ["error connecting to api.github.com", null],
+])("takes %j for an answer, or for none", async (stderr, looked) => {
+  runGh.mockResolvedValue({ ok: false, stdout: "", stderr });
+  expect(await fetchIssueFacts("o/r", 9)).toBe(looked);
 });

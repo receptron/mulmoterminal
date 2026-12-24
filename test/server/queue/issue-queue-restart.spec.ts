@@ -433,9 +433,20 @@ describe("a saved queue", () => {
     expect(isSavedQueue([seven, eight])).toBe(true);
     expect(isSavedQueue([seven, { ...eight, issue: 7, repo: "O/R" }])).toBe(false);
     expect(isSavedQueue([seven, { ...eight, run: seven.run }])).toBe(false);
-    expect(isSavedQueue([seven, eight].map((item) => ({ ...item, state: "queued", run: null })))).toBe(true);
+    expect(isSavedQueue([seven, eight].map((item) => ({ ...item, state: "queued", beganAtMs: null, run: null })))).toBe(true);
     expect(isSavedQueue([seven, { issue: 8 }])).toBe(false);
   });
+});
+
+it("writes the end of the only issue once that is possible, with nothing else to do", async () => {
+  const entry = await startedBy(ask(7), USER);
+  world.isSavable = false;
+  world.queue.noteClosed({ ...entry, finished: "merged" }, null);
+  await settled();
+  expect(stateOf(7)).toBe("running");
+  world.isSavable = true;
+  await settled();
+  expect(stateOf(7)).toBe("done");
 });
 
 describe("a server that is stopping", () => {

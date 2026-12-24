@@ -45,6 +45,7 @@ let calls: string[];
 let stillOpen: Set<string>;
 let leftOver: Set<string>;
 let closing: Map<string, Promise<void>>;
+let leaving: Map<symbol, string>;
 let isTakenOver: boolean;
 let canLook: boolean;
 let running: Set<string>;
@@ -65,6 +66,7 @@ function deps(): IssueSessionCloseDeps {
     isGone: async (session) => !leftOver.has(session),
     takeStock,
     closing,
+    leaving,
     isTakenOver: () => isTakenOver,
     lookAtSessions: async () => canLook,
     isRunning: (session) => running.has(session),
@@ -81,7 +83,7 @@ beforeEach(() => {
     ["owner/repo#10", loop(10, OTHER, "r-other")],
   ]);
   calls = [];
-  [stillOpen, leftOver, closing, isTakenOver] = [new Set(), new Set(), new Map(), false];
+  [stillOpen, leftOver, closing, leaving, isTakenOver] = [new Set(), new Set(), new Map(), new Map(), false];
   [canLook, running] = [true, new Set()];
   noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
@@ -96,7 +98,7 @@ beforeEach(() => {
 
 describe("closeImplementer", () => {
   it("closes its reviewers, then its cell, then its worktree, and forgets it", async () => {
-    const result = await closeImplementer(deps(), entry());
+    const result = await closeImplementer(deps(), entry(), { holdsPlace: true });
     expect(calls).toEqual(["close r-mine", "drop r-mine", `close ${IMPLEMENTER}`, "remove /wt/7"]);
     expect(result).toEqual({ reviewersClosed: ["r-mine"], reviewersLeft: [], implementerClosed: true, kept: null, worktree: { removed: true } });
     expect(noteClosed.mock.calls).toEqual([[entry(), null]]);
@@ -106,7 +108,7 @@ describe("closeImplementer", () => {
 
   it("leaves the worktree, and keeps the implementer to close again, when the cell would not close", async () => {
     stillOpen.add(IMPLEMENTER);
-    const result = await closeImplementer(deps(), entry());
+    const result = await closeImplementer(deps(), entry(), { holdsPlace: true });
     expect(removeWorktree).not.toHaveBeenCalled();
     expect(result.worktree).toBeNull();
     expect(result.implementerClosed).toBe(false);
@@ -115,13 +117,13 @@ describe("closeImplementer", () => {
     stillOpen.delete(IMPLEMENTER);
     const again = sessions.get(IMPLEMENTER);
     if (again === undefined) throw new Error("expected it kept");
-    expect((await closeImplementer(deps(), again)).worktree).toEqual({ removed: true });
+    expect((await closeImplementer(deps(), again, { holdsPlace: true })).worktree).toEqual({ removed: true });
   });
 
   it("reports a reviewer that would not close, or threw, keeps its worktree, and still closes the implementer", async () => {
     loops.set("owner/repo#11", loop(11, IMPLEMENTER, "throws"));
     stillOpen.add("r-mine");
-    const result = await closeImplementer(deps(), entry());
+    const result = await closeImplementer(deps(), entry(), { holdsPlace: true });
     expect(result.reviewersLeft).toEqual(["r-mine", "throws"]);
     expect(dropWorkspace).not.toHaveBeenCalled();
     expect(result.implementerClosed).toBe(true);
@@ -129,7 +131,7 @@ describe("closeImplementer", () => {
 
   it("ends a loop whose reviewer is still starting without closing anything for it", async () => {
     loops.set("owner/repo#9", loop(9, IMPLEMENTER, ""));
-    const result = await closeImplementer(deps(), entry());
+    const result = await closeImplementer(deps(), entry(), { holdsPlace: true });
     expect(calls).toEqual([`close ${IMPLEMENTER}`, "remove /wt/7"]);
     expect(result.reviewersClosed).toEqual([]);
     expect(loops.has("owner/repo#9")).toBe(false);
@@ -137,12 +139,12 @@ describe("closeImplementer", () => {
 
   it("answers a worktree removal that threw as kept", async () => {
     removeWorktree.mockRejectedValue(new Error("git missing"));
-    expect((await closeImplementer(deps(), entry())).worktree).toEqual({ removed: false, reason: "git missing" });
+    expect((await closeImplementer(deps(), entry(), { holdsPlace: true })).worktree).toEqual({ removed: false, reason: "git missing" });
   });
 
   it("removes no worktree while it is not certain that its session is gone", async () => {
     [IMPLEMENTER, "r-mine"].forEach((session) => leftOver.add(session));
-    const result = await closeImplementer(deps(), entry());
+    const result = await closeImplementer(deps(), entry(), { holdsPlace: true });
     expect(result).toMatchObject({ implementerClosed: false, reviewersLeft: ["r-mine"], worktree: null });
     expect([removeWorktree, dropWorkspace].some((removed) => removed.mock.calls.length > 0)).toBe(false);
     expect(sessions.has(IMPLEMENTER)).toBe(true);
@@ -150,7 +152,7 @@ describe("closeImplementer", () => {
 
   it("leaves a worktree the next implementer works in", async () => {
     isTakenOver = true;
-    expect((await closeImplementer(deps(), entry())).worktree).toMatchObject({ removed: false });
+    expect((await closeImplementer(deps(), entry(), { holdsPlace: true })).worktree).toMatchObject({ removed: false });
     expect(removeWorktree).not.toHaveBeenCalled();
   });
 
@@ -160,7 +162,7 @@ describe("closeImplementer", () => {
       seen.push([...closing.keys()]);
       throw new Error("git is busy");
     });
-    await closeImplementer(deps(), entry());
+    await closeImplementer(deps(), entry(), { holdsPlace: true });
     expect(seen).toEqual([["owner/repo#7"]]);
     expect(closing.size).toBe(0);
   });
@@ -174,7 +176,7 @@ describe("closeImplementer", () => {
       seen.push([...sessions.keys(), closing.has("owner/repo#7")]);
       return { removed: true };
     });
-    const both = [closeImplementer(deps(), later, true), closeImplementer(deps(), earlier)];
+    const both = [closeImplementer(deps(), later, { isForced: true }), closeImplementer(deps(), earlier, { holdsPlace: true })];
     await Promise.all(both);
     expect(seen).toEqual([["earlier", true], [true]]);
     expect(closing.size).toBe(0);
@@ -183,40 +185,65 @@ describe("closeImplementer", () => {
   it("closes one only once when it is asked twice while another of its issue is closed", async () => {
     const [earlier, later] = [entry({ session: "earlier", finished: "ended" }), entry()];
     sessions = new Map([earlier, later].map((one) => [one.session, one]));
-    await Promise.all([closeImplementer(deps(), later), closeImplementer(deps(), earlier), closeImplementer(deps(), earlier)]);
+    await Promise.all([
+      closeImplementer(deps(), later, { holdsPlace: true }),
+      closeImplementer(deps(), earlier, { holdsPlace: true }),
+      closeImplementer(deps(), earlier, { holdsPlace: true }),
+    ]);
     expect(calls.filter((call) => call === "close earlier")).toHaveLength(1);
   });
 
   it("closes the reviewers it could not close when the implementer is closed again", async () => {
     ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
-    await closeImplementer(deps(), entry());
+    await closeImplementer(deps(), entry(), { holdsPlace: true });
     expect(noteClosed).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining("r-mine"));
     const again = sessions.get(IMPLEMENTER) ?? entry();
-    stillOpen.delete(IMPLEMENTER);
-    expect((await closeImplementer(deps(), again)).reviewersLeft).toEqual(["r-mine"]);
+    // Its review is over: what waited for the round has gone with it.
     expect([...loops.keys()]).toEqual(["owner/repo#10"]);
+    stillOpen.delete(IMPLEMENTER);
+    expect((await closeImplementer(deps(), again, { holdsPlace: true })).reviewersLeft).toEqual(["r-mine"]);
     expect(noteClosed).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining("r-mine"));
   });
 
-  it("leaves the review that began while it closed the one before", async () => {
-    ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
-    const next = loop(9, OTHER, "r-next");
-    const closingOne = closeImplementer(deps(), entry());
-    loops.set("owner/repo#9", next);
-    await closingOne;
-    expect(loops.get("owner/repo#9")).toBe(next);
+  it("holds the place through a second close that was asked for while the first one failed", async () => {
+    const seen: unknown[] = [];
+    dropWorkspace.mockImplementation(async () => void seen.push([...leaving.values()]));
+    stillOpen.add(IMPLEMENTER);
+    const working = entry({ finished: null });
+    sessions.set(IMPLEMENTER, working);
+    const both = [closeImplementer(deps(), working, { isForced: true }), closeImplementer(deps(), working, { isForced: true })];
+    loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+    await both[0];
+    loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+    await both[1];
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen).toEqual(seen.map(() => ["owner/repo#7"]));
+    expect([working.finished, leaving.size]).toEqual([null, 0]);
+  });
+
+  it("holds the place of one that was at work until its close is over, and takes none for one that had ended", async () => {
+    const seen: unknown[] = [];
+    dropWorkspace.mockImplementation(async () => void seen.push([...leaving.values()]));
+    stillOpen.add(IMPLEMENTER);
+    sessions.set(IMPLEMENTER, entry({ finished: null }));
+    await call({ session: IMPLEMENTER, force: true });
+    loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+    sessions.set(IMPLEMENTER, entry({ finished: "ended" }));
+    await call({ session: IMPLEMENTER });
+    expect(seen).toEqual([["owner/repo#7"], []]);
+    expect(leaving.size).toBe(0);
   });
 
   it("keeps what an earlier close left in the list when the user has opened it again", async () => {
     loops.clear();
     running.add(IMPLEMENTER);
-    expect((await closeImplementer(deps(), entry({ finished: "ended" }))).kept).toContain("opened it again");
+    expect((await closeImplementer(deps(), entry({ finished: "ended" }), { holdsPlace: true })).kept).toContain("opened it again");
     expect(noteClosed).not.toHaveBeenCalled();
   });
 
   it("notes a close that broke off, since nobody else may hear of it", async () => {
     const broken = { ...deps(), lookAtSessions: () => Promise.reject(new Error("tmux is gone")) };
-    await expect(closeImplementer(broken, entry({ finished: "ended" }))).rejects.toThrow("tmux is gone");
+    await expect(closeImplementer(broken, entry({ finished: "ended" }), { holdsPlace: true })).rejects.toThrow("tmux is gone");
     expect(noteClosed.mock.calls).toEqual([[entry({ finished: "ended" }), expect.stringContaining("Could not close session")]]);
     expect(sessions.get(IMPLEMENTER)?.finished).toBe("ended");
     expect(closing.size).toBe(0);
@@ -227,10 +254,10 @@ describe("closeImplementer", () => {
     const noted: unknown[] = [];
     noteClosed.mockImplementation((of) => void noted.push(of.finished));
     stillOpen.add(IMPLEMENTER);
-    await closeImplementer(deps(), working);
+    await closeImplementer(deps(), working, { holdsPlace: true });
     expect([sessions.get(IMPLEMENTER)?.finished, ...noted]).toEqual([null, null]);
     stillOpen.delete(IMPLEMENTER);
-    await closeImplementer(deps(), working);
+    await closeImplementer(deps(), working, { holdsPlace: true });
     expect(noted).toEqual([null, "ended"]);
   });
 });

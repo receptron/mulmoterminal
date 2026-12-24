@@ -221,6 +221,16 @@ it("starts no other while one is being closed, which holds its place until that 
   await made.call("closeIssueSession", { session, force: true }, USER);
   expect(answer).toContain("maxIssueSessions allows (1)");
   expect(world.spawned).toHaveLength(1);
+
+  // The same when the server closes one by itself, after its merge.
+  await made.call("startIssueSession", ISSUE, USER);
+  const next = saved()[0]?.run as { session: string };
+  made.loops.set("o/r#4", { ...loopOf(next.session), workspace: "/wt/review" });
+  [answer, world.prs] = ["", [{ number: 3, state: "MERGED" }]];
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(answer).toContain("maxIssueSessions allows (1)");
+  });
 });
 
 const loopOf = (author: string): ReviewLoop => ({
@@ -250,6 +260,25 @@ it("reads the saved issues but writes nothing before the server has its address,
   await second.exit();
   await server();
   await soon(() => expect(saved()[0]).toMatchObject({ held: "server-stopped" }));
+});
+
+it("starts what waits by itself as soon as a place is free, one pass after another", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  const at = { ...saved()[0] };
+  const waiting = { ...at, state: "queued", beganAtMs: null, run: null };
+  writeFileSync(queueFile(), JSON.stringify([at, { ...waiting, issue: 8 }]));
+  writeFileSync(path.join(home, ".mulmoterminal", "config.json"), JSON.stringify({ maxIssueSessions: 1 }));
+  world.spawned.splice(0);
+  await server();
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(world.spawned).toEqual([]);
+  world.held?.splice(world.held.indexOf(session), 1);
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(world.spawned.map(([, cwd]) => cwd)).toEqual(["/wt/8"]);
+  });
 });
 
 it("gives its place back when only a shell is left in the terminal that was opened after a restart", async () => {

@@ -2,12 +2,12 @@
 // the watch over startIssueSession's (issue-session-watch.ts), whoever started it.
 import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
 import type { SavedMap } from "../infra/fs/saved-map.js";
-import type { IssueFacts } from "../git/issue-facts.js";
+import { NO_SUCH_ISSUE, type IssueFacts } from "../git/issue-facts.js";
 import type { BranchPr } from "../git/pr-of-branch.js";
 import type { IssueStarter } from "../routes/issue-session-routes.js";
 import type { IssueSession } from "../routes/issueSessions.js";
 import { PR_UNREADABLE } from "../routes/issueSessionWatch.js";
-import { followed, forgetOldDone, standing, stopped, waiting } from "./queue-rules.js";
+import { followed, forgetOldDone, noSuchText, standing, startFailed, stopped, unanswered, waiting } from "./queue-rules.js";
 
 export interface QueuePassDeps {
   saved: SavedMap<QueuedIssue>;
@@ -15,7 +15,7 @@ export interface QueuePassDeps {
   sessions: Map<string, IssueSession>;
   starter: () => IssueStarter;
   /** Null when GitHub did not say. */
-  factsOf: (repo: string, issue: number) => Promise<IssueFacts | null>;
+  factsOf: (repo: string, issue: number) => Promise<IssueFacts | null | typeof NO_SUCH_ISSUE>;
   prOf: (repo: string, branch: string, sinceMs: number) => Promise<BranchPr | null | typeof PR_UNREADABLE>;
   isRunning: (session: string) => boolean;
   /** Its starter may send to it again. */
@@ -51,8 +51,8 @@ async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<vo
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { repo, issue, agent } = item;
   const facts = await deps.factsOf(repo, issue);
-  if (facts === null) return;
-  const instead = stopped(item, facts);
+  if (facts === null) return record(deps, item, unanswered);
+  const instead = facts === NO_SUCH_ISSUE ? startFailed(item, noSuchText(item)) : stopped(item, facts);
   if (instead !== null) return record(deps, item, () => instead);
   await deps.starter().start({ repo, issue, agent }, null, item);
 }
@@ -70,5 +70,6 @@ export async function passOverQueue(deps: QueuePassDeps, isLookDue: boolean): Pr
   const stoppedOnes = isLookDue ? [...(await deps.saved.current()).values()].filter(hasStopped) : [];
   await Promise.all(stoppedOnes.map((item) => lookAtStopped(deps, item)));
   await startWaiting(deps);
-  await deps.saved.change(forgetOldDone);
+  // Last, for it writes what could not be saved before too.
+  await deps.saved.record(forgetOldDone);
 }

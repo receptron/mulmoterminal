@@ -25,6 +25,8 @@ export interface IssueSessionCloseDeps {
   takeStock: () => Promise<string | null>;
   /** The issues, by key, whose implementer is being closed: none is started on them meanwhile. */
   closing: Map<string, Promise<void>>;
+  /** The closes whose implementer was at work until then, each with the key of its issue: it holds its place until they are over. */
+  leaving: Map<symbol, string>;
   /** An implementer after this one works, or is about to, in the same worktree. */
   isTakenOver: (entry: IssueSession) => boolean;
   /** Removes a closed reviewer's worktree, as endReview does. Never throws. */
@@ -41,22 +43,23 @@ async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<b
   }
 }
 
-const loopsOf = (deps: IssueSessionCloseDeps, implementer: string): [string, ReviewLoop][] => [...deps.loops].filter(([, loop]) => loop.author === implementer);
+/** The reviewers a close could not end. */
+const stillOpen = new WeakMap<IssueSession, ReviewLoop[]>();
 
 /** The review loops the implementer ran, ended, and their reviewers closed with their worktrees. A
  *  loop whose reviewer is still starting names none yet (""); that start ends its reviewer itself
- *  once it sees the loop gone. One whose reviewer could not be closed is closed with the implementer
- *  when that is tried again. */
-async function closeReviewers(deps: IssueSessionCloseDeps, implementer: string): Promise<{ closed: string[]; left: string[] }> {
-  const authored = loopsOf(deps, implementer);
+ *  once it sees the loop gone. A reviewer that could not be closed is tried again with the
+ *  implementer, whose loop is over all the same. */
+async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSession): Promise<{ closed: string[]; left: string[] }> {
+  const authored = [...deps.loops].filter(([, loop]) => loop.author === implementer.session);
   authored.forEach(([key]) => deps.loops.delete(key));
-  const started = authored.filter(([, loop]) => loop.reviewer !== "");
-  const areClosed = await Promise.all(started.map(([, loop]) => closeOne(deps, loop.reviewer)));
+  const started = [...(stillOpen.get(implementer) ?? []), ...authored.map(([, loop]) => loop).filter((loop) => loop.reviewer !== "")];
+  const areClosed = await Promise.all(started.map((loop) => closeOne(deps, loop.reviewer)));
   const closed = started.filter((_, index) => areClosed[index]);
-  await Promise.all(closed.map(([, loop]) => deps.dropWorkspace(loop)));
+  await Promise.all(closed.map((loop) => deps.dropWorkspace(loop)));
   const left = started.filter((loop) => !closed.includes(loop));
-  left.filter(([key]) => !deps.loops.has(key)).forEach(([key, loop]) => deps.loops.set(key, loop));
-  const reviewersOf = (loops: typeof started): string[] => loops.map(([, loop]) => loop.reviewer);
+  stillOpen.set(implementer, left);
+  const reviewersOf = (loops: ReviewLoop[]): string[] => loops.map((loop) => loop.reviewer);
   return { closed: reviewersOf(closed), left: reviewersOf(left) };
 }
 
@@ -69,14 +72,28 @@ async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSessi
   }
 }
 
+export interface CloseHow {
+  isForced?: boolean;
+  /** It was at work until its end was seen, just now. One that is still at work needs no word of it. */
+  holdsPlace?: boolean;
+}
+
 /** One after the other for one issue: an implementer that ended and the one after it share the issue's place and its worktree. */
-export async function closeImplementer(deps: IssueSessionCloseDeps, entry: IssueSession, isForced = false): Promise<CloseResult> {
+export async function closeImplementer(
+  deps: IssueSessionCloseDeps,
+  entry: IssueSession,
+  { isForced = false, holdsPlace = false }: CloseHow = {},
+): Promise<CloseResult> {
   const key = issueKey(entry);
+  const place = Symbol(key);
+  if (holdsPlace) deps.leaving.set(place, key);
+  // Asked when its turn comes: the close before it may have failed, and then the implementer is at work again.
+  const closeInTurn = (): Promise<CloseResult> => {
+    if (entry.finished === null) deps.leaving.set(place, key);
+    return closeNow(deps, entry, isForced);
+  };
   const before = deps.closing.get(key);
-  const close =
-    before === undefined
-      ? closeNow(deps, entry, isForced)
-      : before.then(() => (deps.sessions.has(entry.session) ? closeNow(deps, entry, isForced) : CLOSED_ALREADY));
+  const close = before === undefined ? closeInTurn() : before.then(() => (deps.sessions.has(entry.session) ? closeInTurn() : CLOSED_ALREADY));
   const over = close.then(
     () => undefined,
     () => undefined,
@@ -86,6 +103,7 @@ export async function closeImplementer(deps: IssueSessionCloseDeps, entry: Issue
     return await close;
   } finally {
     if (deps.closing.get(key) === over) deps.closing.delete(key);
+    deps.leaving.delete(place);
   }
 }
 
@@ -123,11 +141,10 @@ async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
   const { finished } = entry;
   deps.sessions.delete(entry.session);
   if (entry.finished === null) entry.finished = "ended";
-  const reviewers = await closeReviewers(deps, entry.session);
+  const reviewers = await closeReviewers(deps, entry);
   const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
   const implementerClosed = kept === null && (await closeOne(deps, entry.session));
-  if (implementerClosed) loopsOf(deps, entry.session).forEach(([key]) => deps.loops.delete(key));
-  else deps.sessions.set(entry.session, Object.assign(entry, { finished }));
+  if (!implementerClosed) deps.sessions.set(entry.session, Object.assign(entry, { finished }));
   const worktree = implementerClosed ? await worktreeAfterClose(deps, entry) : null;
   return { reviewersClosed: reviewers.closed, reviewersLeft: reviewers.left, implementerClosed, kept, worktree };
 }
@@ -143,7 +160,7 @@ export function mountIssueSessionCloseRoute(app: Express, deps: IssueSessionClos
     const entry = deps.sessions.get(request.session);
     const refusal = closeRefusal(entry, request, caller);
     if (refusal !== null || entry === undefined) return res.json({ message: refusal });
-    const result = await closeImplementer(deps, entry, request.force);
+    const result = await closeImplementer(deps, entry, { isForced: request.force });
     return res.json({ message: `${entry.repo}#${entry.issue}: ${closeSummary(entry, result)}` });
   });
 }

@@ -51,7 +51,8 @@ export const issueKey = ({ repo, issue }: { repo: string; issue: number }): stri
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => values.some((one) => one === value);
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
-const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+/** Of failed starts, or of milliseconds. */
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 const isIssueRun = (value: unknown): value is IssueRun =>
   isRecord(value) &&
@@ -59,12 +60,18 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   isTextOrNull(value.parent) &&
   typeof value.worktree === "string" &&
   isTextOrNull(value.branch) &&
-  isTime(value.startedAtMs) &&
+  isCount(value.startedAtMs) &&
   typeof value.isAssigned === "boolean";
 
-const isWhole = ({ state, run, held }: Record<string, unknown>): boolean => {
+const BEFORE_WORK: readonly unknown[] = ["queued", "outsider", "start-failed"];
+const AFTER_IT_BEGAN: readonly unknown[] = ["running", "closed-unmerged", "session-ended"];
+
+/** What an issue stands at goes with whether work on it has begun: as the server writes it, and in no other way. */
+const isWhole = ({ state, run, held, beganAtMs }: Record<string, unknown>): boolean => {
   if ((state === "held") !== (held !== null)) return false;
-  return state === "running" ? run !== null : state !== "queued" || run === null;
+  const standsAt = held ?? state;
+  if (BEFORE_WORK.includes(standsAt)) return run === null && beganAtMs === null;
+  return !AFTER_IT_BEGAN.includes(standsAt) || (run !== null && beganAtMs !== null);
 };
 
 export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
@@ -76,11 +83,11 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   isTextOrNull(value.title) &&
   isOneOf(FULL_GUI_MCP_AGENTS, value.agent) &&
   isTextOrNull(value.from) &&
-  isTime(value.queuedAtMs) &&
+  isCount(value.queuedAtMs) &&
   typeof value.isApproved === "boolean" &&
   isOneOf(STATES, value.state) &&
-  (value.beganAtMs === null || isTime(value.beganAtMs)) &&
-  isTime(value.failedStarts) &&
+  (value.beganAtMs === null || isCount(value.beganAtMs)) &&
+  isCount(value.failedStarts) &&
   (value.run === null || isIssueRun(value.run)) &&
   (value.held === null || isOneOf(HELD_REASONS, value.held)) &&
   isTextOrNull(value.detail) &&

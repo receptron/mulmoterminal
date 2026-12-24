@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The issue queue (#4308): what must not happen is an issue started that nobody asked for, one started twice, one lost
 // over a restart, or more implementers than the limit.
+import { NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { IssueSessionEnd } from "../../../server/routes/issueSessions.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_FAILED_STARTS } from "../../../server/queue/queue-rules.js";
@@ -163,6 +164,27 @@ describe("a start", () => {
     await settled();
     expect(startedIssues()).toEqual([8]);
     expect(stateOf(7)).toBe("queued");
+    expect(await world.queue.list()).toContain("#7 queued: GitHub did not say what it is by now");
+  });
+
+  it("is given up after a while for one that GitHub says is not there, and the next one is started", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    world.now += 1;
+    await world.queue.add(ask(8), USER);
+    await settled();
+    world.limit = 1;
+    world.facts.set(7, NO_SUCH_ISSUE);
+    await settled();
+    expect([stateOf(7), startedIssues()]).toEqual(["queued", [8]]);
+    world.limit = 2;
+    await settled();
+    await settled();
+    expect(heldAs(7)).toBe("start-failed");
+    expect(await world.queue.list()).toContain("GitHub shows no o/r#7");
+    expect(await world.queue.add(ask(9), USER)).toContain("in the queue");
+    world.facts.set(9, NO_SUCH_ISSUE);
+    expect(await world.starter.start(ask(9), "helper")).toContain("GitHub shows no o/r#9");
   });
 
   it("is not made for one closed since, or for one that is worked on already", async () => {
@@ -187,12 +209,12 @@ describe("a start", () => {
 
   it("waits while the implementer before it is closed, which may fail", async () => {
     await startedBy(ask(7), USER);
-    world.closing.set("o/r#7", Promise.resolve());
+    world.leaving.set(Symbol("s-7"), "o/r#7");
     world.sessions.delete("s-7");
     await world.queue.add(ask(8), USER);
     await settled();
     expect(stateOf(8)).toBe("queued");
-    world.closing.clear();
+    world.leaving.clear();
     await settled();
     expect(stateOf(8)).toBe("running");
   });

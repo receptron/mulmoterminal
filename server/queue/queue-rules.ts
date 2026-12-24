@@ -1,7 +1,7 @@
 // What may enter the issue queue, and what becomes of an issue in it (#4308). Pure.
 import { isQueuedIssue, issueKey, type HeldReason, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
-import type { IssueFacts } from "../git/issue-facts.js";
+import { NO_SUCH_ISSUE, type IssueFacts } from "../git/issue-facts.js";
 import type { PrState } from "../routes/issueSessionWatch.js";
 import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issueSessions.js";
 
@@ -24,7 +24,14 @@ export function askerOf(items: ReadonlyMap<string, QueuedIssue>, session: string
   return { kind: isUsers ? "user" : "helper" };
 }
 
-function factsRefusal(request: StartRequest, facts: IssueFacts | null): string | null {
+type Looked = IssueFacts | null | typeof NO_SUCH_ISSUE;
+const factsIn = (looked: Looked): IssueFacts | null => (looked === NO_SUCH_ISSUE ? null : looked);
+
+export const noSuchText = (issue: { repo: string; issue: number }): string =>
+  `GitHub shows no ${nameOf(issue)} to the login of gh here: it was deleted, or that login may not see it.`;
+
+function factsRefusal(request: StartRequest, facts: Looked): string | null {
+  if (facts === NO_SUCH_ISSUE) return noSuchText(request);
   if (facts === null) return `GitHub did not say what ${nameOf(request)} is. Try again later.`;
   if (facts.isPullRequest) return `${nameOf(request)} is a pull request, not an issue.`;
   return facts.isOpen ? null : `${nameOf(request)} is closed.`;
@@ -60,13 +67,14 @@ const entered = ({ repo, issue, agent }: StartRequest, nowMs: number, from: stri
 export type Admission = { ok: true; item: QueuedIssue } | { ok: false; error: string };
 
 export interface Known {
-  facts: IssueFacts | null;
+  facts: Looked;
   existing: QueuedIssue | undefined;
   nowMs: number;
 }
 
-export function admit(request: StartRequest, asker: Asker, { facts, existing, nowMs }: Known): Admission {
-  const refused = presentRefusal(existing) ?? factsRefusal(request, facts) ?? (facts && askerRefusal(request, asker, facts));
+export function admit(request: StartRequest, asker: Asker, { facts: looked, existing, nowMs }: Known): Admission {
+  const facts = factsIn(looked);
+  const refused = presentRefusal(existing) ?? factsRefusal(request, looked) ?? (facts && askerRefusal(request, asker, facts));
   if (refused !== null || facts === null) return { ok: false, error: refused ?? "" };
   const item = { ...entered(request, nowMs, originOf(asker)), title: facts.title || null };
   return { ok: true, item: facts.isFromInside ? item : hold(item, "outsider") };
@@ -74,11 +82,12 @@ export function admit(request: StartRequest, asker: Asker, { facts, existing, no
 
 /** Why a session that is not the user's may not start an implementer on it directly. The user's may always: they see what they
  *  start. */
-export function directRefusal(request: StartRequest, asker: Asker, { facts, existing }: Omit<Known, "nowMs">): string | null {
+export function directRefusal(request: StartRequest, asker: Asker, { facts: looked, existing }: Omit<Known, "nowMs">): string | null {
+  const facts = factsIn(looked);
   if (existing?.state === "held") return `${nameOf(existing)} is held for the user: ${heldText(existing)}`;
   // Its implementer has stopped or is being closed, or this would not be asked.
   if (existing?.state === "running") return settlingText(existing);
-  const refused = factsRefusal(request, facts) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
+  const refused = factsRefusal(request, looked) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
   if (refused !== null || facts?.isFromInside || existing?.isApproved) return refused;
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
 }
@@ -106,6 +115,11 @@ export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   const failed = { ...item, state: "queued" as const, failedStarts: item.failedStarts + 1, detail };
   return failed.failedStarts < MAX_FAILED_STARTS ? failed : hold(failed, "start-failed", detail);
 }
+
+const UNANSWERED = "GitHub did not say what it is by now, so it is not started yet. It is asked again.";
+
+/** Its turn has come and nobody can say what it is. The same item when that is told already. */
+export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
 
 /** As it is saved before anything is started on it. One that was done is worked on anew. `from` is the issue whose
  *  implementer starts it. */
@@ -201,7 +215,7 @@ function heldText({ held, detail }: QueuedIssue): string {
 function whyOf(item: QueuedIssue): string {
   if (item.state === "held") return `: ${heldText(item)}`;
   if (item.detail === null) return "";
-  return item.state === "queued" ? `; its last start failed: ${item.detail}` : `: ${item.detail}`;
+  return item.state === "queued" && item.detail !== UNANSWERED ? `; its last start failed: ${item.detail}` : `: ${item.detail}`;
 }
 
 function lineOf(item: QueuedIssue): string {

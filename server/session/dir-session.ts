@@ -13,6 +13,7 @@ import { tmuxListSessionIdsAsync } from "../infra/process/tmux.js";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent.js";
 import { isProbeSessionId } from "../agents/probe/probe-session.js";
 import type { AgentConversation } from "./list/agent-conversations.js";
+import { listCopilotSessionsForCwd } from "../agents/copilot/copilot-sessions.js";
 import { grokConversationExists, grokSessionsRoot } from "../agents/grok/grok-session.js";
 import {
   antigravityConversations,
@@ -206,14 +207,15 @@ async function transcriptCandidatesEitherSpelling(
 }
 
 /**
- * grok's survivors, by PROBE rather than log: grok keeps no conversation log to consult — the
- * session key IS grok's own conversation id, and its store is partitioned by directory — so a
+ * grok's and copilot's survivors, by PROBE rather than log: neither keeps a conversation log to consult —
+ * the session key IS the agent's own conversation id, and its store knows the directory — so a
  * surviving key is tied to a directory by asking the store whether that conversation exists there.
  * Without this pass a grok session that outlived its pty read as "no session here", and the
  * worktree admitted a second agent beside it (#1534 review). Pure over `conversationInDir` so the
  * selection can be pinned.
  */
-export function grokSurvivorCandidates(facts: {
+export function storeSurvivorCandidates(facts: {
+  agent: "grok" | "copilot";
   running: ReadonlySet<string>;
   liveHere: (id: string) => boolean;
   userSession: (id: string) => boolean;
@@ -223,8 +225,14 @@ export function grokSurvivorCandidates(facts: {
 }): DirSessionCandidate[] {
   return [...facts.running].flatMap((id) => {
     if (facts.liveHere(id) || !facts.userSession(id) || !facts.conversationInDir(id)) return [];
-    return [{ id, live: true, mtime: facts.now, agent: "grok" as const, attached: facts.attached(id) }];
+    return [{ id, live: true, mtime: facts.now, agent: facts.agent, attached: facts.attached(id) }];
   });
+}
+
+/** Asked once for a directory, and only when something runs that no terminal here holds. */
+async function copilotIdsIn(spellings: readonly string[], isAnySurvivor: boolean): Promise<ReadonlySet<string>> {
+  const listed = isAnySurvivor ? await Promise.all(spellings.map(listCopilotSessionsForCwd)) : [];
+  return new Set(listed.flat().map(({ id }) => id));
 }
 
 /** `tmuxCounts`, `running` and `now` are passed in so a whole list of directories is answered from
@@ -249,13 +257,22 @@ export async function dirSession(dir: string, tmuxCounts: Map<string, number> | 
   // Both spellings for the probe, like the transcript pass: grok records the cwd spelling the
   // session was handed, and a worktree reached through a symlink is still the same directory.
   const spellings = [...new Set([path.resolve(dir), canonical])];
-  const grokSurvivors = grokSurvivorCandidates({
-    running,
-    liveHere,
-    userSession: isUserSession,
-    attached,
+  const facts = { running, liveHere, userSession: isUserSession, attached, now };
+  const grokSurvivors = storeSurvivorCandidates({
+    ...facts,
+    agent: "grok",
     conversationInDir: (id) => spellings.some((spelling) => grokConversationExists(grokSessionsRoot(), spelling, id)),
-    now,
   });
-  return pickDirSession([...live, ...survivors, ...grokSurvivors, ...(await transcriptCandidatesEitherSpelling(dir, tmuxCounts, running))]);
+  const copilotIds = await copilotIdsIn(
+    spellings,
+    [...running].some((id) => !liveHere(id)),
+  );
+  const copilotSurvivors = storeSurvivorCandidates({ ...facts, agent: "copilot", conversationInDir: (id) => copilotIds.has(id) });
+  return pickDirSession([
+    ...live,
+    ...survivors,
+    ...grokSurvivors,
+    ...copilotSurvivors,
+    ...(await transcriptCandidatesEitherSpelling(dir, tmuxCounts, running)),
+  ]);
 }

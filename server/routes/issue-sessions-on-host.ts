@@ -53,6 +53,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
   const { ask, review, cloneOf } = host;
   const issueSessions = new Map<string, IssueSession>();
   const closing = new Map<string, Promise<void>>();
+  const leaving = new Map<symbol, string>();
   const queue: IssueQueueOnHost = issueQueueOnHost({
     sessions: issueSessions,
     starter: () => starter,
@@ -60,7 +61,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
     closing,
   });
   const closeDeps: IssueSessionCloseDeps = {
-    ...{ sessions: issueSessions, closing, ...review },
+    ...{ sessions: issueSessions, closing, leaving, ...review },
     ...{ isGone: isGoneOnHost, lookAtSessions: heldSessions.look, isRunning: isAtWorkOnHost, noteClosed: queue.noteClosed },
     takeStock: queue.notReady,
     isTakenOver: (entry) =>
@@ -71,7 +72,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
   keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning: isAtWorkOnHost });
   const starter = mountIssueSessionRoutes(app, {
     sessions: issueSessions,
-    closing,
+    leaving,
     isRunning: isAtWorkOnHost,
     isGitHub,
     limit: getMaxIssueSessions,
@@ -96,7 +97,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     noteEnded: queue.noteEnded,
     async closeFinished(entry) {
-      return closeSummary(entry, await closeImplementer(closeDeps, entry));
+      return closeSummary(entry, await closeImplementer(closeDeps, entry, { holdsPlace: true }));
     },
   };
   return () => {

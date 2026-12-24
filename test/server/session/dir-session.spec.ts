@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { grokSurvivorCandidates, pickDirSession, survivorCandidates, type DirSessionCandidate, type SurvivorLog } from "../../../server/session/dir-session";
+import { storeSurvivorCandidates, pickDirSession, survivorCandidates, type DirSessionCandidate, type SurvivorLog } from "../../../server/session/dir-session";
 import { canonicalPath } from "../../../server/infra/fs/canonical-path";
 import type { AgentConversation } from "../../../server/session/list/agent-conversations";
 
@@ -127,8 +127,9 @@ describe("survivorCandidates", () => {
 // grok keeps none: the session key IS its conversation id. Excluded from the log pass, a grok
 // session that outlived its pty read as "no session here" and the worktree admitted a second
 // agent beside it (#1534 review).
-describe("grokSurvivorCandidates", () => {
-  const grokFacts = (over: Partial<Parameters<typeof grokSurvivorCandidates>[0]> = {}): Parameters<typeof grokSurvivorCandidates>[0] => ({
+describe("storeSurvivorCandidates", () => {
+  const grokFacts = (over: Partial<Parameters<typeof storeSurvivorCandidates>[0]> = {}): Parameters<typeof storeSurvivorCandidates>[0] => ({
+    agent: "grok",
     running: new Set(["g-1"]),
     liveHere: () => false,
     userSession: () => true,
@@ -139,18 +140,22 @@ describe("grokSurvivorCandidates", () => {
   });
 
   it("names a running survivor whose conversation lives in this directory", () => {
-    expect(grokSurvivorCandidates(grokFacts())).toEqual([{ id: "g-1", live: true, mtime: 42, agent: "grok", attached: false }]);
+    expect(storeSurvivorCandidates(grokFacts())).toEqual([{ id: "g-1", live: true, mtime: 42, agent: "grok", attached: false }]);
+  });
+
+  it("does the same for copilot", () => {
+    expect(storeSurvivorCandidates(grokFacts({ agent: "copilot" }))).toEqual([expect.objectContaining({ id: "g-1", agent: "copilot" })]);
   });
 
   it("ignores a key the store does not tie to this directory", () => {
-    expect(grokSurvivorCandidates(grokFacts({ conversationInDir: () => false }))).toEqual([]);
+    expect(storeSurvivorCandidates(grokFacts({ conversationInDir: () => false }))).toEqual([]);
   });
 
   it("leaves a session with a live pty to the live pass", () => {
-    expect(grokSurvivorCandidates(grokFacts({ liveHere: () => true }))).toEqual([]);
+    expect(storeSurvivorCandidates(grokFacts({ liveHere: () => true }))).toEqual([]);
   });
 
   it("excludes helper sessions, like every other pass", () => {
-    expect(grokSurvivorCandidates(grokFacts({ userSession: () => false }))).toEqual([]);
+    expect(storeSurvivorCandidates(grokFacts({ userSession: () => false }))).toEqual([]);
   });
 });
