@@ -13,13 +13,14 @@ import { useGridDeepLink, type LinkedCells } from "./useGridDeepLink";
 
 interface CursorCell {
   focusedCellUid: Ref<number | null>;
+  displayCells: Readonly<Ref<readonly Cell[]>>;
   /** Hears which cell the grid is going to. */
   goingTo: (uid: number) => void;
 }
 
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
 export function useGridJumps(state: Ref<GridState>, cursor: CursorCell, order: () => readonly number[], links: LinkedCells) {
-  const { focusedCellUid } = cursor;
+  const { focusedCellUid, displayCells } = cursor;
   const { wentTo, goingTo: noteWentTo } = useWentTo(() => state.value.cells);
   const goingTo = (uid: number): void => {
     cursor.goingTo(uid);
@@ -37,10 +38,9 @@ export function useGridJumps(state: Ref<GridState>, cursor: CursorCell, order: (
   };
   const jumpToTerminal = (uid: number): void => {
     if (!state.value.cells.some((cell) => cell.uid === uid)) return;
-    const pageBefore = state.value.page;
     state.value = jumpTo(state.value, uid, order());
-    // As paging does: the cursor's cell left the screen, and a target with no terminal (a gone host) never takes it.
-    if (zoomedUid(state.value) === null && state.value.page !== pageBefore) focusedCellUid.value = null;
+    // As paging does: a target with no terminal (a gone host) never takes the cursor from a cell that left the screen.
+    if (!displayCells.value.some((cell) => cell.uid === focusedCellUid.value)) focusedCellUid.value = null;
     focusSoon(uid);
   };
   const toggleEnlarged = (uid: number): void => {

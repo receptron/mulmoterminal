@@ -6,6 +6,7 @@ import { computed, ref, watch, type Ref } from "vue";
 import { cellsToDisplay, type KeptTile } from "../components/displayCells";
 import { pageSlice, zoomedUid, type Cell, type GridState } from "../components/gridTabs";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
+import { officeMode } from "./officeMode";
 import { tileUidOf } from "./sortEntrantFocus";
 
 interface TileInUse {
@@ -52,12 +53,14 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   };
 
   const view = [() => state.value.page, () => state.value.sortMode, () => zoomedUid(state.value)] as const;
-  // Turning the page or picking a sort is asking for what the sort says. Back in tiles, the page is the enlarged cell's,
-  // but not when the office is left: that brings back the page it was entered from, and the tile in use there.
+  // Leaving the office brings back the page it was entered from, and the tile in use there, not its chat.
+  let enlargedByOffice = officeMode.value;
+  // Turning the page or picking a sort is asking for what the sort says. Back in tiles, the page is the enlarged cell's.
   watch(view, ([page, , enlarged], [, , enlargedBefore]) => {
-    if (enlarged !== null) return;
-    if (enlargedBefore === null) setInUse(null);
-    else if (pageSlice([...ordered.value], page).some(({ uid }) => uid === enlargedBefore)) use(enlargedBefore);
+    if (enlarged !== null) {
+      if (enlarged !== enlargedBefore) enlargedByOffice = officeMode.value;
+    } else if (enlargedBefore === null) setInUse(null);
+    else if (!enlargedByOffice && pageSlice([...ordered.value], page).some(({ uid }) => uid === enlargedBefore)) use(enlargedBefore);
   });
   // The keyboard can come through that without moving, and then nothing says again which tile has it.
   watch(
@@ -71,7 +74,7 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   watch(
     () => state.value.cells.map((cell) => cell.uid),
     (uids, before) => {
-      added.value = [...added.value, ...uids.filter((uid) => !before.includes(uid))];
+      added.value = [...added.value.filter((uid) => uids.includes(uid)), ...uids.filter((uid) => !before.includes(uid))];
     },
   );
   return { focusedCellUid, displayCells, onFocusCell, goingTo };

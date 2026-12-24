@@ -366,16 +366,31 @@ describe("the terminal in use on sorted tiles", () => {
     expect(typingIn()).toBe(LAST);
   });
 
-  it("is still the one in use when the office is left", async () => {
-    workspace = `/w/${PAGE_SIZE}`;
+  it.each([
+    { office: "/office", chat: PAGE_SIZE },
+    { office: "/office", chat: 0 },
+    { office: "/office/documents", chat: 0 },
+  ])("is still the one in use when $office is left, its chat being $chat", async ({ office, chat }) => {
+    workspace = `/w/${chat}`;
     await open();
     typeIn(LAST);
     attachesWithFocus = false;
-    await router.push("/office");
+    await router.push(office);
     await flushPromises();
     await stops(COUNT - 1);
     await router.push("/terminals");
     await flushPromises();
     expect(shown()).toEqual([COUNT - 1, ...upTo(LAST - 1), LAST]);
+  });
+
+  it("is still the one the keys act on after going to it on its own page", async () => {
+    await open();
+    typeIn(LAST);
+    attachesWithFocus = false;
+    await stops(COUNT - 1);
+    paletteTerminals.value?.goTo(LAST);
+    await flushPromises();
+    expect(typingIn()).toBe(LAST);
+    expect(paletteTerminals.value?.currentSlotKey()).toBe(cellSlotKey(uuid(LAST, "c")));
   });
 });
