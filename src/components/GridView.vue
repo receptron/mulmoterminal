@@ -19,11 +19,8 @@ import { rosterRow, type RosterLookups, type RowChrome } from "./rosterRow";
 import { markUnreadSlot } from "./markUnreadKey";
 import type { BundledSkillName } from "../../common/bundledSkills";
 import {
-  setSession,
-  setCwd,
   setCellAgent,
   setCellParked,
-  closeCell,
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
@@ -352,8 +349,7 @@ function onAddTerminal() {
   }
   toggleLaunchPanel(null); // the cap lives there now, so every entry point shares it
 }
-const onSession = (uid: number, id: string) => (state.value = setSession(state.value, uid, id));
-const onCwd = (uid: number, cwd: string) => (state.value = setCwd(state.value, uid, cwd));
+const { onSession, onCwd } = gridSaves;
 const onAgent = (uid: number, report: AgentReport) => (state.value = setCellAgent(state.value, uid, report.agent, report.customAgent, report.account));
 const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(state.value, uid, parked));
 // Pass the on-screen order so closing the zoomed cell stays zoomed on its filmstrip
@@ -382,7 +378,7 @@ const onClose = (uid: number) => {
 function dropCell(closing: GridState["cells"][number]): void {
   recordClosedCellOf(closing, sessionMeta.get(activityKeyOf(closing) ?? ""));
   const onScreenOrder = displayCells.value.map((c) => c.uid);
-  state.value = closeCell(state.value, closing.uid, onScreenOrder);
+  closeInGrid(closing.uid, onScreenOrder, keepKeyboardInFront);
 }
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
@@ -461,7 +457,7 @@ provideConfigRefresh(loadConfig);
 // Office mode's one cell (officeCell.ts).
 // Mounted only there, the document tabs keep no watchers and no rows from before.
 const onOfficeChat = computed(() => router.currentRoute.value.name === OFFICE_ROUTE);
-useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value);
+const closeInGrid = useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value, gridSaves.startedUnasked);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the

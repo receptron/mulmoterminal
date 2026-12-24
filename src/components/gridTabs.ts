@@ -186,6 +186,9 @@ export const storedCellAgent = (agent: TerminalAgent): Cell["agent"] => (agent =
 
 // Record which agent a cell launched, so a reloaded cell reconnects to the right endpoint.
 export function setCellAgent(state: GridState, uid: number, agent: TerminalAgent, customAgent: string | null = null, account: string | null = null): GridState {
+  // A launch reports its agent even when the cell was made for it. That is no change, and must not save the grid.
+  const isSame = (c: Cell): boolean => c.agent === storedCellAgent(agent) && (c.customAgent ?? null) === customAgent && (c.account ?? null) === account;
+  if (state.cells.some((c) => c.uid === uid && isSame(c))) return state;
   // Claude is the ABSENT case, so switching back to it removes the key rather than setting it
   // to undefined — a persisted cell round-trips through JSON, where only the former survives.
   //

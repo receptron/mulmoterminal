@@ -52,6 +52,7 @@ Entries here are folded into the next release's heading when it ships.
 - A terminal or chat behind the GitHub board, or another full-screen view, could take the keyboard, so keys went to a session not on screen (#4240). Nothing in the grid can hold the keyboard while a view covers it, and it goes back to where it was when the view closes.
 - In office mode, the tab of a conversation in which two documents were opened close together could be named after the one shown first (#4269).
 - A remote cell's terminal, which appears once the list of remote hosts has loaded, could take the keyboard from the terminal the user was in by then, so the next keys went to the remote one (#4239). It now takes the keyboard only when nothing on screen is being typed in.
+- In MulmoOffice, a conversation that closed gave its place to whatever terminal was beside it (#4219): a shell, or another project's. Another conversation takes it now, and with none left a new one starts, or waits until the chat is on screen when you are in Documents or Collections. What you are typing somewhere else keeps the keyboard. Closing an enlarged terminal outside MulmoOffice still goes to the one beside it.
 
 ## mulmoterminal@17.5.2 — 2026-12-22
 
