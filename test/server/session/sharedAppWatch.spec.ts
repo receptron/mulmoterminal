@@ -353,21 +353,19 @@ describe("useSharedApp — watching a collection", () => {
     expect(term.sent).toHaveLength(1);
   });
 
-  it.each([
-    ["the user to stop typing", () => void term.quietFor.set(SESSION, 200), () => void term.quietFor.set(SESSION, 60_000)],
-    ["text the host left in the input box to be gone", () => void (term.textLeft = true), () => void (term.textLeft = false)],
-  ])("waits for %s", async (_what, hold, release) => {
+  it.each(["the user to stop typing", "text left in the input box to be gone"])("waits for %s", async (what) => {
     publish();
     await watch();
     settle();
-    hold();
+    term.textLeft = what.startsWith("text");
+    term.quietFor.set(SESSION, term.textLeft ? 60_000 : 200);
     bag.listeners[0].fire(1);
     await vi.advanceTimersByTimeAsync(COALESCE_MS + HOLD_MS);
-    // An agent's input box keeps a half-written draft until it is submitted, so our line would be
-    // submitted merged with it. The phone may empty that box because the user asked for that send;
-    // nothing the user did not ask for gets to throw their sentence away.
+    // The box keeps what is in it until it is submitted, so our line would go out merged with it. Nothing the user
+    // did not ask for gets to throw their sentence away either.
     expect(term.sent).toHaveLength(0);
-    release();
+    term.textLeft = false;
+    term.quietFor.set(SESSION, 60_000);
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     expect(term.sent).toHaveLength(1);
   });

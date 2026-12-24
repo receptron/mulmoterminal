@@ -121,15 +121,22 @@ it("keeps that notice back while text of the host's is left in the author's inpu
   expect(typed).toHaveLength(1);
 });
 
+const INPUT_BOX = "\u276f \n  ? for shortcuts";
+
 // No hook reports an Escape: only the key and the screen say that the prompt is gone.
-it("tells of no prompt that the user has dismissed while the author's own input was looked at", async () => {
+it.each([
+  ["a background agent's work", BACKGROUND_WORK],
+  ["the notification of that prompt", { event: "Notification", notificationType: "permission_prompt" }],
+])("tells of no prompt that the user has dismissed while the author's own input was looked at, with %s as the newest hook", async (_what, newest) => {
   at = Date.now() - 1000;
   hook({ event: "PermissionRequest", toolName: "Bash" });
-  hook(BACKGROUND_WORK);
+  hook(newest);
+  expect(await waits()).toBe(true);
   const { typed, again } = await notice(
     () => false,
     () => {
-      screen = "\u276f \n  ? for shortcuts";
+      if (screen === INPUT_BOX) return;
+      screen = INPUT_BOX;
       noteInput(REVIEWER, "\u001b");
     },
   );

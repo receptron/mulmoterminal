@@ -188,17 +188,21 @@ const typeAndSubmit = async (
   isGivenUp: () => boolean,
 ): Promise<void> => {
   const recipient = deps.recipient?.(sessionId);
-  if (await isBlocked()) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
-  if (deps.recipient?.(sessionId) !== recipient) throw new NotTypedError(sessionId);
+  // What a check found is of the agent that is there after it, so who that is comes first.
+  const isAnother = (): boolean => deps.recipient?.(sessionId) !== recipient;
+  const isHeld = await isBlocked();
+  if (isAnother()) throw new NotTypedError(sessionId);
+  if (isHeld) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
   if (isGivenUp()) throw new GivenUpError(sessionId);
   const pasted = paste(deps, sessionId, safe);
   if (pasted.toAgent) deps.noteBox?.(sessionId, true);
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
-  if (await isBlocked()) {
+  const isHeldNow = await isBlocked();
+  if (isAnother()) throw new SubmitLostError(sessionId);
+  if (isHeldNow) {
     if (pasted.outcome !== "written") throw new SubmitLostError(sessionId);
     throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
   }
-  if (deps.recipient?.(sessionId) !== recipient) throw new SubmitLostError(sessionId);
   // Also after a paste that is not certain: left in the box, it would go out with the next message.
   const submitted = pasted.submit();
   if (pasted.outcome !== "written" || submitted !== "written") throw new SubmitLostError(sessionId);
