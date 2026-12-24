@@ -88,6 +88,8 @@ export function verdictFor(reply: string, head: string): CodexVerdict | null {
 /** Why `reviewer` may not review `target`, or null: a session reviews one PR, since its reply is
  *  matched by its last turn and ending either loop would close it under the other. */
 export function reviewerRefusal(loops: Iterable<ReviewLoop>, target: ReviewTarget, reviewer: string): string | null {
+  // One that is still to be started is no session yet, and there can be several.
+  if (reviewer === "") return null;
   const key = loopKey(target);
   const other = [...loops].find((loop) => loop.reviewer === reviewer && loopKey(loop) !== key);
   return other === undefined ? null : `Session ${reviewer} is already reviewing ${other.repo}#${other.pr}; start another reviewer for this PR.`;
