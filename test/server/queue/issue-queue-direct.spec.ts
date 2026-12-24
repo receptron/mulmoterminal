@@ -123,16 +123,18 @@ describe("a start that somebody else asks for", () => {
   ])("goes by the repository that is asked for: its issue %s", async (_what, outside, starts) => {
     world.limit = 3;
     await startedBy(ask(7, "a/one"), USER);
-    world.factsIn.set(outside, { ...INSIDE, isFromInside: false });
+    world.factsIn.set(outside, { ...INSIDE, isFromInside: false, createdAtMs: world.now + 1000 });
     world.facts.set(8, { ...INSIDE, createdAtMs: world.now + 1000 });
     spawn.mockClear();
-    await world.starter.start(ask(8, "b/two"), "s-7");
+    const said = await world.starter.start(ask(8, "b/two"), "s-7");
+    expect(typeof said === "string" ? said : "started").toContain(starts ? "started" : "somebody outside");
     expect(startedIssues()).toEqual(starts ? [8] : []);
     world.facts.set(9, { ...INSIDE, createdAtMs: world.now + 1000 });
     world.factsIn.set(outside.replace("#8", "#9"), { ...INSIDE, isFromInside: false, createdAtMs: world.now + 1000 });
     await world.queue.add(ask(9, "b/two"), "s-7");
     await settled();
     expect(startedIssues()).toEqual(starts ? [8, 9] : []);
+    expect(saved().find(({ issue }) => issue === 9)).toMatchObject(starts ? { state: "running" } : { state: "held", held: "outsider" });
   });
 });
 
