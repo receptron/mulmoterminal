@@ -1,0 +1,155 @@
+// A terminal opened from the grid is on the page the grid turns to, and has the keyboard, in any order of the tiles (#4312).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, onMounted, ref } from "vue";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { router } from "../../../src/router";
+import { MAX_TERMINALS, PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import LaunchPanel from "../../../src/components/LaunchPanel.vue";
+
+vi.mock("../../../src/composables/usePubSub", () => {
+  const nothing = () => () => undefined;
+  return { usePubSub: () => ({ subscribe: nothing, onReconnect: nothing, onConnect: nothing }) };
+});
+vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  focus: (key: string) => document.querySelector<HTMLElement>(`[data-slot="${key}"]`)?.focus(),
+}));
+
+const COUNT = PAGE_SIZE * 2;
+const NEW = COUNT;
+const SCRIPT = { source: "script", index: 0, label: "dev", cwd: "/w" };
+const uuid = (n: number, digit: string): string =>
+  `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
+
+// It focuses itself as it attaches, the line attach() runs.
+const Terminal = defineComponent({
+  props: { cell: { type: Object as () => Cell, required: true } },
+  setup({ cell }) {
+    const input = ref<HTMLElement | null>(null);
+    onMounted(() => input.value && attachMayTakeFocus(input.value) && input.value.focus());
+    return () => h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
+  },
+});
+const Grid = defineComponent({
+  name: "TerminalGrid",
+  props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
+  emits: ["focus-cell", "run-spare", "cell-shortcut", "new-here"],
+  setup:
+    (props, { emit }) =>
+    () =>
+      h(
+        "div",
+        props.cells.map((cell) => h("div", { key: cell.uid, "data-uid": cell.uid, onFocusin: () => emit("focus-cell", cell.uid) }, [h(Terminal, { cell })])),
+      ),
+});
+const GridView = (await import("../../../src/components/GridView.vue")).default;
+
+let wrapper: VueWrapper | null = null;
+let idle: readonly number[] = [];
+const upTo = (count: number, from = 0): number[] => Array.from({ length: count }, (_, n) => n + from);
+const shown = (): number[] => [...document.querySelectorAll<HTMLElement>("[data-uid]")].map((tile) => Number(tile.dataset.uid));
+const typingIn = (): number => Number(document.activeElement?.getAttribute("data-terminal") ?? NaN);
+const stored = (): { cells: Cell[]; expanded: number | null } => JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
+
+const open = async (sortMode: string, page: number, more: { expanded?: number; count?: number } = {}): Promise<VueWrapper> => {
+  const { expanded = null, count = COUNT } = more;
+  const cells = upTo(count).map((uid) => ({ uid, id: uuid(uid, "c"), session: uuid(uid, "a"), cwd: `/w/${uid}` }));
+  localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded, page, nextUid: count, sortMode }));
+  wrapper = mount(GridView, { attachTo: document.body, global: { stubs: { TerminalGrid: Grid, AppToolbar: true, SettingsModal: true } } });
+  await flushPromises();
+  return wrapper;
+};
+
+type Start = (grid: VueWrapper, from: number) => Promise<void>;
+const fromCell =
+  (event: string, payload: unknown): Start =>
+  async (grid, from) => {
+    grid.findComponent(Grid).vm.$emit(event, from, payload);
+    await flushPromises();
+  };
+const fromPanel =
+  (event: string, payload: unknown): Start =>
+  async (grid, from) => {
+    await fromCell("new-here", undefined)(grid, from);
+    grid.findComponent(LaunchPanel).vm.$emit(event, payload);
+    await flushPromises();
+  };
+const STARTS: Record<string, Start> = {
+  "a terminal beside this one": fromCell("cell-shortcut", "terminal-new-adjacent"),
+  "a script from the Run menu": fromCell("run-spare", SCRIPT),
+  "a launcher from the panel": fromPanel("launch", { launcher: { shell: true, label: "shell" }, cwd: "/w" }),
+  "a script from the panel": fromPanel("run", SCRIPT),
+};
+const typeIn = (uid: number): void => document.querySelector<HTMLElement>(`[data-terminal="${uid}"]`)?.focus();
+
+beforeEach(async () => {
+  localStorage.clear();
+  idle = [];
+  await router.replace("/terminals");
+  globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+    const rows = upTo(COUNT).map((uid) => [uuid(uid, "a"), { working: !idle.includes(uid), waiting: false, event: null }]);
+    if (String(url).includes("/api/activity")) return Response.json(Object.fromEntries(rows));
+    if (String(url).includes("/api/config")) return Response.json({ cwd: "/w" });
+    if (String(url).includes("/api/sessions/unplaced")) return Response.json({ sessions: [] });
+    return Response.json({});
+  });
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+});
+
+describe.each(Object.entries(STARTS))("%s", (_name, start) => {
+  it("stays on the page of the sorted tiles that has it", async () => {
+    idle = upTo(PAGE_SIZE, PAGE_SIZE);
+    const grid = await open("auto", 0);
+    typeIn(PAGE_SIZE + 2);
+    await start(grid, PAGE_SIZE + 2);
+    expect(shown()).toEqual([...upTo(3, PAGE_SIZE), NEW, ...upTo(PAGE_SIZE - 4, PAGE_SIZE + 3)]);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it("has the keyboard on a page turned to, where it is neither the first nor the last", async () => {
+    idle = [...upTo(3), ...upTo(6, PAGE_SIZE + 3)];
+    const grid = await open("auto", 1);
+    typeIn(5);
+    await start(grid, 5);
+    expect(shown()).toEqual([0, 1, 2, NEW, ...upTo(5, PAGE_SIZE + 3)]);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it("is beside the one it was opened from in manual order", async () => {
+    const grid = await open("manual", 0);
+    typeIn(2);
+    await start(grid, 2);
+    expect(shown()).toEqual([0, 1, 2, NEW, ...upTo(PAGE_SIZE - 4, 3)]);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it("is on the next page after the last tile of one in manual order", async () => {
+    const grid = await open("manual", 0);
+    typeIn(PAGE_SIZE - 1);
+    await start(grid, PAGE_SIZE - 1);
+    expect(shown()).toEqual([NEW, ...upTo(PAGE_SIZE - 1, PAGE_SIZE)]);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it("is the enlarged one when a terminal is enlarged", async () => {
+    const grid = await open("auto", 0, { expanded: 4 });
+    await start(grid, 4);
+    expect(stored().expanded).toBe(NEW);
+    expect(typingIn()).toBe(NEW);
+  });
+});
+
+// The panel does not open on a full grid.
+it.each(["a terminal beside this one", "a script from the Run menu"])("%s is not added to a full grid, which stays as it is", async (name) => {
+  const grid = await open("manual", 0, { count: MAX_TERMINALS });
+  typeIn(2);
+  await STARTS[name]?.(grid, 2);
+  expect(stored().cells).toHaveLength(MAX_TERMINALS);
+  expect(shown()).toEqual(upTo(PAGE_SIZE));
+  expect(typingIn()).toBe(2);
+});

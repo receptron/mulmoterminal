@@ -57,7 +57,9 @@ const Terminal = defineComponent({
       if (!input.value || takeAttachFocusHold(cellSlotKey(cell.id))) return;
       if (attachesWithFocus && attachMayTakeFocus(input.value)) input.value.focus();
     });
-    return () => h("textarea", { ref: input, class: "xterm-helper-textarea", "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
+    // focus() finds a terminal by its slot, and does nothing for a cell that has none yet.
+    const slot = attachesWithFocus ? cellSlotKey(cell.id) : undefined;
+    return () => h("textarea", { ref: input, class: "xterm-helper-textarea", "data-slot": slot, "data-terminal": cell.uid });
   },
 });
 const Grid = defineComponent({

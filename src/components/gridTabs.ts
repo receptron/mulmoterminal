@@ -279,11 +279,11 @@ export function jumpTo(state: GridState, uid: number, order: readonly number[]):
   return zoomedUid(state) !== null ? { ...state, expanded: uid } : revealCell(state, uid, order);
 }
 
-// The Run button opened a script in a spare cell next to the cell that triggered it.
-// On the host of the cell it was run from: a remote cell's Run menu and header buttons are the remote's.
-export function runScriptInNewCell(state: GridState, afterUid: number, command: NonNullable<Cell["command"]>): GridState {
-  const remoteHost = state.cells.find((c) => c.uid === afterUid)?.remoteHost;
-  return insertCellAfter(state, afterUid, { session: null, cwd: null, command, ...(remoteHost ? { remoteHost } : {}) });
+/** The spare cell for a script run from the cell `fromUid`, on the host of that one: a remote cell's Run menu and header
+ *  buttons are the remote's. */
+export function spareScriptCell(cells: readonly Cell[], fromUid: number, command: NonNullable<Cell["command"]>): NewCell {
+  const remoteHost = cells.find((c) => c.uid === fromUid)?.remoteHost;
+  return { session: null, cwd: null, command, ...(remoteHost ? { remoteHost } : {}) };
 }
 
 // Close a cell: drop it and reflow the list (later cells pack forward across

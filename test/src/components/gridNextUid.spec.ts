@@ -7,7 +7,7 @@ import {
   initialState,
   insertCellAfter,
   parseGridState,
-  runScriptInNewCell,
+  spareScriptCell,
   setSession,
   shellCell,
   type GridState,
@@ -25,7 +25,7 @@ function step(state: GridState, random: ReturnType<typeof seededRandom>): GridSt
   const op = random.below(6);
   if (op === 0) return insertCellAfter(state, anyUid, shellCell("/w"));
   if (op === 1) return closeCell(state, anyUid);
-  if (op === 2) return runScriptInNewCell(state, anyUid, { source: "script", index: 0, label: "dev", cwd: "/w" });
+  if (op === 2) return insertCellAfter(state, anyUid, spareScriptCell(state.cells, anyUid, { source: "script", index: 0, label: "dev", cwd: "/w" }));
   if (op === 3) return newOfficeChat(state, "/w");
   // A cell with a session is what a re-read keeps; without these the re-read would keep almost nothing.
   if (op === 4) return setSession(state, anyUid, `00000000-0000-4000-8000-${String(random.below(1e12)).padStart(12, "0")}`);
