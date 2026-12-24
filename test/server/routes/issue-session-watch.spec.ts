@@ -64,6 +64,7 @@ beforeEach(() => {
   prOf.mockReset();
   prOf.mockImplementation(async (_repo, branch) => prs.get(branch) ?? null);
   noteEnded.mockReset();
+  noteEnded.mockResolvedValue(true);
   closeFinished.mockReset();
   closeFinished.mockImplementation(async (closing) => `Closed implementer session ${closing.session}.`);
 });
@@ -119,7 +120,7 @@ describe("watchIssueSessions", () => {
     prs.set("issue/7", { number: 9, state: "CLOSED" });
     running.delete("s-2");
     const order: string[] = [];
-    noteEnded.mockImplementation(async (entry) => void order.push(`ended ${entry.session}`));
+    noteEnded.mockImplementation(async (entry) => order.push(`ended ${entry.session}`) > 0);
     closeFinished.mockImplementation(async (entry) => {
       order.push(`close ${entry.session}`);
       return "";
@@ -131,13 +132,20 @@ describe("watchIssueSessions", () => {
   it("tells the starter of an end only once that is saved", async () => {
     running.delete("s-2");
     let save = (): void => undefined;
-    noteEnded.mockReturnValue(new Promise((resolve) => (save = resolve)));
+    noteEnded.mockReturnValue(new Promise((resolve) => (save = () => resolve(true))));
     const looking = watchIssueSessions(deps());
     await vi.waitFor(() => expect(noteEnded).toHaveBeenCalled());
     expect(deliver).not.toHaveBeenCalled();
     save();
     await looking;
     expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves an end that a server going down did not note to the next one", async () => {
+    running.delete("s-2");
+    noteEnded.mockResolvedValue(false);
+    await watchIssueSessions(deps());
+    expect(deliver).not.toHaveBeenCalled();
   });
 
   it("does not finish an ended implementer on a pass gh could not answer, and sees its merge later", async () => {

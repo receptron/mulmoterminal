@@ -9,13 +9,14 @@ import path from "node:path";
 import { makeTempDir } from "../../../support/tempDir.js";
 import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "../../git/wtTestUtil.js";
 
-const known = vi.hoisted(() => ({ held: [] as string[] | null, canReadCopilot: true }));
+const known = vi.hoisted(() => ({ held: [] as string[] | null, dirs: new Map<string, string>() as Map<string, string> | null, canReadCopilot: true }));
 // The real tmux server must not be probed from a test: mocked to "nobody holds anything", which
 // leaves the in-process socket as the only signal — exactly the case being set up below.
 vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxAttachedCountsAsync: async () => new Map<string, number>(),
   tmuxHeldIfInstalled: async () => known.held,
+  tmuxAgentDirs: async () => known.dirs,
 }));
 vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -25,9 +26,9 @@ vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOr
   },
 }));
 
-const { certainOccupancy, claimLaunch, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
+const { certainOccupancy, claimLaunch, requireNoAgentIn, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
 const { createWorktree, gitTopLevel } = await import("../../../../server/git/worktrees.js");
-const { ptys } = await import("../../../../server/session/registry.js");
+const { hiddenSessions, ptys } = await import("../../../../server/session/registry.js");
 const { projectSessionsDir } = await import("../../../../server/session/project-dir.js");
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
@@ -94,6 +95,41 @@ describe.skipIf(!hasGit)("certainOccupancy", () => {
   it("needs no copilot sessions where nothing has survived", async () => {
     known.canReadCopilot = false;
     expect((await certainOccupancy(worktree)).session).toBeNull();
+  });
+});
+
+describe.skipIf(!hasGit)("requireNoAgentIn", () => {
+  afterEach(() => {
+    known.dirs = new Map();
+    hiddenSessions.delete(SESSION);
+  });
+  const started = (agent: string, cwd: string) => ptys.set(SESSION, { cwd, agent } as never);
+
+  it("lets nobody in beside an agent whose conversation no list has", async () => {
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    known.dirs = new Map([[SESSION, worktree]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow(`${SESSION} already works in`);
+    known.dirs = new Map([[SESSION, path.join(worktree, "server")]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    known.dirs = new Map([[SESSION, `${worktree}-2`]]);
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    known.dirs = null;
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("tmux did not say");
+  });
+
+  it("counts a terminal here that is in no tmux, a hidden one too, but not a shell", async () => {
+    started("shell", worktree);
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    started("muse", worktree);
+    hiddenSessions.add(SESSION);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+  });
+
+  it("knows the worktree by another spelling", async () => {
+    const link = path.join(home, "link");
+    symlinkSync(worktree, link);
+    known.dirs = new Map([[SESSION, link]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
   });
 });
 

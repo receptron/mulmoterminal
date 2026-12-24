@@ -17,13 +17,16 @@ const USERS_TERMINAL = "a terminal the user opened as a new one (one that was op
 
 export const nameOf = ({ repo, issue }: { repo: string; issue: number }): string => `${repo}#${issue}`;
 
+// A server that stops in the middle of a start leaves it as starting, though its agent may be at work.
+const isAtWork = ({ state }: QueuedIssue): boolean => state === "starting" || state === "running";
+
 /** `work` is what the session was at work on when it asked, which may have ended since. */
 export function askerOf(
   items: ReadonlyMap<string, QueuedIssue>,
   session: string,
   { isUsers = false, work }: { isUsers?: boolean; work?: QueuedIssue | undefined } = {},
 ): Asker {
-  const of = work ?? [...items.values()].find((item) => item.state === "running" && item.run?.session === session);
+  const of = work ?? [...items.values()].find((item) => isAtWork(item) && item.run?.session === session);
   if (of) return { kind: "implementer", of };
   return { kind: isUsers ? "user" : "helper" };
 }
@@ -45,7 +48,7 @@ function factsRefusal(request: StartRequest, facts: Looked): string | null {
 function askerRefusal(request: StartRequest, asker: Asker, facts: IssueFacts): string | null {
   if (asker.kind === "helper") return `Only ${USERS_TERMINAL}, or an implementer that found the issue in its work, can queue one.`;
   if (asker.kind === "user") return null;
-  const { beganAtMs } = asker.of;
+  const beganAtMs = asker.of.beganAtMs ?? asker.of.run?.startedAtMs ?? null;
   // GitHub says the time to the second.
   if (beganAtMs !== null && facts.createdAtMs >= Math.floor(beganAtMs / SECOND_MS) * SECOND_MS) return null;
   return `${nameOf(request)} is older than your work on ${nameOf(asker.of)}, so it did not come out of it. Tell the user about it instead.`;
@@ -107,8 +110,7 @@ export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | nul
 export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker, existing: QueuedIssue | undefined): string | null {
   if (asker.kind !== "user") return `Only ${USERS_TERMINAL} can take an issue out of the queue.`;
   if (existing === undefined) return `${nameOf(issue)} is not in the queue.`;
-  const isAtWork = existing.state === "starting" || existing.state === "running";
-  return isAtWork ? `${nameOf(existing)} is being worked on. The user can close its cell to stop it.` : null;
+  return isAtWork(existing) ? `${nameOf(existing)} is being worked on. The user can close its cell to stop it.` : null;
 }
 
 export const hold = (item: QueuedIssue, held: HeldReason, detail: string | null = null): QueuedIssue => ({ ...item, state: "held", held, detail });

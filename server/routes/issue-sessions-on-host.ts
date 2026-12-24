@@ -4,7 +4,7 @@ import type { Express } from "express";
 import { forgeFromRepoEntry } from "../git/forge-host.js";
 import { removeImplementerWorktree } from "../git/implementer-worktree.js";
 import { isWorktreeInUse } from "../git/worktree-cleanup.js";
-import { startIssueWork } from "../git/issue-work.js";
+import { startIssueWork, type StartIssueWorkDeps } from "../git/issue-work.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
 import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
 import { issueQueueOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
@@ -23,7 +23,7 @@ import { getMaxIssueSessions } from "../config/config-routes.js";
 import { markUnplacedSession, ptys } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
-import { certainOccupancy } from "../session/credentials/worktree-session-limit.js";
+import { certainOccupancy, requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 
 export interface IssueSessionsHost {
@@ -46,6 +46,14 @@ async function queueRefusal(repo: string, { cloneOf, reviewSettingsIn }: IssueSe
 }
 
 const reviewRefusal = (settings: ReviewSettings | string): string | null => (typeof settings === "string" ? settings : null);
+
+/** Asked right before the spawn, while the launch holds its claim on the worktree: a new one could have been entered too. */
+const whereNobodyWorks =
+  (spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
+  async (worktree, seed, branch) => {
+    await requireNoAgentIn(worktree);
+    return spawnSeeded(worktree, seed, branch);
+  };
 
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
  *  review loops so an implementer's reviewers close with it. What it answers starts them on what is saved: not before the
@@ -80,7 +88,8 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
     cloneOf,
     reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
     newSessionId: randomUUID,
-    startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded, occupancyOf: certainOccupancy }),
+    startWork: (repo, issue, dir, spawnSeeded) =>
+      startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(spawnSeeded), occupancyOf: certainOccupancy }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),

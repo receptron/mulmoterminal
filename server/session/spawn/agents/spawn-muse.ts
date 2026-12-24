@@ -20,6 +20,7 @@ import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
+import { isAtWorkOnHost } from "../../agents-at-work.js";
 import { claimedMuseSessions, ptys, rememberMuseSession } from "../../registry.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
@@ -31,7 +32,7 @@ const seedFor = (sessionId: string, prompt: string | null): string | null => (pr
 
 export function createMuseSpawner(deps: SpawnDeps) {
   function captureMuseSession(sessionId: string, cwd: string, before: ReadonlySet<string>): void {
-    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !ptys.has(sessionId) })
+    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !ptys.has(sessionId) && !isAtWorkOnHost(sessionId) })
       .then((id) => {
         if (!id) return;
         claimedMuseSessions.add(id);

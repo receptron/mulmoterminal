@@ -24,8 +24,8 @@ export interface IssueSessionWatchDeps {
   deliver: (parent: string, text: string, ended: () => boolean) => Promise<void>;
   /** Tell a starter that its implementer waits for the user, while it does (holdNotice.ts). */
   tellHeld: (notice: HoldNotice) => Promise<void>;
-  /** Its session ended before its PR did. */
-  noteEnded: (entry: IssueSession) => Promise<void>;
+  /** Its session ended before its PR did. False when the next server is to tell of it. */
+  noteEnded: (entry: IssueSession) => Promise<boolean>;
   /** Close an implementer whose PR was merged or closed (#3428), answering what it closed and kept. */
   closeFinished: (entry: IssueSession) => Promise<string>;
 }
@@ -82,7 +82,7 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   if (step.event === null) return;
   const prEnd = step.finished === "merged" || step.finished === "closed" ? step.finished : null;
   // Before the starter is told: a server that stops in between would tell it again.
-  if (step.finished === "ended") await deps.noteEnded(entry);
+  if (step.finished === "ended" && !(await deps.noteEnded(entry))) return;
   const closed = prEnd === null ? "" : ` ${await closeFinished(deps, entry)}`;
   const { parent } = entry;
   if (parent === null) return;

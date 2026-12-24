@@ -16,15 +16,29 @@ export interface ReviewWorkspaceDeps {
   spawn: SpawnIssueSession;
   recordSpawn: (child: string, parent: string) => void;
   markVisible: (session: string, agent: TerminalAgent) => void;
+  isRunning: (session: string) => boolean;
 }
 
 export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
   // The clone each worktree was made from: `git worktree` is asked from there, and the repository's
   // default clone may have changed since.
   const cloneOfWorkspace = new Map<string, string>();
-  const dropWorkspace = async (workspace: string): Promise<void> => {
+  // Who was put in each: the reviewers, and a mark for one on its way. A pull request has one worktree, and its next reviewer
+  // may come before the last one is closed.
+  const putIn = new Map<string, Set<string | symbol>>();
+  const membersOf = (workspace: string): Set<string | symbol> => {
+    const members = putIn.get(workspace) ?? new Set();
+    putIn.set(workspace, members);
+    return members;
+  };
+  const isThere = (member: string | symbol): boolean => typeof member === "symbol" || deps.isRunning(member);
+  /** Removes the worktree that `member` leaves, unless another is in it. */
+  const leave = async (workspace: string, member: string | symbol): Promise<void> => {
+    const members = membersOf(workspace);
+    members.delete(member);
     const clone = cloneOfWorkspace.get(workspace);
-    if (clone === undefined) return;
+    if (clone === undefined || [...members].some(isThere)) return;
+    putIn.delete(workspace);
     try {
       const failed = await removeReviewWorktree(deps.worktree, clone, workspace);
       if (failed === null) cloneOfWorkspace.delete(workspace);
@@ -38,16 +52,23 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
       const clone = await deps.cloneOf(spec.repo);
       if (clone === null) return `no local clone of ${spec.repo} is known to MulmoTerminal`;
       const workspace = reviewWorktreeDir(deps.root(), spec.repo, spec.pr);
+      const onItsWay = Symbol(workspace);
+      const members = membersOf(workspace);
+      members.add(onItsWay);
       const placed = await checkoutReviewHead(deps.worktree, clone, workspace, spec.pr, spec.head);
-      if (placed !== null) return placed;
+      if (placed !== null) {
+        members.delete(onItsWay);
+        return placed;
+      }
       cloneOfWorkspace.set(workspace, clone);
       try {
         const spawned = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true });
+        members.add(spawned.sessionId).delete(onItsWay);
         deps.recordSpawn(spawned.sessionId, spec.author);
         deps.markVisible(spawned.sessionId, spec.agent);
         return { session: spawned.sessionId, workspace };
       } catch (err) {
-        await dropWorkspace(workspace);
+        await leave(workspace, onItsWay);
         return `could not start the reviewer: ${messageOf(err)}`;
       }
     },
@@ -57,7 +78,7 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
       return checkoutReviewHead(deps.worktree, clone, loop.workspace, loop.pr, head);
     },
     drop: async (loop) => {
-      if (loop.workspace !== null) await dropWorkspace(loop.workspace);
+      if (loop.workspace !== null) await leave(loop.workspace, loop.reviewer);
     },
   };
 }

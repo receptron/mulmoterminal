@@ -297,6 +297,43 @@ function heldBack(): () => void {
 }
 
 /** The same for what an issue is. */
+it.each([
+  ["running", 0],
+  ["starting", 0],
+  ["starting", 5000],
+])("holds an implementer that was saved as %s to its work, though it ends before it is known who runs", async (state, laterMs) => {
+  world.limit = 5;
+  await startedBy(ask(7), USER);
+  await world.queue.idle();
+  world.disk = saved().map((item) => ({ ...item, state, ...(state === "starting" ? { beganAtMs: null } : {}) }));
+  restart();
+  let look = (): void => undefined;
+  world.lookDelay = new Promise((resolve) => (look = resolve));
+  world.facts.set(8, { ...INSIDE, createdAtMs: laterMs === 0 ? INSIDE.createdAtMs : NOW + laterMs });
+  const starting = world.starter.start(ask(8), "s-7");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  world.running.delete("s-7");
+  look();
+  const said = await starting;
+  if (laterMs === 0) expect(said).toContain("older than your work");
+  else expect(saved().find(({ issue }) => issue === 8)?.from).toBe("o/r#7");
+});
+
+describe("a server that stops while an end is being noted", () => {
+  it("says so, and leaves it to the next one", async () => {
+    const entry = await startedBy(ask(7), USER);
+    expect(await world.queue.noteEnded(entry)).toBe(true);
+    world.limit = 5;
+    const other = await startedBy(ask(8), USER);
+    const noting = world.queue.noteEnded(other);
+    const stopping = world.queue.stop();
+    expect(await noting).toBe(false);
+    await stopping;
+    expect(await world.queue.noteEnded(other)).toBe(false);
+    expect(saved().find(({ issue }) => issue === 8)?.state).toBe("running");
+  });
+});
+
 function factsHeldBack(): () => void {
   let answer: () => void = () => undefined;
   world.factsDelay = new Promise<void>((resolve) => (answer = resolve));
