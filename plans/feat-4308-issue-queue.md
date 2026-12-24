@@ -55,6 +55,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   tried again with its implementer. A pull request has one review worktree, which goes with the last reviewer that runs in it. The list goes on saying what was left when the pull request is merged later.
 - **An issue nobody can look at does not stand in the way.** While GitHub does not answer it stays in the queue, with that said in the list, and the
   others go first. When GitHub says that there is none, or none this login may see, that counts as a failed start: after a few it is held.
+  It is asked once for each start, so that a second silence cannot count as a failure.
+- **Only the queue's own tries count.** Who starts an issue directly is told why it failed, and the issue stays as it was.
 - **What happened but could not be saved is saved by the next pass**, and once more when the server stops.
 - **A session asks as what it was when it asked.** An implementer whose work ends before the answer does not get a helper's say by it.
   What it is at work on is read as the request comes in, after every change asked for before, and once more when the implementers of the server before are known.

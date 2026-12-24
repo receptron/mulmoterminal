@@ -36,8 +36,9 @@ export interface IssueSessionRouteDeps {
   limit: () => number;
   /** The repository's default clone here, or null when none is configured. */
   cloneOf: (repo: string) => Promise<string | null>;
-  /** startIssueWork, with the spawn it seeds the worktree through. */
-  startWork: (repo: string, issue: number, dir: string, spawnSeeded: SpawnSeeded) => Promise<StartedWork>;
+  /** startIssueWork, with the spawn it seeds the worktree through. `isRead` when GitHub has just said what the issue is: asking again
+   *  could only fail. */
+  startWork: (repo: string, issue: number, dir: string, spawnSeeded: SpawnSeeded, known: { isRead: boolean }) => Promise<StartedWork>;
   /** Why an implementer working in this clone would stop at its review, or null. */
   reviewRefusal: (repo: string, dir: string) => string | null;
   newSessionId: () => string;
@@ -84,12 +85,14 @@ interface ClaimedStart {
   request: StartRequest;
   parent: string | null;
   claim: StartClaim;
+  /** By the queue, which has just asked GitHub what the issue is. */
+  isQueued: boolean;
 }
 
 /** The implementer, recorded, or why there is none. */
-async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, claim }: ClaimedStart, dir: string): Promise<IssueSession | string> {
+async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, claim, isQueued }: ClaimedStart, dir: string): Promise<IssueSession | string> {
   const spawned = { atMs: deps.now(), branch: "" };
-  const work = await deps.startWork(request.repo, request.issue, dir, async (cwd, _seed, branch) => {
+  const spawnSeeded: SpawnSeeded = async (cwd, _seed, branch) => {
     if (branch === null) throw new Error(`${cwd} is on no branch`);
     // Taken as the agent is spawned, after the worktree was found or cut: an earlier attempt's PR that
     // closes while that runs is still an earlier attempt's.
@@ -100,7 +103,8 @@ async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, 
       claim.assigned(session).catch((err: unknown) => console.error(`[startIssueSession] could not note the first prompt of ${session}: ${messageOf(err)}`));
     };
     return deps.spawn(request.agent, cwd, implementerSeed(request, parent), session, noteSent);
-  });
+  };
+  const work = await deps.startWork(request.repo, request.issue, dir, spawnSeeded, { isRead: isQueued });
   if (!work.ok || work.outcome === "resumed" || work.sessionId === undefined || work.worktree === undefined) return workFailure(deps, request, work);
   const entry: IssueSession = {
     session: work.sessionId,
@@ -136,13 +140,13 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
   const running = (): number => runningCount(deps.sessions.values(), new Set([...starting, ...deps.leaving.values()]));
-  const attempt = async (start: ClaimedStart, isQueued: boolean): Promise<IssueSession | string> => {
+  const attempt = async (start: ClaimedStart): Promise<IssueSession | string> => {
     const { request } = start;
     try {
       const dir = await deps.cloneOf(request.repo);
       if (dir === null) return `${request.repo} has no clone configured here, so there is nowhere to cut its worktree.`;
       // Nobody watches one the queue starts, so it must not come to a review it cannot have.
-      const refusal = isQueued ? deps.reviewRefusal(request.repo, dir) : null;
+      const refusal = start.isQueued ? deps.reviewRefusal(request.repo, dir) : null;
       return refusal ?? (await startImplementer(deps, start, dir));
     } catch (err) {
       return `Could not start ${request.repo}#${request.issue}: ${messageOf(err)}`;
@@ -156,7 +160,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   const saveAndAttempt = async (request: StartRequest, by: StartedBy): Promise<IssueSession | string> => {
     const claim = await deps.records.claim(request, by);
     if (typeof claim === "string") return claim;
-    const entry = await attempt({ request, parent: by.parent, claim }, by.seen !== undefined);
+    const entry = await attempt({ request, parent: by.parent, claim, isQueued: by.seen !== undefined });
     await (typeof entry === "string" ? claim.failed(entry) : claim.started(entry));
     return entry;
   };

@@ -564,6 +564,34 @@ describe("taking one out", () => {
     expect(await world.queue.drop(ask(8), USER)).toContain("being worked on");
   });
 
+  it.each<[string, () => Promise<unknown>]>([
+    ["held as an outsider's", () => (world.facts.set(7, OUTSIDE), world.queue.add(ask(7), USER))],
+    [
+      "held after its implementer ended",
+      async () => {
+        const { session } = await startedBy(ask(7), USER);
+        world.running.delete(session);
+        await watched();
+      },
+    ],
+    [
+      "done",
+      async () => {
+        await startedBy(ask(7), USER);
+        world.pr = { number: 3, state: "MERGED" };
+        await watched();
+      },
+    ],
+  ])("is done for one that is %s, for good", async (_what, given) => {
+    await given();
+    expect(["held", "done"]).toContain(stateOf(7));
+    expect(await world.queue.drop(ask(7), USER)).toContain("out of the queue");
+    expect(saved()).toEqual([]);
+    restart();
+    await looked();
+    expect(await world.queue.list()).toContain("empty");
+  });
+
   const OUTSIDE = { ...INSIDE, isFromInside: false };
   it.each([
     ["it is open", INSIDE],

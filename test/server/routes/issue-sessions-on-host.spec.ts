@@ -25,6 +25,8 @@ const world = vi.hoisted(() => ({
   issue: {} as object,
   prs: [] as object[],
   prAsks: 0,
+  /** GitHub answers `gh issue view`, which is asked beside the facts. */
+  canView: true,
   spawned: [] as unknown[][],
   savedAtSpawn: [] as unknown[],
 }));
@@ -38,7 +40,9 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
 vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runGh: async (args: string[]) => {
-    const [kind] = args;
+    const [kind, what, number] = args;
+    if (kind === "issue" && what === "view")
+      return { ok: world.canView, stdout: JSON.stringify({ number: Number(number), title: "Fix it", body: "" }), stderr: "" };
     if (kind === "pr") world.prAsks += 1;
     return { ok: true, stdout: JSON.stringify(kind === "pr" ? world.prs : { ...world.issue, number: Number(args.at(-1)?.split("/").at(-1)) }), stderr: "" };
   },
@@ -52,7 +56,9 @@ vi.mock("../../../server/git/worktree-identity.js", async (importOriginal) => ({
 }));
 vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  startIssueWork: async (_repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf }: StartIssueWorkDeps) => {
+  startIssueWork: async (repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf, fetchIssue }: StartIssueWorkDeps) => {
+    const { fetchIssueDetail } = await importOriginal<typeof import("../../../server/git/issue-work.js")>();
+    if ((await (fetchIssue ?? fetchIssueDetail)(repo, issue)) === null) return { ok: false, reason: "issue-not-found" };
     world.occupancyOf = occupancyOf;
     return {
       ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
@@ -158,7 +164,7 @@ beforeEach(() => {
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
   world.replaced = null;
   [world.reviewSettings, world.clone] = [{}, "/clone"];
-  world.prAsks = 0;
+  [world.prAsks, world.canView] = [0, true];
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
 afterEach(async () => {
@@ -206,6 +212,15 @@ it("takes no issue of a repository that has no clone here, or declares no review
   expect(await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER)).toContain("declares no reviewer");
   expect(await call("manageIssueQueue", { action: "list" }, USER)).toContain("is empty");
   expect(world.spawned).toEqual([]);
+});
+
+it("asks GitHub once what an issue of the queue is, and does ask for one that is started directly", async () => {
+  world.canView = false;
+  const made = await server();
+  await startedOne(made);
+  expect(world.spawned).toHaveLength(1);
+  expect(await made.call("startIssueSession", { ...ISSUE, issue: 8 }, USER)).toContain("issue-not-found");
+  expect(world.spawned).toHaveLength(1);
 });
 
 it("keeps to the names of the files that servers before it left", async () => {

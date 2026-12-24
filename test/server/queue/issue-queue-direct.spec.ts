@@ -6,7 +6,7 @@ import { USER, INSIDE, ask, world, spawn, watched, startedBy, startedIssues, sav
 beforeEach(newWorld);
 
 describe("a start that somebody else asks for", () => {
-  it("does not count its failure against the agent the issue waits for, but does for the same one", async () => {
+  it("does not count its failure against the queue, whichever agent it is for", async () => {
     world.limit = 0;
     await world.queue.add(ask(7), USER);
     await settled();
@@ -17,7 +17,7 @@ describe("a start that somebody else asks for", () => {
     expect(saved()[0]).toEqual(waiting);
     spawn.mockRejectedValueOnce(new Error("claude refused"));
     await world.starter.start(ask(7), USER);
-    expect(saved()[0]).toMatchObject({ state: "queued", agent: "claude", failedStarts: 1 });
+    expect(saved()[0]).toEqual(waiting);
   });
 
   it.each<[string, () => Promise<void>]>([

@@ -114,7 +114,7 @@ describe("startIssueSession", () => {
     const answer = await call(route(), req({ ...BODY, agent: "codex" }));
     expect(answer.chatId).toBe("s-1");
     expect(answer.message).toContain("1 of 2");
-    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function));
+    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { isRead: false });
     const [agent, cwd, seed] = spawn.mock.calls[0] ?? [];
     expect([agent, cwd]).toEqual(["codex", "/wt/7"]);
     expect(seed).toContain("mulmoterminal-issue-to-merge");
@@ -262,7 +262,7 @@ describe("startIssueSession", () => {
   it("knows a repository by one name, however it is written", async () => {
     const handler = route();
     await call(handler, req({ repo: "github.com/owner/repo", issue: 7 }));
-    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function));
+    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { isRead: false });
     expect((await call(handler, req(BODY))).message).toContain("already being worked on");
   });
 
