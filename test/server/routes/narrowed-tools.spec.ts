@@ -157,10 +157,11 @@ describe("/api/question for the chat view", () => {
     publish: () => {},
     sessionChannel: (id) => id,
     questionPaneEnabled: () => false,
-    permissionPending: () => false,
+    permissionPending: async () => dialogPending,
     idleNudge: () => false,
   });
   const call = routeCall(app);
+  let dialogPending = false;
   const QUESTIONS = [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }];
 
   it("answers null to the pane while the setting is off, and the dialog to the chat", async () => {
@@ -175,6 +176,9 @@ describe("/api/question for the chat view", () => {
     // And whether "no dialog" is the idle nudge: false too — a turn that went on after its dialog
     // reads the same to a client, and is not idle.
     expect((await call(`/api/question/${ID}?surface=chat`)).body).toMatchObject({ dialogPending: false, idleNudge: false });
+    dialogPending = true;
+    expect((await call(`/api/question/${ID}?surface=chat`)).body).toMatchObject({ dialogPending: true });
+    dialogPending = false;
   });
 
   it("refuses the pane's answer while the setting is off, and takes the chat's as far as the dialog check", async () => {

@@ -54,9 +54,6 @@ export const activity = new Map<string, Activity>(); // id -> { working, event, 
 // keeps it set from its first Stop, and a later Notification moves nothing there.
 export const lastHookEvent = new Map<string, string>();
 
-// The AskUserQuestion dialogs each session has open, by tool_use_id (open-questions.ts).
-export const openQuestions = new Map<string, ReadonlySet<string>>();
-
 // The permission dialog each session was last asked about, until the asking agent's next hook moves it on (#4027).
 export const permissionAsks = new Map<string, PermissionAsk>();
 

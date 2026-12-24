@@ -54,45 +54,25 @@ describe("resizeDecision", () => {
 });
 
 describe("holdsWidth", () => {
+  const DIALOG = { kind: "permission", at: 1 } as const;
+
   it("holds during a turn", () => {
-    expect(holdsWidth({ working: true }, undefined, false)).toBe(true);
-    expect(holdsWidth({ working: true }, "PreToolUse", false)).toBe(true);
-    // A dialog answered: the label stays on the record, but the newest hook has moved on.
-    expect(holdsWidth({ working: true, waiting: false, event: "Notification" }, "PostToolUse", false)).toBe(true);
+    expect(holdsWidth({ working: true })).toBe(true);
+    // A dialog answered in a viewed cell: the label stays, and nothing is left on record.
+    expect(holdsWidth({ working: true, waiting: false, event: "Notification", dialogs: [] })).toBe(true);
   });
 
   it("does not hold outside a turn, or for a session with no activity yet", () => {
-    expect(holdsWidth(undefined, undefined, false)).toBe(false);
-    expect(holdsWidth({}, "Notification", false)).toBe(false);
-    expect(holdsWidth({ working: false, waiting: true, event: "Notification" }, "Notification", false)).toBe(false);
-    expect(holdsWidth({ working: false }, "PreToolUse", false)).toBe(false);
+    expect([undefined, {}, { working: false }, { working: false, waiting: true, event: "Notification" }].map(holdsWidth)).toEqual([false, false, false, false]);
   });
 
-  it("does not hold while the turn is stopped on a question or permission dialog", () => {
-    expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, "Notification", false)).toBe(false);
-    expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, undefined, false)).toBe(false);
-    expect(holdsWidth({ working: true }, "Notification:elicitation_dialog", false)).toBe(false);
+  // #3895: a viewed cell never raises `waiting`, and viewing one clears it.
+  it.each(["question", "permission", "form"] as const)("does not hold while a %s is on record, whatever the flags say", (kind) => {
+    expect(holdsWidth({ working: true, dialogs: [{ ...DIALOG, kind }] })).toBe(false);
+    expect(holdsWidth({ working: true, waiting: true, event: "PreToolUse", dialogs: [{ ...DIALOG, kind, agentId: "background" }] })).toBe(false);
   });
 
-  // #3895: a viewed cell never raises `waiting`, and viewing one clears it; the newest hook is what
-  // still says a dialog is open.
-  it("does not hold when only the newest hook says a dialog is open", () => {
-    expect(holdsWidth({ working: true, waiting: false, event: "Notification" }, "Notification", false)).toBe(false);
-    expect(holdsWidth({ working: true, waiting: false, event: "PreToolUse" }, "Notification", false)).toBe(false);
-    expect(holdsWidth({ working: true }, "Notification", false)).toBe(false);
-  });
-
-  // #3848: a background agent's hook moves the newest event off the dialog while the question waits.
-  it("does not hold while an AskUserQuestion is open, whatever the newest hook", () => {
-    expect(holdsWidth({ working: true, waiting: true, event: "PreToolUse" }, "PreToolUse", true)).toBe(false);
-    expect(holdsWidth({ working: true }, "PostToolUse", true)).toBe(false);
-    expect(holdsWidth({ working: true }, "PostToolUse", false)).toBe(true);
-  });
-
-  it("holds while waiting means anything but a dialog (an unread mark, an unlabelled wait, an idle prompt)", () => {
-    expect(holdsWidth({ working: true, waiting: true, event: "Stop" }, "Stop", false)).toBe(true);
-    expect(holdsWidth({ working: true, waiting: true, event: null }, undefined, false)).toBe(true);
-    expect(holdsWidth({ working: true, waiting: true }, "UserPromptSubmit", false)).toBe(true);
-    expect(holdsWidth({ working: true }, "Notification:idle_prompt", false)).toBe(true);
+  it.each(["Stop", "Notification", "UserPromptSubmit", null])("holds while waiting is set with no dialog on record (label: %s)", (event) => {
+    expect(holdsWidth({ working: true, waiting: true, event })).toBe(true);
   });
 });

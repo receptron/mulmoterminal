@@ -17,7 +17,7 @@ const SESSION = "0b7d2c1e-1111-4222-8333-944455556666";
 const QUESTION = { sessionId: SESSION, toolUseId: "t1", questions: [] } as unknown as AskQuestionEvent;
 
 const openQuestion = vi.fn<(sessionId: string) => Promise<AskQuestionEvent | null>>(async () => null);
-const permissionPending = vi.fn<(sessionId: string) => boolean>(() => false);
+const permissionPending = vi.fn<(sessionId: string) => Promise<boolean>>(async () => false);
 const atStartupScreen = vi.fn<(sessionId: string) => boolean>(() => false);
 const sendChat = vi.fn<(sessionId: string, text: string, options: SendOptions) => Promise<unknown>>(async () => ({ sent: true }));
 
@@ -38,7 +38,7 @@ const post = (call: ReturnType<typeof mounted>, body: unknown, session = SESSION
 beforeEach(() => {
   vi.clearAllMocks();
   openQuestion.mockResolvedValue(null);
-  permissionPending.mockReturnValue(false);
+  permissionPending.mockResolvedValue(false);
   atStartupScreen.mockReturnValue(false);
   sendChat.mockResolvedValue({ sent: true });
   interruptChat.mockResolvedValue(true);
@@ -137,9 +137,9 @@ describe("POST /api/terminal/:sessionId/chat", () => {
     await post(mounted(), { text: "yes" });
     const blocked = sendChat.mock.calls[0]?.[2]?.blocked;
     expect(await blocked?.()).toBe(false);
-    permissionPending.mockReturnValue(true);
+    permissionPending.mockResolvedValue(true);
     expect(await blocked?.()).toBe(true);
-    permissionPending.mockReturnValue(false);
+    permissionPending.mockResolvedValue(false);
     openQuestion.mockResolvedValue(QUESTION);
     expect(await blocked?.()).toBe(true);
   });
@@ -158,7 +158,7 @@ describe("POST /api/terminal/:sessionId/chat", () => {
     const blocked = sendChat.mock.calls[0]?.[2]?.blocked;
     // The lookup reads the disk; the hook lands during that wait.
     openQuestion.mockImplementation(async () => {
-      permissionPending.mockReturnValue(true);
+      permissionPending.mockResolvedValue(true);
       return null;
     });
     expect(await blocked?.()).toBe(true);
@@ -195,7 +195,7 @@ describe("a permission prompt opening during a lookup, through the real sender",
     let calls = 0;
     openQuestion.mockImplementation(async () => {
       calls += 1;
-      if (calls === nth) permissionPending.mockReturnValue(true);
+      if (calls === nth) permissionPending.mockResolvedValue(true);
       return null;
     });
   };
