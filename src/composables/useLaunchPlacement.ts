@@ -20,6 +20,8 @@ export function showOverScreenInFront(): void {
   if (screenInFront.value && !staysForInput()) showGridAtChoice();
 }
 
+const hasKeyboard = ({ uid }: Cell): boolean => document.activeElement !== null && tileUidOf(document.activeElement) === uid;
+
 /** `asked` is the screen when the launch was asked for, where that was before a wait. Answers whether the cell was placed. */
 export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell, keepKeyboardInFront }: Grid) {
   const inView = (afterUid: number, cell: NewCell, empty: Cell | undefined, quiet = false): boolean => {
@@ -30,10 +32,7 @@ export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell,
   };
   // On the tiles its page is turned to all the same: a cell on another one is not mounted, and would never start.
   const besideTyping = (afterUid: number, cell: NewCell, empty: Cell | undefined): boolean => {
-    // A launch form being filled in is not closed for the new terminal.
-    const inUse = document.activeElement === null ? null : tileUidOf(document.activeElement);
-    const isTypedIn = empty !== undefined && empty.uid === inUse;
-    const placed = inView(afterUid, cell, isTypedIn ? undefined : empty, true);
+    const placed = inView(afterUid, cell, empty, true);
     if (placed) keepKeyboardInFront();
     return placed;
   };
@@ -54,7 +53,9 @@ export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell,
     // `onMounted` and never as a watcher, so a cell already on screen would take the flag and sit there.
     const empty = state.value.cells.find((c) => !isOccupied(c));
     if (asked !== undefined && !stillWaitingFor(asked)) {
-      const left = (zoomedUid(state.value) === null ? besideTyping : behind)(afterUid, cell, empty);
+      // A launch form being filled in is not closed for the new terminal.
+      const unused = empty && !hasKeyboard(empty) ? empty : undefined;
+      const left = (zoomedUid(state.value) === null ? besideTyping : behind)(afterUid, cell, unused);
       if (left) staysForInput();
       return left;
     }

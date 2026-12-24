@@ -45,7 +45,7 @@ const Terminal = defineComponent({
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["close", "focus-cell", "run-spare", "cell-shortcut", "new-here", "status"],
+  emits: ["close", "toggle-expand", "focus-cell", "run-spare", "cell-shortcut", "new-here", "status"],
   setup:
     (props, { emit }) =>
     () =>
@@ -413,6 +413,27 @@ describe("typing elsewhere while the launch waited", () => {
     await launchAfter(grid, () => goTypeIn(terminalOf(empty)));
     expect(shown()).toHaveLength(others + 2);
     expect(typingIn()).toBe(empty);
+  });
+
+  // The strip beside an enlarged terminal shows the other tiles, forms too.
+  it.each([
+    { how: "typed in, stays", typed: true, left: 3 },
+    { how: "unused, closes", typed: false, left: 2 },
+  ])("with a terminal enlarged, the launch form of the empty tile: $how", async ({ typed, left }) => {
+    const grid = await open("manual", 0, { count: 0 });
+    const empty = shown()[0];
+    placeSpawnedChat({ id: uuid(0, "b"), agent: "claude", draft: false });
+    await flushPromises();
+    const other = stored().cells.find(({ session }) => session !== null)?.uid;
+    grid.findComponent(Grid).vm.$emit("toggle-expand", other);
+    await flushPromises();
+    expect(stored().expanded).toBe(other);
+    const gone = typed ? empty : other;
+    await launchAfter(grid, () => goTypeIn(terminalOf(gone)));
+    expect(stored().cells).toHaveLength(left);
+    expect(stored().cells.some(({ uid }) => uid === empty)).toBe(typed);
+    expect(stored().expanded).toBe(other);
+    expect(typingIn()).toBe(gone);
   });
 
   it("in the last tile of a page, which goes out of sight as the new terminal's page is turned to: no terminal has it", async () => {
