@@ -17,6 +17,8 @@ export interface IssueSessionCloseDeps {
   close: (session: string) => { ended: boolean; wasKilled: boolean };
   /** It is certain that nothing of the session is left: its worktree may go only then. */
   isGone: (session: string) => Promise<boolean>;
+  /** It was told to end, and still runs. */
+  isEnding: (session: string) => boolean;
   /** Looks again which sessions run; false when that cannot be told now. */
   lookAtSessions: () => Promise<boolean>;
   isRunning: (session: string) => boolean;
@@ -35,13 +37,14 @@ export interface IssueSessionCloseDeps {
   removeWorktree: (of: Pick<IssueSession, "worktree" | "branch" | "repo">) => Promise<WorktreeOutcome>;
 }
 
-/** `noteKilled` is called once this ended it, though it may not be certain yet that nothing of it is left. */
+/** `noteKilled` is called when this ended it, and yet it is not certain that nothing of it is left. */
 async function closeOne(deps: IssueSessionCloseDeps, session: string, noteKilled = (): unknown => undefined): Promise<boolean> {
   try {
     const { ended, wasKilled } = deps.close(session);
     if (!ended) return false;
-    if (wasKilled) noteKilled();
-    return await deps.isGone(session);
+    const isGone = await deps.isGone(session);
+    if (!isGone && wasKilled && !deps.isEnding(session)) noteKilled();
+    return isGone;
   } catch (err) {
     console.error(`[closeIssueSession] could not close session ${session}: ${messageOf(err)}`);
     return false;

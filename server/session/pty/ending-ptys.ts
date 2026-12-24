@@ -24,7 +24,8 @@ export function noteEnding(session: string, { agent, cwd, term }: Ending): void 
   forgetEnded();
 }
 
-const isEnding = (session: string): boolean => endingAgents().some(([one]) => one === session);
+/** It was told to end, and still runs. */
+export const isEnding = (session: string): boolean => endingAgents().some(([one]) => one === session);
 
 /** False when it goes on for longer than an end may take. */
 export async function hasEnded(session: string): Promise<boolean> {

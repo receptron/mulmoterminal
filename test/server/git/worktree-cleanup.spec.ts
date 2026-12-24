@@ -8,12 +8,12 @@ import path from "node:path";
 import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "./wtTestUtil.js";
 import type { Express } from "express";
 
-const paneCwds = vi.hoisted(() => ({ value: [] as string[] | null, tmuxInstalled: true }));
+const paneCwds = vi.hoisted(() => ({ value: [] as string[] | null, held: null as string[] | null, tmuxInstalled: true }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxAttachedCountsAsync: async () => null,
   tmuxPaneCwdsAsync: async () => paneCwds.value,
-  tmuxAvailable: () => paneCwds.tmuxInstalled,
+  tmuxHeldIfInstalled: async () => (paneCwds.tmuxInstalled ? paneCwds.held : []),
 }));
 vi.mock("../../../server/session/dir-session.js", () => ({
   dirSession: async () => null,
@@ -267,6 +267,12 @@ describe("isWorktreeInUse", () => {
   ])("while %s", async (_what, cwds, expected) => {
     paneCwds.value = cwds;
     expect(await isWorktreeInUse("/wt/7")).toBe(expected);
+  });
+
+  it("while tmux holds a session and does not say where", async () => {
+    [paneCwds.value, paneCwds.held] = [null, ["s"]];
+    expect(await isWorktreeInUse("/wt/7")).toBe(true);
+    paneCwds.held = null;
   });
 
   it.each([true, false])("while an agent that was told to end has not yet, with tmux installed: %s", async (tmuxInstalled) => {

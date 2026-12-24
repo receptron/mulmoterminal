@@ -142,7 +142,14 @@ export const watched = (): Promise<void> =>
       const result = await closeImplementer(
         {
           ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
-          ...{ closing: world.closing, leaving: world.leaving, isGone: async () => true, takeStock: async () => null, isTakenOver: () => false },
+          ...{
+            closing: world.closing,
+            leaving: world.leaving,
+            isGone: async () => true,
+            isEnding: () => false,
+            takeStock: async () => null,
+            isTakenOver: () => false,
+          },
           ...{ lookAtSessions: async () => world.canLook, isRunning, noteClosed: world.queue.noteClosed },
           removeWorktree: async ({ worktree }) => {
             await removeWorktree(worktree);

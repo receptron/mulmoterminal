@@ -6,7 +6,7 @@ import { baseStartPoint, defaultBaseBranch, git, listWorktrees, repoRoot, type W
 import { mapConcurrent } from "../infra/async/mapConcurrent.js";
 import { isWithin } from "../infra/fs/path-within.js";
 import { canonicalPath } from "../infra/fs/canonical-path.js";
-import { tmuxAttachedCountsAsync, tmuxAvailable, tmuxPaneCwdsAsync } from "../infra/process/tmux.js";
+import { tmuxAttachedCountsAsync, tmuxHeldIfInstalled, tmuxPaneCwdsAsync } from "../infra/process/tmux.js";
 import { dirSession, survivorSnapshot } from "../session/dir-session.js";
 import { endingAgents } from "../session/pty/ending-ptys.js";
 import { ptys } from "../session/registry.js";
@@ -66,7 +66,8 @@ async function repoRows(repo: string, usage: UsageFacts): Promise<WorktreeCleanu
  *  this process's terminals do not include it — so nothing can be shown to be unused. */
 async function paneCwdsOrUnknown(): Promise<readonly string[] | null> {
   const listed = await tmuxPaneCwdsAsync();
-  if (listed === null && tmuxAvailable()) return null;
+  // Not by whether tmux was found at the start: a look that failed then says nothing of what runs in it.
+  if (listed === null && (await tmuxHeldIfInstalled())?.length !== 0) return null;
   // One that was told to end is in neither list, and works on until it has.
   const ending = endingAgents().map(([, { cwd }]) => cwd);
   return [...(listed ?? [...ptys.values()].map((entry) => entry.cwd)), ...ending];

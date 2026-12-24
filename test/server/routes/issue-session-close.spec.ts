@@ -46,6 +46,8 @@ let stillOpen: Set<string>;
 let leftOver: Set<string>;
 /** Those that tmux says nothing of: they seem ended, and nothing ended them. */
 let unanswered: Set<string>;
+/** Those that were told to end and run on. */
+let slow: Set<string>;
 let closing: Map<string, Promise<void>>;
 let leaving: Map<symbol, string>;
 let isTakenOver: boolean;
@@ -65,7 +67,8 @@ function deps(): IssueSessionCloseDeps {
       if (session === "throws") throw new Error("tmux gone");
       return { ended: !stillOpen.has(session), wasKilled: !stillOpen.has(session) && !unanswered.has(session) };
     },
-    isGone: async (session) => !leftOver.has(session) && !unanswered.has(session),
+    isGone: async (session) => !leftOver.has(session) && !unanswered.has(session) && !slow.has(session),
+    isEnding: (session) => slow.has(session),
     takeStock,
     closing,
     leaving,
@@ -86,7 +89,7 @@ beforeEach(() => {
   ]);
   calls = [];
   [stillOpen, leftOver, closing, leaving, isTakenOver] = [new Set(), new Set(), new Map(), new Map(), false];
-  [canLook, running, unanswered] = [true, new Set(), new Set()];
+  [canLook, running, unanswered, slow] = [true, new Set(), new Set(), new Set()];
   noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
   dropWorkspace.mockReset();
@@ -357,10 +360,13 @@ describe("POST /api/plugin/closeIssueSession", () => {
     expect(noteClosed).toHaveBeenCalledWith(expect.objectContaining({ finished: "ended" }), expect.stringContaining("Could not close"));
   });
 
-  it("goes on following one that was at work when tmux did not answer, for then nothing ended it", async () => {
+  it.each([
+    ["when tmux did not answer, for then nothing ended it", (): unknown => unanswered.add(IMPLEMENTER)],
+    ["and that does not end though it was told to", (): unknown => slow.add(IMPLEMENTER)],
+  ])("goes on following one that was at work %s", async (_what, given) => {
     const atWork = entry({ finished: null });
     sessions.set(IMPLEMENTER, atWork);
-    unanswered.add(IMPLEMENTER);
+    given();
     running.add(IMPLEMENTER);
     await call({ session: IMPLEMENTER, force: true });
     expect([sessions.get(IMPLEMENTER), atWork.finished]).toEqual([atWork, null]);
@@ -369,6 +375,7 @@ describe("POST /api/plugin/closeIssueSession", () => {
     // Nothing of it is the user's, so it is closed the next time.
     atWork.finished = "merged";
     unanswered.clear();
+    slow.clear();
     expect(await call({ session: IMPLEMENTER })).toContain("Closed implementer session");
   });
 
