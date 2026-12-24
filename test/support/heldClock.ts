@@ -3,9 +3,9 @@
 import { onTestFinished, vi } from "vitest";
 
 /** Holds the clock until the test ends. Time passes only through `advance`. Held at the real time: a moment recorded under it
- *  must not lie in the future for the tests after this one. */
+ *  must not lie in the future for the tests after this one. Whole, so that whole advances add up exactly. */
 export function holdClock(): { advance: (ms: number) => void } {
-  let nowMs = performance.now();
+  let nowMs = Math.floor(performance.now());
   const held = vi.spyOn(performance, "now").mockImplementation(() => nowMs);
   onTestFinished(() => held.mockRestore());
   return {
