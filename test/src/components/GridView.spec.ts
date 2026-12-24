@@ -1906,6 +1906,26 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
+  // Neither the page shown before nor the one of its place in the manual order. Every terminal there takes the keyboard as it
+  // mounts, so the chat has to be given it, unless another screen stays in front.
+  it.each([
+    { name: "in front", more: {}, options: undefined, takesKeyboard: true },
+    { name: "behind another screen", more: { behind: true }, options: { reveal: false }, takesKeyboard: false },
+  ])("shows the page a sort puts a chat just started on: $name", async ({ more, options, takesKeyboard }) => {
+    const cells = Array.from({ length: 10 }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(100 + i), cwd: "/w" }));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 1, sortMode: "auto" }));
+    const { w, cells: onScreen } = await mountCells();
+    expect(onScreen()).toHaveLength(1);
+    focused.length = 0;
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    placeSpawnedChat({ id: IDS.blocked, agent: "claude", draft: false, ...more }, options);
+    await flushPromises();
+    expect(onScreen()).toHaveLength(9);
+    expect(onScreen()[0]).toMatchObject({ session: IDS.blocked });
+    expect(focused).toEqual(takesKeyboard ? [cellSlotKey(onScreen()[0]?.id ?? "")] : []);
+    w.unmount();
+  });
+
   describe("under a screen that stays in front", () => {
     // Each terminal focuses itself as it mounts, unless the grid has said otherwise.
     const Term = defineComponent({

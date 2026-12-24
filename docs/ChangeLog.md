@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- With the tiles sorted by status or priority over more than one page, starting a chat could turn to a page the chat was not on (#4283). The grid now turns to the page that has it.
 - A chat still being started took the keyboard from another tile of the same page that you had begun to type in (#4282), and closed the GitHub board with a reply still being typed there. It now gets its cell and leaves the keyboard, or the screen, where you are typing.
 - With the grid full, a session started from an issue, the Library (promote, tidy), a skill evaluation's draft or a chat button got no terminal, and the page said nothing or pointed at a cell that was not there (#4289). A bar over every screen now says so until each has a terminal, it is dismissed or the page is reloaded. Once a terminal is closed, **Open** gives them one, except those that ended or that another window already has open.
 - Settings → Directory appearance showed **Use a project's own favicon** as on after `autoDirIcon: false` had turned it off (#4293). The icons themselves followed the setting.
