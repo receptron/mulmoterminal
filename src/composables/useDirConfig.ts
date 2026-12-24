@@ -1,4 +1,4 @@
-import { ref, shallowRef, watch, onScopeDispose, type Ref } from "vue";
+import { ref, shallowRef, watch, onScopeDispose, type Ref, type WatchOptions } from "vue";
 import { usePubSub } from "./usePubSub";
 import type { ITheme } from "@xterm/xterm";
 import { isThemeIdLike } from "../../common/themeVars";
@@ -230,15 +230,15 @@ function releaseDir(cwd: string, listener: (config: DirConfig) => void): void {
 // of their .mulmoterminal.json updates the map live through the existing invalidation channel.
 // Directories where `pick` returns null are ABSENT from the map rather than present-as-null, so
 // "unset" is a plain lookup miss for the caller.
-export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) => T | null) {
-  return useDirFieldState(cwds, pick).values;
+export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) => T | null, flush: WatchOptions["flush"] = "pre") {
+  return useDirFieldState(cwds, pick, flush).values;
 }
 
 /** `useDirField`, plus which directories have been READ since their last change (`settled`) and
  *  whose last read failed (`failed`). A directory missing from `values` is either unset or not read
  *  yet, and only `settled` tells the two apart — which matters to a caller that writes from what it
  *  shows rather than only displaying it. */
-export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfig) => T | null) {
+export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfig) => T | null, flush: WatchOptions["flush"] = "pre") {
   // shallowRef, not ref: `ref<Record<string, T>>` returns `Ref<UnwrapRef<Record<string, T>>>`,
   // and for a generic T that unwrap is not provably the same type — which is what the assertion
   // here used to undo. The map is always REPLACED wholesale below, never mutated in place, so the
@@ -302,15 +302,15 @@ export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfi
       [...listeners.keys()].filter((cwd) => !wanted.has(cwd)).forEach(untrack);
       [...wanted].filter((cwd) => !listeners.has(cwd)).forEach(track);
     },
-    { immediate: true },
+    { immediate: true, flush },
   );
   onScopeDispose(() => [...listeners.keys()].forEach(untrack));
   return { values, settled: readState.settled, failed: readState.failed };
 }
 
 // Ranks for the grid's "priority" sort; unset sorts last, which the caller reads as a lookup miss.
-export function useDirPriorities(cwds: Ref<string[]>) {
-  return { priorities: useDirField(cwds, (config) => config.orderPriority) };
+export function useDirPriorities(cwds: Ref<string[]>, flush: WatchOptions["flush"] = "pre") {
+  return { priorities: useDirField(cwds, (config) => config.orderPriority, flush) };
 }
 
 // The colour that stands for each directory on a launch chip — see dirChipColor for which of the

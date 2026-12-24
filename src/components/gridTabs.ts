@@ -133,6 +133,8 @@ export const pageSlice = <T>(cells: T[], page: number) => cells.slice(page * PAG
 // session id arrives: it is about to run, and `switchPage` discards a trailing LAUNCH cell.
 // A launch cell is the other side of that — the empty launcher, waiting to be told what to run.
 export const isOccupied = (c: Cell) => c.session !== null || c.command != null || c.launcher != null || c.autoStart === true;
+/** Its cell counts as working from the start, whatever the terminal does: LauncherCell and CommandCell. */
+export const runsAtOnce = (c: NewCell): boolean => c.launcher != null || c.command != null;
 const isLaunchCell = (c: Cell | undefined) => !!c && !isOccupied(c);
 export const runningCount = (cells: Cell[]) => cells.filter(isOccupied).length;
 
@@ -279,11 +281,11 @@ export function jumpTo(state: GridState, uid: number, order: readonly number[]):
   return zoomedUid(state) !== null ? { ...state, expanded: uid } : revealCell(state, uid, order);
 }
 
-// The Run button opened a script in a spare cell next to the cell that triggered it.
-// On the host of the cell it was run from: a remote cell's Run menu and header buttons are the remote's.
-export function runScriptInNewCell(state: GridState, afterUid: number, command: NonNullable<Cell["command"]>): GridState {
-  const remoteHost = state.cells.find((c) => c.uid === afterUid)?.remoteHost;
-  return insertCellAfter(state, afterUid, { session: null, cwd: null, command, ...(remoteHost ? { remoteHost } : {}) });
+/** The spare cell for a script run from the cell `fromUid`, on the host of that one: a remote cell's Run menu and header
+ *  buttons are the remote's. */
+export function spareScriptCell(cells: readonly Cell[], fromUid: number, command: NonNullable<Cell["command"]>): NewCell {
+  const remoteHost = cells.find((c) => c.uid === fromUid)?.remoteHost;
+  return { session: null, cwd: null, command, ...(remoteHost ? { remoteHost } : {}) };
 }
 
 // Close a cell: drop it and reflow the list (later cells pack forward across

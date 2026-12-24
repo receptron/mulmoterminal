@@ -9,8 +9,14 @@ export const LEFT_TEXT_HOLD_MS = 5 * 60_000;
 
 const leftAt = new Map<string, number>();
 
+// One whose session ended by itself is noted by nobody again.
+function dropExpired(): void {
+  [...leftAt.keys()].filter((id) => !textLeftInBox(id)).forEach((id) => leftAt.delete(id));
+}
+
 /** From a paste until its Enter is confirmed, the box holds what the host typed. */
 export function noteBox(sessionId: string, holdsText: boolean): void {
+  dropExpired();
   if (holdsText) leftAt.set(sessionId, Date.now());
   else leftAt.delete(sessionId);
 }

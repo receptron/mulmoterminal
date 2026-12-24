@@ -236,8 +236,8 @@ describe("startAgentPty", () => {
 });
 
 // "Not attached" is also what a tmux that did not answer in time gives, and the session may be there after all.
-it("does not take a start for the end of text that was left in the box under this id", () => {
-  Object.assign(outcome, { tmux: true, reattached: false, throws: false, psmux: false });
+it.each([[false], [true]])("does not take a start (attached: %s) for the end of text that was left in the box under this id", (reattached) => {
+  Object.assign(outcome, { tmux: true, reattached, throws: false, psmux: false });
   const start = generateStart(1);
   noteBox(start.sessionId, true);
   startAgentPty(start);

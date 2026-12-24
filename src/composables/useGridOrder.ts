@@ -35,7 +35,8 @@ export function useGridOrder(state: Ref<GridState>, localCells: Ref<readonly Cel
   // "priority" ranks cells by their directory's orderPriority, so like the status above it needs
   // a value for cells on pages that aren't mounted — hence the whole cwd set, not per-cell.
   const cellCwds = computed(() => [...new Set(localCells.value.map((c) => c.cwd).filter((c): c is string => !!c))]);
-  const { priorities: priorityByCwd } = useDirPriorities(cellCwds);
+  // "sync": the page for a new cell is chosen as it is placed, and a rank already read must count by then.
+  const { priorities: priorityByCwd } = useDirPriorities(cellCwds, "sync");
   const orderOf = (of: GridState): Cell[] =>
     orderCells(of.cells, statusForSort.value, of.sortMode, priorityByCwd.value, { gridOrders: gridOrders.value, sinceByUid: since.value });
   return {
