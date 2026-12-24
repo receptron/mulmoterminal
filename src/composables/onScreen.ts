@@ -10,13 +10,14 @@ import { activeCollectionNavSurface } from "./collectionSurface";
 import { browseRouteSelectedId, currentCollectionChatKey } from "./useCollectionBrowse";
 import { officeGrid } from "./officeChats";
 import { isGridScreen } from "./officeMode";
-import { typesElsewhere, typesInLentTerminal, typesInTile, typingMark, type TypingMark } from "./typingPlace";
+import { typesElsewhere, typingMark, usesSoFar, usesTerminalSince, type TypingMark } from "./typingPlace";
 
 export interface OnScreen {
   shown: number;
   /** The screen as the user first pressed something since; null until they do. What it became before that, it became by itself. */
   atPress: string | null;
   typingAtPress: TypingMark | null;
+  usesBefore: number;
 }
 
 let shown = 0;
@@ -57,7 +58,7 @@ export function notePress(): void {
 ["pointerdown", "keydown", "click", "popstate"].forEach((type) => window.addEventListener(type, notePress, { capture: true, passive: true }));
 
 export function onScreenNow(): OnScreen {
-  const seen: OnScreen = { shown, atPress: null, typingAtPress: null };
+  const seen: OnScreen = { shown, atPress: null, typingAtPress: null, usesBefore: usesSoFar() };
   unpressed.add(seen);
   return seen;
 }
@@ -70,7 +71,5 @@ export function noteShown(): void {
 export const stillOnScreen = (seen: OnScreen): boolean =>
   shown === seen.shown && (seen.atPress === null || viewNow() === seen.atPress) && !(seen.typingAtPress && typesElsewhere(seen.typingAtPress));
 
-const typesInTerminal = (mark: TypingMark): boolean => typesInLentTerminal(mark) || typesInTile(mark);
-
-/** The same for a launch from the panel: the keyboard was in the panel, so typing in any terminal since is having gone there. */
-export const stillWaitingFor = (seen: OnScreen): boolean => stillOnScreen(seen) && !(seen.typingAtPress && typesInTerminal(seen.typingAtPress));
+/** The same for a launch from the panel, which had the keyboard then: using any terminal since is having gone there. */
+export const stillWaitingFor = (seen: OnScreen): boolean => stillOnScreen(seen) && !usesTerminalSince(seen.usesBefore);

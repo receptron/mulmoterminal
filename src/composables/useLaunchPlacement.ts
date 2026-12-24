@@ -5,6 +5,7 @@ import { withCellBehind } from "../components/chatPlacement";
 import { screenInFront, showGridAtChoice } from "./gridCover";
 import { staysForInput } from "./launchedBehind";
 import { stillWaitingFor, type OnScreen } from "./onScreen";
+import { tileUidOf } from "./sortEntrantFocus";
 
 interface Grid {
   /** Answers the cell shown, or null when there was no room. A `quiet` one does not ask for the keyboard. */
@@ -29,7 +30,10 @@ export function useLaunchPlacement(state: Ref<GridState>, { placeCell, showCell,
   };
   // On the tiles its page is turned to all the same: a cell on another one is not mounted, and would never start.
   const besideTyping = (afterUid: number, cell: NewCell, empty: Cell | undefined): boolean => {
-    const placed = inView(afterUid, cell, empty, true);
+    // A launch form being filled in is not closed for the new terminal.
+    const inUse = document.activeElement === null ? null : tileUidOf(document.activeElement);
+    const isTypedIn = empty !== undefined && empty.uid === inUse;
+    const placed = inView(afterUid, cell, isTypedIn ? undefined : empty, true);
     if (placed) keepKeyboardInFront();
     return placed;
   };

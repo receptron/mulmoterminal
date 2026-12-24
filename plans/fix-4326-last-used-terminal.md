@@ -11,11 +11,13 @@ which can be in that very tile. For the panel the keyboard was in the panel, so 
 
 ## Change
 
-- `typesInTile` tells whether a tile was gone to since, whichever it is. `stillWaitingFor`, which only launches from the panel
-  use, counts it next to the terminal beside a collection.
+- `usesTerminalSince` tells whether a terminal was pressed or typed in since the launch was asked for, whichever had the keyboard
+  then: a tile, or the terminal beside a collection. `stillWaitingFor`, which only launches from the panel use, asks it.
+- It is counted from the asking, not from the first press after it: that press can be the key typed. It is counted by where the
+  user pressed or typed, not by where the keyboard is: a terminal also takes that by itself, when its host answers.
 - On the tiles the new terminal starts beside it, without the keyboard. Behind an enlarged terminal it starts unseen, as it does
   when that one was enlarged during the wait (#4290).
-- The launch form of an empty tile does not count: that tile closes for the new terminal.
+- The launch form of an empty tile closes when a terminal is placed. One being filled in then now stays, with the keyboard.
 
 ## Left out
 
