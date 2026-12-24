@@ -5,6 +5,7 @@ import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { PANE_COMMAND_CHANNEL } from "../../../common/paneCommand";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
+import { holdClock } from "../../support/heldClock";
 import { defineComponent, h, KeepAlive, type Component } from "vue";
 
 // App.vue renders GridView inside <KeepAlive>, and the grid registers its openers (new terminal,
@@ -1017,6 +1018,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
   // BEFORE the confirming keydown, so the flag is false by then and the shortcut used to run
   // (#1353). Anywhere the grid can hear — the shortcut listener is on `window`.
   it("leaves the key that confirms an IME candidate alone", async () => {
+    holdClock();
     const w = await mountShortcutGrid(4);
     await press("F8"); // enlarge, so zoom-next has somewhere to go
     const before = gridOf(w).props("expandedUid");

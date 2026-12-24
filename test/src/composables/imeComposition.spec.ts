@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { isImeConfirming, resetImeComposition, xtermImeKeyVerdict } from "../../../src/composables/imeComposition";
 import { SAFARI_IME_RACE_WINDOW_MS } from "../../../src/composables/useImeAwareEnter";
+import { holdClock } from "../../support/heldClock";
 
 const enter = (over: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({ type: "keydown", key: "Enter", isComposing: false, ...over }) as unknown as KeyboardEvent;
@@ -33,6 +34,7 @@ describe("isImeConfirming", () => {
   // The module listens on `window` in capture, so a composition anywhere on the page counts —
   // xterm's helper textarea included, which is the whole reason it is not per-component state.
   it("is true between compositionstart and compositionend, wherever they were fired", () => {
+    holdClock();
     fire("compositionstart");
     expect(isImeConfirming(enter())).toBe(true);
 
@@ -42,15 +44,19 @@ describe("isImeConfirming", () => {
 
   // Safari's ordering: compositionend, THEN the confirming keydown with isComposing already false.
   it("is true for the keystroke that immediately follows compositionend", () => {
+    holdClock();
     fire("compositionstart");
     fire("compositionend");
     expect(isImeConfirming(enter({ isComposing: false }))).toBe(true);
   });
 
-  it("is false again once the window has passed", async () => {
+  it("is false again once the window has passed", () => {
+    const clock = holdClock();
     fire("compositionstart");
     fire("compositionend");
-    await new Promise((r) => setTimeout(r, SAFARI_IME_RACE_WINDOW_MS + 20));
+    clock.advance(SAFARI_IME_RACE_WINDOW_MS - 1);
+    expect(isImeConfirming(enter())).toBe(true);
+    clock.advance(1);
     expect(isImeConfirming(enter())).toBe(false);
   });
 
@@ -95,6 +101,7 @@ describe("xtermImeKeyVerdict", () => {
   });
 
   it("hands back the Safari confirmation that follows compositionend", () => {
+    holdClock();
     fire("compositionstart");
     fire("compositionend");
     expect(xtermImeKeyVerdict(enter())).toBe(true);
