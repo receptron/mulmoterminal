@@ -97,7 +97,8 @@ describe("what the implementer and the caller are told", () => {
   it("names the skill and the issue in prose, and says where questions go", () => {
     const seed = implementerSeed({ repo: "owner/repo", issue: 7 }, "parent-1");
     expect(seed).toContain('"mulmoterminal-issue-to-merge"');
-    expect(seed).toContain("owner/repo#7");
+    // The whole address: the agent's own `gh` may look at another host.
+    expect(seed).toContain("owner/repo#7 (https://github.com/owner/repo/issues/7)");
     expect(seed).toContain("parent-1");
     expect(seed).toMatch(/Work on the branch it is on and open the PR from that branch/);
     expect(seed.startsWith("/")).toBe(false);
