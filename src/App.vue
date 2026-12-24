@@ -36,6 +36,7 @@ import GridView from "./components/GridView.vue";
 import RestoreLayoutBar from "./components/RestoreLayoutBar.vue";
 import NoCellBar from "./components/NoCellBar.vue";
 import GridDeepLinkNotice from "./components/GridDeepLinkNotice.vue";
+import LaunchedBehindNotice from "./components/LaunchedBehindNotice.vue";
 import { useSessions } from "./composables/useSessions";
 import { useAppConfig } from "./composables/useAppConfig";
 import { useFaviconState } from "./composables/useFaviconState";
@@ -105,6 +106,7 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <RestoreLayoutBar />
   <!-- A link into the grid named a cell it does not hold (#4123). -->
   <GridDeepLinkNotice />
+  <LaunchedBehindNotice />
   <!-- The full-screen overlays, on TOP of the grid rather than instead of it. Each is route-driven
        and starts below the header (`--screen-top`), so the toolbar stays on screen and the view beneath
        one does not change while it is open (#1193). -->
