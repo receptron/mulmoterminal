@@ -37,6 +37,12 @@ export const tileUidOf = (host: Element): number | null => {
   return uid === undefined ? null : Number(uid);
 };
 
+/** Whether the user has the keyboard somewhere that is not the tile `uid`. */
+export const keyboardOutsideTile = (uid: number): boolean => {
+  const focused = document.activeElement;
+  return focused !== null && focused !== document.body && tileUidOf(focused) !== uid;
+};
+
 /** Asked for a cell that has just become the enlarged one, in the patch that made it so. */
 export const enlargedMayTakeFocus = (uid: number | null): boolean => uid === null || !sortEntrantUids.has(uid);
 

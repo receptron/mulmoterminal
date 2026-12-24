@@ -1,0 +1,23 @@
+# A conversation closed in the office gives way to another conversation (#4219)
+
+## Problem
+
+Closing the enlarged cell enlarges the one beside it (`closeCell`). In the office that is whatever terminal is next in
+the grid, a shell or another project's, even when another conversation is there. The office chose its conversation once,
+on entry.
+
+## Change
+
+`useOfficeCell` answers a function that closes a cell. Outside the office, or for a cell that is not the enlarged one, it
+is `closeCell` as before. For the office's enlarged cell it then chooses by the rule of `enterOffice`, the same as on
+entry. `dropCell` in `GridView.vue` calls it, which the close button, an agent that ended and the server's close notice
+all go through.
+
+## Decisions
+
+- **No conversation left, chat on screen: a new one starts.** With nothing enlarged the office would draw the grid of
+  terminals, which is what the issue is about.
+- **No conversation left, another place on screen: none starts.** A session nobody asked for is not started behind the
+  documents. It starts when the chat is shown, as on entry.
+- **The keyboard.** The conversation brought up takes it only from the closed cell, or when nothing had it.
+- The three grid views are not touched.

@@ -381,7 +381,7 @@ const onClose = (uid: number) => {
 function dropCell(closing: GridState["cells"][number]): void {
   recordClosedCellOf(closing, sessionMeta.get(activityKeyOf(closing) ?? ""));
   const onScreenOrder = displayCells.value.map((c) => c.uid);
-  state.value = closeCell(state.value, closing.uid, onScreenOrder);
+  closeInGrid(closing.uid, onScreenOrder, keepKeyboardInFront);
 }
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
@@ -460,7 +460,7 @@ provideConfigRefresh(loadConfig);
 // Office mode's one cell (officeCell.ts).
 // Mounted only there, the document tabs keep no watchers and no rows from before.
 const onOfficeChat = computed(() => router.currentRoute.value.name === OFFICE_ROUTE);
-useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value);
+const closeInGrid = useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the
