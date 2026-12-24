@@ -10,9 +10,11 @@ import * as conn from "./useTerminalConnections";
 import { letGoOfPressed, useWentTo } from "./lateRemoteFocus";
 import { useGridSessionJump } from "./gridSessionJump";
 import { useGridDeepLink, type LinkedCells } from "./useGridDeepLink";
+import { noteTileInUse } from "./typingPlace";
 
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
 export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number | null>, order: () => readonly number[], links: LinkedCells) {
+  noteTileInUse(focusedCellUid);
   const { wentTo, goingTo } = useWentTo(() => state.value.cells);
   const focusSoon = (uid: number | null): void => {
     const slot = uid === null ? null : slotKeyOfUid(state.value.cells, uid);
