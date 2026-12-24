@@ -1,6 +1,9 @@
 // @vitest-environment node
-import { expect, it } from "vitest";
-import { parseIssueFacts } from "../../../server/git/issue-facts.js";
+import { expect, it, vi } from "vitest";
+import { fetchIssueFacts, parseIssueFacts } from "../../../server/git/issue-facts.js";
+
+const runGh = vi.hoisted(() => vi.fn<(args: string[]) => Promise<{ ok: boolean; stdout: string }>>());
+vi.mock("../../../server/git/gh.js", () => ({ runGh }));
 
 const answer = (over: object): string =>
   JSON.stringify({ title: "Fix it", state: "open", created_at: "2026-12-01T00:00:00Z", author_association: "OWNER", ...over });
@@ -24,4 +27,12 @@ it.each([
 
 it.each(["", "[]", "null", answer({ state: "gone" }), answer({ created_at: "soon" }), answer({ created_at: undefined })])("says nothing from %s", (stdout) => {
   expect(parseIssueFacts(stdout)).toBeNull();
+});
+
+it("asks for the very issue, and says nothing when gh cannot", async () => {
+  runGh.mockImplementation(async ([, address]) => ({ ok: address !== "repos/o/r/issues/9", stdout: answer({ title: address }) }));
+  expect((await fetchIssueFacts("o/r", 7))?.title).toBe("repos/o/r/issues/7");
+  expect((await fetchIssueFacts("other/one", 8))?.title).toBe("repos/other/one/issues/8");
+  expect(await fetchIssueFacts("o/r", 9)).toBeNull();
+  expect(runGh.mock.calls[0]).toEqual([["api", "repos/o/r/issues/7"]]);
 });

@@ -432,7 +432,7 @@ const logMove = (sessionId: string, why: string, outcome: LimitRotationOutcome):
   if (outcome !== "not-rotated" && outcome !== "below-limit") console.log(`[token-rotation] ${sessionId} ${why}: ${outcome}`);
 };
 
-mountAppRoutes(app, {
+const startSavedWork = mountAppRoutes(app, {
   distDir: packagePath("dist"),
   outputBufferLimit: OUTPUT_BUFFER_LIMIT,
   isAllowedHost,
@@ -581,6 +581,7 @@ await publishedRowsHydrated;
 // takes a number — the (port, cb) form we used before accepted either.
 server.listen(Number(PORT), BIND_HOST, () => {
   onListening({ server, loopbackServers, browserHostnames });
+  startSavedWork();
   // A gateway's way in, when this server is someone's remote host (#3620).
   startTokenPort(APP_CONFIG_FILE, Number(PORT), BIND_HOST);
 });

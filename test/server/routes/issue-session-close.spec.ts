@@ -46,6 +46,9 @@ let stillOpen: Set<string>;
 let leftOver: Set<string>;
 let closing: Set<string>;
 let isTakenOver: boolean;
+let canLook: boolean;
+let running: Set<string>;
+const noteClosed = vi.fn<IssueSessionCloseDeps["noteClosed"]>();
 const takeStock = vi.fn<IssueSessionCloseDeps["takeStock"]>();
 const removeWorktree = vi.fn<IssueSessionCloseDeps["removeWorktree"]>();
 const dropWorkspace = vi.fn<IssueSessionCloseDeps["dropWorkspace"]>();
@@ -63,6 +66,9 @@ function deps(): IssueSessionCloseDeps {
     takeStock,
     closing,
     isTakenOver: () => isTakenOver,
+    lookAtSessions: async () => canLook,
+    isRunning: (session) => running.has(session),
+    noteClosed,
     dropWorkspace,
     removeWorktree,
   };
@@ -76,6 +82,8 @@ beforeEach(() => {
   ]);
   calls = [];
   [stillOpen, leftOver, closing, isTakenOver] = [new Set(), new Set(), new Set(), false];
+  [canLook, running] = [true, new Set()];
+  noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
   dropWorkspace.mockReset();
   dropWorkspace.mockImplementation(async (dropped) => void calls.push(`drop ${dropped.reviewer}`));
@@ -90,7 +98,8 @@ describe("closeImplementer", () => {
   it("closes its reviewers, then its cell, then its worktree, and forgets it", async () => {
     const result = await closeImplementer(deps(), entry());
     expect(calls).toEqual(["close r-mine", "drop r-mine", `close ${IMPLEMENTER}`, "remove /wt/7"]);
-    expect(result).toEqual({ reviewersClosed: ["r-mine"], reviewersLeft: [], implementerClosed: true, worktree: { removed: true } });
+    expect(result).toEqual({ reviewersClosed: ["r-mine"], reviewersLeft: [], implementerClosed: true, kept: null, worktree: { removed: true } });
+    expect(noteClosed.mock.calls).toEqual([[entry(), null]]);
     expect(sessions.has(IMPLEMENTER)).toBe(false);
     expect([...loops.keys()]).toEqual(["owner/repo#10"]);
   });
@@ -101,6 +110,7 @@ describe("closeImplementer", () => {
     expect(removeWorktree).not.toHaveBeenCalled();
     expect(result.worktree).toBeNull();
     expect(result.implementerClosed).toBe(false);
+    expect(noteClosed).toHaveBeenCalledWith(entry(), expect.stringContaining("Could not close implementer session"));
     expect(sessions.has(IMPLEMENTER)).toBe(true);
     stillOpen.delete(IMPLEMENTER);
     const again = sessions.get(IMPLEMENTER);
@@ -188,6 +198,29 @@ describe("POST /api/plugin/closeIssueSession", () => {
     const message = await call({ session: IMPLEMENTER });
     expect(message).toContain(`owner/repo#7: Closed implementer session ${IMPLEMENTER}.`);
     expect(calls).toContain(`close ${IMPLEMENTER}`);
+  });
+
+  it.each<[string, () => unknown, string]>([
+    ["was opened again", () => running.add(IMPLEMENTER), "it runs again"],
+    ["may have been opened again", () => (canLook = false), "cannot tell now"],
+  ])("does not end one that %s while its reviewers were closed, and goes on following it", async (_what, meanwhile, said) => {
+    const ended = entry({ finished: "ended" });
+    sessions.set(IMPLEMENTER, ended);
+    dropWorkspace.mockImplementation(async () => void meanwhile());
+    expect(await call({ session: IMPLEMENTER })).toContain(said);
+    expect(calls).toEqual(["close r-mine"]);
+    expect([sessions.get(IMPLEMENTER), closing.size]).toEqual([ended, 0]);
+    expect(removeWorktree).not.toHaveBeenCalled();
+    expect(noteClosed.mock.calls).toEqual([[ended, null]]);
+  });
+
+  it.each<[string, Partial<IssueSession>, boolean]>([
+    ["it is forced to", { finished: "ended" }, true],
+    ["its pull request is over", { finished: "merged" }, false],
+  ])("ends one that runs when %s", async (_what, over, force) => {
+    sessions.set(IMPLEMENTER, entry(over));
+    running.add(IMPLEMENTER);
+    expect(await call({ session: IMPLEMENTER, force })).toContain("Closed implementer session");
   });
 
   it("asks for force once the user has opened the ended one again", async () => {

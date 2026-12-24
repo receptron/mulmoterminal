@@ -4,7 +4,7 @@
 // `terminalSubmit` mapping, not a hardcoded CR (#1148).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { attachDraftInjection } from "../../../../server/session/spawn/draft-injection.js";
+import { attachCodexAutoRun, attachDraftInjection } from "../../../../server/session/spawn/draft-injection.js";
 import type { SessionAgent } from "../../../../common/sessionAgent.js";
 
 const PASTE_START = "\x1b[200~";
@@ -51,6 +51,37 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("the word that the first prompt was sent", () => {
+  it.each<[string, (entry: ReturnType<typeof target>["entry"]) => (data: string) => void, number]>([
+    ["claude", (entry) => attachDraftInjection(entry, "run me", undefined, () => CR), SETTLE_MS],
+    ["codex", (entry) => attachCodexAutoRun(entry as never, "run me"), 1000],
+  ])("comes for %s with the submit, not with the paste", (_agent, attach, beforePaste_ms) => {
+    const t = target();
+    const onPromptSent = vi.fn();
+    attach(Object.assign(t.entry, { onPromptSent }))(READY);
+    vi.advanceTimersByTime(beforePaste_ms);
+    expect([t.writes.length, onPromptSent.mock.calls.length]).toEqual([1, 0]);
+    vi.advanceTimersByTime(SUBMIT_MS);
+    expect([t.writes.length, onPromptSent.mock.calls.length]).toEqual([2, 1]);
+  });
+
+  it("does not come for a draft, nor for a terminal that is gone", () => {
+    const onPromptSent = vi.fn();
+    typeAndSubmit(attachDraftInjection(Object.assign(target().entry, { onPromptSent }), undefined, "edit me", () => CR));
+    const gone = {
+      agent: "claude" as const,
+      onPromptSent,
+      term: {
+        write: () => {
+          throw new Error("gone");
+        },
+      },
+    };
+    typeAndSubmit(attachDraftInjection(gone, "run me", undefined, () => CR));
+    expect(onPromptSent).not.toHaveBeenCalled();
+  });
 });
 
 describe("attachDraftInjection", () => {

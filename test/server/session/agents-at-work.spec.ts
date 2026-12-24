@@ -63,13 +63,13 @@ describe("a terminal here whose agent has ended", () => {
     const [held, client] = [heldNow(), { recordsExit: true }];
     clients.set("s", client);
     await lookAfterAMinute(held, []);
-    expect(held.isAgentOver(client)).toBe(false);
+    expect(held.isAgentOver("s", client)).toBe(false);
     await lookAfterAMinute(held, null);
-    expect(held.isAgentOver(client)).toBe(false);
+    expect(held.isAgentOver("s", client)).toBe(false);
     await lookAfterAMinute(held, []);
-    expect(held.isAgentOver(client)).toBe(true);
+    expect(held.isAgentOver("s", client)).toBe(true);
     await lookAfterAMinute(held, ["s"]);
-    expect(held.isAgentOver(client)).toBe(false);
+    expect(held.isAgentOver("s", client)).toBe(false);
   });
 
   it.each<[string, Client, boolean, boolean]>([
@@ -82,6 +82,18 @@ describe("a terminal here whose agent has ended", () => {
     if (isSeen) await lookAfterAMinute(held, ["s"]);
     await lookAfterAMinute(held, []);
     await lookAfterAMinute(held, []);
-    expect(held.isAgentOver(client)).toBe(isOver);
+    expect(held.isAgentOver("s", client)).toBe(isOver);
+  });
+
+  it("is seen at once for one attached to whose agent is known to have been recorded, until its pane is there", async () => {
+    const [held, client] = [heldNow(), { recordsExit: true, reattached: true }];
+    clients.set("s", client);
+    held.noteRecorded("another");
+    await lookAfterAMinute(held, []);
+    expect(held.isAgentOver("s", client)).toBe(false);
+    held.noteRecorded("s");
+    expect(held.isAgentOver("s", client)).toBe(true);
+    await lookAfterAMinute(held, ["s"]);
+    expect(held.isAgentOver("s", client)).toBe(false);
   });
 });

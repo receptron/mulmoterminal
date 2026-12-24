@@ -54,6 +54,7 @@ type Handler = (req: unknown, res: { json: (body: { message: string }) => void }
 interface Server {
   call: (tool: string, body: object, caller: string) => Promise<string>;
   isKept: (session: string) => boolean;
+  modules: { registry: typeof import("../../../server/session/registry.js"); work: typeof import("../../../server/session/work-session.js") };
   /** The sessions that are still to get a cell. */
   unplaced: () => unknown[];
   loops: Map<string, ReviewLoop>;
@@ -62,8 +63,9 @@ interface Server {
 
 async function server({
   isUserHere = true,
+  isListening = true,
   close = (): boolean => true,
-}: { isUserHere?: boolean; close?: (session: string) => boolean } = {}): Promise<Server> {
+}: { isUserHere?: boolean; isListening?: boolean; close?: (session: string) => boolean } = {}): Promise<Server> {
   vi.resetModules();
   // What a test before this one left behind reaches nothing of this one's.
   const { spawned, savedAtSpawn, held } = world;
@@ -71,11 +73,12 @@ async function server({
   const { mountIssueSessions } = await import("../../../server/routes/issue-sessions-on-host.js");
   const { noteUserSession } = await import("../../../server/session/user-sessions.js");
   const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
-  const { unplacedSessionRows } = await import("../../../server/session/registry.js");
+  const registry = await import("../../../server/session/registry.js");
+  const work = await import("../../../server/session/work-session.js");
   const { drainPersistQueues } = await import("../../../server/session/reaping/persist-drain.js");
   const handlers = new Map<string, Handler>();
   const app = { post: (route: string, handler: Handler) => handlers.set(route, handler) } as unknown as Express;
-  mountIssueSessions(app, {
+  const startSavedWork = mountIssueSessions(app, {
     spawnIssueSession: async (...args) => {
       spawned.push(args);
       savedAtSpawn.push(saved()[0]);
@@ -91,6 +94,7 @@ async function server({
     cloneOf: async () => "/clone",
     reviewSettingsIn: () => ({}) as never,
   });
+  if (isListening) startSavedWork();
   if (isUserHere) noteUserSession(USER);
   const call = async (tool: string, body: object, caller: string): Promise<string> => {
     let message = "";
@@ -99,7 +103,7 @@ async function server({
     return message;
   };
   exits.push(drainPersistQueues);
-  return { call, isKept: isKeptForWork, unplaced: unplacedSessionRows, loops, exit: drainPersistQueues };
+  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, modules: { registry, work }, loops, exit: drainPersistQueues };
 }
 
 beforeEach(() => {
@@ -202,11 +206,66 @@ it("leaves the worktree to the next implementer when the one before is closed", 
   expect(await call("closeIssueSession", { session }, USER)).toContain("another implementer works in it now");
 });
 
+const loopOf = (author: string): ReviewLoop => ({
+  ...{ repo: "o/r", pr: 3, author, reviewer: STRANGER, workspace: null, rounds: [], running: false, launches: 1 },
+});
+
+it("keeps the reviewer of an implementer that has no terminal here", async () => {
+  const made = await server();
+  made.loops.set("o/r#3", { ...loopOf(await startedOne(made)), workspace: "/wt/review" });
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(made.isKept(STRANGER)).toBe(true);
+  });
+});
+
+it("reads the saved issues but writes nothing before the server has its address, which another may have", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  leaveSaved({ state: "starting" });
+  world.held?.splice(0);
+  const before = readFileSync(queueFile(), "utf8");
+  const second = await server({ isListening: false });
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(second.isKept(session)).toBe(true);
+  expect(readFileSync(queueFile(), "utf8")).toBe(before);
+  await second.exit();
+  await server();
+  await soon(() => expect(saved()[0]).toMatchObject({ held: "server-stopped" }));
+});
+
+it("gives its place back when only a shell is left in the terminal that was opened after a restart", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  world.held?.splice(0);
+  const { call, modules } = await server();
+  const terminal = { recordsExit: true, reattached: true, agent: "claude", cwd: "/wt/7" };
+  modules.registry.ptys.set(session, terminal as never);
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(saved()[0]).toMatchObject({ state: "held", held: "session-ended" });
+  });
+  expect(await call("manageIssueQueue", { ...ISSUE, action: "list" }, USER)).toContain("session ended before");
+});
+
+it("opens an implementer's conversation under its session, until its issue is done", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  const { registry, work } = first.modules;
+  registry.rememberCodexRollout(session, STRANGER, "/wt/7");
+  expect([await work.workSessionOf(STRANGER), await work.workSessionOf(USER), await work.workSessionOf(null)]).toEqual([session, USER, null]);
+  await first.exit();
+  leaveSaved({ state: "done" });
+  const { work: later } = (await server()).modules;
+  expect(await later.workSessionOf(STRANGER)).toBe(STRANGER);
+});
+
 it("says in the list which reviewer could not be closed", async () => {
   const made = await server({ close: (session) => session !== STRANGER });
   const session = await startedOne(made);
-  const loop = { repo: "o/r", pr: 3, author: session, reviewer: STRANGER, workspace: null, rounds: [], running: false, launches: 1 };
-  made.loops.set("o/r#3", loop);
+  made.loops.set("o/r#3", loopOf(session));
   world.prs = [{ number: 3, state: "MERGED" }];
   world.held?.splice(0);
   await soon(() => {

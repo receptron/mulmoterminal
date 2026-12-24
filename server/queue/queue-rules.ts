@@ -39,6 +39,9 @@ function askerRefusal(request: StartRequest, asker: Asker, facts: IssueFacts): s
   return `${nameOf(request)} is older than your work on ${nameOf(asker.of)}, so it did not come out of it. Tell the user about it instead.`;
 }
 
+export const settlingText = (issue: { repo: string; issue: number }): string =>
+  `What became of the last implementer of ${nameOf(issue)} is being settled. Try again in a moment.`;
+
 function presentRefusal(existing: QueuedIssue | undefined): string | null {
   if (existing === undefined || existing.state === "done") return null;
   if (existing.state === "held") return `${nameOf(existing)} is in the queue, held for the user: ${heldText(existing)}`;
@@ -50,7 +53,7 @@ export const originOf = (asker: Asker): string | null => (asker.kind === "implem
 
 const entered = ({ repo, issue, agent }: StartRequest, nowMs: number, from: string | null): QueuedIssue => ({
   ...{ repo, issue, agent, title: null, from, queuedAtMs: nowMs, isApproved: false },
-  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
+  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, isClosePending: false, detail: null },
 });
 
 export type Admission = { ok: true; item: QueuedIssue } | { ok: false; error: string };
@@ -68,10 +71,12 @@ export function admit(request: StartRequest, asker: Asker, { facts, existing, no
   return { ok: true, item: facts.isFromInside ? item : hold(item, "outsider") };
 }
 
-/** Why a session may not start an implementer on it directly. The user's own may always: they see what they start. */
+/** Why a session that is not the user's may not start an implementer on it directly. The user's may always: they see what they
+ *  start. */
 export function directRefusal(request: StartRequest, asker: Asker, { facts, existing }: Omit<Known, "nowMs">): string | null {
-  if (asker.kind === "user") return null;
   if (existing?.state === "held") return `${nameOf(existing)} is held for the user: ${heldText(existing)}`;
+  // Nobody is at work on it any more, or this would not be asked: it is about to be held.
+  if (existing?.state === "running") return settlingText(existing);
   const refused = factsRefusal(request, facts) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
   if (refused !== null || facts?.isFromInside || existing?.isApproved) return refused;
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
@@ -105,23 +110,36 @@ export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
  *  implementer starts it. */
 export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", run: null, held: null, isClosePending: false, detail: null };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
-export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: IssueRun): QueuedIssue {
-  const run = { session, parent, worktree, branch, startedAtMs };
+export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: Omit<IssueRun, "isAssigned">): QueuedIssue {
+  const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true };
   return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
+
+const NOT_ASSIGNED = "MulmoTerminal stopped before it was certain that the implementer had its first prompt. Look at its cell.";
+
+/** Followed from now on. One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
+const takenUp = (item: QueuedIssue): QueuedIssue => (item.run?.isAssigned === false ? { ...item, detail: NOT_ASSIGNED } : item);
 
 /** What it is, now that `isRunning` says which sessions run. One that a server before this one was starting was started when
  *  its session runs, and one whose session had ended is worked on again when the user opened it once more. */
 export function takenStock(item: QueuedIssue, isRunning: (session: string) => boolean, isFirst: boolean): QueuedIssue {
   const { state, held, run } = item;
   const runs = run !== null && isRunning(run.session);
-  if (state === "starting" && isFirst) return runs ? started(item, run) : hold(item, "server-stopped");
-  return held === "session-ended" && runs ? resumed(item) : item;
+  if (state === "starting" && isFirst) return runs ? takenUp(started(item, run)) : hold(item, "server-stopped");
+  if (state === "running" && isFirst && runs) return takenUp(item);
+  return held === "session-ended" && runs ? takenUp(resumed(item)) : item;
 }
+
+/** The run is the one of that session, and its first prompt has been sent. */
+export const assigned = (item: QueuedIssue): QueuedIssue => (item.run === null ? item : { ...item, run: { ...item.run, isAssigned: true } });
+
+/** What its implementer left was closed, but for what `left` says. */
+export const cleanedUp = (item: QueuedIssue, left: string | null): QueuedIssue =>
+  left === null && !item.isClosePending ? item : { ...item, isClosePending: false, detail: left ?? item.detail };
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
@@ -139,6 +157,9 @@ export const followed = (item: QueuedIssue): IssueSession | null =>
     prUnreadable: 0,
   };
 
+export const implementerIn = (items: ReadonlyMap<string, QueuedIssue>, holds: (session: string) => boolean): string | null =>
+  [...items.values()].find(({ state, run }) => state !== "done" && run !== null && holds(run.session))?.run?.session ?? null;
+
 const byAge = (a: QueuedIssue, b: QueuedIssue): number => a.queuedAtMs - b.queuedAtMs;
 
 export const waiting = (items: ReadonlyMap<string, QueuedIssue>): QueuedIssue[] => [...items.values()].filter((item) => item.state === "queued").sort(byAge);
@@ -150,9 +171,7 @@ export function forgetOldDone(items: IssueQueue): void {
 }
 
 export function restoredQueue(saved: unknown): IssueQueue {
-  const all = isUnknownArray(saved) ? saved : [];
-  const items = all.filter(isQueuedIssue);
-  if (items.length < all.length) console.error(`[issue-queue] ${all.length - items.length} saved issue(s) could not be read and are left out`);
+  const items = isUnknownArray(saved) ? saved.filter(isQueuedIssue) : [];
   return new Map(items.map((item) => [issueKey(item), item]));
 }
 

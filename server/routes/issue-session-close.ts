@@ -6,7 +6,7 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import { issueKey } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import type { IssueSession } from "./issueSessions.js";
-import { closeRefusal, closeSummary, parseCloseRequest, type CloseResult, type WorktreeOutcome } from "./issueSessionClose.js";
+import { closeRefusal, closeSummary, isLeft, parseCloseRequest, type CloseResult, type WorktreeOutcome } from "./issueSessionClose.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 
 export interface IssueSessionCloseDeps {
@@ -16,6 +16,11 @@ export interface IssueSessionCloseDeps {
   close: (session: string) => boolean;
   /** It is certain that nothing of the session is left: its worktree may go only then. */
   isGone: (session: string) => Promise<boolean>;
+  /** Looks again which sessions run; false when that cannot be told now. */
+  lookAtSessions: () => Promise<boolean>;
+  isRunning: (session: string) => boolean;
+  /** What the implementer leaves was closed, but for what `left` says. */
+  noteClosed: (entry: IssueSession, left: string | null) => void;
   /** Notices one that ended and that the user has opened again, or says why that cannot be told now. */
   takeStock: () => Promise<string | null>;
   /** The issues, by key, whose implementer is being closed: none is started on them meanwhile. */
@@ -61,20 +66,37 @@ async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSessi
 /** Forgotten first, before any await, so a second close of the same implementer finds nothing, and
  *  remembered again when its cell would not close, so the starter can try again. The worktree goes
  *  only once the cell is gone: its shell stands in it. */
-export async function closeImplementer(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<CloseResult> {
+export async function closeImplementer(deps: IssueSessionCloseDeps, entry: IssueSession, isForced = false): Promise<CloseResult> {
   const key = issueKey(entry);
   deps.closing.add(key);
-  return closeAll(deps, entry).finally(() => deps.closing.delete(key));
+  try {
+    const result = await closeAll(deps, entry, isForced);
+    deps.noteClosed(entry, isLeft(result) ? closeSummary(entry, result) : null);
+    return result;
+  } catch (err) {
+    deps.noteClosed(entry, `Could not close session ${entry.session}: ${messageOf(err)}. Close its cell.`);
+    throw err;
+  } finally {
+    deps.closing.delete(key);
+  }
 }
 
-async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<CloseResult> {
+/** Why one that is closed because it had ended is not: the user can open it again while its reviewers are closed. */
+async function whyKept(deps: IssueSessionCloseDeps, session: string): Promise<string | null> {
+  if (!(await deps.lookAtSessions())) return "MulmoTerminal cannot tell now whether it runs again. Try again in a moment.";
+  return deps.isRunning(session) ? "it runs again, and is followed as before." : null;
+}
+
+async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForced: boolean): Promise<CloseResult> {
+  const isClosedAsEnded = entry.finished === "ended" && !isForced;
   deps.sessions.delete(entry.session);
   if (entry.finished === null) entry.finished = "ended";
   const reviewers = await closeReviewers(deps, entry.session);
-  const implementerClosed = await closeOne(deps, entry.session);
+  const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
+  const implementerClosed = kept === null && (await closeOne(deps, entry.session));
   if (!implementerClosed) deps.sessions.set(entry.session, entry);
   const worktree = implementerClosed ? await worktreeAfterClose(deps, entry) : null;
-  return { reviewersClosed: reviewers.closed, reviewersLeft: reviewers.left, implementerClosed, worktree };
+  return { reviewersClosed: reviewers.closed, reviewersLeft: reviewers.left, implementerClosed, kept, worktree };
 }
 
 export function mountIssueSessionCloseRoute(app: Express, deps: IssueSessionCloseDeps): void {
@@ -89,7 +111,7 @@ export function mountIssueSessionCloseRoute(app: Express, deps: IssueSessionClos
     const entry = deps.sessions.get(request.session);
     const refusal = closeRefusal(entry, request, caller);
     if (refusal !== null || entry === undefined) return res.json({ message: refusal });
-    const result = await closeImplementer(deps, entry);
+    const result = await closeImplementer(deps, entry, request.force);
     return res.json({ message: `${entry.repo}#${entry.issue}: ${closeSummary(entry, result)}` });
   });
 }

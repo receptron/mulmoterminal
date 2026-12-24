@@ -4,12 +4,14 @@ import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQue
 import type { IssueFacts } from "../git/issue-facts.js";
 import type { SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
-import { askerOf, claimed, directRefusal, nameOf, originOf, startFailed, started } from "./queue-rules.js";
+import { askerOf, assigned, claimed, directRefusal, nameOf, originOf, settlingText, startFailed, started } from "./queue-rules.js";
 
 /** What becomes of a start that was saved before it was made. */
 export interface StartClaim {
   /** Right before the agent is started: from then on it may run though this server stops. Rejects when it cannot be saved. */
   starting: (run: IssueRun) => Promise<void>;
+  /** Its first prompt was sent. */
+  assigned: (session: string) => Promise<void>;
   started: (entry: IssueSession) => Promise<void>;
   failed: (why: string) => Promise<void>;
 }
@@ -34,6 +36,8 @@ export interface ClaimDeps {
   sessions: ReadonlyMap<string, IssueSession>;
   /** The issues, by key, whose last implementer is being closed. */
   closing: ReadonlySet<string>;
+  /** The session's agent is started under the recorder, by which its pane is known. */
+  noteRecorded: (session: string) => void;
   /** The user opened it, so what it asks for is their word. */
   isUsers: (session: string) => Promise<boolean>;
   /** Null when GitHub did not say. */
@@ -51,7 +55,7 @@ const isEnding = ({ sessions, closing }: ClaimDeps, key: string): boolean =>
 
 function claimRefusal(deps: ClaimDeps, request: StartRequest, { seen }: StartedBy, known: QueuedIssue | undefined): string | null {
   if (seen !== undefined && known !== seen) return `${nameOf(request)} is not waiting in the queue any more.`;
-  return isEnding(deps, issueKey(request)) ? `What became of the last implementer of ${nameOf(request)} is being settled. Try again in a moment.` : null;
+  return isEnding(deps, issueKey(request)) ? settlingText(request) : null;
 }
 
 interface Standing {
@@ -95,8 +99,17 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
       items.set(key, next);
     };
     return {
-      starting: (run) => saved.change((items) => put(items, { ...item, run })),
-      started: (entry) => saved.record((items) => put(items, started(item, entry))).finally(settle),
+      starting: (run) => {
+        deps.noteRecorded(run.session);
+        return saved.change((items) => put(items, { ...item, run }));
+      },
+      assigned: (session) =>
+        saved.record((items) => {
+          const now = items.get(key);
+          if (now?.run?.session === session) put(items, assigned(now));
+        }),
+      // As it is by now: its first prompt may have been sent already.
+      started: (entry) => saved.record((items) => put(items, started(items.get(key) ?? item, entry))).finally(settle),
       failed: (why) =>
         saved
           .record((items) => {

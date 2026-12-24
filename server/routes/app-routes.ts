@@ -316,7 +316,8 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
   });
 }
 
-export function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
+/** Answers what starts the work on the saved issues, for when the server has its address (issue-sessions-on-host.ts). */
+export function mountReviewRoutes(app: Express, deps: AppRouteDeps): () => void {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
   const ask = {
     spawned: spawnedSessions,
@@ -343,7 +344,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     close,
     workspaces,
   });
-  mountIssueSessions(app, {
+  return mountIssueSessions(app, {
     spawnIssueSession: deps.spawnIssueSession,
     ask,
     review: { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
@@ -362,7 +363,8 @@ function mountRawBodyRoutes(app: Express): void {
   mountRemoteRawForwardRoutes(app, { remoteHosts: () => loadRemoteHosts(APP_CONFIG_FILE).hosts });
 }
 
-export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
+/** Answers what is to be called once the server listens. */
+export function mountAppRoutes(app: Express, deps: AppRouteDeps): () => void {
   // FIRST, before any route, parser or static file (request-gates.ts).
   mountRequestGates(app, deps);
   mountRawBodyRoutes(app);
@@ -396,7 +398,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
 
   // sendToSession / waitForSessionReply / reviewSettings / requestReview / endReview (#3404, #3407, #3409):
   // host tools, before the catch-all.
-  mountReviewRoutes(app, deps);
+  const startSavedWork = mountReviewRoutes(app, deps);
 
   mountPaneAndAskTools(app, deps);
 
@@ -430,10 +432,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // shared workspace, backing the @mulmoclaude/collection-plugin presentCollection
   // card and (later) the collections toolbar. The engine itself is configured below
   // once CLAUDE_CWD is the confirmed workspace.
-  mountCollectionRoutes(app);
-  mountCollectionActionIndex(app);
-  mountSelfContainmentRoutes(app);
-  mountSharedAppPreviewRoutes(app);
+  [mountCollectionRoutes, mountCollectionActionIndex, mountSelfContainmentRoutes, mountSharedAppPreviewRoutes].forEach((mount) => mount(app));
 
   // Read-only wiki routes (GET /api/wiki[?slug=] + /graph + /lint) over the shared
   // workspace, thin consumers of @mulmoclaude/core/wiki/server. Claude authors the wiki
@@ -547,6 +546,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   mountProcessesPageRoutes(app, deps);
   mountOverview(app, deps);
   mountGridLayoutRoutes(app, { file: GRID_LAYOUT_FILE, isAllowedOrigin: deps.isAllowedOrigin, attachedSessionIds });
+  return startSavedWork;
 }
 
 // The session-facing half: hooks, tool history, and everything the browser asks about a

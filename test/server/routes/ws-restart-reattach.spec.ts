@@ -174,6 +174,7 @@ const settleCredential = vi.fn();
 vi.mock("../../../server/session/credentials/credential-announce.js", () => ({ settleCredential }));
 
 const { handleClaudeConnection, handleCodexConnection } = await import("../../../server/routes/ws-routes.js");
+const { setWorkSessionOf } = await import("../../../server/session/work-session.js");
 const { onePerPsmuxSession } = await import("../../../server/routes/ws-psmux-reclaim.js");
 
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee02";
@@ -298,6 +299,32 @@ describe("/ws/codex after a server restart (tmux survivor, no live pty)", () => 
     release();
     await connecting;
     expect(spawnCodexPty).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a stopped codex conversation that the user opens from a list", () => {
+  const ROLLOUT = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee99";
+  const open = async (): Promise<unknown[]> => {
+    codexRollouts.set(SID, { sessionId: SID, conversationId: ROLLOUT });
+    codexRollouts.set(ROLLOUT, { sessionId: ROLLOUT, conversationId: ROLLOUT });
+    const ws = fakeWs();
+    await handleCodexConnection(makeDeps(), ws as unknown as WebSocket, request(`&gui=0&session=${ROLLOUT}`));
+    const [session, , resumed] = spawnCodexPty.mock.calls[0] as unknown[];
+    return [session, resumed, JSON.parse(ws.sent[0] ?? "{}").id];
+  };
+  afterEach(() => setWorkSessionOf(async () => null));
+
+  it("goes on under the session its work is followed by, which its page is told", async () => {
+    setWorkSessionOf(async (conversation) => (conversation === ROLLOUT ? SID : null));
+    expect(await open()).toEqual([SID, ROLLOUT, SID]);
+  });
+
+  it.each<[string, () => Promise<string | null>]>([
+    ["is nobody's work", async () => null],
+    ["cannot be told from work", () => Promise.reject(new Error("the file is torn"))],
+  ])("goes on under its own when it %s", async (_what, lookup) => {
+    setWorkSessionOf(lookup);
+    expect(await open()).toEqual([ROLLOUT, ROLLOUT, ROLLOUT]);
   });
 });
 

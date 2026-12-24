@@ -21,13 +21,16 @@ const SEED = "GitHub issue #7: The thing";
 
 function setup() {
   const calls: Array<{ spawner: string; args: unknown[] }> = [];
+  const terminals: Array<{ onPromptSent?: () => void }> = [];
   const order: string[] = [];
   const record =
     (spawner: string) =>
     (...args: unknown[]) => {
       calls.push({ spawner, args });
       order.push(`spawn:${spawner}`);
-      return {} as never;
+      const terminal = {};
+      terminals.push(terminal);
+      return terminal as never;
     };
   const syncCursorMcp = vi.fn(async (cwd: string, groups: readonly ToolGroup[]) => {
     order.push(`sync:${cwd}:${groups.join(",")}`);
@@ -56,7 +59,7 @@ function setup() {
     bindAccount,
     newSessionId: () => "s-1",
   });
-  return { spawn, calls, order, syncCursorMcp, groupsFor, reserveWorktreeEnv, bindAccount };
+  return { spawn, calls, terminals, order, syncCursorMcp, groupsFor, reserveWorktreeEnv, bindAccount };
 }
 
 beforeEach(() => {
@@ -64,6 +67,16 @@ beforeEach(() => {
 });
 
 describe("createIssueSessionSpawner", () => {
+  it.each(TERMINAL_AGENTS)("says that %s was given its seed when it was: with the start, or once it is typed", async (agent) => {
+    const { spawn, terminals } = setup();
+    const onSeedSent = vi.fn();
+    await spawn(agent, CWD, SEED, true, null, { onSeedSent });
+    const isTyped = agent === "claude" || agent === "codex";
+    expect(onSeedSent).toHaveBeenCalledTimes(isTyped ? 0 : 1);
+    terminals[0]?.onPromptSent?.();
+    expect(onSeedSent).toHaveBeenCalledTimes(1);
+  });
+
   it.each(TERMINAL_AGENTS)("starts %s through its own spawner, and nothing else", async (agent) => {
     const { spawn, calls } = setup();
     const session = await spawn(agent, CWD, SEED, false, null);

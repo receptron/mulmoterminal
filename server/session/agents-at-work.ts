@@ -16,8 +16,10 @@ export interface HeldSessions {
   note: (session: string) => void;
   /** Asks tmux again; false when it did not answer, and what was known stays. */
   look: () => Promise<boolean>;
+  /** The session's agent was started under the recorder, whichever server started it. */
+  noteRecorded: (session: string) => void;
   /** Its agent has ended, though its terminal here goes on: the user has a shell beside it. */
-  isAgentOver: (client: Client) => boolean;
+  isAgentOver: (session: string, client: Client) => boolean;
 }
 
 export interface HeldSessionsDeps {
@@ -29,23 +31,32 @@ export interface HeldSessionsDeps {
 }
 
 /** Which terminals here outlived their agent. By the terminal, so that a new one of the same session starts afresh. */
-function overAgents({ clients, now }: HeldSessionsDeps): { note: (held: ReadonlySet<string>) => void; has: (client: Client) => boolean } {
+function overAgents({ clients, now }: HeldSessionsDeps): Pick<HeldSessions, "noteRecorded" | "isAgentOver"> & { note: (held: ReadonlySet<string>) => void } {
+  const recorded = new Set<string>();
+  // Attached to with no agent's pane there: over, when it is known to have had one that the recorder started.
+  const attachedToNone = new WeakSet<Client>();
   const seen = new WeakSet<Client>();
   const missingSince = new WeakMap<Client, number>();
   const over = new WeakSet<Client>();
   const noteMissing = (client: Client): void => {
     // Only an agent started under the recorder is known by its pane, and one attached to may be of a version before it.
-    if (!client.recordsExit || (client.reattached && !seen.has(client))) return;
+    if (!client.recordsExit) return;
+    if (client.reattached && !seen.has(client)) {
+      attachedToNone.add(client);
+      return;
+    }
     const since = missingSince.get(client) ?? now();
     missingSince.set(client, since);
     if (now() - since >= START_GRACE_MS) over.add(client);
   };
   return {
-    has: (client) => over.has(client),
+    noteRecorded: (session) => recorded.add(session),
+    isAgentOver: (session, client) => over.has(client) || (attachedToNone.has(client) && recorded.has(session)),
     note: (held) =>
       [...clients()].forEach(([session, client]) => {
         if (!held.has(session)) return noteMissing(client);
         seen.add(client);
+        attachedToNone.delete(client);
         missingSince.delete(client);
         over.delete(client);
       }),
@@ -62,7 +73,8 @@ export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
   return {
     has: (session) => held.has(session) || noted.has(session),
     note: (session) => noted.set(session, asked),
-    isAgentOver: over.has,
+    noteRecorded: over.noteRecorded,
+    isAgentOver: over.isAgentOver,
     async look() {
       asked += 1;
       const mine = asked;
@@ -83,7 +95,7 @@ export const heldSessions = createHeldSessions({ list: () => tmuxAgentsHeld(), c
 
 export function isAtWorkOnHost(session: string): boolean {
   const client = ptys.get(session);
-  return heldSessions.has(session) || (client !== undefined && !heldSessions.isAgentOver(client));
+  return heldSessions.has(session) || (client !== undefined && !heldSessions.isAgentOver(session, client));
 }
 
 /** It runs in tmux with no terminal here to type into. */

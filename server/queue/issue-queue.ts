@@ -5,7 +5,20 @@ import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved
 import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issueSessions.js";
 import { createClaims, STOPPING, type ClaimDeps, type StartRecords } from "./start-claims.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
-import { addedText, admit, askerOf, dropRefusal, ended, listText, nameOf, restoredQueue, takenStock, type Admission, type Asker } from "./queue-rules.js";
+import {
+  addedText,
+  admit,
+  askerOf,
+  dropRefusal,
+  ended,
+  listText,
+  nameOf,
+  restoredQueue,
+  takenStock,
+  type Admission,
+  cleanedUp,
+  implementerIn,
+} from "./queue-rules.js";
 
 export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, Omit<ClaimDeps, "sessions"> {
   file: SavedFile<QueuedIssue>;
@@ -26,8 +39,10 @@ export interface IssueQueueOnHost extends StartRecords {
   list: () => Promise<string>;
   /** The watch saw how the pull request of an implementer ended. */
   noteEnded: (entry: IssueSession, end: IssueSessionEnd) => void;
-  /** What could not be closed or removed after that, for the user to read in the list. */
-  noteLeft: (entry: IssueSession, left: string) => void;
+  /** What the implementer leaves was closed, but for what `left` says, which the user reads in the list. */
+  noteClosed: (entry: IssueSession, left: string | null) => void;
+  /** The implementer whose session `holds`, unless its issue is done. */
+  implementerThat: (holds: (session: string) => boolean) => Promise<string | null>;
   /** Settles what ended and starts what is next. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
@@ -54,14 +69,16 @@ function recovery(deps: IssueQueueDeps, saved: SavedMap<QueuedIssue>, isStopping
     await saved.record((items) => {
       const isFirst = !isRecovered;
       isRecovered = true;
+      if (isFirst) items.forEach(({ run }) => run && deps.noteRecorded(run.session));
       [...items].forEach(([key, item]) => {
         if (deps.closing.has(key)) return;
         const now = takenStock(item, deps.isRunning, isFirst);
         items.set(key, now);
         // At first those that ended meanwhile too: the watch tells their starters and closes what they left.
-        if (now.state !== "running" || !(isFirst || now !== item || isBack(deps, now))) return;
+        const isRunning = now.state === "running";
+        if (isFirst ? !isRunning && !now.isClosePending : !isRunning || (now === item && !isBack(deps, now))) return;
         follow(deps, now);
-        if (isFirst) showRunning(deps, now);
+        if (isFirst && isRunning) showRunning(deps, now);
       });
     });
     return null;
@@ -79,19 +96,9 @@ const noter =
     noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
   };
 
-type Items = ReadonlyMap<string, QueuedIssue>;
-
-const askerNamed =
-  ({ isUsers: isUsersOwn }: IssueQueueDeps) =>
-  async (session: string): Promise<(items: Items) => Asker> => {
-    const isUsers = await isUsersOwn(session);
-    return (items) => askerOf(items, session, isUsers);
-  };
-
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const saved = createSavedMap<QueuedIssue>({ file: deps.file, restore: restoredQueue, unsaved: "[issue-queue] could not save what became of an issue" });
   const note = noter(saved);
-  const askedBy = askerNamed(deps);
   let isStopping = false;
   const recovered = recovery(deps, saved, () => isStopping);
   const claims = createClaims(deps, saved, () => isStopping);
@@ -120,16 +127,17 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       await saved.idle();
     },
     list: async () => listText(await saved.current()),
-    noteEnded: (entry, end) => note(entry, (item) => (item.state === "running" ? ended(item, end) : item)),
-    noteLeft: (entry, left) => note(entry, (item) => ({ ...item, detail: left })),
+    noteEnded: (entry, end) => note(entry, (item) => (item.state === "running" ? { ...ended(item, end), isClosePending: true } : item)),
+    noteClosed: (entry, left) => note(entry, (item) => cleanedUp(item, left)),
+    implementerThat: async (holds) => implementerIn(await saved.current(), holds),
     async add(request, session) {
       // Whatever it says: an implementer the user opened again asks as one.
       await notReady();
-      const [facts, refusal, asker] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), askedBy(session)]);
+      const [facts, refusal, isUsers] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), deps.isUsers(session)]);
       if (refusal !== null) return refusal;
       const admission = await saved.change((items): Admission => {
         if (isStopping) return { ok: false, error: STOPPING };
-        const admitted = admit(request, asker(items), { facts, existing: items.get(issueKey(request)), nowMs: deps.now() });
+        const admitted = admit(request, askerOf(items, session, isUsers), { facts, existing: items.get(issueKey(request)), nowMs: deps.now() });
         if (admitted.ok) items.set(issueKey(request), admitted.item);
         return admitted;
       });
@@ -140,9 +148,9 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     async drop(issue, session) {
       const unknown = await notReady();
       if (unknown !== null) return unknown;
-      const asker = await askedBy(session);
+      const isUsers = await deps.isUsers(session);
       return saved.change((items) => {
-        const refusal = isStopping ? STOPPING : dropRefusal(issue, asker(items), items.get(issueKey(issue)));
+        const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, isUsers), items.get(issueKey(issue)));
         if (refusal === null) items.delete(issueKey(issue));
         return refusal ?? `${nameOf(issue)} is out of the queue.`;
       });
