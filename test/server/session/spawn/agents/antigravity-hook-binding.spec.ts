@@ -7,6 +7,7 @@ import {
   claimedAntigravityConversations,
   ptys,
 } from "../../../../../server/session/registry.js";
+import { forgetTerminalLost, noteTerminalLost } from "../../../../../server/session/pty/lost-terminals.js";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../../../server/session/activity/completion-hooks.js";
 
 // `remember` appends to the real ~/.mulmoterminal log; this records the calls instead. The reads go
@@ -37,6 +38,7 @@ beforeEach(() => {
   antigravityConfirmedConversations.clear();
   claimedAntigravityConversations.clear();
   unregisterCompletionHook(ID);
+  forgetTerminalLost(ID);
 });
 
 describe("bindAntigravityConversationFromHook", () => {
@@ -46,6 +48,15 @@ describe("bindAntigravityConversationFromHook", () => {
     expect(mocks.known.get(ID)).toEqual({ conversationId: CONV, cwd: "/w" });
     expect(claimedAntigravityConversations.has(CONV)).toBe(true);
     expect(antigravityConfirmedConversations.get(ID)).toBe(CONV);
+  });
+
+  it.each([
+    { agent: "antigravity", maps: true },
+    { agent: "shell", maps: false },
+  ])("maps a session that lost its terminal as a live one, by the agent it runs: $agent", ({ agent, maps }) => {
+    noteTerminalLost(ID, { cwd: "/w", agent } as never);
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(maps);
+    expect(mocks.known.get(ID)).toEqual(maps ? { conversationId: CONV, cwd: "/w" } : undefined);
   });
 
   // An agy started from inside the session inherits its id; its hooks come after the session's own.

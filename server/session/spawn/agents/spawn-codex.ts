@@ -16,6 +16,7 @@ import { trackCodexActivity } from "../../activity/codex-activity-track.js";
 import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, refreshUserScheduledSessions, rememberCodexRollout } from "../../registry.js";
 import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
+import { mayLookFor, mayRecordFor } from "../../conversation-look.js";
 import { spawnWithFullGuiClaim, type FullGuiClaimRequest } from "../spawn-with-full-gui-claim.js";
 import { codexSessionGuiRestriction } from "./session-gui-restriction.js";
 import { codexSessionGrants } from "./codex-session-grants.js";
@@ -50,17 +51,23 @@ interface RolloutSearch {
 }
 
 // codex persists its rollout only after the first user turn, so watch a FRESH session's lifetime
-// (stop once ITS pty is gone — the watch has no deadline, so a respawn under the same id must not
-// keep it alive) and capture the minted id so a later cold reconnect can
+// (stop once its agent is — the watch has no deadline, so a respawn under the same id must not
+// keep it alive, while an agent that only lost its pty goes on) and capture the minted id so a later cold reconnect can
 // `codex resume <id>`. Attribution is unambiguous-only (see pickFreshSession), or by `seed` when the
 // session asked for it: only the rollout whose first prompt is that seed (pickSeededSession).
 function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
   const { root, before, cwd, seed } = search;
-  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => ptys.get(sessionId) !== entry, seed })
+  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => !mayLookFor(sessionId, entry), seed })
     .then((meta) => {
       if (!meta) return;
+      if (!mayRecordFor(sessionId, entry)) {
+        claimedCodexRollouts.delete(meta.file);
+        return;
+      }
       claimedCodexRollouts.add(meta.file);
       rememberCodexRollout(sessionId, meta.id, cwd);
+      // With its terminal lost there is no cell to report turns to; opening it again tails the mapping.
+      if (ptys.get(sessionId) !== entry) return;
       // A rollout only discovered now is one this session just created, so it is read
       // whole: its first turn is in there and hasn't been reported yet.
       trackCodexActivity(sessionId, meta.file, { startAtEnd: false }, activityDepsFor(sessionId, entry, deps));
@@ -78,10 +85,11 @@ async function adoptOpenRollout(deps: SpawnDeps, sessionId: string, entry: PtyEn
   const file = await findOpenCodexRollout(sessionId, root, claimedCodexRollouts);
   const meta = file === null ? null : await readSessionMeta(file);
   // Re-checked after the awaits: the pty may have ended, or a watcher claimed the file meanwhile.
-  if (file === null || meta === null || ptys.get(sessionId) !== entry || claimedCodexRollouts.has(file)) return false;
-  if (mappedElsewhere(sessionId, meta.id)) return false;
+  if (file === null || meta === null || claimedCodexRollouts.has(file) || mappedElsewhere(sessionId, meta.id)) return false;
+  if (!mayRecordFor(sessionId, entry)) return false;
   claimedCodexRollouts.add(file);
   rememberCodexRollout(sessionId, meta.id, cwd);
+  if (ptys.get(sessionId) !== entry) return true;
   trackCodexActivity(sessionId, file, { startAtEnd: true, restoreOpenTurn: true }, activityDepsFor(sessionId, entry, deps));
   return true;
 }
@@ -95,7 +103,7 @@ const mappedElsewhere = (sessionId: string, conversationId: string): boolean =>
 // home may have written after this one booted.
 async function recoverUnlessScheduled(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): Promise<void> {
   const readable = await refreshUserScheduledSessions();
-  if (!readable || isUserScheduledSession(sessionId) || ptys.get(sessionId) !== entry) return;
+  if (!readable || isUserScheduledSession(sessionId) || !mayLookFor(sessionId, entry)) return;
   recoverUnmappedRollout(deps, sessionId, entry, search);
 }
 

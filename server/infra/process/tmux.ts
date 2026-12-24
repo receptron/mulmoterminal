@@ -759,7 +759,7 @@ export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
 // The permission answer's guard sits beside its write, so it must be synchronous; this bounds how
 // long a stalled tmux can hold the event loop there (twice: one probe per half).
 const KEY_ROUTE_TIMEOUT_MS = 500;
-const tmuxQuick = (args: string[], input?: string) =>
+export const tmuxQuick = (args: string[], input?: string) =>
   spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args], { timeoutMs: KEY_ROUTE_TIMEOUT_MS, ...(input === undefined ? {} : { input }) });
 
 const paneProbe = (id: string) => ["display-message", "-p", "-t", tmuxPaneTarget(id), KEY_ROUTE_PANE_FORMAT];

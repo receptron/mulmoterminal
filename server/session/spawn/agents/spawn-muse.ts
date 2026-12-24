@@ -20,7 +20,9 @@ import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { claimedMuseSessions, ptys, rememberMuseSession } from "../../registry.js";
+import { claimedMuseSessions, rememberMuseSession } from "../../registry.js";
+import { mayLookFor, mayRecordFor } from "../../conversation-look.js";
+import type { PtyEntry } from "../../types.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 
@@ -30,10 +32,14 @@ import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
 export function createMuseSpawner(deps: SpawnDeps) {
-  function captureMuseSession(sessionId: string, cwd: string, before: ReadonlySet<string>): void {
-    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !ptys.has(sessionId) })
+  function captureMuseSession(sessionId: string, entry: PtyEntry, cwd: string, before: ReadonlySet<string>): void {
+    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !mayLookFor(sessionId, entry) })
       .then((id) => {
         if (!id) return;
+        if (!mayRecordFor(sessionId, entry)) {
+          claimedMuseSessions.delete(id);
+          return;
+        }
         claimedMuseSessions.add(id);
         rememberMuseSession(sessionId, id, cwd);
         deps.publishActivity(sessionId);
@@ -114,8 +120,7 @@ export function createMuseSpawner(deps: SpawnDeps) {
     } else if (beforePromise) {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       beforePromise.then((realBefore) => {
-        if (!ptys.has(sessionId)) return;
-        captureMuseSession(sessionId, cwd, realBefore);
+        if (mayLookFor(sessionId, entry)) captureMuseSession(sessionId, entry, cwd, realBefore);
       });
     }
 
