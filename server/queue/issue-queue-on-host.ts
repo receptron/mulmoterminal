@@ -23,7 +23,7 @@ export interface QueueHost {
   sessions: Map<string, IssueSession>;
   starter: () => IssueStarter;
   repoRefusal: (repo: string) => Promise<string | null>;
-  closing: ReadonlySet<string>;
+  closing: ReadonlyMap<string, unknown>;
 }
 
 /** The implementers of the server before this one, which the sweep of idle sessions at boot must find before the queue has

@@ -44,7 +44,7 @@ function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
   const app = { post: (_path: string, h: Handler) => (handler = h) } as unknown as Express;
   const issueStarter = mountIssueSessionRoutes(app, {
     sessions,
-    closing: new Set<string>(),
+    closing: new Map(),
     isRunning: (session) => running.has(session),
     isGitHub: (repo) => !repo.startsWith("gitlab.com/"),
     limit: () => limit,
@@ -56,7 +56,7 @@ function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
     spawn,
     recordSpawn,
     markVisible,
-    records: { notReady, claim },
+    records: { notReady, claim, workOf: () => undefined },
   });
   return { handler, starter: issueStarter };
 }
@@ -145,13 +145,17 @@ describe("startIssueSession", () => {
     expect(startWork).not.toHaveBeenCalled();
   });
 
-  it("refuses at the limit, and starts again once an implementer stops running", async () => {
+  it("refuses at the limit, and starts again once the end of an implementer is written down", async () => {
     const handler = route();
     await call(handler, req({ ...BODY, issue: 7 }));
     await call(handler, req({ ...BODY, issue: 8 }));
     expect((await call(handler, req({ ...BODY, issue: 9 }))).message).toContain("maxIssueSessions");
     expect(spawn).toHaveBeenCalledTimes(2);
     running.delete("s-1");
+    // It may be opened again until then.
+    expect((await call(handler, req({ ...BODY, issue: 9 }))).message).toContain("maxIssueSessions");
+    const [stopped] = sessions.values();
+    if (stopped) stopped.finished = "ended";
     expect((await call(handler, req({ ...BODY, issue: 9 }))).chatId).toBe("s-3");
   });
 

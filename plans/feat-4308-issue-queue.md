@@ -46,13 +46,19 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **An implementer that stopped is not followed again.** Its issue is held, and whoever opens the conversation again does so as the user: it takes no
   place and nobody closes it. A session that comes and goes has no moment at which it is certainly one or the other. Starting it again is the
   server's to do, by the same way in as every start (part 3).
+- **A place is given back once, when the end is written down.** Until then an implementer that is not seen to run keeps it, since it can be opened
+  again; from then on it never takes one again. The session that started it is told of the end also when the user has opened the conversation meanwhile.
+- **Two implementers of one issue are closed one after the other**, for they share its place and its worktree. A reviewer that could not be closed is
+  tried again with its implementer, and the list goes on saying what was left when the pull request is merged later.
+- **What happened but could not be saved is saved by the next pass**, and once more when the server stops.
+- **A session asks as what it was when it asked.** An implementer whose work ends before the answer does not get a helper's say by it.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.
 - **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
   looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.
 - **An issue's branch and worktree pass from one implementer to the next**, so a start waits until what became of the last one is settled
   and its close is over. A worktree goes only when tmux says that nothing of its session is left, no terminal is open in it, and its own branch is checked out.
   Not closed: a terminal opened in the moment between that check and the removal.
-- **The file is read strictly.** One that is not as it is written stays where it is, and nothing starts until somebody has looked at it. It is repaired with the
+- **The file is read strictly.** One that is not as it is written, or has an issue or a session in it twice, stays where it is, and nothing starts until somebody has looked at it. It is repaired with the
   server stopped: a running one writes what it holds in memory over it.
 - **One server for one saved queue.** Servers on other addresses that share the home each keep their own and count their own implementers.
 - **An implementer the queue started has no parent.** Nobody is told about it, and no session may close it. A merge closes its cells as before.

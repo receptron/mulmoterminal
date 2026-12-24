@@ -15,6 +15,8 @@ export interface SavedFile<T> {
 export interface SavedMap<T> {
   /** Once every change asked for before is made. */
   current: () => Promise<ReadonlyMap<string, T>>;
+  /** As it is this moment, whatever is still to be changed; empty until it was read. */
+  now: () => ReadonlyMap<string, T>;
   /** Resolves with what `apply` returns. Rejects, with nothing changed, when the change cannot be saved. */
   change: <R>(apply: (records: Map<string, T>) => R) => Promise<R>;
   /** For what has happened whether or not it can be saved. */
@@ -36,6 +38,8 @@ const isSame = <T>(before: ReadonlyMap<string, T>, after: ReadonlyMap<string, T>
 
 export function createSavedMap<T>({ file, restore, unsaved }: SavedMapOptions<T>): SavedMap<T> {
   let records: Map<string, T> | null = null;
+  /** What happened is not on disk yet: the next `record` writes it, though it changes nothing itself. */
+  let isBehind = false;
   let last: Promise<unknown> = Promise.resolve();
   const inOrder = <R>(step: () => Promise<R>): Promise<R> => {
     const done = last.then(step);
@@ -48,15 +52,24 @@ export function createSavedMap<T>({ file, restore, unsaved }: SavedMapOptions<T>
     records = known;
     return known;
   };
+  const write = async (next: ReadonlyMap<string, T>): Promise<void> => {
+    await file.write([...next.values()]);
+    isBehind = false;
+  };
+  const writeIfPossible = async (next: ReadonlyMap<string, T>): Promise<void> => {
+    isBehind = true;
+    await write(next).catch((err: unknown) => console.warn(`${unsaved}: ${messageOf(err)}`));
+  };
   return {
     current: () => inOrder(loaded),
+    now: () => records ?? new Map(),
     idle: () => last.then(() => undefined),
     change: (apply) =>
       inOrder(async () => {
         const before = await loaded();
         const next = new Map(before);
         const result = apply(next);
-        if (!isSame(before, next)) await file.write([...next.values()]);
+        if (!isSame(before, next)) await write(next);
         records = next;
         return result;
       }),
@@ -66,8 +79,7 @@ export function createSavedMap<T>({ file, restore, unsaved }: SavedMapOptions<T>
         const next = new Map(before);
         apply(next);
         records = next;
-        if (isSame(before, next)) return;
-        await file.write([...next.values()]).catch((err: unknown) => console.warn(`${unsaved}: ${messageOf(err)}`));
+        if (isBehind || !isSame(before, next)) await writeIfPossible(next);
       }),
   };
 }

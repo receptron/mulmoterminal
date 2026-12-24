@@ -10,7 +10,7 @@ import type { SpawnedSession, SpawnSeeded, StartIssueWorkResult } from "../git/i
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
 import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
-import type { StartClaim, StartRecords } from "../queue/start-claims.js";
+import type { StartClaim, StartedBy, StartRecords } from "../queue/start-claims.js";
 import { messageOf } from "../errors.js";
 import {
   implementerSeed,
@@ -31,7 +31,7 @@ export interface IssueSessionRouteDeps {
   /** Whether the repository is on GitHub: the skill the implementer runs reads issues and PRs with gh. */
   isGitHub: (repo: string) => boolean;
   /** The issues, by key, whose implementer is being closed: it holds its place until that is over, since it may fail. */
-  closing: ReadonlySet<string>;
+  closing: ReadonlyMap<string, unknown>;
   /** maxIssueSessions, read at each start. */
   limit: () => number;
   /** The repository's default clone here, or null when none is configured. */
@@ -138,7 +138,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // Claimed before the first await and released when the start settles, so two calls that arrive
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
-  const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, new Set([...starting, ...deps.closing]));
+  const running = (): number => runningCount(deps.sessions.values(), new Set([...starting, ...deps.closing.keys()]));
   const attempt = async (start: ClaimedStart, isQueued: boolean): Promise<Implementer | string> => {
     const { request } = start;
     try {
@@ -152,10 +152,11 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
     }
   };
   const atWorkOn: IssueStarter["atWorkOn"] = (issue) => runningFor(deps.sessions.values(), issue, deps.isRunning);
-  const saveAndAttempt = async (request: StartRequest, parent: string | null, seen?: QueuedIssue): Promise<IssueSession | string> => {
-    const claim = await deps.records.claim(request, seen === undefined ? { parent } : { parent, seen });
+  const workOf = (session: string | null): QueuedIssue | undefined => (session === null ? undefined : deps.records.workOf(session));
+  const saveAndAttempt = async (request: StartRequest, by: StartedBy): Promise<IssueSession | string> => {
+    const claim = await deps.records.claim(request, by);
     if (typeof claim === "string") return claim;
-    const made = await attempt({ request, parent, claim }, seen !== undefined);
+    const made = await attempt({ request, parent: by.parent, claim }, by.seen !== undefined);
     if (typeof made === "string") {
       await claim.failed(made);
       return made;
@@ -170,6 +171,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
     isStarting: (issue) => starting.has(issueKey(issue)),
     async start(request, parent, seen) {
       const name = `${request.repo}#${request.issue}`;
+      const work = workOf(parent);
       try {
         const notReady = await deps.records.notReady();
         if (notReady !== null) return notReady;
@@ -183,7 +185,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
       const key = issueKey(request);
       if (starting.has(key)) return `${name} is being started already.`;
       starting.add(key);
-      return saveAndAttempt(request, parent, seen)
+      return saveAndAttempt(request, { parent, work: work ?? workOf(parent), ...(seen && { seen }) })
         .catch((err: unknown) => `${name} was not started: ${messageOf(err)}`)
         .finally(() => {
           starting.delete(key);

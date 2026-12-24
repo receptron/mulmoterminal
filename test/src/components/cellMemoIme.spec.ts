@@ -7,6 +7,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
+import { SAFARI_IME_RACE_WINDOW_MS } from "../../../src/composables/useImeAwareEnter";
+import { holdClock } from "../../support/heldClock";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -86,6 +88,7 @@ describe("session note: Enter while an IME candidate is open", () => {
   // Safari fires compositionend BEFORE the confirming keydown, so `isComposing` is already false —
   // the naive guard the rest of this repo uses would let this one save the half-converted text.
   it("neither saves nor closes on the keydown that immediately follows compositionend", async () => {
+    holdClock();
     const w = mountCell();
     await flushPromises();
     const input = await openMemo(w, "れびゅー");
@@ -101,6 +104,7 @@ describe("session note: Enter while an IME candidate is open", () => {
 
   // The whole point: the box is still there, so the user's SECOND Enter saves the converted text.
   it("saves the converted text on the next Enter, once the conversion is settled", async () => {
+    const clock = holdClock();
     const w = mountCell();
     await flushPromises();
     const input = await openMemo(w, "れびゅー");
@@ -108,8 +112,7 @@ describe("session note: Enter while an IME candidate is open", () => {
     await input.trigger("compositionstart");
     await input.trigger("compositionend");
     await input.setValue("レビュー");
-    // A human's second press is >= 100ms later; the Safari race window is 30ms.
-    await new Promise((r) => setTimeout(r, 50));
+    clock.advance(SAFARI_IME_RACE_WINDOW_MS);
     await input.trigger("keydown", { key: "Enter", isComposing: false });
     await flushPromises();
 

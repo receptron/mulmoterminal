@@ -1,7 +1,8 @@
 // @vitest-environment node
 // The issue queue over the ends of its implementers and of the server (#4308), and who may start one directly.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { STOPPED_LOOK_INTERVAL_MS } from "../../../server/queue/issue-queue.js";
+import { isSavedQueue } from "../../../server/queue/queue-rules.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { ENDED_UNREADABLE_PASSES, PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 import {
@@ -14,6 +15,7 @@ import {
   spawn,
   recordSpawn,
   noteRecorded,
+  prOf,
   showAgain,
   told,
   removeWorktree,
@@ -270,6 +272,32 @@ describe("an issue whose implementer stopped", () => {
     expect([stateOf(7), heldAs(7)]).toEqual([state, held]);
   });
 
+  it("is asked about by its own branch, and only what is newer than its start", async () => {
+    prOf.mockClear();
+    await settled();
+    expect(prOf.mock.calls).toEqual([["o/r", "issue/7", saved()[0]?.run?.startedAtMs]]);
+    expect(saved()[0]?.run?.startedAtMs).toBeGreaterThan(0);
+  });
+
+  it("goes on saying what was left of it once it is merged", async () => {
+    world.queue.noteClosed({ ...OTHER, session: "s-7", issue: 7, finished: "ended" }, "Could not close reviewer sessions r-1.");
+    world.pr = { number: 3, state: "MERGED" };
+    await settled();
+    expect(await world.queue.list()).toMatch(/#7 done: .*merged.*Could not close reviewer sessions r-1/);
+  });
+
+  it("is on disk as soon as that can be written, though nothing changes any more", async () => {
+    world.queue.noteClosed({ ...OTHER, session: "s-7", issue: 7, finished: "ended" }, "left");
+    await world.queue.idle();
+    world.isSavable = false;
+    world.queue.noteClosed({ ...OTHER, session: "s-7", issue: 7, finished: "ended" }, "left since");
+    await world.queue.idle();
+    expect(saved()[0]?.detail).toBe("left");
+    world.isSavable = true;
+    await settled();
+    expect(saved()[0]?.detail).toBe("left since");
+  });
+
   it("is done when the pull request that was closed is merged after all", async () => {
     world.pr = { number: 3, state: "CLOSED" };
     await settled();
@@ -308,6 +336,8 @@ it("does not see the end of one that was opened again while GitHub was asked", a
   const answer = heldBack();
   const watching = watched();
   await new Promise((resolve) => setTimeout(resolve, 20));
+  // Its place was never free, so it does not take one back.
+  expect(await world.starter.start(ask(8), USER)).toContain("maxIssueSessions allows (1)");
   world.running.add("s-7");
   answer();
   await watching;
@@ -316,12 +346,12 @@ it("does not see the end of one that was opened again while GitHub was asked", a
 
 describe("a start on an issue that had an implementer", () => {
   it("waits until its end was looked at, and while it is closed", async () => {
+    world.limit = 2; // the one that stopped, or is being closed, still holds its place
     await startedBy(ask(7), USER);
     world.running.delete("s-7");
     expect(await world.starter.start(ask(7), USER)).toContain("is being settled");
     await watched();
-    world.closing.add("o/r#7");
-    world.limit = 2; // the one being closed still holds its place
+    world.closing.set("o/r#7", Promise.resolve());
     expect(await world.starter.start(ask(7), USER)).toContain("is being settled");
     world.closing.clear();
     expect((await startedBy(ask(7), USER)).session).toBe("s-7-again");
@@ -348,6 +378,7 @@ describe("a start by a session that is not known to be the user's", () => {
   });
 
   it("is not made on one whose implementer stopped, which the user can still start", async () => {
+    world.limit = 2;
     await startedBy(ask(7), USER);
     world.running.delete("s-7");
     expect(await world.starter.start(ask(7), "helper")).toContain("is being settled");
@@ -369,11 +400,13 @@ describe("a start by a session that is not known to be the user's", () => {
     world.limit = 5;
     await startedBy(ask(7), USER);
     expect(await world.starter.start(ask(8), "s-7")).toContain("older than your work");
-    // Its work ends while GitHub is asked: it does not get a helper's say by that.
+    const author = world.sessions.get("s-7") ?? OTHER;
+    // Its work ends while it asks, before anything was looked up: it does not get a helper's say by that.
     const answer = factsHeldBack();
     const starting = world.starter.start(ask(8), "s-7");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    world.queue.noteClosed({ ...OTHER, session: "s-7", issue: 7, finished: "merged" }, null);
+    author.finished = "merged";
+    world.sessions.delete("s-7");
+    world.queue.noteClosed(author, null);
     answer();
     expect(await starting).toContain("older than your work");
     expect(stateOf(7)).toBe("done");
@@ -389,7 +422,46 @@ describe("a start by a session that is not known to be the user's", () => {
   });
 });
 
+it("holds an implementer of the server before to its own work, also when that ends while it asks", async () => {
+  world.limit = 5;
+  await startedBy(ask(7), USER);
+  await world.queue.idle();
+  restart();
+  const answer = factsHeldBack();
+  const starting = world.starter.start(ask(8), "s-7");
+  await vi.waitFor(() => expect(world.sessions.has("s-7")).toBe(true));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  world.queue.noteClosed({ ...OTHER, session: "s-7", issue: 7, finished: "merged" }, null);
+  answer();
+  expect(await starting).toContain("older than your work");
+});
+
+describe("a saved queue", () => {
+  it("is taken only when each issue, and each session, is in it once", async () => {
+    world.limit = 2;
+    await startedBy(ask(7), USER);
+    await startedBy(ask(8), USER);
+    const [seven, eight] = saved();
+    if (!seven || !eight) throw new Error("expected both");
+    expect(isSavedQueue([seven, eight])).toBe(true);
+    expect(isSavedQueue([seven, { ...eight, issue: 7, repo: "O/R" }])).toBe(false);
+    expect(isSavedQueue([seven, { ...eight, run: seven.run }])).toBe(false);
+    expect(isSavedQueue([seven, eight].map((item) => ({ ...item, state: "queued", run: null })))).toBe(true);
+    expect(isSavedQueue([seven, { issue: 8 }])).toBe(false);
+  });
+});
+
 describe("a server that is stopping", () => {
+  it("tries once more to save what it could not", async () => {
+    const entry = await startedBy(ask(7), USER);
+    world.isSavable = false;
+    world.queue.noteClosed({ ...entry, finished: "merged" }, null);
+    await world.queue.idle();
+    world.isSavable = true;
+    await world.queue.stop();
+    expect(stateOf(7)).toBe("done");
+  });
+
   it("leaves it to the next one what became of a session it took with it", async () => {
     await startedBy(ask(7), USER);
     await world.queue.stop();

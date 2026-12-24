@@ -151,7 +151,8 @@ async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<v
   // What was asked for before is claimed or refused by then, and nothing is claimed after it.
   await saved.idle();
   await claims.settled();
-  await saved.idle();
+  // What could not be saved before is tried once more.
+  await saved.record(() => undefined).catch(() => undefined);
 }
 
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
@@ -175,7 +176,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     pass,
     notReady,
     isRecovered: recovered.isRecovered,
-    claim: claims.claim,
+    ...{ claim: claims.claim, workOf: claims.workOf },
     idle: saved.idle,
     async stop() {
       isStopping = true;
