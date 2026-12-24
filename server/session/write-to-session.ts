@@ -167,7 +167,7 @@ const noteTypedFromElsewhere = (sessionId: string, { at, ctrlCAt }: Typed): void
   if (ctrlCAt !== null) lastCtrlCAt.set(sessionId, Math.max(ctrlCAt, lastCtrlCAt.get(sessionId) ?? 0));
   noteOtherWrite(sessionId);
 };
-const shownSessions = createShownSessionWatch({ shownBy: tmuxSessionShownBy, noteTyped: noteTypedFromElsewhere });
+const shownSessions = createShownSessionWatch({ shownBy: (clientPid) => tmuxSessionShownBy(clientPid), noteTyped: noteTypedFromElsewhere });
 
 /** Classify one chunk of terminal input and count it if the user produced it. `clientPid` is the tmux client it goes through. */
 export const noteInput = (sessionId: string, data: string, clientPid?: number): void => {
