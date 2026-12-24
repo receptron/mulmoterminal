@@ -314,7 +314,6 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     spawn: deps.spawnIssueSession,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
-    isRunning: isAtWorkOnHost,
     requireNoAgentIn,
   });
 }

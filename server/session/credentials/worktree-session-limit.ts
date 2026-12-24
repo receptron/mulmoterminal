@@ -14,7 +14,8 @@ import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { certainCopilotSessionsForCwd } from "../../agents/copilot/copilot-sessions.js";
 import { tmuxAgentDirs, tmuxAttachedCountsAsync, tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
 import { devTerminalCwdsHydrated, ptys, refreshAgentConversations, sessionCwd } from "../registry.js";
-import { isIn, terminalAgentIn, worksAlready } from "../alone-in-dir.js";
+import { isIn, agentHereIn, worksAlready } from "../alone-in-dir.js";
+import { heldSessions } from "../agents-at-work.js";
 import { dirSession, survivorSnapshot, type DirSession } from "../dir-session.js";
 
 export interface WorktreeOccupancy {
@@ -53,9 +54,10 @@ export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> 
 /** Rejects unless it is certain that no agent works in `dir`, for a start that no user watches. By where each is, so that one
  *  counts too that no list of conversations shows. */
 export async function requireNoAgentIn(dir: string): Promise<void> {
-  const [inTmux] = await Promise.all([tmuxAgentDirs(), devTerminalCwdsHydrated]);
+  // Looked at anew: one that was just closed may still be known as running.
+  const [inTmux] = await Promise.all([tmuxAgentDirs(), heldSessions.look(), devTerminalCwdsHydrated]);
   if (inTmux === null) throw new Error("tmux did not say where its agents work");
-  const worker = terminalAgentIn(dir) ?? [...inTmux].find(([id, dirs]) => (dirs.length > 0 ? dirs : rememberedDir(id)).some((cwd) => isIn(dir, cwd)))?.[0];
+  const worker = agentHereIn(dir) ?? [...inTmux].find(([id, dirs]) => (dirs.length > 0 ? dirs : rememberedDir(id)).some((cwd) => isIn(dir, cwd)))?.[0];
   if (worker !== undefined) throw worksAlready(worker, dir);
 }
 

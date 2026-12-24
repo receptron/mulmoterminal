@@ -6,31 +6,47 @@ import { takeScratchHome } from "../../support/scratchHome.js";
 vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: () => false }));
 
 const scratch = takeScratchHome("mt-alone-");
-const { requireStillAlone, startAlone, terminalAgentIn } = await import("../../../server/session/alone-in-dir.js");
+const { requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
 const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
-const { heldSessions } = await import("../../../server/session/agents-at-work.js");
+const { heldSessions, noteClientLost } = await import("../../../server/session/agents-at-work.js");
 const { ptys } = await import("../../../server/session/registry.js");
 scratch.release();
 
-const DIR = "/wt/7";
+let DIR = "/wt/0";
+let nth = 0;
 const enter = (session: string, cwd: string, agent = "claude"): void => void ptys.set(session, { cwd, agent } as never);
-beforeEach(() => ptys.clear());
+beforeEach(() => {
+  ptys.clear();
+  // One that has lost its terminal is known for good.
+  nth += 1;
+  DIR = `/wt/${nth}`;
+});
 
 it("sees an agent with a terminal in the directory or below it, but no shell, nor an agent that has ended", () => {
   enter("shell", DIR, "shell");
   enter("beside", `${DIR}-2`);
-  expect(terminalAgentIn(DIR)).toBeUndefined();
+  expect(agentHereIn(DIR)).toBeUndefined();
   enter("below", `${DIR}/server`, "codex");
-  expect(terminalAgentIn(DIR)).toBe("below");
+  expect(agentHereIn(DIR)).toBe("below");
   const over = vi.spyOn(heldSessions, "isAgentOver").mockImplementation((session) => session === "below");
-  expect(terminalAgentIn(DIR)).toBeUndefined();
+  expect(agentHereIn(DIR)).toBeUndefined();
   over.mockRestore();
+});
+
+it("sees one that has lost its terminal here and runs on", () => {
+  enter("lost", DIR);
+  noteClientLost("lost");
+  ptys.clear();
+  expect(agentHereIn(DIR)).toBe("lost");
+  const has = vi.spyOn(heldSessions, "has").mockReturnValue(false);
+  expect(agentHereIn(DIR)).toBeUndefined();
+  has.mockRestore();
 });
 
 it("holds only the one that is to start alone, and only while it starts", async () => {
   enter("first", DIR);
   expect(() => requireStillAlone("second")).not.toThrow();
-  await expect(startAlone("second", DIR, async () => requireStillAlone("second"))).rejects.toThrow("session first already works in /wt/7");
+  await expect(startAlone("second", DIR, async () => requireStillAlone("second"))).rejects.toThrow(`session first already works in ${DIR}`);
   await startAlone("second", DIR, async () => requireStillAlone("third"));
   expect(() => requireStillAlone("second")).not.toThrow();
   ptys.clear();

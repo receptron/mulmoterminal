@@ -139,13 +139,13 @@ const inTurn = createKeySerializer();
 /** Closes the loop's reviewer and removes its worktree; why it could not be closed, or null. Its worktree stays then, since it
  *  may still be at work there. A loop whose first reviewer is still starting names none yet (""), and that start ends its own
  *  reviewer once it sees the loop gone. */
-function endReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> {
-  return inTurn(loopKey(loop), async () => {
-    const left = loop.reviewer === "" ? null : await whyNotClosed(deps, loop.reviewer);
-    if (left === null) await deps.workspaces.drop(loop);
-    else console.error(`[requestReview] reviewer session ${loop.reviewer} of ${loopKey(loop)} was not closed: ${left}`);
-    return left;
-  });
+const endReviewer = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> => inTurn(loopKey(loop), () => endNow(deps, loop));
+
+async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> {
+  const left = loop.reviewer === "" ? null : await whyNotClosed(deps, loop.reviewer);
+  if (left === null) await deps.workspaces.drop(loop);
+  else console.error(`[requestReview] reviewer session ${loop.reviewer} of ${loopKey(loop)} was not closed: ${left}`);
+  return left;
 }
 
 async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promise<string | null> {
@@ -220,7 +220,7 @@ function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedReq
 
 /** A reviewer started for a round that will not run: closed, and its worktree removed. Says what became of it. */
 async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, started: { session: string; workspace: string }): Promise<string> {
-  const left = await endReviewer(deps, { ...loop, reviewer: started.session, workspace: started.workspace });
+  const left = await endNow(deps, { ...loop, reviewer: started.session, workspace: started.workspace });
   return left === null ? "The reviewer was closed." : `Reviewer session ${started.session} could not be closed: ${left}`;
 }
 
@@ -280,6 +280,22 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
   return awaited();
 }
 
+/** The loop's reviewer, started and written into it, or why there is none. One that no round will come of is ended before the
+ *  next one of the pull request has its turn. */
+async function startReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, spec: ReviewerStart): Promise<{ readTurn: RoundRun["readTurn"] } | string> {
+  const name = `${spec.repo}#${spec.pr}`;
+  const started = await deps.workspaces.start(spec).catch((err: unknown) => messageOf(err));
+  if (typeof started === "string") return `Could not start a ${spec.agent} reviewer for ${name}: ${started}`;
+  // endReview, or another session taking over from a gone author, may have dropped the loop during
+  // the start: nothing would ever end a reviewer started for it, so it is ended here.
+  if (deps.loops.get(loopKey(loop)) !== loop)
+    return `The review of ${name} ended while its reviewer was starting. ${await abandonReviewer(deps, loop, started)}`;
+  const readTurn = deps.turnReader(started.session);
+  if (typeof readTurn === "string") return `${readTurn} ${await abandonReviewer(deps, loop, started)}`;
+  Object.assign(loop, { reviewer: started.session, workspace: started.workspace });
+  return { readTurn };
+}
+
 /** A round for a reviewer MulmoTerminal starts now, on the PR's head in a worktree of its own, with
  *  the request as its first message. `stale` is the PR's loop whose reviewer stopped, kept for its
  *  rounds. */
@@ -293,25 +309,10 @@ async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: Re
   if (typeof loop === "string") return loop;
   const sent = roundText(deps, loop, checked);
   const spec = { ...request, head: checked.head, agent: settings.reviewer, author: caller, seed: sent };
-  const started = await inTurn(loopKey(loop), () => deps.workspaces.start(spec)).catch((err: unknown) => messageOf(err));
-  if (typeof started === "string") {
-    releaseClaim(deps, loop);
-    return `Could not start a ${settings.reviewer} reviewer for ${request.repo}#${request.pr}: ${started}`;
-  }
-  // endReview, or another session taking over from a gone author, may have dropped the loop during
-  // the start: nothing would ever end a reviewer started for it, so it is ended here.
-  if (deps.loops.get(loopKey(loop)) !== loop) {
-    const end = await abandonReviewer(deps, loop, started);
-    return `The review of ${request.repo}#${request.pr} ended while its reviewer was starting. ${end}`;
-  }
-  const readTurn = deps.turnReader(started.session);
-  if (typeof readTurn === "string") {
-    const end = await abandonReviewer(deps, loop, started);
-    releaseClaim(deps, loop);
-    return `${readTurn} ${end}`;
-  }
-  Object.assign(loop, { reviewer: started.session, workspace: started.workspace });
-  return launch(deps, loop, checked, sent, readTurn);
+  const started = await inTurn(loopKey(loop), () => startReviewer(deps, loop, spec));
+  if (typeof started !== "string") return launch(deps, loop, checked, sent, started.readTurn);
+  releaseClaim(deps, loop);
+  return started;
 }
 
 /** The reviewer the PR's loop already has and that is still running, or the loop whose reviewer is gone. */

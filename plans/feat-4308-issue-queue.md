@@ -66,7 +66,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **What is worked on is the very thing that was asked for.** Issues and pull requests are asked of github.com whatever host `gh` takes by itself, a pull request from a fork is not the
   implementer's, and a worktree is entered, or removed, only while it still is one of that clone, on that issue's branch.
 - **A review worktree is made, moved and removed one step at a time.** So a removal and the next reviewer's checkout cannot meet. The next reviewer is put there
-  only where nobody works, by the same rule: one that could not be closed keeps it.
+  only where nobody works, by the same rule: one that could not be closed keeps it, and so does the
+  worktree itself: it is removed only where nobody works.
   Not covered, as before: an agent that the user opens in a folder inside the worktree, for the launcher asks only about the very folder it starts in.
 - **A prompt counts as sent only when its terminal was open for all of it.** One that has closed takes what is written to it without a word.
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.

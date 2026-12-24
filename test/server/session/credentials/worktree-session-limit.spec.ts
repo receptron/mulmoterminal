@@ -20,6 +20,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxAttachedCountsAsync: async () => new Map<string, number>(),
   tmuxHeldIfInstalled: async () => known.held,
+  tmuxAgentsHeld: async () => known.held,
   tmuxAgentDirs: async () => known.dirs,
 }));
 vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOriginal) => ({
@@ -30,6 +31,7 @@ vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOr
   },
 }));
 
+const { noteClientLost } = await import("../../../../server/session/agents-at-work.js");
 const { certainOccupancy, claimLaunch, requireNoAgentIn, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
 const { createWorktree, gitTopLevel } = await import("../../../../server/git/worktrees.js");
 const { hiddenSessions, markDevTerminalSession, ptys } = await import("../../../../server/session/registry.js");
@@ -147,6 +149,16 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
     await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
     known.dirs = new Map([[SESSION, [worktree]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+  });
+
+  it("does not count one that was closed after it had lost its terminal here", async () => {
+    started("claude", worktree);
+    noteClientLost(SESSION);
+    ptys.delete(SESSION);
+    [known.held, known.dirs] = [[SESSION], new Map([[SESSION, [worktree]]])];
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    [known.held, known.dirs] = [[], new Map()];
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
   });
 
   it("knows the worktree by another spelling", async () => {
