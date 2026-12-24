@@ -210,7 +210,8 @@ describe("a dialog open under this id", () => {
 
   it("goes with everything an answer to it would be checked against when a new one is started", () => {
     start(false);
-    expect(activity.get("left")).toEqual({ working: true });
+    // Not that it is idle by its record alone: tmux may not have answered in time, and it is the old process after all.
+    expect(activity.get("left")).toEqual({ working: true, presumedIdle: true });
     expect([openQuestions.has("left"), permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, false, undefined, 0]);
   });
 });

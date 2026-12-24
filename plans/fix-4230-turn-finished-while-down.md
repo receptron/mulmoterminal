@@ -32,7 +32,7 @@ The agent's own record of its turns, read once when the session is attached agai
 - A session that only this correction calls idle is not ended by the timer for idle sessions. Before, it read as working and
   was not either. Its next turn may come from a terminal this server does not see, and a Codex turn is heard of only when its
   rollout is looked at. Nor does the phone's message empty its input box first, which is a Ctrl-C. That is kept with the session's
-  state, so a second restart does not lose it, and ends with the next turn this server hears of, or a new process.
+  state, so a second restart does not lose it, and ends with the next turn this server hears of, by its start or its end.
 - A turn that starts within that timer's time now takes the timer off, for every session.
 - A Codex approval can be here before the start of its own turn is read. The session goes on saying that it waits for the user.
 - A session restored as waiting for an answer waits for none once that turn is over. A turn before it that is unread stays so.

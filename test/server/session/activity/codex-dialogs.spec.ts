@@ -112,6 +112,25 @@ describe("a codex approval", () => {
     expect(lastHookEvent.get(ID)).toBe("Notification");
   });
 
+  // The next turn's approval can come while the file is read.
+  it("is not taken for one of a turn that ended before this server looked, where that end has no time", async () => {
+    activity.delete(ID);
+    const end = `${JSON.stringify({ type: "event_msg", payload: { type: "task_complete", turn_id: "t1" } })}\n`;
+    let asked = false;
+    track(rollout(row("task_started", "05"), end), true, () => {
+      if (!asked) {
+        asked = true;
+        lastHookEvent.set(ID, "Notification");
+        noteDialogHook(ID, { event: "Notification", notificationType: "permission_prompt", toolName: "Bash", at: Date.now() + 1 });
+      }
+      return true;
+    });
+    await vi.waitFor(() => expect(asked).toBe(true), { timeout: 5000 });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(openDialogsOf(ID)).toHaveLength(1);
+    expect(lastHookEvent.get(ID)).toBe("Notification");
+  });
+
   it("is left to the watcher of the process attached meanwhile", async () => {
     let checks = 0;
     track(rollout(row("task_started", "05"), row("task_complete", "20")), true, () => {

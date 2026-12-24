@@ -6,7 +6,7 @@
 import { ENDED_WHILE_DOWN_EVENT } from "../../../common/endedWhileDown.js";
 import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 import { promises as fs } from "node:fs";
-import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
+import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary, type TimedTurnBoundary } from "../../agents/codex/codex-activity.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { activityStateHydrated, lastHookEvent } from "../registry.js";
@@ -95,11 +95,12 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
 }
 
 // It ended before this server looked, so only what is still shown of it is corrected.
-async function noteSkippedEnd(sessionId: string, boundary: CodexTurnBoundary, atMs: number | null, deps: CodexActivityTrackDeps): Promise<void> {
+async function noteSkippedEnd(sessionId: string, { boundary, atMs }: TimedTurnBoundary, lookedAtMs: number, deps: CodexActivityTrackDeps): Promise<void> {
   await activityStateHydrated;
   if (!deps.isAlive()) return; // attached anew meanwhile: that watcher's to say
   const wasAsking = openDialogsOf(sessionId).length > 0;
-  if (atMs === null) noteBoundaryForDialogs(sessionId, boundary, atMs);
+  // With no time of its own it ended before this server began to look: an approval that came since is of a later turn.
+  if (atMs === null) noteBoundaryForDialogs(sessionId, boundary, lookedAtMs);
   else noteFinishedTurn(sessionId, atMs, deps);
   // An approval that was answered while its watcher was lost: nothing else would take its label off the newest hook.
   if (wasAsking && openDialogsOf(sessionId).length === 0) lastHookEvent.set(sessionId, ENDED_WHILE_DOWN_EVENT);
@@ -115,11 +116,12 @@ export function trackCodexActivity(
   mode: { startAtEnd: boolean; restoreOpenTurn?: boolean },
   deps: CodexActivityTrackDeps,
 ): void {
+  const lookedAtMs = Date.now();
   watchCodexActivity({
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
-    onSkippedEnd: (boundary, atMs) => void noteSkippedEnd(sessionId, boundary, atMs, deps),
+    onSkippedEnd: (boundary, atMs) => void noteSkippedEnd(sessionId, { boundary, atMs }, lookedAtMs, deps),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,

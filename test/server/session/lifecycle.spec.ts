@@ -501,6 +501,30 @@ describe("the reap timer", () => {
     expect(activity.get(ID)).toMatchObject({ working: false, waiting: false, background: 2 });
   });
 
+  it.each(["Stop", "StopFailure"])("ends a detached session again once the %s of a turn whose start was missed is heard", (event) => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, presumedIdle: true });
+    const lifecycle = createSessionLifecycle(makeDeps());
+    lifecycle.setWaiting(ID, true, event);
+    expect(activity.get(ID)?.presumedIdle).toBe(true);
+    lifecycle.setWorking(ID, false, event);
+    expect(activity.get(ID)?.presumedIdle).toBeUndefined();
+    lifecycle.setWaiting(ID, false);
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(31_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("arms the timer by that end alone, for a session whose output is read", () => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, presumedIdle: true });
+    createSessionLifecycle(makeDeps()).setWorking(ID, false, "Stop");
+    vi.advanceTimersByTime(31_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
   it.each([
     ["is over", undefined],
     ["is over, before one that is unread", "UserPromptSubmit"],

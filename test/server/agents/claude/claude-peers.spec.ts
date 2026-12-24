@@ -139,6 +139,7 @@ describe("isInConversation", () => {
     ["it does not say", [here({ sessionId: null })], false],
     ["only another tmux session's says so", [here({ tmuxSession: "mt-s-2" }), here({ tmuxSession: null })], false],
     ["two there disagree", [here({}), here({ sessionId: "next" })], false],
+    ["two there say so, in panes of their own", [here({}), here({})], false],
     ["what disagrees was started by a program", [here({}), here({ sessionId: "next", startedBy: "program" })], true],
     ["one in another tmux session is in it too", [here({}), here({ tmuxSession: "mt-s-2" })], false],
     ["one outside tmux is in it too", [here({}), here({ tmuxSession: null })], false],
