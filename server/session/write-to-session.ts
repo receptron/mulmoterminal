@@ -4,7 +4,7 @@ import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
 import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
 import { noteUserTypedAtStartup } from "./agent-startup.js";
-import { createShownSessionWatch, type Typed } from "./pty/shown-session.js";
+import { createShownSessionWatch } from "./pty/shown-session.js";
 
 // Write a chunk to a session's live PTY: the phone's typing (#445), and question answers (#1685).
 // Only sessions attached in THIS process are writable: a tmux session that outlived a restart is
@@ -62,7 +62,7 @@ const writeToWhoeverRuns = (sessionId: string, chunk: string): WriteOutcome =>
 //
 // One entry per session with a live question, reset when the next one opens and dropped when the
 // session is reaped.
-const watched = new Map<string, number>();
+const watched = new Map<string, { since: number; count: number }>();
 // Which dialog the count belongs to. Opening the next one resets the count, so an answer paused
 // between keys would read zero again and carry on into the new dialog; it checks this instead.
 const opened = new Map<string, number>();
@@ -72,7 +72,7 @@ const owner = new Map<string, string>();
 
 /** Start (or restart) counting for this session's newly opened dialog, `dialog` naming it. */
 export const watchOtherWrites = (sessionId: string, dialog: string): void => {
-  watched.set(sessionId, 0);
+  watched.set(sessionId, { since: Date.now(), count: 0 });
   opened.set(sessionId, (opened.get(sessionId) ?? 0) + 1);
   owner.set(sessionId, dialog);
 };
@@ -91,7 +91,7 @@ export const stopWatchingOtherWrites = (sessionId: string): void => {
   partialReply.delete(sessionId);
 };
 
-export const otherWriteCount = (sessionId: string): number => watched.get(sessionId) ?? 0;
+export const otherWriteCount = (sessionId: string): number => watched.get(sessionId)?.count ?? 0;
 
 // When anything was last typed here, an answer's own keys included: from then on a dialog may be gone with no
 // hook to say so (overview/dismissedDialog.ts).
@@ -102,19 +102,25 @@ export const lastWriteMs = (sessionId: string): number | null => lastWriteAt.get
 const writeCounts = new Map<string, number>();
 export const writeCount = (sessionId: string): number => writeCounts.get(sessionId) ?? 0;
 
-const noteWrite = (sessionId: string): void => {
-  lastWriteAt.set(sessionId, Date.now());
+// A key heard of late must not take back a later one.
+const setLatest = (clock: Map<string, number>, sessionId: string, at: number): void => {
+  clock.set(sessionId, Math.max(at, clock.get(sessionId) ?? 0));
+};
+
+const noteWrite = (sessionId: string, at = Date.now()): void => {
+  setLatest(lastWriteAt, sessionId, at);
   writeCounts.set(sessionId, writeCount(sessionId) + 1);
 };
 
 /** Say that something other than an answer has typed here — for a writer that holds its own pty.
  *  The browser's keystroke path does its own write (it already has the entry, and going through a
  *  registry lookup on every keypress would drop input in any window where the two disagree).
- *  It counts only while an answer is listening; the time is kept always. */
-export const noteOtherWrite = (sessionId: string): void => {
-  noteWrite(sessionId);
+ *  It counts only while an answer is listening; the time is kept always. `at` is when it was typed, for a
+ *  writer that hears of it later: what was typed before the dialog opened did nothing to it. */
+export const noteOtherWrite = (sessionId: string, at = Date.now()): void => {
+  noteWrite(sessionId, at);
   const seen = watched.get(sessionId);
-  if (seen !== undefined) watched.set(sessionId, seen + 1);
+  if (seen !== undefined && at >= seen.since) watched.set(sessionId, { ...seen, count: seen.count + 1 });
 };
 
 // The tail of a reply that arrived split across frames, per session. The socket breaks where it
@@ -159,15 +165,17 @@ export const ctrlCWouldExit = (sessionId: string, now = Date.now()): boolean => 
   return insideCtrlCExitWindow(at === undefined ? Number.POSITIVE_INFINITY : now - at);
 };
 
-// Typed into this session from the cell of another one, whose tmux client was switched to it. An Enter among it is left out of
-// the startup hold: it may have been tmux's own, picking the session.
-const noteTypedFromElsewhere = (sessionId: string, { at, ctrlCAt }: Typed): void => {
-  if (!ptys.has(sessionId)) return;
-  lastUserInputAt.set(sessionId, Math.max(at, lastUserInputAt.get(sessionId) ?? 0));
-  if (ctrlCAt !== null) lastCtrlCAt.set(sessionId, Math.max(ctrlCAt, lastCtrlCAt.get(sessionId) ?? 0));
-  noteOtherWrite(sessionId);
-};
-const shownSessions = createShownSessionWatch({ shownBy: (clientPid) => tmuxSessionShownBy(clientPid), noteTyped: noteTypedFromElsewhere });
+// Typed into this session from the cell of another one, whose tmux client was switched to it. The session need not have a
+// terminal here: it can have lost its own client and still hold its dialog. An Enter is left out of the startup hold: it may
+// have been tmux's own, picking the session.
+const shownSessions = createShownSessionWatch({
+  shownBy: (clientPid) => tmuxSessionShownBy(clientPid),
+  noteTyped: (sessionId, at) => {
+    setLatest(lastUserInputAt, sessionId, at);
+    noteOtherWrite(sessionId, at);
+  },
+  noteCtrlC: (sessionId, at) => setLatest(lastCtrlCAt, sessionId, at),
+});
 
 /** Classify one chunk of terminal input and count it if the user produced it. `clientPid` is the tmux client it goes through. */
 export const noteInput = (sessionId: string, data: string, clientPid?: number): void => {
@@ -179,7 +187,7 @@ export const noteInput = (sessionId: string, data: string, clientPid?: number): 
     lastUserInputAt.set(sessionId, Date.now());
     noteOtherWrite(sessionId);
     noteUserTypedAtStartup(sessionId, data);
-    if (clientPid !== undefined) shownSessions.typedIn(sessionId, clientPid, { at: Date.now(), ctrlCAt: carriesCtrlC(data) ? Date.now() : null });
+    if (clientPid !== undefined) shownSessions.typedIn(sessionId, clientPid, { at: Date.now(), isCtrlC: carriesCtrlC(data) });
   }
 };
 

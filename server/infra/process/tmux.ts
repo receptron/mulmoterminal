@@ -776,10 +776,13 @@ export const tmuxClientShows = (id: string, clientPid: number): boolean | null =
   return ours.trim() === `${clientPid}|${tmuxSessionName(id)}`;
 };
 
+// Its watch asks nothing else of the cell meanwhile.
+const SHOWN_SESSION_TIMEOUT_MS = 1000;
+
 /** The session a client shows, by our id, or null: not one of ours, not attached, or tmux does not say. psmux cannot be asked. */
 export const tmuxSessionShownBy = async (clientPid: number): Promise<string | null> => {
   if (tmuxIsPsmux()) return null;
-  const clients = await tmuxAsync(["list-clients", "-F", CLIENT_SESSION_FORMAT]);
+  const clients = await tmuxAsync(["list-clients", "-F", CLIENT_SESSION_FORMAT], SHOWN_SESSION_TIMEOUT_MS);
   if (clients.status !== 0) return null;
   const shows = `${clientPid}|${SESSION_PREFIX}`;
   return (

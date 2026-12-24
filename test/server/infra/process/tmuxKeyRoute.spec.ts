@@ -137,6 +137,9 @@ describe("tmuxSessionShownBy", () => {
     STDOUT["list-clients"] = `141|mt-${ID}0\n41|mt-${ID}\n43|other\n`;
     const shown = () => Promise.all([41, 141, 43, 4].map((client) => tmuxSessionShownBy(client)));
     expect(await shown()).toEqual([ID, `${ID}0`, null, null]);
+    [spawned.async, spawned.asyncBounds] = [[], []];
+    await tmuxSessionShownBy(41);
+    expect([spawned.async.map(probeOf), spawned.asyncBounds]).toEqual([[["list-clients", "-F", "#{client_pid}|#{session_name}"]], [1000]]);
     status = 1;
     expect(await shown()).toEqual([null, null, null, null]);
     status = 0;

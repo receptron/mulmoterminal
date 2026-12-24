@@ -5,71 +5,89 @@
 export interface ShownSessionDeps {
   /** The session this client shows, or null when tmux does not say. */
   shownBy: (clientPid: number) => Promise<string | null>;
-  /** The user typed into `session`, from another session's cell. */
-  noteTyped: (session: string, typed: Typed) => void;
+  /** The user typed into `session` from another session's cell, last at `at`. Told on what was last known as well, so it
+   *  can be one key too many: only for what makes the host wait. */
+  noteTyped: (session: string, at: number) => void;
+  /** A Ctrl-C reached `session`. Only told when it is certain: one too many makes the host leave a draft in the box and send it. */
+  noteCtrlC: (session: string, at: number) => void;
   settleMs?: number;
+  maxWaitMs?: number;
 }
 
-export interface Typed {
-  /** Epoch ms of the last key. */
+export interface Key {
   at: number;
-  /** When the last Ctrl-C among them was pressed, if there was one. */
-  ctrlCAt: number | null;
+  isCtrlC: boolean;
+}
+
+interface Burst {
+  clientPid: number;
+  firstAt: number;
+  lastAt: number;
+  /** Where the last key was counted when it was typed. */
+  lastCountedFor: string | undefined;
+  /** The last Ctrl-C, and the session the client was known to show then. */
+  ctrlC: { at: number; session: string | undefined } | null;
+}
+
+interface Cell {
+  elsewhere: { clientPid: number; session: string } | null;
+  /** Typed since tmux was last asked. */
+  burst: Burst | null;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  isAsking: boolean;
 }
 
 const DEFAULT_SETTLE_MS = 120;
+// Somebody typing without a pause is still found out.
+const DEFAULT_MAX_WAIT_MS = 480;
 
-const joined = (earlier: Typed | undefined, { at, ctrlCAt }: Typed): Typed => ({ at, ctrlCAt: ctrlCAt ?? earlier?.ctrlCAt ?? null });
+const knownOf = ({ elsewhere }: Cell, clientPid: number): string | undefined => (elsewhere?.clientPid === clientPid ? elsewhere.session : undefined);
 
-export function createShownSessionWatch({ shownBy, noteTyped, settleMs = DEFAULT_SETTLE_MS }: ShownSessionDeps) {
-  // A cell attached again has another client, which shows its own session.
-  const elsewhere = new Map<string, { clientPid: number; session: string }>();
-  // Typed since the last answer, for a session not known yet.
-  const unplaced = new Map<string, Typed>();
-  const pending = new Map<string, ReturnType<typeof setTimeout>>();
-  const newestTicket = new Map<string, number>();
-  let issued = 0;
+function joined(burst: Burst | null, clientPid: number, { at, isCtrlC }: Key, session: string | undefined): Burst {
+  const earlier = burst?.clientPid === clientPid ? burst : null;
+  return { clientPid, firstAt: earlier?.firstAt ?? at, lastAt: at, lastCountedFor: session, ctrlC: isCtrlC ? { at, session } : (earlier?.ctrlC ?? null) };
+}
 
-  const knownOf = (cell: string, clientPid: number): string | undefined => {
-    const known = elsewhere.get(cell);
-    return known?.clientPid === clientPid ? known.session : undefined;
-  };
+export function createShownSessionWatch(deps: ShownSessionDeps) {
+  const { shownBy, noteTyped, noteCtrlC, settleMs = DEFAULT_SETTLE_MS, maxWaitMs = DEFAULT_MAX_WAIT_MS } = deps;
+  const cells = new Map<string, Cell>();
 
-  async function ask(cell: string, clientPid: number, ticket: number): Promise<void> {
-    const shown = await shownBy(clientPid);
-    if (newestTicket.get(cell) !== ticket || shown === null) return;
-    const typed = unplaced.get(cell);
-    unplaced.delete(cell);
-    if (shown === cell) elsewhere.delete(cell);
-    else if (knownOf(cell, clientPid) !== shown) {
-      elsewhere.set(cell, { clientPid, session: shown });
-      if (typed) noteTyped(shown, typed);
-    }
+  function place(id: string, { lastAt, lastCountedFor, ctrlC }: Burst, shown: string | null): void {
+    if (shown === null || shown === id) return;
+    if (lastCountedFor !== shown) noteTyped(shown, lastAt);
+    if (ctrlC?.session === shown) noteCtrlC(shown, ctrlC.at);
+  }
+
+  async function ask(id: string, cell: Cell): Promise<void> {
+    const { burst } = cell;
+    if (!burst) return;
+    Object.assign(cell, { burst: null, timer: undefined, isAsking: true });
+    const shown = await shownBy(burst.clientPid).catch(() => null);
+    place(id, burst, shown);
+    cell.elsewhere = shown === null || shown === id ? null : { clientPid: burst.clientPid, session: shown };
+    cell.isAsking = false;
+    if (cell.burst && cells.get(id) === cell) askIn(id, cell, settleMs);
+  }
+
+  function askIn(id: string, cell: Cell, delayMs: number): void {
+    clearTimeout(cell.timer);
+    cell.timer = setTimeout(() => void ask(id, cell), delayMs);
   }
 
   /** The user typed in this cell, whose client this is. */
-  function typedIn(cell: string, clientPid: number, typed: Typed): void {
+  function typedIn(id: string, clientPid: number, key: Key): void {
+    const cell = cells.get(id) ?? { elsewhere: null, burst: null, timer: undefined, isAsking: false };
+    cells.set(id, cell);
     const known = knownOf(cell, clientPid);
-    if (known !== undefined) noteTyped(known, typed);
-    unplaced.set(cell, joined(unplaced.get(cell), typed));
-    clearTimeout(pending.get(cell));
-    issued += 1;
-    const ticket = issued;
-    newestTicket.set(cell, ticket);
-    pending.set(
-      cell,
-      setTimeout(() => {
-        pending.delete(cell);
-        // Asked again after the next key.
-        ask(cell, clientPid, ticket).catch(() => {});
-      }, settleMs),
-    );
+    if (known !== undefined) noteTyped(known, key.at);
+    cell.burst = joined(cell.burst, clientPid, key, known);
+    if (!cell.isAsking) askIn(id, cell, Math.max(0, Math.min(settleMs, cell.burst.firstAt + maxWaitMs - key.at)));
   }
 
   /** The session is gone. */
-  function forget(cell: string): void {
-    clearTimeout(pending.get(cell));
-    [elsewhere, unplaced, pending, newestTicket].forEach((map) => map.delete(cell));
+  function forget(id: string): void {
+    clearTimeout(cells.get(id)?.timer);
+    cells.delete(id);
   }
 
   return { typedIn, forget };

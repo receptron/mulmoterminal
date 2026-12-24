@@ -14,17 +14,22 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
 ## Change
 
 - After the user's input to a tmux cell, tmux is asked which session that client shows (`server/session/pty/shown-session.ts`).
-  Switching by hand takes keys too, so input is when it can have changed. A burst is one question.
-- Keys typed while it shows another session count for that one as well: the count of what was typed, its time, and a Ctrl-C.
-  Those typed before the answer are counted when it comes.
-- The cell's own session is counted as before: the answer can be out of date for a moment, and counting too much only makes
-  the host wait or refuse.
+  Switching by hand takes keys too, so input is when it can have changed. A cell has one question open at a time, asked after a
+  short pause in the typing, or while it goes on once a longest wait has passed.
+- What is typed while it shows another session counts for that one as well: how much was typed since a dialog opened, and when.
+  It counts at once for the session last known, and for the one tmux then names, at the time it was typed. Being told of one
+  key too many only makes the host wait or refuse.
+- A Ctrl-C is the exception. After one the host takes the input box to be empty and sends without clearing it, so one too many
+  would send a draft along. It counts only when the client showed that session before the key and still does after it.
+- The other session need not have a terminal here: it can have lost its own client and still hold its dialog.
+- The cell's own session is counted as before.
 - An Enter is not taken for an answer to the other session's startup screen: it may have been the one that picked the session.
-- A new client starts from its own session.
+- A new client starts from its own session. When tmux does not answer, the cell counts as showing its own until the next key.
 
 ## Not covered
 
-- Keys of the first moment after a switch are counted a little late, so an answer sent in that moment does not know of them.
+- Until tmux has answered, an answer sent from elsewhere does not know of the first keys after a switch, nor a send of a Ctrl-C.
+- The cell's own session is still counted for keys that went to the other, as before, a Ctrl-C included.
 - A client that is not a cell's (a tmux attached in another terminal), as before.
 - Item 2 is done in #4263. Item 3 (a second server on the same home) is out of scope: the maintainer decided on #4053 that two
   servers sharing a home need not agree.

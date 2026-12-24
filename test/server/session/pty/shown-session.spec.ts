@@ -1,29 +1,44 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createShownSessionWatch, type Typed } from "../../../../server/session/pty/shown-session";
+import { createShownSessionWatch } from "../../../../server/session/pty/shown-session";
 
 const [CELL, OTHER, THIRD] = ["cell", "other", "third"];
 const CLIENT = 41;
-const key = (at: number, ctrlCAt: number | null = null): Typed => ({ at, ctrlCAt });
+const [SETTLE, MAX_WAIT] = [10, 40];
 
 let shown: string | null;
 let answer: (clientPid: number) => Promise<string | null>;
 let asked: number[];
-let noted: [string, Typed][];
-const watch = () =>
-  createShownSessionWatch({
+let typed: [string, number][];
+let ctrlC: [string, number][];
+const watch = () => {
+  const { typedIn, forget } = createShownSessionWatch({
     shownBy: (clientPid) => {
       asked.push(clientPid);
       return answer(clientPid);
     },
-    noteTyped: (session, typed) => noted.push([session, typed]),
-    settleMs: 10,
+    noteTyped: (session, at) => typed.push([session, at]),
+    noteCtrlC: (session, at) => ctrlC.push([session, at]),
+    settleMs: SETTLE,
+    maxWaitMs: MAX_WAIT,
   });
-const settle = () => vi.advanceTimersByTimeAsync(10);
+  const type = (at: number, isCtrlC = false, client = CLIENT) => typedIn(CELL, client, { at, isCtrlC });
+  return { type, forget };
+};
+const pass = (ms = SETTLE) => vi.advanceTimersByTimeAsync(ms);
+/** Answers held back until the test gives them. */
+const held = (): ((session: string | null) => Promise<void>) => {
+  const replies: ((session: string | null) => void)[] = [];
+  answer = () => new Promise((resolve) => replies.push(resolve));
+  return async (session) => {
+    replies.shift()?.(session);
+    await pass(0);
+  };
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
-  [shown, asked, noted] = [OTHER, [], []];
+  [shown, asked, typed, ctrlC] = [OTHER, [], [], []];
   answer = async () => shown;
 });
 afterEach(() => vi.useRealTimers());
@@ -31,99 +46,166 @@ afterEach(() => vi.useRealTimers());
 describe("keys typed in a cell", () => {
   it("say nothing of another session while the cell shows its own", async () => {
     shown = CELL;
-    const { typedIn } = watch();
-    typedIn(CELL, CLIENT, key(1));
-    await settle();
-    typedIn(CELL, CLIENT, key(2));
-    expect([asked, noted]).toEqual([[CLIENT], []]);
+    const { type } = watch();
+    type(1, true);
+    await pass();
+    type(2, true);
+    await pass();
+    expect([asked, typed, ctrlC]).toEqual([[CLIENT, CLIENT], [], []]);
   });
 
   it("count for the session it was switched to: a burst once that is known, later ones at once", async () => {
-    const { typedIn } = watch();
-    typedIn(CELL, CLIENT, key(1, 1));
-    typedIn(CELL, CLIENT, key(2));
-    expect([asked, noted]).toEqual([[], []]);
-    await settle();
-    expect([asked, noted]).toEqual([[CLIENT], [[OTHER, key(2, 1)]]]);
-    typedIn(CELL, CLIENT, key(3));
-    expect(noted.slice(1)).toEqual([[OTHER, key(3)]]);
-    await settle();
-    expect(noted).toHaveLength(2);
+    const { type } = watch();
+    type(1);
+    type(2);
+    expect([asked, typed]).toEqual([[], []]);
+    await pass();
+    expect([asked, typed]).toEqual([[CLIENT], [[OTHER, 2]]]);
+    type(3);
+    expect(typed.slice(1)).toEqual([[OTHER, 3]]);
+    await pass();
+    expect([asked.length, typed.length]).toEqual([2, 2]);
   });
 
   it("count for the next session, and for none once it is back on its own", async () => {
-    const { typedIn } = watch();
-    typedIn(CELL, CLIENT, key(1));
-    await settle();
+    const { type } = watch();
+    type(1);
+    await pass();
     shown = THIRD;
-    typedIn(CELL, CLIENT, key(2));
-    await settle();
-    expect(noted.slice(1)).toEqual([
-      [OTHER, key(2)],
-      [THIRD, key(2)],
+    type(2);
+    await pass();
+    expect(typed.slice(1)).toEqual([
+      [OTHER, 2],
+      [THIRD, 2],
     ]);
     shown = CELL;
-    typedIn(CELL, CLIENT, key(3));
-    await settle();
-    noted = [];
-    typedIn(CELL, CLIENT, key(4));
-    await settle();
-    expect(noted).toEqual([]);
+    type(3);
+    await pass();
+    typed = [];
+    type(4);
+    await pass();
+    expect(typed).toEqual([]);
   });
 
-  it("placed once are not counted again after a switch", async () => {
+  it("are asked about while the typing goes on without a pause", async () => {
+    const { type } = watch();
+    for (let at = 0; at < MAX_WAIT; at += SETTLE - 1) {
+      type(at);
+      await pass(SETTLE - 1);
+    }
+    expect([asked, typed]).toEqual([[CLIENT], [[OTHER, 36]]]);
+  });
+
+  it("are asked about once at a time, and those typed meanwhile after it", async () => {
+    const reply = held();
+    const { type } = watch();
+    type(1);
+    await pass();
+    type(2);
+    await pass(MAX_WAIT);
+    expect(asked).toHaveLength(1);
+    await reply(OTHER);
+    expect(typed).toEqual([[OTHER, 1]]);
+    await pass();
+    await reply(CELL);
+    expect([asked.length, typed]).toEqual([2, [[OTHER, 1]]]);
+  });
+
+  it.each([
+    ["does not say", () => Promise.resolve(null)],
+    ["fails", () => Promise.reject(new Error("gone"))],
+  ])("count for no session last known once tmux %s, and are asked about again", async (_how, silent) => {
+    const { type } = watch();
+    type(1);
+    await pass();
+    answer = silent;
+    type(2);
+    await pass();
+    typed = [];
+    answer = async () => shown;
+    type(3);
+    expect(typed).toEqual([]);
+    await pass();
+    expect(typed).toEqual([[OTHER, 3]]);
+  });
+
+  it("start over with a new client", async () => {
+    const { type } = watch();
+    type(1);
+    await pass();
+    typed = [];
+    type(2, true);
     shown = CELL;
-    const { typedIn } = watch();
-    typedIn(CELL, CLIENT, key(1, 1));
-    await settle();
-    shown = OTHER;
-    typedIn(CELL, CLIENT, key(2));
-    await settle();
-    expect(noted).toEqual([[OTHER, key(2)]]);
+    type(3, false, CLIENT + 1);
+    await pass();
+    expect([asked, typed, ctrlC]).toEqual([[CLIENT, CLIENT + 1], [[OTHER, 2]], []]);
   });
 
-  it("wait for an answer when tmux gives none, and are not lost", async () => {
-    shown = null;
-    const { typedIn } = watch();
-    typedIn(CELL, CLIENT, key(1, 1));
-    await settle();
-    answer = () => Promise.reject(new Error("gone"));
-    typedIn(CELL, CLIENT, key(2));
-    await settle();
-    expect(noted).toEqual([]);
-    [shown, answer] = [OTHER, async () => shown];
-    typedIn(CELL, CLIENT, key(3));
-    await settle();
-    expect(noted).toEqual([[OTHER, key(3, 1)]]);
-  });
-
-  it("are not placed by an answer that newer keys overtook", async () => {
-    let reply: (session: string) => void = () => {};
-    answer = () => new Promise((resolve) => (reply = resolve));
-    const { typedIn } = watch();
-    typedIn(CELL, CLIENT, key(1));
-    await settle();
-    const old = reply;
-    typedIn(CELL, CLIENT, key(2));
-    old(THIRD);
-    await settle();
-    reply(OTHER);
-    await settle();
-    expect(noted).toEqual([[OTHER, key(2)]]);
-  });
-
-  it("start over with a new client, and for a session that is gone", async () => {
-    const { typedIn, forget } = watch();
-    typedIn(CELL, CLIENT, key(1));
-    await settle();
-    noted = [];
-    shown = CELL;
-    typedIn(CELL, CLIENT + 1, key(2));
-    await settle();
-    expect([asked, noted]).toEqual([[CLIENT, CLIENT + 1], []]);
-    typedIn(CELL, CLIENT, key(3));
+  it("are not asked about for a cell that is gone, before the question or during it", async () => {
+    const { type, forget } = watch();
+    type(1);
     forget(CELL);
-    await settle();
-    expect(asked).toHaveLength(2);
+    await pass();
+    expect(asked).toEqual([]);
+    const reply = held();
+    type(2);
+    await pass();
+    type(3);
+    forget(CELL);
+    await reply(OTHER);
+    await pass(MAX_WAIT);
+    expect(asked).toHaveLength(1);
+    typed = [];
+    type(4);
+    expect(typed).toEqual([]);
+  });
+});
+
+describe("a Ctrl-C typed in a cell", () => {
+  it("counts for another session only when the client showed it before the key and after", async () => {
+    const { type } = watch();
+    type(1, true);
+    await pass();
+    expect(ctrlC).toEqual([]);
+    type(2, true);
+    type(3);
+    expect(ctrlC).toEqual([]);
+    await pass();
+    expect(ctrlC).toEqual([[OTHER, 2]]);
+    type(4);
+    await pass();
+    expect(ctrlC).toHaveLength(1);
+  });
+
+  it.each([[CELL], [THIRD], [null]])("counts for none when the client has moved on to %s", async (next) => {
+    const { type } = watch();
+    type(1);
+    await pass();
+    shown = next;
+    type(2, true);
+    await pass();
+    expect(ctrlC).toEqual([]);
+  });
+
+  it("counts for none when the cell has got a new client since", async () => {
+    const { type } = watch();
+    type(1);
+    await pass();
+    type(2, true);
+    type(3, false, CLIENT + 1);
+    await pass();
+    expect([typed.at(-1), ctrlC]).toEqual([[OTHER, 3], []]);
+  });
+
+  it("goes by what was known when it was typed, not when tmux was asked", async () => {
+    const reply = held();
+    const { type } = watch();
+    type(1);
+    await pass();
+    type(2, true);
+    await reply(OTHER);
+    await pass();
+    await reply(OTHER);
+    expect([typed.at(-1), ctrlC]).toEqual([[OTHER, 2], []]);
   });
 });
