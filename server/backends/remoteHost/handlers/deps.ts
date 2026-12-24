@@ -7,6 +7,7 @@
 // reference host, forced by where the state lives rather than by taste.
 import type { WriteOutcome } from "../../../infra/process/write-outcome.js";
 import type { CommandHandler } from "@mulmoclaude/core/remote-host";
+import type { TerminalInputDeps } from "../terminalInput.js";
 import type { SessionAgent, TerminalAgent } from "../../../../common/sessionAgent.js";
 import type { SpawnedSession } from "../../../git/issue-work.js";
 import type { TerminalSessionListing } from "../dirIcons.js";
@@ -48,6 +49,10 @@ export interface RemoteHostHandlerDeps {
   // writable from here.
   writeToSession: (sessionId: string, chunk: string) => WriteOutcome;
   writeToPaneInFront: (sessionId: string, chunk: string) => WriteOutcome;
+  // Shared with the host's other senders to the same terminals (terminalInput.ts).
+  chains?: TerminalInputDeps["chains"];
+  noteBox?: TerminalInputDeps["noteBox"];
+  recipient?: TerminalInputDeps["recipient"];
   /** The AskUserQuestion dialog this session is blocked on, or null (#1685). */
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
   /** Answer it by option index. The host owns every byte that reaches the PTY. */

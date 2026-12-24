@@ -48,6 +48,7 @@ const term = vi.hoisted(() => ({
   quietFor: new Map<string, number>(),
   sent: [] as { sessionId: string; text: string }[],
   sendFails: false,
+  textLeft: false,
   mayBeTyped: null as Error | null,
   /** What happens while the send looks at the screen, right before it would type. */
   meanwhile: null as (() => void) | null,
@@ -59,6 +60,7 @@ vi.mock("../../../server/session/registry.js", () => ({ ptys: term.ptys, activit
 vi.mock("../../../server/session/write-to-session.js", () => ({
   msSinceUserInput: (sessionId: string) => term.quietFor.get(sessionId) ?? Number.POSITIVE_INFINITY,
 }));
+vi.mock("../../../server/session/left-in-box.js", () => ({ textLeftInBox: () => term.textLeft }));
 vi.mock("../../../server/session/session-input.js", () => ({
   sendToSession: (sessionId: string, text: string, options?: { isGivenUp?: () => boolean }) => {
     term.meanwhile?.();
@@ -108,8 +110,7 @@ describe("useSharedApp — watching a collection", () => {
     term.activity.clear();
     term.quietFor.clear();
     term.sent.length = 0;
-    term.sendFails = false;
-    term.meanwhile = null;
+    Object.assign(term, { sendFails: false, textLeft: false, meanwhile: null });
     // A session at its prompt, whose user is not typing: the ordinary case, so a test that wants a
     // hold says so rather than every test having to say it does not.
     term.ptys.set(SESSION, {});
@@ -350,17 +351,18 @@ describe("useSharedApp — watching a collection", () => {
     expect(term.sent).toHaveLength(1);
   });
 
-  it("waits for the user to stop typing", async () => {
+  it.each(["the user to stop typing", "text left in the input box to be gone"])("waits for %s", async (what) => {
     publish();
     await watch();
     settle();
-    term.quietFor.set(SESSION, 200);
+    term.textLeft = what.startsWith("text");
+    term.quietFor.set(SESSION, term.textLeft ? 60_000 : 200);
     bag.listeners[0].fire(1);
     await vi.advanceTimersByTimeAsync(COALESCE_MS + HOLD_MS);
-    // An agent's input box keeps a half-written draft until it is submitted, so our line would be
-    // submitted merged with it. The phone may empty that box because the user asked for that send;
-    // nothing the user did not ask for gets to throw their sentence away.
+    // The box keeps what is in it until it is submitted, so our line would go out merged with it. Nothing the user
+    // did not ask for gets to throw their sentence away either.
     expect(term.sent).toHaveLength(0);
+    term.textLeft = false;
     term.quietFor.set(SESSION, 60_000);
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     expect(term.sent).toHaveLength(1);
