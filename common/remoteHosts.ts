@@ -288,6 +288,7 @@ export const remoteHostSessionRoute = (host: string, sessionId: string): string 
 // sessions ON THE REMOTE call this one) and `collection` (a store on the remote's disk).
 const DETAIL_TEXT_FIELDS = ["event", "lastPrompt", "lastResponse", "aiTitle", "customTitle", "agentTitle", "agentTitleKind", "memo", "workPhase"] as const;
 const DETAIL_FLAG_FIELDS = ["working", "waiting"] as const;
+const DETAIL_COUNT_FIELDS = ["background"] as const;
 const DETAIL_OBJECT_FIELDS = ["usage", "context"] as const;
 
 /** The allowed fields of a remote's session detail, each only when it has the type the cell reads. */
@@ -298,6 +299,7 @@ export function remoteSessionDetailOf(body: unknown): Record<string, unknown> {
     fields.filter((field) => allowed(body[field])).forEach((field) => (detail[field] = body[field]));
   keep(DETAIL_TEXT_FIELDS, isNullableText);
   keep(DETAIL_FLAG_FIELDS, (value) => typeof value === "boolean");
+  keep(DETAIL_COUNT_FIELDS, (value) => backgroundOf(value) > 0);
   keep(DETAIL_OBJECT_FIELDS, isRecord);
   return detail;
 }

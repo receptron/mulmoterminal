@@ -209,6 +209,13 @@ export function readTailRecords(file: string, tailBytes?: number): Record<string
   return recordsOf(readTail(file, tailBytes).lines);
 }
 
+/** The same records, or none when the last line is not one (a write cut short): a reader of what came LAST must not take
+ *  the one before for it. */
+export function readTailRecordsToTheEnd(file: string, tailBytes?: number): Record<string, unknown>[] {
+  const lines = readTail(file, tailBytes).lines.filter((line) => line.trim());
+  return recordsOf(lines.slice(-1)).length === 1 ? recordsOf(lines) : [];
+}
+
 /** The same records, and whether they begin at the file's first byte — a reader whose answer
  *  depends on what came before the window has to know when it did not see it. */
 export function readTailWindow(file: string, tailBytes?: number): { records: Record<string, unknown>[]; fromFileStart: boolean } {

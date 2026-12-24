@@ -7,6 +7,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  claudeIsIn,
   forgetClaudePeers,
   isProcessAlive,
   MAX_ENTRIES,
@@ -137,6 +138,19 @@ describe("readClaudePeers", () => {
     await write(defaultHome(), "2.json", JSON.stringify(entry({ pid: 2, name: "second" })));
     expect((await readClaudePeers(alive, 1000 + PEERS_CACHE_MS - 1, unknownStarts)).map((peer) => peer.name)).toEqual(["first"]);
     expect((await readClaudePeers(alive, 1000 + PEERS_CACHE_MS, unknownStarts)).map((peer) => peer.name).sort()).toEqual(["first", "second"]);
+  });
+});
+
+describe("claudeIsIn", () => {
+  it("goes by what the registry says now, not by what was read a moment ago for the names", async () => {
+    const startedAt = (await processStartTimes([process.pid]))?.get(process.pid) ?? 1;
+    const says = (sessionId: string) => write(defaultHome(), `${process.pid}.json`, JSON.stringify(entry({ pid: process.pid, sessionId, startedAt })));
+    await says("s-1");
+    expect(await readClaudePeers()).toHaveLength(1);
+    expect(await claudeIsIn("s-1", "s-1")).toBe(true);
+    await says("s-2");
+    expect(await claudeIsIn("s-1", "s-1")).toBe(false);
+    expect(await claudeIsIn("s-1", "s-2")).toBe(true);
   });
 });
 

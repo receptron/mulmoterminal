@@ -42,6 +42,7 @@ import type { ToolGroup } from "../../common/toolGroups.js";
 import { carriesFullGuiMcp } from "./spawn/setup/mcp-config.js";
 import type { Activity, KnownSession, PtyEntry } from "./types.js";
 import type { PermissionAsk } from "./permissionPrompt.js";
+import { noteRestoredWorking } from "./activity/restored-working.js";
 
 // Per-session "working" state, driven by agent hooks (see /api/hook):
 // UserPromptSubmit => the agent started thinking; Stop => it finished. Claude sends those names;
@@ -1106,22 +1107,28 @@ export function resetSessionToolGroups(sessionId: string): void {
 // so a grid ordered by it comes back in the order it had. `waiting` matters because
 // Claude won't re-fire Notification while already sitting at a prompt; `working` because a
 // turn usually outlives the ~1s restart and its later Stop hook self-corrects a stale flag
-// (the only stale case is a turn that finished DURING the restart window — corrected on the
-// user's next turn). Read paths await hydration (see /api/activity, /api/session) so a
+// (one that finished DURING the restart window is corrected when its session is attached again:
+// activity/finished-while-down.ts). Read paths await hydration (see /api/activity, /api/session) so a
 // reconnect re-fetch can't race it back to idle. Mirrors the dev-terminal-sessions pattern.
 const ACTIVITY_STATE_FILE = path.join(MULMOTERMINAL_HOME, "activity-state.json");
 export const activityStateHydrated: Promise<void> = (async () => {
   try {
     const parsed: unknown = JSON.parse(await fs.readFile(ACTIVITY_STATE_FILE, "utf8"));
-    for (const { id, ...restored } of parseActivityState(parsed, (x) => SESSION_ID_RE.test(x))) {
+    const sessions = parseActivityState(parsed, (x) => SESSION_ID_RE.test(x));
+    noteRestoredWorking(sessions);
+    for (const { id, ...restored } of sessions) {
       // Don't clobber a live update that already landed while hydration was in flight. `at` is the
       // stamp the file kept, or none: the restart's own time would read as the state's start.
       if (!activity.has(id)) activity.set(id, restored);
     }
   } catch {
-    // no file yet / unreadable => nothing to restore
+    noteRestoredWorking([]); // no file yet / unreadable => nothing to restore
   }
 })();
+
+/** What a published row reads synchronously. Awaited before the server listens: until then a row would say of a session what
+ *  is only not read yet, that it has no memo or that it is not a quiet one. */
+export const publishedRowsHydrated: Promise<unknown> = Promise.all([quietSessionsHydrated, activityStateHydrated, sessionMemosHydrated]);
 
 // The sessions THIS process drives (every id it has flagged working/waiting). The file is
 // shared with any other server rooted at the same MULMOTERMINAL_HOME, and hydration pulls the

@@ -7,6 +7,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/lifecycle.js";
+import { noteFinishedTurn } from "../../../server/session/activity/finished-while-down.js";
+import { buildActivitySnapshot, parseActivityState } from "../../../server/session/activity/activity-state.js";
+import { noteRestoredWorking, noteTurnHeard, restoredWorkingAt } from "../../../server/session/activity/restored-working.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
   antigravityConfirmedConversations,
@@ -16,6 +19,7 @@ import {
   openQuestions,
   permissionAsks,
   aiTitles,
+  activityStateHydrated,
   hiddenSessions,
   knownSessions,
   lastPrompts,
@@ -66,6 +70,7 @@ const clearRegistry = () => {
   clearedTranscripts.clear();
 };
 
+await activityStateHydrated;
 beforeEach(clearRegistry);
 afterEach(() => {
   vi.useRealTimers();
@@ -319,6 +324,18 @@ describe("setWorking / setWaiting", () => {
     expect(deps.publish).toHaveBeenCalled();
   });
 
+  it("says nothing of a prompt it does not know when it corrects a turn that ended unheard, and gives the one it knows", () => {
+    const deps = makeDeps();
+    const correct = () => {
+      activity.set(ID, { working: true });
+      createSessionLifecycle(deps).setWorking(ID, false, "EndedWhileDown");
+      return JSON.parse(JSON.stringify(deps.publish.mock.lastCall?.[1]));
+    };
+    expect(correct()).not.toHaveProperty("lastPrompt");
+    lastPrompts.set(ID, "tidy the shelves");
+    expect(correct()).toMatchObject({ working: false, lastPrompt: "tidy the shelves" });
+  });
+
   it("publishes a row when the flag actually changes", () => {
     const deps = makeDeps();
     ptys.set(ID, fakeEntry({ ws: {} }));
@@ -455,6 +472,112 @@ describe("the reap timer", () => {
     vi.advanceTimersByTime(29_000);
     expect(ptys.has(ID)).toBe(true);
     vi.advanceTimersByTime(2_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("keeps a detached session whose next turn starts within the grace", () => {
+    vi.useFakeTimers();
+    const lifecycle = createSessionLifecycle(makeDeps());
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: true, at: 1 });
+    lifecycle.setWorking(ID, false, "Stop");
+    vi.advanceTimersByTime(20_000);
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+  });
+
+  it("no longer takes a session's working for a restored one once it moved, or the session is gone", () => {
+    const lifecycle = createSessionLifecycle(makeDeps());
+    const restore = () => noteRestoredWorking([{ id: ID, working: true, at: 1 }]);
+    restore();
+    lifecycle.setWaiting(ID, true, "Notification");
+    expect(restoredWorkingAt(ID)).toBe(1);
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    expect(restoredWorkingAt(ID)).toBeNull();
+    restore();
+    ptys.set(ID, fakeEntry());
+    lifecycle.reap(ID);
+    expect(restoredWorkingAt(ID)).toBeNull();
+  });
+
+  // The turn ended while no server listened, on a prompt that is over with it and with agents still running.
+  it("is waiting for nobody once its finished turn left agents running, though it had asked the user something", () => {
+    vi.useFakeTimers();
+    const END = Date.now() - 1000;
+    ptys.set(ID, fakeEntry({ ws: null, tmux: true }));
+    activity.set(ID, { working: true, waiting: true, event: "Notification", dialogs: [{ kind: "permission", at: END - 500 }] });
+    noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
+    const lifecycle = createSessionLifecycle(makeDeps());
+    noteFinishedTurn(ID, END, lifecycle, 2);
+    expect(activity.get(ID)).toMatchObject({ working: false, waiting: false, background: 2 });
+  });
+
+  it.each(["Stop", "StopFailure"])("ends a detached session again once the %s of a turn whose start was missed is heard", (event) => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, presumedIdle: true });
+    const lifecycle = createSessionLifecycle(makeDeps());
+    lifecycle.setWaiting(ID, true, event);
+    expect(activity.get(ID)?.presumedIdle).toBe(true);
+    lifecycle.setWorking(ID, false, event);
+    expect(activity.get(ID)?.presumedIdle).toBeUndefined();
+    lifecycle.setWaiting(ID, false);
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(31_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it("keeps such a session when only its tmux client is lost, whose exit resets the flag with no turn heard of", () => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, presumedIdle: true });
+    const lifecycle = createSessionLifecycle(makeDeps());
+    lifecycle.setWorking(ID, false);
+    ptys.set(ID, fakeEntry());
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(31_000);
+    expect(activity.get(ID)?.presumedIdle).toBe(true);
+    expect(ptys.has(ID)).toBe(true);
+  });
+
+  it("arms the timer by that end alone, for a session whose output is read", () => {
+    vi.useFakeTimers();
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: false, presumedIdle: true });
+    createSessionLifecycle(makeDeps()).setWorking(ID, false, "Stop");
+    vi.advanceTimersByTime(31_000);
+    expect(ptys.has(ID)).toBe(false);
+  });
+
+  it.each([
+    ["is over", undefined],
+    ["is over, before one that is unread", "UserPromptSubmit"],
+  ])("keeps a session of which only a file says that its turn %s, until something is heard from it", (_what, unread) => {
+    vi.useFakeTimers();
+    const END = Date.now() - 1000;
+    ptys.set(ID, fakeEntry());
+    activity.set(ID, { working: true, waiting: unread !== undefined, event: unread ?? null });
+    noteRestoredWorking([{ id: ID, working: true, at: END - 1000 }]);
+    const lifecycle = createSessionLifecycle(makeDeps());
+    noteFinishedTurn(ID, END, lifecycle);
+    expect(restoredWorkingAt(ID)).toBeNull();
+    expect(activity.get(ID)?.working).toBe(false);
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(7 * 24 * 60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    // As another start of the server finds it, and after a hook that is no turn.
+    const [kept] = parseActivityState(JSON.parse(JSON.stringify(buildActivitySnapshot(activity, () => false))), () => true);
+    activity.set(ID, kept ?? {});
+    noteTurnHeard(ID);
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(7 * 24 * 60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    // Its next turn is this server's own to follow, and it is idle after that like any other.
+    lifecycle.setWaiting(ID, false);
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lifecycle.setWorking(ID, false, "Stop");
+    vi.advanceTimersByTime(31_000);
     expect(ptys.has(ID)).toBe(false);
   });
 

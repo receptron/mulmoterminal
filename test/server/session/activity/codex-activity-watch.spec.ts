@@ -100,6 +100,157 @@ describe("watchCodexActivity", () => {
     expect(h.boundaries).toEqual(["started", "completed"]);
   });
 
+  it.each([
+    ["is not over when the record behind that end is the start of the next turn", started("new"), [], ["started"]],
+    ["is over when that record is of no turn", `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`, ["completed"], []],
+    ["stays as it is while that record is not whole", null, [], []],
+  ])("a turn the skipped content ends %s", async (_what, behind, ended, boundaries) => {
+    const skipped: CodexTurnBoundary[] = [];
+    const torn = behind ?? started("new");
+    const h = harness(complete("old") + torn.slice(0, 25), true, true);
+    if (behind) h.appendAt(2, torn.slice(25));
+    await watchCodexActivity({ ...h.deps, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual(ended);
+    expect(h.boundaries).toEqual(boundaries);
+  });
+
+  it("keeps an end waiting through one torn record after another", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    const count = `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`;
+    const next = started("new");
+    const h = harness(complete("old") + count.slice(0, 20), true, true);
+    h.appendAt(2, count.slice(20) + next.slice(0, 25));
+    h.appendAt(3, next.slice(25));
+    h.appendAt(4, count);
+    await watchCodexActivity({ ...h.deps, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual([]);
+    expect(h.boundaries).toEqual(["started"]);
+  });
+
+  it("says nothing of the skipped content when the session was attached anew while it was read", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let isAlive = true;
+    const { deps } = harness(started("old") + complete("old"), true, true);
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      isAlive = false;
+      return deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...deps, readSlice, isAlive: () => isAlive, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual([]);
+  });
+
+  it("leaves a held end alone when the session was attached anew while more was read", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let isAlive = true;
+    const count = `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`;
+    const h = harness(complete("old") + count.slice(0, 20), true, true);
+    h.appendAt(2, count.slice(20));
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      isAlive = from === 0;
+      return h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, isAlive: () => isAlive, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(skipped).toEqual([]);
+  });
+
+  // The watcher that takes its place skips the file as it is by then, so nobody else would report this end.
+  it("reports an end that was being read when its client was lost", async () => {
+    let isAlive = true;
+    const h = harness("", false);
+    h.appendAt(1, started());
+    h.appendAt(2, complete());
+    let reads = 0;
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      reads += 1;
+      isAlive = reads < 2;
+      return h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, isAlive: () => isAlive });
+    expect(h.boundaries).toEqual(["started", "completed"]);
+    expect(reads).toBe(2);
+  });
+
+  // The read finds less than the size said, and by the next poll the file has grown past that size again.
+  it.each([
+    ["the skipped content", { initial: "\n".repeat(1000), atFirstPoll: null, failAt: 1, isReattach: true }, ["started"]],
+    ["what came since", { initial: "", atFirstPoll: "\n".repeat(1000), failAt: 1, isReattach: false }, ["started"]],
+    ["a file that restarted", { initial: "\n".repeat(1000), atFirstPoll: "\n", failAt: 2, isReattach: true }, ["started"]],
+  ])("reads %s again when the file got shorter under the read", async (_what, { initial, atFirstPoll, failAt, isReattach }, expected) => {
+    let content = initial;
+    let reads = 0;
+    let ticks = 0;
+    const boundaries: CodexTurnBoundary[] = [];
+    await watchCodexActivity({
+      fileSize: async () => Buffer.byteLength(content),
+      readSlice: async (from, to) => {
+        reads += 1;
+        if (reads !== failAt) return Buffer.from(content).subarray(from, to).toString();
+        content = started() + "\n".repeat(2000);
+        return null;
+      },
+      onBoundary: (boundary) => boundaries.push(boundary),
+      isAlive: () => ticks < 6,
+      startAtEnd: isReattach,
+      restoreOpenTurn: isReattach,
+      sleep: async () => {
+        ticks += 1;
+        if (ticks === 1) content = atFirstPoll ?? content;
+      },
+    });
+    expect(boundaries).toEqual(expected);
+  });
+
+  it("takes an end written while the skipped content was read again as news", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let reads = 0;
+    const h = harness(started("old"), true, true);
+    h.appendAt(1, complete("old"));
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      reads += 1;
+      return reads === 1 ? null : h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(h.boundaries).toEqual(["started", "completed"]);
+    expect(skipped).toEqual([]);
+  });
+
+  it("goes on from the end of a file that stays shorter than it was", async () => {
+    let content = "\n".repeat(1000);
+    let ticks = 0;
+    const boundaries: CodexTurnBoundary[] = [];
+    await watchCodexActivity({
+      fileSize: async () => Buffer.byteLength(content),
+      readSlice: async (from, to) => {
+        if (ticks === 0) content = "\n";
+        return to > content.length ? null : content.slice(from, to);
+      },
+      onBoundary: (boundary) => boundaries.push(boundary),
+      isAlive: () => ticks < 6,
+      startAtEnd: true,
+      restoreOpenTurn: true,
+      sleep: async () => {
+        ticks += 1;
+        if (ticks === 3) content += complete("new");
+      },
+    });
+    expect(boundaries).toEqual(["completed"]);
+  });
+
+  it("does not report a held end once the file got shorter under a read", async () => {
+    const skipped: CodexTurnBoundary[] = [];
+    let reads = 0;
+    const h = harness(complete("old") + started("new").slice(0, 20), true, true);
+    h.appendAt(2, "\n");
+    h.appendAt(3, "\n");
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      reads += 1;
+      return reads === 2 ? null : h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, onSkippedEnd: (boundary) => skipped.push(boundary) });
+    expect(reads).toBeGreaterThan(2);
+    expect(skipped).toEqual([]);
+  });
+
   it("joins a record split across two polls", async () => {
     const whole = complete();
     const h = harness("", false);
