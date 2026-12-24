@@ -31,7 +31,7 @@ export interface IssueSessionRouteDeps {
   /** Whether the repository is on GitHub: the skill the implementer runs reads issues and PRs with gh. */
   isGitHub: (repo: string) => boolean;
   /** The issues, by key, whose implementer is being closed: it holds its place until that is over, since it may fail. */
-  closing: ReadonlyMap<string, unknown>;
+  leaving: ReadonlyMap<symbol, string>;
   /** maxIssueSessions, read at each start. */
   limit: () => number;
   /** The repository's default clone here, or null when none is configured. */
@@ -138,7 +138,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // Claimed before the first await and released when the start settles, so two calls that arrive
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
-  const running = (): number => runningCount(deps.sessions.values(), new Set([...starting, ...deps.closing.keys()]));
+  const running = (): number => runningCount(deps.sessions.values(), new Set([...starting, ...deps.leaving.values()]));
   const attempt = async (start: ClaimedStart, isQueued: boolean): Promise<Implementer | string> => {
     const { request } = start;
     try {

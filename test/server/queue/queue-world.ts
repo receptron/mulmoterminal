@@ -1,7 +1,7 @@
 // A server with an issue queue (#4308) whose disk, GitHub, terminals and agents the specs set.
 import { vi } from "vitest";
 import type { QueuedIssue } from "../../../common/issueQueue.js";
-import type { IssueFacts } from "../../../server/git/issue-facts.js";
+import type { IssueFacts, NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { createIssueQueue, type IssueQueueDeps, type IssueQueueOnHost } from "../../../server/queue/issue-queue.js";
 import { closeImplementer } from "../../../server/routes/issue-session-close.js";
@@ -21,11 +21,12 @@ export const ask = (issue: number, repo = "o/r"): StartRequest => ({ repo, issue
 
 export interface QueueWorld {
   disk: unknown;
-  facts: Map<number, IssueFacts | null>;
+  facts: Map<number, IssueFacts | null | typeof NO_SUCH_ISSUE>;
   sessions: Map<string, IssueSession>;
   running: Set<string>;
   users: Set<string>;
   closing: Map<string, Promise<void>>;
+  leaving: Map<symbol, string>;
   pr: BranchPr | null | typeof PR_UNREADABLE;
   /** What GitHub takes to say what an issue is. */
   factsDelay: Promise<void>;
@@ -88,7 +89,7 @@ export function server(): IssueQueueOnHost {
   world.starter = createIssueStarter({
     sessions: world.sessions,
     isRunning,
-    closing: world.closing,
+    leaving: world.leaving,
     isGitHub: () => true,
     limit: () => world.limit,
     cloneOf: async () => "/clone",
@@ -96,7 +97,14 @@ export function server(): IssueQueueOnHost {
       if (world.failure !== null) return { ok: false, reason: "worktree-failed", detail: world.failure };
       const worktree = `/wt/${issue}`;
       world.nextId = [`s-${issue}`, `s-${issue}-again`].find((id) => !world.running.has(id) && !usedIds.has(id)) ?? "";
-      return { ok: true, outcome: "created", worktree, branch: `issue/${issue}`, ...(await spawnSeeded(worktree, "", `issue/${issue}`)) };
+      return {
+        ok: true,
+        outcome: "created",
+        worktree,
+        branch: `issue/${issue}`,
+        issue: { number: issue, title: `Title ${issue}`, body: "" },
+        ...(await spawnSeeded(worktree, "", `issue/${issue}`)),
+      };
     },
     spawn,
     recordSpawn: () => undefined,
@@ -128,7 +136,7 @@ export const watched = (): Promise<void> =>
       const result = await closeImplementer(
         {
           ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
-          ...{ closing: world.closing, isGone: async () => true, takeStock: async () => null, isTakenOver: () => false },
+          ...{ closing: world.closing, leaving: world.leaving, isGone: async () => true, takeStock: async () => null, isTakenOver: () => false },
           ...{ lookAtSessions: async () => world.canLook, isRunning, noteClosed: world.queue.noteClosed },
           removeWorktree: async ({ worktree }) => {
             await removeWorktree(worktree);
@@ -136,6 +144,7 @@ export const watched = (): Promise<void> =>
           },
         },
         entry,
+        { holdsPlace: true },
       );
       return JSON.stringify(result);
     },
@@ -172,7 +181,7 @@ export function newWorld(): void {
   world.facts = new Map([7, 8, 9].map((issue) => [issue, INSIDE]));
   world.sessions = new Map();
   world.running = new Set([USER]);
-  [world.users, world.closing] = [new Set([USER]), new Map()];
+  [world.users, world.closing, world.leaving] = [new Set([USER]), new Map(), new Map()];
   [world.pr, world.limit, world.canLook, world.failure, world.isSavable, world.now] = [null, 1, true, null, true, NOW];
   [world.refusal, world.nextId, world.prDelay, world.factsDelay] = [null, "", Promise.resolve(), Promise.resolve()];
   usedIds.clear();

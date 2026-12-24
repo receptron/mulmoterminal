@@ -99,6 +99,8 @@ describe("readOverviewBody", () => {
     [{ waiting: [{ session: "s1", project: "p", title: "", answerable: true, question: { bad: true } }], projects: [] }],
     [{ waiting: [{ session: "other", project: "p", title: "", answerable: true, question }], projects: [] }],
     [{ waiting: [], projects: [{ key: "k", name: "n", working: -1, waiting: 0, idle: 0 }] }],
+    [{ waiting: [], projects: [], issues: [{ repo: "o/r" }] }],
+    [{ waiting: [], projects: [], issues: {} }],
   ])("refuses %j rather than dropping a row", (body) => {
     expect(readOverviewBody(body)).toBeNull();
   });

@@ -1,7 +1,7 @@
 // What is saved around the start of an implementer (#4308), whoever starts it: that it is claimed, that its agent is about to
 // run, and what came of it.
 import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
-import type { IssueFacts } from "../git/issue-facts.js";
+import type { IssueFacts, NO_SUCH_ISSUE } from "../git/issue-facts.js";
 import type { SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
 import { askerOf, assigned, claimed, directRefusal, nameOf, originOf, settlingText, startFailed, started } from "./queue-rules.js";
@@ -43,7 +43,7 @@ export interface ClaimDeps {
   /** The user opened it, so what it asks for is their word. */
   isUsers: (session: string) => Promise<boolean>;
   /** Null when GitHub did not say. */
-  factsOf: (repo: string, issue: number) => Promise<IssueFacts | null>;
+  factsOf: (repo: string, issue: number) => Promise<IssueFacts | null | typeof NO_SUCH_ISSUE>;
   now: () => number;
 }
 

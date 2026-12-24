@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The issue queue (#4308): what must not happen is an issue started that nobody asked for, one started twice, one lost
 // over a restart, or more implementers than the limit.
+import { NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { IssueSessionEnd } from "../../../server/routes/issueSessions.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_FAILED_STARTS } from "../../../server/queue/queue-rules.js";
@@ -33,7 +34,7 @@ describe("what enters", () => {
     world.now += 1;
     await world.queue.add(ask(8), USER);
     await settled();
-    expect(saved().map(({ title }) => title)).toEqual(["Fix it", "Fix it"]);
+    expect(saved().map(({ title }) => title)).toEqual(["Title 7", "Fix it"]);
     expect(startedIssues()).toEqual([7]);
     expect(world.sessions.get("s-7")?.parent).toBeNull();
     expect([stateOf(7), stateOf(8)]).toEqual(["running", "queued"]);
@@ -163,6 +164,27 @@ describe("a start", () => {
     await settled();
     expect(startedIssues()).toEqual([8]);
     expect(stateOf(7)).toBe("queued");
+    expect(await world.queue.list()).toContain("#7 queued: GitHub did not say what it is by now");
+  });
+
+  it("is given up after a while for one that GitHub says is not there, and the next one is started", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    world.now += 1;
+    await world.queue.add(ask(8), USER);
+    await settled();
+    world.limit = 1;
+    world.facts.set(7, NO_SUCH_ISSUE);
+    await settled();
+    expect([stateOf(7), startedIssues()]).toEqual(["queued", [8]]);
+    world.limit = 2;
+    await settled();
+    await settled();
+    expect(heldAs(7)).toBe("start-failed");
+    expect(await world.queue.list()).toContain("GitHub shows no o/r#7");
+    expect(await world.queue.add(ask(9), USER)).toContain("in the queue");
+    world.facts.set(9, NO_SUCH_ISSUE);
+    expect(await world.starter.start(ask(9), "helper")).toContain("GitHub shows no o/r#9");
   });
 
   it("is not made for one closed since, or for one that is worked on already", async () => {
@@ -187,12 +209,12 @@ describe("a start", () => {
 
   it("waits while the implementer before it is closed, which may fail", async () => {
     await startedBy(ask(7), USER);
-    world.closing.set("o/r#7", Promise.resolve());
+    world.leaving.set(Symbol("s-7"), "o/r#7");
     world.sessions.delete("s-7");
     await world.queue.add(ask(8), USER);
     await settled();
     expect(stateOf(8)).toBe("queued");
-    world.closing.clear();
+    world.leaving.clear();
     await settled();
     expect(stateOf(8)).toBe("running");
   });
@@ -267,7 +289,7 @@ describe("a start", () => {
     restart();
     await settled();
     expect(startedIssues()).toEqual([7]);
-    expect(await world.queue.items()).toMatchObject([{ issue: 7, title: "Fix it", state: "running" }]);
+    expect(await world.queue.items()).toMatchObject([{ issue: 7, title: "Title 7", state: "running" }]);
   });
 
   it("is tried afresh, and at once, for one the user starts again after it failed for good", async () => {
@@ -280,6 +302,24 @@ describe("a start", () => {
     await vi.waitFor(() => expect(startedIssues()).toEqual([7]));
     await world.queue.idle();
     expect(saved()).toMatchObject([{ state: "running", held: null, detail: null, failedStarts: 0 }]);
+  });
+
+  it("is tried as often again before it is held once more", async () => {
+    world.failure = "disk full";
+    await world.queue.add(ask(7), USER);
+    for (let pass = 0; pass <= MAX_FAILED_STARTS; pass += 1) await settled();
+    world.limit = 0;
+    await world.queue.startHeld(ask(7));
+    await settled();
+    world.limit = 1;
+    await settled();
+    expect([stateOf(7), saved()[0]?.failedStarts]).toEqual(["queued", 1]);
+  });
+
+  it("is saved with the title of the issue, also when a session made it", async () => {
+    await world.starter.start(ask(7), USER);
+    await world.queue.idle();
+    expect(saved()[0]?.title).toBe("Title 7");
   });
 
   it("is not made once its repository lost what an implementer needs, and says why", async () => {

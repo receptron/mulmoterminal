@@ -221,6 +221,20 @@ describe("an implementer whose first prompt may not have been sent", () => {
     expect(await world.queue.markSeen(ask(7))).toBe(false);
   });
 
+  it("is started anew when the user says so, as an issue nobody has worked on", async () => {
+    world.running.clear();
+    world.disk = saved().map((item) => ({ ...item, state: "starting" }));
+    restart();
+    await looked();
+    expect(heldAs(7)).toBe("server-stopped");
+    // For the user to start it, and not to be told that they have seen it.
+    expect(await world.queue.markSeen(ask(7))).toBe(false);
+    world.limit = 0;
+    expect(await world.queue.startHeld(ask(7))).toBe(true);
+    expect(isSavedQueue(world.disk)).toBe(true);
+    expect(stateOf(7)).toBe("queued");
+  });
+
   it.each(["before", "after"])("is not one whose prompt was sent %s its start was saved", async (when) => {
     const wasSent = spawn.mock.calls[0]?.[4];
     if (when === "after") wasSent?.();
@@ -446,9 +460,20 @@ describe("a saved queue", () => {
     expect(isSavedQueue([seven, eight])).toBe(true);
     expect(isSavedQueue([seven, { ...eight, issue: 7, repo: "O/R" }])).toBe(false);
     expect(isSavedQueue([seven, { ...eight, run: seven.run }])).toBe(false);
-    expect(isSavedQueue([seven, eight].map((item) => ({ ...item, state: "queued", run: null })))).toBe(true);
+    expect(isSavedQueue([seven, eight].map((item) => ({ ...item, state: "queued", beganAtMs: null, run: null })))).toBe(true);
     expect(isSavedQueue([seven, { issue: 8 }])).toBe(false);
   });
+});
+
+it("writes the end of the only issue once that is possible, with nothing else to do", async () => {
+  const entry = await startedBy(ask(7), USER);
+  world.isSavable = false;
+  world.queue.noteClosed({ ...entry, finished: "merged" }, null);
+  await settled();
+  expect(stateOf(7)).toBe("running");
+  world.isSavable = true;
+  await settled();
+  expect(stateOf(7)).toBe("done");
 });
 
 describe("a server that is stopping", () => {
@@ -469,6 +494,22 @@ describe("a server that is stopping", () => {
     await watched();
     await world.queue.idle();
     expect(stateOf(7)).toBe("running");
+  });
+
+  it("changes nothing for what the user presses on the page then", async () => {
+    await startedBy(ask(7), USER);
+    await world.queue.idle();
+    const waiting = saved().map((item) => ({ ...item, issue: 9, state: "queued" as const, beganAtMs: null, run: null }));
+    const held = waiting.map((item) => ({ ...item, issue: 8, state: "held" as const, held: "outsider" as const }));
+    world.disk = [...saved().map((item) => ({ ...item, detail: "look at it" })), ...held, ...waiting];
+    restart();
+    await world.queue.notReady();
+    expect(saved()).toHaveLength(3);
+    await world.queue.stop();
+    const before = structuredClone(world.disk);
+    const pressed = [world.queue.startHeld(ask(8)), world.queue.takeOut(ask(9)), world.queue.markSeen(ask(7))];
+    expect(await Promise.all(pressed)).toEqual([false, false, false]);
+    expect(world.disk).toEqual(before);
   });
 
   it("changes nothing for what was asked before and is answered only then", async () => {

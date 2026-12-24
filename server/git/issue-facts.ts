@@ -32,8 +32,13 @@ export function parseIssueFacts(stdout: string): IssueFacts | null {
   };
 }
 
+/** GitHub answered that there is none, or none that this login may see. */
+export const NO_SUCH_ISSUE = "no-such-issue";
+const GONE = /\(HTTP (?:404|410)\)/;
+
 /** Null when gh could not say. */
-export async function fetchIssueFacts(repo: string, issue: number): Promise<IssueFacts | null> {
+export async function fetchIssueFacts(repo: string, issue: number): Promise<IssueFacts | null | typeof NO_SUCH_ISSUE> {
   const result = await runGh(["api", `repos/${repo}/issues/${issue}`]);
-  return result.ok ? parseIssueFacts(result.stdout) : null;
+  if (result.ok) return parseIssueFacts(result.stdout);
+  return GONE.test(result.stderr) ? NO_SUCH_ISSUE : null;
 }

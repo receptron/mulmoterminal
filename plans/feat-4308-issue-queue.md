@@ -47,9 +47,11 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   place and nobody closes it. A session that comes and goes has no moment at which it is certainly one or the other. Starting it again is the
   server's to do, by the same way in as every start (part 3).
 - **A place is given back once, when the end is written down.** Until then an implementer that is not seen to run keeps it, since it can be opened
-  again; from then on it never takes one again. The session that started it is told of the end also when the user has opened the conversation meanwhile.
+  again; from then on it never takes one again. One that is being closed holds its place until that is over only if it was at work until then. The session that started it is told of the end also when the user has opened the conversation meanwhile.
 - **Two implementers of one issue are closed one after the other**, for they share its place and its worktree. A reviewer that could not be closed is
   tried again with its implementer, and the list goes on saying what was left when the pull request is merged later.
+- **An issue nobody can look at does not stand in the way.** While GitHub does not answer it stays in the queue, with that said in the list, and the
+  others go first. When GitHub says that there is none, or none this login may see, that counts as a failed start: after a few it is held.
 - **What happened but could not be saved is saved by the next pass**, and once more when the server stops.
 - **A session asks as what it was when it asked.** An implementer whose work ends before the answer does not get a helper's say by it.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.

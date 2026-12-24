@@ -11,7 +11,7 @@ const OverviewPane = (await import("../../../../src/components/overview/Overview
 const RUN = { session: "11111111-2222-4333-8444-555555555555", parent: null, worktree: "/wt/7", branch: "issue/7", startedAtMs: 1, isAssigned: true };
 const issue = (number: number, over: Partial<QueuedIssue> = {}): QueuedIssue => ({
   ...{ repo: "me/app", issue: number, title: `Title ${number}`, agent: "claude", from: null, queuedAtMs: number, isApproved: false },
-  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
+  ...{ state: "queued", beganAtMs: over.run ? over.run.startedAtMs : null, failedStarts: 0, run: null, held: null, detail: null },
   ...over,
 });
 const heldFor = (held: HeldReason, over: Partial<QueuedIssue> = {}): QueuedIssue => issue(7, { state: "held", held, ...over });
@@ -177,6 +177,22 @@ it("says when it did not go through, and lets the user try again", async () => {
   await wrapper.get(START).trigger("click");
   await flushPromises();
   expect(posts).toHaveLength(2);
+});
+
+it("asks again about one that is held anew after it was let go", async () => {
+  const wrapper = await shown([heldFor("start-failed", { detail: "disk full" })]);
+  served = [heldFor("start-failed", { detail: "still full" })];
+  await wrapper.get(START).trigger("click");
+  await flushPromises();
+  expect(wrapper.get(CARD).text()).toContain("still full");
+  await wrapper.get(START).trigger("click");
+  await flushPromises();
+  expect(posts).toHaveLength(2);
+});
+
+it("offers to start one that the server stopped during, though a session was made for it", async () => {
+  const wrapper = await shown([heldFor("server-stopped", { run: RUN })]);
+  expect([START, TERMINAL].map((button) => wrapper.find(button).exists())).toEqual([true, false]);
 });
 
 it("does not offer an issue again from an old list, when it was not read since", async () => {

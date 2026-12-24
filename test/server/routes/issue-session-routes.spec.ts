@@ -44,7 +44,7 @@ function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
   const app = { post: (_path: string, h: Handler) => (handler = h) } as unknown as Express;
   const issueStarter = mountIssueSessionRoutes(app, {
     sessions,
-    closing: new Map(),
+    leaving: new Map(),
     isRunning: (session) => running.has(session),
     isGitHub: (repo) => !repo.startsWith("gitlab.com/"),
     limit: () => limit,
