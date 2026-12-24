@@ -401,7 +401,8 @@ describe("sessions the full grid has no cell for (#4289)", () => {
   });
 
   it.each([
-    ["left no conversation", [], ["1 session had already ended, so it was not opened."]],
+    ["is not listed", [], [ROOM, "1 session could not be checked, so it was not opened. Try again."]],
+    ["is listed under another id", [PROMOTED], [ROOM, "1 session could not be checked, so it was not opened. Try again."]],
     ["another window opened", [STARTED], ["1 session is already open in another window or tab."]],
     ["cannot be looked up", null, [ROOM, "1 session could not be checked, so it was not opened. Try again."]],
   ])("starts nothing for one found to reopen that ended since and %s", async (_what, rows, told) => {

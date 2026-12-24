@@ -19,9 +19,9 @@ async function openable({ id, agent, resumedIn }: WaitingChat["request"]): Promi
   if (occupancy.runningKey !== null) return "open";
   if (resumedIn === undefined) return "ended";
   const list = await readResumableList(resumedIn, agent);
-  if (list === null) return "unchecked";
-  const row = list.sessions.find((session) => session.id === id);
-  if (row === undefined) return "ended";
+  const row = list?.sessions.find((session) => session.id === id);
+  // Not listed is not ended: the list is capped, and some agents save a conversation under an id of their own.
+  if (row === undefined) return "unchecked";
   return row.attached ? "elsewhere" : "open";
 }
 
