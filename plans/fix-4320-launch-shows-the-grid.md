@@ -17,7 +17,7 @@ Looking for a field with unsent text was tried first and dropped: a plugin's vie
 replaces its inputs, an embedded page reports nothing, and a saved value looks like an unsaved one. So:
 
 - A screen that is only hidden when it is closed (Rooms, Blueprints, Skills, the Library, Overview, ...)
-  loses nothing. Its root says so while it is in front, at the `v-show` that makes it true.
+  loses nothing. `useEverOpened`, which keeps its body, knows which one is open.
 - Any other screen is taken to lose something once anything was entered in it since it came in front, or
   an embedded page in it had the keyboard. That is sometimes too careful (a search, a saved form): then
   the note shows where the terminal is, and nothing is lost.

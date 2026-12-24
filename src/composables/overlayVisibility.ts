@@ -14,8 +14,14 @@ export function useOverlayVisible(): Ref<boolean> {
   return inject(OVERLAY_VISIBLE, ref(true));
 }
 
+const keptOpen = new Set<Ref<boolean>>();
+/** Whether the overlay on screen is one that keeps its body when it is closed. */
+export const keptOverlayOpen = (): boolean => [...keptOpen].some((open) => open.value);
+
 /** True from the first time `open` is true: the body is created then, and kept. */
 export function useEverOpened(open: Ref<boolean>): ComputedRef<boolean> {
+  keptOpen.add(open);
+  onBeforeUnmount(() => keptOpen.delete(open));
   const opened = ref(open.value);
   watch(open, (isOpen) => {
     if (isOpen) opened.value = true;

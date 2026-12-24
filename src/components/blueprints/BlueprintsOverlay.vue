@@ -72,7 +72,6 @@ const groups = computed(() => runGroups(runs.value));
   <div
     v-if="everOpened"
     v-show="isOpen"
-    :data-kept-in-front="isOpen ? '' : undefined"
     class="fixed inset-x-0 top-(--screen-top) bottom-0 z-50 flex flex-col bg-deep"
     role="region"
     :aria-label="t('blueprints.title')"

@@ -5,9 +5,8 @@
 import { router } from "../router";
 import { innermostFocused } from "../utils/shadowDom";
 import { screenInFront } from "./gridCover";
+import { keptOverlayOpen } from "./overlayVisibility";
 
-/** On the root of a screen that is only hidden when it is closed, while it is in front: leaving it loses nothing. */
-const KEPT_IN_FRONT = "[data-kept-in-front]";
 // The top bar and the launch panel are the grid's own; the palette's search is over any screen. What is typed to a terminal
 // beside a collection is in its session, which goes on.
 const NOT_THE_SCREEN = "[data-grid-view], [data-testid='command-palette'], .xterm-helper-textarea";
@@ -35,4 +34,4 @@ window.addEventListener("blur", () => {
   });
 });
 
-export const leavingLosesInput = (): boolean => entered && document.querySelector(KEPT_IN_FRONT) === null;
+export const leavingLosesInput = (): boolean => entered && !keptOverlayOpen();
