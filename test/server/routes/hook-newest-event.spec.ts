@@ -112,6 +112,21 @@ describe("the newest hook event", () => {
     expect(deps.raiseDialog).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["question", { hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1" }],
+    ["form", { hook_event_name: "Notification", notification_type: "elicitation_dialog" }],
+    ["permission", { hook_event_name: "Notification", notification_type: "permission_prompt", tool_name: "Bash" }],
+  ])("reports a %s that opens, viewed or not", async (kind, opens) => {
+    for (const active of [true, false]) {
+      Object.assign(ptys.get(ID) ?? {}, { active });
+      activity.delete(ID);
+      deps.noteDialogsMoved.mockClear();
+      await post(opens);
+      expect(activity.get(ID)?.dialogs).toMatchObject([{ kind }]);
+      expect(deps.noteDialogsMoved.mock.calls).toEqual([[ID, []]]);
+    }
+  });
+
   // Nothing but this says that a form was answered, and whoever was to be told of it must not be.
   it.each(["elicitation_response", "elicitation_complete"])("no longer waits on a form once %s says that it is over", async (over) => {
     await post({ hook_event_name: "Notification", notification_type: "elicitation_dialog" });
