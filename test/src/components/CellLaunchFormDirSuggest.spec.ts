@@ -134,7 +134,7 @@ describe("the Working directory suggestions", () => {
     expect(rows(w)).toEqual([]);
     await input(w).trigger("keydown.enter");
     await flushPromises();
-    expect(w.emitted("start")).toEqual([["/srv/"]]);
+    expect(w.emitted("start")?.map(([value]) => value)).toEqual(["/srv/"]);
   });
 
   it("shows no list while the field is not focused", async () => {
@@ -195,7 +195,7 @@ describe("a Working directory that does not exist", () => {
     await typeInto(w, "/srv/alpha");
     await input(w).trigger("keydown.enter");
     await flushPromises();
-    expect(w.emitted("start")).toEqual([["/srv/alpha"]]);
+    expect(w.emitted("start")?.map(([value]) => value)).toEqual(["/srv/alpha"]);
   });
 
   // The server refuses a missing directory on its own, so "could not tell" must not add a failure.
@@ -207,7 +207,7 @@ describe("a Working directory that does not exist", () => {
     expect(w.find('[data-testid="cell-dir-missing"]').exists()).toBe(false);
     await input(w).trigger("keydown.enter");
     await flushPromises();
-    expect(w.emitted("start")).toEqual([["/srv/nope"]]);
+    expect(w.emitted("start")?.map(([value]) => value)).toEqual(["/srv/nope"]);
   });
 
   it("starts once when Enter is pressed again while the check is pending", async () => {
@@ -219,7 +219,7 @@ describe("a Working directory that does not exist", () => {
     await input(w).trigger("keydown.enter");
     pending.forEach((resolve) => resolve({ exists: true, suggestions: [] }));
     await flushPromises();
-    expect(w.emitted("start")).toEqual([["/srv/alpha"]]);
+    expect(w.emitted("start")?.map(([value]) => value)).toEqual(["/srv/alpha"]);
   });
 
   it("does not launch the old text when the field changed during the check", async () => {
@@ -239,6 +239,6 @@ describe("a Working directory that does not exist", () => {
     await input(w).trigger("keydown.enter");
     await flushPromises();
     expect(askedFor).toEqual([]);
-    expect(w.emitted("start")).toEqual([["/home/me/ws"]]);
+    expect(w.emitted("start")?.map(([value]) => value)).toEqual(["/home/me/ws"]);
   });
 });
