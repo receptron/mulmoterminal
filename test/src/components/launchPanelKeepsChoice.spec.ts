@@ -7,6 +7,7 @@ import { onScreenNow, type OnScreen } from "../../../src/composables/onScreen";
 import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { restoreCell } from "../../../src/composables/useNewTerminal";
 import { MAX_TERMINALS } from "../../../src/components/gridTabs";
+import { officeGrid } from "../../../src/composables/officeChats";
 import GridView from "../../../src/components/GridView.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
@@ -157,6 +158,8 @@ it("leaves the page the tiles go back to", async () => {
   await toggle(1);
   await launch(start, asked);
   expect(cells()).toHaveLength(10);
+  // Read before the way back, which works the page out again.
+  expect(officeGrid()?.state.value.page).toBe(0);
   await toggle(1);
   expect(cells()).toHaveLength(9);
 });
