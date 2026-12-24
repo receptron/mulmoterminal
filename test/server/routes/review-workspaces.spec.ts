@@ -159,6 +159,16 @@ describe("the worktree of a pull request with two reviewers", () => {
     expect(present.has(WORKSPACE)).toBe(false);
   });
 
+  it("stays for the one before, which runs, when the next one leaves first", async () => {
+    const running = new Set(["rev-1", "rev-2"]);
+    const { workspaces, present } = setup({ spawn: ids(), isRunning: (session) => running.has(session) });
+    await workspaces.start(SPEC);
+    await workspaces.start(SPEC);
+    running.delete("rev-2");
+    await workspaces.drop(by("rev-2"));
+    expect(present.has(WORKSPACE)).toBe(true);
+  });
+
   it("goes though the one before was never closed, once that one does not run", async () => {
     const { workspaces, present } = setup({ spawn: ids() });
     await workspaces.start(SPEC);
@@ -166,6 +176,9 @@ describe("the worktree of a pull request with two reviewers", () => {
     await workspaces.drop(by("rev-2"));
     expect(present.has(WORKSPACE)).toBe(false);
   });
+
+  /** What was not made to wait has had its chance to go on by then. */
+  const asFarAsItGets = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
   /** Holds back the next git command of that kind; `go` lets it through, or fails it. */
   function heldGit(kind: string) {
@@ -192,6 +205,7 @@ describe("the worktree of a pull request with two reviewers", () => {
     const leaving = workspaces.drop(by("rev-1"));
     await vi.waitFor(() => expect(hold.go).toBeDefined());
     const starting = workspaces.start(SPEC);
+    await asFarAsItGets();
     hold.go?.(true);
     await leaving;
     expect(await starting).toMatchObject({ session: "rev-2" });
@@ -212,6 +226,7 @@ describe("the worktree of a pull request with two reviewers", () => {
     const starting = workspaces.start(SPEC);
     await vi.waitFor(() => expect(hold.go).toBeDefined());
     const leaving = workspaces.drop(by("rev-1"));
+    await asFarAsItGets();
     hold.go?.(canFetch);
     await Promise.all([starting, leaving]);
     expect(present.has(WORKSPACE)).toBe(canFetch);
