@@ -43,6 +43,7 @@ const FIELD = "input, textarea, select, [contenteditable]";
 const DATE = ["date", "datetime-local", "month", "week", "time"].map((type) => `input[type="${type}"]`).join();
 const entersIn = (field: Element, { key, ctrlKey, metaKey, altKey }: KeyboardEvent): boolean =>
   field.matches(FIELD) && !ctrlKey && !metaKey && !altKey && (key.length === 1 || (field.matches(DATE) && ["ArrowUp", "ArrowDown"].includes(key)));
+const STEPS_DATE = /^(\p{Nd}|ArrowUp|ArrowDown)$/u;
 window.addEventListener(
   "keydown",
   (event) => {
@@ -50,7 +51,7 @@ window.addEventListener(
     const field = originOf(event);
     if (!(field instanceof Element && event.target instanceof Element && entersIn(field, event))) return;
     noteEntered(event.target);
-    if (field.matches(DATE)) noteForm(field);
+    if (field.matches(DATE) && STEPS_DATE.test(event.key)) noteForm(field);
   },
   { capture: true, passive: true },
 );

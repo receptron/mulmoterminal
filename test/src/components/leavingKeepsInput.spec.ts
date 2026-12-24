@@ -160,6 +160,32 @@ describe("a collection's form", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps its entry when another screen is opened while the address is being put right", async () => {
+    type("title", "draft");
+    await goBack();
+    router.options.history.go(-1, false);
+    await vi.waitFor(() => expect(location.pathname).toBe("/collections"), SLOW);
+    await goTo("/wiki");
+    expect(place()).toBe("/wiki");
+    await goBack();
+    expect(place()).toBe(BOOKS);
+  });
+
+  it("does not ask when only the address changes and the form stays", async () => {
+    await goTo(`${BOOKS}#section`);
+    type("title", "draft");
+    await goBack();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(field("title")?.value).toBe("draft");
+  });
+
+  it("asks when only the project changes", async () => {
+    await goTo(`${BOOKS}?project=p1`);
+    type("title", "draft");
+    await goBack();
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+
   it("asks before the forward button", async () => {
     await goTo("/wiki");
     await goBack();
@@ -215,6 +241,10 @@ describe("a collection's form", () => {
 
   it.each([
     { what: "nothing was typed", act: () => undefined },
+    {
+      what: "a key a date does not take was pressed",
+      act: () => field("day")?.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true, composed: true })),
+    },
     { what: "only the search was used", act: () => type("search", "abc") },
     { what: "only the agent for a chat was picked", act: () => inPlugin("agent")?.dispatchEvent(new Event("input", { bubbles: true, composed: true })) },
     {
