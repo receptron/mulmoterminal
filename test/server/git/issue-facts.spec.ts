@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
+import { fetchIssueDetail } from "../../../server/git/issue-work.js";
 import { fetchIssueFacts, NO_SUCH_ISSUE, parseIssueFacts } from "../../../server/git/issue-facts.js";
 
 const runGh = vi.hoisted(() => vi.fn<(args: string[]) => Promise<{ ok: boolean; stdout: string; stderr: string }>>());
@@ -59,4 +60,10 @@ it.each([
 ])("takes %j for an answer, or for none", async (stderr, looked) => {
   runGh.mockResolvedValue({ ok: false, stdout: "", stderr });
   expect(await fetchIssueFacts("o/r", 9)).toBe(looked);
+});
+
+it.each(["o/r", "github.com/o/r"])("reads the text of an issue of %s on github.com, whatever host gh would take by itself", async (repo) => {
+  runGh.mockResolvedValue({ ok: true, stdout: JSON.stringify({ number: 7, title: "Fix it", body: "" }), stderr: "" });
+  expect(await fetchIssueDetail(repo, 7)).toMatchObject({ number: 7, title: "Fix it" });
+  expect(runGh.mock.lastCall?.[0]).toEqual(["issue", "view", "7", "--repo", "github.com/o/r", "--json", "number,title,body"]);
 });
