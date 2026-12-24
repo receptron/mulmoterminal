@@ -57,6 +57,8 @@ export const settingsControlsZhTW = {
   configUnread: {
     text: "此頁面尚未讀取已儲存的設定。為避免此處的變更覆蓋它們，讀取後才會顯示本節。",
     button: "重新讀取",
+    reading: "正在讀取…",
+    failed: "無法讀取設定。",
   },
   configReload: {
     button: "重新讀取設定檔",

@@ -142,6 +142,7 @@ watch(
 // keeps a typed stack in a local draft precisely so a failed POST doesn't lose it, and arrowing
 // past the tab discarded it (Codex review on #1565). Closing the modal still resets everything:
 // the shells `v-if` the modal itself, so nothing here outlives it.
+const paneEl = ref<HTMLElement>();
 const visitedTabs = reactive(new Set<SettingsTabId>());
 // A section that saves to config.json is created only once it has been read (#4278): the lists are
 // saved whole, so an edit of the empty one on screen before that would replace the file's.
@@ -153,6 +154,10 @@ watch(
   },
   { immediate: true },
 );
+// The notice goes when the config arrives, and the focus with it when it was on its button.
+watch(waitsForConfig, (waits) => {
+  if (!waits && paneEl.value?.contains(document.activeElement)) void nextTick(() => paneEl.value?.focus());
+});
 
 const visibleGroups = computed(() =>
   SETTINGS_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((tab) => tab !== "voice" || voiceCapable.value) })).filter(
@@ -336,6 +341,8 @@ useModalKeyboard({
 
         <div
           :id="SETTINGS_PANE_ID"
+          ref="paneEl"
+          tabindex="-1"
           class="min-w-0 flex-1 overflow-y-auto px-4 pb-4"
           role="tabpanel"
           :aria-labelledby="`settings-tab-${activeTab}`"

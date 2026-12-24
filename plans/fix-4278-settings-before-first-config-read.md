@@ -17,10 +17,13 @@ line saying why, with **Read again**.
   sent whole too, and a lone checkbox shows a default that may not be the setting.
 - `SAVES_TO_CONFIG` in `settingsTabs.ts` is a record over every tab, so a new one has to answer.
 - `configAdopted` is set after every value was adopted, in the config reader, and never goes back.
+- **Read again** keeps the focus while it reads and says when it failed. When the section opens, the focus
+  moves to it if it was on that button.
 - The clone remembered for a repository's issues is written outside Settings, merged into the map this
   page has. It is not written before the read.
 
 ## Left as it is
 
-- The theme picker waits too: its section also saves, and lists themes from the file.
+- What else a waiting section holds waits with it: the theme, the blinking of waiting rows, bot tokens,
+  surviving sessions, the skill buttons.
 - `wholeListSaver` still handles an edit made before the first read, which Settings no longer makes.

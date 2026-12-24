@@ -57,6 +57,8 @@ export const settingsControlsZhCN = {
   configUnread: {
     text: "此页面尚未读取已保存的设置。为避免此处的更改覆盖它们，读取后才会显示本节。",
     button: "重新读取",
+    reading: "正在读取…",
+    failed: "无法读取设置。",
   },
   configReload: {
     button: "重新读取配置文件",

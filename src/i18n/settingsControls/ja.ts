@@ -57,6 +57,8 @@ export const settingsControlsJa = {
   configUnread: {
     text: "保存されている設定を、このページがまだ読み込めていません。ここでの変更で上書きしないように、読み込めてから表示します。",
     button: "もう一度読み込む",
+    reading: "読み込んでいます…",
+    failed: "設定を読み込めませんでした。",
   },
   configReload: {
     button: "設定ファイルを読み直す",

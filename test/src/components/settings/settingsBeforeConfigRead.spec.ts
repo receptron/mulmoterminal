@@ -4,16 +4,34 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { defineComponent, h } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 import AppSettingsModal from "../../../../src/components/AppSettingsModal.vue";
-import { SAVES_TO_CONFIG, SETTINGS_TABS, type SettingsTabId } from "../../../../src/components/settings/settingsTabs";
+import { SETTINGS_TABS, type SettingsTabId } from "../../../../src/components/settings/settingsTabs";
 import { provideConfigRefresh } from "../../../../src/composables/configRefresh";
 import { useAppConfig } from "../../../../src/composables/useAppConfig";
 import { en } from "../../../../src/i18n/en";
 
 const FILE = { prRepos: ["o/x"], repoDirs: { "o/x": "/x" } };
+// Written out, not taken from the table under test: a wrong answer there is what this has to catch.
+const OPEN_BEFORE_THE_READ: SettingsTabId[] = [
+  "language",
+  "fontSize",
+  "scroll",
+  "dirSettings",
+  "dirOrder",
+  "voice",
+  "plugins",
+  "google",
+  "dataSources",
+  "cost",
+  "quit",
+  "help",
+  "featureList",
+  "releaseNotes",
+];
+const PROGRESS = '[data-testid="settings-config-read-progress"]';
 const UNREAD = '[data-testid="settings-config-unread"]';
 const pane = (tab: SettingsTabId) => `[data-testid="settings-pane-${tab}"]`;
 
-let answer: () => Response;
+let answer: () => Response | Promise<Response>;
 let sent: unknown[] = [];
 
 beforeEach(() => {
@@ -39,7 +57,7 @@ const mountSettings = async () => {
       return () => h(AppSettingsModal);
     },
   });
-  const w = mount(Shell);
+  const w = mount(Shell, { attachTo: document.body });
   await flushPromises();
   const open = async (tab: SettingsTabId) => {
     await w.get(`[data-testid="settings-tab-${tab}"]`).trigger("click");
@@ -57,7 +75,8 @@ describe("Settings before the config has been read", () => {
     const { w, open } = await mountSettings();
     for (const tab of SETTINGS_TABS) {
       await open(tab);
-      expect([tab, w.find(UNREAD).exists(), w.find(pane(tab)).exists()]).toEqual([tab, SAVES_TO_CONFIG[tab], !SAVES_TO_CONFIG[tab]]);
+      const opens = OPEN_BEFORE_THE_READ.includes(tab);
+      expect([tab, w.find(UNREAD).exists(), w.find(pane(tab)).exists()]).toEqual([tab, !opens, opens]);
     }
     w.unmount();
   });
@@ -67,11 +86,35 @@ describe("Settings before the config has been read", () => {
     expect(sent).toEqual([]);
   });
 
+  // A disabled button gives up the focus, which jsdom does not show.
+  it("says that it is reading without disabling the button, and reads once", async () => {
+    const { w, open, readAgain } = await mountSettings();
+    await open("prRepos");
+    let fail = () => {};
+    const asked = vi.fn(() => new Promise<Response>((resolve) => (fail = () => resolve(new Response("", { status: 502 })))));
+    answer = asked;
+    await readAgain();
+    await readAgain();
+    expect(asked).toHaveBeenCalledOnce();
+    expect(w.get(PROGRESS).text()).toBe(en.settingsControls.configUnread.reading);
+    const button = w.get<HTMLButtonElement>('[data-testid="settings-config-read-again"]');
+    expect([button.element.disabled, button.attributes("aria-disabled")]).toEqual([false, "true"]);
+    fail();
+    await flushPromises();
+    expect(w.get(PROGRESS).text()).toBe(en.settingsControls.configUnread.failed);
+    w.unmount();
+  });
+
   it("opens the section once Read again gets the config, and the next edit keeps what the file has", async () => {
     const { w, open, readAgain } = await mountSettings();
     await open("prRepos");
+    const button = w.get<HTMLElement>('[data-testid="settings-config-read-again"]').element;
+    button.focus();
+    expect(w.get(PROGRESS).text()).toBe("");
     await readAgain();
     expect(w.find(UNREAD).exists()).toBe(true);
+    expect(w.get(PROGRESS).text()).toBe(en.settingsControls.configUnread.failed);
+    expect(document.activeElement).toBe(button);
     answer = () => new Response("[]");
     await readAgain();
     expect(w.find(UNREAD).exists()).toBe(true);
@@ -79,6 +122,7 @@ describe("Settings before the config has been read", () => {
     answer = () => new Response(JSON.stringify(FILE));
     await readAgain();
     expect(w.find(UNREAD).exists()).toBe(false);
+    expect(document.activeElement).toBe(w.get('[data-testid="settings-pane"]').element);
     const section = w.get(pane("prRepos"));
     await section.get("input[type=text]").setValue("o/a");
     await section

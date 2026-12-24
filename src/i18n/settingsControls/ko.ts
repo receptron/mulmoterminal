@@ -57,6 +57,8 @@ export const settingsControlsKo = {
   configUnread: {
     text: "이 페이지가 저장된 설정을 아직 읽지 못했습니다. 여기서 바꾼 내용이 저장된 설정을 덮어쓰지 않도록, 읽은 뒤에 표시합니다.",
     button: "다시 읽기",
+    reading: "읽는 중…",
+    failed: "설정을 읽지 못했습니다.",
   },
   configReload: {
     button: "설정 파일 다시 읽기",

@@ -92,7 +92,7 @@ export const SAVES_TO_CONFIG: Readonly<Record<SettingsTabId, boolean>> = {
   quickCommands: true,
   github: true,
   prRepos: true,
-  google: true,
+  google: false,
   botJobs: true,
   dataSources: false,
   sessions: true,
