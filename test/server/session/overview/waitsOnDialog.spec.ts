@@ -9,8 +9,9 @@ const home = takeScratchHome("waits-on-dialog-");
 const { activity, activityStateHydrated, lastHookEvent } = await import("../../../../server/session/registry.js");
 await activityStateHydrated;
 const { nextHookEvent } = await import("../../../../server/session/activity/activity-hook.js");
-const { dialogMark, noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { waitsOnDialog } = await import("../../../../server/session/overview/waitsOnDialog.js");
+const { noteDialogHook, openDialogsOf } = await import("../../../../server/session/activity/dialog-record.js");
+const { holdOnHost } = await import("../../../../server/session/overview/waitsOnDialog.js");
+const { forgetUserInputClock, noteInput } = await import("../../../../server/session/write-to-session.js");
 const { noticingHold } = await import("../../../../server/routes/reviewerHold.js");
 const { NotTypedError } = await import("../../../../server/backends/remoteHost/terminalInput.js");
 const { whenSessionStatePersisted } = await import("../../../../server/session/reaping/persist-drain.js");
@@ -28,13 +29,16 @@ let at = 0;
 /** What the hook route records of one hook. */
 const hook = (said: { event: string; notificationType?: string; toolName?: string; agentId?: string }): void => {
   at += 1;
-  const next = nextHookEvent(lastHookEvent.get(REVIEWER), said.event, said.notificationType);
-  if (next !== undefined) lastHookEvent.set(REVIEWER, next);
   noteDialogHook(REVIEWER, { ...said, at });
+  const next = nextHookEvent(lastHookEvent.get(REVIEWER), said.event, said.notificationType, openDialogsOf(REVIEWER).length > 0);
+  if (next !== undefined) lastHookEvent.set(REVIEWER, next);
 };
-const waits = (): Promise<boolean> => waitsOnDialog(REVIEWER, async () => null);
+let screen: string | null = null;
+const hold = holdOnHost(async () => screen);
+const waits = (): Promise<boolean> => hold.permissionPending(REVIEWER);
 
 beforeEach(() => {
+  screen = null;
   activity.delete(REVIEWER);
   lastHookEvent.delete(REVIEWER);
 });
@@ -63,23 +67,25 @@ it("goes by the newest hook where no dialog is on record", async () => {
   expect(await waits()).toBe(true);
 });
 
-it("keeps a notice that the reviewer waits, while a background agent of it works", async () => {
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/** Has the reviewer's author told that it waits. `whileChecked` runs as the author's own input is looked at. */
+async function notice(authorAway: () => boolean, whileChecked: () => void = () => undefined): Promise<{ typed: string[]; again: () => Promise<void> }> {
   const typed: string[] = [];
   const sleepers: (() => void)[] = [];
-  let authorAway = true;
   const deps: HoldNoticeDeps = {
-    openQuestion: async () => null,
-    permissionPending: (session) => (session === REVIEWER ? waits() : false),
-    holdMark: dialogMark,
+    ...hold,
+    openQuestion: async (session) => {
+      if (session === "author") whileChecked();
+      return null;
+    },
     send: async (session, text, { blocked, isGivenUp }) => {
-      if ((await blocked?.()) || isGivenUp?.() || authorAway) throw new NotTypedError(session);
+      if ((await blocked?.()) || isGivenUp?.() || authorAway()) throw new NotTypedError(session);
       typed.push(text);
     },
     sleep: () => new Promise((resolve) => sleepers.push(resolve)),
   };
   const loop: ReviewLoop = { repo: "owner/repo", pr: 7, author: "author", reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 };
-  const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-  hook(FORM);
   await noticingHold(
     deps,
     loop,
@@ -87,9 +93,37 @@ it("keeps a notice that the reviewer waits, while a background agent of it works
     () => false,
   )();
   await settle();
+  const again = (): Promise<void> => {
+    sleepers.splice(0).forEach((wake) => wake());
+    return settle();
+  };
+  return { typed, again };
+}
+
+it("keeps a notice that the reviewer waits, while a background agent of it works", async () => {
+  let authorAway = true;
+  hook(FORM);
+  const { typed, again } = await notice(() => authorAway);
   hook(BACKGROUND_WORK);
   authorAway = false;
-  sleepers.splice(0).forEach((wake) => wake());
-  await settle();
+  await again();
   expect(typed).toHaveLength(1);
+});
+
+// No hook reports an Escape: only the key and the screen say that the prompt is gone.
+it("tells of no prompt that the user has dismissed while the author's own input was looked at", async () => {
+  at = Date.now() - 1000;
+  hook({ event: "PermissionRequest", toolName: "Bash" });
+  hook(BACKGROUND_WORK);
+  const { typed, again } = await notice(
+    () => false,
+    () => {
+      screen = "\u276f \n  ? for shortcuts";
+      noteInput(REVIEWER, "\u001b");
+    },
+  );
+  await again();
+  await again();
+  expect(typed).toEqual([]);
+  forgetUserInputClock(REVIEWER);
 });

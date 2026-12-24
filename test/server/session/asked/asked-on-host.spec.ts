@@ -294,6 +294,17 @@ describe("typing an answer", () => {
     expect(await typed()).toBe("undelivered");
     forgetAgentStartup(ID);
   });
+  it("types nothing over a dialog that opened while the screen was read for the startup screen", async () => {
+    screen = "\u276f \n  ? for shortcuts";
+    const entry = ptys.get(ID);
+    if (entry) ptys.set(ID, { ...entry, tmux: true });
+    noteAgentStarted(ID, false, true);
+    noteInput(ID, "\r");
+    whileReadingScreen = [() => noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } })];
+    expect(await typed()).toBe("undelivered");
+    expect(written).toEqual([]);
+    forgetAgentStartup(ID);
+  });
   it("types nothing over a permission prompt, whatever other call has ended since", async () => {
     noteDialogHook(ID, { event: "PermissionRequest", at: Date.now(), toolName: "Bash", toolInput: { command: "ls" } });
     noteDialogHook(ID, { event: "PostToolUse", at: Date.now(), toolName: "Read", toolInput: {}, toolUseId: "other" });

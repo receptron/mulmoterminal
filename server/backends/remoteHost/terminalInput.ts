@@ -76,6 +76,8 @@ export interface TerminalInputDeps {
   writeToPaneInFront?: ((sessionId: string, chunk: string) => WriteOutcome) | undefined;
   // Whether a permission request or a form is open, which an Enter would answer. Asked with a send's own `blocked`.
   dialogOpen?: ((sessionId: string) => Promise<boolean>) | undefined;
+  // Who a send is for, compared by identity: what was asked before a write says nothing of an agent started since.
+  recipient?: ((sessionId: string) => unknown) | undefined;
   // Whether the box can be emptied before pasting (see CLEAR_BOX). True only where the
   // host KNOWS the session is idle, because Ctrl-C mid-turn interrupts the turn and in
   // a shell it kills whatever is running. Omitted means no — the old behaviour of
@@ -182,7 +184,9 @@ const typeAndSubmit = async (
   isBlocked: () => Promise<boolean>,
   isGivenUp: () => boolean,
 ): Promise<void> => {
+  const recipient = deps.recipient?.(sessionId);
   if (await isBlocked()) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
+  if (deps.recipient?.(sessionId) !== recipient) throw new NotTypedError(sessionId);
   if (isGivenUp()) throw new GivenUpError(sessionId);
   const pasted = paste(deps, sessionId, safe);
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
@@ -190,6 +194,7 @@ const typeAndSubmit = async (
     if (pasted.outcome !== "written") throw new SubmitLostError(sessionId);
     throw new InputBlockedError(`session ${sessionId} became blocked before its Enter; the line was left unsubmitted`, true);
   }
+  if (deps.recipient?.(sessionId) !== recipient) throw new SubmitLostError(sessionId);
   // Also after a paste that is not certain: left in the box, it would go out with the next message.
   const submitted = pasted.submit();
   if (pasted.outcome !== "written" || submitted !== "written") throw new SubmitLostError(sessionId);

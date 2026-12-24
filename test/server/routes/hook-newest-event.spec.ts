@@ -125,6 +125,17 @@ describe("the newest hook event", () => {
     expect(dialogMark(ID)).not.toBe(open);
   });
 
+  // The chat, a covered cell and the terminal's width go by the newest hook alone.
+  it("still waits on the one form that is left of two", async () => {
+    const form = (notification_type: string, agent_id?: string) => post({ hook_event_name: "Notification", notification_type, agent_id });
+    await form("elicitation_dialog");
+    await form("elicitation_dialog", "background");
+    await form("elicitation_response", "background");
+    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(true);
+    await form("elicitation_response");
+    expect(waitingOnPermission(lastHookEvent.get(ID))).toBe(false);
+  });
+
   it("still waits on the permission prompt a form opened over, and marks each of the two", async () => {
     const marks = [dialogMark(ID)];
     const notify = async (notification_type: string): Promise<void> => {

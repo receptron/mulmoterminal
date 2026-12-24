@@ -81,6 +81,8 @@ The same run of tmux that types makes sure that the pane is not the agent's, so 
 
 ### What stays, and what to know
 
+- What is asked before a write is of the agent that runs then. One started again under the same id in the meantime gets neither
+  the text nor the Enter of a text that was typed before.
 - The `askUser` answer keeps its stricter writer: the agent's pane, alone, in no mode.
 - A permission answer keeps its check of the client beside the write. It reads the screen first, and refuses more than it has to.
 - The user's own keys in the browser go through the client: they mean what the client shows. Those still on their way

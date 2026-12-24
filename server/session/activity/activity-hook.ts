@@ -71,12 +71,13 @@ export const mayHoldDialog = (newestHookEvent: string | undefined): boolean => n
 /** The newest hook event to keep for a session (#3413): every hook moves it on, whatever flag it
  *  moves, except a Notification that only reports something that already happened — that is not
  *  progress, and must not read as a new block or clear one. "Notification" is kept only for one that
- *  may hold a dialog open (a permission prompt, an elicitation, a type this file does not know). */
-export function nextHookEvent(previous: string | undefined, event: string, notificationType?: string): string | undefined {
+ *  may hold a dialog open (a permission prompt, an elicitation, a type this file does not know).
+ *  `anotherOpen`: a dialog is left on the session's record once this hook is counted. */
+export function nextHookEvent(previous: string | undefined, event: string, notificationType?: string, anotherOpen = false): string | undefined {
   if (event !== "Notification") return event;
   // A permission prompt may stand under the form, and outlive it.
   if (notificationType === FORM_NOTIFICATION) return previous === DIALOG_EVENT ? previous : FORM_OPEN_EVENT;
-  if (previous === FORM_OPEN_EVENT && FORM_OVER_NOTIFICATIONS.has(notificationType)) return FORM_OVER_EVENT;
+  if (previous === FORM_OPEN_EVENT && FORM_OVER_NOTIFICATIONS.has(notificationType)) return anotherOpen ? previous : FORM_OVER_EVENT;
   if (!isActionableNotification(notificationType)) return previous;
   return notificationType === "idle_prompt" ? IDLE_PROMPT_EVENT : event;
 }

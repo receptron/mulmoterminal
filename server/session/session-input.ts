@@ -60,6 +60,7 @@ const chatClear = createChatClearGate(
 // turn that reply just began.
 const hostWrite = notingPastes(writeForHost, chatClear);
 const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
+const recipient = (sessionId: string) => ptys.get(sessionId);
 const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
 
 // Any dialog of the session's, a subagent's too: the Enter of a message would answer it. An agent still at its trust dialog or
@@ -73,6 +74,7 @@ export const sendToSession = createTerminalInputSender({
   chains: hostChains,
   writeToSession: hostWrite,
   dialogOpen,
+  recipient,
   submitSequence,
   sessionAgent,
 });
@@ -85,6 +87,7 @@ const chatSender = {
   chains: hostChains,
   writeToSession: hostWrite,
   canClearBox: (sessionId: string) => chatClear.mayClear(sessionId),
+  recipient,
   submitSequence,
   sessionAgent,
 };
