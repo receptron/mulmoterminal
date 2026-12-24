@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- Text sent from the phone waits its turn behind what the app is typing into the same session, so the two no longer go out as one message (#4264). When a message was left in a session's input box without its Enter, what the app sends by itself (a review's result, a watched app's change) waits until the next message has gone out or Stop has emptied the box, for five minutes at most.
 - A launch from the panel that had to wait, for a new worktree or for its folder to be checked, came up over a terminal you had enlarged in the meantime (#4290). It now starts behind that terminal, which keeps the screen and the keyboard.
 - With the tiles sorted by status or priority over more than one page, starting a chat could turn to a page the chat was not on (#4283). The grid now turns to the page that has it.
 - A chat still being started took the keyboard from another tile of the same page that you had begun to type in (#4282), and closed the GitHub board with a reply still being typed there. It now gets its cell and leaves the keyboard, or the screen, where you are typing.
