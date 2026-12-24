@@ -190,11 +190,19 @@ describe("the Files pane on a remote cell's host (#3506)", () => {
     expect(await rowMenu(w, "README.md")).not.toContain("open-canvas");
   });
 
-  // A one-file grant and a tab of its own are this server's: a remote file gets neither.
-  it("asks this server for no grant and offers no tab of a remote file", async () => {
+  it("opens a remote file's Preview in a tab through the proxy, and offers none for an HTML page", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
     const w = await mountPane("lx");
     await openRow(w, "README.md");
+    await w.get('[data-testid="files-preview-tab"]').trigger("click");
+    expect(opened).toHaveBeenCalledWith("/remote/lx/bytes/api/files/browse/md?cwd=%2Fsrv%2Fproj&path=README.md", "_blank", "noopener,noreferrer");
+    await openRow(w, "page.html");
     expect(w.find('[data-testid="files-preview-tab"]').exists()).toBe(false);
+  });
+
+  // A one-file grant is this server's.
+  it("asks this server for no grant of a remote file", async () => {
+    const w = await mountPane("lx");
     await openRow(w, "linked.png");
     expect(asked.some((request) => request.url.startsWith("/api/files/grant"))).toBe(false);
     expect(w.html()).not.toMatch(/src="\/api\//);
