@@ -316,7 +316,8 @@ describe("typing elsewhere while the launch waited", () => {
     expect(typingIn()).toBe(NEW);
   });
 
-  // A plugin's form is in a shadow root, whose host is all the document names.
+  // A plugin's form is in a shadow root, whose host is all the document names. Nothing is entered here: that keeps the screen by
+  // itself (launchOverInput.spec.ts).
   it.each([
     { how: "a form gone to", field: "started", name: "accounting" },
     { how: "the field the launch was asked from", field: "asked", name: "terminals" },
@@ -329,8 +330,6 @@ describe("typing elsewhere while the launch waited", () => {
       if (field === "asked") form.focus();
       form.dispatchEvent(new Event("keydown", { bubbles: true, composed: true }));
       form.focus();
-      form.value = "New book";
-      form.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     });
     expect(stored().cells).toHaveLength(COUNT + 1);
     expect(router.currentRoute.value.name).toBe(name);

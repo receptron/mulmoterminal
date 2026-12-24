@@ -28,6 +28,7 @@ import { appLauncherEn } from "./appLauncher/en";
 import { gridRestoreEn } from "./gridRestore/en";
 import { noCellEn } from "./noCell/en";
 import { gridDeepLinkEn } from "./gridDeepLink/en";
+import { launchedBehindEn } from "./launchedBehind/en";
 import { fileHistoryEn } from "./fileHistory/en";
 import { filesRecentEn } from "./filesRecent/en";
 import { dirConfigSaveEn } from "./dirConfigSave/en";
@@ -656,6 +657,7 @@ export const en = {
   gridRestore: gridRestoreEn,
   noCell: noCellEn,
   gridDeepLink: gridDeepLinkEn,
+  launchedBehind: launchedBehindEn,
   settingsControls: settingsControlsEn,
   ...filesTreeEn,
   ...previewCodeCopyEn,

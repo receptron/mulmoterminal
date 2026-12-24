@@ -9,6 +9,7 @@
 // test can drive — each function takes a state it can be handed.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from "vue";
 import { createEditor, langKindForFilename, type CmEditor } from "../components/cmEditor";
+import { noteEntered } from "./leavingScreen";
 import { askTheMachine, bankText, browseQuery, browseUrl, writeBuffer } from "../components/filesPaneApi";
 import { bytesPath, isRemoteHost } from "../components/remoteCell";
 import type { DirConfigSaveReport } from "../../common/dirConfigSaveReport";
@@ -843,6 +844,7 @@ export function useOpenFile(cwd: () => string | null, host: () => string | null 
     attach: (host) =>
       (buffer.editor.value = createEditor(host, () => {
         buffer.dirty.value = true;
+        noteEntered(host);
         // `dirty` only ever goes false->true, so it cannot tell the search panel that the text has
         // changed AGAIN. CodeMirror's document is not reactive either, so this counter is the only
         // thing that moves on a second keystroke (see useFileSearchPanel's `buffer`).
