@@ -216,4 +216,19 @@ describe("keys typed in a cell", () => {
     await reply(OTHER);
     expect(typed).toEqual([]);
   });
+
+  it("count no more for a session that ended while two cells asked, whichever is answered first", async () => {
+    const replies: ((session: string) => void)[] = [];
+    answer = () => new Promise((resolve) => replies.push(resolve));
+    const { type, forget } = watch();
+    type(1);
+    type(1, CLIENT + 1, THIRD);
+    await pass();
+    forget(OTHER);
+    replies.reverse().forEach((reply) => reply(OTHER));
+    await pass(0);
+    type(2);
+    type(2, CLIENT + 1, THIRD);
+    expect([asked.length, typed]).toEqual([2, []]);
+  });
 });

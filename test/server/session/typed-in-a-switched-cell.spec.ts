@@ -23,7 +23,8 @@ const {
   watchOtherWrites,
   writeCount,
 } = await import("../../../server/session/write-to-session.js");
-const { endDialogsOfOldProcess } = await import("../../../server/session/activity/dialog-record.js");
+const { dropDialogs, endDialogsOfOldProcess, noteDialogHook } = await import("../../../server/session/activity/dialog-record.js");
+const { standingDialogs } = await import("../../../server/session/overview/standingDialogs.js");
 const { interruptChatSession } = await import("../../../server/session/session-input.js");
 const { typingInto } = await import("../../../server/session/asked/type-answer.js");
 const { typingOnHost } = await import("../../../server/routes/ask-user-on-host.js");
@@ -33,6 +34,7 @@ const { fakePty, fakePtyEntry } = await import("../../helpers/fakePtyEntry");
 
 const [CELL, OTHER] = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
 const CLIENT = 41;
+const INPUT_BOX = "❯ \n  ? for shortcuts";
 const settle = () => vi.advanceTimersByTimeAsync(200);
 const seenBy = (id: string) => [otherWriteCount(id) > 0, writeCount(id) > 0, Number.isFinite(msSinceUserInput(id)), ctrlCWouldExit(id)];
 
@@ -67,7 +69,7 @@ it("counts a Ctrl-C for the other only as a key: it may have gone to a popup ove
     noteInput(CELL, "\u0003", CLIENT);
     const typedAt = Date.now();
     await settle();
-    expect([otherWriteCount(OTHER), writeCount(OTHER), lastWriteMs(OTHER)]).toEqual([count, count, typedAt]);
+    expect([otherWriteCount(OTHER), writeCount(OTHER), lastWriteMs(OTHER)]).toEqual([count, count, typedAt - 1]);
   }
   expect([ctrlCWouldExit(CELL), ctrlCWouldExit(OTHER)]).toEqual([true, false]);
 });
@@ -97,7 +99,7 @@ it("counts from when it was typed: not for a dialog that opened since", async ()
   await vi.advanceTimersByTimeAsync(60);
   watchOtherWrites(OTHER, "opened since");
   await settle();
-  expect([otherWriteCount(OTHER), lastWriteMs(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([0, null, typedAt]);
+  expect([otherWriteCount(OTHER), lastWriteMs(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([0, typedAt - 1, typedAt]);
   noteInput(CELL, "\u001b[B", CLIENT);
   expect(otherWriteCount(OTHER)).toBe(1);
 });
@@ -106,8 +108,7 @@ it("tells a key from the dialog that opened in the same tick, and with the clock
   noteInput(CELL, "\u001b[B", CLIENT);
   watchOtherWrites(OTHER, "opened since");
   await settle();
-  // The time would let the screen close it: overview/dismissedDialog.ts takes the same tick for one after it.
-  expect([otherWriteCount(OTHER), lastWriteMs(OTHER)]).toEqual([0, null]);
+  expect(otherWriteCount(OTHER)).toBe(0);
   vi.setSystemTime(Date.now() - 100_000);
   noteInput(OTHER, "\u001b[B");
   noteInput(CELL, "\u001b[B", CLIENT);
@@ -123,6 +124,26 @@ it("counts nothing for a new process under the other's id, whatever ended the ol
   noteInput(CELL, "x", CLIENT);
   await settle();
   expect(otherWriteCount(OTHER)).toBe(0);
+});
+
+// overview/dismissedDialog.ts takes a write of the same tick for one after the dialog.
+it.each([
+  ["heard of late", false],
+  ["from a cell known to show it", true],
+])("lets the screen close a dialog only for a key typed after it, %s", async (_how, isKnown) => {
+  if (isKnown) {
+    noteInput(CELL, "x", CLIENT);
+    await settle();
+  }
+  noteInput(CELL, "x", CLIENT);
+  noteDialogHook(OTHER, { event: "Notification", at: Date.now(), notificationType: "permission_prompt", toolName: "Bash" });
+  await settle();
+  const standing = async () => (await standingDialogs(OTHER, async () => INPUT_BOX)).length;
+  expect(await standing()).toBe(1);
+  noteInput(CELL, "\u001b", CLIENT);
+  await settle();
+  expect(await standing()).toBe(0);
+  dropDialogs(OTHER);
 });
 
 it("does not take back what was typed in the other's own cell since", async () => {

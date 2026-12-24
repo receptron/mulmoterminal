@@ -193,10 +193,10 @@ const shownSessions = createShownSessionWatch({
     setLatest(lastUserInputAt, sessionId, at);
     // Whoever wrote there since must not take it for something typed after that.
     if (typedAs > (newestWrite.get(sessionId) ?? 0)) countWrite(sessionId);
+    // A dialog opened in the same tick may have come after the key, and the screen must not close it for that (dismissedDialog.ts).
+    setLatest(lastWriteAt, sessionId, at - 1);
     // What was typed before the dialog opened did nothing to it.
-    if (typedAs < (watched.get(sessionId)?.openedAs ?? 0)) return;
-    setLatest(lastWriteAt, sessionId, at);
-    countForDialog(sessionId);
+    if (typedAs > (watched.get(sessionId)?.openedAs ?? 0)) countForDialog(sessionId);
   },
 });
 
