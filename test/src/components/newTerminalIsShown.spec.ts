@@ -6,6 +6,8 @@ import { router } from "../../../src/router";
 import { MAX_TERMINALS, PAGE_SIZE, type Cell } from "../../../src/components/gridTabs";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { fetchDirConfig } from "../../../src/composables/useDirConfig";
+import { placeSpawnedChat } from "../../../src/composables/useSpawnedChat";
 import LaunchPanel from "../../../src/components/LaunchPanel.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
@@ -91,13 +93,22 @@ const STARTS: Record<string, Start> = {
 };
 const typeIn = (uid: number): void => document.querySelector<HTMLElement>(`[data-terminal="${uid}"]`)?.focus();
 
+let ranked: Record<string, number> = {};
+const rankKnown = async (cwd: string, rank: number): Promise<void> => {
+  ranked = { [cwd]: rank };
+  await fetchDirConfig(cwd);
+};
+
 beforeEach(async () => {
+  ranked = {};
   localStorage.clear();
   idle = [];
   await router.replace("/terminals");
   globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
     const rows = upTo(COUNT).map((uid) => [uuid(uid, "a"), { working: !idle.includes(uid), waiting: false, event: null }]);
     if (String(url).includes("/api/activity")) return Response.json(Object.fromEntries(rows));
+    const dir = String(url).includes("/api/dir-config") ? new URL(String(url), "https://test.invalid").searchParams.get("cwd") : null;
+    if (dir !== null) return Response.json({ orderPriority: ranked[dir] });
     if (String(url).includes("/api/config")) return Response.json({ cwd: "/w" });
     if (String(url).includes("/api/sessions/unplaced")) return Response.json({ sessions: [] });
     return Response.json({});
@@ -169,4 +180,26 @@ it.each(["a terminal beside this one", "a script from the Run menu"])("%s is not
   expect(stored().cells).toHaveLength(MAX_TERMINALS);
   expect(shown()).toEqual(upTo(PAGE_SIZE));
   expect(typingIn()).toBe(2);
+});
+
+// The launch form reads the priority of every directory it offers, so it can be known before any cell is there.
+describe("a terminal in a directory whose priority is already known", () => {
+  it("is on the page its priority puts it on", async () => {
+    await rankKnown("/ranked", 1);
+    const grid = await open("priority", 1);
+    typeIn(12);
+    await fromPanel("launch", { launcher: { shell: true, label: "shell" }, cwd: "/ranked" })(grid, 12);
+    expect(shown()).toEqual([NEW, 0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it("is there for a conversation opened again in it too", async () => {
+    await rankKnown("/ranked-chat", 1);
+    await open("priority", 1);
+    typeIn(12);
+    placeSpawnedChat({ id: uuid(0, "b"), agent: "claude", draft: false, resumedIn: "/ranked-chat" });
+    await flushPromises();
+    expect(shown()).toEqual([NEW, 0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(typingIn()).toBe(NEW);
+  });
 });

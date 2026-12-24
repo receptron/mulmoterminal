@@ -15,6 +15,9 @@ a shell, a launcher or a script it left it to the last terminal to mount, which 
 - `placeCell` goes to every cell it places, with or without a session.
 - A shell, a launcher or a script counts as working before it is placed. Its cell reports that while it is set up, before
   its terminal exists. Sorted as idle until then, it could leave the page turned to before it had started.
+- A directory's priority that is already read counts as soon as the terminal is placed (`useDirPriorities` with a "sync"
+  watch), so the page is chosen from the order the tiles are drawn in. The other inputs of the order either are in the
+  stored cells or come from a request, which is answered after the terminal is there.
 - `runScriptInNewCell` becomes `spareScriptCell`: it only describes the cell; placing it is the grid's.
 
 An agent's cell has no terminal yet at that moment. It takes the keyboard as it attaches, as before.
