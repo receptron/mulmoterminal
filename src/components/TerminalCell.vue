@@ -17,6 +17,7 @@ import { dismissWorkCommentFailure, visibleWorkCommentFailure } from "../composa
 import { formatCwd } from "./cwdDisplay";
 import { worktreeLabel } from "../../common/worktreePath";
 import { isSameDirPath } from "../../common/dirPathKey";
+import { isTurnEndEvent } from "../../common/endedWhileDown";
 import DirBadge from "./DirBadge.vue";
 import DirIcon from "./DirIcon.vue";
 import CollectionMark from "./CollectionMark.vue";
@@ -438,6 +439,8 @@ const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "object" &&
 // moment it ASKED; a live push that lands while it is in flight is newer, so the seed must
 // not overwrite it — the #620 race, scoped to one cell.
 let activityGen = 0;
+// Bumped by the pushes that say what the prompt is, "there is none" (null) included. Not all of them do.
+let promptGen = 0;
 // Bumped when a `/clear` ends the conversation. A detail read that began before it describes the
 // ended conversation, so its name must not be applied after it.
 let clearGen = 0;
@@ -451,6 +454,7 @@ let latestSeed = 0;
 let latestBadgeReq = 0;
 function applyActivity(d: ActivityPush) {
   activityGen++;
+  if (d.lastPrompt !== undefined) promptGen++;
   // `/clear` publishes an empty prompt (hook-routes.ts), and the name was given to the conversation
   // it ended. Waiting for the next fetch would leave the old name on an idle cell.
   if (d.lastPrompt === "") {
@@ -567,6 +571,7 @@ async function loadInitial(id: string) {
   const badgeReq = ++latestBadgeReq;
   const genBeforeFetch = activityGen;
   const clearGenBeforeFetch = clearGen;
+  const promptGenBeforeFetch = promptGen;
   const data = await fetchSessionDetail(id);
   // A newer seed superseded this one while it was in flight: its answer is the current one,
   // so this stale snapshot applies neither activity nor badges.
@@ -574,7 +579,10 @@ async function loadInitial(id: string) {
   // A live push landed while we were fetching: it is newer than this snapshot, so keep it
   // and don't let a stale seed put the cell back to idle. Badges have no such push, so they
   // always refresh — unless a newer badge fetch has since superseded this one.
-  if (activityGen === genBeforeFetch) applyActivity(activityPushOf(data));
+  const answer = activityPushOf(data);
+  if (activityGen === genBeforeFetch) applyActivity(answer);
+  // A push that said nothing of the prompt leaves this answer the newest there is on it.
+  else if (promptGen === promptGenBeforeFetch && answer.lastPrompt !== undefined) lastPrompt.value = answer.lastPrompt;
   if (badgeReq === latestBadgeReq) {
     applyBadges(data);
     // The name is read off the transcript like the badges, and can change between two reads, so it
@@ -1519,7 +1527,7 @@ const gridInFront = computed(() => isGridScreen(router.currentRoute.value.name))
 const chatInFront = computed(() => (props.expanded === true && gridInFront.value) || officePane.value);
 const chatAttended = computed(() => chatShown.value && chatInFront.value && !diffOpen.value && !closeConfirm.value);
 function onChatDisplayed(): void {
-  if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(slotKey.value, false);
+  if (chatAttended.value && status.value === "done" && isTurnEndEvent(activityEvent.value)) sendAttention(slotKey.value, false);
 }
 // The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
 // message half-written before going to answer a prompt there should still be in the box on return.

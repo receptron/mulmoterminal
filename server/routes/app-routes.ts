@@ -79,6 +79,7 @@ import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
+import { keepIssueWork } from "./issue-work-kept.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
 import { defaultCloneOf } from "../../common/repoDirs.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
@@ -374,6 +375,7 @@ function mountIssueSessions(
   const closeDeps = { sessions: issueSessions, ...review, removeWorktree: removeImplementerWorktree };
   mountIssueSessionCloseRoute(app, closeDeps);
   const isRunning = (session: string): boolean => ptys.has(session);
+  keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning });
   mountIssueSessionRoutes(app, {
     sessions: issueSessions,
     isRunning,

@@ -23,6 +23,7 @@ import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { attachCodexAutoRun } from "../draft-injection.js";
 import type { PtyEntry } from "../../types.js";
 import type { SpawnDeps } from "../spawn-deps.js";
+import { tmuxStartedHere } from "../../../infra/process/tmux.js";
 import { refreshCodexSkillsMirror } from "../../../backends/workspaceSetup.js";
 
 // Bound to ONE pty: `ptys.has(id)` would keep a stale tail alive after a reap-then-
@@ -36,6 +37,7 @@ const activityDepsFor = (sessionId: string, entry: PtyEntry, deps: SpawnDeps) =>
   publishPromptSubmitted: deps.publishPromptSubmitted,
   uiPort: deps.uiPort,
   isAlive: () => ptys.get(sessionId) === entry,
+  hooksComeHere: () => tmuxStartedHere(sessionId),
 });
 
 /** Where a fresh session's rollout is looked for: the rollouts that predate it are not its own. */

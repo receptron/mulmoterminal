@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { CLAUDE_CWD, MULMOTERMINAL_HOME } from "../config/env.js";
 import { activity } from "../session/registry.js";
+import { isPresumedIdle } from "../session/activity/presumed-idle.js";
 import { cwdForSession } from "../session/session-cwd.js";
 import { claudeTranscriptFile } from "../session/session-home.js";
 import { claudeCurrentTurnReply } from "../session/session-reads.js";
@@ -41,6 +42,7 @@ export const officeDocuments = createOfficeDocuments({
   workspace: CLAUDE_CWD,
   showCard: (sessionId, card) => presenter?.(sessionId, card),
   working: (sessionId) => activity.get(sessionId)?.working === true,
+  presumedIdle: isPresumedIdle,
   written: (sessionId) => writtenInWorkspace(sessionId, CLAUDE_CWD),
   replyOf: async (sessionId) => {
     // The conversation's own id, which is not the session's after a /clear.

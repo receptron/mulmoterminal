@@ -120,6 +120,8 @@ export interface OfficeDocumentsDeps {
   showCard?: (sessionId: string, card: DocCard) => void;
   /** Whether the session's agent is in the middle of a turn. Absent: none ever is. */
   working?: (sessionId: string) => boolean;
+  /** Whether the session is only taken to be idle (presumed-idle.ts): not enough to close it, since closing one ends its agent. */
+  presumedIdle?: (sessionId: string) => boolean;
   now?: () => number;
   /** When a conversation was last written and how much, or null for one nothing was written in.
    *  Absent: none is known to be written, so none is gone back to and none is closed. */
@@ -428,7 +430,8 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
       if (!doc) return null;
       const sessions = doc.sessions.map((session) => session.id);
       const facts = new Map(await Promise.all(sessions.map(async (session) => [session, (await deps.written?.(session).catch(() => null)) ?? null] as const)));
-      return officeConversations(sessions, (session) => facts.get(session) ?? null, ctx.working, ctx.now());
+      const mayBeWorking = (session: string): boolean => ctx.working(session) || deps.presumedIdle?.(session) === true;
+      return officeConversations(sessions, (session) => facts.get(session) ?? null, mayBeWorking, ctx.now());
     },
     noteToolResult: (sessionId, result, byAgent) => queued(() => noteToolResult(ctx, sessionId, result, byAgent)),
     contextForPrompt: async (sessionId) => {

@@ -167,6 +167,11 @@ describe("remoteSessionDetailOf", () => {
     ).toEqual({ working: true, event: "Stop", lastPrompt: "p", lastResponse: null, customTitle: "c", memo: null, workPhase: "editing", usage });
     expect(remoteSessionDetailOf({ context })).toEqual({ context });
   });
+  // Left out, a refresh of the detail would show a session whose agents run on as idle.
+  it("keeps how many agents run on in the background", () => {
+    expect(remoteSessionDetailOf({ working: false, background: 2 })).toEqual({ working: false, background: 2 });
+    ["2", -1, 0, 1.5, null].forEach((background) => expect(remoteSessionDetailOf({ background })).toEqual({}));
+  });
   it("answers nothing for a body that is not a record", () => {
     [null, undefined, "x", 3, []].forEach((body) => expect(remoteSessionDetailOf(body)).toEqual({}));
   });

@@ -15,6 +15,7 @@ const HOUR = 60 * 60 * 1000;
 let root: string;
 let clock: number;
 let working: Set<string>;
+let presumedIdle: Set<string>;
 /** When each conversation was last written and how much; one not here has had nothing said in it. */
 let written: Map<string, { at: number; bytes: number }>;
 let documents: OfficeDocuments;
@@ -26,12 +27,14 @@ beforeEach(async () => {
   await writeFile(path.join(workspace, REL), "# Plan\n\nfirst\n");
   clock = 1000;
   working = new Set();
+  presumedIdle = new Set();
   written = new Map();
   documents = createOfficeDocuments({
     store: createDocumentStore(path.join(root, "store")),
     workspace,
     replyOf: async () => "Wrote it.",
     working: (id) => working.has(id),
+    presumedIdle: (id) => presumedIdle.has(id),
     now: () => clock,
     written: async (id) => written.get(id) ?? null,
   });
@@ -50,6 +53,18 @@ async function make(): Promise<string> {
 }
 
 describe("the conversations about a document", () => {
+  // Closing one ends its agent.
+  it("does not close one that is only taken to be idle, by its size or by its age", async () => {
+    const id = await make();
+    written.set("a", { at: clock, bytes: 3 * 1024 * 1024 });
+    presumedIdle.add("a");
+    expect(await documents.conversations(id)).toEqual({ open: "a", closed: [] });
+    clock += 13 * HOUR;
+    expect(await documents.conversations(id)).toEqual({ open: "a", closed: [] });
+    presumedIdle.clear();
+    expect(await documents.conversations(id)).toEqual({ open: null, closed: ["a"] });
+  });
+
   it("goes back to the one that made it while it is recent, and to none once it is closed", async () => {
     const id = await make();
     written.set("a", { at: clock, bytes: 1000 });
