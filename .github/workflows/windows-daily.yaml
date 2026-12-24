@@ -25,12 +25,13 @@ name: Windows (daily)
 on:
   schedule:
     - cron: "0 18 * * *" # 18:00 UTC = 03:00 JST
+  # Not every push: its long Windows jobs held the runners pull requests queue for (#4209). A changed
+  # lockfile still runs it, because pull requests restore node_modules and Chrome from the caches this
+  # saves on main, and a cold Chrome download is what hung (#3030).
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "plans/**"
-      - "**/*.md"
+    paths:
+      - "yarn.lock"
   workflow_dispatch:
 
 permissions:
