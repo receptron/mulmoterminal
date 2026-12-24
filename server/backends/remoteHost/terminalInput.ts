@@ -76,6 +76,8 @@ export interface TerminalInputDeps {
   writeToPaneInFront?: ((sessionId: string, chunk: string) => WriteOutcome) | undefined;
   // Whether a permission request or a form is open, which an Enter would answer. Asked with a send's own `blocked`.
   dialogOpen?: ((sessionId: string) => Promise<boolean>) | undefined;
+  // Told when the agent's input box holds text of ours (from the paste on), and when its Enter was confirmed.
+  noteBox?: ((sessionId: string, holdsText: boolean) => void) | undefined;
   // Whether the box can be emptied before pasting (see CLEAR_BOX). True only where the
   // host KNOWS the session is idle, because Ctrl-C mid-turn interrupts the turn and in
   // a shell it kills whatever is running. Omitted means no — the old behaviour of
@@ -96,7 +98,7 @@ export interface TerminalInputDeps {
   // senders with a chain map each do not wait on one another, so their sends to one session can
   // interleave as paste, paste, Enter, Enter. Senders that write to the same terminals pass the
   // same map.
-  chains?: Map<string, Promise<void>>;
+  chains?: Map<string, Promise<void>> | undefined;
 }
 
 const defaultSchedule = (submit: () => void): void => {
@@ -149,6 +151,7 @@ interface Pasted {
   outcome: WriteOutcome;
   /** Sends the Enter to the pane that is current by then, if it is of the kind the text went to (the agent's, or not). */
   submit: () => WriteOutcome;
+  toAgent: boolean;
 }
 
 const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): Pasted => {
@@ -156,11 +159,11 @@ const paste = (deps: TerminalInputDeps, sessionId: string, safe: string): Pasted
   const line = submittableLineForAgent(deps.sessionAgent?.(sessionId), safe);
   const outcome = deps.writeToSession(sessionId, `${clear}${PASTE_START}${line}${PASTE_END}`);
   const enter = deps.submitSequence?.(sessionId) ?? "\r";
-  if (outcome !== "refused") return { outcome, submit: () => deps.writeToSession(sessionId, enter) };
+  if (outcome !== "refused") return { outcome, submit: () => deps.writeToSession(sessionId, enter), toAgent: true };
   const { writeToPaneInFront } = deps;
   const inFront = writeToPaneInFront?.(sessionId, `${PASTE_START}${safe}${PASTE_END}`) ?? "refused";
   if (!writeToPaneInFront || inFront === "refused") throw new NotTypedError(sessionId);
-  return { outcome: inFront, submit: () => writeToPaneInFront(sessionId, "\r") };
+  return { outcome: inFront, submit: () => writeToPaneInFront(sessionId, "\r"), toAgent: false };
 };
 
 // Paste, then press Enter a beat later, resolving once the Enter has gone out.
@@ -178,6 +181,7 @@ const typeAndSubmit = async (
   if (await isBlocked()) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
   if (isGivenUp()) throw new Error(`session ${sessionId}: whoever asked for this send has gone, so nothing was typed`);
   const pasted = paste(deps, sessionId, safe);
+  if (pasted.toAgent) deps.noteBox?.(sessionId, true);
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
   if (await isBlocked()) {
     if (pasted.outcome !== "written") throw new SubmitLostError(sessionId);
@@ -186,6 +190,7 @@ const typeAndSubmit = async (
   // Also after a paste that is not certain: left in the box, it would go out with the next message.
   const submitted = pasted.submit();
   if (pasted.outcome !== "written" || submitted !== "written") throw new SubmitLostError(sessionId);
+  if (pasted.toAgent) deps.noteBox?.(sessionId, false);
 };
 
 // Types lines into sessions, one at a time per session.

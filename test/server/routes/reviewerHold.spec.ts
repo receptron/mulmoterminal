@@ -22,6 +22,7 @@ let sleepers: (() => void)[];
 
 const deps: DeliveryDeps = {
   openQuestion: async () => null,
+  textLeft: () => false,
   permissionPending: (session) => session === REVIEWER && held,
   send: async (session, text, { blocked }) => {
     beforePaste();

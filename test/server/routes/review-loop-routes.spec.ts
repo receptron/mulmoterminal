@@ -81,6 +81,7 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
     send,
     openQuestion,
     permissionPending: (session) => permissionPending.has(session),
+    textLeft: () => false,
     turnReader: (session) => (unreadable.has(session) ? `Replies from session ${session} cannot be read yet.` : readTurn),
     sleep: (ms) => sleep(ms),
     now: () => (clock_ms += TICK_MS),

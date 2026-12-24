@@ -58,6 +58,7 @@ import { messageOf } from "../errors.js";
 import { tmuxKillSession } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
+import { noteBox } from "./left-in-box.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { killPty } from "./pty/pty-kill.js";
@@ -185,6 +186,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   forgetAnsweredQuestion(id);
   stopWatchingOtherWrites(id);
   forgetUserInputClock(id);
+  noteBox(id, false);
   // Shared-app watches are the session's, and only the session's (#1843 follow-up). Each holds live
   // Firestore listeners billed for as long as they are attached, and there is nothing left to type
   // a change into — so they are detached here rather than left to a reconnect that will not come.

@@ -1,0 +1,47 @@
+// @vitest-environment node
+// Text the host typed and did not see submitted holds back what the host sends by itself (#4264).
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { promptCounts } from "../../../server/session/registry.js";
+import { LEFT_TEXT_HOLD_MS, noteBox, textLeftInBox } from "../../../server/session/left-in-box.js";
+import { noteInput, noteOtherWrite } from "../../../server/session/write-to-session.js";
+
+const ID = "11111111-2222-4333-8444-555555555564";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.advanceTimersByTime(60_000);
+  noteBox(ID, true);
+  vi.advanceTimersByTime(1000);
+});
+afterEach(() => {
+  noteBox(ID, false);
+  promptCounts.delete(ID);
+  vi.useRealTimers();
+});
+
+it("holds from the paste on, for that session alone", () => {
+  expect(textLeftInBox(ID)).toBe(true);
+  expect(textLeftInBox("another")).toBe(false);
+});
+
+it.each([
+  ["its Enter was confirmed", () => noteBox(ID, false)],
+  ["the user typed there", () => noteInput(ID, "x")],
+  ["the session took a prompt", () => void promptCounts.set(ID, 1)],
+  ["it is long ago", () => void vi.advanceTimersByTime(LEFT_TEXT_HOLD_MS)],
+])("no longer holds once %s", (_what, happen) => {
+  happen();
+  expect(textLeftInBox(ID)).toBe(false);
+});
+
+it("still holds after a write that is not the user's, and up to the end of its time", () => {
+  noteOtherWrite(ID);
+  vi.advanceTimersByTime(LEFT_TEXT_HOLD_MS - 1001);
+  expect(textLeftInBox(ID)).toBe(true);
+});
+
+it("counts a prompt from before the paste as none", () => {
+  promptCounts.set(ID, 3);
+  noteBox(ID, true);
+  expect(textLeftInBox(ID)).toBe(true);
+});
