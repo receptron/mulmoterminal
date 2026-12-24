@@ -7,16 +7,17 @@ import path from "node:path";
 import { makeTempDir } from "../../support/tempDir.js";
 import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "../git/wtTestUtil.js";
 
-const known = vi.hoisted(() => ({ dirs: new Map<string, string[]>() as Map<string, string[]> | null, users: [] as string[] }));
+const known = vi.hoisted(() => ({ sessions: [] as string[], dirs: new Map<string, string[]>() as Map<string, string[]> | null, users: [] as string[] }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxAgentDirs: async () => known.dirs,
+  tmuxHasSessionAsync: async (id: string) => known.sessions.includes(id),
 }));
 vi.mock("../../../server/session/user-sessions.js", () => ({ openedByUser: async (session: string) => known.users.includes(session) }));
 
 const { giveNoCellBeside, replacedReason } = await import("../../../server/session/replaced-in-dir.js");
 const { createWorktree, gitTopLevel } = await import("../../../server/git/worktrees.js");
-const { markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { markDevTerminalSession, markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
 
 const idOf = (last: number): string => `99999999-2222-3333-4444-55555555555${last}`;
 const [ENDED, OTHER] = [idOf(0), idOf(9)];
@@ -56,7 +57,7 @@ beforeEach(async () => {
 afterEach(() => {
   ptys.clear();
   delete process.env.MULMOTERMINAL_HOME;
-  Object.assign(known, { dirs: new Map(), users: [] });
+  Object.assign(known, { sessions: [], dirs: new Map(), users: [] });
   rmDirRetrying(home);
   rmDirRetrying(repo);
 });
@@ -93,6 +94,13 @@ describe.skipIf(!hasGit)("replacedReason", () => {
     expect(await replacedReason(ENDED, worktree)).toContain(`${OTHER} already works in`);
   });
 
+  it("goes by the directory it remembers where tmux names none, as psmux does", async () => {
+    known.dirs = new Map([[OTHER, []]]);
+    expect(await replacedReason(ENDED, worktree)).toBeNull();
+    markDevTerminalSession(OTHER, worktree);
+    expect(await replacedReason(ENDED, worktree)).toContain(`${OTHER} already works in`);
+  });
+
   it("leaves the user's own two beside each other, and a shell", async () => {
     startedHere(OTHER, "codex", worktree);
     known.users = [OTHER];
@@ -104,9 +112,10 @@ describe.skipIf(!hasGit)("replacedReason", () => {
 
   it("does not hold one that still runs, which is only connected to", async () => {
     startedHere(OTHER, "codex", worktree);
-    known.dirs = new Map([[ENDED, [worktree]]]);
+    // No agent of it is listed: only the shell beside it is left.
+    known.sessions = [ENDED];
     expect(await replacedReason(ENDED, worktree)).toBeNull();
-    known.dirs = new Map();
+    known.sessions = [];
     startedHere(ENDED, "claude", worktree);
     expect(await replacedReason(ENDED, worktree)).toBeNull();
   });
