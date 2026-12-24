@@ -4,10 +4,10 @@
 # runs them on ubuntu and macOS.
 #
 # The pre-merge half is windows-pr.yaml. It is TRIGGERED on every pull request — so it always
-# reports, which is what lets it be a required check — but it only executes `yarn test`, on one
-# Node version, and only when the PR touches something other than docs, plans and markdown. That
-# split is deliberate: tests are the only part that behaves differently on Windows, so they are
-# the only part worth paying for per PR (#1721).
+# reports, which is what lets it be a required check — but it only executes `yarn test` and the
+# package smoke, on one Node version, and only when the PR touches something other than docs, plans
+# and markdown. That split is deliberate: those are the only parts that behave differently on
+# Windows, so they are the only parts worth paying for per PR (#1721).
 #
 # This file is also the only one of the two that may disable Defender (below). It runs on `main`,
 # a schedule and manual dispatch, so the code it executes is trusted; the PR gate executes code the
