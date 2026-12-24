@@ -190,7 +190,7 @@ it.each([
   ["keeps", "a tmux session that may have survived", true, false],
 ])("%s text that was left in the input box of %s", (what, _whose, tmux, ended) => {
   vi.mocked(tmuxKillSession).mockReturnValueOnce(ended);
-  ptys.set(ID, { ...fakeEntry(), tmux });
+  ptys.set(ID, fakeEntry({ tmux }));
   noteBox(ID, true);
   createSessionLifecycle(makeDeps()).reap(ID);
   expect(textLeftInBox(ID)).toBe(what === "keeps");
