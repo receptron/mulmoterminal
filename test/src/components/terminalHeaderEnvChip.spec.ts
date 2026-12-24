@@ -43,7 +43,7 @@ const mountTerminal = (props: Record<string, unknown>) =>
 describe("Terminal header — the per-tree env chip", () => {
   // A launcher terminal fills no `header-lead`, so it gets the default: branch chip + env chip.
   it("offers it to a launcher terminal, which has nowhere else to show it", () => {
-    const w = mountTerminal({ launcher: { index: 1 } });
+    const w = mountTerminal({ launcher: { index: 1, label: "zsh" } });
     expect(w.findComponent({ name: "WorktreeEnvChip" }).props("values")).toEqual(ENV);
   });
 
@@ -58,7 +58,7 @@ describe("Terminal header — the per-tree env chip", () => {
   // first version of it named a data-testid this component does not have, and passed on every
   // input (CodeRabbit review on #1367).
   it("still shows no action buttons on those cells, though the fetch now happens", () => {
-    expect(mountTerminal({ launcher: { index: 1 } }).findAll('[aria-label="Deploy"]')).toHaveLength(0);
+    expect(mountTerminal({ launcher: { index: 1, label: "zsh" } }).findAll('[aria-label="Deploy"]')).toHaveLength(0);
     expect(mountTerminal({ command: "yarn dev" }).findAll('[aria-label="Deploy"]')).toHaveLength(0);
     // …and a session terminal, which is what the gate is FOR, still shows them.
     expect(mountTerminal({ sessionId: "s1" }).findAll('[aria-label="Deploy"]')).toHaveLength(1);

@@ -94,25 +94,35 @@ export function buildRunWsUrl(input: RunWsUrlInput): string {
   return `${proto}//${input.host}/ws/run?${params.toString()}`;
 }
 
+/** An entry of the configured launcher list, as the page that asks for it has it. */
+export interface ConfiguredLauncher {
+  index: number;
+  label: string;
+}
+
 export interface LaunchWsUrlInput {
   host: string;
   secure: boolean;
   sessionId: string | null; // reattach this persistent launcher session; null => fresh
   cwd?: string | null;
-  launcher?: number; // position in the configured launcher list (the server resolves it)
+  launcher?: ConfiguredLauncher; // the server resolves it by its label, or by its position if too old to
   shell?: boolean; // run the OS default shell ($SHELL) — no configured index (the header "new terminal" button)
   size?: TerminalSize | null; // the fitted geometry, so the pty is born at it
 }
 
 // The launcher-terminal endpoint (a configured shell/codex/command, or the OS default shell).
-// Persistent & reattachable like /ws: the browser sends the launcher INDEX (config is the allowlist)
+// Persistent & reattachable like /ws: the browser sends the launcher's LABEL and index (config is the allowlist)
 // — or `shell=1` for the OS default shell, which needs no index — plus the session id to reattach.
 export function buildLaunchWsUrl({ host, secure, sessionId, cwd, launcher, shell, size }: LaunchWsUrlInput): string {
   const params = new URLSearchParams();
   if (sessionId) params.set("session", sessionId);
   if (cwd) params.set("cwd", cwd);
   if (shell) params.set("shell", "1");
-  else params.set("launcher", String(launcher));
+  else if (launcher) {
+    params.set("launcher", String(launcher.index));
+    // As JSON: a label the length cap split inside a character is not a string a URL can carry.
+    params.set("label", JSON.stringify(launcher.label));
+  }
   appendSize(params, size);
   const proto = secure ? "wss:" : "ws:";
   return `${proto}//${host}/ws/launch?${params.toString()}`;
@@ -156,8 +166,8 @@ export interface ConnTargetUrlInput {
   devTerminal: boolean;
   // An ephemeral Run cell: the browser sends a REFERENCE (script index / button id), never a command.
   command: RunCommand | null;
-  // A configured launcher by index, or the OS default shell.
-  launcher: { index: number } | { shell: true } | null;
+  // A configured launcher, or the OS default shell.
+  launcher: ConfiguredLauncher | { shell: true } | null;
   // Which agent this slot runs. Absent means Claude, the default.
   agent?: TerminalAgent;
   // A custom agent's id, when this slot was started from one (#1414). It rides `agent: "claude"`,
@@ -211,7 +221,7 @@ function localConnWsUrl(target: ConnTargetUrlInput, resumeId: string | null, hos
   if (target.launcher) {
     return "shell" in target.launcher
       ? buildLaunchWsUrl({ host, secure, size, sessionId: resumeId, cwd: target.cwd, shell: true })
-      : buildLaunchWsUrl({ host, secure, size, sessionId: resumeId, cwd: target.cwd, launcher: target.launcher.index });
+      : buildLaunchWsUrl({ host, secure, size, sessionId: resumeId, cwd: target.cwd, launcher: target.launcher });
   }
   if (target.agent && target.agent !== "claude") {
     return buildAgentWsUrl(target.agent, {

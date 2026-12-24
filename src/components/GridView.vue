@@ -77,6 +77,7 @@ import { registerSpawnedChatHandler, type SpawnedChatRequest } from "../composab
 import { usePendingScript } from "../composables/usePendingScript";
 import { reportActiveTerminals } from "../composables/useUnloadGuard";
 import { useAppConfig } from "../composables/useAppConfig";
+import { provideConfigRefresh } from "../composables/configRefresh";
 import { useGridOrder } from "../composables/useGridOrder";
 import { fetchDirConfig, invalidateDirConfig } from "../composables/useDirConfig";
 import { asTerminalAgent } from "../../common/sessionAgent";
@@ -455,6 +456,7 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 // Module state (the palette opens it on a section, #2450), owned by this view: the modal goes with it.
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
+provideConfigRefresh(loadConfig);
 // Office mode's one cell (officeCell.ts).
 // Mounted only there, the document tabs keep no watchers and no rows from before.
 const onOfficeChat = computed(() => router.currentRoute.value.name === OFFICE_ROUTE);

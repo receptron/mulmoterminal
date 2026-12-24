@@ -18,7 +18,7 @@ const { t } = useI18n();
 // A grid cell running a configured launch command — any interactive program, run exactly as the
 // user wrote it and never inspected. Unlike CommandCell this is PERSISTENT: it
 // carries a session id, so it survives a reload and reconnects — but it reports no activity of its own, so its status is only
-// running (working) / exited (idle). `launcher.index` is the command's position in the
+// running (working) / exited (idle). `launcher.label` names the command in the
 // configured launcher list (the server's allowlist); it runs in `cwd`.
 //
 // The frame, header and chrome buttons come from CellShell, which CommandCell shares.
@@ -57,7 +57,7 @@ const finished = ref(false);
 // The path menu acts on this machine's directory of that name, so a remote launcher offers none.
 const localCwd = computed(() => onThisMachine(props.remoteHost, props.cwd));
 const hostStatus = useRemoteHostStatus(props.remoteHost);
-const target = computed(() => (isShellLauncher(props.launcher) ? { shell: true as const } : { index: props.launcher.index }));
+const target = computed(() => (isShellLauncher(props.launcher) ? { shell: true as const } : { index: props.launcher.index, label: props.launcher.label }));
 
 // Running counts as "working"; once the process exits it's idle (never "waiting").
 watch(finished, (done) => emit("status", done ? "idle" : "working"), { immediate: true });

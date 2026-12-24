@@ -4,9 +4,10 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { ref } from "vue";
 import { configSaveTicket, forgetConfigSaveFailure, noteConfigSaveFailed } from "../../../../src/composables/configSaveFailure";
 import { createWholeListSaver } from "../../../../src/composables/wholeListSaver";
+import type { ConfigReloadOutcome } from "../../../../src/composables/configReload";
 import { i18n } from "../../../../src/i18n";
 
-const outcome = vi.hoisted(() => ({ value: { ok: true } as { ok: true } | { ok: false; error: string; problems: string[] } }));
+const outcome = vi.hoisted(() => ({ value: { ok: true } as ConfigReloadOutcome }));
 const order = vi.hoisted(() => ({ calls: [] as string[], answers: [] as (() => void)[], duringReload: () => {} }));
 vi.mock("../../../../src/composables/configReload", () => ({
   reloadConfigFile: async () => {
@@ -46,7 +47,7 @@ describe("ConfigReloadButton", () => {
   });
 
   it("shows why it refused, with the keymap entries, and does not reload", async () => {
-    outcome.value = { ok: false, error: "the keymap would stop MulmoTerminal from starting", problems: ["  keymap.zoom-next: bad"] };
+    outcome.value = { ok: false, error: "the keymap would stop MulmoTerminal from starting", problems: ["  keymap.zoom-next: bad"], unanswered: false };
     const wrapper = mount(ConfigReloadButton, { global: { plugins: [i18n] } });
     await wrapper.find('[data-testid="settings-config-reload"]').trigger("click");
     await flushPromises();

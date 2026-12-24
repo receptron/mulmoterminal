@@ -2,6 +2,7 @@ import { isRecord } from "../../common/isRecord";
 import type { KeymapAction } from "../../common/keymap";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { setActiveKeymap } from "./activeKeymap";
+import { noteConfigWriteTaken } from "./configWrites";
 
 // Set or clear ONE shortcut (#2619) on the keymap on disk. The answer is the keymap the server now
 // holds, which is adopted as the live one — so the new key works at once, in this tab.
@@ -18,6 +19,7 @@ export async function setKeymapBinding(action: KeymapAction, binding: string | n
     });
     const body: unknown = await res.json().catch(() => null);
     if (res.ok && isRecord(body)) {
+      noteConfigWriteTaken();
       setActiveKeymap(body.keymap);
       return { ok: true, warnings: strings(body.warnings) };
     }
