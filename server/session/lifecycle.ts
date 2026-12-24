@@ -46,8 +46,7 @@ import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
 import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
-import { isOnlyCorrected, noteTurnHeard } from "./activity/restored-working.js";
-import { ENDED_WHILE_DOWN_EVENT } from "../../common/endedWhileDown.js";
+import { noteTurnHeard } from "./activity/restored-working.js";
 import { sessionRow, shouldRefreshReply } from "./activity/activity-transition.js";
 import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { Activity } from "./types.js";
@@ -158,14 +157,9 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   // last arm, and a stale short timer must not survive to reap a session that now
   // needs the user. cancelReap clears it so scheduleReap re-arms with the right grace.
   cancelReap(id);
-  // Its turn is known to be over only from a file, and its next one may be heard of late or not at all.
-  if (isOnlyCorrected(id)) {
-    console.log(`[pty] keeping session ${id} alive (detached): nothing was heard from it since the restart`);
-    return;
-  }
   const decision = reapDecisionFor(activity.get(id), { idleMs: REAP_GRACE_MS, waitingMs: WAIT_REAP_GRACE_MS });
   if (decision.kind === "keep") {
-    console.log(`[pty] keeping working session ${id} alive (detached)`);
+    console.log(`[pty] keeping session ${id} alive (detached)`);
     return;
   }
   scheduleReap(deps, id, decision.delayMs);
@@ -302,7 +296,7 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
 // hook calls through here, so an unchanged publish would flood the socket.
 function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, value: boolean, event?: string) {
   const effect = flagEffect(activity.get(id), flag, value, event, Date.now());
-  if (flag === "working" && effect.next && event !== ENDED_WHILE_DOWN_EVENT) noteTurnHeard(id);
+  if (flag === "working" && effect.next) noteTurnHeard(id);
   applyFlagEffect(deps, id, effect);
 }
 

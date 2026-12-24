@@ -8,7 +8,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/lifecycle.js";
 import { noteFinishedTurn } from "../../../server/session/activity/finished-while-down.js";
-import { noteRestoredWorking, restoredWorkingAt } from "../../../server/session/activity/restored-working.js";
+import { buildActivitySnapshot, parseActivityState } from "../../../server/session/activity/activity-state.js";
+import { noteRestoredWorking, noteTurnHeard, restoredWorkingAt } from "../../../server/session/activity/restored-working.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
   antigravityConfirmedConversations,
@@ -513,6 +514,13 @@ describe("the reap timer", () => {
     noteFinishedTurn(ID, END, lifecycle);
     expect(restoredWorkingAt(ID)).toBeNull();
     expect(activity.get(ID)?.working).toBe(false);
+    lifecycle.armReapForDetached(ID);
+    vi.advanceTimersByTime(7 * 24 * 60 * 60_000);
+    expect(ptys.has(ID)).toBe(true);
+    // As another start of the server finds it, and after a hook that is no turn.
+    const [kept] = parseActivityState(JSON.parse(JSON.stringify(buildActivitySnapshot(activity, () => false))), () => true);
+    activity.set(ID, kept ?? {});
+    noteTurnHeard(ID);
     lifecycle.armReapForDetached(ID);
     vi.advanceTimersByTime(7 * 24 * 60 * 60_000);
     expect(ptys.has(ID)).toBe(true);

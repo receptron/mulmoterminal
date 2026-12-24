@@ -3,6 +3,7 @@
 import { activity, claimActivityOwnership, hiddenSessions, openQuestions, permissionAsks, persistActivityState } from "../registry.js";
 import type { Activity } from "../types.js";
 import { stopWatchingOtherWrites } from "../write-to-session.js";
+import { forgetPresumedIdle } from "./presumed-idle.js";
 import { nextOpenDialogs, type DialogHook, type OpenDialog } from "./open-dialogs.js";
 
 const NONE: readonly OpenDialog[] = [];
@@ -32,11 +33,12 @@ export function dropDialogs(sessionId: string): void {
   if (openDialogsOf(sessionId).length > 0) setDialogs(sessionId, NONE);
 }
 
-/** A new process was started under this id: every dialog of the old one went with it. Its question's
+/** A new process was started under this id: every dialog of the old one went with it, and what was presumed of it. Its question's
  *  call can still read as running, so an answer is held to this record (answerQuestionOnHost.ts). */
 export function endDialogsOfOldProcess(sessionId: string): void {
   openQuestions.delete(sessionId);
   permissionAsks.delete(sessionId);
   stopWatchingOtherWrites(sessionId);
+  forgetPresumedIdle(sessionId);
   if (openDialogsOf(sessionId).length > 0) setAndPersist(sessionId, NONE);
 }

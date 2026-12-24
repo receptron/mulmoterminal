@@ -3,6 +3,7 @@
 // claude's hooks produce. Kept out of the spawner so starting a PTY stays about starting
 // a PTY.
 
+import { ENDED_WHILE_DOWN_EVENT } from "../../../common/endedWhileDown.js";
 import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
@@ -97,8 +98,11 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
 async function noteSkippedEnd(sessionId: string, boundary: CodexTurnBoundary, atMs: number | null, deps: CodexActivityTrackDeps): Promise<void> {
   await activityStateHydrated;
   if (!deps.isAlive()) return; // attached anew meanwhile: that watcher's to say
+  const wasAsking = openDialogsOf(sessionId).length > 0;
   if (atMs === null) noteBoundaryForDialogs(sessionId, boundary, atMs);
   else noteFinishedTurn(sessionId, atMs, deps);
+  // An approval that was answered while its watcher was lost: nothing else would take its label off the newest hook.
+  if (wasAsking && openDialogsOf(sessionId).length === 0) lastHookEvent.set(sessionId, ENDED_WHILE_DOWN_EVENT);
 }
 
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a

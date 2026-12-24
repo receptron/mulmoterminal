@@ -22,7 +22,10 @@ export function nextActivity(
   const key = "working" in patch ? "working" : "waiting";
   const value = "working" in patch ? patch.working : patch.waiting;
   if ((current[key] ?? false) === value) return null;
-  return { ...current, [key]: value, event: event ?? current.event ?? null, at: now };
+  const next: Activity = { ...current, [key]: value, event: event ?? current.event ?? null, at: now };
+  // A turn this server hears of: from here on it knows for itself.
+  if (next.working) delete next.presumedIdle;
+  return next;
 }
 
 /** The record after a Stop reports `count` background tasks still running, or null when that is

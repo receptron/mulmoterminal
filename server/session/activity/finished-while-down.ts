@@ -9,7 +9,8 @@ import { lastTurnEnd } from "../transcript/turn-end.js";
 import { readTailRecordsToTheEnd } from "../../infra/fs/jsonl-file.js";
 import { noteDialogHook, openDialogsOf } from "./dialog-record.js";
 import { blockedOnDialog } from "./activity-transition.js";
-import { noteCorrected, restoredWorkingAt } from "./restored-working.js";
+import { notePresumedIdle } from "./presumed-idle.js";
+import { restoredWorkingAt } from "./restored-working.js";
 import type { ActivityEffectDeps } from "./apply-activity-effects.js";
 
 export type FinishedTurnDeps = Pick<ActivityEffectDeps, "setWorking" | "setWaiting" | "setBackground">;
@@ -26,7 +27,7 @@ export function noteFinishedTurn(sessionId: string, atMs: number, deps: Finished
   noteDialogHook(sessionId, { event: "Stop", at: atMs });
   // One that the end did not close was asked later, or by a subagent: the session waits for the user, and says so already.
   if (!isRestoredFrom(sessionId, atMs) || openDialogsOf(sessionId).length > 0) return;
-  noteCorrected(sessionId);
+  notePresumedIdle(sessionId);
   // What it asked is over with the turn, so it is no longer waiting for the user. An unread turn before that one still is.
   if (wasAsking) deps.setWaiting(sessionId, false, ENDED_WHILE_DOWN_EVENT);
   if (backgroundAgents > (activity.get(sessionId)?.background ?? 0)) deps.setBackground(sessionId, backgroundAgents, ENDED_WHILE_DOWN_EVENT);

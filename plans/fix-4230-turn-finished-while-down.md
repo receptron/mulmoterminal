@@ -25,13 +25,14 @@ The agent's own record of its turns, read once when the session is attached agai
 - That directory is settled before the transcript is asked for, so that the conversation is resumed should tmux end meanwhile.
 - A session whose hooks go to another server on the same home is left alone. Its next turn would not be heard of here.
 - The conversation can be changed (`/clear`, `/resume`) while no server is there to be told. So Claude's own list of its running
-  sessions is asked first: it has to say that this one is in the conversation whose transcript is read. It is read anew, not from what was kept for the names.
+  sessions is asked first: it has to say that this one, and no other, is in the conversation whose transcript is read. It is read anew, not from what was kept for the names.
 - Something asked after that end says that the session went on, so nothing is corrected. Nor is anything while a subagent's
   question is open: the end of the main turn does not close it, and the session waits for the user.
 - A Codex record still being written behind an end can be the start of the next turn. The end waits until it is whole.
 - A session that only this correction calls idle is not ended by the timer for idle sessions. Before, it read as working and
   was not either. Its next turn may come from a terminal this server does not see, and a Codex turn is heard of only when its
-  rollout is looked at. Once anything is heard from the session itself, it is like any other.
+  rollout is looked at. Nor does the phone's message empty its input box first, which is a Ctrl-C. That is kept with the session's
+  state, so a second restart does not lose it, and ends with the next turn this server hears of, or a new process.
 - A turn that starts within that timer's time now takes the timer off, for every session.
 - A Codex approval can be here before the start of its own turn is read. The session goes on saying that it waits for the user.
 - A session restored as waiting for an answer waits for none once that turn is over. A turn before it that is unread stays so.

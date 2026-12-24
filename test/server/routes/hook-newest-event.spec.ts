@@ -16,6 +16,7 @@ vi.mock("../../../server/session/registry.js", async (original) => ({
   ...(await original<typeof import("../../../server/session/registry.js")>()),
   persistActivityState: () => undefined,
 }));
+vi.mock("../../../server/infra/process/tmux.js", async (original) => ({ ...(await original<object>()), tmuxClearStartupMark: async () => undefined }));
 vi.mock("../../../server/session/session-reads.js", () => ({
   // The UserPromptSubmit header hook awaits this read; the spec decides when it returns.
   latestUserPrompt: vi.fn(

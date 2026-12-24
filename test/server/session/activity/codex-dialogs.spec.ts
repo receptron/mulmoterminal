@@ -88,6 +88,30 @@ describe("a codex approval", () => {
     expect(others).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["with its time", row("task_complete", "20")],
+    ["with no time", `${JSON.stringify({ type: "event_msg", payload: { type: "task_complete", turn_id: "t1" } })}\n`],
+  ])("that was answered while its watcher was lost is off the newest hook too, by an end %s", async (_name, end) => {
+    lastHookEvent.set(ID, "Notification");
+    track(rollout(row("task_started", "05"), end), true);
+    await vi.waitFor(() => expect(openDialogsOf(ID)).toEqual([]), { timeout: 5000 });
+    await vi.waitFor(() => expect(lastHookEvent.get(ID)).toBe("EndedWhileDown"), { timeout: 5000 });
+  });
+
+  it.each([
+    [
+      "something is asked still",
+      () => noteDialogHook(ID, { event: "Notification", notificationType: "permission_prompt", toolName: "Bash", at: APPROVAL_AT + 60_000 }),
+    ],
+    ["nothing was asked", () => void activity.delete(ID)],
+  ])("leaves the newest hook alone where %s", async (_name, arrange) => {
+    lastHookEvent.set(ID, "Notification");
+    arrange();
+    track(rollout(row("task_started", "05"), row("task_complete", "20")), true);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(lastHookEvent.get(ID)).toBe("Notification");
+  });
+
   it("is left to the watcher of the process attached meanwhile", async () => {
     let checks = 0;
     track(rollout(row("task_started", "05"), row("task_complete", "20")), true, () => {

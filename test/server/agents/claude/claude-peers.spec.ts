@@ -140,6 +140,10 @@ describe("isInConversation", () => {
     ["only another tmux session's says so", [here({ tmuxSession: "mt-s-2" }), here({ tmuxSession: null })], false],
     ["two there disagree", [here({}), here({ sessionId: "next" })], false],
     ["what disagrees was started by a program", [here({}), here({ sessionId: "next", startedBy: "program" })], true],
+    ["one in another tmux session is in it too", [here({}), here({ tmuxSession: "mt-s-2" })], false],
+    ["one outside tmux is in it too", [here({}), here({ tmuxSession: null })], false],
+    ["what else is in it was started by a program", [here({}), here({ tmuxSession: null, startedBy: "program" })], true],
+    ["one elsewhere is in another", [here({}), here({ tmuxSession: "mt-s-2", sessionId: "other" })], true],
     ["only a program says so", [here({ startedBy: "program" })], false],
   ])("when %s", (_when, peers, expected) => {
     expect(isInConversation(peers, "mt-s-1", "s-1")).toBe(expected);
