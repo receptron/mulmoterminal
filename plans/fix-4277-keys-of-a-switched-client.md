@@ -31,7 +31,8 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
 
 ## Not covered
 
-- Until tmux has answered, an answer sent from elsewhere does not know of the first keys after a switch.
+- Until tmux has answered, an answer sent from elsewhere does not know of the first keys after a switch. A visit that begins and ends
+  before it is asked is not known of at all.
 - The cell's own session is still counted for keys that went to the other, as before, a Ctrl-C included.
 - A message sent to the other session within the moment after a Ctrl-C typed there may clear its box with a second one, which exits
   the agent, as before.

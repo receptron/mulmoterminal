@@ -136,6 +136,8 @@ describe("answerQuestionOnHost for every other client", () => {
       return CALLS();
     };
     expect(await answerQuestionOnHost("shared", "t1", [[1]], whileRead)).toEqual({ ok: false, reason: "unwritable" });
+    typing.others = 1;
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], async () => CALLS(), undefined, true)).toEqual({ ok: false, reason: "closed" });
     expect(write).not.toHaveBeenCalled();
     // One it left the record of has been answered, or is over.
     activity.set("shared", OPEN);
