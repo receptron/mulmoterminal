@@ -36,17 +36,17 @@ export interface CodexActivityTrackDeps extends ActivityEffectDeps {
 }
 
 // A read may bring less than was asked for. Taken for the whole, what is there could end on a turn that is long over.
-// A file that has got shorter says nothing: the next poll starts it over.
+// Null when the file has got shorter than that: the range is to be asked for again.
 export const readSliceOf =
   (file: string) =>
-  async (from: number, to: number): Promise<string> => {
+  async (from: number, to: number): Promise<string | null> => {
     const handle = await fs.open(file, "r");
     try {
       const buf = Buffer.alloc(to - from);
       let filled = 0;
       while (filled < buf.length) {
         const { bytesRead } = await handle.read(buf, filled, buf.length - filled, from + filled);
-        if (bytesRead === 0) return "";
+        if (bytesRead === 0) return null;
         filled += bytesRead;
       }
       return buf.toString("utf8");
@@ -90,7 +90,8 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   deps.publishPromptSubmitted(sessionId);
   const { effects, push } = boundaryOutcome(boundary, deps.isActive());
   // An approval asked in this turn can be here before its start is read: a row that shows the session stopped on it goes on doing so.
-  const label = boundary === "started" && blockedOnDialog(activity.get(sessionId)) ? DIALOG_EVENT : HOOK_EVENT_FOR[boundary];
+  const isStoppedOnIt = boundary === "started" && openDialogsOf(sessionId).length > 0 && blockedOnDialog(activity.get(sessionId));
+  const label = isStoppedOnIt ? DIALOG_EVENT : HOOK_EVENT_FOR[boundary];
   applyActivityEffects(deps, sessionId, effects, label);
   // Nothing to hand over: a blocked turn arrives through the hook route instead (codex-hook.ts),
   // and a finished turn's reply is read back out of the rollout.

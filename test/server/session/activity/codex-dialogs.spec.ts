@@ -225,6 +225,14 @@ describe("a codex approval", () => {
     expect(activity.get(ID)).toMatchObject({ working: true, event: "UserPromptSubmit" });
   });
 
+  it("is not what a row goes on showing when the start read after it is of a later turn", async () => {
+    activity.set(ID, { ...activity.get(ID), working: false, waiting: true, event: "Notification" });
+    const setWorking = track(rollout(row("task_started", "05"), row("task_complete", "20"), row("task_started", "30")), true);
+    await vi.waitFor(() => expect(setWorking).toHaveBeenCalled(), { timeout: 5000 });
+    expect(openDialogsOf(ID)).toEqual([]);
+    expect(setWorking.mock.calls).toEqual([[ID, true, "UserPromptSubmit"]]);
+  });
+
   it("does not label a row that no longer shows the approval, which was seen or answered meanwhile", async () => {
     activity.set(ID, { ...activity.get(ID), waiting: false, event: "Notification" });
     const setWorking = track(rollout(row("task_started", "05")), true);
@@ -272,8 +280,8 @@ describe("the bytes of a rollout", () => {
     spy.mockRestore();
   });
 
-  it("are none when the file has got shorter than it was", async () => {
+  it("are not told when the file does not hold all of them", async () => {
     const file = rollout(row("task_started", "05"), row("task_complete", "10"));
-    expect(await readSliceOf(file)(0, 100_000)).toBe("");
+    expect(await readSliceOf(file)(0, 100_000)).toBeNull();
   });
 });

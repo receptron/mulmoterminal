@@ -170,6 +170,36 @@ describe("watchCodexActivity", () => {
     expect(reads).toBe(2);
   });
 
+  // The read finds less than the size said, and by the next poll the file has grown past that size again.
+  it.each([
+    ["the skipped content", { initial: "\n".repeat(1000), atFirstPoll: null, failAt: 1, isReattach: true }, ["started"]],
+    ["what came since", { initial: "", atFirstPoll: "\n".repeat(1000), failAt: 1, isReattach: false }, ["started"]],
+    ["a file that restarted", { initial: "\n".repeat(1000), atFirstPoll: "\n", failAt: 2, isReattach: true }, ["started"]],
+  ])("reads %s again when the file got shorter under the read", async (_what, { initial, atFirstPoll, failAt, isReattach }, expected) => {
+    let content = initial;
+    let reads = 0;
+    let ticks = 0;
+    const boundaries: CodexTurnBoundary[] = [];
+    await watchCodexActivity({
+      fileSize: async () => Buffer.byteLength(content),
+      readSlice: async (from, to) => {
+        reads += 1;
+        if (reads !== failAt) return Buffer.from(content).subarray(from, to).toString();
+        content = started() + "\n".repeat(2000);
+        return null;
+      },
+      onBoundary: (boundary) => boundaries.push(boundary),
+      isAlive: () => ticks < 6,
+      startAtEnd: isReattach,
+      restoreOpenTurn: isReattach,
+      sleep: async () => {
+        ticks += 1;
+        if (ticks === 1) content = atFirstPoll ?? content;
+      },
+    });
+    expect(boundaries).toEqual(expected);
+  });
+
   it("joins a record split across two polls", async () => {
     const whole = complete();
     const h = harness("", false);

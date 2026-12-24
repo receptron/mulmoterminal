@@ -16,8 +16,8 @@ export const CODEX_ACTIVITY_POLL_MS = 1000;
 export interface CodexActivityDeps {
   /** Byte length of the rollout, or null while it doesn't exist yet. */
   fileSize: () => Promise<number | null>;
-  /** The rollout's bytes in [from, to). */
-  readSlice: (from: number, to: number) => Promise<string>;
+  /** The rollout's bytes in [from, to), or null when it does not hold all of them. */
+  readSlice: (from: number, to: number) => Promise<string | null>;
   onBoundary: (boundary: CodexTurnBoundary, atMs: number | null) => void;
   /** Reattach only: the turn the skipped content ends on is over. Not a boundary to act on again, but what
    *  was open in that turn is over with it. */
@@ -40,6 +40,13 @@ export interface CodexActivityDeps {
   sleep: (ms: number) => Promise<void>;
 }
 
+interface TailState {
+  /** All before it has been read. */
+  offset: number;
+  pending: string;
+  heldEnd?: TimedTurnBoundary | undefined;
+}
+
 function reportSkipped(deps: CodexActivityDeps, last: TimedTurnBoundary | undefined): void {
   if (!last) return;
   if (last.boundary === "started") deps.onBoundary(last.boundary, last.atMs);
@@ -54,14 +61,16 @@ function reportSkipped(deps: CodexActivityDeps, last: TimedTurnBoundary | undefi
 // and a restored working flag would stick until some later turn (#1538 review).
 //
 // Behind an end, that record can be the start of the next turn, so the end is held until it is whole.
-async function skipTo(deps: CodexActivityDeps, offset: number): Promise<{ pending: string; heldEnd?: TimedTurnBoundary | undefined }> {
-  const { lines, pending } = takeCompleteLines("", await deps.readSlice(0, offset));
+async function skipTo(deps: CodexActivityDeps, offset: number): Promise<TailState | null> {
+  const slice = await deps.readSlice(0, offset);
+  if (slice === null) return null;
+  const { lines, pending } = takeCompleteLines("", slice);
   // The session may have been attached anew meanwhile: what it does now is that watcher's to say.
-  if (!deps.isAlive()) return { pending };
+  if (!deps.isAlive()) return { offset, pending };
   const last = timedTurnBoundaries(lines).at(-1);
-  if (pending.trim() && last?.boundary !== "started") return { pending, heldEnd: last };
+  if (pending.trim() && last?.boundary !== "started") return { offset, pending, heldEnd: last };
   reportSkipped(deps, last);
-  return { pending };
+  return { offset, pending };
 }
 
 /** Reports the boundaries, and returns the end that is still held: one waits for as long as something behind it is torn. */
@@ -79,16 +88,20 @@ function reportLines(
   return undefined;
 }
 
+// Against the SAME offset the tail starts from, so a boundary cannot fall between the
+// restore read and the first poll — it is either in [0, offset) and restored, or after
+// and tailed.
+async function startOfTail(deps: CodexActivityDeps): Promise<TailState> {
+  const offset = deps.startAtEnd ? await startingOffset(deps) : 0;
+  if (!deps.restoreOpenTurn || offset === 0) return { offset, pending: "" };
+  const skipped = await skipTo(deps, offset);
+  if (skipped) return skipped;
+  await deps.sleep(CODEX_ACTIVITY_POLL_MS);
+  return deps.isAlive() ? startOfTail(deps) : { offset, pending: "" };
+}
+
 export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void> {
-  let offset = deps.startAtEnd ? await startingOffset(deps) : 0;
-  let pending = "";
-  let heldEnd: TimedTurnBoundary | undefined;
-  // Against the SAME offset the tail starts from, so a boundary cannot fall between the
-  // restore read and the first poll — it is either in [0, offset) and restored, or after
-  // and tailed.
-  if (deps.restoreOpenTurn && offset > 0) {
-    ({ pending, heldEnd } = await skipTo(deps, offset));
-  }
+  let { offset, pending, heldEnd } = await startOfTail(deps);
   while (deps.isAlive()) {
     await deps.sleep(CODEX_ACTIVITY_POLL_MS);
     if (!deps.isAlive()) return;
@@ -96,8 +109,10 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
     if (size === null) continue; // rollout not written yet (codex creates it on the first turn)
     const range = nextReadRange(offset, size);
     if (!range) continue;
-    if (range.from === 0 && offset > 0) [pending, heldEnd] = ["", undefined]; // the file restarted — what is kept of it is stale
-    const taken = takeCompleteLines(pending, await deps.readSlice(range.from, range.to));
+    if (range.from === 0 && offset > 0) [offset, pending, heldEnd] = [0, "", undefined]; // the file restarted — what is kept of it is stale
+    const slice = await deps.readSlice(range.from, range.to);
+    if (slice === null) continue; // got shorter while it was read: the same place again, at its new size
+    const taken = takeCompleteLines(pending, slice);
     pending = taken.pending;
     offset = range.to;
     heldEnd = reportLines(deps, taken, heldEnd);
