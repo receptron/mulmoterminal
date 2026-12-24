@@ -3,6 +3,7 @@
 // links on the host. A file from another machine served under this origin is held by the remote's own
 // policy, so the policy must be there, and nothing else of the remote's headers crosses.
 import { describe, it, expect } from "vitest";
+import { renderedTabDoc, tabToolLabelsFor } from "../../../../server/files/renderedTabTools";
 import { bytesPlan, rewriteRenderedDoc, sandboxes } from "../../../../server/backends/hostGateway/remoteBytes";
 
 const headersOf =
@@ -110,6 +111,20 @@ describe("rewriteRenderedDoc", () => {
     expect(rewriteRenderedDoc(html, "lx")).toBe(
       `<img src="/remote/lx/bytes/api/files/raw?cwd=%2Fsrv&amp;path=a.png"><img src='/remote/lx/bytes/api/files/raw?path=b.png'><div style="background:url(/remote/lx/bytes/api/files/raw?path=c.png)">`,
     );
+  });
+  it("leaves the file's own source as it is, in a document for a tab of its own", () => {
+    const source = "![a](/api/files/raw?path=a.png)";
+    const doc = renderedTabDoc({
+      html: `<img src="/api/files/raw?path=a.png">`,
+      source,
+      title: "a.md",
+      style: "",
+      nonce: "n",
+      labels: tabToolLabelsFor("en", "markdown"),
+    });
+    const rewritten = rewriteRenderedDoc(doc, "lx");
+    expect(rewritten).toBe(doc.replace('<img src="/api', '<img src="/remote/lx/bytes/api'));
+    expect(rewritten.split(source)).toHaveLength(doc.split(source).length);
   });
   it("leaves every other link alone", () => {
     const html = `<a href="/api/files/rawx?a">x</a> text /api/files/raw?path=a <script src="/api/files/mermaid/1/m.mjs"></script> <img src="https://example.com/api/files/raw?x">`;

@@ -65,5 +65,22 @@ export function bytesPlan(header: (name: string) => string | null): BytesPlan {
 // they would load this machine's file at the same path.
 const RAW_LINK = /(["'(])\/api\/files\/raw\?/g;
 
+// A document in a tab of its own carries the file's source too, for the reader to see and to copy as it is: from its toolbar,
+// which holds the text copied, to the end of the <pre> beside it. Both come before the rendering and hold no tag of the
+// file's (server/files/renderedTabTools.ts).
+const SOURCE_OPENS = '<div class="tab-tools"';
+const SOURCE_CLOSES = "</pre>";
+
+/** Where the file's source is in the document, as `[from, to)`: empty when it carries none. */
+function sourceIn(html: string): [number, number] {
+  const from = html.indexOf(SOURCE_OPENS);
+  const closes = from < 0 ? -1 : html.indexOf(SOURCE_CLOSES, from);
+  return closes < 0 ? [0, 0] : [from, closes];
+}
+
 /** A rendered document from `host`, with its links to the remote's files kept on that host. */
-export const rewriteRenderedDoc = (html: string, host: string): string => html.replace(RAW_LINK, `$1/remote/${host}${BYTES_SEGMENT}/api/files/raw?`);
+export function rewriteRenderedDoc(html: string, host: string): string {
+  const onHost = (part: string): string => part.replace(RAW_LINK, `$1/remote/${host}${BYTES_SEGMENT}/api/files/raw?`);
+  const [from, to] = sourceIn(html);
+  return [onHost(html.slice(0, from)), html.slice(from, to), onHost(html.slice(to))].join("");
+}

@@ -127,6 +127,11 @@ rendered document, so its tab is the file itself, from the route its Preview use
 route or the raw route, whose base is the workspace or a live session's directory as below, and
 which send it under the same sandbox CSP — or, for a file outside the root, its one-file grant.
 
+For a file on a remote host the tab is the same document through the byte proxy
+(`/remote/<id>/bytes/…`, #4211), which refuses a response the remote did not sandbox, so opening it
+top-level gives it nothing the frame did not have. An HTML page and a file outside the root have no
+tab there: the proxy has no route for them.
+
 A mermaid fence is the one diagram the preview draws itself (#2991), and how it does so is set by
 the sandbox. The preview is served under `sandbox allow-scripts; script-src 'nonce-…'` with no
 `allow-same-origin`: that keeps a previewed file's own scripts inert and blocks any external
