@@ -324,13 +324,17 @@ describe.each([
     forgetAgentStartup(id);
   });
 
-  it("does not get the Enter of one that was typed before", async () => {
+  it.each<[string, (id: string) => void]>([
+    ["is ready", noteAgentHook],
+    ["may be at its startup screen", () => undefined],
+    ["has a dialog open", (id) => (noteAgentHook(id), host.activity.set(id, { dialogs: [{ kind: "question", at: Date.now() }] }))],
+  ])("does not get the Enter of one that was typed before, whether it %s", async (_state, reach) => {
     const { id, written } = idleClaude();
     const sent = sender(id, "x");
     const failed = expect(sent).rejects.toThrow(SubmitLostError);
     await vi.advanceTimersByTimeAsync(1);
     restart(id, written);
-    noteAgentHook(id);
+    reach(id);
     await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
     await failed;
     expect(written).toHaveLength(1);

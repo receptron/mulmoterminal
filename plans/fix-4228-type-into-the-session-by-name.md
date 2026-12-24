@@ -26,7 +26,7 @@ What tmux does with a client's KEYS is left out on purpose: its prefix and key t
 | history shown, a question's answer | lost | arrives, and history stays |
 | split terminal | the pane the user is on | the agent's, while it is the current one; the phone: the pane the user is on |
 | input switched off, program ended, no session | reported as sent | reported as not sent, or as unsure |
-| no tmux, psmux | through the pty | the same |
+| no tmux, psmux | through the pty | the same way, after the same new checks for a dialog or a startup screen |
 
 History closes for a message because tmux decides about the marks by the screen it shows, and history never asked for them.
 Without them a line break in the message would submit the first half.
@@ -70,7 +70,7 @@ message now reaches the agent, so the senders on this host ask before the paste 
   reply says that it is there, and a review round runs, since its request goes out with the Enter that is still to come;
 - what the host sends by itself is looked at again right before the paste: a watch waits if the user has begun to type meanwhile, and
   the notice that a reviewer waits for the user is dropped once the user has answered it or its round has ended. It goes by the
-  dialogs on record too, not by the newest hook alone, which a background agent moves on;
+  dialogs on record and by the screen, not by the newest hook, which a background agent moves on and an Escape does not;
 - the line that allows a merge gives the whole command, with the head that was reviewed.
 
 ### The phone
@@ -82,7 +82,8 @@ The same run of tmux that types makes sure that the pane is not the agent's, so 
 ### What stays, and what to know
 
 - What is asked before a write is of the agent that runs then. One started again under the same id in the meantime gets neither
-  the text nor the Enter of a text that was typed before.
+  the text nor the Enter of a text that was typed before. What the host sends by itself is offered to it again, with every check
+  repeated: the same id is the same conversation, resumed, and it still waits for that review's result.
 - The `askUser` answer keeps its stricter writer: the agent's pane, alone, in no mode.
 - A permission answer keeps its check of the client beside the write. It reads the screen first, and refuses more than it has to.
 - The user's own keys in the browser go through the client: they mean what the client shows. Those still on their way
