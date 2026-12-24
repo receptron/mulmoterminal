@@ -167,6 +167,27 @@ describe("another tile of the same page, gone to while a chat is starting", () =
     expect(mayType.get(STARTED_FIRST)).toBe(false);
   });
 
+  it("keeps it when the terminal takes it at the mouse button, long after the finger or pen came down", async () => {
+    const { finish } = await onTiles();
+    press();
+    await settle();
+    act("mousedown");
+    terminalIn(1).focus();
+    await finish();
+    expect(mayType.get(STARTED_FIRST)).toBe(false);
+  });
+
+  it("does not hold it back for another tile typed in before the chat was asked for", async () => {
+    storeGrid(null);
+    await show("/terminals");
+    await pressOn(terminalIn(1));
+    await pressOn(inTile(0, "<button data-control></button>"));
+    const finish = await start(openHelpChat);
+    await pressOn(null);
+    await finish();
+    expect(mayType.get(STARTED_FIRST)).toBe(true);
+  });
+
   it("does not hold it back from the chat for the tile typed in before, for no tile, or for a button of another", async () => {
     const { first, finish } = await onTiles();
     await pressOn(first);
@@ -251,6 +272,19 @@ describe("a text field of the screen a chat was asked for on", () => {
     await pressOn(add("<button data-control></button>"));
     await finish();
     expect(place()).toBe(then);
+  });
+
+  it("does not keep the screen for a reply left before the chat was asked for", async () => {
+    await show("/terminals");
+    await router.push("/github/board");
+    const field = add("<textarea data-control></textarea>");
+    await pressOn(field);
+    type(field, TEXT);
+    await pressOn(add("<button data-control></button>"));
+    const finish = await start(openHelpChat);
+    await pressOn(null);
+    await finish();
+    expect(onScreen()).toBe(STARTED_FIRST);
   });
 
   it("keeps the screen for a reply left in one field, whatever is gone to next", async () => {
