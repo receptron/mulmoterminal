@@ -324,6 +324,18 @@ describe("setWorking / setWaiting", () => {
     expect(deps.publish).toHaveBeenCalled();
   });
 
+  it("says nothing of a prompt it does not know when it corrects a turn that ended unheard, and gives the one it knows", () => {
+    const deps = makeDeps();
+    const correct = () => {
+      activity.set(ID, { working: true });
+      createSessionLifecycle(deps).setWorking(ID, false, "EndedWhileDown");
+      return JSON.parse(JSON.stringify(deps.publish.mock.lastCall?.[1]));
+    };
+    expect(correct()).not.toHaveProperty("lastPrompt");
+    lastPrompts.set(ID, "tidy the shelves");
+    expect(correct()).toMatchObject({ working: false, lastPrompt: "tidy the shelves" });
+  });
+
   it("publishes a row when the flag actually changes", () => {
     const deps = makeDeps();
     ptys.set(ID, fakeEntry({ ws: {} }));

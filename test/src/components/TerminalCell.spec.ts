@@ -791,6 +791,27 @@ describe("TerminalCell", () => {
     expect(dotClass(w)).toContain("is-done");
   });
 
+  // A turn that ended while the server was down is corrected with no hook to have told the prompt.
+  it.each(["before", "after"])("keeps the prompt when the end of an unheard turn is told %s the first answer", async (order) => {
+    const id = "44444444-4444-4444-4444-444444444444";
+    const gate = deferred<boolean>();
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (!String(url).includes(`/api/session/${id}`)) return { ok: true, json: async () => ({ sessions: [] }) };
+      await gate.promise;
+      return { ok: true, json: async () => ({ working: true, waiting: false, lastPrompt: "tidy the shelves", aiTitle: null, memo: null }) };
+    }) as unknown as typeof fetch;
+    const w = mountCell(id);
+    const answered = async () => {
+      gate.resolve(true);
+      await flushPromises();
+    };
+    if (order === "after") await answered();
+    captured?.({ id, working: false, waiting: false, event: "EndedWhileDown", aiTitle: null, memo: null });
+    await answered();
+    expect(w.text()).toContain("tidy the shelves");
+    expect(dotClass(w)).not.toContain("is-working");
+  });
+
   it("does not let an older seed clobber a newer one when two reconnect re-seeds overlap", async () => {
     // seed-vs-seed (reconnect flaps): the OLDER seed resolves FIRST with a now-stale snapshot,
     // the NEWER one resolves LAST with the current one. Without a per-request token the older

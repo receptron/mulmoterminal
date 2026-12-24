@@ -576,6 +576,8 @@ async function loadInitial(id: string) {
   // and don't let a stale seed put the cell back to idle. Badges have no such push, so they
   // always refresh — unless a newer badge fetch has since superseded this one.
   if (activityGen === genBeforeFetch) applyActivity(activityPushOf(data));
+  // That push may have said nothing of a prompt, and then this answer is the only one there is.
+  else if (lastPrompt.value === null && typeof data.lastPrompt === "string") lastPrompt.value = data.lastPrompt;
   if (badgeReq === latestBadgeReq) {
     applyBadges(data);
     // The name is read off the transcript like the badges, and can change between two reads, so it

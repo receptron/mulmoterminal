@@ -47,7 +47,8 @@ import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
 import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
 import { noteTurnHeard } from "./activity/restored-working.js";
-import { sessionRow, shouldRefreshReply } from "./activity/activity-transition.js";
+import { sessionRow, shouldRefreshReply, type SessionRow } from "./activity/activity-transition.js";
+import { ENDED_WHILE_DOWN_EVENT } from "../../common/endedWhileDown.js";
 import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { Activity } from "./types.js";
 import type { WorkPhase } from "./activity/workPhase.js";
@@ -287,8 +288,13 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
     workPhase: deps.workPhaseOf(id),
     background: row.background,
   });
-  deps.publish(SESSIONS_CHANNEL, row);
+  deps.publish(SESSIONS_CHANNEL, withoutUnknownPrompt(row, id));
 }
+
+// A correction comes from the agent's own record before any hook: the prompt is not known here yet, and a null would take
+// from a cell the one it has read from the transcript.
+const withoutUnknownPrompt = (row: SessionRow, id: string): Omit<SessionRow, "lastPrompt"> & { lastPrompt: string | null | undefined } =>
+  row.event === ENDED_WHILE_DOWN_EVENT && !lastPrompts.has(id) ? { ...row, lastPrompt: undefined } : row;
 
 // Set a session's working (thinking, UserPromptSubmit→Stop) or waiting (needs the user)
 // flag, publish the change, persist it, and re-arm the reap on the edge that calls for it.
