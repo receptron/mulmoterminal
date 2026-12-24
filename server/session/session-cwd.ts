@@ -6,7 +6,7 @@
 // else keeps its id but not its directory. The workspace fallback is what every caller
 // that names no session gets — the scheduler, feeds, a direct POST — so their behaviour
 // is exactly what it was before this existed.
-import { devTerminalCwdsHydrated, ptys, sessionCwd } from "./registry.js";
+import { activityStateHydrated, devTerminalCwdsHydrated, ptys, rememberedSessionDir, sessionCwd } from "./registry.js";
 import { CLAUDE_CWD } from "../config/env.js";
 
 /** Pure form, for tests and for callers that already hold the facts. Empty strings are
@@ -32,4 +32,12 @@ export function cwdForSession(id: string | null | undefined): string {
 export async function cwdForSessionHydrated(id: string | null | undefined): Promise<string> {
   await devTerminalCwdsHydrated;
   return cwdForSession(id);
+}
+
+/** The directories of a Claude session about to be attached, once the remembered ones and its restored activity have been read:
+ *  where it was started, as far as known, and the one it is taken to run in, which is that when `keepsItsOwn` and it still exists. */
+export async function claudeDirs(id: string | null, cwd: string, keepsItsOwn: (id: string) => boolean): Promise<{ startedIn: string; dir: string }> {
+  await Promise.all([devTerminalCwdsHydrated, activityStateHydrated]);
+  if (id === null) return { startedIn: cwd, dir: cwd };
+  return { startedIn: sessionCwd(id) ?? cwd, dir: (keepsItsOwn(id) && rememberedSessionDir(id)) || cwd };
 }

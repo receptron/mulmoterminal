@@ -18,6 +18,7 @@
 //
 // ORDERING. Every sender of the host shares one per-session chain, the phone's too, so that a paste and its Enter are not
 // split by another's. The answers to dialogs and the user's own keys are not in it.
+import { isPresumedIdle } from "./activity/presumed-idle.js";
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
 import { ctrlCWouldExit, writeCount, writeForHost, writeToAgentPane } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
@@ -36,10 +37,10 @@ import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 // reply (or a watch's line) to the same session from interleaving.
 const hostChains = new Map<string, Promise<void>>();
 
-/** Whether a Ctrl-C would empty the box and do nothing else (canClearInputBox), and never within Claude
- *  Code's double-press window of the last one, where a clear would exit it (ctrl-c-exit-window.ts). */
+/** Whether a Ctrl-C would empty the box and do nothing else (canClearInputBox), not in a session that only its record calls idle, and
+ *  never within Claude Code's double-press window of the last one, where a clear would exit it (ctrl-c-exit-window.ts). */
 export const hostMayClearBox = (sessionId: string): boolean =>
-  canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && !ctrlCWouldExit(sessionId);
+  canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && !isPresumedIdle(sessionId) && !ctrlCWouldExit(sessionId);
 
 // Whether the user's senders, the chat's and the phone's, may empty a session's input box before it types (chat-clear-gate.ts):
 // the rule above, where the newest hook says the box is free, and only once per turn.

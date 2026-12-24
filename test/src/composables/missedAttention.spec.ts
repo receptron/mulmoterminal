@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { ENDED_WHILE_DOWN_EVENT } from "../../../common/endedWhileDown";
 import { MARKED_UNREAD_EVENT } from "../../../common/markedUnread";
 import { askingForUser, missedMarkFor, type MissedInput } from "../../../src/composables/missedAttention";
 
@@ -53,6 +54,7 @@ describe("askingForUser", () => {
 
   it("is false for a quiet session's finished turn", () => {
     expect(askingForUser({ waiting: true, event: "Stop", quiet: true })).toBe(false);
+    expect(askingForUser({ waiting: true, event: ENDED_WHILE_DOWN_EVENT, quiet: true })).toBe(false);
   });
 
   it("is still true when a quiet session is blocked on input, or marked unread by the user", () => {

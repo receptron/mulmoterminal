@@ -36,6 +36,18 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
 vi.mock("../../../../server/agents/claude/claude-help-probe.js", () => ({ refuseUnsupportedPermissionMode: vi.fn() }));
 vi.mock("../../../../server/session/spawn/agents/claude-fullscreen-env.js", () => ({ claudeRendererEnv: () => ({}) }));
 vi.mock("../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
+type Settle = typeof import("../../../../server/session/activity/finished-while-down.js").settleFinishedClaudeTurn;
+const settled = vi.fn<Settle>(async () => {});
+const claudeSaysItIsIn = vi.fn<(id: string, conversation: string) => Promise<boolean>>(async () => true);
+const startedHere = vi.fn<(id: string) => boolean>(() => false);
+vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
+  tmuxStartedHere: (id: string) => startedHere(id),
+}));
+vi.mock("../../../../server/session/activity/finished-while-down.js", () => ({ settleFinishedClaudeTurn: (...of: Parameters<Settle>) => settled(...of) }));
+vi.mock("../../../../server/agents/claude/claude-peer-registry.js", () => ({
+  claudeIsIn: (id: string, conversation: string) => claudeSaysItIsIn(id, conversation),
+}));
 vi.mock("../../../../server/session/registry.js", () => ({
   knownSessions: new Map(),
   launchChoices: new Map(),
@@ -125,6 +137,29 @@ const idOf = (count: number) => `22222222-3333-4444-8555-${String(count).padStar
 const freshId = () => idOf(++nextId);
 const spawn = (id: string, options: Record<string, unknown> = {}) =>
   createClaudeSpawner(deps).spawnClaudePty(id, null, null, { cwd: process.cwd(), attachGuiMcp: false, ...options });
+
+it("looks for a turn that ended while no server listened only on a session it attached to", async () => {
+  settled.mockClear();
+  spawn(freshId());
+  expect(settled).not.toHaveBeenCalled();
+  reattach = true;
+  const id = freshId();
+  spawn(id);
+  const elsewhere = freshId();
+  spawn(elsewhere, { startedIn: "/started/here" });
+  expect(settled.mock.calls.map((call) => call.slice(0, 3))).toEqual([
+    [id, process.cwd(), deps],
+    [elsewhere, "/started/here", deps],
+  ]);
+  // Whose hooks come here is asked of the session itself, and where it is of its own claude.
+  const attached = settled.mock.calls[0]?.[3];
+  expect(attached?.hooksComeHere()).toBe(false);
+  expect(startedHere).toHaveBeenCalledWith(id);
+  expect(await attached?.isIn("a-conversation")).toBe(true);
+  expect(claudeSaysItIsIn).toHaveBeenCalledWith(id, "a-conversation");
+  // "Created" says idle, so it comes before what was found out.
+  expect(deps.publishSessionCreated.mock.invocationCallOrder.at(-1)).toBeLessThan(settled.mock.invocationCallOrder.at(-1) ?? 0);
+});
 
 beforeEach(() => {
   reattach = false;

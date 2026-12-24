@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const host = vi.hoisted(() => ({
   ptys: new Map<string, unknown>(),
-  activity: new Map<string, { working?: boolean; dialogs?: readonly OpenDialog[] }>(),
+  activity: new Map<string, { working?: boolean; presumedIdle?: boolean; dialogs?: readonly OpenDialog[] }>(),
   lastHookEvent: new Map<string, string>(),
   promptCounts: new Map<string, number>(),
   promptCountWhenHostTyped: new Map<string, number>(),
@@ -508,6 +508,12 @@ describe("hostMayClearBox", () => {
   it("lets an idle Claude's box be cleared", () => {
     const { id } = idleClaude();
     expect(hostMayClearBox(id)).toBe(true);
+  });
+
+  it("refuses one that only its own record calls idle", () => {
+    const { id } = idleClaude();
+    host.activity.set(id, { working: false, presumedIdle: true });
+    expect(hostMayClearBox(id)).toBe(false);
   });
 
   it("refuses inside the window a Ctrl-C armed, and allows it again after", () => {

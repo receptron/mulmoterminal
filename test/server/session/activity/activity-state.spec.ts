@@ -196,6 +196,12 @@ describe("boundIdleActivity", () => {
     expect(boundIdleActivity(entries, 1)).toEqual({ w: entries.w, d: entries.d, b: idle(6) });
   });
 
+  it("keeps one that only its own record calls idle, through the file too", () => {
+    const entries = { p: P({ presumedIdle: true, at: 1 }), a: idle(5) };
+    expect(boundIdleActivity(entries, 0)).toEqual({ p: entries.p });
+    expect(parseActivityState(buildActivitySnapshot([["p", { presumedIdle: true }]], never), anyId)).toEqual([{ id: "p", ...P({ presumedIdle: true }) }]);
+  });
+
   it("drops an idle entry with no time before any timed one", () => {
     expect(boundIdleActivity({ none: idle(), t: idle(1) }, 1)).toEqual({ t: idle(1) });
   });
