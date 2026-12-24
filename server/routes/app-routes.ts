@@ -69,7 +69,8 @@ import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDe
 import { closeSummary } from "./issueSessionClose.js";
 import { removeImplementerWorktree } from "../git/implementer-worktree.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
-import { deliverWhenFree, inputHeld, type DeliveryDeps } from "./deliverWhenFree.js";
+import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
+import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { waitingOnPermission } from "./issueSessionWatch.js";
 import { IDLE_PROMPT_EVENT } from "../session/activity/activity-hook.js";
 import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
@@ -140,6 +141,7 @@ import type { FileIdentity } from "../files/fileIdentity.js";
 import { mountFileGrantRoutes } from "../backends/files/fileGrants.js";
 import {
   lastHookEvent,
+  openQuestions,
   hookedSessions,
   markSessionPlaced,
   markUnplacedSession,
@@ -338,6 +340,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     send: (sessionId: string, text: string, options: SendOptions) => sendToSession(sessionId, text, options),
     openQuestion: openQuestionIn(deps),
     permissionPending: (session: string) => waitingOnPermission(lastHookEvent.get(session)),
+    holdMark: (session: string) => [lastHookEvent.get(session), ...(openQuestions.get(session) ?? [])].join(" "),
     turnReader: liveTurnReader,
     sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
@@ -364,7 +367,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
 function mountIssueSessions(
   app: Express,
   deps: AppRouteDeps,
-  ask: DeliveryDeps,
+  ask: HoldNoticeDeps,
   review: Pick<IssueSessionCloseDeps, "loops" | "close" | "dropWorkspace">,
 ): void {
   const issueSessions = new Map<string, IssueSession>();
@@ -388,7 +391,8 @@ function mountIssueSessions(
     isRunning,
     prOf: fetchBranchPr,
     blocked: (session) => inputHeld(ask, session),
-    deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, ended, "startIssueSession"),
+    deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
+    tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     limit: getMaxIssueSessions,
     closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
   });

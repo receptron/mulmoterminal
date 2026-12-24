@@ -121,6 +121,13 @@ export class NotTypedError extends Error {
   }
 }
 
+/** The reason for the send was gone right before the paste, so nothing was typed. */
+export class GivenUpError extends Error {
+  constructor(sessionId: string) {
+    super(`session ${sessionId}: whoever asked for this send has gone, so nothing was typed`);
+  }
+}
+
 /** Text that is or may be in the session's input box, with no word that it was submitted. Sent again it could be there twice. */
 export class SubmitLostError extends Error {
   constructor(sessionId: string) {
@@ -176,7 +183,7 @@ const typeAndSubmit = async (
   isGivenUp: () => boolean,
 ): Promise<void> => {
   if (await isBlocked()) throw new InputBlockedError(`session ${sessionId} is blocked from input`);
-  if (isGivenUp()) throw new Error(`session ${sessionId}: whoever asked for this send has gone, so nothing was typed`);
+  if (isGivenUp()) throw new GivenUpError(sessionId);
   const pasted = paste(deps, sessionId, safe);
   await new Promise<void>((resolve) => (deps.scheduleSubmit ?? defaultSchedule)(resolve));
   if (await isBlocked()) {

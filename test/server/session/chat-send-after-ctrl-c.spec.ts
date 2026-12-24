@@ -25,6 +25,7 @@ const pane = vi.hoisted((): { ways: string[]; write: (chunk: string) => WriteOut
 vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   ...(await original<object>()),
   tmuxIsPsmux: () => false,
+  tmuxClearStartupMark: async () => undefined,
   tmuxCaptureAgentScreenAsync: async () => pane.screen,
   tmuxWriteToPane: (_id: string, chunk: string) => (pane.ways.push("alone"), pane.write(chunk)),
   tmuxTypeToAgent: (_id: string, chunk: string) => (pane.ways.push("agent"), pane.write(chunk)),
@@ -34,6 +35,7 @@ const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSe
   await import("../../../server/session/session-input.js");
 const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeForHost } = await import("../../../server/session/write-to-session.js");
 const { InputBlockedError } = await import("../../../server/backends/remoteHost/terminalInput.js");
+const { forgetAgentStartup, noteAgentHook, noteAgentStarted } = await import("../../../server/session/agent-startup.js");
 const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
 
@@ -257,6 +259,20 @@ describe("a message, while a permission is on record that the user has typed int
     expect(written).not.toContain("\r");
     forgetUserInputClock(id);
   });
+});
+
+it("types no reply over a screen the agent shows before its first hook, and types it after", async () => {
+  const { id, written } = idleClaude();
+  noteAgentStarted(id, "claude", false);
+  await expect(sendToSession(id, "x")).rejects.toThrow(InputBlockedError);
+  expect(written).toEqual([]);
+  noteAgentHook(id);
+  const sent = sendToSession(id, "x");
+  await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+  await sent;
+  expect(written.at(-1)).toBe("\r");
+  forgetUserInputClock(id);
+  forgetAgentStartup(id);
 });
 
 describe("the chat's Stop, typed by the host", () => {

@@ -1,12 +1,14 @@
 // Typing a line the server composed into a session that is waiting for it — the end of a review round
 // (#3409), or what an implementer did (#3413) — once nothing holds that session's input, and not at
 // all once the reason to send it is gone, however long a dialog held it back.
-import { InputBlockedError, NotTypedError, mayBeTyped, sanitizeTerminalInput, type SendOptions } from "../backends/remoteHost/terminalInput.js";
+import { GivenUpError, InputBlockedError, NotTypedError, mayBeTyped, sanitizeTerminalInput, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
 
 // A dialog open in the session, or the user's own pane in front of the agent's, holds the line back; it is offered again until then.
 export const DELIVERY_RETRY_MS = 5000;
 export const DELIVERY_ATTEMPTS = 120;
+
+const NOTHING_TYPED = [InputBlockedError, NotTypedError, GivenUpError];
 
 /** What says a session's input is held by a dialog, so a line typed now would land in it. */
 export interface InputHoldDeps {
@@ -27,29 +29,34 @@ export interface DeliveryDeps extends InputHoldDeps {
   sleep: (ms: number) => Promise<void>;
 }
 
+/** Why a line is still worth typing. */
+export interface DeliveryReason {
+  /** It is gone for good: the line is not offered again. Asked before each attempt and before what may block the session is. */
+  ended: () => boolean | Promise<boolean>;
+  /** Asked last, right before the paste, since asking what blocks the session takes time: true puts this attempt off. */
+  movedSince: () => boolean;
+}
+
+/** For a reason that can be asked at any moment. */
+export const until = (gone: () => boolean): DeliveryReason => ({ ended: gone, movedSince: gone });
+
 /** `label` names the sender in the log when what holds the line back outlasts every attempt. */
-export async function deliverWhenFree(
-  deps: DeliveryDeps,
-  session: string,
-  text: string,
-  ended: () => boolean | Promise<boolean>,
-  label: string,
-): Promise<void> {
+export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, reason: DeliveryReason, label: string): Promise<void> {
   for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS; attempt += 1) {
-    if (await ended()) return;
+    if (await reason.ended()) return;
     // Asked before the paste and again before the Enter. By then the line is in the box, so a reason that has gone since no longer stops it.
     let typed = false;
     const blocked = async (): Promise<boolean> => {
-      if (!typed && (await ended())) return true;
+      if (!typed && (await reason.ended())) return true;
       typed = true;
       return inputHeld(deps, session);
     };
     try {
-      await deps.send(session, sanitizeTerminalInput(text), { blocked });
+      await deps.send(session, sanitizeTerminalInput(text), { blocked, isGivenUp: reason.movedSince });
       return;
     } catch (err) {
       // After the paste the text is already in the input box, where the user can see and submit it.
-      if (mayBeTyped(err) || !(err instanceof InputBlockedError || err instanceof NotTypedError)) return;
+      if (mayBeTyped(err) || !NOTHING_TYPED.some((kind) => err instanceof kind)) return;
       await deps.sleep(DELIVERY_RETRY_MS);
     }
   }

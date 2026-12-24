@@ -58,6 +58,8 @@ message now reaches the agent, so the senders on this host ask before the paste 
   does a session from before the recorder, whose pane cannot be told;
 - an `askUser` answer has a check of its own, which ends with whether anything was typed since its text. Nothing may be asked after it;
 - the dedicated answers to a question or a permission are typed by their own writers, not by this;
+- a session whose agent has reported nothing since it started (a login, folder trust) takes nothing but the user's own typing;
+- what the host sends by itself carries its reason, asked again right before the paste, after everything that takes time;
 - the phone is not asked: it shows the program's own screen, dialog included, and types into what it shows;
 - a delivery that was refused, for a dialog or another pane in front, is tried again. One that may be in the box is not: a board
   reply says that it is there, and a review round runs, since its request goes out with the Enter that is still to come;

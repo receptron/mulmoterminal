@@ -140,7 +140,7 @@ describe("sendToSession", () => {
     send.mockImplementationOnce(async (_id, _text, options) => {
       if (await options.blocked?.()) throw new InputBlockedError();
     });
-    expect(await call(routes().sendRoute, request({ session: CHILD, message: "hi" }))).toMatch(/permission prompt; nothing was sent/);
+    expect(await call(routes().sendRoute, request({ session: CHILD, message: "hi" }))).toMatch(/a permission prompt or .*; nothing was sent/);
     expect(spawned.lastSentTo(CHILD)).toBeUndefined();
   });
 

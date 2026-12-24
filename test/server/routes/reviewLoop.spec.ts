@@ -36,6 +36,7 @@ const loopWith = (rounds: ReviewRound[], extra: Partial<ReviewLoop> = {}): Revie
   workspace: null,
   rounds,
   running: false,
+  launches: 0,
   ...extra,
 });
 const request = { author: AUTHOR, reviewer: REVIEWER, head: HEAD };

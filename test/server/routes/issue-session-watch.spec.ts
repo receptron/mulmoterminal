@@ -25,6 +25,7 @@ let sessions: Map<string, IssueSession>;
 let running: Set<string>;
 let prs: Map<string, BranchPr | null>;
 let blockedSessions: Set<string>;
+const tellHeld = vi.fn<IssueSessionWatchDeps["tellHeld"]>();
 const deliver = vi.fn<IssueSessionWatchDeps["deliver"]>();
 const prOf = vi.fn<IssueSessionWatchDeps["prOf"]>();
 const closeFinished = vi.fn<IssueSessionWatchDeps["closeFinished"]>();
@@ -36,12 +37,14 @@ function deps(): IssueSessionWatchDeps {
     prOf,
     blocked: async (session) => blockedSessions.has(session),
     deliver,
+    tellHeld,
     limit: () => 2,
     closeFinished,
   };
 }
 
 const told = (): Array<[string, string]> => deliver.mock.calls.map(([parent, text]) => [parent, text]);
+const toldHeld = (): Array<[string, string, string]> => tellHeld.mock.calls.map(([{ to, about, text }]) => [to, about, text]);
 
 beforeEach(() => {
   sessions = new Map([
@@ -51,6 +54,8 @@ beforeEach(() => {
   running = new Set(["parent", "s-1", "s-2"]);
   prs = new Map();
   blockedSessions = new Set();
+  tellHeld.mockReset();
+  tellHeld.mockImplementation(async () => undefined);
   deliver.mockReset();
   deliver.mockImplementation(async () => undefined);
   prOf.mockReset();
@@ -109,13 +114,39 @@ describe("watchIssueSessions", () => {
     blockedSessions.add("s-1");
     await watchIssueSessions(deps());
     await watchIssueSessions(deps());
-    expect(told()).toEqual([["parent", expect.stringContaining("is waiting for the user in its cell")]]);
+    expect(toldHeld()).toEqual([["parent", "s-1", expect.stringContaining("is waiting for the user in its cell")]]);
     expect(sessions.get("s-1")?.finished).toBeNull();
     blockedSessions.delete("s-1");
     await watchIssueSessions(deps());
     blockedSessions.add("s-1");
     await watchIssueSessions(deps());
-    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(tellHeld).toHaveBeenCalledTimes(2);
+    expect(tellHeld.mock.calls.map(([{ over }]) => over())).toEqual([true, false]);
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is seen at work again", () => void blockedSessions.delete("s-1")],
+    ["had its PR merged", () => void prs.set("issue/7", { number: 9, state: "MERGED" })],
+    ["ended", () => void running.delete("s-1")],
+    ["was closed by its starter", () => void sessions.delete("s-1")],
+    ["has a starter no more", () => void running.delete("parent")],
+  ])("takes the notice of a stop back once the implementer %s", async (_what, happen) => {
+    blockedSessions.add("s-1");
+    await watchIssueSessions(deps());
+    const over = tellHeld.mock.calls[0]?.[0].over;
+    expect(over?.()).toBe(false);
+    happen();
+    await watchIssueSessions(deps());
+    expect(over?.()).toBe(true);
+  });
+
+  it("tells the next stop when the first was answered before it could be told", async () => {
+    blockedSessions.add("s-1");
+    await watchIssueSessions(deps());
+    tellHeld.mock.calls[0]?.[0].answered();
+    await watchIssueSessions(deps());
+    expect(tellHeld).toHaveBeenCalledTimes(2);
   });
 
   // The place is the machine's: it is given back even when nobody is left to hear about it.

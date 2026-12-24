@@ -1,0 +1,34 @@
+// The line that tells one session that another waits for the user: true only while that one does, and it asks for something
+// to be done, so it is not typed once the user has answered there.
+import { deliverWhenFree, inputHeld, type DeliveryDeps } from "./deliverWhenFree.js";
+
+export interface HoldNoticeDeps extends DeliveryDeps {
+  /** Changes when the session's agent reports that a dialog opened or is over. */
+  holdMark: (sessionId: string) => string;
+}
+
+export interface HoldNotice {
+  to: string;
+  /** The session that waits for the user. */
+  about: string;
+  text: string;
+  /** Nobody needs to hear of it any more, whatever that session does. */
+  over: () => boolean;
+  /** The user answered before it was told: the next hold is news again. */
+  answered: () => void;
+}
+
+export function tellOfHold(deps: HoldNoticeDeps, notice: HoldNotice, label: string): Promise<void> {
+  const { about, over } = notice;
+  let answered = false;
+  let markWhenHeld = "";
+  const ended = async (): Promise<boolean> => {
+    if (answered || over()) return true;
+    markWhenHeld = deps.holdMark(about);
+    if (await inputHeld(deps, about)) return false;
+    answered = true;
+    notice.answered();
+    return true;
+  };
+  return deliverWhenFree(deps, notice.to, notice.text, { ended, movedSince: () => over() || deps.holdMark(about) !== markWhenHeld }, label);
+}

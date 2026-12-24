@@ -48,7 +48,7 @@ function addressed(req: Request, res: Response, tool: string, target: string, sp
 /** A dialog that opened after the paste leaves the line in the input box, where the user may still
  *  submit it — so it is remembered for the wait, and the caller is told it is there. */
 function blockedMessage(session: string, err: InputBlockedError, remember: () => void): string {
-  if (!err.afterPaste) return `Session ${session} is waiting on a question dialog or a permission prompt; nothing was sent.`;
+  if (!err.afterPaste) return `Session ${session} is waiting on a question dialog, a permission prompt or a screen of its start; nothing was sent.`;
   remember();
   return `Session ${session} opened a question dialog or a permission prompt before Enter: your text is in its input box, not submitted.`;
 }

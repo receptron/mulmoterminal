@@ -6,6 +6,7 @@ import { messageOf } from "../errors.js";
 import type { IssueSession } from "./issueSessions.js";
 import { runningCount } from "./issueSessions.js";
 import { PR_UNREADABLE, watchMessage, watchStep, type ImplementerObservation } from "./issueSessionWatch.js";
+import type { HoldNotice } from "./holdNotice.js";
 import type { BranchPr } from "../git/pr-of-branch.js";
 
 export const ISSUE_WATCH_INTERVAL_MS = 30_000;
@@ -19,6 +20,8 @@ export interface IssueSessionWatchDeps {
   blocked: (session: string) => Promise<boolean>;
   /** Type the line into `parent` once nothing holds its input, unless `ended` says it is gone. */
   deliver: (parent: string, text: string, ended: () => boolean) => Promise<void>;
+  /** Tell a starter that its implementer waits for the user, while it does (holdNotice.ts). */
+  tellHeld: (notice: HoldNotice) => Promise<void>;
   limit: () => number;
   /** Close an implementer whose PR was merged or closed (#3428), answering what it closed and kept. */
   closeFinished: (entry: IssueSession) => Promise<string>;
@@ -42,6 +45,20 @@ async function closeFinished(deps: IssueSessionWatchDeps, entry: IssueSession): 
   }
 }
 
+/** The newest notice of a hold for each implementer: an earlier one is about a hold that is over. */
+const newestHold = new WeakMap<IssueSession, object>();
+
+function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, text: string, parentGone: () => boolean): HoldNotice {
+  const hold = {};
+  newestHold.set(entry, hold);
+  const isNewest = (): boolean => newestHold.get(entry) === hold;
+  const over = (): boolean => parentGone() || deps.sessions.get(entry.session) !== entry || entry.finished !== null || !entry.blockedTold || !isNewest();
+  const answered = (): void => {
+    entry.blockedTold = false;
+  };
+  return { to: entry.parent, about: entry.session, text, over, answered };
+}
+
 /** One look at one implementer: record what it came to, and tell its starter when that is news. */
 async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promise<void> {
   const observed = await observe(deps, entry);
@@ -54,10 +71,12 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   if (step.event === null) return;
   const closed = step.finished === "merged" || step.finished === "closed" ? ` ${await closeFinished(deps, entry)}` : "";
   const text = `${watchMessage(entry, step.event, runningCount(deps.sessions.values(), deps.isRunning, 0), deps.limit())}${closed}`;
+  const parentGone = (): boolean => !deps.isRunning(entry.parent);
   // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
-  deps
-    .deliver(entry.parent, text, () => !deps.isRunning(entry.parent))
-    .catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${entry.parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));
+  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, text, parentGone)) : deps.deliver(entry.parent, text, parentGone);
+  telling.catch((err: unknown) =>
+    console.error(`[startIssueSession] could not tell session ${entry.parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`),
+  );
 }
 
 /** One pass over every implementer still at work. A starter that is gone is not told, but its

@@ -36,6 +36,8 @@ export interface ReviewLoop {
   workspace: string | null;
   rounds: ReviewRound[];
   running: boolean;
+  /** Rounds that went to a reviewer, those that ended with no verdict to record too. */
+  launches: number;
 }
 
 export interface ReviewTarget {

@@ -50,6 +50,7 @@ const loopOn = (workspace: string | null): ReviewLoop => ({
   workspace,
   rounds: [],
   running: false,
+  launches: 0,
 });
 
 describe("reviewWorkspaces.start", () => {
