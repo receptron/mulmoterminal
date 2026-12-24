@@ -74,7 +74,7 @@ it("counts a Ctrl-C for the other only as a key: it may have gone to a popup ove
     noteInput(CELL, "\u0003", CLIENT);
     const typedAt = Date.now();
     await settle();
-    expect([otherWriteCount(OTHER), writeCount(OTHER), lastWriteMs(OTHER)]).toEqual([count, count, typedAt - 1]);
+    expect([otherWriteCount(OTHER), writeCount(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([count, count, typedAt]);
   }
   expect([ctrlCWouldExit(CELL), ctrlCWouldExit(OTHER)]).toEqual([true, false]);
 });
@@ -104,7 +104,7 @@ it("counts from when it was typed: not for a dialog that opened since", async ()
   await vi.advanceTimersByTimeAsync(60);
   watchOtherWrites(OTHER, "opened since");
   await settle();
-  expect([otherWriteCount(OTHER), lastWriteMs(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([0, typedAt - 1, typedAt]);
+  expect([otherWriteCount(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([0, typedAt]);
   noteInput(CELL, "\u001b[B", CLIENT);
   expect(otherWriteCount(OTHER)).toBe(1);
 });
@@ -131,29 +131,18 @@ it("counts nothing for a new process under the other's id, whatever ended the ol
   expect(otherWriteCount(OTHER)).toBe(0);
 });
 
-// overview/dismissedDialog.ts takes a write of the same tick for one after the dialog.
-it.each([
-  ["heard of late", false],
-  ["from a cell known to show it", true],
-])("lets the screen close a dialog only for a key typed after it, %s", async (_how, isKnown) => {
-  if (isKnown) {
-    noteInput(CELL, "x", CLIENT);
-    await settle();
-  }
-  noteInput(CELL, "x", CLIENT);
+// The host's own box on screen says nothing of a dialog whose hook came before its menu, and the key may have picked the session.
+it("lets the screen close the other's dialog only for what was written there", async () => {
   noteDialogHook(OTHER, { event: "Notification", at: Date.now(), notificationType: "permission_prompt", toolName: "Bash" });
-  await settle();
   const standing = async () => (await standingDialogs(OTHER, async () => INPUT_BOX)).length;
-  expect(await standing()).toBe(1);
-  // Known to show it still, though the cell was switched back: only a guess, and a wrong one.
-  tmux.shown = CELL;
-  noteInput(CELL, "x", CLIENT);
-  expect(await standing()).toBe(1);
-  await settle();
-  expect(await standing()).toBe(1);
-  tmux.shown = OTHER;
-  noteInput(CELL, "\u001b", CLIENT);
-  await settle();
+  for (const key of ["\r", "\u001b"]) {
+    await vi.advanceTimersByTimeAsync(1);
+    noteInput(CELL, key, CLIENT);
+    expect(await standing()).toBe(1);
+    await settle();
+    expect(await standing()).toBe(1);
+  }
+  noteInput(OTHER, "\u001b");
   expect(await standing()).toBe(0);
   dropDialogs(OTHER);
 });

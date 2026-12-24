@@ -180,6 +180,9 @@ export const ctrlCWouldExit = (sessionId: string, now = Date.now()): boolean => 
 //
 // Nor is a Ctrl-C counted as one: it may have gone to a popup over the session, and the host would then take the input box to
 // be empty and send the draft in it along.
+//
+// Nor does any key move lastWriteAt, by which the screen may close a dialog (dismissedDialog.ts): it may have been the one that
+// picked the session, which did nothing to the dialog. So one dismissed from here stays on record, as before.
 const setLatest = (clock: Map<string, number>, sessionId: string, at: number): void => {
   clock.set(sessionId, Math.max(at, clock.get(sessionId) ?? 0));
 };
@@ -196,9 +199,6 @@ const shownSessions = createShownSessionWatch({
     // What was typed before the dialog opened did nothing to it.
     if (typedAs > (watched.get(sessionId)?.openedAs ?? 0)) countForDialog(sessionId);
   },
-  // The screen may close a dialog older than this (dismissedDialog.ts): so not on a guess, nor for one opened in the same tick,
-  // which may have come after the key.
-  noteReached: (sessionId, { at }) => setLatest(lastWriteAt, sessionId, at - 1),
 });
 
 /** Classify one chunk of terminal input and count it if the user produced it. `clientPid` is the tmux client it goes through. */
