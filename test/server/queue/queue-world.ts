@@ -1,8 +1,9 @@
 // A server with an issue queue (#4308) whose disk, GitHub, terminals and agents the specs set.
-import { vi } from "vitest";
+import { afterEach, expect, vi } from "vitest";
 import type { QueuedIssue } from "../../../common/issueQueue.js";
 import type { IssueFacts, NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
+import { isSavedQueue } from "../../../server/queue/queue-rules.js";
 import { createIssueQueue, type IssueQueueDeps, type IssueQueueOnHost } from "../../../server/queue/issue-queue.js";
 import { closeImplementer } from "../../../server/routes/issue-session-close.js";
 import { createIssueStarter, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
@@ -59,6 +60,10 @@ export const removeWorktree = vi.fn<(worktree: string) => Promise<void>>();
 export const isRunning = (session: string): boolean => world.running.has(session);
 export const prOf = vi.fn<IssueQueueDeps["prOf"]>();
 
+/** What was written that the next server would refuse to read. */
+const unreadable: unknown[] = [];
+afterEach(() => expect(unreadable.splice(0)).toEqual([]));
+
 /** The queue of a server that starts now, on what the disk holds, with the starter it has there. */
 export function server(): IssueQueueOnHost {
   const made: IssueQueueOnHost = createIssueQueue({
@@ -66,6 +71,7 @@ export function server(): IssueQueueOnHost {
       read: async () => structuredClone(world.disk),
       write: async (records) => {
         if (!world.isSavable) throw new Error("no space");
+        if (!isSavedQueue(records)) unreadable.push(records);
         world.disk = structuredClone(records);
       },
     },

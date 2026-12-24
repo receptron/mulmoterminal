@@ -11,7 +11,9 @@
 
 import { isManagedWorktree, repoRoot } from "../../git/worktrees.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
-import { tmuxAttachedCountsAsync } from "../../infra/process/tmux.js";
+import { canReadCopilotSessions } from "../../agents/copilot/copilot-sessions.js";
+import { tmuxAttachedCountsAsync, tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
+import { ptys, refreshAgentConversations } from "../registry.js";
 import { dirSession, survivorSnapshot, type DirSession } from "../dir-session.js";
 
 export interface WorktreeOccupancy {
@@ -35,6 +37,17 @@ export async function worktreeOccupancy(cwd: string): Promise<WorktreeOccupancy>
   if (!repo || !isManagedWorktree(repo, cwd)) return NOT_A_WORKTREE;
   const [tmuxCounts, running] = await Promise.all([tmuxAttachedCountsAsync(), survivorSnapshot()]);
   return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), running) };
+}
+
+/** The same for an issue's own worktree and a start that no user watches: rejects when it cannot be told, rather than take the
+ *  worktree for free. */
+export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> {
+  // Before what runs is asked, as in survivorSnapshot.
+  await refreshAgentConversations();
+  const [held, canReadCopilot, tmuxCounts] = await Promise.all([tmuxHeldIfInstalled(), canReadCopilotSessions(), tmuxAttachedCountsAsync()]);
+  if (held === null) throw new Error("tmux did not say which sessions run");
+  if (held.length > 0 && !canReadCopilot) throw new Error("copilot's sessions could not be read");
+  return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), new Set([...held, ...ptys.keys()])) };
 }
 
 // Launches on their way into a directory but not yet visible as a pty, counted by canonical path.

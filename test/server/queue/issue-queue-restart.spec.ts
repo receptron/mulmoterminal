@@ -208,6 +208,24 @@ describe("an implementer whose first prompt may not have been sent", () => {
     expect(await world.starter.start(ask(8), USER)).toContain("maxIssueSessions");
   });
 
+  it("is shown without a restart too once the prompt is long overdue, until it was sent", async () => {
+    await settled();
+    expect(await world.queue.list()).not.toContain(doubt);
+    world.now += 300_000;
+    await settled();
+    expect(await world.queue.list()).toContain(doubt);
+    spawn.mock.calls[0]?.[4]();
+    await settled();
+    expect(await world.queue.list()).not.toContain(doubt);
+  });
+
+  it("is not looked for in a session that does not run any more", async () => {
+    world.running.delete("s-7");
+    world.now += 300_000;
+    await settled();
+    expect(await world.queue.list()).not.toContain(doubt);
+  });
+
   it.each(["before", "after"])("is not one whose prompt was sent %s its start was saved", async (when) => {
     const wasSent = spawn.mock.calls[0]?.[4];
     if (when === "after") wasSent?.();
@@ -221,6 +239,32 @@ describe("an implementer whose first prompt may not have been sent", () => {
     await looked();
     const list = (await world.queue.list()).split("\n");
     expect(list.find((line) => line.includes(when === "after" ? "#7" : "#8"))).not.toContain(doubt);
+  });
+});
+
+describe("an implementer of the server before this one", () => {
+  const NEWER = 8;
+  beforeEach(async () => {
+    await startedBy(ask(7), USER);
+    await world.queue.idle();
+    world.limit = 2;
+    restart();
+  });
+  it.each(["queues", "starts"])("asks as one though its work ends before the answer: it %s an issue", async (what) => {
+    world.facts.set(NEWER, { ...INSIDE, createdAtMs: NOW + 1000 });
+    const answer = factsHeldBack();
+    const asked = what === "queues" ? world.queue.add(ask(NEWER), "s-7") : world.starter.start(ask(NEWER), "s-7");
+    await world.queue.notReady();
+    const [entry] = world.sessions.values();
+    if (entry) {
+      entry.finished = "merged";
+      world.queue.noteClosed(entry, null);
+    }
+    await world.queue.idle();
+    answer();
+    await asked;
+    await settled();
+    expect(saved().find(({ issue }) => issue === NEWER)?.from).toBe("o/r#7");
   });
 });
 

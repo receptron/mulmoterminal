@@ -15,8 +15,6 @@ export interface SavedFile<T> {
 export interface SavedMap<T> {
   /** Once every change asked for before is made. */
   current: () => Promise<ReadonlyMap<string, T>>;
-  /** As it is this moment, whatever is still to be changed; empty until it was read. */
-  now: () => ReadonlyMap<string, T>;
   /** Resolves with what `apply` returns. Rejects, with nothing changed, when the change cannot be saved. */
   change: <R>(apply: (records: Map<string, T>) => R) => Promise<R>;
   /** For what has happened whether or not it can be saved. */
@@ -62,7 +60,6 @@ export function createSavedMap<T>({ file, restore, unsaved }: SavedMapOptions<T>
   };
   return {
     current: () => inOrder(loaded),
-    now: () => records ?? new Map(),
     idle: () => last.then(() => undefined),
     change: (apply) =>
       inOrder(async () => {

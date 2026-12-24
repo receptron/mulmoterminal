@@ -31,11 +31,3 @@ it("has written it with a change made since", async () => {
   await map.record(nothing);
   expect(write.mock.calls).toEqual([[["one"]], [["one", "two"]]]);
 });
-
-it("answers what it holds this moment, and nothing before it was read", async () => {
-  expect(map.now().size).toBe(0);
-  const changing = map.change((records) => void records.set("a", "one"));
-  expect(map.now().size).toBe(0);
-  await changing;
-  expect([...map.now()]).toEqual([["a", "one"]]);
-});

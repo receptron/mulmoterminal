@@ -4,7 +4,7 @@
 import { NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { IssueSessionEnd } from "../../../server/routes/issueSessions.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_FAILED_STARTS } from "../../../server/queue/queue-rules.js";
+import { MAX_FAILED_STARTS } from "../../../common/issueQueue.js";
 import {
   USER,
   NOW,
@@ -239,6 +239,19 @@ describe("a start", () => {
     expect(saved()[0]).toMatchObject({ state: "queued", failedStarts: 0, detail: null });
   });
 
+  it("says why when it could not even be saved, and is made once it can", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    [world.limit, world.isSavable] = [1, false];
+    await settled();
+    expect(await world.queue.list()).toContain("no space");
+    expect(spawn).not.toHaveBeenCalled();
+    world.isSavable = true;
+    await settled();
+    expect(await world.queue.list()).toBe("- o/r#7 running in session s-7");
+  });
+
   it("does not ask GitHub about what waits while no place is free", async () => {
     world.limit = 0;
     await world.queue.add(ask(7), USER);
@@ -414,6 +427,17 @@ describe("the list", () => {
     world.queue.noteClosed({ ...entry, finished: "ended" }, null);
     await settled();
     expect(heldAs(7)).toBe("closed-unmerged");
+  });
+
+  it("still names what a close left behind once the session has ended by itself, and no more once that is closed", async () => {
+    const entry = await startedBy(ask(7), USER);
+    world.queue.noteClosed(entry, "Reviewer r-1 is still open.");
+    world.queue.noteEnded(entry);
+    await settled();
+    expect(saved()[0]).toMatchObject({ held: "session-ended", detail: "Reviewer r-1 is still open." });
+    world.queue.noteClosed({ ...entry, finished: "ended" }, null);
+    await settled();
+    expect(saved()[0]).toMatchObject({ held: "session-ended", detail: null });
   });
 
   it("goes on showing one at work that could not be closed, with what went wrong", async () => {

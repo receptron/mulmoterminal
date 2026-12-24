@@ -7,7 +7,19 @@ import type { BranchPr } from "../git/pr-of-branch.js";
 import type { IssueStarter } from "../routes/issue-session-routes.js";
 import type { IssueSession } from "../routes/issueSessions.js";
 import { PR_UNREADABLE } from "../routes/issueSessionWatch.js";
-import { followed, forgetOldDone, noSuchText, standing, startFailed, stopped, unanswered, waiting } from "./queue-rules.js";
+import {
+  followed,
+  forgetOldDone,
+  isPromptOverdue,
+  noSuchText,
+  notStarted,
+  standing,
+  startFailed,
+  stopped,
+  takenUp,
+  unanswered,
+  waiting,
+} from "./queue-rules.js";
 
 export interface QueuePassDeps {
   saved: SavedMap<QueuedIssue>;
@@ -20,6 +32,7 @@ export interface QueuePassDeps {
   isRunning: (session: string) => boolean;
   /** Its starter may send to it again. */
   recordSpawn: (child: string, parent: string) => void;
+  now: () => number;
   /** The server is going down: nothing more is started. */
   isStopping: () => boolean;
 }
@@ -54,7 +67,9 @@ async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   if (facts === null) return record(deps, item, unanswered);
   const instead = facts === NO_SUCH_ISSUE ? startFailed(item, noSuchText(item)) : stopped(item, facts);
   if (instead !== null) return record(deps, item, () => instead);
-  await deps.starter().start({ repo, issue, agent }, null, item);
+  const said = await deps.starter().start({ repo, issue, agent }, null, item);
+  // One that was claimed is not as it was seen any more: what came of that start is noted already.
+  if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));
 }
 
 async function startWaiting(deps: QueuePassDeps): Promise<void> {
@@ -69,6 +84,10 @@ const hasStopped = ({ held }: QueuedIssue): boolean => held === "session-ended" 
 export async function passOverQueue(deps: QueuePassDeps, isLookDue: boolean): Promise<void> {
   const stoppedOnes = isLookDue ? [...(await deps.saved.current()).values()].filter(hasStopped) : [];
   await Promise.all(stoppedOnes.map((item) => lookAtStopped(deps, item)));
+  const overdue = [...(await deps.saved.current()).values()].filter(
+    (item) => isPromptOverdue(item, deps.now()) && item.run !== null && deps.isRunning(item.run.session),
+  );
+  await Promise.all(overdue.map((item) => record(deps, item, takenUp)));
   await startWaiting(deps);
   // Last, for it writes what could not be saved before too.
   await deps.saved.record(forgetOldDone);

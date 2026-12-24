@@ -1,5 +1,5 @@
 // What may enter the issue queue, and what becomes of an issue in it (#4308). Pure.
-import { isQueuedIssue, issueKey, type HeldReason, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
+import { isQueuedIssue, issueKey, MAX_FAILED_STARTS, type HeldReason, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import { NO_SUCH_ISSUE, type IssueFacts } from "../git/issue-facts.js";
 import type { PrState } from "../routes/issueSessionWatch.js";
@@ -7,7 +7,6 @@ import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issu
 
 export type IssueQueue = Map<string, QueuedIssue>;
 
-export const MAX_FAILED_STARTS = 3;
 const KEPT_DONE = 50;
 const SECOND_MS = 1000;
 
@@ -18,8 +17,13 @@ const USERS_TERMINAL = "a terminal the user opened as a new one (one that was op
 
 export const nameOf = ({ repo, issue }: { repo: string; issue: number }): string => `${repo}#${issue}`;
 
-export function askerOf(items: ReadonlyMap<string, QueuedIssue>, session: string, isUsers: boolean): Asker {
-  const of = [...items.values()].find((item) => item.state === "running" && item.run?.session === session);
+/** `work` is what the session was at work on when it asked, which may have ended since. */
+export function askerOf(
+  items: ReadonlyMap<string, QueuedIssue>,
+  session: string,
+  { isUsers = false, work }: { isUsers?: boolean; work?: QueuedIssue | undefined } = {},
+): Asker {
+  const of = work ?? [...items.values()].find((item) => item.state === "running" && item.run?.session === session);
   if (of) return { kind: "implementer", of };
   return { kind: isUsers ? "user" : "helper" };
 }
@@ -118,6 +122,9 @@ export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
 
 const UNANSWERED = "GitHub did not say what it is by now, so it is not started yet. It is asked again.";
 
+/** Its turn has come, and it was not even claimed. */
+export const notStarted = (item: QueuedIssue, why: string): QueuedIssue => (item.detail === why ? item : { ...item, detail: why });
+
 /** Its turn has come and nobody can say what it is. The same item when that is told already. */
 export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
 
@@ -134,10 +141,11 @@ export function started(item: QueuedIssue, { session, parent, worktree, branch, 
   return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
 
-const NOT_ASSIGNED = "MulmoTerminal stopped before it was certain that the implementer had its first prompt. Look at its cell.";
+const NOT_ASSIGNED = "It is not certain that the implementer had its first prompt. Look at its cell.";
+const PROMPT_DUE_MS = 300_000;
 
-/** Followed from now on. One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
-const takenUp = (item: QueuedIssue): QueuedIssue => (item.run?.isAssigned === false ? { ...item, detail: NOT_ASSIGNED } : item);
+/** One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
+export const takenUp = (item: QueuedIssue): QueuedIssue => (item.run?.isAssigned === false ? { ...item, detail: NOT_ASSIGNED } : item);
 
 /** What a server finds an issue to be that an earlier one saved. One it was starting was started when its session runs. */
 export function restored(item: QueuedIssue, isRunning: (session: string) => boolean): QueuedIssue {
@@ -148,12 +156,17 @@ export function restored(item: QueuedIssue, isRunning: (session: string) => bool
 }
 
 /** The run is the one of that session, and its first prompt has been sent. */
-export const assigned = (item: QueuedIssue): QueuedIssue => (item.run === null ? item : { ...item, run: { ...item.run, isAssigned: true } });
+export const assigned = (item: QueuedIssue): QueuedIssue =>
+  item.run === null ? item : { ...item, detail: item.detail === NOT_ASSIGNED ? null : item.detail, run: { ...item.run, isAssigned: true } };
+
+/** Its terminal here may have gone before the prompt was typed: the agent waits, and the user is told while the server runs too. */
+export const isPromptOverdue = ({ state, run, detail }: QueuedIssue, nowMs: number): boolean =>
+  state === "running" && detail === null && run?.isAssigned === false && nowMs - run.startedAtMs >= PROMPT_DUE_MS;
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
 /** Nobody is at work on it any more. */
-export const ended = (item: QueuedIssue, end: IssueSessionEnd, detail: string | null = null): QueuedIssue =>
+export const ended = (item: QueuedIssue, end: IssueSessionEnd, detail: string | null): QueuedIssue =>
   end === "merged" ? done(item, detail) : hold(item, HELD_FOR_END[end], detail);
 
 /** Its implementer was closed after that `end`, but for what `left` says; null when it could not be, and is still at work. */

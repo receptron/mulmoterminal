@@ -9,14 +9,20 @@ import path from "node:path";
 import { makeTempDir } from "../../../support/tempDir.js";
 import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "../../git/wtTestUtil.js";
 
+const known = vi.hoisted(() => ({ held: [] as string[] | null, canReadCopilot: true }));
 // The real tmux server must not be probed from a test: mocked to "nobody holds anything", which
 // leaves the in-process socket as the only signal — exactly the case being set up below.
 vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxAttachedCountsAsync: async () => new Map<string, number>(),
+  tmuxHeldIfInstalled: async () => known.held,
+}));
+vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  canReadCopilotSessions: async () => known.canReadCopilot,
 }));
 
-const { claimLaunch, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
+const { certainOccupancy, claimLaunch, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
 const { createWorktree, gitTopLevel } = await import("../../../../server/git/worktrees.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 const { projectSessionsDir } = await import("../../../../server/session/project-dir.js");
@@ -65,6 +71,28 @@ afterEach(() => {
 
 // An agent this process is running, with its browser socket still open.
 const occupyWorktree = () => ptys.set(SESSION, { cwd: worktree, agent: "claude", ws: OPEN_SOCKET, tmux: true } as never);
+
+describe.skipIf(!hasGit)("certainOccupancy", () => {
+  afterEach(() => Object.assign(known, { held: [], canReadCopilot: true }));
+
+  it("says who is there, and that nobody is", async () => {
+    expect(await certainOccupancy(worktree)).toEqual({ isWorktree: true, session: null });
+    occupyWorktree();
+    expect((await certainOccupancy(worktree)).session?.id).toBe(SESSION);
+  });
+
+  it("does not take the worktree for free when what runs cannot be told", async () => {
+    known.held = null;
+    await expect(certainOccupancy(worktree)).rejects.toThrow("tmux did not say");
+    Object.assign(known, { held: [SESSION], canReadCopilot: false });
+    await expect(certainOccupancy(worktree)).rejects.toThrow("copilot's sessions");
+  });
+
+  it("needs no copilot sessions where nothing has survived", async () => {
+    known.canReadCopilot = false;
+    expect((await certainOccupancy(worktree)).session).toBeNull();
+  });
+});
 
 describe.skipIf(!hasGit)("worktreeOccupancy", () => {
   it(

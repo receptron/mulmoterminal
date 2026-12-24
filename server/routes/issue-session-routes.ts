@@ -10,7 +10,7 @@ import type { SpawnedSession, SpawnSeeded, StartIssueWorkResult } from "../git/i
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
 import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
-import type { StartClaim, StartedBy, StartRecords } from "../queue/start-claims.js";
+import { askedDuring, type StartClaim, type StartedBy, type StartRecords } from "../queue/start-claims.js";
 import { messageOf } from "../errors.js";
 import {
   implementerSeed,
@@ -146,7 +146,10 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
     }
   };
   const atWorkOn: IssueStarter["atWorkOn"] = (issue) => runningFor(deps.sessions.values(), issue, deps.isRunning);
-  const workOf = (session: string | null): QueuedIssue | undefined => (session === null ? undefined : deps.records.workOf(session));
+  const readyFor = async (parent: string | null): Promise<{ work: QueuedIssue | undefined } | string> => {
+    const { refusal, work } = parent === null ? { refusal: await deps.records.notReady(), work: undefined } : await askedDuring(deps.records, parent);
+    return refusal ?? { work };
+  };
   const saveAndAttempt = async (request: StartRequest, by: StartedBy): Promise<IssueSession | string> => {
     const claim = await deps.records.claim(request, by);
     if (typeof claim === "string") return claim;
@@ -161,13 +164,8 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
     isStarting: (issue) => starting.has(issueKey(issue)),
     async start(request, parent, seen) {
       const name = `${request.repo}#${request.issue}`;
-      const work = workOf(parent);
-      try {
-        const notReady = await deps.records.notReady();
-        if (notReady !== null) return notReady;
-      } catch (err) {
-        return `${name} was not started: the saved issues could not be read: ${messageOf(err)}`;
-      }
+      const ready = await readyFor(parent).catch((err: unknown) => `${name} was not started: the saved issues could not be read: ${messageOf(err)}`);
+      if (typeof ready === "string") return ready;
       const already = atWorkOn(request);
       if (already) return `${name} is already being worked on by session ${already.session}.`;
       const refusal = limitRefusal(running(), deps.limit());
@@ -175,7 +173,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
       const key = issueKey(request);
       if (starting.has(key)) return `${name} is being started already.`;
       starting.add(key);
-      return saveAndAttempt(request, { parent, work: work ?? workOf(parent), ...(seen && { seen }) })
+      return saveAndAttempt(request, { parent, work: ready.work, ...(seen && { seen }) })
         .catch((err: unknown) => `${name} was not started: ${messageOf(err)}`)
         .finally(() => {
           starting.delete(key);

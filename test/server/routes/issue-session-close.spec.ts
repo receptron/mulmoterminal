@@ -205,6 +205,22 @@ describe("closeImplementer", () => {
     expect(noteClosed).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining("r-mine"));
   });
 
+  it.each([
+    ["started for the same pull request meanwhile", { reviewer: "r-next", workspace: "/review/9" }, false],
+    ["being started for it", { reviewer: "", workspace: null }, false],
+    ["of the user's own, who works elsewhere", { reviewer: "r-next", workspace: null }, true],
+  ])("asks for the worktree of a reviewer it closes late to be removed or not: beside one %s", async (_what, next, isDropped) => {
+    loops.set("owner/repo#9", { ...loop(9, IMPLEMENTER, "r-mine"), workspace: "/review/9" });
+    ["r-mine", IMPLEMENTER].forEach((session) => stillOpen.add(session));
+    await closeImplementer(deps(), entry(), { holdsPlace: true });
+    stillOpen.clear();
+    loops.set("owner/repo#9", { ...loop(9, OTHER, next.reviewer), workspace: next.workspace });
+    dropWorkspace.mockClear();
+    await closeImplementer(deps(), sessions.get(IMPLEMENTER) ?? entry(), { holdsPlace: true });
+    expect(calls).toContain("close r-mine");
+    expect(dropWorkspace).toHaveBeenCalledTimes(isDropped ? 1 : 0);
+  });
+
   it("holds the place through a second close that was asked for while the first one failed", async () => {
     const seen: unknown[] = [];
     dropWorkspace.mockImplementation(async () => void seen.push([...leaving.values()]));
@@ -214,7 +230,7 @@ describe("closeImplementer", () => {
     const both = [closeImplementer(deps(), working, { isForced: true }), closeImplementer(deps(), working, { isForced: true })];
     loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
     await both[0];
-    loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+    loops.set("owner/repo#11", loop(11, IMPLEMENTER, "r-mine"));
     await both[1];
     expect(seen.length).toBeGreaterThan(1);
     expect(seen).toEqual(seen.map(() => ["owner/repo#7"]));

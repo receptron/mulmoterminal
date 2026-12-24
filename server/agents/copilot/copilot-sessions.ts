@@ -104,6 +104,9 @@ export async function listCopilotSessionsForCwd(cwd: string): Promise<CopilotSes
   return rows.map(copilotSessionMeta).filter((meta): meta is CopilotSessionMeta => meta !== null);
 }
 
+/** Whether the store can be asked at all. True where copilot was never used. */
+export const canReadCopilotSessions = async (): Promise<boolean> => (await queryStoreOrNull("SELECT 1 FROM sessions LIMIT 1")) !== null;
+
 /** How many of a session's newest turns the conversation view reads.
  *
  *  Sized so the QUERY never decides what the phone sees — the shared line budget does. That budget

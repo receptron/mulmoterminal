@@ -56,7 +56,7 @@ function mounted(): { handler: Handler | undefined; starter: IssueStarter } {
     spawn,
     recordSpawn,
     markVisible,
-    records: { notReady, claim, workOf: () => undefined },
+    records: { notReady, claim, workOf: async () => undefined },
   });
   return { handler, starter: issueStarter };
 }

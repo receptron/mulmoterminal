@@ -3,7 +3,7 @@ import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQue
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
-import { createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
+import { askedDuring, createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
 import { addedText, admit, askerOf, dropRefusal, listText, nameOf, restoredQueue, restored, type Admission, closed, ended } from "./queue-rules.js";
 
@@ -126,19 +126,18 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     },
     list: async () => listText(await saved.current()),
     // A server that stops takes sessions with it: the next one looks what became of them.
-    noteEnded: (entry) => note(entry, (item) => (item.state === "running" && !isStopping ? ended(item, "ended") : item)),
+    noteEnded: (entry) => note(entry, (item) => (item.state === "running" && !isStopping ? ended(item, "ended", item.detail) : item)),
     noteClosed: (entry, left) => {
       const end = entry.finished;
       note(entry, (item) => closed(item, end, left));
     },
     async add(request, session) {
-      // Whatever it says: an implementer of the server before this one asks as one.
-      await notReady();
+      const { work } = await askedDuring({ workOf: claims.workOf, notReady }, session);
       const [facts, refusal, isUsers] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), deps.isUsers(session)]);
       if (refusal !== null) return refusal;
       const admission = await saved.change((items): Admission => {
         if (isStopping) return { ok: false, error: STOPPING };
-        const admitted = admit(request, askerOf(items, session, isUsers), { facts, existing: items.get(issueKey(request)), nowMs: deps.now() });
+        const admitted = admit(request, askerOf(items, session, { isUsers, work }), { facts, existing: items.get(issueKey(request)), nowMs: deps.now() });
         if (admitted.ok) items.set(issueKey(request), admitted.item);
         return admitted;
       });
@@ -151,7 +150,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       if (unknown !== null) return unknown;
       const isUsers = await deps.isUsers(session);
       return saved.change((items) => {
-        const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, isUsers), items.get(issueKey(issue)));
+        const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, { isUsers }), items.get(issueKey(issue)));
         if (refusal === null) items.delete(issueKey(issue));
         return refusal ?? `${nameOf(issue)} is out of the queue.`;
       });

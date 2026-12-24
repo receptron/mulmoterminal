@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, expect, it, vi } from "vitest";
 import { takeScratchHome } from "../../../support/scratchHome.js";
+import { IS_AGENTS_PANE_FORMAT } from "../../../../server/infra/process/tmux-key-route.js";
 import type { Captured } from "../../../../server/infra/process/spawnCapture.js";
 
 const which = vi.hoisted(() => ({ version: "tmux 3.5" }));
@@ -43,8 +44,9 @@ it("counts a session's agent by its own pane, and not a shell left beside where 
   reply.now = { status: 0, stdout: `\nmt-${ID}\n\n`, stderr: "" };
   expect(await tmuxAgentsHeld()).toEqual([ID]);
   expect(reply.args.slice(-4, -1)).toEqual(["list-panes", "-a", "-F"]);
-  expect(reply.args.at(-1)).toContain("pane_start_command");
-  expect(reply.args.at(-1)).toContain("pane_dead");
+  expect(reply.args.at(-1)).toBe(`#{?${IS_AGENTS_PANE_FORMAT},#{session_name},}`);
+  expect(IS_AGENTS_PANE_FORMAT).toContain("pane_start_command");
+  expect(IS_AGENTS_PANE_FORMAT).toContain("pane_dead");
   reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
   expect(await tmuxAgentsHeld()).toBeNull();
 });

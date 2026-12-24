@@ -179,7 +179,7 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
   the next issue in its own cell. Nothing is typed into the cell you asked from, and you can close it.
 - After a restart of MulmoTerminal it goes on: an implementer that still runs is followed again, and one whose
   PR was merged meanwhile counts as done.
-- When MulmoTerminal stopped before it was certain that an implementer had its first prompt, the list says so.
+- When it is not certain that an implementer had its first prompt, the list says so: MulmoTerminal stopped, or lost the cell, before it was typed.
   Look at its cell: when the prompt is not there, type what it should do.
 - Ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
   of the queue* for one that is not being worked on.
@@ -196,8 +196,8 @@ The repository needs the same [setup](#setup) as for a single issue; the queue r
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
 its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on: it is
 your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
-The list sees within some minutes that the PR was merged. Starting the
-issue anew does nothing while its worktree still has that conversation. When MulmoTerminal stopped just as an
+The list sees within some minutes that the PR was merged. Look at the
+issue's worktree before you start it anew: what the last implementer left is still there. When MulmoTerminal stopped just as an
 issue was being started, look at the issue's worktree before you start it again: an agent may be at work there.
 
 ## What you will see {#what-you-see}
@@ -302,7 +302,7 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |
 | The queue says only a terminal the user opened may do that | The cell was started by an agent, or was open before the update. Open a new terminal and ask there. |
 | A start is refused: the last implementer is being settled | It has just ended and is being looked at or closed. Try again in a moment. |
-| Nothing starts, and the answer names a file | The saved queue cannot be read. Stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. |
+| Nothing starts, and the answer names a file | If it says that the saved queue could not be read, or is not as MulmoTerminal writes it: stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. If it could not be written, leave the file where it is, and see to the free space and the permissions of its folder; it goes on by itself. |
 | The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
 | A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers that the dispatcher or the queue starts get the permissions described [above](#codex). |
 
