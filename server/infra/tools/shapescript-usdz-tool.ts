@@ -40,13 +40,13 @@ export const EXPORT_SHAPE_SCRIPT_USDZ: ToolDefinition = {
  *  answer, for the reason renderShapeScript's is: MulmoTerminal's sessions run in
  *  per-project directories, so `artifacts/shapes/x.usdz` resolves to nothing from
  *  the cwd the agent is actually in — or to a different file that shares the name.
- *  The package's message is rewritten rather than appended to, so the agent sees
- *  one path, not two. */
+ *  Only the path in the package's message is replaced, so the agent sees one path
+ *  and everything else the package reports. */
 export async function runExportShapeScriptUsdz(args: Record<string, unknown>): Promise<{ message: string; filePath: string }> {
-  const { filePath, bytes } = await executeExportShapeScriptUsdz({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args);
+  const { filePath, message } = await executeExportShapeScriptUsdz({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args);
   const absolute = path.join(artifactsRoot(), ...toArtifactsRelative(filePath).split("/"));
   return {
-    message: `Saved USDZ to ${absolute} (${bytes} bytes). Open it with AR Quick Look or any USD viewer.`,
+    message: message.replace(filePath, () => absolute),
     filePath: absolute,
   };
 }
