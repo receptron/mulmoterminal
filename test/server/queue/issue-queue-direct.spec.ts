@@ -33,6 +33,17 @@ describe("a start that somebody else asks for", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
+  it("does not take an issue's place in the queue for the user's approval, once its author is an outsider", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    world.facts.set(7, { ...INSIDE, isFromInside: false });
+    world.limit = 1;
+    expect(await world.starter.start(ask(7), "helper")).toContain("somebody outside");
+    expect(spawn).not.toHaveBeenCalled();
+    expect(saved()[0]).toMatchObject({ state: "queued", isApproved: false });
+  });
+
   it.each([
     ["is from outside, though the one of that number beside the implementer's is not", "b/two#8", false],
     ["is from inside, though the one of that number beside the implementer's is not", "a/one#8", true],
