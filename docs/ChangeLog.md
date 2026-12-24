@@ -21,6 +21,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- Settings → Directory appearance showed **Use a project's own favicon** as on after `autoDirIcon: false` had turned it off (#4293). The icons themselves followed the setting.
 - A cell launcher could run another command than its label says once the list of launchers had changed (#4280): from a page that was not reloaded after **Reload config file**, and from **Run again** on a cell started before the change. It is now looked up by its label, and refused when no launcher has it. A page you stay on after **Reload config file**, because a terminal is running or the answer was lost, now shows the new settings too.
 - In a Settings list, an entry added or removed while an earlier change was still being saved could be undone by that save's answer, and lost for good with the next edit (#4275): pull-request repositories, cell launchers, phone quick commands, MCP servers and GitLab hosts. Changes are now saved one at a time and the list keeps showing the last one. A change the server refuses is taken back off the list, as a checkbox is; one whose answer never arrived stays, since it may have been saved.
 - Settings dropped an entry added past a list's limit, and cut a label, command or text that was too long, without a word (#4273): cell launchers, phone quick commands, MCP servers and GitLab hosts. **Add** is now off in both cases, with the limit under the field.

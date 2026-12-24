@@ -44,6 +44,7 @@ import { botJobsMark, setBotJobs } from "./botJobs";
 import { setDefaultAgent } from "./defaultAgent";
 import { seedLaunchAgentFromConfig } from "./useChatLauncher";
 import { setToolbarPins, toolbarPinsMark } from "./toolbarPins";
+import { setAutoDirIcon } from "./autoDirIcon";
 import { setPrWorkdirFooter } from "./prWorkdirFooter";
 import { setAppendSystemPrompt } from "./appendSystemPrompt";
 import { setDecisionDigest } from "./decisionDigest";
@@ -571,6 +572,7 @@ function adoptServerSideSettings(c: Record<string, unknown>): void {
   setHeaderConfigSummary(c);
   setGlobalHeaderChips(c.chips);
   setGlobalHeaderButtons(c.buttons);
+  setAutoDirIcon(c.autoDirIcon);
   setPrWorkdirFooter(c.prWorkdirFooter);
   setAppendSystemPrompt(c.appendSystemPrompt);
   setDecisionDigest(c.decisionDigest);
