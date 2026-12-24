@@ -17,18 +17,16 @@ interface TileInUse {
   /** The order when it was first used, and the cells in it. */
   order: string;
   known: ReadonlySet<number>;
-  /** The cell the grid last went to since. */
-  target: number | null;
+  /** The cell the grid last went to since, after the one that had the keyboard then. */
+  goneTo: readonly number[];
 }
 
 const focusedTile = (): number | null => document.activeElement && tileUidOf(document.activeElement);
 
-// Not to be the ones left out: those added since the tile was first used, the latest last, the one used
-// since, which can still have the keyboard, and the one the grid last went to.
-const wantedBeside = ({ known, target }: TileInUse, usedSince: TileInUse | null, ordered: readonly Cell[]): number[] => {
-  const last = [usedSince?.uid, target].filter((uid) => typeof uid === "number");
-  const added = ordered.map(({ uid }) => uid).filter((uid) => !known.has(uid) && !last.includes(uid));
-  return [...added.sort((a, b) => a - b), ...last];
+// Not to be the ones left out: those added since the tile was first used, the latest last, and those gone to.
+const wantedBeside = ({ known, goneTo }: TileInUse, ordered: readonly Cell[]): number[] => {
+  const added = ordered.map(({ uid }) => uid).filter((uid) => !known.has(uid) && !goneTo.includes(uid));
+  return [...added.sort((a, b) => a - b), ...goneTo];
 };
 
 /** Un-zoomed, `focusedCellUid` is the only notion of "the terminal I am on". */
@@ -36,14 +34,16 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   const focusedCellUid = ref<number | null>(null);
   const orderKey = computed(() => ordered.value.map(({ uid }) => uid).join());
   // Using another tile moves none of them, as a button being pressed would move away before its click: the tile kept until
-  // then is `inUse`, and `usedSince` takes its place with the next change of the order.
+  // then is `inUse`, and `usedSince` takes its place with the next change of the order. So what is shown is worked out from
+  // `tileToKeep` alone, and `use` leaves that as it is.
   const inUse = shallowRef<TileInUse | null>(null);
   const usedSince = shallowRef<TileInUse | null>(null);
   const tileToKeep = computed(() => (usedSince.value && usedSince.value.order !== orderKey.value ? usedSince.value : inUse.value));
+  const isOfThisView = ({ page, sortMode }: TileInUse): boolean => page === state.value.page && sortMode === state.value.sortMode;
   const kept = computed((): KeptTile | null => {
     const tile = tileToKeep.value;
-    if (tile === null || !sorted() || tile.page !== state.value.page || tile.sortMode !== state.value.sortMode) return null;
-    return { uid: tile.uid, wanted: wantedBeside(tile, usedSince.value, ordered.value) };
+    if (tile === null || !sorted() || !isOfThisView(tile)) return null;
+    return { uid: tile.uid, wanted: wantedBeside(tile, ordered.value) };
   });
   const displayCells = computed(() =>
     cellsToDisplay(ordered.value, state.value.page, zoomedUid(state.value) !== null, collectionTerminalClaim.value?.sessionId, kept.value),
@@ -55,13 +55,11 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   };
   const asUsedNow = (uid: number): TileInUse => {
     const { page, sortMode } = state.value;
-    return { uid, page, sortMode, order: orderKey.value, known: new Set(ordered.value.map((cell) => cell.uid)), target: null };
+    return { uid, page, sortMode, order: orderKey.value, known: new Set(ordered.value.map((cell) => cell.uid)), goneTo: [] };
   };
   const use = (uid: number): void => {
-    const { page, sortMode } = state.value;
     const last = usedSince.value ?? inUse.value;
-    const already = last?.uid === uid && last.page === page && last.sortMode === sortMode;
-    if (already || zoomedUid(state.value) !== null) return;
+    if ((last?.uid === uid && isOfThisView(last)) || zoomedUid(state.value) !== null) return;
     inUse.value = tileToKeep.value;
     usedSince.value = asUsedNow(uid);
   };
@@ -71,8 +69,9 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
     use(uid);
   };
   const goingTo = (uid: number): void => {
-    if (inUse.value) inUse.value = { ...inUse.value, target: uid };
-    if (usedSince.value) usedSince.value = { ...usedSince.value, target: uid };
+    const used = usedSince.value;
+    if (inUse.value) inUse.value = { ...inUse.value, goneTo: used && used.uid !== uid ? [used.uid, uid] : [uid] };
+    if (used) usedSince.value = { ...used, goneTo: [uid] };
   };
 
   const view = [() => state.value.page, () => state.value.sortMode, () => zoomedUid(state.value)] as const;
@@ -83,7 +82,7 @@ export function useShownCells(state: Ref<GridState>, ordered: Readonly<Ref<reado
   watch(view, ([page, , enlarged], [, , enlargedBefore]) => {
     if (enlarged !== null) {
       if (enlarged !== enlargedBefore) enlargedByOffice = officeMode.value;
-    } else if (enlargedBefore === null) keep(null);
+    } else if (enlargedBefore === null) keep(usedSince.value && isOfThisView(usedSince.value) ? usedSince.value : null);
     else if (enlargedByOffice && focusedCellUid.value !== enlargedBefore) return;
     else if (pageSlice([...ordered.value], page).some(({ uid }) => uid === enlargedBefore)) keep(asUsedNow(enlargedBefore));
   });

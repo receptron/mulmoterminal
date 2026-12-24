@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
 import { officeMode } from "../../../src/composables/officeMode";
 import { useShownCells } from "../../../src/composables/useShownCells";
+import { seededRandom } from "../../helpers/seededRandom";
 import { PAGE_SIZE, type Cell, type GridState } from "../../../src/components/gridTabs";
 
 const cellOf = (uid: number): Cell => ({ uid, id: `c${uid}`, session: `s${uid}`, cwd: null });
@@ -89,7 +90,11 @@ describe("useShownCells", () => {
     grid.goingTo(PAGE_SIZE - 1);
     grid.onFocusCell(PAGE_SIZE - 1);
     grid.goingTo(PAGE_SIZE - 2);
-    expect(shown()).toEqual([...upTo(PAGE_SIZE - 3), PAGE_SIZE - 2, PAGE_SIZE - 1, KEPT]);
+    const both = [...upTo(PAGE_SIZE - 3), PAGE_SIZE - 2, PAGE_SIZE - 1, KEPT];
+    expect(shown()).toEqual(both);
+    grid.onFocusCell(PAGE_SIZE - 2);
+    await nextTick();
+    expect(shown()).toEqual(both);
   });
 
   // Pressing a button in a tile focuses it before the click: a tile that moved in between would not get that click.
@@ -125,5 +130,62 @@ describe("useShownCells", () => {
     state.value = { ...state.value, expanded: null };
     await nextTick();
     expect(shown()).toEqual([...upTo(PAGE_SIZE - 1), last]);
+  });
+
+  it("keeps one used on the page just turned to, when the order changes before any watcher has run", async () => {
+    const { state, ordered, grid, shown } = setUp();
+    ordered.value = upTo(KEPT + 1).map(cellOf);
+    await nextTick();
+    state.value = { ...state.value, page: 1 };
+    grid.onFocusCell(PAGE_SIZE);
+    ordered.value = ordered.value.slice(1);
+    const before = shown();
+    expect(before).toContain(PAGE_SIZE);
+    await nextTick();
+    expect(shown()).toEqual(before);
+  });
+
+  it("moves no tile when one is used, and keeps the one used last, whatever came before", async () => {
+    const RUNS = 60;
+    const STEPS = 25;
+    for (let seed = 1; seed <= RUNS; seed++) {
+      const random = seededRandom(seed);
+      const { ordered, grid, add, shown } = setUp();
+      const trail: string[] = [];
+      let used = KEPT;
+      let nextUid = 100;
+      const steps = {
+        use: () => {
+          used = random.pick(shown());
+          const before = shown();
+          grid.onFocusCell(used);
+          expect(shown(), `seed ${seed}: ${trail.join()} use ${used}`).toEqual(before);
+        },
+        goTo: () => {
+          const target = random.pick(ordered.value.slice(0, PAGE_SIZE)).uid;
+          grid.goingTo(target);
+          expect(shown(), `seed ${seed}: ${trail.join()} go to ${target}`).toContain(target);
+        },
+        sort: () => {
+          const from = random.below(ordered.value.length);
+          const moved = ordered.value.slice(from, from + 1);
+          const rest = ordered.value.filter((_, index) => index !== from);
+          const to = random.below(rest.length);
+          ordered.value = [...rest.slice(0, to), ...moved, ...rest.slice(to)];
+        },
+        add: () => add([nextUid++]),
+      };
+      for (let step = 0; step < STEPS; step++) {
+        const name = random.pick(["use", "goTo", "sort", "sort", "add"] as const);
+        await steps[name]();
+        trail.push(name);
+        const before = shown();
+        if (random.below(2) === 0) await nextTick();
+        expect(shown(), `seed ${seed}: ${trail.join()}`).toEqual(before);
+        expect(shown(), `seed ${seed}: ${trail.join()} used ${used}`).toContain(used);
+        expect(shown()).toHaveLength(PAGE_SIZE);
+      }
+      scope.stop();
+    }
   });
 });
