@@ -66,19 +66,13 @@ describe("holdsWidth", () => {
     expect([undefined, {}, { working: false }, { working: false, waiting: true, event: "Notification" }].map(holdsWidth)).toEqual([false, false, false, false]);
   });
 
-  it("does not hold while the turn is stopped on a question or permission dialog", () => {
-    expect(holdsWidth({ working: true, waiting: true, event: "Notification" })).toBe(false);
-  });
-
   // #3895: a viewed cell never raises `waiting`, and viewing one clears it.
   it.each(["question", "permission", "form"] as const)("does not hold while a %s is on record, whatever the flags say", (kind) => {
     expect(holdsWidth({ working: true, dialogs: [{ ...DIALOG, kind }] })).toBe(false);
     expect(holdsWidth({ working: true, waiting: true, event: "PreToolUse", dialogs: [{ ...DIALOG, kind, agentId: "background" }] })).toBe(false);
   });
 
-  it("holds while waiting means anything but a dialog (an unread mark, an unlabelled wait)", () => {
-    expect(holdsWidth({ working: true, waiting: true, event: "Stop" })).toBe(true);
-    expect(holdsWidth({ working: true, waiting: true, event: null })).toBe(true);
-    expect(holdsWidth({ working: true, waiting: true })).toBe(true);
+  it.each(["Stop", "Notification", "UserPromptSubmit", null])("holds while waiting is set with no dialog on record (label: %s)", (event) => {
+    expect(holdsWidth({ working: true, waiting: true, event })).toBe(true);
   });
 });

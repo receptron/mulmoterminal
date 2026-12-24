@@ -12,8 +12,9 @@ The same newest hook told the chat's send, the chat's view of a question and a c
 
 Since #4225 every open dialog is on record (`Activity.dialogs`), each closed by the hooks of the agent that opened it. So:
 
-- the width is held in a turn with no dialog on record and none that `waiting` tells of. `open-questions.ts`, which kept the same
-  for AskUserQuestion alone, is gone;
+- the width is held in a turn with no dialog on record. `waiting` is not asked: every hook that raises it for a dialog puts one on
+  record too, and it stays set after the answer until the turn ends. `open-questions.ts`, which kept the same for AskUserQuestion
+  alone, is gone;
 - the hook route reports each time that record changes, and one that opened ends the hold;
 - the chat's send, `GET /api/question/:id` and a terminal that gets covered ask `waitsOnDialog`, as the review loop and the watches
   do since #4263: the record, then the screen, and the newest hook only where nothing is on record.
@@ -24,8 +25,8 @@ Since #4225 every open dialog is on record (`Activity.dialogs`), each closed by 
 - A permission stays on record until the call it was for has ended. A new width is not held during that call.
 - Claude Code reports neither an Escape nor a No. The record stays until the next prompt, and the width is not held: that turn is
   over. What types there reads the screen, and no longer takes such a prompt for an open one.
-- A terminal that gets covered is marked as waiting a moment later, since the screen may have to be read. Not if it is back in view
-  or gone by then.
+- A terminal that gets covered is marked as waiting a moment later, since the screen may have to be read. Not if it is back in view,
+  marked by the user, or gone by then.
 
 ## Not covered
 

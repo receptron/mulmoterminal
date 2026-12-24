@@ -225,29 +225,6 @@ describe("setWorking / setWaiting", () => {
     expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
   });
 
-  // The user has to read a question to answer it, so its screen gets the width at once (#3848).
-  it("reports the end of the width hold when a dialog opens mid-turn, and not again at the turn's end", () => {
-    const onWidthHoldEnded = vi.fn();
-    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
-    ptys.set(ID, fakeEntry({ ws: {} }));
-    lifecycle.setWorking(ID, true, "UserPromptSubmit");
-    lifecycle.raiseDialog(ID);
-    expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
-    lifecycle.setWorking(ID, false, "Stop");
-    expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports it again when the turn resumes after the dialog and then ends", () => {
-    const onWidthHoldEnded = vi.fn();
-    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
-    ptys.set(ID, fakeEntry({ ws: {} }));
-    lifecycle.setWorking(ID, true, "UserPromptSubmit");
-    lifecycle.setWaiting(ID, true, "Notification");
-    lifecycle.setWaiting(ID, false, "PostToolUse");
-    lifecycle.setWorking(ID, false, "Stop");
-    expect(onWidthHoldEnded).toHaveBeenCalledTimes(2);
-  });
-
   // A finished turn left unread keeps `waiting` set into the next turn under another label: that is
   // not a dialog, and the width stays held.
   it("keeps holding while an unread mark, not a dialog, sets waiting mid-turn", () => {
@@ -293,6 +270,19 @@ describe("setWorking / setWaiting", () => {
     lifecycle.setWaiting(ID, false);
     lifecycle.setWorking(ID, false, "Stop");
     expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  // Covered or off screen, a cell keeps the dialog's label until the turn ends, though it was answered.
+  it("holds again after the answer in a cell that was marked as waiting", () => {
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded: vi.fn() });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    withDialogs(OPEN);
+    lifecycle.raiseDialog(ID);
+    expect(holdsWidthNow(ID)).toBe(false);
+    withDialogs([]);
+    expect(activity.get(ID)).toMatchObject({ waiting: true, event: "Notification" });
+    expect(holdsWidthNow(ID)).toBe(true);
   });
 
   it("does not report a hold ending when a dialog opens outside a turn, or beside another", () => {

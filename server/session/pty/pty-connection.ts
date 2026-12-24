@@ -93,10 +93,19 @@ export function handleCommandFrame(term: IPty, raw: WireFrame) {
   }
 }
 
+// The newest view frame that covered a terminal, until the user looks at the cell or marks it again.
+const coveredBy = new WeakMap<PtyEntry, object>();
+
 // Reading the screen takes a moment, in which the cell can come back into view or be gone.
 async function raiseStandingDialog(entry: PtyEntry, sessionId: string, deps: Pick<ConnectionDeps, "raiseDialog" | "permissionPending">): Promise<void> {
-  if (!(await deps.permissionPending?.(sessionId))) return;
-  if (!entry.active && ptys.get(sessionId) === entry) deps.raiseDialog(sessionId);
+  const cover = {};
+  coveredBy.set(entry, cover);
+  try {
+    const isPending = await deps.permissionPending?.(sessionId);
+    if (isPending && coveredBy.get(entry) === cover && ptys.get(sessionId) === entry) deps.raiseDialog(sessionId);
+  } catch (err) {
+    console.warn(`[ws] could not tell whether ${sessionId} waits on a dialog: ${messageOf(err)}`);
+  }
 }
 
 // The user's focus moved onto/off a pane (a grid cell zoomed/opened, or blurred). An active pane
@@ -120,6 +129,7 @@ function applyViewFrame(
   deps: Pick<ConnectionDeps, "setWaiting" | "raiseDialog" | "recheckTerminalSize" | "checkPaneMode" | "permissionPending">,
 ): void {
   entry.active = view.active;
+  coveredBy.delete(entry);
   if (!view.active) {
     if (view.covered) void raiseStandingDialog(entry, sessionId, deps);
     return;
@@ -133,7 +143,8 @@ function applyViewFrame(
 // The user marked the session unread (or read) from the roster's row menu (#2299). Unread reads as
 // done, never blocked: `Notification` would claim the agent waits on a dialog that is not there.
 // Read passes no event, so the row keeps the label it had.
-function applyAttentionFrame(sessionId: string, waiting: boolean, deps: Pick<ConnectionDeps, "setWaiting">): void {
+function applyAttentionFrame(entry: PtyEntry, sessionId: string, waiting: boolean, deps: Pick<ConnectionDeps, "setWaiting">): void {
+  coveredBy.delete(entry);
   deps.setWaiting(sessionId, waiting, waiting ? MARKED_UNREAD_EVENT : undefined);
 }
 
@@ -267,7 +278,7 @@ export function createConnectionHandlers(deps: ConnectionDeps) {
       } else if (msg.type === "view" && typeof msg.active === "boolean") {
         applyViewFrame(entry, sessionId, { active: msg.active, covered: msg.covered === true }, deps);
       } else if (msg.type === "attention" && typeof msg.waiting === "boolean") {
-        applyAttentionFrame(sessionId, msg.waiting, deps);
+        applyAttentionFrame(entry, sessionId, msg.waiting, deps);
       } else if (msg.type === "input" && typeof msg.data === "string") {
         applyInputFrame(entry, sessionId, msg.data, deps);
       } else if (msg.type === "exitCopyMode" && entry.tmux) {
