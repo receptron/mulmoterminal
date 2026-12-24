@@ -23,7 +23,6 @@ const {
   watchOtherWrites,
   writeCount,
 } = await import("../../../server/session/write-to-session.js");
-const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
 const { createConnectionHandlers } = await import("../../../server/session/pty/pty-connection.js");
 const { fakePty, fakePtyEntry } = await import("../../helpers/fakePtyEntry");
 
@@ -49,7 +48,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("counts for both, with a Ctrl-C among the keys", async () => {
+it("counts for both, but a Ctrl-C only as a key: it may have gone to a popup over the other", async () => {
   noteInput(CELL, "\u001b[B", CLIENT);
   await settle();
   expect([seenBy(CELL), seenBy(OTHER)]).toEqual([
@@ -57,9 +56,13 @@ it("counts for both, with a Ctrl-C among the keys", async () => {
     [true, true, true, false],
   ]);
   noteInput(CELL, "\u0003", CLIENT);
-  expect(seenBy(OTHER)).toEqual([true, true, true, false]);
   await settle();
-  expect(seenBy(OTHER)).toEqual([true, true, true, true]);
+  noteInput(CELL, "\u0003", CLIENT);
+  await settle();
+  expect([seenBy(CELL), seenBy(OTHER)]).toEqual([
+    [true, true, true, true],
+    [true, true, true, false],
+  ]);
 });
 
 it.each([
@@ -92,18 +95,24 @@ it("counts from when it was typed: not for a dialog that opened since", async ()
   expect(otherWriteCount(OTHER)).toBe(1);
 });
 
+it("tells a key from the dialog that opened in the same tick, and with the clock set back", async () => {
+  noteInput(CELL, "\u001b[B", CLIENT);
+  watchOtherWrites(OTHER, "opened since");
+  await settle();
+  expect(otherWriteCount(OTHER)).toBe(0);
+  vi.setSystemTime(Date.now() - 100_000);
+  noteInput(OTHER, "\u001b[B");
+  noteInput(CELL, "\u001b[B", CLIENT);
+  expect([otherWriteCount(OTHER), lastWriteMs(OTHER)]).toEqual([2, Date.now()]);
+});
+
 it("does not take back what was typed in the other's own cell since", async () => {
   noteInput(CELL, "x", CLIENT);
   await vi.advanceTimersByTimeAsync(60);
-  noteInput(OTHER, "\u0003");
+  noteInput(OTHER, "x");
   const last = Date.now();
   await settle();
   expect([lastWriteMs(OTHER), Date.now() - msSinceUserInput(OTHER)]).toEqual([last, last]);
-  noteInput(CELL, "\u0003", CLIENT);
-  await vi.advanceTimersByTimeAsync(100);
-  noteInput(OTHER, "\u0003");
-  await vi.advanceTimersByTimeAsync(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS);
-  expect(ctrlCWouldExit(OTHER)).toBe(true);
 });
 
 it("does not take an Enter for an answer to the other one's startup screen", async () => {

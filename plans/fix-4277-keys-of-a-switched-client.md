@@ -19,8 +19,9 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
 - What is typed while it shows another session counts for that one as well: how much was typed since a dialog opened, and when.
   It counts at once for the session last known, and for the one tmux then names, at the time it was typed. Being told of one
   key too many only makes the host wait or refuse.
-- A Ctrl-C is the exception. After one the host takes the input box to be empty and sends without clearing it, so one too many
-  would send a draft along. It counts only when the client showed that session before the key and still does after it.
+- A Ctrl-C counts as a key like any other, not as a Ctrl-C. After one the host takes the input box to be empty and sends without
+  clearing it. The key may have gone to a popup over that session, and a draft would then be sent along.
+- A key does not count for a dialog that opened after it was typed.
 - The other session need not have a terminal here: it can have lost its own client and still hold its dialog.
 - The cell's own session is counted as before.
 - An Enter is not taken for an answer to the other session's startup screen: it may have been the one that picked the session.
@@ -28,8 +29,10 @@ Reproduced with a real tmux: after `switch-client`, what is written to the pty o
 
 ## Not covered
 
-- Until tmux has answered, an answer sent from elsewhere does not know of the first keys after a switch, nor a send of a Ctrl-C.
+- Until tmux has answered, an answer sent from elsewhere does not know of the first keys after a switch.
 - The cell's own session is still counted for keys that went to the other, as before, a Ctrl-C included.
+- A message sent to the other session within the moment after a Ctrl-C typed there may clear its box with a second one, which exits
+  the agent, as before.
 - A client that is not a cell's (a tmux attached in another terminal), as before.
 - Item 2 is done in #4263. Item 3 (a second server on the same home) is out of scope: the maintainer decided on #4053 that two
   servers sharing a home need not agree.

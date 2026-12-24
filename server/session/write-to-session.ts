@@ -62,7 +62,10 @@ const writeToWhoeverRuns = (sessionId: string, chunk: string): WriteOutcome =>
 //
 // One entry per session with a live question, reset when the next one opens and dropped when the
 // session is reaped.
-const watched = new Map<string, { since: number; count: number }>();
+const watched = new Map<string, { openedAs: number; count: number }>();
+// Orders the dialogs and the keys heard of late: a clock can be set back, and two of them can share its tick.
+let order = 0;
+const nextInOrder = (): number => (order += 1);
 // Which dialog the count belongs to. Opening the next one resets the count, so an answer paused
 // between keys would read zero again and carry on into the new dialog; it checks this instead.
 const opened = new Map<string, number>();
@@ -72,7 +75,7 @@ const owner = new Map<string, string>();
 
 /** Start (or restart) counting for this session's newly opened dialog, `dialog` naming it. */
 export const watchOtherWrites = (sessionId: string, dialog: string): void => {
-  watched.set(sessionId, { since: Date.now(), count: 0 });
+  watched.set(sessionId, { openedAs: nextInOrder(), count: 0 });
   opened.set(sessionId, (opened.get(sessionId) ?? 0) + 1);
   owner.set(sessionId, dialog);
 };
@@ -102,25 +105,25 @@ export const lastWriteMs = (sessionId: string): number | null => lastWriteAt.get
 const writeCounts = new Map<string, number>();
 export const writeCount = (sessionId: string): number => writeCounts.get(sessionId) ?? 0;
 
-// A key heard of late must not take back a later one.
-const setLatest = (clock: Map<string, number>, sessionId: string, at: number): void => {
-  clock.set(sessionId, Math.max(at, clock.get(sessionId) ?? 0));
+const countWrite = (sessionId: string): void => void writeCounts.set(sessionId, writeCount(sessionId) + 1);
+
+const noteWrite = (sessionId: string): void => {
+  lastWriteAt.set(sessionId, Date.now());
+  countWrite(sessionId);
 };
 
-const noteWrite = (sessionId: string, at = Date.now()): void => {
-  setLatest(lastWriteAt, sessionId, at);
-  writeCounts.set(sessionId, writeCount(sessionId) + 1);
+const countForDialog = (sessionId: string): void => {
+  const seen = watched.get(sessionId);
+  if (seen !== undefined) watched.set(sessionId, { ...seen, count: seen.count + 1 });
 };
 
 /** Say that something other than an answer has typed here — for a writer that holds its own pty.
  *  The browser's keystroke path does its own write (it already has the entry, and going through a
  *  registry lookup on every keypress would drop input in any window where the two disagree).
- *  It counts only while an answer is listening; the time is kept always. `at` is when it was typed, for a
- *  writer that hears of it later: what was typed before the dialog opened did nothing to it. */
-export const noteOtherWrite = (sessionId: string, at = Date.now()): void => {
-  noteWrite(sessionId, at);
-  const seen = watched.get(sessionId);
-  if (seen !== undefined && at >= seen.since) watched.set(sessionId, { ...seen, count: seen.count + 1 });
+ *  It counts only while an answer is listening; the time is kept always. */
+export const noteOtherWrite = (sessionId: string): void => {
+  noteWrite(sessionId);
+  countForDialog(sessionId);
 };
 
 // The tail of a reply that arrived split across frames, per session. The socket breaks where it
@@ -168,13 +171,25 @@ export const ctrlCWouldExit = (sessionId: string, now = Date.now()): boolean => 
 // Typed into this session from the cell of another one, whose tmux client was switched to it. The session need not have a
 // terminal here: it can have lost its own client and still hold its dialog. An Enter is left out of the startup hold: it may
 // have been tmux's own, picking the session.
+//
+// Nor is a Ctrl-C counted as one: it may have gone to a popup over the session, and the host would then take the input box to
+// be empty and send the draft in it along.
+const setLatest = (clock: Map<string, number>, sessionId: string, at: number): void => {
+  clock.set(sessionId, Math.max(at, clock.get(sessionId) ?? 0));
+};
+interface LateKey {
+  at: number;
+  typedAs: number;
+}
 const shownSessions = createShownSessionWatch({
   shownBy: (clientPid) => tmuxSessionShownBy(clientPid),
-  noteTyped: (sessionId, at) => {
+  noteTyped: (sessionId, { at, typedAs }: LateKey) => {
     setLatest(lastUserInputAt, sessionId, at);
-    noteOtherWrite(sessionId, at);
+    setLatest(lastWriteAt, sessionId, at);
+    countWrite(sessionId);
+    // What was typed before the dialog opened did nothing to it.
+    if (typedAs > (watched.get(sessionId)?.openedAs ?? 0)) countForDialog(sessionId);
   },
-  noteCtrlC: (sessionId, at) => setLatest(lastCtrlCAt, sessionId, at),
 });
 
 /** Classify one chunk of terminal input and count it if the user produced it. `clientPid` is the tmux client it goes through. */
@@ -187,7 +202,7 @@ export const noteInput = (sessionId: string, data: string, clientPid?: number): 
     lastUserInputAt.set(sessionId, Date.now());
     noteOtherWrite(sessionId);
     noteUserTypedAtStartup(sessionId, data);
-    if (clientPid !== undefined) shownSessions.typedIn(sessionId, clientPid, { at: Date.now(), isCtrlC: carriesCtrlC(data) });
+    if (clientPid !== undefined) shownSessions.typedIn(sessionId, clientPid, { at: Date.now(), typedAs: nextInOrder() });
   }
 };
 
