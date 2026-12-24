@@ -91,7 +91,9 @@ key lives in the environment, so that one still needs a restart.
 ![The Settings modal — the sidebar scrolled to show Appearance down to Sessions, with Theme open and its Create a theme… button](../images/config-settings-modal.png)
 
 The **sidebar** groups the sections and shows one at a time; on a phone it becomes a picker above the
-section. **Voice input** appears only on a machine that can transcribe.
+section. **Voice input** appears only on a machine that can transcribe. While the settings have not been
+read yet, for example because the server is restarting, a section that saves to `config.json` says so
+instead, with a **Read again** button.
 
 A button that hands a section over to a skill — "Create a theme…", "Configure notifications…" —
 **asks first**. It starts an agent session in a new grid cell, so the dialog says what will happen

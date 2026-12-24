@@ -55,6 +55,7 @@ import { setHeaderConfigSummary } from "./headerConfigSummary";
 import { setGlobalHeaderChips } from "./headerChipsConfig";
 import { setGlobalHeaderButtons } from "./headerButtonsConfig";
 import { postConfigField } from "./postConfigField";
+import { configAdopted, noteConfigAdopted } from "./configAdopted";
 import { configWritesTaken, noteConfigWriteTaken } from "./configWrites";
 import { createWholeListSaver } from "./wholeListSaver";
 import { postEntryChange, type EntryChange } from "./configEntryChange";
@@ -622,6 +623,8 @@ const readRepoDirs = (raw: Record<string, unknown>): Record<string, string> => {
 // replacing it: this is called with one repo's answer, and a whole-map write would drop every
 // other repo's choice.
 async function saveRepoDir(repo: string, dir: string): Promise<boolean> {
+  // Nothing to merge into yet, so the write would be the whole map.
+  if (!configAdopted.value) return false;
   const r = await postConfigField("repoDirs", { ...repoDirs.value, [repo]: dir }, { explain: false });
   if (r.ok) repoDirs.value = isRecord(r.value) ? readRepoDirs(r.value) : repoDirs.value;
   return r.ok;
@@ -795,6 +798,7 @@ function createConfigReader({ defaultCwd, snapshotVersion, adoptServerPresets, m
       adoptListConfig(c, lists);
       applyGlobalSettings(c, pinsMark, jobsMark);
       adoptServerSideSettings(c);
+      noteConfigAdopted();
       await migrateLegacyRecents();
       // Asked again after that await: a view that went away during it must not start a check.
       if (stale()) return true;

@@ -1,6 +1,7 @@
 // #4260. The Settings modal explains a save that failed, whichever section the control is in.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { noteConfigAdopted } from "../../../../src/composables/configAdopted";
 import AppSettingsModal from "../../../../src/components/AppSettingsModal.vue";
 import { settingsControlsEn as en } from "../../../../src/i18n/settingsControls/en";
 import { settingsControlsJa as ja } from "../../../../src/i18n/settingsControls/ja";
@@ -9,6 +10,8 @@ import { settingsControlsZhCN as zhCN } from "../../../../src/i18n/settingsContr
 import { settingsControlsZhTW as zhTW } from "../../../../src/i18n/settingsControls/zh-TW";
 import { i18n } from "../../../../src/i18n";
 import { configSaveFailure, forgetConfigSaveFailure, noteConfigSaveFailed, type ConfigSaveReason } from "../../../../src/composables/configSaveFailure";
+
+noteConfigAdopted();
 
 const server = { refusal: null as Record<string, unknown> | null };
 beforeEach(() => {
