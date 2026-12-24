@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { diskVersion, previewQuery, previewSrcFor, previewTabUrl, rawFileSrc } from "../../../src/components/filesPreviewSrc";
+import { diskVersion, previewQuery, previewSrcFor, previewTabUrl, rawFileSrc, remotePreviewTabUrl } from "../../../src/components/filesPreviewSrc";
 import { browseQuery } from "../../../src/components/filesPaneApi";
 import { MD_PREVIEW_EMBED_PARAM, MD_PREVIEW_TOKEN_PARAM } from "../../../common/mdPreviewMessage";
 
@@ -222,5 +222,26 @@ describe("previewTabUrl", () => {
 
   it("escapes a path that would otherwise end the query", () => {
     expect(previewTabUrl("markdown", "/proj", "a&b.md")).toBe("/api/files/browse/md?cwd=%2Fproj&path=a%26b.md");
+  });
+});
+
+describe("remotePreviewTabUrl", () => {
+  it.each([
+    ["markdown", "a.md", "/remote/lx/bytes/api/files/browse/md?cwd=%2Fproj&path=a.md"],
+    ["table", "a.csv", "/remote/lx/bytes/api/files/browse/table?cwd=%2Fproj&path=a.csv"],
+    ["json", "a.json", "/remote/lx/bytes/api/files/browse/json?cwd=%2Fproj&path=a.json"],
+    ["gatecrasher", ".gatecrasher/policy.json", "/remote/lx/bytes/api/files/browse/gatecrasher?cwd=%2Fproj&path=.gatecrasher%2Fpolicy.json"],
+    ["svg", "a.svg", "/remote/lx/bytes/api/files/raw?cwd=%2Fproj&path=a.svg"],
+  ] as const)("opens a %s through the host's byte proxy", (kind, pathRel, url) => {
+    expect(remotePreviewTabUrl("lx", kind, "/proj", pathRel)).toBe(url);
+  });
+
+  it.each([
+    ["an HTML page", "html", "/proj", "a.html"],
+    ["a file outside the root", "markdown", "/proj", "/elsewhere/a.md"],
+    ["an SVG outside the root", "svg", "/proj", "/elsewhere/a.svg"],
+    ["no root", "markdown", null, "a.md"],
+  ] as const)("offers none for %s", (_what, kind, cwd, pathRel) => {
+    expect(remotePreviewTabUrl("lx", kind, cwd, pathRel)).toBeNull();
   });
 });

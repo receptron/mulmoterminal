@@ -3,6 +3,7 @@
 // links on the host. A file from another machine served under this origin is held by the remote's own
 // policy, so the policy must be there, and nothing else of the remote's headers crosses.
 import { describe, it, expect } from "vitest";
+import { renderedTabDoc, tabToolLabelsFor } from "../../../../server/files/renderedTabTools";
 import { bytesPlan, rewriteRenderedDoc, sandboxes } from "../../../../server/backends/hostGateway/remoteBytes";
 
 const headersOf =
@@ -110,6 +111,51 @@ describe("rewriteRenderedDoc", () => {
     expect(rewriteRenderedDoc(html, "lx")).toBe(
       `<img src="/remote/lx/bytes/api/files/raw?cwd=%2Fsrv&amp;path=a.png"><img src='/remote/lx/bytes/api/files/raw?path=b.png'><div style="background:url(/remote/lx/bytes/api/files/raw?path=c.png)">`,
     );
+  });
+  it("leaves the file's own source as it is, in a document for a tab of its own", () => {
+    const source = "![a](/api/files/raw?path=a.png)";
+    const doc = renderedTabDoc({
+      html: `<img src="/api/files/raw?path=a.png">`,
+      source,
+      title: "a.md",
+      style: "",
+      nonce: "n",
+      labels: tabToolLabelsFor("en", "markdown"),
+    });
+    const rewritten = rewriteRenderedDoc(doc, "lx");
+    expect(rewritten).toBe(doc.replace('<img src="/api', '<img src="/remote/lx/bytes/api'));
+    expect(rewritten.split(source)).toHaveLength(doc.split(source).length);
+  });
+
+  // Raw HTML in a Markdown file can say anything the toolbar does, and an older remote serves it with no toolbar before it.
+  const TOOLBAR = `<div class="tab-tools" role="toolbar" aria-label="x">`;
+  const DATA = `<script type="application/json" data-tab-source>`;
+  const SHOWN = `<pre id="tab-source" hidden style="display:none !important"><code>`;
+  const PICTURE = `<img src="/api/files/raw?path=a.png">`;
+  it.each([
+    ["beside an empty toolbar", `<body><div class="tab-tools"></div>${PICTURE}<pre>x</pre>`],
+    ["in the shown source", `<body>${TOOLBAR}${DATA}"x"</script></div>${SHOWN}x${PICTURE}</code></pre>`],
+    ["between the two sources", `<body>${TOOLBAR}${DATA}"x"</script>${PICTURE}</div>${SHOWN}x</code></pre>`],
+    [
+      "on a button of the toolbar",
+      `<body>${TOOLBAR}${DATA}"x"</script><button style="background:url('/api/files/raw?path=a.png')">x</button></div>${SHOWN}x</code></pre>`,
+    ],
+    [
+      "with the shown source in a button's attribute",
+      `<body>${TOOLBAR}${DATA}"x"</script><button title='></div>${SHOWN}' style="background:url('/api/files/raw?path=a.png')"></button>`,
+    ],
+    ["with no end to the shown source", `<body>${TOOLBAR}${DATA}"x"</script></div>${SHOWN}x${PICTURE}`],
+    ["with the toolbar further down", `<body><p>x</p>${TOOLBAR}${DATA}"x"</script></div>${SHOWN}x${PICTURE}</code></pre>`],
+    [
+      "with the marks in its own attribute",
+      `<body><img title='${TOOLBAR}${DATA}' src="/api/files/raw?path=a.png" alt='</script></div>${SHOWN}x</code></pre>'>`,
+    ],
+    [
+      "with the marks in the toolbar's attribute",
+      `<body><div class="tab-tools" role="toolbar" aria-label="x" title='>${DATA}' style="background:url('/api/files/raw?path=a.png')"></script></div>${SHOWN}x</code></pre>`,
+    ],
+  ])("points a picture at the host when the file imitates the toolbar: %s", (_where, html) => {
+    expect(rewriteRenderedDoc(html, "lx")).toBe(html.replace("/api/files/raw?", "/remote/lx/bytes/api/files/raw?"));
   });
   it("leaves every other link alone", () => {
     const html = `<a href="/api/files/rawx?a">x</a> text /api/files/raw?path=a <script src="/api/files/mermaid/1/m.mjs"></script> <img src="https://example.com/api/files/raw?x">`;
