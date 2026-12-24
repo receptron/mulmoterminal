@@ -87,13 +87,21 @@ afterEach(async () => {
 });
 
 const act = (type: string): boolean => (document.activeElement ?? document.body).dispatchEvent(new Event(type, { bubbles: true }));
-/** What a press does: the keyboard moves between its two halves, and leaves whatever had it when `target` takes none. */
-const pressOn = async (target: HTMLElement | null): Promise<void> => {
+/** The browser is done with what the user did: what takes the keyboard after this does so by itself. */
+const settle = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve));
+  await flushPromises();
+};
+/** The first half of a press: the keyboard moves at once, and leaves whatever had it when `target` takes none. */
+const pressDown = (target: HTMLElement | null): void => {
   press();
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   target?.focus();
+};
+const pressOn = async (target: HTMLElement | null): Promise<void> => {
+  pressDown(target);
+  await settle();
   act("pointerup");
-  await flushPromises();
 };
 const added: Element[] = [];
 const add = (html: string): HTMLElement => {
@@ -134,11 +142,27 @@ describe("another tile of the same page, gone to while a chat is starting", () =
     expect(mayType.get(STARTED_FIRST)).toBe(false);
   });
 
+  it("keeps it while the press is still held, as for selecting output", async () => {
+    const { finish } = await onTiles();
+    pressDown(terminalIn(1));
+    await finish();
+    expect(mayType.get(STARTED_FIRST)).toBe(false);
+  });
+
+  it("keeps it once typed in, though it took it by itself", async () => {
+    const { finish } = await onTiles();
+    await pressOn(null);
+    terminalIn(1).focus();
+    act("keydown");
+    await finish();
+    expect(mayType.get(STARTED_FIRST)).toBe(false);
+  });
+
   it("keeps it when gone to with a key", async () => {
     const { finish } = await onTiles();
     act("keydown");
     terminalIn(1).focus();
-    act("keyup");
+    await settle();
     await finish();
     expect(mayType.get(STARTED_FIRST)).toBe(false);
   });
@@ -152,10 +176,13 @@ describe("another tile of the same page, gone to while a chat is starting", () =
     expect(mayType.get(STARTED_FIRST)).toBe(true);
   });
 
-  it("does not hold it back for a terminal that took it by itself", async () => {
+  it("does not hold it back for a terminal that took it by itself, a press being held or not", async () => {
     const { finish } = await onTiles();
-    await pressOn(null);
+    pressDown(null);
+    await settle();
     terminalIn(1).focus();
+    act("pointerup");
+    await settle();
     await finish();
     expect(mayType.get(STARTED_FIRST)).toBe(true);
   });
@@ -191,6 +218,8 @@ describe("a text field of the screen a chat was asked for on", () => {
     ["a button", "<button data-control></button>"],
     ["a checkbox", '<input data-control type="checkbox">'],
     ["a radio button", '<input data-control type="radio">'],
+    ["a slider", '<input data-control type="range" value="5">'],
+    ["a colour", '<input data-control type="color" value="#112233">'],
     ["text that is not editable", '<div data-control contenteditable="false" tabindex="0"></div>'],
     ["a terminal in a collection's pane", '<div data-uid="1"><textarea data-control class="xterm-helper-textarea"></textarea></div>'],
   ])("is not what this is: %s", async (_what, html) => {
@@ -212,6 +241,51 @@ describe("a text field of the screen a chat was asked for on", () => {
     await pressOn(add("<button data-control></button>"));
     await finish();
     expect(place()).toBe(then);
+  });
+
+  it("keeps the screen for a reply left in one field, whatever is gone to next", async () => {
+    const finish = await onBoard();
+    const field = add("<textarea data-control></textarea>");
+    await pressOn(field);
+    type(field, TEXT);
+    const next = add("<textarea data-control></textarea>");
+    await pressOn(next);
+    type(next, TEXT);
+    next.remove();
+    await pressOn(add("<textarea data-control></textarea>"));
+    await pressOn(null);
+    await finish();
+    expect(place()).toBe("githubBoard");
+  });
+
+  it("keeps the screen for text put in a field that was not gone to, as by dictation", async () => {
+    const finish = await onBoard();
+    await pressOn(null);
+    const field = add("<textarea data-control></textarea>");
+    field.focus();
+    type(field, TEXT);
+    field.blur();
+    await finish();
+    expect(place()).toBe("githubBoard");
+  });
+
+  it("keeps the screen for a field an assistive click goes to", async () => {
+    const finish = await onBoard();
+    await pressOn(null);
+    act("click");
+    add("<textarea data-control></textarea>").focus();
+    await finish();
+    expect(place()).toBe("githubBoard");
+  });
+
+  it("does not keep the screen for a field that only took the keyboard by itself, or that came filled in", async () => {
+    const finish = await onBoard();
+    await pressOn(null);
+    add("<textarea data-control></textarea>").focus();
+    await pressOn(add('<input data-control value="filled in">'));
+    await pressOn(null);
+    await finish();
+    expect(onScreen()).toBe(STARTED_FIRST);
   });
 
   it("does not keep the screen when it is the one they asked from, or is gone", async () => {

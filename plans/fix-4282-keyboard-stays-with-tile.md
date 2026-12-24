@@ -8,9 +8,12 @@ card went away with the board (from the triage of #4284).
 
 ## Fix
 
-Where the user goes to type is noted too, right after each thing they do: a tile, or a text field outside the tiles. Once that is
-another one than at the first press after asking, the chat is placed aside, as for any other choice. A field left with text in it
-counts until it is emptied, sent or gone, so a reply is not lost by pressing a button beside it.
+`src/composables/typingPlace.ts` notes where the user goes to type: the last tile, and every text field outside the tiles. Only what
+follows from something they do counts: the keyboard moving right after a press or a key, or typing itself. Once that is another place
+than at the first press after asking, the chat is placed aside, as for any other choice.
+
+A field that was left still counts while it holds what the user wrote in it, so a reply is not lost by pressing a button beside it or
+by going to another field. Which inputs are text fields is a list of the types that are, not of the ones that are not.
 
 ## Not counted, on purpose
 
