@@ -14,6 +14,8 @@ vi.mock("../../../src/composables/usePubSub", () => ({
 }));
 
 const WORKSPACE = "/w";
+// The server answers with the directory it runs the session in, which can be another spelling of the one asked for.
+const RUNS_IN = "/private/w";
 const uuid = (n: number, digit: string): string =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
 const cellOf = (uid: number, cwd: string): Cell => ({ uid, id: uuid(uid, "c"), session: uuid(uid, "a"), cwd });
@@ -70,15 +72,18 @@ async function gridAt(path: string, cells: Cell[], expanded: number | null = nul
     grid.vm.$emit("close", enlargedCell()?.uid);
     await flushPromises();
   };
-  /** The enlarged cell starts its session, saying what TerminalCell says as it does. */
-  const startEnlarged = async (session: string): Promise<void> => {
+  /** The enlarged cell starts its session, saying what TerminalCell says as it does. Its slot is announced instead when
+   *  the cell has left the screen before the answer (useTerminalConnections.ts). */
+  const startEnlarged = async (session: string, onScreen = true): Promise<void> => {
     const cell = enlargedCell();
     if (!cell) throw new Error("nothing is enlarged");
     grid.vm.$emit("agent", cell.uid, { agent: "claude", customAgent: null, account: null });
     await flushPromises();
-    announceSlotSession(cellSlotKey(cell.id), session, WORKSPACE);
-    grid.vm.$emit("session", cell.uid, session);
-    grid.vm.$emit("cwd", cell.uid, WORKSPACE);
+    if (onScreen) {
+      grid.vm.$emit("session", cell.uid, session);
+      await flushPromises();
+      grid.vm.$emit("cwd", cell.uid, RUNS_IN);
+    } else announceSlotSession(cellSlotKey(cell.id), session, RUNS_IN);
     await flushPromises();
   };
   return { enlargedCell, closeEnlarged, startEnlarged };
@@ -152,7 +157,10 @@ describe("a conversation closed in the office", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  it("closed by the server, stores the new one and nothing else over what another tab stored", async () => {
+  it.each([
+    ["on screen", true],
+    ["off screen", false],
+  ])("closed by the server, stores the new one, answered %s, and nothing else over what another tab stored", async (_where, onScreen) => {
     const { enlargedCell, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE), cellOf(1, "/repo")]);
     const theirs = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
     const parked = theirs.cells.map((cell: Cell) => (cell.uid === 1 ? { ...cell, parked: true } : cell));
@@ -160,14 +168,21 @@ describe("a conversation closed in the office", () => {
     localStorage.setItem(OFFICE_SHOWN_KEY, "theirs");
     announceClosedSlot(cellSlotKey(enlargedCell()?.id ?? ""));
     await flushPromises();
-    await startEnlarged(uuid(9, "a"));
+    await startEnlarged(uuid(9, "a"), onScreen);
     const stored = JSON.parse(localStorage.getItem(STATE_KEY) ?? "{}");
     expect(stored.sortMode).toBe("auto");
-    expect(stored.cells.map(({ session, parked: isParked }: Cell) => [session, isParked ?? false])).toEqual([
-      [uuid(1, "a"), true],
-      [uuid(9, "a"), false],
+    expect(stored.cells.map(({ session, cwd, parked: isParked }: Cell) => [session, cwd, isParked ?? false])).toEqual([
+      [uuid(1, "a"), "/repo", true],
+      [uuid(9, "a"), RUNS_IN, false],
     ]);
     expect(localStorage.getItem(OFFICE_SHOWN_KEY)).toBe("theirs");
+  });
+
+  it("closed by the user, remembers the new one as the conversation the office showed", async () => {
+    const { closeEnlarged, startEnlarged } = await gridAt("/office", [cellOf(0, WORKSPACE)]);
+    await closeEnlarged();
+    await startEnlarged(uuid(9, "a"));
+    expect(localStorage.getItem(OFFICE_SHOWN_KEY)).toBe(uuid(9, "a"));
   });
 
   it("on the terminals, still gives it to the cell beside it", async () => {

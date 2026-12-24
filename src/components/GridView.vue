@@ -19,8 +19,6 @@ import { rosterRow, type RosterLookups, type RowChrome } from "./rosterRow";
 import { markUnreadSlot } from "./markUnreadKey";
 import type { BundledSkillName } from "../../common/bundledSkills";
 import {
-  setSession,
-  setCwd,
   setCellAgent,
   setCellParked,
   closeCell,
@@ -351,8 +349,7 @@ function onAddTerminal() {
   }
   toggleLaunchPanel(null); // the cap lives there now, so every entry point shares it
 }
-const onSession = (uid: number, id: string) => (state.value = setSession(state.value, uid, id));
-const onCwd = (uid: number, cwd: string) => (state.value = setCwd(state.value, uid, cwd));
+const { onSession, onCwd } = gridSaves;
 const onAgent = (uid: number, report: AgentReport) => (state.value = setCellAgent(state.value, uid, report.agent, report.customAgent, report.account));
 const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(state.value, uid, parked));
 // Pass the on-screen order so closing the zoomed cell stays zoomed on its filmstrip

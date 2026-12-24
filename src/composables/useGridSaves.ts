@@ -38,9 +38,35 @@ export function useGridSaves(state: Ref<GridState>) {
     if (cell.session !== id || cell.cwd !== cwd || cell.opened || cell.autoStart) answer(cell, id, cwd);
   });
   onBeforeUnmount(offSlotSession);
+  // Cells started in place of one the server closed. Nobody here asked for them, so what they say of themselves is saved alone too.
+  const startedForClose = new Set<number>();
+  const saidByCell = (uid: number, session: (cell: Cell) => string | null, cwd: string | null, change: () => GridState): void => {
+    const cell = startedForClose.has(uid) ? state.value.cells.find((candidate) => candidate.uid === uid) : undefined;
+    if (!cell) state.value = change();
+    else if (change() !== state.value) answer(cell, session(cell), cwd);
+  };
   return {
     /** `drop` takes the cell out of the grid, for a close the server told of. */
-    dropForClose: (cell: Cell, drop: (cell: Cell) => void): void => changeOneCell(cell, null, () => drop(cell)),
+    dropForClose: (cell: Cell, drop: (cell: Cell) => void): void => {
+      const before = new Set(state.value.cells.map(({ uid }) => uid));
+      changeOneCell(cell, null, () => drop(cell));
+      state.value.cells.filter(({ uid, autoStart }) => autoStart && !before.has(uid)).forEach(({ uid }) => startedForClose.add(uid));
+    },
+    /** A cell on screen has its session, or the directory the server runs it in. */
+    onSession: (uid: number, id: string): void =>
+      saidByCell(
+        uid,
+        () => id,
+        null,
+        () => setSession(state.value, uid, id),
+      ),
+    onCwd: (uid: number, cwd: string): void =>
+      saidByCell(
+        uid,
+        ({ session }) => session,
+        cwd,
+        () => setCwd(state.value, uid, cwd),
+      ),
     /** The server has answered for a cell that keeps its session and is not opening it any more. */
     answered: (cell: Cell): void => answer(cell, cell.session, cell.cwd),
   };
