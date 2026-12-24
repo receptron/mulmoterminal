@@ -14,10 +14,13 @@ conversations in temporary directories.
 - `placeStartedChat` keeps what the grid refused (`chatsWithoutCell.ts`), so every start through it is covered.
 - **Open** (`openWithoutCell.ts`) places the same sessions again, in the order the grid refused them, as many as there is room for. It
   is off while the grid is full.
-- Each is asked about first. One that another window or tab has is left there: attaching would take it away. One that ended is not
-  opened: the server would start an empty session in its place. The bar says so for both. One the server does not answer for stays.
-- A session runs on without a terminal, so the same request is enough, with no directory to resume it from. An issue's session that was
-  there already carries its directory, and is opened even if it does not run.
+- Each is asked about first, and opened only when the server shows it is there to go on with: nothing has it open, and it runs, or it
+  is an issue's session found to reopen (`resumedIn`) whose directory lists its conversation. Attaching to one another window has would
+  take it away, and one that is not there would be replaced by an empty session. The bar says why the others were not opened; those that
+  could not be checked stay.
+- The check and the attach are two requests, as everywhere a session is opened (launcher, command palette, Library): another window can
+  attach in between, and is then told its session went on here.
+- Opening turns a sorted grid to the page the session is on, which is not where it was inserted. Other starts keep their page.
 - One that gets a cell any other way is forgotten, and Dismiss forgets them all. A chat started from a collection is listed in that
   collection's pane once it has a cell.
 - The bar is over every screen, and hidden during a modal dialog.

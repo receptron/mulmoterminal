@@ -11,11 +11,12 @@ const { t } = useI18n();
 const full = computed(() => paletteTerminals.value?.full() ?? true);
 const count = computed(() => chatsWithoutCell.value.length);
 const lines = computed(() => {
-  const { ended, elsewhere } = chatsNotOpened.value;
+  const { ended, elsewhere, unchecked } = chatsNotOpened.value;
   return [
     ...(count.value > 0 ? [t(full.value ? "noCell.full" : "noCell.room", { count: count.value }, count.value)] : []),
     ...(ended > 0 ? [t("noCell.ended", { count: ended }, ended)] : []),
     ...(elsewhere > 0 ? [t("noCell.elsewhere", { count: elsewhere }, elsewhere)] : []),
+    ...(unchecked > 0 ? [t("noCell.unchecked", { count: unchecked }, unchecked)] : []),
   ];
 });
 

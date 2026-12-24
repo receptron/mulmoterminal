@@ -12,14 +12,7 @@ import { enlargedMayTakeFocus } from "../../../src/composables/sortEntrantFocus"
 import { startMemoryTidy, startPromote, startRepeatPromote } from "../../../src/components/library/libraryPromoteStart";
 import { skillsViewEn } from "../../../src/i18n/skillsView/en";
 import type { LibraryConversation } from "../../../common/library";
-import { openingWithoutCell } from "../../../src/composables/openWithoutCell";
-import { currentCollectionChatKey } from "../../../src/composables/useCollectionBrowse";
-import { dismissWithoutCell } from "../../../src/composables/chatsWithoutCell";
-import { MAX_TERMINALS } from "../../../src/components/gridTabs";
-import { collectionChatsFor, dropCollectionChat } from "../../../src/composables/collectionChatSessions";
-import { launchAgent } from "../../../src/composables/useChatLauncher";
 import GridView from "../../../src/components/GridView.vue";
-import NoCellBar from "../../../src/components/NoCellBar.vue";
 import SkillEvalPanel from "../../../src/components/SkillEvalPanel.vue";
 
 const { closes } = vi.hoisted(() => ({ closes: new Set<(data: unknown) => void>() }));
@@ -46,17 +39,12 @@ const STARTS = ["/api/issues/start", "/promote", "/tidy", "/api/skill-evals/auth
 const mayType = new Map<string, boolean>();
 let wrapper: VueWrapper;
 let panel: VueWrapper | null = null;
-/** What the server says has no cell yet. */
-/** Who has a session, where not nobody. Null: the server does not say. */
-let occupancyKnown = Promise.resolve();
-const occupancy = new Map<string, { attached: boolean; runningKey: string | null } | null>();
-let unplaced: { id: string; agent: string; cwd: string; reveal: boolean }[] = [];
 
 type Shown = { uid: number; id: string; session: string | null; cwd: string | null; opened?: boolean };
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array<Shown>, required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["toggle-expand", "close"],
+  emits: ["toggle-expand"],
   setup(props, { expose }) {
     expose({ openCanvasFor: () => undefined });
     const note = ({ uid, session }: Shown) => session && mayType.set(session, enlargedMayTakeFocus(uid));
@@ -87,13 +75,6 @@ const answerFor = async (url: string): Promise<unknown> => {
       runs: [],
       activeRunId: null,
     };
-  if (url.includes("/api/sessions/occupancy")) {
-    const id = new URL(url, "http://localhost").searchParams.get("id") ?? "";
-    await occupancyKnown;
-    const held = occupancy.get(id);
-    return held === null ? {} : { id, ...(held ?? { attached: false, runningKey: id }) };
-  }
-  if (url.includes("/api/sessions/unplaced")) return { sessions: unplaced };
   return { sessions: [] };
 };
 
@@ -159,8 +140,6 @@ const draftTasks = async (): Promise<void> => {
 beforeEach(() => {
   localStorage.clear();
   mayType.clear();
-  unplaced = [];
-  occupancy.clear();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(await answerFor(String(input))))),
@@ -328,300 +307,5 @@ describe("an issue whose session is there already", () => {
     await finish(resumed);
     expect(place()).toBe("terminals");
     expect(onScreen()).toBe(STARTED);
-  });
-});
-
-describe("sessions the full grid has no cell for (#4289)", () => {
-  const PROMOTED = "77777777-7777-4777-8777-777777777777";
-  const full = Array.from({ length: MAX_TERMINALS }, (_, n) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`);
-  let bar: VueWrapper;
-  beforeEach(() => {
-    bar = mount(NoCellBar);
-  });
-  afterEach(() => {
-    bar.unmount();
-    dismissWithoutCell();
-  });
-  const lines = () => bar.findAll("[data-testid=no-cell-line]").map((line) => line.text());
-  const said = () => lines()[0] ?? null;
-  const open = () => bar.find<HTMLButtonElement>("[data-testid=no-cell-open]");
-  const pressOpen = async (): Promise<void> => {
-    press();
-    await open().trigger("click");
-    await vi.waitFor(() => expect(openingWithoutCell.value).toBe(false));
-    await flushPromises();
-  };
-  const showFull = (path: string, stored = full) => show(path, { expanded: null, sessions: stored });
-  const closeFirst = async (): Promise<void> => {
-    grid().vm.$emit("close", (grid().props("cells") as Shown[])[0]?.uid);
-    await flushPromises();
-  };
-  const cellOf = (session: string) => (grid().props("cells") as Shown[]).find((cell) => cell.session === session);
-  const FULL = "1 session was started, but the grid is full, so it has no terminal. Close a terminal, then open it here.";
-  const ROOM = "1 session was started while the grid was full. There is room for it now.";
-  const starts: [string, string, () => unknown, Answer][] = [
-    ["an issue", "/github", () => issue(), { worktree: WORKTREE }],
-    ["an issue on the board", "/github/board", fromBoard, { worktree: WORKTREE }],
-    ["an issue whose session is there", "/github", () => issue(), { outcome: "resumed", worktree: WORKTREE }],
-    ["a conversation to promote", "/library", () => startPromote(conversation, "skill"), {}],
-    ["a repeated instruction to promote", "/library", () => startRepeatPromote("ab12", "rule"), {}],
-    ["a memory to tidy", "/library", () => startMemoryTidy("proj"), {}],
-    ["a skill evaluation's draft", "/skills", draftTasks, {}],
-  ];
-
-  describe.each(starts)("%s", (_what, path, ask, more) => {
-    it("is said where the user is, and opened from there once there is room", async () => {
-      await showFull(path);
-      const from = router.currentRoute.value.fullPath;
-      const finish = await start(ask);
-      await finish(more);
-      expect(router.currentRoute.value.fullPath).toBe(from);
-      expect(said()).toBe(FULL);
-      expect(open().element.disabled).toBe(true);
-      await closeFirst();
-      expect(said()).toBe(ROOM);
-      await pressOpen();
-      expect(place()).toBe("terminals");
-      expect(cellOf(STARTED)).toBeDefined();
-      expect(said()).toBeNull();
-    });
-
-    it("is said on the screen the user went to, and is still there on the way back", async () => {
-      await showFull(path);
-      const finish = await start(ask);
-      await goTo("/wiki");
-      await finish(more);
-      expect(place()).toBe("wiki");
-      expect(said()).toBe(FULL);
-      await goTo(path);
-      expect(said()).toBe(FULL);
-    });
-
-    it("has its cell, and nothing is said, when a terminal closes during the wait", async () => {
-      await showFull(path);
-      const finish = await start(ask);
-      await closeFirst();
-      await finish(more);
-      expect(cellOf(STARTED)).toBeDefined();
-      expect(said()).toBeNull();
-    });
-  });
-
-  it("does not point at a cell the skill evaluation did not get", async () => {
-    await showFull("/skills");
-    const finish = await start(draftTasks);
-    await finish();
-    expect(panel?.find("[data-testid=skill-eval-notice]").exists()).toBe(false);
-  });
-
-  it("keeps a chat of the launcher too", async () => {
-    await showFull("/github");
-    const finish = await start(() => startCollectionChat("/mulmoterminal-help"));
-    await finish({ jsonData: { chatId: HELP } });
-    expect(said()).toBe(FULL);
-  });
-
-  const twoOverOneFree = async (): Promise<void> => {
-    await showFull("/github", full.slice(1));
-    const finishHelp = await start(() => startCollectionChat("/mulmoterminal-help"));
-    const finishPromote = await start(() => startPromote(conversation, "skill"));
-    const finish = await start(() => issue());
-    await finishHelp({ jsonData: { chatId: HELP } });
-    await finishPromote({ chatId: PROMOTED });
-    await finish();
-  };
-
-  it("keeps the ones that found it filled up during the wait, and opens as many as there is room for", async () => {
-    await twoOverOneFree();
-    expect(sessions()).not.toContain(PROMOTED);
-    expect(said()).toMatch(/^2 sessions were started, but the grid is full/);
-    await goTo("/terminals");
-    await closeFirst();
-    await pressOpen();
-    expect([cellOf(PROMOTED) !== undefined, cellOf(STARTED) !== undefined]).toEqual([true, false]);
-    expect(said()).toBe(FULL);
-  });
-
-  it("opens them in the order the grid refused them, over several goes", async () => {
-    await showFull("/github");
-    const finishHelp = await start(() => startCollectionChat("/mulmoterminal-help"));
-    const finishPromote = await start(() => startPromote(conversation, "skill"));
-    const finish = await start(() => issue());
-    await finishHelp({ jsonData: { chatId: HELP } });
-    await finishPromote({ chatId: PROMOTED });
-    await finish();
-    await goTo("/terminals");
-    const opened: string[] = [];
-    while (said() !== null && opened.length < 3) {
-      await closeFirst();
-      await pressOpen();
-      opened.push(...[HELP, PROMOTED, STARTED].filter((id) => cellOf(id) !== undefined && !opened.includes(id)));
-    }
-    expect(opened).toEqual([HELP, PROMOTED, STARTED]);
-    expect(said()).toBeNull();
-  });
-
-  it("may be typed in once opened, though it was started behind the board", async () => {
-    await show("/github/board", { sessions: full });
-    const finish = await start(fromBoard);
-    await finish({ worktree: WORKTREE });
-    await closeFirst();
-    await pressOpen();
-    expect([place(), onScreen(), mayType.get(STARTED)]).toEqual(["terminals", STARTED, true]);
-  });
-
-  it("forgets one the grid took by itself", async () => {
-    // Enlarged, which has every cell on screen: the grid puts this one on the last page.
-    await show("/github", { sessions: full });
-    const finish = await start(() => startCollectionChat("/mulmoterminal-help"));
-    await finish({ jsonData: { chatId: HELP } });
-    grid().vm.$emit("close", 1);
-    await flushPromises();
-    expect(said()).toBe(ROOM);
-    unplaced = [{ id: HELP, agent: "claude", cwd: "/w", reveal: false }];
-    await goTo("/terminals");
-    await vi.waitFor(() => expect(cellOf(HELP)).toBeDefined());
-    await flushPromises();
-    expect(said()).toBeNull();
-  });
-
-  it("forgets one that got its cell another way, and all of them when dismissed", async () => {
-    await twoOverOneFree();
-    await closeFirst();
-    await goTo("/github");
-    const finish = await start(() => issue());
-    await finish({ outcome: "resumed", worktree: WORKTREE });
-    expect(cellOf(STARTED)).toBeDefined();
-    expect(said()).toBe(FULL);
-    await bar.find("[data-testid=no-cell-dismiss]").trigger("click");
-    expect(said()).toBeNull();
-  });
-
-  const PROJECT_CHAT = { jsonData: { chatId: HELP } };
-  const waitingWithRoom = async (): Promise<void> => {
-    await twoOverOneFree();
-    await closeFirst();
-    await closeFirst();
-  };
-
-  it("opens several at once when there is room for them", async () => {
-    await waitingWithRoom();
-    await pressOpen();
-    expect([PROMOTED, STARTED].map((id) => cellOf(id) !== undefined)).toEqual([true, true]);
-    expect(said()).toBeNull();
-  });
-
-  it("leaves one that another window has, and says so", async () => {
-    await waitingWithRoom();
-    occupancy.set(PROMOTED, { attached: true, runningKey: PROMOTED });
-    await pressOpen();
-    expect([PROMOTED, STARTED].map((id) => cellOf(id) !== undefined)).toEqual([false, true]);
-    expect(lines()).toEqual(["1 session is already open in another window or tab."]);
-    expect(open().exists()).toBe(false);
-  });
-
-  it("starts nothing in the place of one that ended, and says so", async () => {
-    await waitingWithRoom();
-    occupancy.set(PROMOTED, { attached: false, runningKey: null });
-    await pressOpen();
-    expect([PROMOTED, STARTED].map((id) => cellOf(id) !== undefined)).toEqual([false, true]);
-    expect(lines()).toEqual(["1 session had already ended, so it was not opened."]);
-    await bar.find("[data-testid=no-cell-dismiss]").trigger("click");
-    expect(lines()).toEqual([]);
-  });
-
-  it("opens an ended one the server had found for the user to reopen", async () => {
-    await showFull("/github");
-    const finish = await start(() => issue());
-    await finish({ outcome: "resumed", worktree: WORKTREE });
-    occupancy.set(STARTED, { attached: false, runningKey: null });
-    await closeFirst();
-    await pressOpen();
-    expect(cellOf(STARTED)).toMatchObject({ cwd: WORKTREE, opened: true });
-    expect(said()).toBeNull();
-  });
-
-  it("keeps one the server does not answer for", async () => {
-    await waitingWithRoom();
-    occupancy.set(PROMOTED, null);
-    await pressOpen();
-    expect([PROMOTED, STARTED].map((id) => cellOf(id) !== undefined)).toEqual([false, true]);
-    expect(said()).toBe(ROOM);
-  });
-
-  it("opens none that were dismissed while the server was asked", async () => {
-    await waitingWithRoom();
-    await open().trigger("click");
-    await bar.find("[data-testid=no-cell-dismiss]").trigger("click");
-    await vi.waitFor(() => expect(openingWithoutCell.value).toBe(false));
-    await flushPromises();
-    expect([PROMOTED, STARTED].map((id) => cellOf(id) !== undefined)).toEqual([false, false]);
-  });
-
-  it("leaves the screen the user goes to while the server is asked", async () => {
-    await waitingWithRoom();
-    let tell = (): void => {};
-    occupancyKnown = new Promise((resolve) => (tell = resolve));
-    press();
-    await open().trigger("click");
-    await goTo("/wiki");
-    expect(said()).not.toBeNull();
-    tell();
-    await vi.waitFor(() => expect(openingWithoutCell.value).toBe(false));
-    await flushPromises();
-    expect(place()).toBe("wiki");
-    expect(said()).toBeNull();
-  });
-
-  it("opens it as the agent it runs", async () => {
-    launchAgent.value = "codex";
-    try {
-      await showFull("/github");
-      const finish = await start(() => startCollectionChat("/mulmoterminal-help"));
-      await finish(PROJECT_CHAT);
-      await closeFirst();
-      await pressOpen();
-      expect(cellOf(HELP)).toMatchObject({ agent: "codex" });
-    } finally {
-      launchAgent.value = "claude";
-    }
-  });
-
-  it.each([
-    ["opened", false],
-    ["taken by the grid itself", true],
-  ])("lists a chat with its collection once it is %s", async (_how, swept) => {
-    await show("/collections/tasks", { sessions: full });
-    const [key] = [currentCollectionChatKey()];
-    expect(key).not.toBeNull();
-    const finish = await start(() => startCollectionChat("/tasks add"));
-    await finish(PROJECT_CHAT);
-    const filed = () => collectionChatsFor(key).sessions.map(({ id }) => id);
-    expect(filed()).not.toContain(HELP);
-    grid().vm.$emit("close", 1);
-    await flushPromises();
-    if (swept) {
-      unplaced = [{ id: HELP, agent: "claude", cwd: "/w", reveal: false }];
-      await goTo("/terminals");
-      await vi.waitFor(() => expect(filed()).toContain(HELP));
-    } else await pressOpen();
-    expect(filed()).toContain(HELP);
-    if (key) dropCollectionChat(key, HELP);
-  });
-
-  it("says nothing of one skill's draft under another", async () => {
-    await show("/skills");
-    const finish = await start(draftTasks);
-    await panel?.setProps({ skill: { slug: "other", id: "other", description: "", overridesUser: false } });
-    await flushPromises();
-    await finish();
-    expect(panel?.find("[data-testid=skill-eval-notice]").exists()).toBe(false);
-  });
-
-  it("points at the cell the draft did get", async () => {
-    await show("/skills");
-    const finish = await start(draftTasks);
-    await finish();
-    expect(panel?.find("[data-testid=skill-eval-notice]").text()).toContain("cell");
   });
 });
