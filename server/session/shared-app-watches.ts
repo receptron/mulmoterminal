@@ -27,6 +27,7 @@
 // it dies with the PTY and it dies with this process. Restoring one after a restart would mean a
 // stranger's app causing keystrokes in a terminal started hours later, for a conversation that no
 // longer remembers asking.
+import { textLeftInBox } from "./left-in-box.js";
 import { mayBeTyped } from "../backends/remoteHost/terminalInput.js";
 import { subscribeToCollection, type WatchScope } from "../backends/sharedApp/participate/watch.js";
 import type { JoinedApp } from "../backends/sharedApp/participate/app.js";
@@ -110,7 +111,7 @@ const keyOf = (slug: string, cid: string): string => `${slug} ${cid}`;
 
 /** MAY UNSOLICITED TEXT BE TYPED INTO THIS SESSION RIGHT NOW?
  *
- *  Four ways the answer is no, and they are not the same kind of no -- but all four are "wait", not
+ *  Several ways the answer is no, and they are not the same kind of no -- but all are "wait", not
  *  "give up", because every one of them is a state the session leaves on its own.
  *
  *  `working` is a turn in progress. The agent would queue the text, which is harmless, but it would
@@ -125,6 +126,8 @@ const keyOf = (slug: string, cid: string): string => `${slug} ${cid}`;
  *  together with. Nothing the user did not ask for gets to throw that away (see the note on
  *  `msSinceUserInput`), so it waits for them to finish.
  *
+ *  The same goes for text the host typed there and did not see submitted.
+ *
  *  And with no PTY there is nothing to type into at all -- a session that outlived a restart, or one
  *  between losing its client and reattaching. */
 function deliverable(sessionId: string, now = Date.now()): boolean {
@@ -132,6 +135,7 @@ function deliverable(sessionId: string, now = Date.now()): boolean {
   const state = activity.get(sessionId);
   if (state?.working === true) return false;
   if (state?.waiting === true && state.event === "Notification") return false;
+  if (textLeftInBox(sessionId, now)) return false;
   return msSinceUserInput(sessionId, now) >= QUIET_MS;
 }
 
