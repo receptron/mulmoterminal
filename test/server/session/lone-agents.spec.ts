@@ -69,11 +69,12 @@ it("reads again what could not be read as it began, and what the server before i
   // Nobody is let in where one may be, and only there.
   const { notBesideReason } = await import("../../../server/session/alone-in-dir.js");
   const { replacedReason } = await import("../../../server/session/replaced-in-dir.js");
-  const { worktreesRootDir } = await import("../../../server/config/worktree/worktree-task.js");
+  const { reviewWorktreesRootDir, worktreesRootDir } = await import("../../../server/config/worktree/worktree-task.js");
   const { ptys } = await import("../../../server/session/registry.js");
   const worktree = path.join(worktreesRootDir(), "r-12345678", "7");
   const reasons = async (dir: string) => [notBesideReason("old", dir), await replacedReason("old", dir)];
-  expect(await reasons(worktree)).toEqual([expect.stringContaining("cannot tell whether"), expect.stringContaining("cannot tell whether")]);
+  for (const dir of [worktree, path.join(reviewWorktreesRootDir(), "r", "7")])
+    expect(await reasons(dir)).toEqual([expect.stringContaining("cannot tell whether"), expect.stringContaining("cannot tell whether")]);
   expect(await reasons("/wt/7")).toEqual([null, null]);
   ptys.set("old", { cwd: worktree, agent: "claude" } as never);
   expect(await replacedReason("old", worktree)).toBeNull();
@@ -88,14 +89,17 @@ it("reads again what could not be read as it began, and what the server before i
   expect(second.loneAgentsIn("/wt/7", "old")).toEqual(["own", "late"]);
 });
 
-it("goes on with its own when the file is damaged", async () => {
+it.each(["[{", '[{"session":"own"}]'])("starts none and leaves the file as it is while it holds %s, until somebody has moved it away", async (damaged) => {
   const first = await server();
   await first.noteLoneAgent("own", "/wt/7");
-  writeFileSync(first.fileOf(), "[{");
+  const file = first.fileOf();
+  writeFileSync(file, damaged);
   const told = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const second = await server();
   expect(told).toHaveBeenCalled();
-  expect(second.loneAgentsIn("/wt/7", "old")).toEqual([]);
-  await second.noteLoneAgent("next", "/wt/7");
-  expect(second.loneAgentsIn("/wt/7", "old")).toEqual(["next"]);
+  await expect(second.noteLoneAgent("next", "/wt/8")).rejects.toThrow("Repair it, or move it away");
+  expect(readFileSync(file, "utf8")).toBe(damaged);
+  rmSync(file);
+  await second.noteLoneAgent("next", "/wt/8");
+  expect(second.loneAgentsIn("/wt/8", "old")).toEqual(["next"]);
 });

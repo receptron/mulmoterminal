@@ -78,7 +78,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   server writes down which session it starts alone and where before it starts it, in a file of its own, and asks right before every start of an
   agent. So a cell of one that ended there before is refused, with the reason, while the other works. Until tmux has
   answered for the first time, one that was ever started alone there may still work, so none is started. The same goes
-  in the server's own worktrees while that file cannot be read. What cannot be written down is not started. Connecting to one that runs is no start.
+  in the server's own worktrees, reviewers' too, while that file cannot be read; a damaged one is left for the user to repair or move away. What cannot be written down is not started. Connecting to one that runs is no start.
   The place belongs to the session, whoever opens it again, and apart from what became of its issue: a session can outlive both. Agents the
   user started are left beside each other.
 - **The pull request of a stopped one is looked at now and then**, since the user may finish the work: merged is done, and the list says that nothing was closed.

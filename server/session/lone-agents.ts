@@ -1,12 +1,12 @@
 // The sessions the server starts as the only agent of a worktree, and where (#4308). A session keeps its place there whoever
 // opens it again: it is asked about only while it works. Saved, since one can go on over a restart, also after its issue is done.
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
-import { worktreesRootDir } from "../config/worktree/worktree-task.js";
+import { reviewWorktreesRootDir, worktreesRootDir } from "../config/worktree/worktree-task.js";
 import { isRecord } from "../../common/isRecord.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import { messageOf } from "../errors.js";
 import { canonicalPath } from "../infra/fs/canonical-path.js";
-import { createSavedMap, perServerFile, readWhole, savedJsonFile, type SavedMap } from "../infra/fs/saved-map.js";
+import { createSavedMap, perServerFile, readWhole, strictJsonFile, type SavedMap } from "../infra/fs/saved-map.js";
 import { isWithin } from "../infra/fs/path-within.js";
 import { trackPersistQueue } from "./reaping/persist-drain.js";
 
@@ -16,6 +16,8 @@ interface LoneAgent {
 }
 
 const isLoneAgent = (value: unknown): value is LoneAgent => isRecord(value) && typeof value.session === "string" && typeof value.dir === "string";
+
+const isSavedWhole = (saved: unknown): boolean => isUnknownArray(saved) && saved.every(isLoneAgent);
 
 const restored = (saved: unknown): Map<string, LoneAgent> =>
   new Map((isUnknownArray(saved) ? saved.filter(isLoneAgent) : []).map(({ session, dir }) => [session, { session, dir }]));
@@ -30,7 +32,7 @@ const fileHere = (): string => perServerFile(MULMOTERMINAL_HOME, "lone-agents", 
 /** At once, as an agent may be started next. Tried again whenever it is asked for until it could be read. */
 function readSaved(): void {
   try {
-    restored(readWhole(fileHere(), isUnknownArray)).forEach((agent, session) => lone.set(session, agent));
+    restored(readWhole(fileHere(), isSavedWhole)).forEach((agent, session) => lone.set(session, agent));
     unread = null;
   } catch (err) {
     unread = messageOf(err);
@@ -40,7 +42,7 @@ function readSaved(): void {
 
 /** From here on they are saved, and those of the server before this one are known. */
 export function keepLoneAgents(): void {
-  const file = savedJsonFile<LoneAgent>(fileHere(), "[lone-agents] the saved sessions");
+  const file = strictJsonFile<LoneAgent>(fileHere(), isSavedWhole);
   kept = createSavedMap({ file, restore: restored, unsaved: "[lone-agents] could not save a session" });
   trackPersistQueue(kept.idle);
   readSaved();
@@ -67,6 +69,6 @@ export function loneAgentsIn(dir: string, session: string): string[] {
 /** Why it cannot be told whether one of them is in `dir`, as the last read left it. Asked of the server's own worktrees alone: they are
  *  in no other, and a file that stays unreadable must not keep the user from the rest. */
 export const unreadReason = (dir: string): string | null =>
-  unread !== null && isWithin(canonicalPath(worktreesRootDir()), canonicalPath(dir))
+  unread !== null && [worktreesRootDir(), reviewWorktreesRootDir()].some((root) => isWithin(canonicalPath(root), canonicalPath(dir)))
     ? `MulmoTerminal cannot tell whether an agent it started works in ${dir}: ${unread}`
     : null;

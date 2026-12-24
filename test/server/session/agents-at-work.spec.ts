@@ -36,6 +36,20 @@ it("keeps what it knew when tmux does not answer, and says so", async () => {
   expect([await second, held.has("s")]).toEqual([false, true]);
 });
 
+it("knows what runs from the first answer on, not from the first question", async () => {
+  const held = heldNow();
+  const isKnownAfter = async (answer: Answer): Promise<boolean[]> => {
+    const look = held.look();
+    const before = held.isKnown();
+    answers.at(-1)?.(answer);
+    await look;
+    return [before, held.isKnown()];
+  };
+  expect(await isKnownAfter(null)).toEqual([false, false]);
+  expect(await isKnownAfter([])).toEqual([false, true]);
+  expect(await isKnownAfter(null)).toEqual([true, true]);
+});
+
 it("keeps one that was noted since a look was asked for, until a later one says it is gone", async () => {
   const held = heldNow();
   const before = held.look();
