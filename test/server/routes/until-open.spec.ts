@@ -1,26 +1,36 @@
 // @vitest-environment node
 // A line for a session that runs with no terminal here, as after a restart (#4308): it waits, and is not given up.
-import { expect, it } from "vitest";
-import { DELIVERY_ATTEMPTS, untilOpen } from "../../../server/routes/deliverWhenFree.js";
+import { expect, it, vi } from "vitest";
+import { DELIVERY_ATTEMPTS, deliverWhenFree, until } from "../../../server/routes/deliverWhenFree.js";
 
-async function sleepsUntil(isOver: (slept: number) => { open: boolean; ended: boolean }): Promise<number> {
+async function delivered(openAfter: number, endsAfter: number): Promise<{ slept: number; sent: string[] }> {
   let slept = 0;
-  await untilOpen(
-    () => isOver(slept).open,
-    () => isOver(slept).ended,
-    async () => {
+  const send = vi.fn<(session: string, text: string) => Promise<void>>(async () => undefined);
+  const deps = {
+    send,
+    runsUnopened: () => slept < openAfter,
+    openQuestion: async () => null,
+    permissionPending: () => false,
+    sleep: async () => {
       slept += 1;
     },
+  };
+  await deliverWhenFree(
+    deps,
+    "starter",
+    "it was merged",
+    until(() => slept >= endsAfter),
+    "spec",
   );
-  return slept;
+  return { slept, sent: send.mock.calls.map(([, text]) => text) };
 }
 
 it("waits for longer than a line is offered to an open one, until somebody opens it", async () => {
   const long = DELIVERY_ATTEMPTS * 3;
-  expect(await sleepsUntil((slept) => ({ open: slept >= long, ended: false }))).toBe(long);
+  expect(await delivered(long, Infinity)).toEqual({ slept: long, sent: ["it was merged"] });
 });
 
 it("stops once the session is gone, and does not wait for one that is open", async () => {
-  expect(await sleepsUntil((slept) => ({ open: false, ended: slept >= 2 }))).toBe(2);
-  expect(await sleepsUntil(() => ({ open: true, ended: false }))).toBe(0);
+  expect(await delivered(Infinity, 2)).toEqual({ slept: 2, sent: [] });
+  expect(await delivered(0, Infinity)).toEqual({ slept: 0, sent: ["it was merged"] });
 });

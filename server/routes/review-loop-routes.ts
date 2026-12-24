@@ -56,6 +56,8 @@ export interface ReviewLoopRouteDeps extends SessionAskRouteDeps, HoldNoticeDeps
   /** The repository's declared review settings, or why there are none to run a loop with. */
   settingsOf: (repo: string) => Promise<ReviewSettings | string>;
   prState: (repo: string, pr: number) => Promise<PrReviewState | string>;
+  /** The session runs, with a terminal here or, after a restart of the server, without one. */
+  isRunning: (session: string) => boolean;
   /** The agent a session running here is, or undefined when it is not running here. */
   agentOf: (session: string) => string | undefined;
   /** End the session and close its cell; false when its tmux session is still there. */
@@ -124,7 +126,7 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
  *  reviewer, which only that author could address. */
 function liveLoop(deps: ReviewLoopRouteDeps, key: string): ReviewLoop | undefined {
   const loop = deps.loops.get(key);
-  if (loop === undefined || deps.agentOf(loop.author) !== undefined) return loop;
+  if (loop === undefined || deps.isRunning(loop.author)) return loop;
   deps.loops.delete(key);
   closeReviewer(deps, loop.reviewer, key);
   void deps.workspaces.drop(loop);

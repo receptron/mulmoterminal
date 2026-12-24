@@ -26,6 +26,7 @@ let sleepers: (() => void)[];
 const deps: HoldNoticeDeps = {
   openQuestion: async () => null,
   permissionPending: (session) => session === REVIEWER && held,
+  runsUnopened: () => false,
   holdMark: (session) => `${session} ${mark}`,
   send: async (session, text, { blocked, isGivenUp }) => {
     beforePaste();

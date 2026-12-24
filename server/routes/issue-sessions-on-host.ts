@@ -8,7 +8,7 @@ import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
 import { issueQueueOnHost, isAtWorkOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
-import { deliverWhenFree, inputHeld, until, untilOpen } from "./deliverWhenFree.js";
+import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
 import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { mountIssueQueueTool } from "./issue-queue-routes.js";
 import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDeps } from "./issue-session-close.js";
@@ -72,14 +72,8 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): void 
     isRunning: isAtWorkOnHost,
     prOf: fetchBranchPr,
     blocked: (session) => inputHeld(ask, session),
-    deliver: async (parent, text, ended) => {
-      await untilOpen(() => ptys.has(parent), ended, ask.sleep);
-      await deliverWhenFree(ask, parent, text, until(ended), "startIssueSession");
-    },
-    tellHeld: async (notice) => {
-      await untilOpen(() => ptys.has(notice.to), notice.over, ask.sleep);
-      await tellOfHold(ask, notice, "startIssueSession");
-    },
+    deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
+    tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     noteEnded: queue.noteEnded,
     closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
   });

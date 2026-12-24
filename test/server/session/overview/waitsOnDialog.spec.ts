@@ -87,6 +87,7 @@ async function notice(
       typed.push(text);
     },
     sleep: () => new Promise((resolve) => sleepers.push(resolve)),
+    runsUnopened: () => false,
   };
   const loop: ReviewLoop = { repo: "owner/repo", pr: 7, author: "author", reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 };
   await noticingHold(
