@@ -1,6 +1,7 @@
 // #4072: only a change the sort made by itself is one whose mounts must not take the keyboard.
 import { describe, it, expect } from "vitest";
-import { sortAloneChangedScreen, type ScreenSnapshot } from "../../../src/components/sortAloneChangedScreen";
+import { broughtByOthers, sortAloneChangedScreen, type ScreenSnapshot } from "../../../src/components/sortAloneChangedScreen";
+import { PAGE_SIZE } from "../../../src/components/gridTabs";
 
 const screen = (over: Partial<ScreenSnapshot> = {}): ScreenSnapshot => ({
   page: 0,
@@ -67,5 +68,43 @@ describe("sortAloneChangedScreen with a page the sort turned", () => {
   it("still counts every other change as the user's", () => {
     const others = [{ zoomedUid: 3 }, { listMode: false }, { sortMode: "priority" }, { claimedSession: "s-1" }, { storedIds: ["a", "b", "c"] }];
     others.forEach((over) => expect(sortAloneChangedScreen(screen(), { ...turned, ...over }, true)).toBe(false));
+  });
+});
+
+// A cell added or gone brings others onto the page (#4288).
+describe("broughtByOthers", () => {
+  const added = { storedIds: ["a", "x", "b", "c", "d"], shownIds: ["d", "a"] };
+  const gone = { storedIds: ["b", "c", "d"], shownIds: ["b", "c"] };
+
+  it("names the cells that were there before and are now on screen, not the added one", () => {
+    expect(broughtByOthers(screen(), screen(added), false)).toEqual(["d"]);
+    expect(broughtByOthers(screen(), screen({ ...added, shownIds: ["x", "a"] }), true)).toEqual([]);
+  });
+
+  it("names the one that comes for a cell that is gone only while the keyboard stays in a tile", () => {
+    expect(broughtByOthers(screen(), screen(gone), true)).toEqual(["c"]);
+    expect(broughtByOthers(screen(), screen(gone), false)).toEqual([]);
+  });
+
+  it("names those of the page before when the last one is gone, and not when that page was gone to", () => {
+    const ids = Array.from({ length: PAGE_SIZE + 1 }, (_, n) => `c${n}`);
+    const before = screen({ page: 1, storedIds: ids, shownIds: ["c9"] });
+    const closed = screen({ storedIds: ids.slice(1), shownIds: ["c9", "c1"] });
+    expect(broughtByOthers(before, closed, true)).toEqual(["c1"]);
+    expect(broughtByOthers(before, closed, false)).toEqual([]);
+    const turned = screen({ storedIds: ids, shownIds: ["c9", "c1"] });
+    expect(broughtByOthers(before, turned, true)).toEqual([]);
+  });
+
+  it("names it when the added cell took another's place", () => {
+    expect(broughtByOthers(screen(), screen({ storedIds: ["a", "c", "d", "x"], shownIds: ["a", "c"] }), false)).toEqual(["c"]);
+  });
+
+  it.each([
+    { name: "a page turn", after: { page: 1 } },
+    { name: "a zoom", after: { zoomedUid: 3 } },
+    { name: "a sort the user picked", after: { sortMode: "priority" } },
+  ])("names none for $name", ({ after }) => {
+    expect(broughtByOthers(screen(), screen({ ...added, ...after }), true)).toEqual([]);
   });
 });
