@@ -9,7 +9,7 @@ import type { AskQuestionEvent } from "../../common/askQuestion.js";
 import { InputBlockedError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { readReplyRequest } from "./terminalReply.js";
-import { admitTypedText } from "./typedTextRequest.js";
+import { admitTypedText, hangUpOf } from "./typedTextRequest.js";
 
 export interface TerminalReplyRouteDeps {
   /** Exact: tmux resolves a target by prefix, so this must not ask tmux by name. */
@@ -44,16 +44,20 @@ export function mountTerminalReplyRoutes(app: Express, deps: TerminalReplyRouteD
   app.post("/api/terminal/:sessionId/reply", async (req, res) => {
     const request = admitTypedText(req, res, deps.isAllowedOrigin, () => readReplyRequest(req.params.sessionId, req.body));
     if (!request) return;
+    const isGivenUp = hangUpOf(res);
     // Asked by the sender itself, right before the paste and again right before the Enter — not
     // trusted from the browser, and not checked once up front: a dialog can open after the page last
     // asked, or while this send waits its turn in the session's chain.
     const blocked = async (): Promise<boolean> => (await deps.openQuestion(request.sessionId)) !== null;
     try {
-      await deps.sendReply(request.sessionId, request.text, { blocked });
+      await deps.sendReply(request.sessionId, request.text, { blocked, isGivenUp });
       res.json({ ok: true });
     } catch (err) {
       if (err instanceof InputBlockedError) {
-        return res.status(HTTP_CONFLICT).json({ error: "a question is open in this terminal — answer it first", reason: "question-open" });
+        const error = err.afterPaste
+          ? "a dialog opened in this terminal before the Enter: your reply is in its input box, not sent. Answer the dialog and press Enter there; do not send it again"
+          : "a question, a permission request or a screen of the agent's start is open in this terminal — answer it first";
+        return res.status(HTTP_CONFLICT).json({ error, reason: "question-open" });
       }
       res.status(HTTP_CONFLICT).json({ error: err instanceof Error ? err.message : String(err) });
     }

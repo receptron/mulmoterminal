@@ -1,13 +1,16 @@
 // The open dialogs of this server's sessions (#4225): the rule is open-dialogs.ts, the record rides on the
 // session's activity, which is what a restart restores.
-import { activity, claimActivityOwnership, hiddenSessions, openQuestions, permissionAsks, persistActivityState } from "../registry.js";
+import { activity, claimActivityOwnership, hiddenSessions, lastHookEvent, openQuestions, permissionAsks, persistActivityState } from "../registry.js";
 import type { Activity } from "../types.js";
-import { stopWatchingOtherWrites } from "../write-to-session.js";
+import { stopWatchingOtherWrites, writeCount } from "../write-to-session.js";
 import { nextOpenDialogs, type DialogHook, type OpenDialog } from "./open-dialogs.js";
 
 const NONE: readonly OpenDialog[] = [];
 
 export const openDialogsOf = (sessionId: string): readonly OpenDialog[] => activity.get(sessionId)?.dialogs ?? NONE;
+
+/** Changes with every report of a dialog that opened or is over, and with every key typed: no hook reports an Escape. */
+export const dialogMark = (sessionId: string): string => JSON.stringify([lastHookEvent.get(sessionId), openDialogsOf(sessionId), writeCount(sessionId)]);
 
 function setDialogs(sessionId: string, dialogs: readonly OpenDialog[]): void {
   const record: Activity = { ...activity.get(sessionId), dialogs };

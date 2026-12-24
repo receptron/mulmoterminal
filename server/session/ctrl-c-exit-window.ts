@@ -8,7 +8,7 @@
 // the window that clear is both dangerous and pointless: the Ctrl-C that armed it has just emptied
 // the box. So a clear is skipped there, never delayed.
 
-import { PASTE_END, PASTE_START } from "../backends/remoteHost/terminalInput.js";
+import { PASTE_END, PASTE_START } from "../../common/bracketedPaste.js";
 
 /** Claude Code's double-press window, measured from the first press. */
 export const CLAUDE_EXIT_WINDOW_MS = 800;

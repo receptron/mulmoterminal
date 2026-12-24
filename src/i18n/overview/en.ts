@@ -50,8 +50,8 @@ export const overviewEn = {
     failure: {
       closed: "That question is no longer the one on screen — it was answered or cancelled elsewhere.",
       "bad-picks": "Those choices did not fit the question. It may have changed — try again.",
-      unwritable: "This terminal cannot be typed into from here. It outlived a server restart, so answer in the terminal itself.",
-      partial: "Part of the answer reached the dialog before it was interrupted, so where it stands is no longer known from here. Finish it in the terminal.",
+      unwritable: "This terminal cannot be typed into from here now. Answer in the terminal itself.",
+      partial: "The answer, or part of it, may have reached the dialog, so where it stands is not known from here. Finish it in the terminal.",
     },
   },
 };

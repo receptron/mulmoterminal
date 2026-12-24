@@ -1,6 +1,7 @@
 // Whether a dialog that no hook has ended is nevertheless gone from the screen (#4225). Claude Code reports
-// neither a denial nor an Esc on a permission request, and nothing that happened while no server was
-// listening. Only a screen that was read and shows no menu says so; anything doubtful leaves it open. Pure.
+// neither a denial nor an Esc, and nothing that happened while no server was
+// listening. Only a screen that shows the agent's input box where the menu was says so; anything else, a menu cut
+// off by a low window too, leaves it open. Pure.
 import type { OpenDialog } from "../activity/open-dialogs.js";
 
 export interface DialogClock {
@@ -23,26 +24,32 @@ const numberOf = (label: string): number | null => {
   return digits === undefined ? null : Number(digits);
 };
 
-function showsMenu(screen: string): boolean {
+type Shown = "menu" | "input" | "unclear";
+
+// An input box is the last cursor mark with no choice at it: what a menu cut off at the top leaves can be a single
+// choice, so a draft that reads like one is unclear too.
+function shownOn(screen: string): Shown {
   const rows = screen.split("\n").map((line) => line.replace(FRAME, ""));
   const cursorAt = rows.findLastIndex((row) => CURSOR.test(row));
   const labels = rows.map((row) => row.replace(CURSOR, "").trimStart());
   const numbers = labels.map(numberOf);
-  if (numbers.slice(cursorAt + 1).some((number) => number !== null)) return true;
+  if (numbers.slice(cursorAt + 1).some((number) => number !== null)) return "menu";
   const above = numbers.slice(0, Math.max(cursorAt, 0)).filter((number) => number !== null);
   const atCursor = numbers[cursorAt] ?? null;
-  if (atCursor !== null) return above.at(-1) === atCursor - 1;
-  return above.length > 0 && MENU_BUTTON.test(labels[cursorAt] ?? "");
+  if (atCursor !== null) return above.at(-1) === atCursor - 1 ? "menu" : "unclear";
+  if (MENU_BUTTON.test(labels[cursorAt] ?? "")) return above.length > 0 ? "menu" : "unclear";
+  return cursorAt === -1 ? "unclear" : "input";
 }
 
 /** Whether the screen has a say. One nobody touched since this server heard it open is open. A dialog only a
- *  Notification announced has no screen measured, and its agent's next event ends it. */
+ *  Notification announced has no screen measured: it stays until a hook ends it. */
 export function screenDecides(dialog: OpenDialog, { hostStartedMs, lastWriteMs }: DialogClock): boolean {
-  if (dialog.at < hostStartedMs) return dialog.kind === "question" || dialog.call !== undefined;
-  return dialog.call !== undefined && lastWriteMs !== null && lastWriteMs >= dialog.at;
+  if (dialog.kind !== "question" && dialog.call === undefined) return false;
+  return dialog.at < hostStartedMs || (lastWriteMs !== null && lastWriteMs >= dialog.at);
 }
 
 /** Null when the screen cannot tell. */
 export function dismissedOn(screen: string | null): boolean | null {
-  return screen === null || screen.trim() === "" ? null : !showsMenu(screen);
+  const shown = screen === null ? "unclear" : shownOn(screen);
+  return shown === "unclear" ? null : shown === "input";
 }

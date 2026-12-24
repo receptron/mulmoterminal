@@ -46,7 +46,7 @@ export const githubBoardEn = {
       questionUnknown: "Checking whether a question is open — refresh the screen if this stays",
       send: "Send",
       sending: "Sending…",
-      failed: "Could not send to this terminal.",
+      lost: "It may have been sent, or may be in the terminal's input box. Look at the screen before you send it again.",
       keysHint: "A permission prompt (1. Yes / 2. No) needs keys: open the terminal to answer it.",
     },
     detail: {

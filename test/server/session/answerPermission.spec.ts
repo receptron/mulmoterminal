@@ -2,6 +2,7 @@
 // Answering a permission dialog on the host (#4027). One digit, chosen by the host from its own record
 // of the dialog and the screen — and nothing at all when either says the dialog is no longer there,
 // since a denial or an Esc sends no hook and the record alone would still call it open.
+import type { WriteOutcome } from "../../../server/infra/process/write-outcome";
 import { describe, it, expect, vi } from "vitest";
 import { answerPermission, answerQuestion, forgetAnsweredQuestion, type AnswerPermissionDeps } from "../../../server/session/answerQuestion";
 import type { RecordedCall } from "../../../common/askQuestion";
@@ -28,7 +29,7 @@ const deps = (overrides: Partial<AnswerPermissionDeps> = {}): AnswerPermissionDe
   watchedDialog: () => PERMISSION_DIALOG,
   takesKeys: () => true,
   ...overrides,
-  write: vi.fn(() => true),
+  write: vi.fn((): WriteOutcome => "written"),
 });
 
 describe("answerPermission", () => {
@@ -197,7 +198,7 @@ describe("answerPermission", () => {
     const questionReads = vi.fn(async () => [RUNNING]);
     const question = {
       callsOf: questionReads,
-      write: vi.fn(() => true),
+      write: vi.fn((): WriteOutcome => "written"),
       otherWriteCount: () => 0,
       dialogGeneration: () => 0,
       watchedDialog: () => "toolu_1",
@@ -255,12 +256,21 @@ describe("answerPermission", () => {
 
   // A failed write claims nothing, so the same dialog can still be answered once the PTY takes it.
   it("reports a session it cannot type into, and answers it on the next try", async () => {
-    const d = { ...deps(), write: vi.fn(() => false) };
+    const d = { ...deps(), write: vi.fn((): WriteOutcome => "refused") };
     expect(await answerPermission(d, { sessionId: "p9", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "unwritable" });
     const retry = deps();
     expect(await answerPermission(retry, { sessionId: "p9", toolUseId: "toolu_1", allow: true })).toEqual({ ok: true });
     expect(retry.write.mock.calls).toEqual([["p9", "1"]]);
     forgetAnsweredQuestion("p9");
+  });
+
+  it("claims a dialog whose digit may have arrived", async () => {
+    const d = { ...deps(), write: vi.fn((): WriteOutcome => "unsure") };
+    const request = { sessionId: "p9u", toolUseId: "toolu_1", allow: true };
+    expect(await answerPermission(d, request)).toEqual({ ok: false, reason: "partial" });
+    expect(await answerPermission(d, request)).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).toHaveBeenCalledTimes(1);
+    forgetAnsweredQuestion("p9u");
   });
 
   it("refuses a bash dialog showing another command than the recorded one", async () => {

@@ -19,7 +19,8 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { setFirestoreAccessor, setSharedCollectionsSupport } from "@mulmoclaude/core/collection/server";
 import { useSharedApp } from "../../../server/infra/tools/use-shared-app-tool.js";
-import { startWatch, stopWatchesFor } from "../../../server/session/shared-app-watches.js";
+import { startWatch, stopWatch, stopWatchesFor } from "../../../server/session/shared-app-watches.js";
+import { InputBlockedError, SubmitLostError } from "../../../server/backends/remoteHost/terminalInput.js";
 import { joinApp } from "../../../server/backends/sharedApp/participate/app.js";
 import { AID, bookingsPath, freshBag, ME, publishApp, slotsPath, type Bag } from "../../support/participateHarness.js";
 import { makeTempDir } from "../../support/tempDir";
@@ -47,6 +48,9 @@ const term = vi.hoisted(() => ({
   quietFor: new Map<string, number>(),
   sent: [] as { sessionId: string; text: string }[],
   sendFails: false,
+  mayBeTyped: null as Error | null,
+  /** What happens while the send looks at the screen, right before it would type. */
+  meanwhile: null as (() => void) | null,
 }));
 
 vi.mock("firebase/firestore", async () => (await import("../../support/participateHarness.js")).firestoreMock(bag));
@@ -56,7 +60,10 @@ vi.mock("../../../server/session/write-to-session.js", () => ({
   msSinceUserInput: (sessionId: string) => term.quietFor.get(sessionId) ?? Number.POSITIVE_INFINITY,
 }));
 vi.mock("../../../server/session/session-input.js", () => ({
-  sendToSession: (sessionId: string, text: string) => {
+  sendToSession: (sessionId: string, text: string, options?: { isGivenUp?: () => boolean }) => {
+    term.meanwhile?.();
+    if (options?.isGivenUp?.()) return Promise.reject(new Error("given up"));
+    if (term.mayBeTyped) return Promise.reject(term.mayBeTyped);
     if (term.sendFails) return Promise.reject(new Error("no live terminal"));
     term.sent.push({ sessionId, text });
     return Promise.resolve({ sent: true });
@@ -64,10 +71,16 @@ vi.mock("../../../server/session/session-input.js", () => ({
 }));
 
 const SESSION = "sess-1";
+const MAY_BE_TYPED: [string, Error][] = [
+  ["it was not confirmed", new SubmitLostError(SESSION)],
+  ["a dialog opened before its Enter", new InputBlockedError("", true)],
+];
 const COALESCE_MS = 1500;
 const HOLD_MS = 5000;
 
 const run = (args: Record<string, unknown>, sessionId: string | undefined = SESSION): Promise<string> => useSharedApp(args, sessionId);
+const fires = (listener: Bag["listeners"][number]): void => listener.fire(1);
+const fails = (listener: Bag["listeners"][number]): void => listener.fail(new Error("unavailable"));
 const publish = (options: Parameters<typeof publishApp>[1] = {}): void => publishApp(bag, options);
 const watch = (cid = "bookings", sessionId: string | undefined = SESSION): Promise<string> => run({ action: "watch", slug: "sakura", cid }, sessionId);
 const unwatch = (cid = "bookings", sessionId: string | undefined = SESSION): Promise<string> => run({ action: "unwatch", slug: "sakura", cid }, sessionId);
@@ -96,6 +109,7 @@ describe("useSharedApp — watching a collection", () => {
     term.quietFor.clear();
     term.sent.length = 0;
     term.sendFails = false;
+    term.meanwhile = null;
     // A session at its prompt, whose user is not typing: the ordinary case, so a test that wants a
     // hold says so rather than every test having to say it does not.
     term.ptys.set(SESSION, {});
@@ -352,6 +366,39 @@ describe("useSharedApp — watching a collection", () => {
     expect(term.sent).toHaveLength(1);
   });
 
+  it.each([
+    ["a change", fires, "1 record changed"],
+    ["the end of the watch", fails, "has ENDED"],
+  ])("waits too when the user starts typing while the send looks at the screen: %s", async (_what, happen, expected) => {
+    publish();
+    await watch();
+    settle();
+    term.meanwhile = () => term.quietFor.set(SESSION, 0);
+    happen(bag.listeners[0]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS + HOLD_MS);
+    expect(term.sent).toHaveLength(0);
+    term.meanwhile = null;
+    term.quietFor.set(SESSION, 60_000);
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(texts()).toEqual([expect.stringContaining(expected)]);
+  });
+
+  it.each([
+    ["a change of a watch that is stopped", fires, () => void stopWatch(SESSION, "sakura", "bookings")],
+    ["a change once the session ended", fires, () => stopWatchesFor(SESSION)],
+    ["the end of a watch once the session ended", fails, () => stopWatchesFor(SESSION)],
+  ])("does not type %s while the send looks at the screen", async (_what, happens, stop) => {
+    publish();
+    await watch();
+    settle();
+    term.meanwhile = stop;
+    happens(bag.listeners[0]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS + HOLD_MS);
+    term.meanwhile = null;
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(term.sent).toHaveLength(0);
+  });
+
   it("holds while the session has no live pty, and keeps the count", async () => {
     publish();
     await watch();
@@ -380,6 +427,21 @@ describe("useSharedApp — watching a collection", () => {
     // The two that failed to land are not lost; what arrived meanwhile is simply added to them,
     // which is what coalescing means.
     expect(texts()[0]).toContain("3 records changed");
+  });
+
+  it.each(MAY_BE_TYPED)("does not type again what may be in the box already: %s", async (_why, err) => {
+    publish();
+    await watch();
+    settle();
+    term.mayBeTyped = err;
+    bag.listeners[0].fire(["a", "b"]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS);
+    term.mayBeTyped = null;
+    await vi.advanceTimersByTimeAsync(HOLD_MS * 3);
+    expect(term.sent).toHaveLength(0);
+    bag.listeners[0].fire(["c"]);
+    await vi.advanceTimersByTimeAsync(COALESCE_MS);
+    expect(texts()[0]).toContain("1 record changed");
   });
 
   it("watches only your own rows where that is all you may read, and says so", async () => {
@@ -505,6 +567,30 @@ describe("useSharedApp — watching a collection", () => {
     term.ptys.set(SESSION, {});
     await vi.advanceTimersByTimeAsync(HOLD_MS);
     expect(texts()[0]).toContain("has ENDED");
+  });
+
+  it("says that a watch ended once the terminal takes it, when the first try did not reach it", async () => {
+    publish();
+    await watch();
+    settle();
+    term.sendFails = true;
+    bag.listeners[0].fail(new Error("unavailable"));
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    term.sendFails = false;
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    expect(texts()).toEqual([expect.stringContaining("has ENDED")]);
+  });
+
+  it.each(MAY_BE_TYPED)("does not say twice that a watch ended when the first may be in the box already: %s", async (_why, err) => {
+    publish();
+    await watch();
+    settle();
+    term.mayBeTyped = err;
+    bag.listeners[0].fail(new Error("unavailable"));
+    await vi.advanceTimersByTimeAsync(HOLD_MS);
+    term.mayBeTyped = null;
+    await vi.advanceTimersByTimeAsync(HOLD_MS * 3);
+    expect(term.sent).toHaveLength(0);
   });
 
   it("drops an undelivered ended notice when the session is reaped", async () => {

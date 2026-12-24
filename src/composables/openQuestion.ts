@@ -14,6 +14,9 @@ import { remoteSessionAddressOf } from "../../common/remoteHosts";
 import { pathOnHost } from "../components/remoteCell";
 
 const REQUEST_TIMEOUT_MS = 5000;
+// Typed key by key, with a pause and a run of tmux for each: many picks take their time on a busy machine.
+const ANSWER_TIMEOUT_MS = 30_000;
+const HTTP_SERVER_ERROR = 500;
 
 // A session is named by its key: the bare id for this machine's, `host/id` for a remote one (#3506),
 // whose dialog is read and answered on its host. What the host answers names its own bare id, so
@@ -108,13 +111,16 @@ async function postToAnswerRoute(sessionId: string, body: AnswerRequestBody, sur
     const res = await fetchWithTimeout(
       questionPath(sessionId, "/answer", surface),
       { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
-      REQUEST_TIMEOUT_MS,
+      ANSWER_TIMEOUT_MS,
     );
     if (res.ok) return null;
-    const answered: unknown = await res.json().catch(() => null);
-    return isRecord(answered) && isAnswerFailure(answered.reason) ? answered.reason : "unwritable";
+    const answered: unknown = await res.json();
+    if (isRecord(answered) && isAnswerFailure(answered.reason)) return answered.reason;
+    // An error of the way there (a remote host that did not answer in time) says nothing of what was typed.
+    return res.status >= HTTP_SERVER_ERROR ? "partial" : "unwritable";
   } catch {
-    return "unwritable";
+    // No answer, or one cut short: the host may have typed a part of it, or all.
+    return "partial";
   }
 }
 

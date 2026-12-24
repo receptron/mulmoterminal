@@ -44,7 +44,7 @@ export const githubBoardZhTW = {
       questionUnknown: "正在確認是否有開啟的問題——若一直如此請重新整理畫面",
       send: "傳送",
       sending: "傳送中…",
-      failed: "無法傳送到此終端機。",
+      lost: "可能已經送出，也可能還在終端機的輸入框中。再次送出前請先查看畫面。",
       keysHint: "權限確認（1. Yes / 2. No）需要按鍵操作：請開啟終端機回答。",
     },
     detail: {

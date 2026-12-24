@@ -87,7 +87,7 @@ import { PANE_COMMAND_CHANNEL, checkClosedNotice, checkSummary, isPaneCommand, t
 import { createPaneCommandBox } from "../composables/paneCommandBox";
 import { fetchOpenCheck, postCheckClosed } from "../composables/openCheck";
 import { fetchOpenQuestion, postAnswer, postWords } from "../composables/openQuestion";
-import type { AnswerFailure } from "../../common/askQuestion";
+import type { AnswerFailure, AskQuestionEvent } from "../../common/askQuestion";
 import { createQuestionBox } from "../composables/questionBox";
 import { parsePaneStore, rememberPane, recallPane } from "./filesPaneStore";
 import { isRecord } from "../../common/isRecord";
@@ -895,14 +895,21 @@ onBeforeUnmount(() => unsubscribeDrawn?.());
 // dialogs have closed, which is what stops a late hydration from resurrecting one — is in
 // composables/questionBox.ts; what stays here is the PANE, which is the grid's own business.
 const questionBox = createQuestionBox(fetchOpenQuestion);
-// Why the enlarged cell's last answer did not send. Dropped whenever a question arrives or the
-// zoom moves, so it can only ever describe the buttons currently on screen.
-const answerFailure = ref<AnswerFailure | null>(null);
+// Why the last answer did not send, and to which dialog: it can come back after the next question, or
+// another cell, took the screen. Dropped whenever a question arrives or the zoom moves.
+const answerFailure = ref<{ event: AskQuestionEvent; reason: AnswerFailure } | null>(null);
+const isHeldQuestion = (event: AskQuestionEvent): boolean => questionBox.get(event.sessionId)?.toolUseId === event.toolUseId;
 
 // A remote cell's dialog is its host's: published, read and answered there.
 const paneQuestionKey = computed(() => cellKeyOf(paneCellUid.value));
 const expandedQuestionKey = computed(() => cellKeyOf(props.expandedUid));
 const expandedQuestion = computed(() => (paneQuestionKey.value ? (questionBox.questions.value.get(paneQuestionKey.value) ?? null) : null));
+const failureShown = computed(() => {
+  const failed = answerFailure.value;
+  const shown = expandedQuestion.value;
+  const isShown = shown?.sessionId === failed?.event.sessionId && shown?.toolUseId === failed?.event.toolUseId;
+  return failed && isShown ? failed.reason : null;
+});
 
 // Answered — in the terminal, in the pane, or cancelled with Esc. The pane goes with the question
 // it was opened for: it exists to answer one, and leaving an empty panel behind is something the
@@ -1070,12 +1077,12 @@ async function sayInsteadOfChoosing(text: string): Promise<void> {
   // user typed go with it — a refusal would then ask them to write the sentence again.
   const failure = await postWords(event.sessionId, event.toolUseId, text);
   if (!failure) {
-    dropQuestion(event.sessionId);
+    if (isHeldQuestion(event)) dropQuestion(event.sessionId);
     return;
   }
   // Unlike a button press, `closed` is NOT passed over in silence here: the user wrote a sentence,
   // and a pane that simply vanishes tells them nothing about where it went.
-  answerFailure.value = failure;
+  answerFailure.value = { event, reason: failure };
 }
 
 // Answering the enlarged cell's dialog. The picks go to the host, which turns them into the
@@ -1094,7 +1101,7 @@ async function answerQuestion(picks: number[][]): Promise<void> {
   // the dialog up, so put the buttons back — WITH the reason, since coming back unexplained means
   // pressing them again and failing the same way.
   if (!failure || failure === "closed") return;
-  answerFailure.value = failure;
+  answerFailure.value = { event, reason: failure };
   await revealQuestion(event.sessionId);
 }
 
@@ -2354,7 +2361,7 @@ function onRosterDragLeave(event: DragEvent) {
         <QuestionPane
           v-else-if="rightPane === 'question'"
           :event="expandedQuestion"
-          :failure="answerFailure"
+          :failure="failureShown"
           :expanded="paneFull"
           :style="rightPaneStyle(paneFull, paneWidth)"
           @answer="answerQuestion"

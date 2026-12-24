@@ -2,6 +2,7 @@
 // itself; what lets a later cold reconnect resume it is learning that id. Where the directory's hooks
 // run, the session's first hook names it (antigravity-hook-binding.ts); the watcher here runs only
 // where they do not.
+import { antigravityMayAskTrust } from "../../../agents/antigravity/antigravity-trust.js";
 import { antigravityAdapter } from "../../../agents/antigravity/antigravity.js";
 import { buildAntigravityArgs } from "../../../agents/antigravity/antigravity-args.js";
 import { syncAntigravityHooks } from "../../../agents/antigravity/antigravity-hooks-file.js";
@@ -136,6 +137,7 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
         binEnvVar: antigravityAdapter.binEnvVar,
         args,
         resumeConversationId,
+        asksFirst: antigravityMayAskTrust(cwd),
       }),
     );
 

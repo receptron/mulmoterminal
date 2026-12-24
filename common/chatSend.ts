@@ -14,7 +14,7 @@ export const chatSendPath = (sessionId: string): string => `/api/terminal/${enco
  *  same per-session queue as the chat's sends. Over the browser's terminal socket instead, the two
  *  transports raced: a send could reach the PTY before Stop's Ctrl-C and be emptied by it, or clear
  *  just before it and make it the second press that exits Claude Code. 200 once the Escape is
- *  written; 409 when the session has no live terminal here. */
+ *  written; 409 when that is not certain, and the Ctrl-C may follow then too. */
 export const chatInterruptPath = (sessionId: string): string => `/api/terminal/${encodeURIComponent(sessionId)}/chat-interrupt`;
 
 /** How long after Stop's Escape its Ctrl-C follows: long enough for Claude Code to have put an
@@ -35,13 +35,12 @@ export const CHAT_DIALOG_OPEN = "dialog-open";
  *  the first, and the next Enter would submit both. */
 export const CHAT_TYPED_NOT_SENT = "typed-not-sent";
 
-/** The 409 `reason` when the terminal went between the two writes: whether the message is still in
- *  an input box depends on whether the session lives on, which the host cannot tell. */
+/** The 409 `reason` when one of the two writes is not confirmed: the message may be in the session's input box, or sent. */
 export const CHAT_MAY_BE_TYPED = "may-be-typed";
 
 /** How one send ended, as the chat shows it. `dialog`: refused, a dialog is open and nothing was
  *  typed. `typed`: typed into the input box but not submitted, because a dialog opened first — it
- *  has to be finished in the terminal. `lost`: the terminal went before the Enter, so the draft is
+ *  has to be finished in the terminal. `lost`: it may be in the input box, or sent, so the draft is
  *  kept. `failed`: it did not reach the session, or the host could
  *  not be asked. */
 export type ChatSendOutcome = "sent" | "dialog" | "typed" | "lost" | "failed";

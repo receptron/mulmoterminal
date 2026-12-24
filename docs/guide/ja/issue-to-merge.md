@@ -174,8 +174,8 @@ issue の URL でもよく、リポジトリがはっきりしていれば番号
 merge されたときにまとめ役が受け取る行は、たとえばこうです。
 
 ```
-[startIssueSession] receptron/mulmoterminal#3462 (session 3dac0f08-…): its PR #3463 was merged.
-0 of 2 implementers are running; start the next issue if one is left. Closed implementer session
+[startIssueSession] receptron/mulmoterminal#3462 (session 3dac0f08-…): its PR #3463 was merged;
+start the next issue if one is left and a place is free. Closed implementer session
 3dac0f08-…. Removed its worktree …/3462-readme-… and local branch issue/3462-readme-… (the remote
 branch stays).
 ```

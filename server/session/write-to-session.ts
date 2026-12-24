@@ -1,4 +1,5 @@
-import { tmuxIsPsmux, tmuxWriteToPane } from "../infra/process/tmux.js";
+import { tmuxIsPsmux, tmuxTypeBesideAgent, tmuxTypeIntoSession, tmuxTypeToAgent, tmuxWriteToPane } from "../infra/process/tmux.js";
+import type { WriteOutcome } from "../infra/process/write-outcome.js";
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
 import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
@@ -11,17 +12,37 @@ import { noteUserTypedAtStartup } from "./agent-startup.js";
 // Its own module rather than a helper in index.ts, because it now has two callers that reach it
 // from different directions — the RemoteHost handlers and an /api route — and index.ts is the file
 // this repo keeps splitting apart (#548).
-const write = (sessionId: string, chunk: string): boolean => {
+//
+// Our pty is a tmux CLIENT, and what it is given goes to whatever that client shows: a popup, a prompt, or another session
+// it was switched to. So in tmux the session is named instead. psmux is written to through the client.
+export const isWrittenByName = (sessionId: string): boolean => Boolean(ptys.get(sessionId)?.tmux) && !tmuxIsPsmux();
+
+// A paste by name closes copy-mode, and tmux tells nobody: the browser's banner and its paste marks go by this.
+let onTypedByName: ((sessionId: string) => void) | null = null;
+export const setOnTypedByName = (listener: typeof onTypedByName): void => {
+  onTypedByName = listener;
+};
+const byName = (type: typeof tmuxTypeIntoSession, sessionId: string, chunk: string): WriteOutcome => {
+  const outcome = type(sessionId, chunk);
+  if (outcome !== "refused") onTypedByName?.(sessionId);
+  return outcome;
+};
+
+const writeVia = (type: typeof tmuxTypeIntoSession, sessionId: string, chunk: string): WriteOutcome => {
   const entry = ptys.get(sessionId);
-  if (!entry) return false;
+  if (!entry) return "refused";
+  if (isWrittenByName(sessionId)) return byName(type, sessionId, chunk);
   try {
     entry.term.write(chunk);
-    return true;
+    return "written";
   } catch {
-    // pty died between the lookup and the write
-    return false;
+    return "refused";
   }
 };
+
+// What is meant for the agent must not run in a shell the user has open beside it. A shell's own cell has no recorder.
+const writeToWhoeverRuns = (sessionId: string, chunk: string): WriteOutcome =>
+  writeVia(ptys.get(sessionId)?.recordsExit ? tmuxTypeToAgent : tmuxTypeIntoSession, sessionId, chunk);
 
 // How many times something OTHER than an in-flight answer has typed into this session.
 //
@@ -158,26 +179,31 @@ export const forgetUserInputClock = (sessionId: string): void => {
   lastCtrlCAt.delete(sessionId);
 };
 
-/** Write on behalf of anything but an answer: the phone's typing, and anything added later. */
-export const writeToSession = (sessionId: string, chunk: string): boolean => {
-  noteOtherWrite(sessionId);
-  const written = write(sessionId, chunk);
-  if (written) noteCtrlC(sessionId, chunk);
-  return written;
-};
+function counted(sessionId: string, chunk: string, via: (sessionId: string, chunk: string) => WriteOutcome): WriteOutcome {
+  const outcome = via(sessionId, chunk);
+  // What never arrived moved no dialog and pressed no Ctrl-C.
+  if (outcome !== "refused") {
+    noteOtherWrite(sessionId);
+    noteCtrlC(sessionId, chunk);
+  }
+  return outcome;
+}
 
-/** The same, to the agent's own pane rather than to whatever our tmux client shows over it. psmux is written to as before. */
-export const writeToAgentPane = (sessionId: string, chunk: string): boolean => {
-  if (!ptys.get(sessionId)?.tmux || tmuxIsPsmux()) return writeToSession(sessionId, chunk);
-  noteOtherWrite(sessionId);
-  const written = tmuxWriteToPane(sessionId, chunk);
-  // One that is not known to have been written may have been, and a second Ctrl-C soon after it exits Claude Code.
-  noteCtrlC(sessionId, chunk);
-  return written;
-};
+/** What the phone types into another pane than the agent's, which it shows while the user is on it. Refused where the
+ *  current pane is the agent's, or nobody can say. */
+export const writeBesideAgent = (sessionId: string, chunk: string): WriteOutcome =>
+  counted(sessionId, chunk, (id, keys) => (ptys.get(id)?.recordsExit && isWrittenByName(id) ? byName(tmuxTypeBesideAgent, id, keys) : "refused"));
+
+/** What the host sends to a session on its own account, or for the chat and the board, which show no terminal. */
+export const writeForHost = (sessionId: string, chunk: string): WriteOutcome => counted(sessionId, chunk, writeToWhoeverRuns);
+
+/** The same, only where the agent's pane is alone and takes keys. psmux is written to as before. */
+export const writeToAgentPane = (sessionId: string, chunk: string): WriteOutcome =>
+  counted(sessionId, chunk, (id, keys) => writeVia(tmuxWriteToPane, id, keys));
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */
-export const writeAnswerKey = (sessionId: string, chunk: string): boolean => {
-  noteWrite(sessionId);
-  return write(sessionId, chunk);
+export const writeAnswerKey = (sessionId: string, chunk: string): WriteOutcome => {
+  const outcome = writeToWhoeverRuns(sessionId, chunk);
+  if (outcome !== "refused") noteWrite(sessionId);
+  return outcome;
 };

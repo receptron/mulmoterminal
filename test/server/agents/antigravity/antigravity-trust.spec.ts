@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { antigravityTrusts, isTrustedWorkspace, trustedWorkspacesOf } from "../../../../server/agents/antigravity/antigravity-trust.js";
+import { antigravityMayAskTrust, antigravityTrusts, isTrustedWorkspace, trustedWorkspacesOf } from "../../../../server/agents/antigravity/antigravity-trust.js";
 
 const identity = (dir: string): string => dir;
 
@@ -62,12 +62,14 @@ describe("antigravityTrusts", () => {
     fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ trustedWorkspaces: [project] }));
     await expect(antigravityTrusts(project, home)).resolves.toBe(true);
     await expect(antigravityTrusts(path.join(project, "sub"), home)).resolves.toBe(false);
+    expect([project, path.join(project, "sub")].map((dir) => antigravityMayAskTrust(dir, home))).toEqual([false, true]);
   });
 
   it("trusts nothing when the settings file is missing or not JSON", async () => {
     const home = scratch();
     const project = scratch();
     await expect(antigravityTrusts(project, home)).resolves.toBe(false);
+    expect(antigravityMayAskTrust(project, home)).toBe(true);
     fs.writeFileSync(path.join(home, "settings.json"), "{ not json");
     await expect(antigravityTrusts(project, home)).resolves.toBe(false);
   });

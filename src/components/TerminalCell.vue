@@ -1377,7 +1377,7 @@ watch(
 // Leaving the chat is held until Stop's Ctrl-C has gone out (holdLeaveForStopCtrlC). The chat is what covers
 // the terminal: with it gone the terminal can be clicked and typed into, and what is typed reaches
 // the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back
-// was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
+// was not enough, since a click focuses just as well. The wait lasts from the press until CLEAR_BOX_AFTER_MS after its answer.
 let leaveChatAfterClear = false;
 const chatToggledOn = ref(false);
 // Not when a closed cell only handed it the place, nor when it came enlarged under a screen in front of the grid.
@@ -1388,7 +1388,7 @@ watch(
   { immediate: true },
 );
 function setChatMode(on: boolean): void {
-  if (!on && clearBoxTimer !== null) {
+  if (!on && stopInFlight !== null) {
     leaveChatAfterClear = true;
     return;
   }
@@ -1424,14 +1424,15 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
   if (id === null) return "failed";
   try {
     const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-    const outcome = res.ok ? "sent" : chatSendRefusal(await res.json().catch(() => null));
+    const outcome = res.ok ? "sent" : chatSendRefusal(await res.json());
     // The view that sent it empties its own box, but this cell can be mounted anew while the send
     // is out (the collection pane taking it or giving it back), and Vue drops what a view that has
     // gone tells its parent. So the session's text is emptied from here, which still runs.
     if (outcome === "sent" || outcome === "typed") dropSentChatDraft(id, text);
     return outcome;
   } catch {
-    return "failed";
+    // No answer, or one cut short: the host may have typed it.
+    return "lost";
   }
 }
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
@@ -1570,8 +1571,11 @@ watch(lastPrompt, () => {
   chatStoppedAt.value = null;
 });
 let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
+// The newest Stop, from the press until its Ctrl-C has gone out, which can be before the request is answered.
+let stopInFlight: symbol | null = null;
 /** Nothing is pending any more: the leave that was waiting for it goes ahead. */
 function clearBoxSettled(): void {
+  stopInFlight = null;
   clearBoxTimer = null;
   if (leaveChatAfterClear) setChatMode(false);
 }
@@ -1584,19 +1588,16 @@ function cancelClearBox(): void {
 async function interruptChat(): Promise<boolean> {
   const id = sessionId.value;
   if (id === null) return false;
-  try {
-    const res = await fetchWithTimeout(chatInterruptPath(id), { method: "POST" });
-    if (!res.ok) return false;
-  } catch {
-    return false;
-  }
-  holdLeaveForStopCtrlC();
-  return true;
-}
-/** The host types Stop's Ctrl-C CLEAR_BOX_AFTER_MS after its Escape; leaving the chat waits that long. */
-function holdLeaveForStopCtrlC(): void {
+  const thisStop = Symbol("stop");
+  stopInFlight = thisStop;
   if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
-  clearBoxTimer = setTimeout(clearBoxSettled, CLEAR_BOX_AFTER_MS);
+  const isConfirmed = await fetchWithTimeout(chatInterruptPath(id), { method: "POST" }).then(
+    (res) => res.ok,
+    () => false,
+  );
+  // The host types the Ctrl-C that long after its Escape, and may when the Escape is not confirmed.
+  if (stopInFlight === thisStop) clearBoxTimer = setTimeout(clearBoxSettled, CLEAR_BOX_AFTER_MS);
+  return isConfirmed;
 }
 // The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.
 watch(sessionId, cancelClearBox);

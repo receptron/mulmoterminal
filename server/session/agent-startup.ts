@@ -9,7 +9,6 @@
 //
 // A hook lost while no host was listening leaves the mark on a session that is past its startup
 // screen. Its chat then stays held until the next hook, or until the user types in its terminal.
-import type { SessionAgent } from "../../common/sessionAgent.js";
 import { tmuxClearStartupMark, tmuxStartupMarked } from "../infra/process/tmux.js";
 
 // Kept here rather than in the registry: all of it is this file's to write, and nothing else does.
@@ -24,6 +23,9 @@ const awaitingFirstHook = new Set<string>();
 
 /** Sessions attached to and not yet asked for their mark. */
 const unsettled = new Set<string>();
+
+/** Sessions let go by an Enter the user typed, with nothing yet to show that it reached the agent (startup-over.ts). */
+const entered = new Set<string>();
 
 /** The unsetting of a session's mark, while it runs: a read of the mark waits for it. */
 const clearing = new Map<string, Promise<void>>();
@@ -40,21 +42,30 @@ function clearMark(sessionId: string): void {
   clearing.set(sessionId, done);
 }
 
-/** Called by the one step every agent spawner ends on. Claude is the only agent whose hooks are
- *  installed for every session, so it is the only one that can be waited for, and the only one
- *  whose session carries the mark. */
-export function noteAgentStarted(sessionId: string, agent: SessionAgent, reattached: boolean): void {
+/** Called by the one step every agent spawner ends on. `awaitsHook`: it may show a screen before its first hook, so it is
+ *  waited for, and its session carries the mark. That is every Claude, whose hooks are installed for every session, and an
+ *  Antigravity in a directory it does not trust yet. Of one attached to: its session may carry the mark. */
+export function noteAgentStarted(sessionId: string, reattached: boolean, awaitsHook: boolean): void {
+  entered.delete(sessionId);
   clearedUnattached.delete(sessionId);
   if (reattached) {
     // Whatever this process remembers, the session answers: the one attached to can be a new one,
     // created because the one that was asked about ended before its client reached it.
-    if (agent === "claude") unsettled.add(sessionId);
+    if (awaitsHook) unsettled.add(sessionId);
     return;
   }
   unsettled.delete(sessionId);
   hookHeard.delete(sessionId);
-  if (agent === "claude") awaitingFirstHook.add(sessionId);
+  if (awaitsHook) awaitingFirstHook.add(sessionId);
   else awaitingFirstHook.delete(sessionId);
+}
+
+/** Attached to in a directory whose question it may still be showing. Its mark is not asked: a session from before that mark
+ *  was set for its agent has none, and one that got past the question would be in a trusted directory. */
+export function noteStillAsking(sessionId: string): void {
+  unsettled.delete(sessionId);
+  hookHeard.delete(sessionId);
+  awaitingFirstHook.add(sessionId);
 }
 
 /** The client is on the session, so the session it shows is the one to ask. A hook that arrived
@@ -80,6 +91,7 @@ export async function settleAttached(sessionId: string): Promise<void> {
 
 export function noteAgentHook(sessionId: string): void {
   if (!hookHeard.has(sessionId) || unsettled.has(sessionId)) clearMark(sessionId);
+  entered.delete(sessionId);
   hookHeard.add(sessionId);
   awaitingFirstHook.delete(sessionId);
   unsettled.delete(sessionId);
@@ -98,12 +110,20 @@ export function noteUnattachedHook(sessionId: string): void {
  *  startup screen it was on, they have seen it and answered it. Without this, an agent whose hooks
  *  never arrive (hooks disabled, curl failing) would have its chat refused for good. Only an Enter:
  *  an arrow key moves within a dialog and leaves it open. Not a hook: nothing says the agent is
- *  past its startup screens, so `agentHeard` is left alone. The session's mark is unset with it, or
- *  a host restart would hold the session again for the same hook that never comes. */
+ *  past its startup screens, so `agentHeard` is left alone. The session's mark stays until the screen
+ *  is seen to be gone: the Enter may have gone to a popup over it. */
 export function noteUserTypedAtStartup(sessionId: string, data: string): void {
   if (!/[\r\n]/.test(data)) return;
   const held = awaitingFirstHook.delete(sessionId);
-  if (unsettled.delete(sessionId) || held) clearMark(sessionId);
+  if (unsettled.delete(sessionId) || held) entered.add(sessionId);
+}
+
+/** Only that Enter says the agent is past its startup screen. */
+export const isEnteredAtStartup = (sessionId: string): boolean => entered.has(sessionId);
+
+/** The screen is gone, so a host restart need not hold the session for a hook that may never come. */
+export function noteStartupOver(sessionId: string): void {
+  if (entered.delete(sessionId)) clearMark(sessionId);
 }
 
 /** The agent may be at a screen no hook reports: started with no hook since, or not asked yet. */
@@ -117,5 +137,6 @@ export function forgetAgentStartup(sessionId: string): void {
   hookHeard.delete(sessionId);
   awaitingFirstHook.delete(sessionId);
   unsettled.delete(sessionId);
+  entered.delete(sessionId);
   clearedUnattached.delete(sessionId);
 }
