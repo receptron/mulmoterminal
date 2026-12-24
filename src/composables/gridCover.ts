@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { router } from "../router";
-import { isGridScreen } from "./officeMode";
+import { gridShownAtChoice, isGridScreen } from "./officeMode";
 
 const goingToGrid = ref(0);
 
@@ -29,4 +29,11 @@ export async function goToGrid(to: RouteLocationRaw): Promise<void> {
   } finally {
     goingToGrid.value -= 1;
   }
+}
+
+/** The same for a cell just placed or picked, from whatever screen: the grid comes up at that cell. */
+export function showGridAtChoice(): void {
+  if (router.currentRoute.value.name === "terminals") return;
+  gridShownAtChoice();
+  void goToGrid("/terminals");
 }
