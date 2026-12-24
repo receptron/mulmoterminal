@@ -86,72 +86,150 @@ afterEach(async () => {
   await router.push("/terminals");
 });
 
-describe("the keyboard, once the user types somewhere else while a chat is starting", () => {
-  const typeIn = async (uid: number): Promise<void> => {
-    press();
-    grid().vm.$emit("focus-cell", uid);
-    await flushPromises();
+const act = (type: string): boolean => (document.activeElement ?? document.body).dispatchEvent(new Event(type, { bubbles: true }));
+/** What a press does: the keyboard moves between its two halves, and leaves whatever had it when `target` takes none. */
+const pressOn = async (target: HTMLElement | null): Promise<void> => {
+  press();
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  target?.focus();
+  act("pointerup");
+  await flushPromises();
+};
+const added: Element[] = [];
+const add = (html: string): HTMLElement => {
+  const holder = document.body.appendChild(document.createElement("div"));
+  added.push(holder);
+  holder.innerHTML = html;
+  const control = holder.querySelector<HTMLElement>("[data-control]");
+  if (!control) throw new Error("no control in the markup");
+  return control;
+};
+afterEach(() => added.splice(0).forEach((holder) => holder.remove()));
+
+describe("another tile of the same page, gone to while a chat is starting", () => {
+  /** A control of the tile `uid`, which tells the grid as the real one does. */
+  const inTile = (uid: number, control: string): HTMLElement => {
+    const element = add(`<div data-uid="${uid}">${control}</div>`);
+    element.addEventListener("focus", () => grid().vm.$emit("focus-cell", uid));
+    return element;
   };
+  const terminalIn = (uid: number) => inTile(uid, '<textarea data-control class="xterm-helper-textarea"></textarea>');
   const onTiles = async () => {
     storeGrid(null);
     await show("/terminals");
-    await typeIn(0);
-    return start(openHelpChat);
-  };
-  const withField = async (tag: string, run: () => Promise<void>): Promise<void> => {
-    const field = document.body.appendChild(document.createElement(tag));
-    await run().finally(() => field.remove());
+    const first = terminalIn(0);
+    await pressOn(first);
+    return { first, finish: await start(openHelpChat) };
   };
 
-  it("stays with another tile of the same page", async () => {
-    const finish = await onTiles();
-    await typeIn(1);
+  it.each([
+    ["its terminal", '<textarea data-control class="xterm-helper-textarea"></textarea>'],
+    ["its chat", "<textarea data-control></textarea>"],
+  ])("keeps the keyboard, also once pressed beside: %s", async (_what, control) => {
+    const { finish } = await onTiles();
+    await pressOn(inTile(1, control));
+    await pressOn(null);
     await finish();
     expect(cells().map((cell) => cell.session)).toEqual([FIRST, CHOSEN, STARTED_FIRST]);
     expect(mayType.get(STARTED_FIRST)).toBe(false);
   });
 
-  it.each([
-    ["the tile they were in", () => typeIn(0)],
-    ["no tile", async () => void press()],
-  ])("goes to the chat when they press %s", async (_where, act) => {
-    const finish = await onTiles();
-    await act();
+  it("keeps it when gone to with a key", async () => {
+    const { finish } = await onTiles();
+    act("keydown");
+    terminalIn(1).focus();
+    act("keyup");
+    await finish();
+    expect(mayType.get(STARTED_FIRST)).toBe(false);
+  });
+
+  it("does not hold it back from the chat for the tile typed in before, for no tile, or for a button of another", async () => {
+    const { first, finish } = await onTiles();
+    await pressOn(first);
+    await pressOn(null);
+    await pressOn(inTile(1, "<button data-control></button>"));
     await finish();
     expect(mayType.get(STARTED_FIRST)).toBe(true);
   });
 
-  it.each(["input", "textarea"])("stays with a text field of the screen they asked from: %s", async (tag) => {
+  it("does not hold it back for a terminal that took it by itself", async () => {
+    const { finish } = await onTiles();
+    await pressOn(null);
+    terminalIn(1).focus();
+    await finish();
+    expect(mayType.get(STARTED_FIRST)).toBe(true);
+  });
+});
+
+describe("a text field of the screen a chat was asked for on", () => {
+  const TEXT = "a reply";
+  const onBoard = async () => {
     await show("/terminals");
     await router.push("/github/board");
-    const finish = await start(openHelpChat);
-    await withField(tag, async () => {
-      press();
-      document.querySelector<HTMLElement>(`body > ${tag}`)?.focus();
-      await finish();
-    });
+    return start(openHelpChat);
+  };
+  const type = (field: HTMLElement, text: string): void => {
+    if (field instanceof HTMLTextAreaElement) field.value = text;
+    act("input");
+  };
+
+  it.each([
+    ["an input", "<input data-control>"],
+    ["a textarea", "<textarea data-control></textarea>"],
+    ["the chat in a collection's pane", '<div data-uid="1"><textarea data-control></textarea></div>'],
+    ["editable text", '<div data-control contenteditable="true" tabindex="0"></div>'],
+  ])("keeps the screen while the user is in it: %s", async (_what, html) => {
+    const finish = await onBoard();
+    await pressOn(add(html));
+    await finish();
     expect(place()).toBe("githubBoard");
     expect(onScreen()).toBe(FIRST);
     expect(cells().map((cell) => cell.session)).toContain(STARTED_FIRST);
   });
 
-  it("does not hold the screen for the field they asked from, or for a button", async () => {
+  it.each([
+    ["a button", "<button data-control></button>"],
+    ["a checkbox", '<input data-control type="checkbox">'],
+    ["a radio button", '<input data-control type="radio">'],
+    ["text that is not editable", '<div data-control contenteditable="false" tabindex="0"></div>'],
+    ["a terminal in a collection's pane", '<div data-uid="1"><textarea data-control class="xterm-helper-textarea"></textarea></div>'],
+  ])("is not what this is: %s", async (_what, html) => {
+    const finish = await onBoard();
+    await pressOn(add(html));
+    await finish();
+    expect(onScreen()).toBe(STARTED_FIRST);
+  });
+
+  it.each([
+    { left: "with text in it", text: TEXT, then: "githubBoard" },
+    { left: "empty, or sent", text: "", then: "terminals" },
+  ])("keeps the screen after the user left it only $left", async ({ text, then }) => {
+    const finish = await onBoard();
+    const field = add("<textarea data-control></textarea>");
+    await pressOn(field);
+    type(field, TEXT);
+    type(field, text);
+    await pressOn(add("<button data-control></button>"));
+    await finish();
+    expect(place()).toBe(then);
+  });
+
+  it("does not keep the screen when it is the one they asked from, or is gone", async () => {
     await show("/terminals");
     await router.push("/github/board");
-    await withField("input", async () => {
-      document.querySelector<HTMLElement>("body > input")?.focus();
-      const finish = await start(openHelpChat);
-      press();
-      await finish();
-    });
+    const from = add("<input data-control>");
+    await pressOn(from);
+    const finish = await start(openHelpChat);
+    await pressOn(from);
+    await finish();
     expect(place()).toBe("terminals");
     await router.push("/github/board");
-    const finish = await start(openHelpChat);
-    await withField("button", async () => {
-      press();
-      document.querySelector<HTMLElement>("body > button")?.focus();
-      await finish(STARTED_SECOND);
-    });
+    const finishSecond = await start(openHelpChat);
+    const field = add("<textarea data-control></textarea>");
+    await pressOn(field);
+    type(field, TEXT);
+    field.remove();
+    await finishSecond(STARTED_SECOND);
     expect(onScreen()).toBe(STARTED_SECOND);
   });
 });

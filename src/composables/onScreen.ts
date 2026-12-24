@@ -16,8 +16,9 @@ export interface OnScreen {
   shown: number;
   /** The screen as the user first pressed something since; null until they do. What it became before that, it became by itself. */
   atPress: string | null;
-  /** What had the keyboard at that press. */
-  typingAtPress: unknown;
+  /** What had the keyboard at that press: a tile's uid on the grid. */
+  typingAtPress: Element | number | null;
+  entriesAtPress: number;
 }
 
 let shown = 0;
@@ -52,29 +53,55 @@ export function noteTileInUse(uid: Readonly<Ref<number | null>>): void {
   tileInUse = uid;
 }
 
-// Not a terminal's: beside a collection the chat asked for comes into the pane that one is in.
-const TEXT_FIELD = [
-  'input:not([type="checkbox"]):not([type="radio"])',
-  "textarea:not(.xterm-helper-textarea)",
-  '[contenteditable]:not([contenteditable="false"])',
-].join();
+const TERMINAL_INPUT = ".xterm-helper-textarea";
+const TEXT_FIELD = ['input:not([type="checkbox"]):not([type="radio"])', "textarea", '[contenteditable]:not([contenteditable="false"])'].join();
 
-/** Where the user types: a tile of the page, or a text field of a screen that is not the grid. The tile is the last one typed
- *  in, so pressing beside the tiles is not going elsewhere. */
-function typingIn(): unknown {
-  if (isGridScreen(router.currentRoute.value.name)) return officeGrid()?.state.value.expanded === null ? (tileInUse?.value ?? null) : null;
-  const active = document.activeElement;
-  return active?.matches(TEXT_FIELD) ? active : null;
+/** Where the user last went to type: a tile, as its uid, or a text field. */
+interface TypingPlace {
+  field: Element;
+  tile: number | null;
 }
-const typesElsewhere = (seen: OnScreen): boolean => {
-  const typing = typingIn();
-  return typing !== null && typing !== seen.typingAtPress;
+let entered: TypingPlace | null = null;
+let entries = 0;
+
+// Another screen shows a cell only in a collection's pane, which is not a tile.
+const tileOf = (field: Element): number | null => {
+  if (!isGridScreen(router.currentRoute.value.name)) return null;
+  const uid = field.closest<HTMLElement>("[data-uid]")?.dataset.uid;
+  return uid === undefined ? null : Number(uid);
 };
+
+/** Read right after something the user did, so that a terminal which takes the keyboard by itself is not where they went. */
+function noteTyping(): void {
+  const field = document.activeElement;
+  if (!field?.matches(TEXT_FIELD)) return;
+  const tile = tileOf(field);
+  // Beside a collection the chat asked for comes into the pane this terminal is in.
+  if (tile === null && field.matches(TERMINAL_INPUT)) return;
+  entered = { field, tile };
+  entries += 1;
+}
+["pointerup", "keyup", "click", "input"].forEach((type) => window.addEventListener(type, noteTyping, { capture: true, passive: true }));
+
+const textIn = (field: Element): string =>
+  field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? "");
+/** A field left with text in it still holds what the user wrote; one sent or emptied is done with. */
+const inUse = (field: Element): boolean => field.isConnected && (field === document.activeElement || textIn(field).trim() !== "");
+
+/** What has the keyboard, for telling later whether the user went to type in something else. */
+const typingIn = (): Element | number | null => (isGridScreen(router.currentRoute.value.name) ? (tileInUse?.value ?? null) : document.activeElement);
+
+/** An enlarged cell is compared as what is on screen. Pressing beside the tile gone to is not leaving it. */
+function typesElsewhere(seen: OnScreen): boolean {
+  if (!entered || entries === seen.entriesAtPress) return false;
+  if (entered.tile === null) return entered.field !== seen.typingAtPress && inUse(entered.field);
+  return officeGrid()?.state.value.expanded === null && entered.tile !== seen.typingAtPress;
+}
 
 /** The user is about to do something. What a frame reports to the page is told here: its presses are not heard. */
 export function notePress(): void {
   if (unpressed.size === 0) return;
-  const now = { atPress: viewNow(), typingAtPress: typingIn() };
+  const now = { atPress: viewNow(), typingAtPress: typingIn(), entriesAtPress: entries };
   unpressed.forEach((seen) => Object.assign(seen, now));
   unpressed.clear();
 }
@@ -83,7 +110,7 @@ export function notePress(): void {
 ["pointerdown", "keydown", "click", "popstate"].forEach((type) => window.addEventListener(type, notePress, { capture: true, passive: true }));
 
 export function onScreenNow(): OnScreen {
-  const seen: OnScreen = { shown, atPress: null, typingAtPress: null };
+  const seen: OnScreen = { shown, atPress: null, typingAtPress: null, entriesAtPress: 0 };
   unpressed.add(seen);
   return seen;
 }
