@@ -8,16 +8,24 @@
 # pre-merge run catches.
 #
 # What it does NOT do: lint, typecheck, build. Those answer the same on every platform and ci.yml
-# already runs them once. Only `yarn test` behaves differently here, so only `yarn test` runs
-# here — that is what keeps this cheap enough to put on every pull request.
+# already runs them once. Only `yarn test` and an install of the package behave differently here, so
+# only those run here.
+#
+# The `in-review` label holds these jobs back while review rounds are still pushing: most of those
+# pushes are superseded before their run matters, and the jobs queue for the org's runners (#4209).
+# Removing the label runs them. While it is on, `windows_held` fails, so a pull request whose Windows
+# jobs never ran cannot look green.
 #
 # One node version, not the daily's 24/26 matrix: this runs on every PR, the daily still covers
 # both, and an ABI difference that only shows on one of them is not the class this gate is for.
 name: Windows (PR)
 
 # NO `paths-ignore` here, deliberately — see the scope step below.
+# Any label change reruns this, not only in-review: skipping the jobs for the others would put a
+# newer "skipped" check over a failed one on the same commit.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -32,7 +40,18 @@ env:
   TEST_SHARD_COUNT: "3"
 
 jobs:
+  windows_held:
+    name: Windows held by the in-review label
+    if: contains(github.event.pull_request.labels.*.name, 'in-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::The Windows jobs have not run on this commit. Remove the in-review label to run them."
+          exit 1
+
   test_windows:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'in-review') }}
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
@@ -128,3 +147,21 @@ jobs:
       - name: Test
         if: steps.scope.outputs.code == 'true'
         run: yarn test --shard=${{ matrix.shard }}/${{ env.TEST_SHARD_COUNT }}
+
+  # The Windows leg of ci.yml's package-smoke.
+  package_smoke_windows:
+    name: package-smoke (windows-latest)
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'in-review') }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: ./.github/actions/changed-scope
+        id: scope
+
+      - uses: ./.github/actions/package-smoke
+        if: steps.scope.outputs.code == 'true'

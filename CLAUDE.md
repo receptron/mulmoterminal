@@ -340,6 +340,18 @@ monolith that also documented it was missed.
 section's own copy what the skill does that the controls above it can't — a button that looks like
 a slower way to do what the UI already does is not pressed.
 
+## Hold the Windows jobs while review rounds are pushing
+
+Every push to a pull request queues Windows jobs, and most of those pushes are superseded by the next
+review round. The `in-review` label holds them back (`.github/workflows/windows-pr.yaml`):
+
+- **Opening a PR that will go through a review loop**: `gh pr create … --label in-review`. The check
+  "Windows held by the in-review label" is then red on purpose — it is not a finding to fix.
+- **At the LGTM**: `gh pr edit <N> --remove-label in-review`, then wait for CI. The Windows jobs run on
+  that head without a new push. A Windows failure is fixed with the label left off.
+- **Never merge with the label on**: the Windows jobs have not run on that head.
+- Leave the label out when the change is about Windows (paths, spawning, `fs.watch`), so each round sees it.
+
 ## Publishing a release
 
 `/publish` drives the mechanics (bump, tag, npm, GitHub release). Four things are this repo's own.
