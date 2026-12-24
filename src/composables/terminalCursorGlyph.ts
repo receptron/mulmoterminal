@@ -22,7 +22,7 @@ interface GlyphAtlas {
   getRasterizedGlyphCombinedChar: Rasterize<string>;
 }
 
-/** What a cell is drawn in once selection and decorations are counted: the text layer's atlas key. */
+/** What a cell is drawn in once selection and decorations are counted. The text layer resolves its atlas key the same way. */
 interface CellColors {
   resolve(cell: CursorCell, x: number, bufferRow: number, deviceCellWidth: number): void;
   result: { bg: number; fg: number; ext: number };

@@ -19,6 +19,7 @@ const ADDON_MAP: string = "../../../node_modules/@xterm/addon-canvas/lib/addon-c
 const CELL = 10;
 const CELL_HEIGHT = 20;
 const WIDE = 18;
+const COLS = 5;
 
 describe("isNarrowed", () => {
   it("is xterm's own rule, for every character", async () => {
@@ -62,6 +63,8 @@ interface Glyph {
   ink: [number, number];
   advance?: number;
   drawnWidth?: number;
+  /** Space the addon leaves before every character. */
+  charLeft?: number;
 }
 
 const FONT = "10px x";
@@ -85,10 +88,16 @@ function fakeAddon(glyph: Glyph) {
       save: () => saved.push({ ...state }),
       restore: () => (state = saved.pop() ?? state),
       beginPath: () => (path = []),
-      rect: (...box: Box) => path.push(box),
+      rect: (x: number, y: number, width: number, height: number) => path.push([x * state.scale + state.shift, y, width * state.scale, height]),
       clip: () => (state.clip = [...path]),
-      translate: (dx: number) => (state.shift += dx * state.scale),
-      scale: (sx: number) => (state.scale *= sx),
+      translate(dx: number, dy: number) {
+        if (dy !== 0) throw new Error("moved off its row");
+        state.shift += dx * state.scale;
+      },
+      scale(sx: number, sy: number) {
+        if (sy !== 1) throw new Error("changed in height");
+        state.scale *= sx;
+      },
       measureText() {
         if (this.font !== FONT) throw new Error(`measured in ${this.font}`);
         return { width: glyph.advance ?? WIDE, actualBoundingBoxLeft: -inkFrom, actualBoundingBoxRight: inkTo };
@@ -97,9 +106,10 @@ function fakeAddon(glyph: Glyph) {
     _charAtlas: { getRasterizedGlyph: rasterize, getRasterizedGlyphCombinedChar: rasterize },
     _deviceCellWidth: CELL,
     _deviceCellHeight: CELL_HEIGHT,
-    _deviceCharLeft: 0,
+    _deviceCharLeft: glyph.charLeft ?? 0,
     _deviceCharWidth: CELL,
-    _getFont: () => FONT,
+    // The addon draws this character in the regular face, whatever the cell's style.
+    _getFont: (isBold: boolean, isItalic: boolean) => (isBold || isItalic ? "another face" : FONT),
     // The result is one object, written over by each resolve, as in the addon.
     _cellColorResolver: {
       result: { bg: 0, fg: 0, ext: 0 },
@@ -109,7 +119,7 @@ function fakeAddon(glyph: Glyph) {
       },
     },
     _clipRow(y: number) {
-      this._ctx.rect(-1, y);
+      this._ctx.rect(0, y * CELL_HEIGHT, COLS * CELL, CELL_HEIGHT);
       this._ctx.clip();
     },
     _renderBlockCursor(x: number, y: number) {
@@ -121,14 +131,13 @@ function fakeAddon(glyph: Glyph) {
     },
     _fillCharTrueColor(_cell: unknown, x: number, y: number) {
       this._clipRow(y);
-      const place = (offset: number) => (x * CELL + offset) * state.scale + state.shift;
+      const place = (offset: number) => (x * CELL + this._deviceCharLeft + offset) * state.scale + state.shift;
       drawn.push({ clip: state.clip, from: place(inkFrom), to: place(inkTo) });
     },
   };
   return { layer, drawn, rasterized, resolvedFor, unrestored: () => saved.length };
 }
 
-const COLS = 5;
 const SCROLLED_BY = 100;
 /** A terminal scrolled into its history, with these codes in the row the cursor is on. */
 const termWith = (codes: number[], row = 0) => {
@@ -162,6 +171,17 @@ describe("the character under a block cursor", () => {
     expect(drawn[0].from).toBeCloseTo(31);
     expect(drawn[0].to).toBeCloseTo(40);
     expect(unrestored()).toBe(0);
+  });
+
+  it("is not stretched when the text is wide only by its underline, which the cursor does not draw", () => {
+    const { drawn } = drawCursor({ chars: "\u23bf", ink: [2, 6], drawnWidth: WIDE }, [0, 0]);
+    expect(drawn[0]).toMatchObject({ from: 2, to: 6 });
+  });
+
+  it("starts where the text starts it", () => {
+    const { drawn } = drawCursor({ ...circled, charLeft: 2 }, [3, 2]);
+    expect(drawn[0].from).toBeCloseTo(33);
+    expect(drawn[0].to).toBeCloseTo(42);
   });
 
   it("is held in its own cell again after the cursor has moved", () => {
