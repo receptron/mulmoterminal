@@ -47,8 +47,9 @@ export interface IssueQueueOnHost extends StartRecords {
   startHeld: (issue: IssueName) => Promise<boolean>;
   takeOut: (issue: IssueName) => Promise<boolean>;
   markSeen: (issue: IssueName) => Promise<boolean>;
-  /** The session of an implementer ended before its pull request did: it is the user's from then on. */
-  noteEnded: (entry: IssueSession) => Promise<void>;
+  /** The session of an implementer ended before its pull request did: it is the user's from then on. False when this server
+   *  stops: the next one looks what became of it, and tells of it. */
+  noteEnded: (entry: IssueSession) => Promise<boolean>;
   /** An implementer was closed, but for what `left` says, which the user reads in the list: only then its issue is settled. */
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
   /** Looks at what stopped, and starts what is next. One at a time. */
@@ -101,15 +102,31 @@ function every(intervalMs: number, now: () => number): () => boolean {
   };
 }
 
-const noter =
-  (saved: SavedMap<QueuedIssue>) =>
-  (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): Promise<void> => {
+/** What becomes of an implementer, noted for its issue. */
+function notes(saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Pick<IssueQueueOnHost, "noteEnded" | "noteClosed"> {
+  const note = (entry: IssueSession, change: (item: QueuedIssue) => QueuedIssue): Promise<void> => {
     const noted = saved.record((items) => {
       const item = items.get(issueKey(entry));
       if (item?.run?.session === entry.session) items.set(issueKey(entry), change(item));
     });
     return noted.catch((err: unknown) => console.error(`[issue-queue] could not note what became of ${nameOf(entry)}: ${messageOf(err)}`));
   };
+  return {
+    async noteEnded(entry) {
+      // A server that stops takes sessions with it.
+      let isLeftOpen = isStopping();
+      await note(entry, (item) => {
+        isLeftOpen = isStopping();
+        return item.state === "running" && !isLeftOpen ? ended(item, "ended", item.detail) : item;
+      });
+      return !isLeftOpen;
+    },
+    noteClosed: (entry, left) => {
+      const end = entry.finished;
+      return note(entry, (item) => closed(item, end, left));
+    },
+  };
+}
 
 /** What the user does with the issues on the page. */
 function pageActions(
@@ -157,7 +174,6 @@ async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<v
 
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const saved = createSavedMap<QueuedIssue>({ file: deps.file, restore: restoredQueue, unsaved: "[issue-queue] could not save what became of an issue" });
-  const note = noter(saved);
   let isStopping = false;
   const isLookDue = every(STOPPED_LOOK_INTERVAL_MS, deps.now);
   const recovered = recovery(deps, saved, () => isStopping);
@@ -176,7 +192,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     pass,
     notReady,
     isRecovered: recovered.isRecovered,
-    ...{ claim: claims.claim, workOf: claims.workOf },
+    ...{ claim: claims.claim, workOf: claims.workOf, ...notes(saved, () => isStopping) },
     idle: saved.idle,
     async stop() {
       isStopping = true;
@@ -185,9 +201,6 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     },
     list: async () => listText(await saved.current()),
     ...pageActions(saved, { notReady, isStopping: () => isStopping }, () => void pass()),
-    // A server that stops takes sessions with it: the next one looks what became of them.
-    noteEnded: (entry) => note(entry, (item) => (item.state === "running" && !isStopping ? ended(item, "ended", item.detail) : item)),
-    noteClosed: ({ ...entry }, left) => note(entry, (item) => closed(item, entry.finished, left)),
     async add(request, session) {
       const { work } = await askedDuring({ workOf: claims.workOf, notReady }, session);
       const [facts, refusal, isUsers] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), deps.isUsers(session)]);

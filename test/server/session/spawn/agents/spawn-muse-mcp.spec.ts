@@ -51,6 +51,9 @@ vi.mock("../../../../../server/session/registry.js", () => ({
 
 vi.mock("../../../../../server/session/pty/pty-relay.js", () => ({ wireAgentPtyRelay: vi.fn() }));
 
+const watchForSession = vi.hoisted(() =>
+  vi.fn<(cwd: string, before: unknown, options: { isCancelled: () => boolean }) => Promise<null>>(() => Promise.resolve(null)),
+);
 const rememberEntitledToolGroups = vi.fn();
 let recorded: readonly string[] = [];
 vi.mock("../../../../../server/session/bridge-session.js", () => ({
@@ -59,7 +62,7 @@ vi.mock("../../../../../server/session/bridge-session.js", () => ({
 }));
 vi.mock("../../../../../server/agents/muse/muse-session.js", () => ({
   snapshotMuseSessions: () => Promise.resolve(new Set<string>()),
-  watchForMuseSession: () => Promise.resolve(null),
+  watchForMuseSession: watchForSession,
 }));
 
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
@@ -101,6 +104,29 @@ describe("spawnMusePty and the machine-wide plugin", () => {
   it("registers even for a directory that has switched nothing on", () => {
     spawn([]);
     expect(syncMuseMcpPlugin).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the look for a fresh session's conversation", () => {
+  it("goes on for an agent that only lost its terminal here, and ends with the agent", async () => {
+    const { noteClientLost } = await import("../../../../../server/session/agents-at-work.js");
+    const { ptys } = await import("../../../../../server/session/registry.js");
+    reattaching = false;
+    const isOver = () => watchForSession.mock.calls.at(-1)?.[2].isCancelled();
+    watchForSession.mockClear();
+    spawn([]);
+    await vi.waitFor(() => expect(watchForSession).toHaveBeenCalled());
+    ptys.delete(ID);
+    expect(isOver()).toBe(true);
+    spawn([]);
+    await vi.waitFor(() => expect(watchForSession).toHaveBeenCalledTimes(2));
+    noteClientLost(ID);
+    ptys.delete(ID);
+    expect(isOver()).toBe(false);
+    // Lost before what was there already is known.
+    spawn([]);
+    ptys.delete(ID);
+    await vi.waitFor(() => expect(watchForSession).toHaveBeenCalledTimes(3));
   });
 });
 

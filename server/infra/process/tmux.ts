@@ -1099,6 +1099,17 @@ export async function tmuxAgentsHeld(): Promise<string[] | null> {
   return TMUX_NOT_INSTALLED.test(result.stderr) ? [] : tmuxSessionIdsFrom(result);
 }
 
+/** The directory each agent whose pane is still there was started in, by session. Null and none as in `tmuxHeldIfInstalled`.
+ *  psmux tells no agent's pane from a shell, so none of its sessions is in here. */
+export async function tmuxAgentDirs(): Promise<Map<string, string> | null> {
+  tmuxAvailable();
+  if (tmuxIsPsmux()) return new Map();
+  const result = await tmuxAsync(["list-panes", "-a", "-F", `#{?${IS_AGENTS_PANE_FORMAT},#{session_name}\t#{session_path},}`]);
+  if (TMUX_NOT_INSTALLED.test(result.stderr)) return new Map();
+  const rows = tmuxSessionIdsFrom(result);
+  return rows && new Map(rows.map((row) => [row.slice(0, row.indexOf("\t")), row.slice(row.indexOf("\t") + 1)]));
+}
+
 // Ids of sessions that survived (e.g. across a crash), for startup visibility. An unreadable tmux
 // reads as none here on purpose: this one only decides what to MENTION at boot.
 export function tmuxListSessionIds(): string[] {

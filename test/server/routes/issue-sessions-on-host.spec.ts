@@ -13,6 +13,9 @@ const USER = "0b7d2c1e-1111-4222-8333-944455556666";
 const STRANGER = "2d9f4e3a-3333-4444-8555-b66677778888";
 const world = vi.hoisted(() => ({
   held: [] as string[] | null,
+  /** Sessions with no agent in them any more. */
+  shells: [] as string[],
+  dirs: new Map<string, string>(),
   occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
   issue: {} as object,
   prs: [] as object[],
@@ -22,7 +25,8 @@ const world = vi.hoisted(() => ({
 }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxAgentsHeld: async () => world.held,
+  tmuxAgentsHeld: async () => world.held?.filter((id) => !world.shells.includes(id)) ?? null,
+  tmuxAgentDirs: async () => world.dirs,
   tmuxHeldIfInstalled: async () => world.held,
 }));
 vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
@@ -117,7 +121,7 @@ beforeEach(() => {
   home = mkdtempSync(path.join(os.tmpdir(), "mt-queue-host-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
-  [world.held, world.prs, world.spawned, world.savedAtSpawn] = [[], [], [], []];
+  [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.dirs] = [[], [], [], [], [], new Map()];
   world.prAsks = 0;
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
@@ -248,6 +252,26 @@ it("keeps the reviewer of an implementer that has no terminal here", async () =>
   await soon(() => {
     vi.advanceTimersByTime(5000);
     expect(made.isKept(STRANGER)).toBe(true);
+  });
+});
+
+it("starts nobody where an agent works that no list of conversations shows, and says who", async () => {
+  world.dirs.set(STRANGER, "/wt/7");
+  const made = await server();
+  expect(await made.call("startIssueSession", ISSUE, USER)).toContain(`session ${STRANGER} already works in /wt/7`);
+  expect(world.spawned).toEqual([]);
+  world.dirs.clear();
+  await made.call("startIssueSession", ISSUE, USER);
+  expect(world.spawned).toHaveLength(1);
+});
+
+it("does not take a shell that is left for the implementer of the server before", async () => {
+  const session = await startedOne(await server());
+  world.shells = [session];
+  await server();
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(saved()[0]).toMatchObject({ state: "held", held: "session-ended" });
   });
 });
 

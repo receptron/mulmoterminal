@@ -35,6 +35,8 @@ export interface QueueWorld {
   prDelay: Promise<void>;
   limit: number;
   canLook: boolean;
+  /** What it takes to say which sessions run. */
+  lookDelay: Promise<void>;
   /** The first prompt of what is started is sent. */
   sendsSeed: boolean;
   failure: string | null;
@@ -82,7 +84,10 @@ export function server(): IssueQueueOnHost {
       return world.facts.get(issue) ?? null;
     },
     prOf,
-    lookAtSessions: async () => world.canLook,
+    lookAtSessions: async () => {
+      await world.lookDelay;
+      return world.canLook;
+    },
     isRunning,
     isUsers: async (session) => world.users.has(session),
     closing: world.closing,
@@ -190,6 +195,7 @@ export function newWorld(): void {
   [world.users, world.closing, world.leaving] = [new Set([USER]), new Map(), new Map()];
   [world.pr, world.limit, world.canLook, world.failure, world.isSavable, world.now] = [null, 1, true, null, true, NOW];
   [world.refusal, world.nextId, world.prDelay, world.factsDelay] = [null, "", Promise.resolve(), Promise.resolve()];
+  world.lookDelay = Promise.resolve();
   usedIds.clear();
   spawn.mockReset().mockImplementation(async (agent, _cwd, _seed, sessionId, onSeedSent) => {
     world.running.add(sessionId);

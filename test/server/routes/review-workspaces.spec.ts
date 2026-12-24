@@ -37,6 +37,7 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
     spawn,
     recordSpawn,
     markVisible,
+    isRunning: () => false,
     ...overrides,
   };
   return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, markVisible };
@@ -137,5 +138,75 @@ describe("reviewWorkspaces.move / drop", () => {
     if (typeof started === "string") throw new Error(started);
     await expect(workspaces.drop(loopOn(started.workspace))).resolves.toBeUndefined();
     expect(remove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the worktree of a pull request with two reviewers", () => {
+  const ids = (): SpawnIssueSession => {
+    const names = ["rev-1", "rev-2"];
+    return async (agent) => ({ sessionId: names.shift() ?? "", agent, seedRuns: true });
+  };
+  const by = (reviewer: string): ReviewLoop => ({ ...loopOn(WORKSPACE), reviewer });
+
+  it("goes with the last of them that runs, in whatever order they leave", async () => {
+    const running = new Set(["rev-1", "rev-2"]);
+    const { workspaces, present } = setup({ spawn: ids(), isRunning: (session) => running.has(session) });
+    await workspaces.start(SPEC);
+    await workspaces.start(SPEC);
+    await workspaces.drop(by("rev-1"));
+    expect(present.has(WORKSPACE)).toBe(true);
+    await workspaces.drop(by("rev-2"));
+    expect(present.has(WORKSPACE)).toBe(false);
+  });
+
+  it("goes though the one before was never closed, once that one does not run", async () => {
+    const { workspaces, present } = setup({ spawn: ids() });
+    await workspaces.start(SPEC);
+    await workspaces.start(SPEC);
+    await workspaces.drop(by("rev-2"));
+    expect(present.has(WORKSPACE)).toBe(false);
+  });
+
+  it.each([
+    ["has started", async () => ({ sessionId: "rev-2", agent: "codex" as const, seedRuns: true }), true],
+    [
+      "could not be started",
+      async () => {
+        throw new Error("no");
+      },
+      false,
+    ],
+  ])("stays while the next one is on its way, until it %s", async (_what, next, isKept) => {
+    let go = (): void => undefined;
+    const spawn = vi.fn<SpawnIssueSession>(async (agent) => ({ sessionId: "rev-1", agent, seedRuns: true }));
+    const { workspaces, present } = setup({ spawn, isRunning: (session) => session === "rev-2" });
+    await workspaces.start(SPEC);
+    spawn.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (go = resolve));
+      return next();
+    });
+    const starting = workspaces.start(SPEC);
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(2));
+    await workspaces.drop(by("rev-1"));
+    expect(present.has(WORKSPACE)).toBe(true);
+    go();
+    await starting;
+    expect(present.has(WORKSPACE)).toBe(isKept);
+  });
+
+  it("is not kept by one whose head could not be checked out", async () => {
+    const world = setup();
+    let canFetch = true;
+    const git: ReviewWorkspaceDeps["worktree"]["git"] = async ([kind, what]) => {
+      if (what === "remove") world.present.delete(WORKSPACE);
+      return { ok: kind !== "fetch" || canFetch, stdout: `worktree ${WORKSPACE}` };
+    };
+    const { workspaces } = setup({ worktree: { git, exists: () => world.present.has(WORKSPACE), isSymlink: () => false, realpath: (dir) => dir } });
+    world.present.add(WORKSPACE);
+    await workspaces.start(SPEC);
+    canFetch = false;
+    expect(await workspaces.start(SPEC)).toMatch(/could not fetch/);
+    await workspaces.drop(by("rev-1"));
+    expect(world.present.has(WORKSPACE)).toBe(false);
   });
 });

@@ -531,6 +531,31 @@ describe("taking one out", () => {
     expect((await world.queue.items()).map(({ issue }) => issue)).toEqual([8]);
   });
 
+  const OUTSIDE = { ...INSIDE, isFromInside: false };
+  it.each([
+    ["it is open", INSIDE],
+    ["it was closed", { ...INSIDE, isOpen: false }],
+    ["it is an outsider's", OUTSIDE],
+  ])("and put in again for another agent while its facts were read, is started for that one only, though the old answer is that %s", async (_what, old) => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    world.limit = 1;
+    let answer = (): void => undefined;
+    world.factsDelay = new Promise((resolve) => (answer = resolve));
+    const looking = world.queue.pass();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    world.factsDelay = Promise.resolve();
+    await world.queue.drop(ask(7), USER);
+    await world.queue.add({ ...ask(7), agent: "codex" }, USER);
+    const answers = [old];
+    world.facts.get = () => answers.shift() ?? INSIDE;
+    answer();
+    await looking;
+    await settled();
+    expect(spawn.mock.calls.map(([agent]) => agent)).toEqual(["codex"]);
+  });
+
   it("while its facts were read keeps it from being started", async () => {
     world.limit = 0;
     await world.queue.add(ask(7), USER);

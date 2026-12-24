@@ -8,10 +8,9 @@ import type { Express } from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import type { TurnSnapshot } from "../../../common/turnCorrelation.js";
 import type { ReviewSettings } from "../../../common/reviewSettings.js";
-import { mountReviewLoopRoutes } from "../../../server/routes/review-loop-routes.js";
+import { mountReviewLoopRoutes, type ReviewerStart } from "../../../server/routes/review-loop-routes.js";
 import { DELIVERY_ATTEMPTS } from "../../../server/routes/deliverWhenFree.js";
 import { REVIEW_WAIT_MS, type ReviewLoop } from "../../../server/routes/reviewLoop.js";
-import type { ReviewerStart } from "../../../server/routes/review-loop-routes.js";
 import type { PrReviewState } from "../../../server/git/pr-review-state.js";
 import { createSpawnedSessions, type SpawnedSessions } from "../../../server/session/spawned-sessions.js";
 import { InputBlockedError, NotTypedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
@@ -579,6 +578,10 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
       return { session: OTHER, workspace: WORKSPACE };
     });
     unreadable.add(OTHER);
+    close.mockImplementationOnce(() => false);
+    expect(await call(requestRoute, req(UNNAMED))).toMatch(/cannot be read/);
+    // It may be at work there still.
+    expect(dropWorkspace).not.toHaveBeenCalled();
     expect(await call(requestRoute, req(UNNAMED))).toMatch(/cannot be read/);
     expect(close).toHaveBeenCalledWith(OTHER);
     expect(dropWorkspace).toHaveBeenCalledWith(expect.objectContaining({ workspace: WORKSPACE }));
@@ -592,14 +595,8 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/still running/);
     expect(dropWorkspace).not.toHaveBeenCalled();
     loops.set("owner/repo#7", {
-      repo: "owner/repo",
-      pr: 7,
-      author: AUTHOR,
-      reviewer: REVIEWER2,
-      workspace: WORKSPACE,
-      rounds: [],
-      running: false,
-      launches: 0,
+      ...{ repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER2 },
+      ...{ workspace: WORKSPACE, rounds: [], running: false, launches: 0 },
     });
     close.mockImplementation(() => true);
     expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/closed reviewer session/);
@@ -607,13 +604,17 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     expect(close.mock.invocationCallOrder.at(-1)).toBeLessThan(dropWorkspace.mock.invocationCallOrder[0] ?? 0);
   });
 
-  it("removes the worktree when the author is gone and another session takes the PR", async () => {
+  it.each([
+    ["removes", true],
+    ["keeps", false],
+  ])("%s the worktree when the author is gone and another session takes the PR, as its reviewer was closed or not", async (_what, isClosed) => {
     await call(routes().requestRoute, req(UNNAMED));
     await roundsEnded(1);
     running.delete(AUTHOR);
     spawned.recordSpawn(REVIEWER, OTHER);
+    close.mockImplementation(() => isClosed);
     await call(routes().requestRoute, req(BODY, OTHER));
-    expect(dropWorkspace).toHaveBeenCalledWith(expect.objectContaining({ workspace: WORKSPACE }));
+    expect(dropWorkspace).toHaveBeenCalledTimes(isClosed ? 1 : 0);
   });
 });
 

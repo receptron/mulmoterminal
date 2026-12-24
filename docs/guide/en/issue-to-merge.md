@@ -305,7 +305,7 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |
 | The queue says only a terminal the user opened may do that | The cell was started by an agent, or was open before the update. Open a new terminal and ask there. |
 | A start is refused: the last implementer is being settled | It has just ended and is being looked at or closed. Try again in a moment. |
-| Nothing starts, and the answer names a file | If it says that the saved queue could not be read, or is not as MulmoTerminal writes it: stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. If it could not be written, leave the file where it is, and see to the free space and the permissions of its folder; it goes on by itself. |
+| Nothing starts, and the answer names a file | If it says that the saved queue could not be read, or is not as MulmoTerminal writes it: stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. If it could not be written, leave the file where it is, and see to the free space and the permissions of its folder; what is in the queue already goes on by itself, and anything that was refused has to be asked for again. |
 | The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
 | A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers that the dispatcher or the queue starts get the permissions described [above](#codex). |
 

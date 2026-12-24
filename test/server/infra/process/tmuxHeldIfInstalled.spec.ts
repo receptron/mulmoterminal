@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { afterAll, expect, it, vi } from "vitest";
 import { takeScratchHome } from "../../../support/scratchHome.js";
-import { IS_AGENTS_PANE_FORMAT } from "../../../../server/infra/process/tmux-key-route.js";
 import type { Captured } from "../../../../server/infra/process/spawnCapture.js";
 
 const which = vi.hoisted(() => ({ version: "tmux 3.5" }));
@@ -17,12 +16,14 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
 // The settings of a tmux that is found are written to the home.
 const scratch = takeScratchHome("mt-tmux-held-");
 afterAll(() => scratch.release());
-const { tmuxAgentsHeld, tmuxHeldIfInstalled } = await import("../../../../server/infra/process/tmux.js");
+const { tmuxAgentDirs, tmuxAgentsHeld, tmuxHeldIfInstalled } = await import("../../../../server/infra/process/tmux.js");
 const { spawnCaptureAsync } = await vi.importActual<typeof import("../../../../server/infra/process/spawnCapture.js")>(
   "../../../../server/infra/process/spawnCapture.js",
 );
 
 const ID = "11111111-2222-4333-8444-555555555555";
+// Written out, for what each part asks is the whole of it: a pane that lives, and that the recorder started for this session.
+const LIVE_AND_RECORDED = "#{&&:#{==:#{pane_dead},0},#{m:*mulmoterminal-exit-recorder*#{session_name}*,#{pane_start_command}}}";
 const heldWhen = (answer: Captured): Promise<string[] | null> => {
   reply.now = answer;
   return tmuxHeldIfInstalled();
@@ -44,11 +45,19 @@ it("counts a session's agent by its own pane, and not a shell left beside where 
   reply.now = { status: 0, stdout: `\nmt-${ID}\n\n`, stderr: "" };
   expect(await tmuxAgentsHeld()).toEqual([ID]);
   expect(reply.args.slice(-4, -1)).toEqual(["list-panes", "-a", "-F"]);
-  expect(reply.args.at(-1)).toBe(`#{?${IS_AGENTS_PANE_FORMAT},#{session_name},}`);
-  expect(IS_AGENTS_PANE_FORMAT).toContain("pane_start_command");
-  expect(IS_AGENTS_PANE_FORMAT).toContain("pane_dead");
+  expect(reply.args.at(-1)).toBe(`#{?${LIVE_AND_RECORDED},#{session_name},}`);
   reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
   expect(await tmuxAgentsHeld()).toBeNull();
+});
+
+it("says where each agent was started, and nothing for a tmux that did not answer", async () => {
+  reply.now = { status: 0, stdout: `\nmt-${ID}\t/wt/a, b\n`, stderr: "" };
+  expect(await tmuxAgentDirs()).toEqual(new Map([[ID, "/wt/a, b"]]));
+  expect(reply.args.at(-1)).toBe(`#{?${LIVE_AND_RECORDED},#{session_name}\t#{session_path},}`);
+  reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
+  expect(await tmuxAgentDirs()).toBeNull();
+  reply.now = { status: 1, stdout: "", stderr: "spawn tmux ENOENT" };
+  expect(await tmuxAgentDirs()).toEqual(new Map());
 });
 
 it("asks psmux by its sessions, also as the first thing that asks for tmux at all", async () => {
@@ -58,4 +67,5 @@ it("asks psmux by its sessions, also as the first thing that asks for tmux at al
   reply.now = { status: 0, stdout: `mt-${ID}\n`, stderr: "" };
   expect(await fresh.tmuxAgentsHeld()).toEqual([ID]);
   expect(reply.args).toContain("list-sessions");
+  expect(await fresh.tmuxAgentDirs()).toEqual(new Map());
 });

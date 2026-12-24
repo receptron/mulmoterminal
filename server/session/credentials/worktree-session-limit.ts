@@ -12,8 +12,10 @@
 import { isManagedWorktree, repoRoot } from "../../git/worktrees.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { certainCopilotSessionsForCwd } from "../../agents/copilot/copilot-sessions.js";
-import { tmuxAttachedCountsAsync, tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
+import { isWithin } from "../../infra/fs/path-within.js";
+import { tmuxAgentDirs, tmuxAttachedCountsAsync, tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
 import { ptys, refreshAgentConversations } from "../registry.js";
+import { isTerminalAgent } from "../../../common/sessionAgent.js";
 import { dirSession, survivorSnapshot, type DirSession } from "../dir-session.js";
 
 export interface WorktreeOccupancy {
@@ -47,6 +49,17 @@ export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> 
   const [held, tmuxCounts] = await Promise.all([tmuxHeldIfInstalled(), tmuxAttachedCountsAsync()]);
   if (held === null) throw new Error("tmux did not say which sessions run");
   return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), new Set([...held, ...ptys.keys()]), certainCopilotSessionsForCwd) };
+}
+
+/** Rejects unless it is certain that no agent works in `dir`, for a start that no user watches. By where each was started, so
+ *  that one counts too that no list shows, or whose conversation is not known. */
+export async function requireNoAgentIn(dir: string): Promise<void> {
+  const inTmux = await tmuxAgentDirs();
+  if (inTmux === null) throw new Error("tmux did not say where its agents work");
+  const here = canonicalPath(dir);
+  const inTerminals = [...ptys].flatMap(([id, { agent, cwd }]): [string, string][] => (isTerminalAgent(agent) ? [[id, cwd]] : []));
+  const [worker] = [...inTmux, ...inTerminals].find(([, cwd]) => isWithin(here, canonicalPath(cwd))) ?? [];
+  if (worker !== undefined) throw new Error(`session ${worker} already works in ${dir}`);
 }
 
 // Launches on their way into a directory but not yet visible as a pty, counted by canonical path.

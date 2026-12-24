@@ -268,6 +268,16 @@ describe("createAntigravitySpawner", () => {
     expect(claimedAntigravityConversations.has(CAPTURED_ID)).toBe(false);
   });
 
+  it("goes on looking for the conversation of an agent that only lost its terminal here", async () => {
+    const { noteClientLost } = await import("../../../../../server/session/agents-at-work.js");
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-lost", null, null, "/test/dir", { mcpGroups: [] });
+    await vi.waitFor(() => expect(watcher).toHaveBeenCalled());
+    noteClientLost("session-lost");
+    ptys.delete("session-lost");
+    expect(watcher.mock.calls.at(-1)?.[2]?.isCancelled?.()).toBe(false);
+  });
+
   // agy re-reads its hooks file every turn, so one repaired after a spawn without it still posts: the
   // session's own hook is then the answer, and the watcher's later find is another cell's (Codex on #4067).
   it("drops the watcher's find once the session's own hook confirmed its conversation, and gives the claim back", async () => {
