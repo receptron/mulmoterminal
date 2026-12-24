@@ -26,7 +26,7 @@ type Shown = { uid: number; id: string; session: string | null };
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array<Shown>, required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["toggle-expand", "focus-cell"],
+  emits: ["toggle-expand", "focus-cell", "close"],
   setup(props, { expose }) {
     expose({ openCanvasFor: () => undefined });
     const note = ({ uid, session }: Shown) => session && !mayType.has(session) && mayType.set(session, enlargedMayTakeFocus(uid));
@@ -176,6 +176,15 @@ describe("another tile of the same page, gone to while a chat is starting", () =
     expect(mayType.get(STARTED_FIRST)).toBe(true);
   });
 
+  it("does not hold it back once that tile is closed", async () => {
+    const { finish } = await onTiles();
+    await pressOn(terminalIn(1));
+    grid().vm.$emit("close", 1);
+    await settle();
+    await finish();
+    expect(mayType.get(STARTED_FIRST)).toBe(true);
+  });
+
   it("does not hold it back for a terminal that took it by itself, a press being held or not", async () => {
     const { finish } = await onTiles();
     pressDown(null);
@@ -196,12 +205,13 @@ describe("a text field of the screen a chat was asked for on", () => {
     return start(openHelpChat);
   };
   const type = (field: HTMLElement, text: string): void => {
-    if (field instanceof HTMLTextAreaElement) field.value = text;
+    if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) field.value = text;
     act("input");
   };
 
   it.each([
     ["an input", "<input data-control>"],
+    ...["text", "search", "url", "email", "tel", "password", "number"].map((kind) => [`an input for ${kind}`, `<input data-control type="${kind}">`]),
     ["a textarea", "<textarea data-control></textarea>"],
     ["the chat in a collection's pane", '<div data-uid="1"><textarea data-control></textarea></div>'],
     ["editable text", '<div data-control contenteditable="true" tabindex="0"></div>'],
@@ -234,7 +244,7 @@ describe("a text field of the screen a chat was asked for on", () => {
     { left: "empty, or sent", text: "", then: "terminals" },
   ])("keeps the screen after the user left it only $left", async ({ text, then }) => {
     const finish = await onBoard();
-    const field = add("<textarea data-control></textarea>");
+    const field = add('<input data-control type="text">');
     await pressOn(field);
     type(field, TEXT);
     type(field, text);

@@ -66,9 +66,13 @@ const textIn = (field: Element): string =>
 
 export const typingMark = (): TypingMark => ({ tile: tileInUse?.value ?? null, field: document.activeElement, at: count });
 
-/** Pressing beside the tile gone to is not leaving it. An enlarged cell is compared as what is on screen. */
-const inAnotherTile = (mark: TypingMark): boolean =>
-  lastTile !== null && lastTile.at > mark.at && lastTile.uid !== mark.tile && officeGrid()?.state.value.expanded === null;
+/** Pressing beside the tile gone to is not leaving it; closing it is. An enlarged cell is compared as what is on screen. */
+function inAnotherTile(mark: TypingMark): boolean {
+  const grid = officeGrid()?.state.value;
+  const tile = lastTile;
+  if (!tile || !grid || tile.at <= mark.at || tile.uid === mark.tile) return false;
+  return grid.expanded === null && grid.cells.some(({ uid }) => uid === tile.uid);
+}
 
 /** Whether the user has gone to type in something else since `mark`. A field they left counts while it holds what they wrote
  *  in it: one sent or emptied is done with. */
