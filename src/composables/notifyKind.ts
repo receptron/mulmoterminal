@@ -5,6 +5,7 @@
 
 import type { NotifyKind } from "../../common/notifyKinds";
 import { MARKED_UNREAD_EVENT } from "../../common/markedUnread";
+import { ENDED_WHILE_DOWN_EVENT } from "../../common/endedWhileDown";
 import { DIALOG_EVENT } from "../../common/dialogEvent";
 import { backgroundOf } from "../../common/activityBackground";
 
@@ -49,12 +50,13 @@ export const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "obj
 //              drop) a Stop raised the attention flag.
 //   waiting  — the agent stopped to ask. The same attention flag, told apart by the event.
 //   (none)   — the user marked it unread themselves (#2299): the colour comes back, the beep does not.
+//              Nor does a turn that ended while no server listened (#4230): its end may be hours old.
 //
 // A quiet session (#4046) also announces a dialog that opens while the flag is ALREADY up. For any
 // other session that flag is the unread mark of a finished turn the user was alerted to, so the two
 // are one alert; a quiet session's finished turn alerted nobody, so its dialog would go unheard.
 function rawKind(was: ActivityState, now: ActivityState, event: string | null, background: number, quiet: boolean): NotifyKind | null {
-  if (event === MARKED_UNREAD_EVENT) return null;
+  if (event === MARKED_UNREAD_EVENT || event === ENDED_WHILE_DOWN_EVENT) return null;
   const attentionRose = !was.waiting && now.waiting;
   const quietDialogOpened = quiet && event === DIALOG_EVENT && now.waiting && was.event !== DIALOG_EVENT;
   const turnEnded = was.working && !now.working && background === 0;

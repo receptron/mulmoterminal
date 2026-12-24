@@ -25,6 +25,7 @@ const deps = () => ({
   publishPromptSubmitted: vi.fn(),
   uiPort: "34567",
   isAlive: () => true,
+  hooksComeHere: () => true,
 });
 
 describe("a codex turn tells the prompts pane to reload", () => {

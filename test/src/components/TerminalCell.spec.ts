@@ -791,6 +791,55 @@ describe("TerminalCell", () => {
     expect(dotClass(w)).toContain("is-done");
   });
 
+  // A turn that ended while the server was down is corrected with no hook to have told the prompt.
+  it.each(["before", "after"])("keeps the prompt when the end of an unheard turn is told %s the first answer", async (order) => {
+    const id = "44444444-4444-4444-4444-444444444444";
+    const gate = deferred<boolean>();
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (!String(url).includes(`/api/session/${id}`)) return { ok: true, json: async () => ({ sessions: [] }) };
+      await gate.promise;
+      return { ok: true, json: async () => ({ working: true, waiting: false, lastPrompt: "tidy the shelves", aiTitle: null, memo: null }) };
+    }) as unknown as typeof fetch;
+    const w = mountCell(id);
+    const answered = async () => {
+      gate.resolve(true);
+      await flushPromises();
+    };
+    if (order === "after") await answered();
+    captured?.({ id, working: false, waiting: false, event: "EndedWhileDown", aiTitle: null, memo: null });
+    await answered();
+    expect(w.text()).toContain("tidy the shelves");
+    expect(dotClass(w)).not.toContain("is-working");
+  });
+
+  it.each([
+    ["takes the newer prompt from an answer overtaken by a push that said nothing of it", undefined, "water the plants", "water the plants"],
+    ["takes the prompt away when such an answer says there is none", undefined, null, "77777777"],
+    ["does not put a prompt back that a push took away", null, "water the plants", "77777777"],
+    ["does not put a prompt back over the one a push gave", "sweep the floor", "water the plants", "sweep the floor"],
+  ])("%s", async (_what, pushed, answered, shown) => {
+    const id = "77777777-4444-4444-4444-444444444444";
+    let prompt: string | null = "tidy the shelves";
+    let gate = Promise.resolve();
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (!String(url).includes(`/api/session/${id}`)) return { ok: true, json: async () => ({ sessions: [] }) };
+      await gate;
+      return { ok: true, json: async () => ({ working: true, waiting: false, lastPrompt: prompt, aiTitle: null, memo: null }) };
+    }) as unknown as typeof fetch;
+    const w = mountCell(id);
+    await flushPromises();
+    expect(w.text()).toContain("tidy the shelves");
+    prompt = answered;
+    let answer = (): void => {};
+    gate = new Promise((resolve) => (answer = resolve));
+    reconnect?.();
+    captured?.({ id, working: false, waiting: false, event: "EndedWhileDown", ...(pushed === undefined ? {} : { lastPrompt: pushed }) });
+    answer();
+    await flushPromises();
+    expect(w.text()).toContain(shown);
+    expect(w.text()).not.toContain("tidy the shelves");
+  });
+
   it("does not let an older seed clobber a newer one when two reconnect re-seeds overlap", async () => {
     // seed-vs-seed (reconnect flaps): the OLDER seed resolves FIRST with a now-stale snapshot,
     // the NEWER one resolves LAST with the current one. Without a per-request token the older

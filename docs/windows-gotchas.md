@@ -4,11 +4,13 @@ Traps this codebase has actually hit on Windows, each with where the fix lives. 
 debugging a Windows-only failure, and before writing a path comparison, a spawn, or an
 `fs.watch` that will run there.
 
-Two jobs execute any of this. `windows-pr.yaml` runs on every pull request and executes `yarn test`
-whenever the PR touches something other than docs, plans and markdown — so a portability regression
-is caught before it reaches `main`. (It always runs and always reports: a workflow filtered out at
+Two workflows execute any of this. `windows-pr.yaml` runs on every pull request and executes `yarn test`
+and an install of the package whenever the PR touches something other than docs, plans and markdown, so
+a portability regression can be seen early. It is not a gate: a merge does not wait for it, so a
+regression can still reach `main` and be found there. (It always runs and always reports: a workflow filtered out at
 the trigger produces no check at all, which would leave a docs-only PR waiting forever on a
-required gate.) `windows-daily.yaml` is the fuller one: lint, typecheck, build and test
+required gate.) While the pull request carries the `in-review` label those jobs are held back and one
+check fails in their place; removing the label runs them. `windows-daily.yaml` is the fuller one: lint, typecheck, build and test
 across Node 24 and 26, daily and on pushes to `main`. Dispatch that one on a branch with
 `gh workflow run windows-daily.yaml --ref <branch>` when a change needs the wider check before
 merging.

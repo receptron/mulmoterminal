@@ -237,7 +237,7 @@ describe("startAgentPty", () => {
 describe("a dialog open under this id", () => {
   const start = (reattached: boolean): void => {
     Object.assign(outcome, { reattached, throws: false });
-    activity.set("left", { working: true, dialogs: [{ kind: "question", at: 1, toolUseId: "q1" }] });
+    activity.set("left", { working: true, presumedIdle: true, dialogs: [{ kind: "question", at: 1, toolUseId: "q1" }] });
     openQuestions.set("left", new Set(["q1"]));
     permissionAsks.set("left", { toolName: "Bash", toolInput: {} });
     watchOtherWrites("left", "q1");
@@ -251,12 +251,14 @@ describe("a dialog open under this id", () => {
   it("stays when the running agent is attached to", () => {
     start(true);
     expect(activity.get("left")?.dialogs).toHaveLength(1);
+    expect(activity.get("left")?.presumedIdle).toBe(true);
     expect(watchedDialog("left")).toBe("q1");
   });
 
   it("goes with everything an answer to it would be checked against when a new one is started", () => {
     start(false);
-    expect(activity.get("left")).toEqual({ working: true });
+    // Not that it is idle by its record alone: tmux may not have answered in time, and it is the old process after all.
+    expect(activity.get("left")).toEqual({ working: true, presumedIdle: true });
     expect([openQuestions.has("left"), permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, false, undefined, 0]);
   });
 });

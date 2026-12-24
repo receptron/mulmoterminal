@@ -9,6 +9,7 @@ import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { waitingOnPermission } from "../../../server/routes/issueSessionWatch";
 import { dialogMark } from "../../../server/session/activity/dialog-record";
+import { noteRestoredWorking, restoredWorkingAt } from "../../../server/session/activity/restored-working";
 import { activity, lastHookEvent, lastPrompts, openQuestions, ptys } from "../../../server/session/registry";
 
 const promptRead = vi.hoisted(() => ({ release: (): void => undefined }));
@@ -17,6 +18,7 @@ vi.mock("../../../server/session/registry.js", async (original) => ({
   ...(await original<typeof import("../../../server/session/registry.js")>()),
   persistActivityState: () => undefined,
 }));
+vi.mock("../../../server/infra/process/tmux.js", async (original) => ({ ...(await original<object>()), tmuxClearStartupMark: async () => undefined }));
 vi.mock("../../../server/session/session-reads.js", () => ({
   // The UserPromptSubmit header hook awaits this read; the spec decides when it returns.
   latestUserPrompt: vi.fn(
@@ -171,4 +173,24 @@ describe("the newest hook event", () => {
     expect(deps.noteHookEventMoved).not.toHaveBeenCalled();
     expect(lastHookEvent.get(ID)).toBe("PreToolUse");
   });
+});
+
+// A server that restarted hears a session before anything is attached to it (#4230).
+it.each([
+  ["a turn that is on now", { hook_event_name: "UserPromptSubmit" }, {}, null],
+  ["a turn that asks now", { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: {} }, {}, null],
+  [
+    "nothing about codex's turns, which its rollout tells",
+    { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: {} },
+    { "x-mt-agent": "codex", "x-mt-hook": "PermissionRequest", "x-mt-session": ID },
+    5,
+  ],
+])("says of a session with no pty yet, as the hook arrives, %s", async (_what, body, headers, restoredAt) => {
+  ptys.delete(ID);
+  noteRestoredWorking([{ id: ID, working: true, at: 5 }]);
+  const posted = call("/api/hook", jsonPost({ session_id: ID, cwd: "/tmp/probe", ...body }, headers));
+  await vi.waitFor(() => expect(restoredWorkingAt(ID)).toBe(restoredAt));
+  promptRead.release();
+  await posted;
+  expect(restoredWorkingAt(ID)).toBe(restoredAt);
 });

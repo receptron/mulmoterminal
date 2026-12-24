@@ -27,6 +27,7 @@ import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../ses
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
 import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
+import { noteTurnHeard } from "../session/activity/restored-working.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
 import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, permissionAsks, promptCounts, ptys } from "../session/registry.js";
@@ -330,6 +331,8 @@ const readHeader = (value: string | string[] | undefined): string | undefined =>
 
 // Agent hooks (Stop / Notification / Pre|PostToolUse / SessionStart) POST their payload here so
 // we can flag which background sessions have new activity / build tool history.
+const CODEX_AGENT = "codex";
+
 /** Which agents speak their own hook vocabulary, and what turns it into claude's. An agent absent
  *  from here is claude-shaped and its body is passed through untouched.
  *
@@ -340,7 +343,7 @@ const readHeader = (value: string | string[] | undefined): string | undefined =>
 const TRANSLATE_HOOK = new Map<string, (hookName: string | undefined, payload: unknown) => Record<string, unknown> | null>([
   ["copilot", copilotHookBody],
   ["cursor", cursorHookBody],
-  ["codex", codexHookBody],
+  [CODEX_AGENT, codexHookBody],
   ["antigravity", antigravityHookBody],
 ]);
 
@@ -371,6 +374,8 @@ async function handleSessionHook(
   const { tool_use_id: toolUseId } = toolPayload(body);
   const { agentId, notificationType } = fields;
   noteDialogHook(sessionId, { event, at: Date.now(), agentId, source: body.source, notificationType, toolName, toolUseId, toolInput: body.tool_input });
+  // Attached or not: a turn heard of now is not the one a restart restored. Codex's turns are told by its rollout alone.
+  if (agent !== CODEX_AGENT) noteTurnHeard(sessionId);
   // Recorded here and nowhere else: the dialog it reports is already known to every flag through
   // PreToolUse and the Notification that follows, so this event moves none of them — it only says
   // which call the dialog is about (#4027).

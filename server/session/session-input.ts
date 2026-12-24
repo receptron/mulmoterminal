@@ -21,6 +21,7 @@
 // a paste and its Enter (some 150ms, and the look for a dialog) on the same session; the watch path
 // additionally requires the user to have been silent for fifteen seconds, which is most of what would
 // produce the phone's write. Left as it is for now.
+import { isPresumedIdle } from "./activity/presumed-idle.js";
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
 import { ctrlCWouldExit, writeCount, writeForHost, writeToAgentPane } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
@@ -38,11 +39,11 @@ import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 // reply (or a watch's line) to the same session from interleaving.
 const hostChains = new Map<string, Promise<void>>();
 
-/** The phone's rule for emptying the box before a send (canClearInputBox), and never within Claude
+/** The phone's rule for emptying the box before a send (canClearInputBox), not in one that only its record calls idle, and never within Claude
  *  Code's double-press window of the last Ctrl-C, where a clear would exit it (ctrl-c-exit-window.ts).
  *  Both clearing senders ask this: the chat's below, and the phone's in hostBindings.ts. */
 export const hostMayClearBox = (sessionId: string): boolean =>
-  canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && !ctrlCWouldExit(sessionId);
+  canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && !isPresumedIdle(sessionId) && !ctrlCWouldExit(sessionId);
 
 // Whether the chat's sender may empty a session's input box before it types (chat-clear-gate.ts):
 // the rule above, where the newest hook says the box is free, and only once per turn.

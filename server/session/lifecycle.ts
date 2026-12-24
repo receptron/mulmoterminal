@@ -46,7 +46,9 @@ import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
 import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
-import { sessionRow, shouldRefreshReply } from "./activity/activity-transition.js";
+import { noteTurnHeard } from "./activity/restored-working.js";
+import { sessionRow, shouldRefreshReply, type SessionRow } from "./activity/activity-transition.js";
+import { ENDED_WHILE_DOWN_EVENT } from "../../common/endedWhileDown.js";
 import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { Activity } from "./types.js";
 import type { WorkPhase } from "./activity/workPhase.js";
@@ -162,7 +164,7 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   cancelReap(id);
   const decision = reapDecisionFor(activity.get(id), { idleMs: REAP_GRACE_MS, waitingMs: WAIT_REAP_GRACE_MS });
   if (decision.kind === "keep") {
-    console.log(`[pty] keeping working session ${id} alive (detached)`);
+    console.log(`[pty] keeping session ${id} alive (detached)`);
     return;
   }
   scheduleReap(deps, id, decision.delayMs);
@@ -214,6 +216,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   deps.forgetPaneMode(id);
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
+  noteTurnHeard(id);
   openQuestions.delete(id);
   permissionAsks.delete(id);
   dropDialogs(id);
@@ -289,15 +292,22 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
     workPhase: deps.workPhaseOf(id),
     background: row.background,
   });
-  deps.publish(SESSIONS_CHANNEL, row);
+  deps.publish(SESSIONS_CHANNEL, withoutUnknownPrompt(row, id));
 }
+
+// A correction comes from the agent's own record before any hook: the prompt is not known here yet, and a null would take
+// from a cell the one it has read from the transcript.
+const withoutUnknownPrompt = (row: SessionRow, id: string): Omit<SessionRow, "lastPrompt"> & { lastPrompt: string | null | undefined } =>
+  row.event === ENDED_WHILE_DOWN_EVENT && !lastPrompts.has(id) ? { ...row, lastPrompt: undefined } : row;
 
 // Set a session's working (thinking, UserPromptSubmit→Stop) or waiting (needs the user)
 // flag, publish the change, persist it, and re-arm the reap on the edge that calls for it.
 // A no-op when the flag's value did not actually move — flagEffect returns null and every
 // hook calls through here, so an unchanged publish would flood the socket.
 function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, value: boolean, event?: string) {
-  applyFlagEffect(deps, id, flagEffect(activity.get(id), flag, value, event, Date.now()));
+  const effect = flagEffect(activity.get(id), flag, value, event, Date.now());
+  if (flag === "working" && effect.next) noteTurnHeard(id);
+  applyFlagEffect(deps, id, effect);
 }
 
 // Called from inside the activity update, which still has to publish and persist: a pty that exits

@@ -11,6 +11,8 @@ export interface ReapActivity {
   waiting?: boolean;
   // Background tasks the last turn left running (#3977): reaping would kill them.
   background?: number;
+  // Idle by the agent's own record alone (activity/presumed-idle.ts): it may be in a turn nobody here has heard of.
+  presumedIdle?: boolean;
 }
 
 export interface ReapGraces {
@@ -23,6 +25,7 @@ export interface ReapGraces {
 export type ReapDecision = { kind: "keep" } | { kind: "arm"; delayMs: number };
 
 export function reapDecisionFor(activity: ReapActivity | undefined, graces: ReapGraces): ReapDecision {
+  if (activity?.presumedIdle) return { kind: "keep" };
   if (activity?.waiting) return { kind: "arm", delayMs: graces.waitingMs };
   if (activity?.working || (activity?.background ?? 0) > 0) return { kind: "keep" }; // clearly working, don't close it
   return { kind: "arm", delayMs: graces.idleMs };

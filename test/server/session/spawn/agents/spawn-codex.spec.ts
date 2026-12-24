@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   writes: [] as string[],
   tracked: [] as { sessionId: string; file: string; mode: unknown }[],
   remembered: [] as { sessionId: string; conversationId: string; cwd: string }[],
+  hooksComeHere: [] as (() => boolean)[],
+  startedHere: vi.fn<(id: string) => boolean>(),
   watcherRuns: 0,
   watcherCancelled: null as (() => boolean) | null,
   // The hydrated session -> rollout mapping, as the WS route's awaited hydration leaves it.
@@ -94,9 +96,15 @@ vi.mock("../../../../../server/agents/codex/codex-sessions.js", async (importOri
 }));
 
 vi.mock("../../../../../server/session/activity/codex-activity-track.js", () => ({
-  trackCodexActivity: vi.fn((sessionId: string, file: string, mode: unknown) => {
+  trackCodexActivity: vi.fn((sessionId: string, file: string, mode: unknown, deps: { hooksComeHere: () => boolean }) => {
+    mocks.hooksComeHere.push(deps.hooksComeHere);
     mocks.tracked.push({ sessionId, file, mode });
   }),
+}));
+
+vi.mock("../../../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../server/infra/process/tmux.js")>()),
+  tmuxStartedHere: mocks.startedHere,
 }));
 
 vi.mock("../../../../../server/session/registry.js", async (importOriginal) => ({
@@ -205,6 +213,15 @@ describe("createCodexSpawner", () => {
   // The #1536 case: a tmux attach after a server restart. The resume id is rightly withheld (a
   // `codex resume` would start a second process beside the surviving one), so activity has to be
   // re-armed from the hydrated mapping — from the END, or days-old turns would flag the cell.
+  it.each([true, false])("asks tmux whether that session's approvals come to this server: %s", (here) => {
+    mocks.reattached = true;
+    mocks.rollouts.set(SID, { sessionId: SID, conversationId: ROLLOUT_ID, cwd: "/w", startedAt: 1 });
+    mocks.startedHere.mockReturnValue(here);
+    spawn()(SID, null, null, "/w", false);
+    expect(mocks.hooksComeHere.at(-1)?.()).toBe(here);
+    expect(mocks.startedHere).toHaveBeenLastCalledWith(SID);
+  });
+
   it("re-arms activity from the hydrated mapping on a tmux reattach, without a resume argv", () => {
     mocks.reattached = true;
     mocks.rollouts.set(SID, { sessionId: SID, conversationId: ROLLOUT_ID, cwd: "/w", startedAt: 1 });

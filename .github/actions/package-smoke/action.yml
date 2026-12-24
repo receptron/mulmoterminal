@@ -1,0 +1,83 @@
+name: Package smoke
+description: >-
+  Pack the exact npm tarball, install it into a clean directory, boot the launcher and spawn a PTY
+  over /ws. A composite action because ci.yml and windows-pr.yaml both run it.
+  Requires the caller to have checked out the repository.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 24
+        cache: yarn
+
+    - run: yarn install --frozen-lockfile
+      shell: bash
+
+    # The launcher's pre-flight requires `claude --version` to succeed, and the
+    # PTY check spawns `claude` — so the stub answers --version AND, for any
+    # other invocation, prints a line and exits cleanly (a real PTY lifecycle)
+    # without needing the real CLI + auth. Windows resolves a command through
+    # PATHEXT, so it needs a .cmd beside the bash one.
+    - name: Stub Claude Code CLI
+      shell: bash
+      run: |
+        STUB_DIR="$RUNNER_TEMP/stub-bin"
+        mkdir -p "$STUB_DIR"
+        printf '#!/usr/bin/env bash\nif [ "$1" = "--version" ]; then echo "claude 0.0.0 (smoke-stub)"; exit 0; fi\necho "smoke-stub claude started"\nexit 0\n' > "$STUB_DIR/claude"
+        chmod +x "$STUB_DIR/claude"
+        printf '@echo off\r\nif "%%~1"=="--version" goto version\r\necho smoke-stub claude started\r\nexit /b 0\r\n:version\r\necho claude 0.0.0 (smoke-stub)\r\nexit /b 0\r\n' > "$STUB_DIR/claude.cmd"
+        echo "$STUB_DIR" >> "$GITHUB_PATH"
+
+    # `npm pack` runs prepack (yarn build) to produce dist/ and build/, then we install
+    # the exact tarball into a clean (hoisted) dir, boot the launcher, and
+    # exercise the /ws PTY path — the failure mode (#33) where node-pty's
+    # spawn-helper shipped non-executable on hoisted installs.
+    - name: Pack, install, boot, and exercise the /ws PTY path
+      # `npm pack` runs the full build, and vue-tsc ran out of V8 heap on the macOS runner, whose
+      # smaller memory gives Node a smaller default heap (exit 134). The test jobs never build there.
+      env:
+        NODE_OPTIONS: --max-old-space-size=6144
+      shell: bash
+      run: |
+        set -euo pipefail
+        TGZ="$(npm pack | tail -1)"
+        echo "packed: $TGZ"
+        # npm is a native program on Windows and cannot read a bash path such as /d/a/...
+        TGZ_PATH="$(node -p 'require("node:path").resolve(process.argv[1])' "$TGZ")"
+        SMOKE_DIR="$RUNNER_TEMP/mt-smoke"
+        mkdir -p "$SMOKE_DIR" && cd "$SMOKE_DIR"
+        npm init -y >/dev/null
+        npm install "$TGZ_PATH"
+
+        # The package must run the compiled build/, never the TypeScript source through tsx (#3677).
+        [ -f node_modules/mulmoterminal/build/server/index.js ] || { echo "build/server/index.js is missing from the package"; exit 1; }
+        [ ! -e node_modules/mulmoterminal/server/index.ts ] || { echo "the package ships server/index.ts, so the launcher would run the source"; exit 1; }
+        [ ! -e node_modules/tsx ] || { echo "tsx was installed, but the package must not need it"; exit 1; }
+
+        # Regression guard for #33: the node-pty spawn-helper must be executable
+        # after the postinstall, even though node-pty is hoisted here. Windows has no spawn-helper.
+        PREBUILD="$(node -p 'process.platform + "-" + process.arch')"
+        HELPER="node_modules/node-pty/prebuilds/$PREBUILD/spawn-helper"
+        if [ -f "$HELPER" ] && [ ! -x "$HELPER" ]; then
+          echo "regression: $HELPER is not executable (644) after install"; exit 1
+        fi
+
+        node_modules/.bin/mulmoterminal --no-open --port 3457 &
+        LAUNCHER_PID=$!
+        trap 'kill "$LAUNCHER_PID" 2>/dev/null || true' EXIT
+        ok=
+        for _ in $(seq 1 60); do
+          if curl -fsS http://127.0.0.1:3457/ >/dev/null 2>&1; then ok=1; break; fi
+          sleep 1
+        done
+        [ -n "$ok" ] || { echo "launcher did not serve / within 60s"; exit 1; }
+        echo "tarball booted and served /"
+
+        # A /ws connection must spawn a PTY (session + output/exit), not an
+        # error frame — and the server must survive it. ws resolves from the
+        # repo's own node_modules (installed by the job's `yarn install`).
+        MT_PORT=3457 node "$GITHUB_WORKSPACE/scripts/ci-ws-smoke.mjs"
+        curl -fsS -o /dev/null http://127.0.0.1:3457/ || { echo "server died after the PTY session"; exit 1; }
+        echo "/ws spawned a PTY and the server is still serving"

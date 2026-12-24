@@ -11,6 +11,7 @@ import {
   readFirstJsonlRecord,
   readTailLines,
   readTailRecords,
+  readTailRecordsToTheEnd,
 } from "../../../../server/infra/fs/jsonl-file.js";
 
 // These two exist because `fs.readFile(file, "utf8")` throws past ~512 MB whatever the file holds,
@@ -109,6 +110,18 @@ describe("readTailLines", () => {
   // rotated away must not take the roster down with it.
   it("returns no lines for a file that isn't there", () => {
     expect(readTailLines(path.join(dir, "missing.jsonl"))).toEqual([]);
+  });
+});
+
+describe("readTailRecordsToTheEnd", () => {
+  it.each([
+    ["whole, with a bad line before", '{"n":1}\nnot json\n{"n":2}\n\n', [{ n: 1 }, { n: 2 }]],
+    ["whole, with no line end yet", '{"n":1}\n{"n":2}', [{ n: 1 }, { n: 2 }]],
+    ["cut short", '{"n":1}\n{"n":2', []],
+    ["not a record", '{"n":1}\n42\n', []],
+    ["missing", "", []],
+  ])("has the records only when the last one is known: %s", (_what, text, records) => {
+    expect(readTailRecordsToTheEnd(write("end.jsonl", text))).toEqual(records);
   });
 });
 
