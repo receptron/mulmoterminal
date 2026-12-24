@@ -47,10 +47,19 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **One server for one saved queue.** Servers on other addresses that share the home each keep their own and count their own implementers.
 - **An implementer the queue started has no parent.** Nobody is told about it, and no session may close it. A merge closes its cells as before.
 
+## Part 2: the Overview
+
+- `GET /api/overview` carries the issues beside the questions; null when the queue cannot be read, and the questions are shown all the same.
+- A held issue is a card among what needs the user, and counts in the toolbar's number. The rest is a list to look at, with nothing to press.
+- **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts.
+- **It is offered only where nothing was worked on yet** (`canStartHeld`): an outsider's, one that could not be started, one whose start was
+  interrupted. The others have a session with their work in it, which the user opens.
+- `POST /api/issue-queue/start` and `/drop` are the page's own, with the check of the origin that the other writing routes have. An issue that
+  has moved on meanwhile answers 409, and the page reads the list again.
+
 ## Left for the next parts
 
-- The Overview's part, with a held issue's start and drop.
+- `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
 - Starting a stopped implementer again, and waking one whose review round was lost with the old server. An issue held because its
   session ended, whose PR is merged later by hand, stays held until then.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.
-- An issue's title and the user's approval of an outsider's issue are saved already; the Overview shows and sets them.

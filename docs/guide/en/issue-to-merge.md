@@ -179,16 +179,19 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
   the next issue in its own cell. Nothing is typed into the cell you asked from, and you can close it.
 - After a restart of MulmoTerminal it goes on: an implementer that still runs is followed again, and one whose
   PR was merged meanwhile counts as done.
-- Ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
+- The **Overview** lists what is worked on, what is next and what was done last, for every project together. An issue that
+  needs your word is a card at the top, with your questions.
+- Or ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
   of the queue* for one that is not being worked on.
 
 **What starts by itself is only what you asked for, and what came out of it.** An implementer may queue an issue
 it filed itself during its work, as long as MulmoTerminal started it; one that is older than that work is refused. An issue written by somebody outside
-the repository is **held** until you decide, whoever queues it. To have one of those done after all, ask an agent
-in a terminal you opened to start it with `startIssueSession`.
+the repository is **held** until you decide, whoever queues it. Its card on the Overview says so: press **Start work on it** or **Take it off the list**.
+Asking an agent in a terminal you opened to start it with `startIssueSession` does the same.
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
-without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started.
+without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. Where the work has a conversation already, it has **Open
+the terminal** in place of the start.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
