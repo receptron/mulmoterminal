@@ -72,6 +72,16 @@ export function withCell(state: GridState, afterUid: number, cell: NewCell): Pla
   return goingWithItsWorktree(here) ? null : reopened(state, here, cell.cwd);
 }
 
+/** The same behind an enlarged cell, which stays, with the page. Every cell is mounted there, so this one starts unseen:
+ *  on a page of tiles not shown it would not. */
+export function withCellBehind(state: GridState, afterUid: number, cell: NewCell): Placed | null {
+  const placed = withCell(state, afterUid, cell);
+  if (!placed) return null;
+  const here = cellSharing(state.cells, cell);
+  const grid = here ? leavingTheView(state, placed.grid, here) : { ...placed.grid, page: state.page, expanded: state.expanded };
+  return { ...placed, grid };
+}
+
 /** The same for a cell of a stored layout, which is not the user opening its session: one here is left as it is. */
 export function withRestoredCell(state: GridState, afterUid: number, cell: NewCell): Placed | null {
   const here = cellSharing(state.cells, cell);

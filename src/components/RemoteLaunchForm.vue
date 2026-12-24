@@ -15,12 +15,13 @@ import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { LAUNCH_ROW } from "./launchFormClasses";
 import { usePresetChipFilter } from "../composables/usePresetChipFilter";
 import RemoteWorktrees from "./RemoteWorktrees.vue";
+import type { OnScreen } from "../composables/onScreen";
 import type { RemoteHostSummary } from "../../common/remoteHosts";
 
 const { t } = useI18n();
 
 const props = defineProps<{ host: RemoteHostSummary }>();
-const emit = defineEmits<{ (e: "start", value: RemoteStart): void; (e: "resume", value: RemoteResume): void; (e: "close"): void }>();
+const emit = defineEmits<{ (e: "start", value: RemoteStart, asked?: OnScreen): void; (e: "resume", value: RemoteResume): void; (e: "close"): void }>();
 
 const AGENTS = AGENT_PICKER_OPTIONS.flatMap((option) => (isLaunchAgent(option.agent) ? [{ agent: option.agent, label: option.label }] : []));
 
@@ -75,8 +76,8 @@ watch([settledDir, listAgent], ([settled, listed]) => {
 // one the remote counts. Opening it here would take it from whoever has it.
 const heldElsewhere = (session: ResumableSession): boolean => session.attached === true;
 
-function startInWorktree(path: string): void {
-  emit("start", { host: props.host.id, dir: path, agent: agent.value });
+function startInWorktree(path: string, asked?: OnScreen): void {
+  emit("start", { host: props.host.id, dir: path, agent: agent.value }, asked);
 }
 
 function resume(session: ResumableSession): void {

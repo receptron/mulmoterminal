@@ -41,6 +41,7 @@ import { useSessionStop } from "../composables/useSessionStop";
 import { worktreeRequestFailure } from "./cellChromeRules";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isRequestTimeout } from "../utils/requestTimeout";
+import { onScreenNow, type OnScreen } from "../composables/onScreen";
 import { useDirSuggest } from "../composables/useDirSuggest";
 import { dirSuggestKeyAction, type DirSuggestKey } from "./dirSuggestKeys";
 
@@ -94,14 +95,16 @@ const emit = defineEmits<{
   // `start`: start what the Agent Picker picked, in this dir. EVERY launch in this form goes through
   // here — the dir field, a preset chip and a worktree alike — so the cell decides once what the
   // picked agent means (a shell replaces the cell; an agent runs in it).
-  (e: "update:account" | "start", value: string | null): void;
+  // `asked` is the screen when it was asked for, where that was before a wait.
+  (e: "start", value: string | null, asked?: OnScreen): void;
+  (e: "update:account", value: string | null): void;
   // Attach to an existing session, in the cwd its row was listed for. `agent` says which endpoint
   // that session speaks — a worktree row reads it off the session it found, a resume row is one of
   // the picked agent's own conversations (#1417). Resuming a codex conversation as Claude would
   // connect the wrong endpoint to a live id, so neither row may leave it out.
   // `account` is the login the row was found under, so the cell can say so; the server keeps the
   // session on that login whatever is sent.
-  (e: "resume", value: ResumeRequest): void;
+  (e: "resume", value: ResumeRequest, asked?: OnScreen): void;
   (e: "run", value: RunCommand): void;
   (e: "launch", value: LaunchPick): void;
   // `retry-config`: read the config again after it could not be read at all — the button on the
@@ -162,8 +165,8 @@ const blockedNotice = computed(() => {
   return t(REASON_MESSAGE[blocked.reason], { agent: label });
 });
 
-const startAt = (path: string | null): void => {
-  if (!blockedAgent.value) emit("start", path);
+const startAt = (path: string | null, asked?: OnScreen): void => {
+  if (!blockedAgent.value) emit("start", path, asked);
 };
 
 // v-model over a prop the cell owns: typing reports the new path up, and the field shows what
@@ -252,9 +255,10 @@ const startHere = async (): Promise<void> => {
   const path = targetDir.value;
   if (takenWorktreeAt(path)) return;
   launchCheckPending.value = true;
+  const asked = onScreenNow();
   try {
     if (typed.trim() && !(await dirSuggest.confirmLaunchable(typed))) return;
-    if (props.dir === typed) startAt(path);
+    if (props.dir === typed) startAt(path, asked);
   } finally {
     launchCheckPending.value = false;
   }
@@ -640,6 +644,7 @@ async function createWorktreeAndLaunch(): Promise<void> {
 }
 
 async function requestWorktree(repoDir: string, task: string): Promise<void> {
+  const asked = onScreenNow();
   worktreeError.value = null;
   try {
     const res = await fetchWithTimeout(
@@ -671,7 +676,7 @@ async function requestWorktree(repoDir: string, task: string): Promise<void> {
     }
     worktreeTask.value = "";
     await syncMcpGroupsInto(path);
-    startAt(path);
+    startAt(path, asked);
   } catch (e) {
     reportWorktreeFailure(repoDir, requestFailureText(e));
   }
@@ -687,9 +692,10 @@ const openWorktree = async (w: Worktree): Promise<void> => {
   const action = worktreeAction(w.session);
   if (action === "busy") return;
   await runWorktreeAction(openKey(w), async () => {
+    const asked = onScreenNow();
     await syncMcpGroupsInto(w.path);
-    if (action === "resume" && w.session) emit("resume", { id: w.session.id, cwd: w.path, agent: w.session.agent });
-    else startAt(w.path);
+    if (action === "resume" && w.session) emit("resume", { id: w.session.id, cwd: w.path, agent: w.session.agent }, asked);
+    else startAt(w.path, asked);
   });
 };
 
