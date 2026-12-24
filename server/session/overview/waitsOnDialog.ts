@@ -5,7 +5,7 @@ import { mayHoldDialog } from "../activity/activity-hook.js";
 import { dialogMark, openDialogsOf } from "../activity/dialog-record.js";
 import { textLeftInBox } from "../left-in-box.js";
 import { lastHookEvent } from "../registry.js";
-import { standingDialogs } from "./standingDialogs.js";
+import { seenGone, standingDialogs } from "./standingDialogs.js";
 
 export const waitsOnDialog = async (session: string, screenOf: (session: string) => Promise<string | null>): Promise<boolean> =>
   openDialogsOf(session).length > 0 ? (await standingDialogs(session, screenOf)).length > 0 : mayHoldDialog(lastHookEvent.get(session));
@@ -14,6 +14,6 @@ export const waitsOnDialog = async (session: string, screenOf: (session: string)
  *  text left in its input box. */
 export const holdOnHost = (screenOf: (session: string) => Promise<string | null>) => ({
   permissionPending: (session: string) => waitsOnDialog(session, screenOf),
-  holdMark: dialogMark,
+  holdMark: (session: string) => JSON.stringify([dialogMark(session), seenGone(session)]),
   textLeft: textLeftInBox,
 });

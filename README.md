@@ -750,7 +750,7 @@ in it, the cell shows a **"Viewing history" banner** with a **Back to input** bu
 too. Leaving sends nothing to the program, and keys typed right after the button are not lost.
 A message sent from elsewhere (the chat, a board reply, your phone, another agent) reaches the
 program while history is shown, and closes it; an answer to a permission prompt, or to a question asked
-through `askUser`, is refused there.
+through `askUser`, is refused there. A question left open while the server restarted is answered in its terminal only.
 In a terminal you have split with tmux they reach the agent only while its pane is the current one,
 so nothing meant for the agent runs in your own shell; only the phone types into the pane it shows.
 A message whose Enter would answer an open question or permission prompt is not sent, except from the phone, which shows it.

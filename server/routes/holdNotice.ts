@@ -3,7 +3,7 @@
 import { deliverWhenFree, inputHeld, type DeliveryDeps } from "./deliverWhenFree.js";
 
 export interface HoldNoticeDeps extends DeliveryDeps {
-  /** Changes when the session's agent reports that a dialog opened or is over. */
+  /** Changes with whatever can make the session wait, or no longer wait, for the user. */
   holdMark: (sessionId: string) => string;
 }
 

@@ -267,6 +267,19 @@ describe.skipIf(!hasTmux)("tmuxWriteToPane, on a real tmux", () => {
       await both("other", "mine");
       expect(real(["list-buffers"]).stdout).toBe("");
     });
+    it("types to the agent whatever other windows there are, while its own is the current one", async () => {
+      const toAgent = (text: string) => tmuxTypeToAgent(ID, text);
+      const agent = real(["display-message", "-p", "-t", pane, "#{pane_id}"]).stdout.trim();
+      const other = real(["new-window", "-d", "-P", "-F", "#{window_id}", "-t", pane, ...reader("other", `mt-${ID}`)]).stdout.trim();
+      await isReading("other");
+      expect(toAgent("a")).toBe("written");
+      real(["select-window", "-t", other]);
+      expect([TEXT, "\r"].map(toAgent)).toEqual(["refused", "refused"]);
+      real(["select-window", "-t", agent]);
+      expect(toAgent("b")).toBe("written");
+      await both("agent", "ab");
+      expect(received("other")).toBe("");
+    });
     it("types beside the agent only while another pane is the current one, never to the agent's own", async () => {
       const beside = (...texts: string[]) => texts.map((text) => tmuxTypeBesideAgent(ID, text));
       const agent = real(["display-message", "-p", "-t", pane, "#{pane_id}"]).stdout.trim();

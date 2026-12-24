@@ -98,12 +98,18 @@ describe("answerQuestionOnHost for every other client", () => {
   });
   afterEach(() => {
     typing.dialog = "t1";
+    typing.generation = 0;
     activity.delete("shared");
     forgetAnsweredQuestion("shared");
   });
 
-  it("answers a question a restart left open, though nothing is watched", async () => {
+  // What was typed into it before the restart was not counted, so its cursor may be on any row.
+  it("types nothing into a question a restart left open, and does not call it answered", async () => {
     activity.set("shared", OPEN);
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
+    expect(await answerQuestionOnHost("shared", "t1", undefined, async () => CALLS(), "in words")).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+    typing.dialog = "t1";
     expect(await ask()).toEqual({ ok: true });
   });
 
@@ -111,6 +117,59 @@ describe("answerQuestionOnHost for every other client", () => {
     activity.set("shared", { working: true });
     expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("does not call it answered when the typing was counted for another dialog, now over", async () => {
+    activity.set("shared", OPEN);
+    typing.dialog = "permission";
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  const WITH_ANOTHER = { dialogs: [{ kind: "permission" as const, at: 1, agentId: "sub" }, ...OPEN.dialogs] };
+
+  it("types nothing while another agent's dialog is open too, which the screen may be showing", async () => {
+    activity.set("shared", WITH_ANOTHER);
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
+    expect(await answerQuestionOnHost("shared", "t1", undefined, async () => CALLS(), "in words")).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  const FORM_TOO = { dialogs: [...OPEN.dialogs, { kind: "form" as const, at: 2, agentId: "sub" }] };
+  const PERMISSION_TOO = (): void => {
+    activity.set("shared", WITH_ANOTHER);
+    [typing.dialog, typing.generation] = ["permission", 1];
+  };
+  it.each([
+    ["a form", () => void activity.set("shared", FORM_TOO)],
+    ["a permission request, which takes the count of the typing", PERMISSION_TOO],
+  ])("does not call the question answered when %s of another agent opens before the first key", async (_what, opens) => {
+    typing.dialog = "t1";
+    activity.set("shared", OPEN);
+    const whileRead = async () => {
+      opens();
+      return CALLS();
+    };
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], whileRead)).toEqual({ ok: false, reason: "unwritable" });
+    activity.set("shared", OPEN);
+    [typing.dialog, typing.generation] = ["t1", 0];
+    const inThePause = async () => {
+      setTimeout(opens, 5);
+      return CALLS();
+    };
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], inThePause)).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("stops where it is when another agent's dialog opens between two keys", async () => {
+    typing.dialog = "t1";
+    activity.set("shared", OPEN);
+    write.mockImplementationOnce(() => {
+      activity.set("shared", WITH_ANOTHER);
+      return "written";
+    });
+    expect(await ask()).toEqual({ ok: false, reason: "partial" });
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it("calls one closed that left the record, or whose call ended, while it was being read", async () => {

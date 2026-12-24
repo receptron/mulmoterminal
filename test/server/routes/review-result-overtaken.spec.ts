@@ -3,6 +3,7 @@
 import type { Express } from "express";
 import { beforeEach, expect, it, vi } from "vitest";
 import { mountReviewLoopRoutes, type ReviewLoopRouteDeps } from "../../../server/routes/review-loop-routes.js";
+import { DELIVERY_RETRY_MS } from "../../../server/routes/deliverWhenFree.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { createSpawnedSessions } from "../../../server/session/spawned-sessions.js";
 import { GivenUpError, InputBlockedError, NotTypedError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
@@ -24,6 +25,10 @@ let toAuthor: string[];
 let reviewerHeld: boolean;
 let lookAtPr: () => Promise<void>;
 let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
+let reviewerGone: boolean;
+let unreadable: boolean;
+/** While set, the look at the reviewer's reply does not come round again. */
+let nextLook: Promise<void> | null;
 let loops: Map<string, ReviewLoop>;
 let routes: Record<string, Handler>;
 
@@ -52,6 +57,7 @@ beforeEach(async () => {
   toReviewer = async () => {};
   reply = lgtm();
   reviewerHeld = false;
+  [reviewerGone, unreadable, nextLook] = [false, false, null];
   lookAtPr = async () => {};
   startReviewer = vi.fn();
   const spawned = createSpawnedSessions();
@@ -63,8 +69,8 @@ beforeEach(async () => {
     permissionPending: (session) => session === REVIEWER && reviewerHeld,
     holdMark: () => "",
     textLeft: () => false,
-    turnReader: () => async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply }),
-    sleep: () => new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
+    turnReader: () => (unreadable ? "no reader" : async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply })),
+    sleep: (ms) => (ms !== DELIVERY_RETRY_MS && nextLook) || new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
     now: () => 0,
     nonce: () => "nonce000",
     loops,
@@ -73,7 +79,7 @@ beforeEach(async () => {
       await lookAtPr();
       return { open: true, head, ci: "passing" };
     },
-    agentOf: () => "codex",
+    agentOf: (session) => (reviewerGone && session === REVIEWER ? undefined : "codex"),
     close: () => true,
     workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
@@ -155,4 +161,40 @@ it("leaves the review that took the place of one whose reviewer could not be sta
   expect(message).toMatch(/no worktree/);
   expect(taken).toHaveLength(1);
   expect(loops.get("owner/repo#7")).toBe(taken[0]);
+});
+
+it.each([
+  ["cannot be started", false],
+  ["has replies that cannot be read", true],
+])("still types that the reviewer stopped in its first round, when the one asked for in its place %s", async (_what, starts) => {
+  await call("/api/plugin/endReview");
+  reply = null;
+  expect(await request()).toMatch(/Round 1 of/);
+  reviewerGone = true;
+  await vi.waitFor(() => expect(loops.get("owner/repo#7")).toMatchObject({ running: false, rounds: [] }));
+  unreadable = starts;
+  startReviewer = async () => (starts ? { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w" } : "no worktree");
+  let message = "";
+  await routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: (body) => (message = body.message) });
+  expect(message).toMatch(/no worktree|no reader/);
+  authorAway = false;
+  await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/is no longer running/)]));
+});
+
+it("does not say that the reviewer waits for the user once it has stopped, before the next look at its reply", async () => {
+  await firstRoundOver();
+  head = "b".repeat(40);
+  reply = null;
+  reviewerHeld = true;
+  expect(await request()).toMatch(/Round 2 of/);
+  let look = (): void => {};
+  nextLook = new Promise((resolve) => (look = resolve));
+  await aWhile();
+  reviewerGone = true;
+  authorAway = false;
+  await aWhile();
+  expect(toAuthor).toEqual([]);
+  nextLook = null;
+  look();
+  await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/is no longer running/)]));
 });
