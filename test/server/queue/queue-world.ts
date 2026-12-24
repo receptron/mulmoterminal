@@ -43,6 +43,10 @@ export interface QueueWorld {
   sendsSeed: boolean;
   failure: string | null;
   isSavable: boolean;
+  /** That an agent is about to run can be saved too. */
+  isRunSavable: boolean;
+  /** What it takes to cut a worktree. */
+  workDelay: Promise<void>;
   now: number;
   queue: IssueQueueOnHost;
   starter: IssueStarter;
@@ -74,7 +78,8 @@ export function server(): IssueQueueOnHost {
     file: {
       read: async () => structuredClone(world.disk),
       write: async (records) => {
-        if (!world.isSavable) throw new Error("no space");
+        const isRunNew = [...records].some(({ state, run }) => state === "starting" && run !== null);
+        if (!world.isSavable || (isRunNew && !world.isRunSavable)) throw new Error("no space");
         if (!isSavedQueue(records)) unreadable.push(records);
         world.disk = structuredClone(records);
       },
@@ -107,6 +112,7 @@ export function server(): IssueQueueOnHost {
     limit: () => world.limit,
     cloneOf: async () => "/clone",
     startWork: async (_repo, issue, _dir, spawnSeeded) => {
+      await world.workDelay;
       if (world.failure !== null) return { ok: false, reason: "worktree-failed", detail: world.failure };
       const worktree = `/wt/${issue}`;
       world.nextId = [`s-${issue}`, `s-${issue}-again`].find((id) => !world.running.has(id) && !usedIds.has(id)) ?? "";
@@ -198,7 +204,7 @@ export function newWorld(): void {
   [world.users, world.closing, world.leaving] = [new Set([USER]), new Map(), new Map()];
   [world.pr, world.limit, world.canLook, world.failure, world.isSavable, world.now] = [null, 1, true, null, true, NOW];
   [world.refusal, world.nextId, world.prDelay, world.factsDelay] = [null, "", Promise.resolve(), Promise.resolve()];
-  world.lookDelay = Promise.resolve();
+  [world.lookDelay, world.workDelay, world.isRunSavable] = [Promise.resolve(), Promise.resolve(), true];
   usedIds.clear();
   spawn.mockReset().mockImplementation(async (agent, _cwd, _seed, sessionId, onSeedSent) => {
     world.running.add(sessionId);

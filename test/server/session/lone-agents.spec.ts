@@ -97,7 +97,7 @@ it.each(["[{", '[{"session":"own"}]'])("starts none and leaves the file as it is
   const told = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const second = await server();
   expect(told).toHaveBeenCalled();
-  await expect(second.noteLoneAgent("next", "/wt/8")).rejects.toThrow("Repair it, or move it away");
+  await expect(second.noteLoneAgent("next", "/wt/8")).rejects.toThrow("close every implementer and reviewer that still runs, and move it away then");
   expect(readFileSync(file, "utf8")).toBe(damaged);
   rmSync(file);
   await second.noteLoneAgent("next", "/wt/8");

@@ -19,6 +19,9 @@ const isLoneAgent = (value: unknown): value is LoneAgent => isRecord(value) && t
 
 const isSavedWhole = (saved: unknown): boolean => isUnknownArray(saved) && saved.every(isLoneAgent);
 
+/** Without the file, nothing keeps another agent from starting beside one that still works. */
+const REPAIR = "Repair it, or close every implementer and reviewer that still runs, and move it away then.";
+
 const restored = (saved: unknown): Map<string, LoneAgent> =>
   new Map((isUnknownArray(saved) ? saved.filter(isLoneAgent) : []).map(({ session, dir }) => [session, { session, dir }]));
 
@@ -32,7 +35,7 @@ const fileHere = (): string => perServerFile(MULMOTERMINAL_HOME, "lone-agents", 
 /** At once, as an agent may be started next. Tried again whenever it is asked for until it could be read. */
 function readSaved(): void {
   try {
-    restored(readWhole(fileHere(), isSavedWhole)).forEach((agent, session) => lone.set(session, agent));
+    restored(readWhole(fileHere(), isSavedWhole, REPAIR)).forEach((agent, session) => lone.set(session, agent));
     unread = null;
   } catch (err) {
     unread = messageOf(err);
@@ -42,7 +45,7 @@ function readSaved(): void {
 
 /** From here on they are saved, and those of the server before this one are known. */
 export function keepLoneAgents(): void {
-  const file = strictJsonFile<LoneAgent>(fileHere(), isSavedWhole);
+  const file = strictJsonFile<LoneAgent>(fileHere(), isSavedWhole, REPAIR);
   kept = createSavedMap({ file, restore: restored, unsaved: "[lone-agents] could not save a session" });
   trackPersistQueue(kept.idle);
   readSaved();

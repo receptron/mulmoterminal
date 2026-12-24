@@ -20,6 +20,46 @@ describe("a start that somebody else asks for", () => {
     expect(saved()[0]).toMatchObject({ state: "queued", agent: "claude", failedStarts: 1 });
   });
 
+  it.each<[string, () => Promise<void>]>([
+    [
+      "start-failed",
+      async () => {
+        [world.limit, world.failure] = [1, "no worktree could be cut"];
+        await world.queue.add(ask(7), USER);
+        for (let pass = 0; pass < 3; pass += 1) await settled();
+      },
+    ],
+    [
+      "session-ended",
+      async () => {
+        const { session } = await startedBy(ask(7), USER);
+        world.running.delete(session);
+        await watched();
+      },
+    ],
+    [
+      "done",
+      async () => {
+        await startedBy(ask(7), USER);
+        world.pr = { number: 3, state: "MERGED" };
+        await watched();
+      },
+    ],
+  ])("leaves one that is %s as it was when it fails", async (standsAt, given) => {
+    await given();
+    const before = structuredClone(saved());
+    expect(before).toMatchObject([standsAt === "done" ? { state: "done" } : { state: "held", held: standsAt }]);
+    spawn.mockClear();
+    world.failure = "no worktree this time";
+    expect(await world.starter.start(ask(7), USER)).toContain("no worktree this time");
+    expect(saved()).toEqual(before);
+    world.failure = null;
+    restart();
+    await looked();
+    expect(saved()).toEqual(before);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it("does not go by an approval that was given for work that is done", async () => {
     await startedBy(ask(7), USER);
     world.pr = { number: 3, state: "MERGED" };

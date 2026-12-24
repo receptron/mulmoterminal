@@ -180,6 +180,12 @@ describe("a start", () => {
     expect(startedIssues()).toEqual([8]);
     expect(stateOf(7)).toBe("queued");
     expect(await world.queue.list()).toContain("#7 queued: GitHub did not say what it is by now");
+    world.limit = 2;
+    for (let pass = 0; pass < 4; pass += 1) await settled();
+    expect(saved()[0]).toMatchObject({ issue: 7, state: "queued", failedStarts: 0 });
+    world.facts.set(7, INSIDE);
+    await settled();
+    expect(startedIssues()).toEqual([8, 7]);
   });
 
   it("is given up after a while for one that GitHub says is not there, and the next one is started", async () => {
@@ -290,6 +296,18 @@ describe("a start", () => {
     await settled();
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(stateOf(7)).toBe("running");
+  });
+
+  it("is not made when its session cannot be written down, though the claim was", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    [world.limit, world.isRunSavable] = [2, false];
+    await settled();
+    expect(saved()).toMatchObject([{ state: "queued", failedStarts: 1, run: null }]);
+    expect(await world.starter.start(ask(8), USER)).toContain("no space");
+    expect(saved()).toHaveLength(1);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it.each<[string, () => unknown, string, string]>([
@@ -498,6 +516,26 @@ describe("the list", () => {
 });
 
 describe("taking one out", () => {
+  it("is refused while its start is under way", async () => {
+    let [cut, run] = [(): void => undefined, (): void => undefined];
+    world.workDelay = new Promise((resolve) => (cut = resolve));
+    const isRun = new Promise<void>((resolve) => (run = resolve));
+    spawn.mockImplementationOnce(async (agent, _cwd, _seed, sessionId) => {
+      await isRun;
+      return { sessionId, agent, seedRuns: true };
+    });
+    const start = world.starter.start(ask(7), USER);
+    await vi.waitFor(() => expect(saved()).toMatchObject([{ state: "starting", run: null }]));
+    expect(await world.queue.drop(ask(7), USER)).toContain("being worked on");
+    cut();
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    expect(saved()).toMatchObject([{ state: "starting", run: { session: "s-7" } }]);
+    expect(await world.queue.drop(ask(7), USER)).toContain("being worked on");
+    run();
+    await start;
+    expect(stateOf(7)).toBe("running");
+  });
+
   it("is refused while an implementer is closed after its merge, and before it is known who runs", async () => {
     await startedBy(ask(7), USER);
     world.pr = { number: 3, state: "MERGED" };

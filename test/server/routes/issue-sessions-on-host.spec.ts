@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Express } from "express";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PORT } from "../../../server/config/env.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import type { StartIssueWorkDeps } from "../../../server/git/issue-work.js";
@@ -19,6 +20,7 @@ const world = vi.hoisted(() => ({
   worktreeOf: [] as unknown[][],
   replaced: null as Error | null,
   reviewSettings: {} as object | string,
+  clone: "/clone" as string | null,
   occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
   issue: {} as object,
   prs: [] as object[],
@@ -121,7 +123,7 @@ async function server({
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
     review: { loops, close: (session) => endedIf(close(session)), dropWorkspace },
-    cloneOf: async () => "/clone",
+    cloneOf: async () => world.clone,
     reviewSettingsIn: () => world.reviewSettings as never,
   });
   if (isListening) startSavedWork();
@@ -154,7 +156,7 @@ beforeEach(() => {
   vi.stubEnv("USERPROFILE", home);
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
   world.replaced = null;
-  world.reviewSettings = {};
+  [world.reviewSettings, world.clone] = [{}, "/clone"];
   world.prAsks = 0;
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
@@ -193,6 +195,25 @@ it("starts what the user queued on the agent they chose, writes down its session
   await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "codex", reveal: false }]));
   expect(second.announced).toEqual([session]);
   expect(world.spawned).toHaveLength(1);
+});
+
+it("takes no issue of a repository that has no clone here, or declares no reviewer", async () => {
+  const { call } = await server();
+  world.clone = null;
+  expect(await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER)).toContain("has no clone configured here");
+  [world.clone, world.reviewSettings] = ["/clone", "o/r declares no reviewer"];
+  expect(await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER)).toContain("declares no reviewer");
+  expect(await call("manageIssueQueue", { action: "list" }, USER)).toContain("is empty");
+  expect(world.spawned).toEqual([]);
+});
+
+it("keeps to the names of the files that servers before it left", async () => {
+  const made = await server();
+  await startedOne(made);
+  await made.modules.lone.noteLoneAgent(STRANGER, "/wt/named");
+  await made.exit();
+  const names = readdirSync(path.join(home, ".mulmoterminal"));
+  expect(names).toEqual(expect.arrayContaining(["issue-queue", "lone-agents", "user-sessions"].map((base) => `${base}-${PORT}.json`)));
 });
 
 it("takes nobody's word for the user's but that of a session noted as theirs", async () => {
