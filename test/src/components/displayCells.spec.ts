@@ -55,7 +55,8 @@ describe("cellsToDisplay", () => {
 // The tile in use stays on its page when a sort puts it on another one (#4288).
 describe("cellsToDisplay with a tile to keep", () => {
   const rows = cells(21);
-  const uids = (page: number, kept: number | null, claimed: string | null = null) => cellsToDisplay(rows, page, false, claimed, kept).map(({ uid }) => uid);
+  const uids = (page: number, kept: number | null, claimed: string | null = null, wanted: number[] = []) =>
+    cellsToDisplay(rows, page, false, claimed, kept === null ? null : { uid: kept, wanted: new Set(wanted) }).map(({ uid }) => uid);
   const pageOf = (page: number) => uids(page, null);
 
   it("puts it last when it is sorted after the page, first when before, in the place of the tile there", () => {
@@ -82,10 +83,20 @@ describe("cellsToDisplay with a tile to keep", () => {
   });
 
   it("keeps the order while zoomed", () => {
-    expect(cellsToDisplay(rows, 0, true, null, 20)).toEqual(rows);
+    expect(cellsToDisplay(rows, 0, true, null, { uid: 20, wanted: new Set() })).toEqual(rows);
   });
 
   it("adds a claimed cell that the kept one left out", () => {
     expect(uids(0, 20, "s8")).toEqual([...pageOf(0).slice(0, -1), 20, 8]);
+  });
+
+  it("leaves out the nearest tile that is not wanted", () => {
+    expect(uids(0, 20, null, [8, 7])).toEqual([0, 1, 2, 3, 4, 5, 7, 8, 20]);
+    expect(uids(1, 0, null, [9])).toEqual([0, 9, 11, 12, 13, 14, 15, 16, 17]);
+  });
+
+  it("leaves none out when all are wanted and there is room, and the last one when there is not", () => {
+    expect(uids(2, 0, null, [18, 19, 20])).toEqual([0, 18, 19, 20]);
+    expect(uids(0, 20, null, pageOf(0))).toEqual([...pageOf(0).slice(0, -1), 20]);
   });
 });

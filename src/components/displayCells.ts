@@ -13,13 +13,28 @@ import { isLocalCellOf, localCellOf } from "./localSessionCell";
 // appended rather than substituted, because the page is what the user arranged and the extra cell
 // is invisible behind the overlay that asked for it.
 //
-// The fourth (#4288): the tile in use, `keptUid`, stays on the page when a sort puts it on another one. It takes the place of
-// the tile at that end of the page, so the others stay where the sort has them.
-function pageKeeping<T extends { uid: number }>(ordered: readonly T[], page: number, keptUid: number | null): T[] {
+// The fourth (#4288): the tile in use stays on the page when a sort puts it on another one. It goes to that end of the page,
+// and the nearest tile there that is not `wanted` is left out, so the others keep the order the sort gives them.
+export interface KeptTile {
+  uid: number;
+  wanted: ReadonlySet<number>;
+}
+
+function leaveOneOut<T extends { uid: number }>(shown: readonly T[], fromStart: boolean, wanted: ReadonlySet<number>): T[] {
+  const candidates = shown.filter(({ uid }) => !wanted.has(uid));
+  if (candidates.length === 0 && shown.length < PAGE_SIZE) return [...shown];
+  const from = candidates.length > 0 ? candidates : shown;
+  const out = fromStart ? from[0] : from[from.length - 1];
+  return shown.filter((cell) => cell !== out);
+}
+
+function pageKeeping<T extends { uid: number }>(ordered: readonly T[], page: number, kept: KeptTile | null): T[] {
   const shown = pageSlice([...ordered], page);
-  const kept = ordered.find(({ uid }) => uid === keptUid);
-  if (!kept || shown.length === 0 || shown.includes(kept)) return shown;
-  return ordered.indexOf(kept) < page * PAGE_SIZE ? [kept, ...shown.slice(1)] : [...shown.slice(0, -1), kept];
+  const cell = ordered.find(({ uid }) => uid === kept?.uid);
+  if (!kept || !cell || shown.length === 0 || shown.includes(cell)) return shown;
+  const sortedBefore = ordered.indexOf(cell) < page * PAGE_SIZE;
+  const others = leaveOneOut(shown, sortedBefore, kept.wanted);
+  return sortedBefore ? [cell, ...others] : [...others, cell];
 }
 
 export function cellsToDisplay<T extends { uid: number; session: string | null; remoteHost?: string | undefined }>(
@@ -27,10 +42,10 @@ export function cellsToDisplay<T extends { uid: number; session: string | null; 
   page: number,
   zoomed: boolean,
   claimedSession: string | null | undefined,
-  keptUid: number | null = null,
+  kept: KeptTile | null = null,
 ): T[] {
   if (zoomed) return [...ordered];
-  const shown = pageKeeping(ordered, page, keptUid);
+  const shown = pageKeeping(ordered, page, kept);
   if (!claimedSession || shown.some((cell) => isLocalCellOf(cell, claimedSession))) return shown;
   const claimed = localCellOf(ordered, claimedSession);
   return claimed ? [...shown, claimed] : shown;

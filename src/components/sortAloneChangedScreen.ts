@@ -22,15 +22,25 @@ export interface ScreenSnapshot {
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
-const userChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurnedBySort: boolean): boolean =>
+const userChangedView = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurnedBySort: boolean): boolean =>
   (before.page !== after.page && !pageTurnedBySort) ||
   before.zoomedUid !== after.zoomedUid ||
   before.listMode !== after.listMode ||
   before.sortMode !== after.sortMode ||
-  before.claimedSession !== after.claimedSession ||
-  !sameList(before.storedIds, after.storedIds);
+  before.claimedSession !== after.claimedSession;
 
 /** True when the cells on screen changed or moved, and nothing the user does changed with them.
  *  `pageTurnedBySort`: the page changed too, but only to keep a cell on screen through this same reorder. */
 export const sortAloneChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot, pageTurnedBySort = false): boolean =>
-  !userChangedScreen(before, after, pageTurnedBySort) && !sameList(before.shownIds, after.shownIds);
+  !userChangedView(before, after, pageTurnedBySort) && sameList(before.storedIds, after.storedIds) && !sameList(before.shownIds, after.shownIds);
+
+/** The cells brought on screen by others being added ahead of them, which nobody asked to see (#4288). */
+export const broughtByAdditions = (before: ScreenSnapshot, after: ScreenSnapshot): string[] => {
+  const stored = new Set(before.storedIds);
+  const onlyAdded = sameList(
+    before.storedIds,
+    after.storedIds.filter((id) => stored.has(id)),
+  );
+  if (!onlyAdded || userChangedView(before, after, false)) return [];
+  return after.shownIds.filter((id) => stored.has(id) && !before.shownIds.includes(id));
+};

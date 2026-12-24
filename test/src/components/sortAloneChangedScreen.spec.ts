@@ -1,6 +1,6 @@
 // #4072: only a change the sort made by itself is one whose mounts must not take the keyboard.
 import { describe, it, expect } from "vitest";
-import { sortAloneChangedScreen, type ScreenSnapshot } from "../../../src/components/sortAloneChangedScreen";
+import { broughtByAdditions, sortAloneChangedScreen, type ScreenSnapshot } from "../../../src/components/sortAloneChangedScreen";
 
 const screen = (over: Partial<ScreenSnapshot> = {}): ScreenSnapshot => ({
   page: 0,
@@ -67,5 +67,25 @@ describe("sortAloneChangedScreen with a page the sort turned", () => {
   it("still counts every other change as the user's", () => {
     const others = [{ zoomedUid: 3 }, { listMode: false }, { sortMode: "priority" }, { claimedSession: "s-1" }, { storedIds: ["a", "b", "c"] }];
     others.forEach((over) => expect(sortAloneChangedScreen(screen(), { ...turned, ...over }, true)).toBe(false));
+  });
+});
+
+// A cell added ahead on a sorted grid pushes others onto the page (#4288).
+describe("broughtByAdditions", () => {
+  const added = { storedIds: ["a", "x", "b", "c", "d"], shownIds: ["d", "a"] };
+
+  it("names the cells that were there before and are now on screen, not the added one", () => {
+    expect(broughtByAdditions(screen(), screen(added))).toEqual(["d"]);
+    expect(broughtByAdditions(screen(), screen({ ...added, shownIds: ["x", "a"] }))).toEqual([]);
+  });
+
+  it.each([
+    { name: "a page turn", after: { page: 1 } },
+    { name: "a zoom", after: { zoomedUid: 3 } },
+    { name: "a sort the user picked", after: { sortMode: "priority" } },
+    { name: "a cell closed with it", after: { storedIds: ["a", "x", "c", "d"] } },
+    { name: "a cell moved with it", after: { storedIds: ["b", "x", "a", "c", "d"] } },
+  ])("names none for $name", ({ after }) => {
+    expect(broughtByAdditions(screen(), screen({ ...added, ...after }))).toEqual([]);
   });
 });

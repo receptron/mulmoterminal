@@ -663,7 +663,7 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-const startedChats = useStartedChats(state, () => orderUids.value, jumps, gridRef);
+const startedChats = useStartedChats(state, () => orderUids.value, { ...jumps, goingTo: cellsShown.goingTo }, gridRef);
 // Place a chat the server spawned, or a session it found for the user to reopen (`resumedIn`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
@@ -792,7 +792,7 @@ const offReconnect = onReconnect(() => {
   if (onTerminalsRoute()) void adoptUnplacedSessions();
 });
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
-const keepKeyboardInFront = cellsShown.quietly(useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink));
+const keepKeyboardInFront = useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
 useLateRemoteFocus(displayCells, expandedUid, () => listModeOn.value || officeMode.value, jumps.wentTo);
 const closeNotice = useCellCloseNotice(
   { state, ordered: orderedCells, shown: displayCells, reorderable, answered: gridSaves.answered },

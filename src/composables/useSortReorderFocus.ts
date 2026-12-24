@@ -1,6 +1,6 @@
 import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
-import { sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
+import { broughtByAdditions, sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
 import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { cellSlotKey } from "../components/cellSlotKey";
 import { holdFocusOnNextAttach } from "./useTerminalConnections";
@@ -54,10 +54,9 @@ export function useWaitingHolds(state: Ref<GridState>) {
 
 const onSortAloneOf =
   (displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, holdWaiting: (entrants: Cell[]) => void) =>
-  (before: ScreenSnapshot): void => {
+  (isEntrant: (id: string) => boolean): void => {
     const typing = document.activeElement;
-    const shownBefore = new Set(before.shownIds);
-    const entrants = displayCells.value.filter((c) => !shownBefore.has(c.id));
+    const entrants = displayCells.value.filter((c) => isEntrant(c.id));
     // A waiting terminal already on screen can arrive inside this patch too, while the move has
     // dropped the user's focus to the body, so it is held for the patch as an entrant is.
     const waiting = typing === document.body || typing === null ? [] : displayCells.value.filter((c) => isHeldUntilAttach(c.uid));
@@ -96,7 +95,11 @@ export function useSortReorderFocus(
   const screen = { state, displayCells, zoomedUid, listMode };
   watch(
     () => snapshotOf(screen),
-    (after, before) => sortAloneChangedScreen(before, after, pageTurnedBySort()) && onSortAlone(before),
+    (after, before) => {
+      if (sortAloneChangedScreen(before, after, pageTurnedBySort())) return onSortAlone((id) => !before.shownIds.includes(id));
+      const brought = broughtByAdditions(before, after);
+      if (brought.length > 0) onSortAlone((id) => brought.includes(id));
+    },
     { flush: "pre" },
   );
   return keepKeyboardInFrontOf(state, displayCells, selectedUid);

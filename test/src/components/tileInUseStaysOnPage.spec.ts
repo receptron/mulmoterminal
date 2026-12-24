@@ -65,6 +65,8 @@ const GridView = (await import("../../../src/components/GridView.vue")).default;
 
 let wrapper: VueWrapper | null = null;
 let rows: Record<string, object> = {};
+let unplaced: object[] = [];
+let workspace = "/w/0";
 const working = { working: true, waiting: false, event: null };
 const open = async (sortMode = "auto", page = 0): Promise<VueWrapper> => {
   const cells = Array.from({ length: COUNT }, (_, uid) => ({ uid, id: uuid(uid, "c"), session: sessionOf(uid), cwd: `/w/${uid}` }));
@@ -89,18 +91,25 @@ const turnPage = async (page: number): Promise<void> => {
   await wrapper?.findAll('nav[aria-label="Grid tabs"] button')[page]?.trigger("click");
   await flushPromises();
 };
+const sweep = async (...sessions: object[]): Promise<void> => {
+  unplaced = sessions;
+  heard.get("sessions")?.forEach((hears) => hears({ id: ARRIVING, event: "created" }));
+  await flushPromises();
+};
 const upTo = (count: number, from = 0): number[] => Array.from({ length: count }, (_, n) => n + from);
 
 beforeEach(async () => {
   localStorage.clear();
   heard.clear();
   attachesWithFocus = true;
+  unplaced = [];
+  workspace = "/w/0";
   rows = Object.fromEntries(upTo(COUNT).map((uid) => [sessionOf(uid), working]));
   await router.replace("/terminals");
   globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
     if (String(url).includes("/api/activity")) return Response.json(rows);
-    if (String(url).includes("/api/config")) return Response.json({ cwd: "/w/0" });
-    if (String(url).includes("/api/sessions/unplaced")) return Response.json({ sessions: [] });
+    if (String(url).includes("/api/config")) return Response.json({ cwd: workspace });
+    if (String(url).includes("/api/sessions/unplaced")) return Response.json({ sessions: unplaced });
     return Response.json({});
   });
 });
@@ -236,5 +245,86 @@ describe("the terminal in use on sorted tiles", () => {
     grid.findComponent(Grid).vm.$emit("move", LAST, 1);
     await flushPromises();
     expect(shown()).toEqual([...upTo(LAST), PAGE_SIZE]);
+  });
+
+  it("gives a terminal opened here the keyboard, not the tile that comes back as the one before is let go", async () => {
+    await open("auto", 1);
+    typeIn(PAGE_SIZE + 1);
+    await stops(PAGE_SIZE + 1);
+    openTerminalAt("/w/new", cellSlotKey(uuid(COUNT - 1, "c")));
+    await stops(COUNT - 1);
+    await flushPromises();
+    expect(shown()).toContain(COUNT);
+    expect(typingIn()).toBe(COUNT);
+  });
+
+  it("keeps the keyboard when one session arrives on another page and one unseen on this", async () => {
+    await open("auto", 1);
+    typeIn(COUNT - 1);
+    await sweep({ id: ARRIVING, cwd: "/w/x" }, { id: uuid(98, "b"), cwd: "/w/y", reveal: false });
+    expect(shown()).toEqual([LAST - 1, LAST, ...upTo(3, PAGE_SIZE)]);
+    expect(typingIn()).toBe(COUNT - 1);
+  });
+
+  it("stays after a sort was picked that moved nothing", async () => {
+    const grid = await open("manual");
+    typeIn(LAST);
+    grid.findComponent({ name: "AppToolbar" }).vm.$emit("set-sort", "auto");
+    await flushPromises();
+    await stops(COUNT - 1);
+    expect(shown()).toContain(LAST);
+    expect(typingIn()).toBe(LAST);
+  });
+
+  it("stays on the page a followed link turned to", async () => {
+    await open();
+    await router.push(`/terminals?session=${sessionOf(PAGE_SIZE)}`);
+    await flushPromises();
+    await stops(PAGE_SIZE);
+    expect(shown()[0]).toBe(PAGE_SIZE);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    await becomes(PAGE_SIZE, working);
+    expect(shown()).toEqual([...upTo(LAST), PAGE_SIZE]);
+    expect(typingIn()).toBe(PAGE_SIZE);
+  });
+
+  it("is not the office's chat once the office is left", async () => {
+    workspace = `/w/${PAGE_SIZE}`;
+    await open();
+    await router.push("/office");
+    await flushPromises();
+    await router.push("/terminals");
+    await flushPromises();
+    expect(shown()).toEqual(upTo(PAGE_SIZE));
+  });
+
+  it("makes way for a chat the sweep had placed, shown from another screen", async () => {
+    await open();
+    for (const uid of upTo(LAST - 1)) await stops(uid);
+    await sweep({ id: ARRIVING, cwd: "/w/x", reveal: false });
+    rows[ARRIVING] = { working: false, waiting: false, event: null };
+    typeIn(0);
+    await flushPromises();
+    typeIn(LAST - 1);
+    await stops(PAGE_SIZE);
+    expect(shown()).not.toContain(COUNT);
+    await router.push("/github");
+    placeSpawnedChat({ id: ARRIVING, agent: "claude", draft: false });
+    await flushPromises();
+    expect(shown()).toContain(COUNT);
+  });
+
+  it("leaves a terminal opened here on the page while it has no keyboard, however often the one in use is clicked", async () => {
+    await open();
+    typeIn(LAST);
+    await stops(COUNT - 1);
+    for (const uid of upTo(LAST)) await stops(uid);
+    attachesWithFocus = false;
+    openTerminalAt("/w/new", cellSlotKey(uuid(LAST - 1, "c")));
+    await flushPromises();
+    document.querySelector<HTMLElement>(`[data-terminal="${LAST}"]`)?.blur();
+    typeIn(LAST);
+    await flushPromises();
+    expect(shown().slice(-2)).toEqual([COUNT, LAST]);
   });
 });

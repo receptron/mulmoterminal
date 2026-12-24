@@ -18,7 +18,7 @@ interface Canvases {
 export function useStartedChats(
   state: Ref<GridState>,
   order: () => readonly number[],
-  { jumpToTerminal }: { jumpToTerminal: (uid: number) => void },
+  { jumpToTerminal, goingTo }: { jumpToTerminal: (uid: number) => void; goingTo: (uid: number) => void },
   grid: Readonly<Ref<Canvases | null>>,
 ) {
   let notShown: number[] = [];
@@ -54,7 +54,10 @@ export function useStartedChats(
     if (aside) return true;
     // The sweep kept the keyboard from it, so it is handed over here.
     if (!behind && isGridScreen(router.currentRoute.value.name)) jumpToTerminal(uid);
-    else state.value = jumpTo(state.value, uid, order());
+    else {
+      state.value = jumpTo(state.value, uid, order());
+      goingTo(uid);
+    }
     return true;
   };
   /** The Canvas beside the cell `uid`, once it is rendered. Opening it can wait for a file to be saved: not over what the
