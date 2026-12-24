@@ -44,6 +44,7 @@ describe("parseStartRequest", () => {
     { repo: "owner/repo" },
     { issue: 7 },
     { repo: "not a repo", issue: 7 },
+    { repo: "github.com/o/r/extra", issue: 7 },
     { repo: "owner/repo", issue: 0 },
     { repo: "owner/repo", issue: "7" },
   ])("refuses %j", (body) => {
@@ -54,15 +55,17 @@ describe("parseStartRequest", () => {
 describe("the limit", () => {
   it("counts implementers still running, and starts in flight", () => {
     const sessions = [entry("a"), entry("b", 8), entry("c", 9)];
-    expect(runningCount(sessions, (s) => s !== "b", 0)).toBe(2);
-    expect(runningCount(sessions, (s) => s !== "b", 1)).toBe(3);
-    expect(runningCount([], () => true, 0)).toBe(0);
+    expect(runningCount(sessions, (s) => s !== "b", new Set())).toBe(2);
+    expect(runningCount(sessions, (s) => s !== "b", new Set(["owner/repo#1"]))).toBe(3);
+    // Just started: its place is still claimed while that is written down.
+    expect(runningCount(sessions, (s) => s !== "b", new Set(["owner/repo#9"]))).toBe(2);
+    expect(runningCount([], () => true, new Set())).toBe(0);
   });
 
   // A merged implementer's cell may stay open for the user to read; it no longer holds a place.
   it("does not count an implementer the watch saw finish, though its session still runs", () => {
     const merged = { ...entry("a"), finished: "merged" as const };
-    expect(runningCount([merged, entry("b", 8)], () => true, 0)).toBe(1);
+    expect(runningCount([merged, entry("b", 8)], () => true, new Set())).toBe(1);
     expect(runningFor([merged], { repo: "owner/repo", issue: 7 }, () => true)).toBeUndefined();
   });
 

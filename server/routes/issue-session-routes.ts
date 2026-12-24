@@ -67,10 +67,10 @@ export const implementerSpawn =
 
 function workFailure(deps: IssueSessionRouteDeps, request: StartRequest, work: StartedWork): string {
   // A second start for the same issue, queued behind the first in startIssueWork, finds the first's session there.
-  if (work.ok && work.outcome === "resumed" && work.sessionId !== undefined && deps.sessions.has(work.sessionId))
+  if (work.ok && work.outcome === "resumed" && work.sessionId !== undefined && deps.sessions.get(work.sessionId)?.finished === null)
     return `${request.repo}#${request.issue} is already being worked on by session ${work.sessionId}.`;
   if (work.ok && work.outcome === "resumed")
-    return `${request.repo}#${request.issue}'s worktree ${work.worktree ?? ""} already has session ${work.sessionId ?? ""}, which was not started to run it to merge. Ask the user to open or close it.`;
+    return `${request.repo}#${request.issue}'s worktree ${work.worktree ?? ""} already has session ${work.sessionId ?? ""}, so no new one is started. Ask the user to open that conversation again and to go on there; an implementer that had stopped is followed again once it is open.`;
   const detail = work.detail ? ` (${work.detail})` : "";
   return `Could not start ${request.repo}#${request.issue}: ${work.reason ?? "failed"}${detail}.`;
 }
@@ -126,7 +126,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // Claimed before the first await and released when the start settles, so two calls that arrive
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
-  const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, starting.size);
+  const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, starting);
   const attempt = async (start: ClaimedStart, isQueued: boolean): Promise<IssueSession | string> => {
     const { request } = start;
     try {

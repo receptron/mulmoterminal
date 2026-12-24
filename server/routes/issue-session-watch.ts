@@ -5,6 +5,7 @@
 import { messageOf } from "../errors.js";
 import type { IssueSession, IssueSessionEnd } from "./issueSessions.js";
 import { PR_UNREADABLE, watchMessage, watchStep, type ImplementerObservation } from "./issueSessionWatch.js";
+import { closeAgainText } from "./issueSessionClose.js";
 import type { HoldNotice } from "./holdNotice.js";
 import type { BranchPr } from "../git/pr-of-branch.js";
 
@@ -30,12 +31,13 @@ export interface IssueSessionWatchDeps {
 }
 
 async function observe(deps: IssueSessionWatchDeps, entry: IssueSession): Promise<ImplementerObservation> {
-  const running = deps.isRunning(entry.session);
+  const ran = deps.isRunning(entry.session);
   const [pr, blocked] = await Promise.all([
     entry.branch === null ? Promise.resolve(null) : deps.prOf(entry.repo, entry.branch, entry.startedAtMs),
-    running ? deps.blocked(entry.session) : Promise.resolve(false),
+    ran ? deps.blocked(entry.session) : Promise.resolve(false),
   ]);
-  return { running, pr, blocked };
+  // The user may have opened it again meanwhile.
+  return { running: ran || deps.isRunning(entry.session), pr, blocked };
 }
 
 /** A close that failed must not keep the starter from hearing that the PR ended. */
@@ -43,7 +45,7 @@ async function closeFinished(deps: IssueSessionWatchDeps, entry: IssueSession): 
   try {
     return await deps.closeFinished(entry);
   } catch (err) {
-    return `Could not close it: ${messageOf(err)}. Close its cell with closeIssueSession.`;
+    return `Could not close it: ${messageOf(err)}. To close it, ${closeAgainText(entry)}`;
   }
 }
 
@@ -86,7 +88,8 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   const text = `${watchMessage(entry, step.event)}${closed}`;
   const parentGone = (): boolean => !deps.isRunning(parent);
   // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
-  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
+  const isOver = (): boolean => parentGone() || (step.finished === "ended" && deps.isRunning(entry.session));
+  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, isOver);
   telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));
 }
 

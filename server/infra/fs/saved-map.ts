@@ -81,12 +81,6 @@ function textOf(file: string): string | null {
   }
 }
 
-/** What `file` holds now, or null when there is none. Throws when that cannot be told. */
-export function peekSaved(file: string): unknown {
-  const text = textOf(file);
-  return text === null ? null : JSON.parse(text);
-}
-
 function parsedOrNothing(text: string | null): { value: unknown } | null {
   if (text === null) return null;
   try {
@@ -94,6 +88,13 @@ function parsedOrNothing(text: string | null): { value: unknown } | null {
   } catch {
     return { value: undefined };
   }
+}
+
+/** What `file` holds now, or null when there is none. Throws when that cannot be told, or is not `isWhole`. */
+export function readWhole(file: string, isWhole: (saved: unknown) => boolean): unknown {
+  const saved = parsedOrNothing(textOf(file));
+  if (saved === null || isWhole(saved.value)) return saved?.value ?? null;
+  throw new Error(`${file} is not as MulmoTerminal writes it. Repair it, or move it away to start with none.`);
 }
 
 /** The records in `file`. One that is no JSON is set aside rather than written over; `what` names it in the log. */
@@ -118,11 +119,7 @@ export const savedJsonFile = <T>(file: string, what: string): SavedFile<T> => ({
  *  refused until somebody has looked at it. */
 export const strictJsonFile = <T>(file: string, isWhole: (saved: unknown) => boolean): SavedFile<T> => ({
   ...savedJsonFile<T>(file, file),
-  async read() {
-    const saved = parsedOrNothing(textOf(file));
-    if (saved === null || isWhole(saved.value)) return saved?.value ?? null;
-    throw new Error(`${file} is not as MulmoTerminal writes it. Repair it, or move it away to start with none.`);
-  },
+  read: async () => readWhole(file, isWhole),
 });
 
 const DEFAULT_BIND_HOST = "127.0.0.1";

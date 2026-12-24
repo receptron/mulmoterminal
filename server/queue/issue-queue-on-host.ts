@@ -1,6 +1,8 @@
 // The issue queue on this server's own disk, terminals and GitHub (#4308).
+import type { IssueRun } from "../../common/issueQueue.js";
+import type { TerminalAgent } from "../../common/sessionAgent.js";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
-import { peekSaved, perServerFile, strictJsonFile } from "../infra/fs/saved-map.js";
+import { perServerFile, readWhole, strictJsonFile } from "../infra/fs/saved-map.js";
 import { fetchIssueFacts } from "../git/issue-facts.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
 import type { IssueStarter } from "../routes/issue-session-routes.js";
@@ -9,6 +11,7 @@ import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import { heldSessions, isAtWorkOnHost } from "../session/agents-at-work.js";
 import { messageOf } from "../errors.js";
 import { keepForWork } from "../session/kept-for-work.js";
+import { markUnplacedSession, placedSessionsHydrated, unplacedSessionsHydrated } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { keepUserSessions } from "../session/user-sessions.js";
 import { createIssueQueue, type IssueQueueOnHost } from "./issue-queue.js";
@@ -29,9 +32,9 @@ function savedImplementers(file: string): (session: string) => boolean {
   let known: ReadonlySet<string> | null = null;
   const read = (): ReadonlySet<string> | null => {
     try {
-      const saved = peekSaved(file);
-      if (saved !== null && !isSavedQueue(saved)) return null;
-      const mayRun = [...restoredQueue(saved).values()].filter(({ state, held }) => state === "starting" || state === "running" || held === "session-ended");
+      const mayRun = [...restoredQueue(readWhole(file, isSavedQueue)).values()].filter(
+        ({ state, held }) => state === "starting" || state === "running" || held === "session-ended",
+      );
       return new Set(mayRun.flatMap(({ run }) => (run ? [run.session] : [])));
     } catch {
       return null;
@@ -41,6 +44,12 @@ function savedImplementers(file: string): (session: string) => boolean {
     known ??= read();
     return known === null || known.has(session);
   };
+}
+
+/** For a server that stopped before it had written down that the session is still to get its cell. One that had one stays as it is. */
+async function showAgain({ session, worktree }: IssueRun, agent: TerminalAgent): Promise<void> {
+  await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated]);
+  markUnplacedSession(session, agent, true, worktree);
 }
 
 export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
@@ -53,6 +62,7 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
     lookAtSessions: heldSessions.look,
     isRunning: isAtWorkOnHost,
     isUsers: keepUserSessions().has,
+    showAgain,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     now: () => Date.now(),
   });

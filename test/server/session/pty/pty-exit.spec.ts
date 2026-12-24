@@ -38,7 +38,7 @@ const forgotten = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock("../../../../server/session/asked/asked-on-host.js", () => ({ forgetQuestionOf: (id: string) => forgotten.ids.push(id) }));
 
 const { closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } = await import("../../../../server/session/pty/pty-exit.js");
-const { heldSessions } = await import("../../../../server/session/agents-at-work.js");
+const { agentAtWorkOnHost, heldSessions, runsUnopenedOnHost } = await import("../../../../server/session/agents-at-work.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 const { onCellCloseDecided } = await import("../../../../server/session/cell-close-announce.js");
 // What every grid was told to close (#4073): an agent's own ending, never a shell's or a requested close.
@@ -103,6 +103,8 @@ describe("reportPtyExit — applying the decision", () => {
 
     expect(handlePtyExit("s-1", reap)).toBe("keep");
     expect(heldSessions.has("s-1")).toBe(true); // at work still, before tmux is asked again
+    expect([agentAtWorkOnHost("s-1"), runsUnopenedOnHost("s-1")]).toEqual(["claude", true]);
+    expect(agentAtWorkOnHost("s-unknown")).toBeUndefined();
     expect(reap).not.toHaveBeenCalled();
     // The entry MUST go: `ptys.has()` is what every reconnect path reads as "there is a live pty
     // here", so a dead one left behind would be reused instead of reattached.

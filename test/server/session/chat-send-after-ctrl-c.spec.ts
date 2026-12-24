@@ -37,6 +37,7 @@ const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSe
 const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeForHost } = await import("../../../server/session/write-to-session.js");
 const { InputBlockedError, NotTypedError, SubmitLostError } = await import("../../../server/backends/remoteHost/terminalInput.js");
 const { forgetAgentStartup, noteAgentHook, noteAgentStarted } = await import("../../../server/session/agent-startup.js");
+const { textLeftInBox } = await import("../../../server/session/left-in-box.js");
 const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
 
@@ -342,6 +343,52 @@ describe.each([
   });
 });
 
+describe.each([
+  ["the chat", sendChatToSession],
+  ["everyone else", sendToSession],
+  ["an answer", sendAnswerToSession],
+])("the text of a message from %s", (_who, sender) => {
+  /** Sends into a session whose Enter ends as told, and says whether its text counts as left there. */
+  const leftBy = async (enter: WriteOutcome, paste: WriteOutcome = "written"): Promise<{ id: string; left: boolean }> => {
+    const { id } = idleClaude();
+    host.ptys.set(id, { agent: "claude", tmux: true, recordsExit: true, term: {} });
+    pane.write = (chunk) => (chunk === "\r" ? enter : paste);
+    const sent = sender(id, "x").catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(textLeftInBox(id)).toBe(true);
+    await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+    await sent;
+    return { id, left: textLeftInBox(id) };
+  };
+
+  it("is not left in the box once its Enter was confirmed", async () => {
+    expect((await leftBy("written")).left).toBe(false);
+  });
+
+  it("is left there when its paste was not confirmed, whatever became of its Enter", async () => {
+    expect((await leftBy("written", "unsure")).left).toBe(true);
+  });
+
+  it.each<[WriteOutcome]>([["refused"], ["unsure"]])("stays there when Stop's keys were %s", async (keys) => {
+    const { id } = await leftBy("refused");
+    pane.write = (chunk) => (chunk === CTRL_C ? keys : "written");
+    vi.advanceTimersByTime(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS);
+    await interruptChatSession(id);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(textLeftInBox(id)).toBe(true);
+  });
+
+  it.each<[WriteOutcome]>([["refused"], ["unsure"]])("is left there when its Enter was %s, until the chat's Stop empties the box", async (enter) => {
+    const { id, left } = await leftBy(enter);
+    expect(left).toBe(true);
+    pane.write = () => "written";
+    vi.advanceTimersByTime(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS);
+    await interruptChatSession(id);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(textLeftInBox(id)).toBe(false);
+  });
+});
+
 describe("the chat's Stop, typed by the host", () => {
   const ESCAPE = "\x1b";
 
@@ -455,8 +502,7 @@ describe("the host's own writes start the window too", () => {
   });
 });
 
-// The phone's sender is handed this as its `canClearBox` (hostBindings.ts), and the chat's gate
-// starts from it.
+// The gate of the chat's and the phone's senders starts from this.
 describe("hostMayClearBox", () => {
   it("lets an idle Claude's box be cleared", () => {
     const { id } = idleClaude();

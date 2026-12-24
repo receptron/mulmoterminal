@@ -58,7 +58,7 @@ import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountIssueSessions } from "./issue-sessions-on-host.js";
-import { isAtWorkOnHost } from "../session/agents-at-work.js";
+import { agentAtWorkOnHost, isAtWorkOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
@@ -316,7 +316,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
   });
 }
 
-function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
+export function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
   const ask = {
     spawned: spawnedSessions,
@@ -324,7 +324,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     openQuestion: openQuestionIn(deps),
     ...holdOnHost(agentScreenText),
     turnReader: liveTurnReader,
-    runsUnopened: (session: string) => !ptys.has(session) && isAtWorkOnHost(session),
+    runsUnopened: runsUnopenedOnHost,
     sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
@@ -339,7 +339,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     settingsOf: reviewSettingsOf,
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
-    agentOf: (session) => ptys.get(session)?.agent,
+    agentOf: agentAtWorkOnHost,
     close,
     workspaces,
   });

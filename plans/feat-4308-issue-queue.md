@@ -37,8 +37,12 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   saved right before the agent is started: when that session runs it is followed, otherwise the issue is held. An issue whose start cannot be saved is not started.
 - **After a restart** a session that tmux still holds counts as running, though no terminal is attached. One that is gone is judged by its
   PR: merged is done and its cells and worktree go, closed or none is held, and an answer that cannot be read is asked for again at the next pass.
+- **An implementer that ended and is opened again is followed again**, as the same one: its end is taken back, unless it is being closed.
+- **A terminal here is not proof of an agent.** Where tmux can name the agent's own pane, a terminal whose agent has ended counts as over once two
+  looks a while apart agree; where it cannot, the terminal counts. An agent whose terminal here was lost still runs, and gets its cell back at boot.
 - **An issue's branch and worktree pass from one implementer to the next**, so a start waits until what became of the last one is settled
-  and its close is over. A worktree goes only when tmux says that nothing of its session is left.
+  and its close is over. A worktree goes only when tmux says that nothing of its session is left, no terminal is open in it, and its own branch is checked out.
+  Not closed: a terminal opened in the moment between that check and the removal.
 - **The file is read strictly.** One that is not as it is written stays where it is, and nothing starts until somebody has looked at it.
 - **One server for one saved queue.** Servers on other addresses that share the home each keep their own and count their own implementers.
 - **An implementer the queue started has no parent.** Nobody is told about it, and no session may close it. A merge closes its cells as before.

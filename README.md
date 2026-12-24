@@ -754,6 +754,9 @@ through `askUser`, is refused there. A question left open while the server resta
 In a terminal you have split with tmux they reach the agent only while its pane is the current one,
 so nothing meant for the agent runs in your own shell; only the phone types into the pane it shows.
 A message whose Enter would answer an open question or permission prompt is not sent, except from the phone, which shows it.
+Messages are typed one after another, whoever they are from. When one was left in the input box without its Enter, what the app sends
+by itself (a review's result, a watched app's change) waits until the next message has gone out or Stop has emptied the box, for five
+minutes at most.
 In an agent cell whose conversation can be read (Claude, Codex, Cursor, Copilot, Grok,
 Antigravity), reaching the **top** of that history adds a second button under the banner,
 **Earlier messages in the conversation view**: it leaves copy-mode and opens the cell's

@@ -37,9 +37,7 @@ interface UsageFacts {
 
 async function rowOf(repo: string, base: string, startPoint: string, worktree: WorktreeInfo, usage: UsageFacts): Promise<WorktreeCleanupRow> {
   const exists = existsSync(worktree.path);
-  const canonical = canonicalPath(worktree.path);
   const status = exists ? await statusOf(worktree.path) : { dirty: false, ignored: [] };
-  const paneHere = usage.paneCwds === null || usage.paneCwds.some((cwd) => isWithin(canonical, canonicalPath(cwd)));
   return {
     repo,
     base,
@@ -51,7 +49,7 @@ async function rowOf(repo: string, base: string, startPoint: string, worktree: W
     ignored: status.ignored.slice(0, IGNORED_LISTED_MAX),
     ignoredCount: status.ignored.length,
     merged: await isMerged(repo, worktree.head, startPoint),
-    inUse: paneHere || (exists && (await usage.inAgentSession(worktree.path))),
+    inUse: holdsPane(usage.paneCwds, worktree.path) || (exists && (await usage.inAgentSession(worktree.path))),
   };
 }
 
@@ -83,6 +81,15 @@ async function usageFacts(): Promise<UsageFacts> {
       return session !== null && (session.attached || running.has(session.id));
     },
   };
+}
+
+const holdsPane = (paneCwds: readonly string[] | null, worktree: string): boolean =>
+  paneCwds === null || paneCwds.some((cwd) => isWithin(canonicalPath(worktree), canonicalPath(cwd)));
+
+/** Whether anybody works in it, a shell too. True when that cannot be told. */
+export async function isWorktreeInUse(worktree: string): Promise<boolean> {
+  const { paneCwds, inAgentSession } = await usageFacts();
+  return holdsPane(paneCwds, worktree) || (await inAgentSession(worktree));
 }
 
 /** Every managed worktree of the repos behind `cwds`. */

@@ -4,7 +4,7 @@ import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQue
 import type { IssueFacts } from "../git/issue-facts.js";
 import type { SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
-import { askerOf, claimed, directRefusal, nameOf, startFailed, started } from "./queue-rules.js";
+import { askerOf, claimed, directRefusal, nameOf, originOf, startFailed, started } from "./queue-rules.js";
 
 /** What becomes of a start that was saved before it was made. */
 export interface StartClaim {
@@ -54,11 +54,21 @@ function claimRefusal(deps: ClaimDeps, request: StartRequest, { seen }: StartedB
   return isEnding(deps, issueKey(request)) ? `What became of the last implementer of ${nameOf(request)} is being settled. Try again in a moment.` : null;
 }
 
-/** Why the session may not start it, asked of the issues as they are then. */
-async function sessionRefusal(deps: ClaimDeps, request: StartRequest, parent: string | null): Promise<(items: Items) => string | null> {
-  if (parent === null || (await deps.isUsers(parent))) return () => null;
+interface Standing {
+  /** Why it may not start it. */
+  refusal: string | null;
+  /** The issue whose implementer it is. */
+  from: string | null;
+}
+
+/** What the session is to that start, asked of the issues as they are then. */
+async function standingOf(deps: ClaimDeps, request: StartRequest, parent: string | null): Promise<(items: Items) => Standing> {
+  if (parent === null || (await deps.isUsers(parent))) return () => ({ refusal: null, from: null });
   const facts = await deps.factsOf(request.repo, request.issue);
-  return (items) => directRefusal(request, askerOf(items, parent, false), { facts, existing: items.get(issueKey(request)) });
+  return (items) => {
+    const asker = askerOf(items, parent, false);
+    return { refusal: directRefusal(request, asker, { facts, existing: items.get(issueKey(request)) }), from: originOf(asker) };
+  };
 }
 
 export interface Claims extends Pick<StartRecords, "claim"> {
@@ -102,12 +112,13 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
     },
     async claim(request, by) {
       const key = issueKey(request);
-      const mayNot = await sessionRefusal(deps, request, by.parent);
+      const standing = await standingOf(deps, request, by.parent);
       const made = await saved.change((items) => {
         const known = items.get(key);
-        const refusal = isStopping() ? STOPPING : (claimRefusal(deps, request, by, known) ?? mayNot(items));
+        const { refusal: refusedToThem, from } = standing(items);
+        const refusal = isStopping() ? STOPPING : (claimRefusal(deps, request, by, known) ?? refusedToThem);
         if (refusal !== null) return refusal;
-        const item = claimed(request, known, deps.now());
+        const item = claimed(request, known, { nowMs: deps.now(), from });
         items.set(key, item);
         return { item, known };
       });

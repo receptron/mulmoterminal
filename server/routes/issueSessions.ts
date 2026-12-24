@@ -6,6 +6,7 @@ import { isIssueNumber } from "../../common/prPhase.js";
 import { githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
 import { agentCarriesFullGuiMcp, FULL_GUI_MCP_AGENTS, type FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
 import { isTerminalAgent } from "../../common/sessionAgent.js";
+import { forgeFromRepoEntry } from "../git/forge-host.js";
 import type { Parsed } from "./sessionAsk.js";
 
 /** How an implementer's work ended, as the watch saw it (routes/issueSessionWatch.ts). */
@@ -49,19 +50,22 @@ export function parseStartRequest(body: unknown): Parsed<StartRequest> {
   const record = isRecord(body) ? body : {};
   const { repo, issue } = record;
   if (typeof repo !== "string" || !isRepoEntry(repo)) return { ok: false, error: "`repo` must be the repository, as owner/repo." };
+  const onGitHub = githubRepoName(repo);
+  // Saved under its name, which one that is none of GitHub's could not be read back by.
+  if (onGitHub === null && forgeFromRepoEntry(repo)?.kind === "github") return { ok: false, error: "`repo` must be the repository, as owner/repo." };
   if (!isIssueNumber(issue)) return { ok: false, error: "`issue` must be the issue number." };
   const agent = agentOf(record.agent);
   if (agent === null) return { ok: false, error: `\`agent\` must be one of ${AGENTS_TEXT}, or left out for claude.` };
   // One name for one repository, however it was written: it is compared, saved and put into GitHub's addresses.
-  return { ok: true, repo: githubRepoName(repo) ?? repo.trim(), issue, agent };
+  return { ok: true, repo: onGitHub ?? repo.trim(), issue, agent };
 }
 
 /** Still working on its issue: running here, and not yet merged, closed or ended. */
 const working = (entry: IssueSession, isRunning: (session: string) => boolean): boolean => entry.finished === null && isRunning(entry.session);
 
-/** Implementers still working, plus starts that have claimed a place and not finished spawning. */
-export function runningCount(sessions: Iterable<IssueSession>, isRunning: (session: string) => boolean, starting: number): number {
-  return [...sessions].filter((entry) => working(entry, isRunning)).length + starting;
+/** Implementers still working, plus starts that have claimed a place, by issue: one that has just spawned is both for a moment. */
+export function runningCount(sessions: Iterable<IssueSession>, isRunning: (session: string) => boolean, starting: ReadonlySet<string>): number {
+  return [...sessions].filter((entry) => working(entry, isRunning) && !starting.has(issueKey(entry))).length + starting.size;
 }
 
 export function limitRefusal(running: number, limit: number): string | null {

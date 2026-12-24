@@ -4,7 +4,7 @@
 import { GivenUpError, InputBlockedError, NotTypedError, mayBeTyped, sanitizeTerminalInput, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
 
-// A dialog open in the session, or the user's own pane in front of the agent's, holds the line back; it is offered again until then.
+// A dialog open in the session, text left in its input box, or the user's own pane in front of the agent's, holds the line back; it is offered again until then.
 export const DELIVERY_RETRY_MS = 5000;
 export const DELIVERY_ATTEMPTS = 120;
 
@@ -24,6 +24,8 @@ export async function inputHeld(deps: InputHoldDeps, session: string): Promise<b
 }
 
 export interface DeliveryDeps extends InputHoldDeps {
+  /** Text the host typed there may still be in the input box: this line would go out together with it. */
+  textLeft: (sessionId: string) => boolean;
   /** Resolves once the Enter has gone out; rejects with InputBlockedError when `blocked` says no. */
   send: (sessionId: string, text: string, options: SendOptions) => Promise<unknown>;
   sleep: (ms: number) => Promise<void>;
@@ -42,20 +44,31 @@ export interface DeliveryReason {
 /** For a reason that can be asked at any moment. */
 export const until = (gone: () => boolean): DeliveryReason => ({ ended: gone, movedSince: gone });
 
-/** Nothing can be typed into a session that runs with no terminal here until somebody opens it, however long that takes. */
+/** Nothing can be typed into a session that runs with no terminal here until somebody opens it, however long that takes: it uses up no
+ *  attempt. */
 async function untilOpen({ runsUnopened, sleep }: DeliveryDeps, session: string, { ended }: DeliveryReason): Promise<void> {
   while (runsUnopened(session) && !(await ended())) await sleep(DELIVERY_RETRY_MS);
 }
 
+/** Text left in the box ends by itself (left-in-box.ts), so waiting for that uses up no attempt; the user's own sends that fail
+ *  one after the other could still go on for ever. */
+export const LEFT_TEXT_ATTEMPTS = 120;
+
 /** `label` names the sender in the log when what holds the line back outlasts every attempt. */
 export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, reason: DeliveryReason, label: string): Promise<void> {
-  await untilOpen(deps, session, reason);
-  for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS; attempt += 1) {
+  let waitedForText = 0;
+  for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS + waitedForText; attempt += 1) {
+    await untilOpen(deps, session, reason);
     if (await reason.ended()) return;
     // Asked before the paste and again before the Enter. By then the line is in the box, so a reason that has gone since no longer stops it.
     let typed = false;
     const blocked = async (): Promise<boolean> => {
       if (!typed && (await reason.ended())) return true;
+      // Counted here, where it is what stops the attempt: text can be left by a send this one waited for in the queue.
+      if (!typed && deps.textLeft(session)) {
+        waitedForText = Math.min(waitedForText + 1, LEFT_TEXT_ATTEMPTS);
+        return true;
+      }
       typed = true;
       return inputHeld(deps, session);
     };
@@ -68,5 +81,7 @@ export async function deliverWhenFree(deps: DeliveryDeps, session: string, text:
       await deps.sleep(DELIVERY_RETRY_MS);
     }
   }
-  console.error(`[${label}] session ${session} took no line: a dialog, or another pane than the agent's, was in front all the time.`);
+  console.error(
+    `[${label}] session ${session} took no line: a dialog, text left in its input box, or another pane than the agent's, was in front all the time.`,
+  );
 }

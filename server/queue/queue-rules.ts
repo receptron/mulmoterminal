@@ -45,8 +45,11 @@ function presentRefusal(existing: QueuedIssue | undefined): string | null {
   return `${nameOf(existing)} is in the queue already (${existing.state}).`;
 }
 
-const entered = ({ repo, issue, agent }: StartRequest, nowMs: number): QueuedIssue => ({
-  ...{ repo, issue, agent, title: null, from: null, queuedAtMs: nowMs, isApproved: false },
+/** The issue whose work it came out of. */
+export const originOf = (asker: Asker): string | null => (asker.kind === "implementer" ? nameOf(asker.of) : null);
+
+const entered = ({ repo, issue, agent }: StartRequest, nowMs: number, from: string | null): QueuedIssue => ({
+  ...{ repo, issue, agent, title: null, from, queuedAtMs: nowMs, isApproved: false },
   ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
 });
 
@@ -61,8 +64,7 @@ export interface Known {
 export function admit(request: StartRequest, asker: Asker, { facts, existing, nowMs }: Known): Admission {
   const refused = presentRefusal(existing) ?? factsRefusal(request, facts) ?? (facts && askerRefusal(request, asker, facts));
   if (refused !== null || facts === null) return { ok: false, error: refused ?? "" };
-  const from = asker.kind === "implementer" ? nameOf(asker.of) : null;
-  const item = { ...entered(request, nowMs), title: facts.title || null, from };
+  const item = { ...entered(request, nowMs, originOf(asker)), title: facts.title || null };
   return { ok: true, item: facts.isFromInside ? item : hold(item, "outsider") };
 }
 
@@ -99,9 +101,10 @@ export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   return failed.failedStarts < MAX_FAILED_STARTS ? failed : hold(failed, "start-failed", detail);
 }
 
-/** As it is saved before anything is started on it. One that was done is worked on anew. */
-export function claimed(request: StartRequest, known: QueuedIssue | undefined, nowMs: number): QueuedIssue {
-  const item = known === undefined || known.state === "done" ? entered(request, nowMs) : known;
+/** As it is saved before anything is started on it. One that was done is worked on anew. `from` is the issue whose
+ *  implementer starts it. */
+export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
+  const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
   return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
 }
 

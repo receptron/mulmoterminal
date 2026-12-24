@@ -118,13 +118,14 @@ describe("watchIssueSessions", () => {
   it("notes how the pull request ended before anything is closed, and nothing for a session that only ended", async () => {
     prs.set("issue/7", { number: 9, state: "CLOSED" });
     running.delete("s-2");
-    closeFinished.mockImplementation(async (closing) => {
-      expect(noteEnded).toHaveBeenCalledWith(closing, "closed");
+    const order: string[] = [];
+    noteEnded.mockImplementation((entry, end) => void order.push(`${entry.session} ${end}`));
+    closeFinished.mockImplementation(async (entry) => {
+      order.push(`close ${entry.session}`);
       return "";
     });
     await watchIssueSessions(deps());
-    expect(closeFinished).toHaveBeenCalledTimes(1);
-    expect(noteEnded).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["s-1 closed", "close s-1"]);
   });
 
   it("does not finish an ended implementer on a pass gh could not answer, and sees its merge later", async () => {

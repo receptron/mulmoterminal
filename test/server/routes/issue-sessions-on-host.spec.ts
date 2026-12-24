@@ -6,6 +6,7 @@ import path from "node:path";
 import type { Express } from "express";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
+import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import type { SpawnSeeded } from "../../../server/git/issue-work.js";
 
 const USER = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -38,7 +39,11 @@ vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
   }),
 }));
 
+// Each server below is a process's worth of modules.
+vi.setConfig({ testTimeout: 60_000 });
+
 let home: string;
+let exits: Array<() => Promise<unknown>>;
 const queueFile = (): string =>
   path.join(home, ".mulmoterminal", readdirSync(path.join(home, ".mulmoterminal")).find((name) => name.startsWith("issue-queue")) ?? "none");
 const saved = (): Array<Record<string, unknown>> => JSON.parse(readFileSync(queueFile(), "utf8"));
@@ -46,29 +51,43 @@ const saved = (): Array<Record<string, unknown>> => JSON.parse(readFileSync(queu
 type Handler = (req: unknown, res: { json: (body: { message: string }) => void }) => unknown;
 
 /** A server that starts now on that home: the modules hold what a process does. */
-async function server(
+interface Server {
+  call: (tool: string, body: object, caller: string) => Promise<string>;
+  isKept: (session: string) => boolean;
+  /** The sessions that are still to get a cell. */
+  unplaced: () => unknown[];
+  loops: Map<string, ReviewLoop>;
+  exit: () => Promise<unknown>;
+}
+
+async function server({
   isUserHere = true,
-): Promise<{ call: (tool: string, body: object, caller: string) => Promise<string>; isKept: (session: string) => boolean; exit: () => Promise<unknown> }> {
+  close = (): boolean => true,
+}: { isUserHere?: boolean; close?: (session: string) => boolean } = {}): Promise<Server> {
   vi.resetModules();
+  // What a test before this one left behind reaches nothing of this one's.
+  const { spawned, savedAtSpawn, held } = world;
+  const loops = new Map<string, ReviewLoop>();
   const { mountIssueSessions } = await import("../../../server/routes/issue-sessions-on-host.js");
   const { noteUserSession } = await import("../../../server/session/user-sessions.js");
   const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
+  const { unplacedSessionRows } = await import("../../../server/session/registry.js");
   const { drainPersistQueues } = await import("../../../server/session/reaping/persist-drain.js");
   const handlers = new Map<string, Handler>();
   const app = { post: (route: string, handler: Handler) => handlers.set(route, handler) } as unknown as Express;
   mountIssueSessions(app, {
     spawnIssueSession: async (...args) => {
-      world.spawned.push(args);
-      world.savedAtSpawn.push(saved()[0]);
+      spawned.push(args);
+      savedAtSpawn.push(saved()[0]);
       const sessionId = args[5]?.sessionId ?? "";
-      world.held?.push(sessionId);
+      held?.push(sessionId);
       return { sessionId, agent: args[0], seedRuns: true };
     },
     ask: {
-      ...{ permissionPending: async () => false, openQuestion: async () => null, send: async () => undefined },
+      ...{ permissionPending: async () => false, openQuestion: async () => null, textLeft: () => false, send: async () => undefined },
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
-    review: { loops: new Map(), close: () => true, dropWorkspace: async () => undefined },
+    review: { loops, close, dropWorkspace: async () => undefined },
     cloneOf: async () => "/clone",
     reviewSettingsIn: () => ({}) as never,
   });
@@ -79,10 +98,14 @@ async function server(
     await handlers.get(`/api/plugin/${tool}`)?.(req, { json: (answer) => (message = answer.message) });
     return message;
   };
-  return { call, isKept: isKeptForWork, exit: drainPersistQueues };
+  exits.push(drainPersistQueues);
+  return { call, isKept: isKeptForWork, unplaced: unplacedSessionRows, loops, exit: drainPersistQueues };
 }
 
 beforeEach(() => {
+  // The timers of a server that is left go with them, and none of its passes runs by itself.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  exits = [];
   home = mkdtempSync(path.join(os.tmpdir(), "mt-queue-host-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
@@ -90,7 +113,8 @@ beforeEach(() => {
   world.prAsks = 0;
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(exits.map((exit) => exit()));
   vi.useRealTimers();
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true });
@@ -111,10 +135,11 @@ it("starts what the user queued on the agent they chose, writes down its session
   expect(saved()[0]).toMatchObject({ agent: "codex", run: { session, worktree: "/wt/7", branch: "issue/7", parent: null } });
 
   await first.exit();
-  const second = await server(false);
+  const second = await server({ isUserHere: false });
   expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([true, false]);
   expect(await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER)).toContain("being worked on");
   expect(await second.call("startIssueSession", ISSUE, USER)).toContain(`already being worked on by session ${session}`);
+  await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "codex", reveal: true }]));
   expect(world.spawned).toHaveLength(1);
 });
 
@@ -126,7 +151,71 @@ it("takes nobody's word for the user's but that of a session noted as theirs", a
   expect(world.spawned).toEqual([]);
 });
 
-it.each(["[{ torn", '[{ "some": "other" }]'])("starts nothing on a queue that holds %j, names the file, and keeps every session", async (text) => {
+/** The saved issue as a server that stopped at another moment would have left it. */
+const leaveSaved = (over: object): void => writeFileSync(queueFile(), JSON.stringify([{ ...saved()[0], ...over }]));
+
+/** An implementer on the issue, and its session. */
+async function startedOne({ call }: Server): Promise<string> {
+  await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
+  await soon(() => expect(saved()[0]?.state).toBe("running"));
+  return (saved()[0]?.run as { session: string }).session;
+}
+
+it("gives a cell to one whose server stopped before that was written down", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  leaveSaved({ state: "starting" });
+  rmSync(path.join(home, ".mulmoterminal", "unplaced-sessions.json"));
+  const second = await server();
+  await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER);
+  await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "claude", reveal: true }]));
+});
+
+it.each<[string, object, boolean]>([
+  ["was being started", { state: "starting" }, true],
+  ["was at work", {}, true],
+  ["had ended, and may be open again", { state: "held", held: "session-ended" }, true],
+  ["is done", { state: "done" }, false],
+])("keeps the session of one that %s, before tmux has said what runs", async (_what, over, isKept) => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  leaveSaved(over);
+  world.held = null;
+  const second = await server();
+  expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([isKept, false]);
+});
+
+it("leaves the worktree to the next implementer when the one before is closed", async () => {
+  const { call } = await server();
+  await call("startIssueSession", ISSUE, USER);
+  const { session } = saved()[0]?.run as { session: string };
+  world.held?.splice(0);
+  // It is seen to have ended, and its pull request was never there.
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(saved()[0]).toMatchObject({ state: "held", held: "session-ended" });
+  });
+  await call("startIssueSession", ISSUE, USER);
+  expect(world.spawned).toHaveLength(2);
+  expect(await call("closeIssueSession", { session }, USER)).toContain("another implementer works in it now");
+});
+
+it("says in the list which reviewer could not be closed", async () => {
+  const made = await server({ close: (session) => session !== STRANGER });
+  const session = await startedOne(made);
+  const loop = { repo: "o/r", pr: 3, author: session, reviewer: STRANGER, workspace: null, rounds: [], running: false, launches: 1 };
+  made.loops.set("o/r#3", loop);
+  world.prs = [{ number: 3, state: "MERGED" }];
+  world.held?.splice(0);
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(saved()[0]).toMatchObject({ state: "done", detail: expect.stringContaining(`Could not close reviewer sessions ${STRANGER}`) });
+  });
+});
+
+it.each(["null", "[{ torn", '[{ "some": "other" }]'])("starts nothing on a queue that holds %j, names the file, and keeps every session", async (text) => {
   const { call } = await server();
   await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
   await soon(() => expect(saved()[0]?.state).toBe("running"));
@@ -141,7 +230,6 @@ it.each(["[{ torn", '[{ "some": "other" }]'])("starts nothing on a queue that ho
 });
 
 it("says in the list what is left of an implementer whose pull request was merged", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { call } = await server();
   await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
   await soon(() => expect(saved()[0]?.state).toBe("running"));
@@ -158,6 +246,7 @@ it("says in the list what is left of an implementer whose pull request was merge
     expect(saved()[0]).toMatchObject({ state: "done", detail: expect.stringContaining("Could not close implementer session") });
   });
   expect(await call("manageIssueQueue", { action: "list" }, USER)).toContain("o/r#7 done: Could not close");
+  expect(await call("manageIssueQueue", { action: "list" }, USER)).not.toContain("closeIssueSession");
 });
 
 it("goes down only once the user's session is noted", async () => {

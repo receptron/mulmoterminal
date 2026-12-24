@@ -26,7 +26,7 @@ const { canonicalPath } = await import("../../../server/infra/fs/canonical-path"
 // git spells a path its own way (forward slashes, long names on Windows), so rows are matched as
 // the server matches them: canonically.
 const samePath = (a: string, b: string): boolean => canonicalPath(a) === canonicalPath(b);
-const { deleteBranchIfAt, worktreeCleanupRows } = await import("../../../server/git/worktree-cleanup");
+const { deleteBranchIfAt, isWorktreeInUse, worktreeCleanupRows } = await import("../../../server/git/worktree-cleanup");
 const { mountWorktreeRoutes } = await import("../../../server/git/worktree-routes");
 
 const NOTHING_IGNORED = { ignored: [], ignoredCount: 0 };
@@ -250,5 +250,20 @@ describe("worktreeCleanupRows", () => {
 
   it("lists nothing for folders that are gone or not repositories", async () => {
     expect(await worktreeCleanupRows([path.join(home, "missing"), home])).toEqual([]);
+  });
+});
+
+describe("isWorktreeInUse", () => {
+  afterEach(() => {
+    paneCwds.value = [];
+  });
+
+  it.each<[string, string[] | null, boolean]>([
+    ["a shell stands in a folder of it", ["/somewhere", "/wt/7/src"], true],
+    ["the terminals are elsewhere, one beside it with a longer name", ["/wt/70"], false],
+    ["tmux does not say where they are", null, true],
+  ])("while %s", async (_what, cwds, expected) => {
+    paneCwds.value = cwds;
+    expect(await isWorktreeInUse("/wt/7")).toBe(expected);
   });
 });

@@ -1,16 +1,18 @@
 // The issue queue (#4308): what is asked of it, and its passes one after another.
-import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
+import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issueSessions.js";
 import { createClaims, STOPPING, type ClaimDeps, type StartRecords } from "./start-claims.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
-import { addedText, admit, askerOf, dropRefusal, ended, listText, nameOf, restoredQueue, takenStock, type Asker } from "./queue-rules.js";
+import { addedText, admit, askerOf, dropRefusal, ended, listText, nameOf, restoredQueue, takenStock, type Admission, type Asker } from "./queue-rules.js";
 
 export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, Omit<ClaimDeps, "sessions"> {
   file: SavedFile<QueuedIssue>;
   /** Looks again which sessions run; false when that cannot be told now. */
   lookAtSessions: () => Promise<boolean>;
+  /** Sees to it that the session of an earlier server gets its cell, unless it had one. */
+  showAgain: (run: IssueRun, agent: QueuedIssue["agent"]) => Promise<void>;
   /** Why no implementer could take an issue of this repository to merge, or null. */
   repoRefusal: (repo: string) => Promise<string | null>;
 }
@@ -35,18 +37,31 @@ export interface IssueQueueOnHost extends StartRecords {
 
 const NOT_KNOWN = "MulmoTerminal cannot tell yet which implementers are still running. Try again in a moment.";
 
-function recovery(deps: IssueQueueDeps, saved: SavedMap<QueuedIssue>): Pick<IssueQueueOnHost, "notReady" | "isRecovered"> {
+/** It was seen to have ended, and the user has opened it again. */
+const isBack = ({ sessions, isRunning }: IssueQueueDeps, { run }: QueuedIssue): boolean =>
+  run !== null && sessions.get(run.session)?.finished === "ended" && isRunning(run.session);
+
+function showRunning(deps: IssueQueueDeps, { run, agent }: QueuedIssue): void {
+  if (run === null || !deps.isRunning(run.session)) return;
+  deps.showAgain(run, agent).catch((err: unknown) => console.error(`[issue-queue] session ${run.session} may get no cell: ${messageOf(err)}`));
+}
+
+function recovery(deps: IssueQueueDeps, saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Pick<IssueQueueOnHost, "notReady" | "isRecovered"> {
   let isRecovered = false;
   const notReady = async (): Promise<string | null> => {
     if (!(await deps.lookAtSessions())) return NOT_KNOWN;
+    if (isStopping()) return STOPPING;
     await saved.record((items) => {
       const isFirst = !isRecovered;
       isRecovered = true;
       [...items].forEach(([key, item]) => {
+        if (deps.closing.has(key)) return;
         const now = takenStock(item, deps.isRunning, isFirst);
         items.set(key, now);
         // At first those that ended meanwhile too: the watch tells their starters and closes what they left.
-        if (now.state === "running" && (isFirst || now !== item)) follow(deps, now);
+        if (now.state !== "running" || !(isFirst || now !== item || isBack(deps, now))) return;
+        follow(deps, now);
+        if (isFirst) showRunning(deps, now);
       });
     });
     return null;
@@ -75,10 +90,10 @@ const askerNamed =
 
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const saved = createSavedMap<QueuedIssue>({ file: deps.file, restore: restoredQueue, unsaved: "[issue-queue] could not save what became of an issue" });
-  const recovered = recovery(deps, saved);
   const note = noter(saved);
   const askedBy = askerNamed(deps);
   let isStopping = false;
+  const recovered = recovery(deps, saved, () => isStopping);
   const claims = createClaims(deps, saved, () => isStopping);
   const notReady = async (): Promise<string | null> => (isStopping ? STOPPING : recovered.notReady());
   let last: Promise<void> = Promise.resolve();
@@ -112,7 +127,8 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       await notReady();
       const [facts, refusal, asker] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), askedBy(session)]);
       if (refusal !== null) return refusal;
-      const admission = await saved.change((items) => {
+      const admission = await saved.change((items): Admission => {
+        if (isStopping) return { ok: false, error: STOPPING };
         const admitted = admit(request, asker(items), { facts, existing: items.get(issueKey(request)), nowMs: deps.now() });
         if (admitted.ok) items.set(issueKey(request), admitted.item);
         return admitted;
@@ -126,7 +142,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       if (unknown !== null) return unknown;
       const asker = await askedBy(session);
       return saved.change((items) => {
-        const refusal = dropRefusal(issue, asker(items), items.get(issueKey(issue)));
+        const refusal = isStopping ? STOPPING : dropRefusal(issue, asker(items), items.get(issueKey(issue)));
         if (refusal === null) items.delete(issueKey(issue));
         return refusal ?? `${nameOf(issue)} is out of the queue.`;
       });

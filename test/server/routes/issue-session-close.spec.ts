@@ -80,7 +80,7 @@ beforeEach(() => {
   dropWorkspace.mockReset();
   dropWorkspace.mockImplementation(async (dropped) => void calls.push(`drop ${dropped.reviewer}`));
   removeWorktree.mockReset();
-  removeWorktree.mockImplementation(async (worktree) => {
+  removeWorktree.mockImplementation(async ({ worktree }) => {
     calls.push(`remove ${worktree}`);
     return { removed: true };
   });
@@ -191,9 +191,22 @@ describe("POST /api/plugin/closeIssueSession", () => {
   });
 
   it("asks for force once the user has opened the ended one again", async () => {
-    takeStock.mockImplementation(async () => sessions.set(IMPLEMENTER, entry({ finished: null })));
+    takeStock.mockImplementation(async () => {
+      sessions.set(IMPLEMENTER, entry({ finished: null }));
+      return null;
+    });
     expect(await call({ session: IMPLEMENTER })).toContain("still working");
     expect(calls).toEqual([]);
+  });
+
+  it.each<[string, () => unknown]>([
+    ["tmux does not answer", () => takeStock.mockResolvedValue("cannot tell yet")],
+    ["the saved issues cannot be read", () => takeStock.mockRejectedValue(new Error("cannot tell yet"))],
+  ])("closes nothing while %s, since it may run again", async (_what, given) => {
+    given();
+    expect(await call({ session: IMPLEMENTER })).toContain("cannot tell yet");
+    expect(calls).toEqual([]);
+    expect(sessions.has(IMPLEMENTER)).toBe(true);
   });
 
   it("refuses another session, and closes nothing", async () => {
