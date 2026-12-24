@@ -3,7 +3,7 @@
 // the user — and types what changed into the session that started it. That session never polls; the
 // progress lives here, not in its context (#3403, decision 1).
 import { messageOf } from "../errors.js";
-import type { IssueSession, IssueSessionEnd } from "./issueSessions.js";
+import type { IssueSession } from "./issueSessions.js";
 import { PR_UNREADABLE, watchMessage, watchStep, type ImplementerObservation } from "./issueSessionWatch.js";
 import { closeAgainText } from "./issueSessionClose.js";
 import type { HoldNotice } from "./holdNotice.js";
@@ -24,8 +24,8 @@ export interface IssueSessionWatchDeps {
   deliver: (parent: string, text: string, ended: () => boolean) => Promise<void>;
   /** Tell a starter that its implementer waits for the user, while it does (holdNotice.ts). */
   tellHeld: (notice: HoldNotice) => Promise<void>;
-  /** How its PR ended, before anything of it is closed: a close forgets it. */
-  noteEnded: (entry: IssueSession, end: IssueSessionEnd) => void;
+  /** Its session ended before its PR did. */
+  noteEnded: (entry: IssueSession) => void;
   /** Close an implementer whose PR was merged or closed (#3428), answering what it closed and kept. */
   closeFinished: (entry: IssueSession) => Promise<string>;
 }
@@ -81,7 +81,7 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   if (step.finished !== null) entry.finished = step.finished;
   if (step.event === null) return;
   const prEnd = step.finished === "merged" || step.finished === "closed" ? step.finished : null;
-  if (prEnd !== null) deps.noteEnded(entry, prEnd);
+  if (step.finished === "ended") deps.noteEnded(entry);
   const closed = prEnd === null ? "" : ` ${await closeFinished(deps, entry)}`;
   const { parent } = entry;
   if (parent === null) return;

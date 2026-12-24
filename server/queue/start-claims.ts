@@ -32,8 +32,6 @@ export interface StartRecords {
 }
 
 export interface ClaimDeps {
-  /** The implementers the watch follows. */
-  sessions: ReadonlyMap<string, IssueSession>;
   /** The issues, by key, whose last implementer is being closed. */
   closing: ReadonlySet<string>;
   /** The session's agent is started under the recorder, by which its pane is known. */
@@ -49,13 +47,10 @@ export const STOPPING = "MulmoTerminal is stopping.";
 
 type Items = ReadonlyMap<string, QueuedIssue>;
 
-/** Its branch and worktree are the next one's too, so nothing is started before what became of the last one is settled. */
-const isEnding = ({ sessions, closing }: ClaimDeps, key: string): boolean =>
-  closing.has(key) || [...sessions.values()].some((entry) => entry.finished === null && issueKey(entry) === key);
-
 function claimRefusal(deps: ClaimDeps, request: StartRequest, { seen }: StartedBy, known: QueuedIssue | undefined): string | null {
   if (seen !== undefined && known !== seen) return `${nameOf(request)} is not waiting in the queue any more.`;
-  return isEnding(deps, issueKey(request)) ? settlingText(request) : null;
+  // The branch and the worktree of the last one are the next one's too.
+  return known?.state === "running" || deps.closing.has(issueKey(request)) ? settlingText(request) : null;
 }
 
 interface Standing {
@@ -66,11 +61,13 @@ interface Standing {
 }
 
 /** What the session is to that start, asked of the issues as they are then. */
-async function standingOf(deps: ClaimDeps, request: StartRequest, parent: string | null): Promise<(items: Items) => Standing> {
+async function standingOf(deps: ClaimDeps, request: StartRequest, parent: string | null, current: () => Promise<Items>): Promise<(items: Items) => Standing> {
   if (parent === null || (await deps.isUsers(parent))) return () => ({ refusal: null, from: null });
+  const askedAs = askerOf(await current(), parent, false);
   const facts = await deps.factsOf(request.repo, request.issue);
   return (items) => {
-    const asker = askerOf(items, parent, false);
+    // An implementer whose work ends meanwhile has asked as one all the same.
+    const asker = askedAs.kind === "implementer" ? askedAs : askerOf(items, parent, false);
     return { refusal: directRefusal(request, asker, { facts, existing: items.get(issueKey(request)) }), from: originOf(asker) };
   };
 }
@@ -125,7 +122,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
     },
     async claim(request, by) {
       const key = issueKey(request);
-      const standing = await standingOf(deps, request, by.parent);
+      const standing = await standingOf(deps, request, by.parent, saved.current);
       const made = await saved.change((items) => {
         const known = items.get(key);
         const { refusal: refusedToThem, from } = standing(items);

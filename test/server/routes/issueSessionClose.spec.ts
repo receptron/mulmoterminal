@@ -123,6 +123,8 @@ describe("closeSummary", () => {
 });
 
 describe("isLeft", () => {
+  const gone = worktreeVerdict({ exists: false, dirty: null, unpushed: null });
+  const goneReason = gone.remove ? "" : gone.reason;
   const whole = { reviewersClosed: ["r"], reviewersLeft: [], implementerClosed: true, kept: null, worktree: { removed: true as const } };
 
   it.each<[string, Partial<CloseResult>, boolean]>([
@@ -130,7 +132,13 @@ describe("isLeft", () => {
     ["a reviewer is still there", { reviewersLeft: ["r"] }, true],
     ["its worktree is still there", { worktree: { removed: false, reason: "it has uncommitted changes" } }, true],
     ["its cell is still open", { implementerClosed: false, worktree: null }, true],
-    ["it works again, and is followed", { implementerClosed: false, worktree: null, kept: "it runs again" }, false],
+    ["its worktree was removed before", { worktree: { removed: false, reason: goneReason } }, false],
+    ["the user has opened it again", { implementerClosed: false, worktree: null, kept: "it is theirs" }, false],
+    [
+      "the user has opened it again, and a reviewer is still there",
+      { reviewersLeft: ["r"], implementerClosed: false, worktree: null, kept: "it is theirs" },
+      true,
+    ],
   ])("is asked when %s", (_what, over, expected) => {
     expect(isLeft({ ...whole, ...over })).toBe(expected);
   });

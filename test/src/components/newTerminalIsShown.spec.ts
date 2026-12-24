@@ -9,6 +9,7 @@ import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { fetchDirConfig } from "../../../src/composables/useDirConfig";
 import { placeSpawnedChat } from "../../../src/composables/useSpawnedChat";
 import LaunchPanel from "../../../src/components/LaunchPanel.vue";
+import { onScreenNow } from "../../../src/composables/onScreen";
 
 vi.mock("../../../src/composables/usePubSub", () => {
   const nothing = () => () => undefined;
@@ -201,5 +202,152 @@ describe("a terminal in a directory whose priority is already known", () => {
     await flushPromises();
     expect(shown()).toEqual([NEW, 0, 1, 2, 3, 4, 5, 6, 7]);
     expect(typingIn()).toBe(NEW);
+  });
+});
+
+// The grid goes on running under a full-screen view, and the launch panel stays open over one (#4320).
+describe("chosen with another screen in front of the grid", () => {
+  const inFront = () => router.currentRoute.value.name;
+  const fromOpenPanel =
+    (event: string, payload: unknown): Start =>
+    async (grid) => {
+      grid.findComponent(LaunchPanel).vm.$emit(event, payload);
+      await flushPromises();
+    };
+  const openPanelOver = async (grid: VueWrapper, screen: string): Promise<void> => {
+    await fromCell("new-here", undefined)(grid, 2);
+    await router.push(screen);
+    await flushPromises();
+  };
+  const PANEL_STARTS: Record<string, Start> = {
+    "an agent": fromOpenPanel("start", { dir: "/w", pick: { agent: "claude", customAgent: null }, choice: null, account: null }),
+    "a conversation": fromOpenPanel("resume", { id: uuid(1, "b"), cwd: "/w", agent: "claude" }),
+    "a launcher": fromOpenPanel("launch", { launcher: { shell: true, label: "shell" }, cwd: "/w" }),
+    "a script": fromOpenPanel("run", SCRIPT),
+  };
+
+  it.each(Object.entries(PANEL_STARTS))("%s from the panel brings the grid to the front with it", async (_name, start) => {
+    const grid = await open("manual", 0);
+    await openPanelOver(grid, "/github");
+    await start(grid, 2);
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(inFront()).toBe("terminals");
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it.each(["a terminal beside this one", "a script from the Run menu"])("%s brings the grid to the front with it", async (name) => {
+    const grid = await open("manual", 0);
+    await router.push("/collections");
+    await STARTS[name]?.(grid, 2);
+    expect(inFront()).toBe("terminals");
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it.each(["a terminal beside this one", "a script from the Run menu"])("%s leaves the screen when the grid is full", async (name) => {
+    const grid = await open("manual", 0, { count: MAX_TERMINALS });
+    await router.push("/github");
+    await STARTS[name]?.(grid, 2);
+    expect(stored().cells).toHaveLength(MAX_TERMINALS);
+    expect(inFront()).toBe("github");
+  });
+
+  it("the panel leaves the screen, and stays open, when the grid filled up meanwhile", async () => {
+    const grid = await open("manual", 0, { count: MAX_TERMINALS - 1 });
+    await fromCell("new-here", undefined)(grid, 2);
+    placeSpawnedChat({ id: uuid(0, "b"), agent: "claude", draft: false, aside: true });
+    await router.push("/github");
+    await flushPromises();
+    await PANEL_STARTS["a launcher"]?.(grid, 2);
+    expect(stored().cells).toHaveLength(MAX_TERMINALS);
+    expect(inFront()).toBe("github");
+    expect(grid.findComponent(LaunchPanel).exists()).toBe(true);
+  });
+
+  it("a script picked in the office's chat stays in the office", async () => {
+    const grid = await open("manual", 0, { expanded: 2 });
+    await router.push("/office");
+    await flushPromises();
+    await STARTS["a script from the Run menu"]?.(grid, 2);
+    expect(inFront()).toBe("office");
+  });
+
+  it.each(["/office/documents", "/github"])("from the office it is on screen, not the terminal enlarged before the office: over %s", async (screen) => {
+    const grid = await open("manual", 0, { expanded: 2 });
+    await router.push("/office");
+    await flushPromises();
+    await openPanelOver(grid, screen);
+    await PANEL_STARTS["a launcher"]?.(grid, 2);
+    expect(inFront()).toBe("terminals");
+    // The office may have started a conversation of its own.
+    const launched = stored().cells.find((cell) => cell.launcher)?.uid;
+    expect(launched).toBeDefined();
+    expect(stored().expanded).toBe(launched);
+    expect(typingIn()).toBe(launched);
+  });
+});
+
+// What was gone to while a launch from the panel waited keeps the keyboard (#4320).
+describe("typing elsewhere while the launch waited", () => {
+  const goTypeIn = (field: HTMLElement | null): void => {
+    field?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    field?.focus();
+  };
+  const launchAfter = async (grid: VueWrapper, going: () => void): Promise<void> => {
+    await fromCell("new-here", undefined)(grid, 2);
+    const asked = onScreenNow();
+    going();
+    await flushPromises();
+    grid.findComponent(LaunchPanel).vm.$emit("start", { dir: "/w", pick: { agent: "claude", customAgent: null }, choice: null, account: null }, asked);
+    await flushPromises();
+  };
+
+  it("in another tile, which keeps it with the new terminal on the page", async () => {
+    const grid = await open("manual", 0);
+    await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="1"]')));
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).toBe(1);
+  });
+
+  it("in nothing: the new terminal has it", async () => {
+    const grid = await open("manual", 0);
+    await launchAfter(grid, () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(typingIn()).toBe(NEW);
+  });
+
+  // A plugin's form is in a shadow root, whose host is all the document names.
+  it.each([
+    { how: "a form gone to", field: "started", name: "accounting" },
+    { how: "the field the launch was asked from", field: "asked", name: "terminals" },
+  ])("inside a plugin on the screen in front: $how", async ({ field, name }) => {
+    const grid = await open("manual", 0);
+    await router.push("/accounting");
+    const host = document.body.appendChild(document.createElement("div"));
+    const form = host.attachShadow({ mode: "open" }).appendChild(document.createElement("input"));
+    await launchAfter(grid, () => {
+      if (field === "asked") form.focus();
+      form.dispatchEvent(new Event("keydown", { bubbles: true, composed: true }));
+      form.focus();
+      form.value = "New book";
+      form.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    });
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(router.currentRoute.value.name).toBe(name);
+    host.remove();
+  });
+
+  it.each([
+    { how: "typed in", typed: true, name: "collections" },
+    { how: "left alone", typed: false, name: "terminals" },
+  ])("the terminal beside a collection, $how", async ({ typed, name }) => {
+    const grid = await open("manual", 0);
+    await router.push("/collections");
+    const beside = document.body.appendChild(document.createElement("textarea"));
+    beside.className = "xterm-helper-textarea";
+    await launchAfter(grid, () => typed && goTypeIn(beside));
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(router.currentRoute.value.name).toBe(name);
+    beside.remove();
   });
 });

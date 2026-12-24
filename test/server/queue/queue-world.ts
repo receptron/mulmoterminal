@@ -53,7 +53,7 @@ export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
 export const noteRecorded = vi.fn<IssueQueueDeps["noteRecorded"]>();
 export const showAgain = vi.fn<IssueQueueDeps["showAgain"]>();
 export const told = vi.fn<(parent: string, text: string) => void>();
-export const removeWorktree = vi.fn<(worktree: string) => void>();
+export const removeWorktree = vi.fn<(worktree: string) => Promise<void>>();
 
 export const isRunning = (session: string): boolean => world.running.has(session);
 export const prOf = async (): Promise<typeof world.pr> => {
@@ -91,6 +91,7 @@ export function server(): IssueQueueOnHost {
   world.starter = createIssueStarter({
     sessions: world.sessions,
     isRunning,
+    closing: world.closing,
     isGitHub: () => true,
     limit: () => world.limit,
     cloneOf: async () => "/clone",
@@ -133,7 +134,7 @@ export const watched = (): Promise<void> =>
           ...{ closing: world.closing, isGone: async () => true, takeStock: async () => null, isTakenOver: () => false },
           ...{ lookAtSessions: async () => world.canLook, isRunning, noteClosed: world.queue.noteClosed },
           removeWorktree: async ({ worktree }) => {
-            removeWorktree(worktree);
+            await removeWorktree(worktree);
             return { removed: true };
           },
         },

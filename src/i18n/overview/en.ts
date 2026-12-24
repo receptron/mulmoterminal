@@ -33,6 +33,8 @@ export const overviewEn = {
         "The agent may not have been told what to do, because MulmoTerminal stopped at that moment. Look at its terminal: if it is waiting at an empty prompt, tell it to work on this issue.",
       sending: "Saving…",
       sent: "Saved.",
+      missing: "There is no conversation left to go on with in {place}. Open a new terminal there, or take the issue off the list.",
+      unchecked: "Could not check whether that conversation can be opened. Try again in a moment.",
       refused: "That did not go through. The issue may have moved on meanwhile: look again.",
       running: "In progress",
       starting: "Starting",

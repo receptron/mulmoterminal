@@ -1,8 +1,9 @@
 // The issue queue on the Overview (#4308): what is held asks the user, the rest is a list to look at.
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { HeldReason, QueuedIssue } from "../../../../common/issueQueue";
 import { refreshOverview, waitingCount } from "../../../../src/composables/overviewStore";
+import { registerNewTerminalHandler } from "../../../../src/composables/useNewTerminal";
 import { router } from "../../../../src/router";
 
 const OverviewPane = (await import("../../../../src/components/overview/OverviewPane.vue")).default;
@@ -10,7 +11,7 @@ const OverviewPane = (await import("../../../../src/components/overview/Overview
 const RUN = { session: "11111111-2222-4333-8444-555555555555", parent: null, worktree: "/wt/7", branch: "issue/7", startedAtMs: 1, isAssigned: true };
 const issue = (number: number, over: Partial<QueuedIssue> = {}): QueuedIssue => ({
   ...{ repo: "me/app", issue: number, title: `Title ${number}`, agent: "claude", from: null, queuedAtMs: number, isApproved: false },
-  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, isClosePending: false, detail: null },
+  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
   ...over,
 });
 const heldFor = (held: HeldReason, over: Partial<QueuedIssue> = {}): QueuedIssue => issue(7, { state: "held", held, ...over });
@@ -19,13 +20,19 @@ let served: QueuedIssue[] | null;
 let isRead: boolean;
 let status: number;
 let posts: { url: string; body: unknown }[];
+let occupancy: { attached: boolean; runningKey: string | null } | null;
+let listed: string[] | null;
 
 beforeEach(() => {
   [served, isRead, status, posts] = [[], true, 200, []];
+  [occupancy, listed] = [{ attached: false, runningKey: RUN.session }, []];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/overview") return new Response(JSON.stringify({ waiting: [], projects: [], issues: served }), { status: isRead ? 200 : 500 });
+      if (url.startsWith("/api/sessions/occupancy")) return new Response(JSON.stringify({ id: RUN.session, ...occupancy }), { status: occupancy ? 200 : 500 });
+      if (init?.method !== "POST")
+        return new Response(JSON.stringify({ sessions: listed?.map((id) => ({ id, title: "t", mtime: 1 })) }), { status: listed ? 200 : 500 });
       posts.push({ url, body: JSON.parse(String(init?.body)) });
       return new Response("{}", { status });
     }),
@@ -75,6 +82,57 @@ it.each<[HeldReason, boolean]>([
   await wrapper.get(TERMINAL).trigger("click");
   await flushPromises();
   expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: RUN.session } });
+});
+
+describe("the terminal of an implementer that has stopped", () => {
+  const NOT_OPENED = "[data-testid=overview-issue-not-opened]";
+  const cells: unknown[] = [];
+  let unregister: () => void;
+  beforeEach(() => {
+    cells.length = 0;
+    unregister = registerNewTerminalHandler(({ cell }) => void cells.push(cell));
+    occupancy = { attached: false, runningKey: null };
+    listed = [RUN.session];
+  });
+  afterEach(() => unregister());
+  const opened = async (over: Partial<QueuedIssue> = {}) => {
+    const wrapper = await shown([heldFor("session-ended", { run: RUN, ...over })]);
+    await wrapper.get(TERMINAL).trigger("click");
+    await flushPromises();
+    return wrapper;
+  };
+
+  it("goes on with its conversation in its worktree", async () => {
+    const wrapper = await opened();
+    expect(cells).toEqual([expect.objectContaining({ session: RUN.session, cwd: "/wt/7" })]);
+    expect(wrapper.find(NOT_OPENED).exists()).toBe(false);
+  });
+
+  it("goes on with a codex one, whose conversation is listed under another id", async () => {
+    listed = ["99999999-2222-4333-8444-555555555555"];
+    await opened({ agent: "codex" });
+    expect(cells).toEqual([expect.objectContaining({ session: RUN.session, cwd: "/wt/7", agent: "codex" })]);
+  });
+
+  it.each<[string, () => void, string, Partial<QueuedIssue>]>([
+    ["there is no conversation left", () => (listed = []), "no conversation left to go on with in /wt/7", {}],
+    ["there is none of codex left", () => (listed = []), "no conversation left", { agent: "codex" }],
+    ["only another one is there", () => (listed = ["99999999-2222-4333-8444-555555555555"]), "no conversation left", {}],
+    ["the conversations cannot be read", () => (listed = null), "Could not check", {}],
+    ["nothing says who holds it", () => (occupancy = null), "Could not check", {}],
+  ])("starts nothing in its place when %s, and says so", async (_what, given, said, over) => {
+    given();
+    const wrapper = await opened(over);
+    expect(cells).toEqual([]);
+    expect(wrapper.get(NOT_OPENED).text()).toContain(said);
+  });
+
+  it("goes to it in the grid when somebody has it open", async () => {
+    occupancy = { attached: true, runningKey: null };
+    await opened();
+    expect(cells).toEqual([]);
+    expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: RUN.session } });
+  });
 });
 
 it.each([

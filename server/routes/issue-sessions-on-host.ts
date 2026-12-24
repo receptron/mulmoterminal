@@ -20,8 +20,7 @@ import { keepIssueWork } from "./issue-work-kept.js";
 import { closeSummary } from "./issueSessionClose.js";
 import type { IssueSession } from "./issueSessions.js";
 import { getMaxIssueSessions } from "../config/config-routes.js";
-import { codexRollouts, markUnplacedSession, ptys } from "../session/registry.js";
-import { setWorkSessionOf } from "../session/work-session.js";
+import { markUnplacedSession, ptys } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
@@ -78,6 +77,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
   keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning: isAtWorkOnHost });
   const starter = mountIssueSessionRoutes(app, {
     sessions: issueSessions,
+    closing,
     isRunning: isAtWorkOnHost,
     isGitHub,
     limit: getMaxIssueSessions,
@@ -92,7 +92,6 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     now: () => Date.now(),
   });
   mountIssueQueueTool(app, queue);
-  setWorkSessionOf((conversation) => queue.implementerThat((session) => codexRollouts.get(session)?.conversationId === conversation));
   const watch: IssueSessionWatchDeps = {
     sessions: issueSessions,
     isRunning: isAtWorkOnHost,

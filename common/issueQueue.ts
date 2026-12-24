@@ -2,7 +2,7 @@
 import { FULL_GUI_MCP_AGENTS, type FullGuiMcpAgent } from "./guiMcpAgents.js";
 import { isRecord } from "./isRecord.js";
 import { isIssueNumber } from "./prPhase.js";
-import { githubRepoName } from "./repoEntry.js";
+import { githubRepoName, isRepoEntry } from "./repoEntry.js";
 
 const STATES = ["queued", "starting", "running", "held", "done"] as const;
 export type QueuedIssueState = (typeof STATES)[number];
@@ -42,8 +42,6 @@ export interface QueuedIssue {
   failedStarts: number;
   run: IssueRun | null;
   held: HeldReason | null;
-  /** Its pull request ended, and what its implementer leaves is still being closed. */
-  isClosePending: boolean;
   /** What was reported with the last failure, for a reader. */
   detail: string | null;
 }
@@ -83,6 +81,7 @@ const isWhole = ({ state, run, held }: Record<string, unknown>): boolean => {
 export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   isRecord(value) &&
   typeof value.repo === "string" &&
+  isRepoEntry(value.repo) &&
   githubRepoName(value.repo) === value.repo &&
   isIssueNumber(value.issue) &&
   isTextOrNull(value.title) &&
@@ -95,6 +94,5 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   isTime(value.failedStarts) &&
   (value.run === null || isIssueRun(value.run)) &&
   (value.held === null || isOneOf(HELD_REASONS, value.held)) &&
-  typeof value.isClosePending === "boolean" &&
   isTextOrNull(value.detail) &&
   isWhole(value);

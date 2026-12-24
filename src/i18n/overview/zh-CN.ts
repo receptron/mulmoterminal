@@ -31,6 +31,8 @@ export const overviewZhCN = {
       untold: "MulmoTerminal 恰好在那时停止，代理可能没有收到最初的指示。请查看它的终端：如果它停在空的输入框，请告诉它处理这个 issue。",
       sending: "正在保存…",
       sent: "已保存。",
+      missing: "{place} 中没有可以继续的对话。请在那里打开新终端，或将此 issue 从列表中移除。",
+      unchecked: "无法确认该对话能否打开。请稍后再试。",
       refused: "操作未成功。议题的状态可能已经变化，请再看一下。",
       running: "进行中",
       starting: "正在开始",

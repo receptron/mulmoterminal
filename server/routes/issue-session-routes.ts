@@ -30,6 +30,8 @@ export interface IssueSessionRouteDeps {
   isRunning: (session: string) => boolean;
   /** Whether the repository is on GitHub: the skill the implementer runs reads issues and PRs with gh. */
   isGitHub: (repo: string) => boolean;
+  /** The issues, by key, whose implementer is being closed: it holds its place until that is over, since it may fail. */
+  closing: ReadonlySet<string>;
   /** maxIssueSessions, read at each start. */
   limit: () => number;
   /** The repository's default clone here, or null when none is configured. */
@@ -71,7 +73,7 @@ function workFailure(deps: IssueSessionRouteDeps, request: StartRequest, work: S
   if (work.ok && work.outcome === "resumed" && work.sessionId !== undefined && deps.sessions.get(work.sessionId)?.finished === null)
     return `${request.repo}#${request.issue} is already being worked on by session ${work.sessionId}.`;
   if (work.ok && work.outcome === "resumed")
-    return `${request.repo}#${request.issue}'s worktree ${work.worktree ?? ""} already has session ${work.sessionId ?? ""}, so no new one is started. Ask the user to open that conversation again and to go on there; an implementer that had stopped is followed again once it is open.`;
+    return `${request.repo}#${request.issue}'s worktree ${work.worktree ?? ""} already has session ${work.sessionId ?? ""}, so no new one is started. Ask the user to open that conversation again and to go on there.`;
   const detail = work.detail ? ` (${work.detail})` : "";
   return `Could not start ${request.repo}#${request.issue}: ${work.reason ?? "failed"}${detail}.`;
 }
@@ -136,7 +138,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // Claimed before the first await and released when the start settles, so two calls that arrive
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
-  const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, starting);
+  const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, new Set([...starting, ...deps.closing]));
   const attempt = async (start: ClaimedStart, isQueued: boolean): Promise<Implementer | string> => {
     const { request } = start;
     try {

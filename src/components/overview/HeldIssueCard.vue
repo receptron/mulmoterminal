@@ -3,8 +3,8 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { canStartHeld, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
-import { openSessionInGrid } from "../../composables/gridSessionJump";
 import { decideIssue } from "../../composables/issueQueueApi";
+import { openImplementer, type OpenedImplementer } from "../../composables/openImplementer";
 import { overviewFailed, refreshOverview } from "../../composables/overviewStore";
 import IssueName from "./IssueName.vue";
 
@@ -32,6 +32,13 @@ async function decide(act: IssueDecision): Promise<void> {
   // Still here once the list was read again: it is held anew. Only when it could not be read is this the old card.
   if (!overviewFailed.value) phase.value = "asking";
 }
+
+const opened = ref<OpenedImplementer | null>(null);
+async function openTerminal(): Promise<void> {
+  if (!props.item.run) return;
+  opened.value = null;
+  opened.value = await openImplementer(props.item.agent, props.item.run);
+}
 </script>
 
 <template>
@@ -47,6 +54,9 @@ async function decide(act: IssueDecision): Promise<void> {
     <p v-if="phase !== 'asking'" class="m-0 text-[14px] text-secondary" role="status">{{ t(`overview.issues.${phase}`) }}</p>
     <p v-if="isRefused && phase === 'asking'" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-refused">
       {{ t("overview.issues.refused") }}
+    </p>
+    <p v-if="opened === 'missing' || opened === 'unchecked'" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-not-opened">
+      {{ t(`overview.issues.${opened}`, { place: item.run?.worktree ?? "" }) }}
     </p>
     <div class="flex flex-wrap gap-2">
       <button
@@ -66,7 +76,7 @@ async function decide(act: IssueDecision): Promise<void> {
         data-testid="overview-issue-terminal"
         :aria-label="labelOf(t('overview.openTerminal'))"
         class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover"
-        @click="openSessionInGrid(item.run.session)"
+        @click="openTerminal"
       >
         {{ t("overview.openTerminal") }}
       </button>

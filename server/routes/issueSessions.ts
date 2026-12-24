@@ -63,9 +63,9 @@ export function parseStartRequest(body: unknown): Parsed<StartRequest> {
 /** Still working on its issue: running here, and not yet merged, closed or ended. */
 const working = (entry: IssueSession, isRunning: (session: string) => boolean): boolean => entry.finished === null && isRunning(entry.session);
 
-/** Implementers still working, plus starts that have claimed a place, by issue: one that has just spawned is both for a moment. */
-export function runningCount(sessions: Iterable<IssueSession>, isRunning: (session: string) => boolean, starting: ReadonlySet<string>): number {
-  return [...sessions].filter((entry) => working(entry, isRunning) && !starting.has(issueKey(entry))).length + starting.size;
+/** Implementers still working, plus the issues whose place is taken by a start or a close: one that has just spawned is both for a moment. */
+export function runningCount(sessions: Iterable<IssueSession>, isRunning: (session: string) => boolean, taken: ReadonlySet<string>): number {
+  return [...sessions].filter((entry) => working(entry, isRunning) && !taken.has(issueKey(entry))).length + taken.size;
 }
 
 export function limitRefusal(running: number, limit: number): string | null {

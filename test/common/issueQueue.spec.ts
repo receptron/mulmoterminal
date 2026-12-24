@@ -14,7 +14,6 @@ const ITEM: QueuedIssue = {
   failedStarts: 0,
   run: { session: "s", parent: null, worktree: "/w", branch: null, startedAtMs: 2, isAssigned: true },
   held: null,
-  isClosePending: false,
   detail: null,
 };
 
@@ -28,6 +27,7 @@ describe("isQueuedIssue", () => {
     ["no repository", { ...ITEM, repo: undefined }],
     ["a repository written with its host", { ...ITEM, repo: "github.com/o/r" }],
     ["a repository that is a path", { ...ITEM, repo: "../.." + "/x" }],
+    ["a repository no start would take", { ...ITEM, repo: "o/r r" }],
     ["no title at all", { ...ITEM, title: undefined }],
     ["no word on the user's approval", { ...ITEM, isApproved: undefined }],
     ["an implementer while it waits", { ...ITEM, state: "queued" }],
@@ -38,7 +38,6 @@ describe("isQueuedIssue", () => {
     ["at work with no implementer", { ...ITEM, run: null }],
     ["an implementer with no session", { ...ITEM, run: { ...ITEM.run, session: 3 } }],
     ["no word on whether its implementer was told what to do", { ...ITEM, run: { ...ITEM.run, isAssigned: undefined } }],
-    ["no word on a clean-up under way", { ...ITEM, isClosePending: undefined }],
     ["held for no reason", { ...ITEM, state: "held" }],
     ["a reason while it is not held", { ...ITEM, held: "outsider" }],
     ["a time that is none", { ...ITEM, queuedAtMs: "1" }],

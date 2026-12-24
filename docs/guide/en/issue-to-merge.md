@@ -197,7 +197,9 @@ the terminal** in place of the start.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
-its own cell. When its session ended before the merge, open that conversation again: it is followed as before. Starting the
+its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on: it is
+your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
+The list sees within some minutes that the PR was merged. Starting the
 issue anew does nothing while its worktree still has that conversation. When MulmoTerminal stopped just as an
 issue was being started, look at the issue's worktree before you start it again: an agent may be at work there.
 
@@ -284,7 +286,7 @@ so the PR still leads to it. A worktree with uncommitted changes or commits no r
 and the line says so.
 
 An implementer whose session **ended on its own** is left for the session that started it, which closes
-it — no other session may. One you have opened again meanwhile is kept and followed again. It will not close an implementer that is still at work unless forced, and a
+it — no other session may. One you have opened again meanwhile is yours, and stays open. It will not close an implementer that is still at work unless forced, and a
 dispatcher forces it only when you say so.
 
 The dispatcher's own cell stays open when it is done; close it like any other.
@@ -297,7 +299,7 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | "I don't have the review tools" | The command ran in a project cell. Run it from a workspace cell. |
 | It stops at the review step asking about settings | The repository has no valid `review` key. Add `"review": {}`, or check Settings → Directory settings for *ignored*. |
 | A start is refused for the limit, and nothing of yours is running | Other sessions on this machine hold the places. Wait, raise `maxIssueSessions`, or ask the dispatcher to try again later. |
-| A start is refused: the issue already has a session | That issue's worktree has a conversation, running or stopped. Open it again and go on there; an implementer that had stopped is followed again. |
+| A start is refused: the issue already has a session | That issue's worktree has a conversation, running or stopped. Open it again and go on there. |
 | A review is refused: the reviewer's terminal was lost | The reviewer still runs, but nothing can be typed into it. Open its cell, then have the review asked for again. |
 | A worktree is kept though the PR was merged | Something is not on a remote, another branch is checked out in it, or a terminal is open in it. Remove it yourself when you are done there. |
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |

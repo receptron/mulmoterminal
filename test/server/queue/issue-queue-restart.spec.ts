@@ -1,12 +1,14 @@
 // @vitest-environment node
 // The issue queue over the ends of its implementers and of the server (#4308), and who may start one directly.
 import { beforeEach, describe, expect, it } from "vitest";
+import { STOPPED_LOOK_INTERVAL_MS } from "../../../server/queue/issue-queue.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { ENDED_UNREADABLE_PASSES, PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 import {
   USER,
   NOW,
   INSIDE,
+  OTHER,
   ask,
   world,
   spawn,
@@ -60,23 +62,21 @@ describe("after a restart of the server", () => {
     expect([stateOf(7), heldAs(7)]).toEqual([state, held]);
   });
 
-  it("follows one again that the user opened again after it had ended", async () => {
+  it("leaves one that ended to the user, who may open it again, also over another restart", async () => {
     world.running.delete("s-7");
     await looked();
     expect(heldAs(7)).toBe("session-ended");
     world.running.add("s-7");
-    await settled();
-    expect(stateOf(7)).toBe("running");
-    expect(world.sessions.get("s-7")?.finished).toBeNull();
+    await looked();
+    restart();
+    await looked();
+    expect([heldAs(7), world.sessions.size]).toEqual(["session-ended", 0]);
+    expect(await world.starter.start(ask(8), USER)).toMatchObject({ issue: 8 }); // it holds no place
   });
 
   it("gives one that still runs its cell, and nothing to one that does not", async () => {
     await settled();
-    // The user opens it again, which gives it a cell already.
-    world.running.delete("s-7");
-    await looked();
-    world.running.add("s-7");
-    await looked();
+    await settled();
     expect(showAgain.mock.calls).toEqual([[expect.objectContaining({ session: "s-7", worktree: "/wt/7" }), "claude"]]);
     showAgain.mockClear();
     world.running.delete("s-7");
@@ -85,60 +85,21 @@ describe("after a restart of the server", () => {
     expect(showAgain).not.toHaveBeenCalled();
   });
 
-  it("takes up a clean-up the server stopped in, and tells its starter then", async () => {
-    await looked();
-    const entry = world.sessions.get("s-7");
-    if (entry === undefined) throw new Error("not followed");
-    world.queue.noteEnded(entry, "merged");
-    await world.queue.idle();
-    expect(saved()[0]).toMatchObject({ state: "done", isClosePending: true });
+  it("does again a clean-up the server stopped in, and tells its starter then", async () => {
     world.pr = { number: 3, state: "MERGED" };
+    let stoppedIn: unknown;
+    removeWorktree.mockImplementationOnce(async () => {
+      stoppedIn = structuredClone(world.disk);
+    });
+    await looked();
+    expect(stoppedIn).toMatchObject([{ state: "running", run: { session: "s-7" } }]);
+    world.disk = stoppedIn;
+    [told, removeWorktree].forEach((fn) => fn.mockClear());
     restart();
     await looked();
-    expect(saved()[0]).toMatchObject({ state: "done", isClosePending: false });
+    expect(stateOf(7)).toBe("done");
     expect(removeWorktree).toHaveBeenCalledWith("/wt/7");
-    expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("was merged"));
-    restart();
-    await looked();
-    expect([told.mock.calls.length, world.sessions.size]).toEqual([1, 0]);
-  });
-
-  it("goes on with such a clean-up when GitHub could not tell of the end for long", async () => {
-    const entry = await world.queue.notReady().then(() => world.sessions.get("s-7"));
-    if (entry === undefined) throw new Error("not followed");
-    world.queue.noteEnded(entry, "closed");
-    await world.queue.idle();
-    world.running.delete("s-7");
-    world.pr = PR_UNREADABLE;
-    restart();
-    await world.queue.notReady();
-    for (let look = 0; look < ENDED_UNREADABLE_PASSES; look += 1) await watched();
-    await settled();
-    expect([stateOf(7), saved()[0]?.isClosePending]).toEqual(["running", false]);
-    world.pr = { number: 3, state: "CLOSED" };
-    await settled();
-    await looked();
-    expect([heldAs(7), saved()[0]?.isClosePending]).toEqual(["closed-unmerged", false]);
-    expect(removeWorktree).toHaveBeenCalledTimes(1);
-  });
-
-  it.each<[string, boolean, string, string | null]>([
-    ["does not run", false, "held", "session-ended"],
-    ["runs", true, "running", null],
-  ])("takes the end back when the pull request was opened again before the clean-up, and the session %s", async (_what, runs, state, held) => {
-    const entry = await world.queue.notReady().then(() => world.sessions.get("s-7"));
-    if (entry === undefined) throw new Error("not followed");
-    world.queue.noteEnded(entry, "closed");
-    await world.queue.idle();
-    if (!runs) world.running.delete("s-7");
-    world.pr = { number: 3, state: "OPEN" };
-    restart();
-    await looked();
-    expect(saved()[0]).toMatchObject({ state, held, isClosePending: false });
-    expect(removeWorktree).not.toHaveBeenCalled();
-    world.running.add("s-7");
-    await looked();
-    expect([stateOf(7), world.sessions.get("s-7")?.finished]).toEqual(["running", null]);
+    expect(told.mock.calls).toEqual([["dispatcher", expect.stringContaining("was merged")]]);
   });
 
   it("knows each session's agent as a recorded one before it asks which of them run", async () => {
@@ -167,20 +128,17 @@ describe("after a restart of the server", () => {
     expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("was merged"));
   });
 
-  it("sees a merge GitHub could not tell of for long, and still cleans up", async () => {
+  it("is told of a merge GitHub could not tell of for long, and says that nothing was closed", async () => {
     world.running.delete("s-7");
     world.pr = PR_UNREADABLE;
     await world.queue.notReady();
-    for (let look = 0; look < ENDED_UNREADABLE_PASSES; look += 1) await watched();
-    expect(world.sessions.get("s-7")?.finished).toBe("ended");
-    await settled();
-    expect(stateOf(7)).toBe("running");
+    for (let look = 0; look < ENDED_UNREADABLE_PASSES; look += 1) await looked();
+    expect(heldAs(7)).toBe("session-ended");
     world.pr = { number: 3, state: "MERGED" };
+    world.now += STOPPED_LOOK_INTERVAL_MS;
     await settled();
-    await watched();
-    await world.queue.idle();
-    expect(stateOf(7)).toBe("done");
-    expect(removeWorktree).toHaveBeenCalledTimes(1);
+    expect(await world.queue.list()).toMatch(/#7 done: .*nothing was closed.*\/wt\/7/);
+    expect(removeWorktree).not.toHaveBeenCalled();
   });
 
   it.each<[string, boolean, string | undefined, string]>([
@@ -231,6 +189,13 @@ describe("an implementer whose first prompt may not have been sent", () => {
   });
   const doubt = "Look at its cell";
 
+  it("is not shown as one to look at when it does not run any more", async () => {
+    world.running.delete("s-7");
+    restart();
+    await world.queue.notReady();
+    expect(await world.queue.list()).toBe("- o/r#7 running in session s-7");
+  });
+
   it.each(["starting", "running"])("is shown to the user after a restart that found it %s, and keeps its place", async (state) => {
     expect(await world.queue.list()).not.toContain(doubt);
     world.disk = saved().map((item) => ({ ...item, state }));
@@ -252,15 +217,6 @@ describe("an implementer whose first prompt may not have been sent", () => {
     expect(await world.queue.list()).not.toContain(doubt);
     await world.queue.stop();
     expect(await world.queue.markSeen(ask(7))).toBe(false);
-  });
-
-  it("is shown when the user has opened it again too", async () => {
-    world.running.delete("s-7");
-    await looked();
-    expect(heldAs(7)).toBe("session-ended");
-    world.running.add("s-7");
-    await settled();
-    expect(await world.queue.list()).toContain(doubt);
   });
 
   it.each(["before", "after"])("is not one whose prompt was sent %s its start was saved", async (when) => {
@@ -286,106 +242,76 @@ function heldBack(): () => void {
   return answer;
 }
 
-describe("the end of an implementer", () => {
-  it.each<[string, () => Promise<unknown>]>([
-    ["and followed again", () => world.queue.notReady()],
-    ["and not looked at since", async () => undefined],
-  ])("is not settled once the user has opened it again %s, while GitHub was asked", async (_what, meanwhile) => {
+/** The same for what an issue is. */
+function factsHeldBack(): () => void {
+  let answer: () => void = () => undefined;
+  world.factsDelay = new Promise<void>((resolve) => (answer = resolve));
+  return answer;
+}
+
+describe("an issue whose implementer stopped", () => {
+  beforeEach(async () => {
     await startedBy(ask(7), USER);
     world.running.delete("s-7");
-    await watched();
-    const answer = heldBack();
-    const passing = world.queue.pass();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    world.running.add("s-7");
-    await meanwhile();
-    answer();
-    await passing;
-    expect(stateOf(7)).toBe("running");
-    world.pr = { number: 3, state: "MERGED" };
     await looked();
-    await looked();
-    expect([stateOf(7), saved()[0]?.isClosePending]).toEqual(["done", false]);
+    expect(heldAs(7)).toBe("session-ended");
+    world.now += STOPPED_LOOK_INTERVAL_MS;
   });
 
-  it("is not taken back while this server is about to clean up after it", async () => {
-    const entry = await startedBy(ask(7), USER);
-    world.queue.noteEnded(entry, "merged");
+  it.each<[string, BranchPr | null | typeof PR_UNREADABLE, string, string | null]>([
+    ["merged", { number: 3, state: "MERGED" }, "done", null],
+    ["closed", { number: 3, state: "CLOSED" }, "held", "closed-unmerged"],
+    ["still open", { number: 3, state: "OPEN" }, "held", "session-ended"],
+    ["not there", null, "held", "session-ended"],
+    ["unreadable", PR_UNREADABLE, "held", "session-ended"],
+  ])("follows its pull request, %s, which the user may go on with", async (_what, found, state, held) => {
+    world.pr = found;
     await settled();
-    expect(saved()[0]).toMatchObject({ state: "done", isClosePending: true });
+    expect([stateOf(7), heldAs(7)]).toEqual([state, held]);
   });
 
-  it("stays as it is for a close that began while GitHub was asked", async () => {
-    await startedBy(ask(7), USER);
-    world.running.delete("s-7");
-    await watched();
-    const entry = world.sessions.get("s-7");
+  it("is done when the pull request that was closed is merged after all", async () => {
+    world.pr = { number: 3, state: "CLOSED" };
+    await settled();
+    world.pr = { number: 3, state: "MERGED" };
+    await settled();
+    expect(heldAs(7)).toBe("closed-unmerged"); // GitHub is asked seldom
+    world.now += STOPPED_LOOK_INTERVAL_MS;
+    await settled();
+    expect(stateOf(7)).toBe("done");
+  });
+
+  it("is not settled by the pull request of the one before, once it was started again", async () => {
     world.pr = { number: 3, state: "MERGED" };
     const answer = heldBack();
     const passing = world.queue.pass();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    world.sessions.delete("s-7");
-    answer();
-    await passing;
-    expect(entry?.finished).toBe("ended");
-  });
-
-  it("is not settled by what an earlier look at the same one had seen", async () => {
     await startedBy(ask(7), USER);
-    world.running.delete("s-7");
-    await watched();
-    const answer = heldBack();
-    const passing = world.queue.pass();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    world.running.add("s-7");
-    await world.queue.notReady();
-    world.running.delete("s-7");
     answer();
     await passing;
     expect(stateOf(7)).toBe("running");
   });
 
-  it("is taken back once the user has opened it again, before the queue has looked too", async () => {
+  it("keeps what an earlier implementer's end says from the next one", async () => {
+    const first = world.sessions.get("s-7") ?? OTHER;
     await startedBy(ask(7), USER);
-    world.running.delete("s-7");
-    world.pr = { number: 3, state: "OPEN" };
-    await watched();
-    expect([world.sessions.get("s-7")?.finished, stateOf(7)]).toEqual(["ended", "running"]);
-    world.running.add("s-7");
-    expect(await world.starter.start(ask(8), USER)).toContain("maxIssueSessions");
-    expect(world.sessions.get("s-7")?.finished).toBeNull();
-  });
-
-  it("is not seen in one that was opened again while GitHub was asked, and one being closed is not followed again", async () => {
-    await startedBy(ask(7), USER);
-    world.running.delete("s-7");
-    let answer: () => void = () => undefined;
-    world.prDelay = new Promise<void>((resolve) => (answer = resolve));
-    const watching = watched();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    world.running.add("s-7");
-    answer();
-    await watching;
-    const entry = world.sessions.get("s-7");
-    expect(entry?.finished).toBeNull();
-    if (entry) entry.finished = "ended";
-    world.closing.add("o/r#7");
-    await world.queue.notReady();
-    expect(world.sessions.get("s-7")).toBe(entry);
-  });
-
-  it("is left to its close while that goes on, and an earlier one's says nothing about the next", async () => {
-    const first = await startedBy(ask(7), USER);
-    world.sessions.delete("s-7");
-    await settled();
-    expect(stateOf(7)).toBe("running");
-    expect(world.sessions.has("s-7")).toBe(false);
-    world.running.delete("s-7");
-    await startedBy(ask(7), USER);
-    world.queue.noteEnded(first, "merged");
+    world.queue.noteEnded(first);
+    world.queue.noteClosed({ ...first, finished: "merged" }, null);
     await world.queue.idle();
     expect(stateOf(7)).toBe("running");
   });
+});
+
+it("does not see the end of one that was opened again while GitHub was asked", async () => {
+  await startedBy(ask(7), USER);
+  world.running.delete("s-7");
+  const answer = heldBack();
+  const watching = watched();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  world.running.add("s-7");
+  answer();
+  await watching;
+  expect([world.sessions.get("s-7")?.finished, stateOf(7)]).toEqual([null, "running"]);
 });
 
 describe("a start on an issue that had an implementer", () => {
@@ -395,25 +321,10 @@ describe("a start on an issue that had an implementer", () => {
     expect(await world.starter.start(ask(7), USER)).toContain("is being settled");
     await watched();
     world.closing.add("o/r#7");
+    world.limit = 2; // the one being closed still holds its place
     expect(await world.starter.start(ask(7), USER)).toContain("is being settled");
     world.closing.clear();
     expect((await startedBy(ask(7), USER)).session).toBe("s-7-again");
-  });
-
-  it("is not undone by a merge of the earlier one that GitHub tells of late", async () => {
-    await startedBy(ask(7), USER);
-    world.running.delete("s-7");
-    await watched();
-    const first = world.sessions.get("s-7");
-    world.pr = { number: 3, state: "MERGED" };
-    let answer: () => void = () => undefined;
-    world.prDelay = new Promise<void>((resolve) => (answer = resolve));
-    const passing = world.queue.pass();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await startedBy(ask(7), USER);
-    answer();
-    await passing;
-    expect([first?.finished, stateOf(7)]).toEqual(["ended", "running"]);
   });
 });
 
@@ -436,14 +347,12 @@ describe("a start by a session that is not known to be the user's", () => {
     expect(await world.queue.list()).toContain("empty");
   });
 
-  it.each<[string, () => Promise<unknown>]>([
-    ["was seen", () => watched()],
-    ["was brought about by a close", async () => world.sessions.delete("s-7")],
-  ])("is not made on one whose implementer's end %s and is not settled, which the user can still start", async (_what, given) => {
+  it("is not made on one whose implementer stopped, which the user can still start", async () => {
     await startedBy(ask(7), USER);
     world.running.delete("s-7");
-    await given();
     expect(await world.starter.start(ask(7), "helper")).toContain("is being settled");
+    await watched();
+    expect(await world.starter.start(ask(7), "helper")).toContain("held for the user");
     expect(await world.starter.start(ask(7), USER)).toMatchObject({ issue: 7, session: "s-7-again" });
   });
 
@@ -460,6 +369,17 @@ describe("a start by a session that is not known to be the user's", () => {
     world.limit = 5;
     await startedBy(ask(7), USER);
     expect(await world.starter.start(ask(8), "s-7")).toContain("older than your work");
+    // Its work ends while GitHub is asked: it does not get a helper's say by that.
+    const answer = factsHeldBack();
+    const starting = world.starter.start(ask(8), "s-7");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    world.queue.noteClosed({ ...OTHER, session: "s-7", issue: 7, finished: "merged" }, null);
+    answer();
+    expect(await starting).toContain("older than your work");
+    expect(stateOf(7)).toBe("done");
+    world.disk = saved().map((item) => ({ ...item, state: "running" }));
+    restart();
+    await settled();
     world.facts.set(9, { ...INSIDE, createdAtMs: NOW });
     expect(await world.starter.start(ask(9), "s-7")).toMatchObject({ issue: 9, parent: "s-7" });
     expect(saved().map(({ issue, from }) => [issue, from])).toEqual([
@@ -470,6 +390,15 @@ describe("a start by a session that is not known to be the user's", () => {
 });
 
 describe("a server that is stopping", () => {
+  it("leaves it to the next one what became of a session it took with it", async () => {
+    await startedBy(ask(7), USER);
+    await world.queue.stop();
+    world.running.delete("s-7");
+    await watched();
+    await world.queue.idle();
+    expect(stateOf(7)).toBe("running");
+  });
+
   it("changes nothing for what was asked before and is answered only then", async () => {
     world.limit = 0;
     await world.queue.add(ask(7), USER);

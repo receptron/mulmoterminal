@@ -2,6 +2,7 @@
 import { isQueuedIssue, issueKey, type HeldReason, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import type { IssueFacts } from "../git/issue-facts.js";
+import type { PrState } from "../routes/issueSessionWatch.js";
 import type { IssueSession, IssueSessionEnd, StartRequest } from "../routes/issueSessions.js";
 
 export type IssueQueue = Map<string, QueuedIssue>;
@@ -53,7 +54,7 @@ export const originOf = (asker: Asker): string | null => (asker.kind === "implem
 
 const entered = ({ repo, issue, agent }: StartRequest, nowMs: number, from: string | null): QueuedIssue => ({
   ...{ repo, issue, agent, title: null, from, queuedAtMs: nowMs, isApproved: false },
-  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, isClosePending: false, detail: null },
+  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
 });
 
 export type Admission = { ok: true; item: QueuedIssue } | { ok: false; error: string };
@@ -75,7 +76,7 @@ export function admit(request: StartRequest, asker: Asker, { facts, existing, no
  *  start. */
 export function directRefusal(request: StartRequest, asker: Asker, { facts, existing }: Omit<Known, "nowMs">): string | null {
   if (existing?.state === "held") return `${nameOf(existing)} is held for the user: ${heldText(existing)}`;
-  // Nobody is at work on it any more, or this would not be asked: it is about to be held.
+  // Its implementer has stopped or is being closed, or this would not be asked.
   if (existing?.state === "running") return settlingText(existing);
   const refused = factsRefusal(request, facts) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
   if (refused !== null || facts?.isFromInside || existing?.isApproved) return refused;
@@ -110,7 +111,7 @@ export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
  *  implementer starts it. */
 export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", run: null, held: null, isClosePending: false, detail: null };
+  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
@@ -128,16 +129,12 @@ const NOT_ASSIGNED = "MulmoTerminal stopped before it was certain that the imple
 /** Followed from now on. One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
 const takenUp = (item: QueuedIssue): QueuedIssue => (item.run?.isAssigned === false ? { ...item, detail: NOT_ASSIGNED } : item);
 
-/** What it is, now that `isRunning` says which sessions run. One that a server before this one was starting was started when
- *  its session runs, and one whose session had ended is worked on again when the user opened it once more. An end whose
- *  clean-up a server before this one did not finish is taken back: how the pull request stands now decides anew. */
-export function takenStock(saved: QueuedIssue, isRunning: (session: string) => boolean, isFirst: boolean): QueuedIssue {
-  const item = isFirst && saved.isClosePending ? resumed(saved) : saved;
-  const { state, held, run } = item;
+/** What a server finds an issue to be that an earlier one saved. One it was starting was started when its session runs. */
+export function restored(item: QueuedIssue, isRunning: (session: string) => boolean): QueuedIssue {
+  const { state, run } = item;
   const runs = run !== null && isRunning(run.session);
-  if (state === "starting" && isFirst) return runs ? takenUp(started(item, run, null)) : hold(item, "server-stopped");
-  if (state === "running" && isFirst && runs) return takenUp(item);
-  return held === "session-ended" && runs ? takenUp(resumed(item)) : item;
+  if (state === "starting") return runs ? takenUp(started(item, run, null)) : hold(item, "server-stopped");
+  return state === "running" && runs ? takenUp(item) : item;
 }
 
 /** The run is the one of that session, and its first prompt has been sent. */
@@ -146,21 +143,30 @@ export const assigned = (item: QueuedIssue): QueuedIssue => (item.run === null ?
 /** The user has seen what was to be looked at while it is worked on. */
 export const seen = (item: QueuedIssue): QueuedIssue => ({ ...assigned(item), detail: null });
 
-/** What its implementer left was closed, but for what `left` says. */
-export const cleanedUp = (item: QueuedIssue, left: string | null): QueuedIssue =>
-  left === null && !item.isClosePending ? item : { ...item, isClosePending: false, detail: left ?? item.detail };
-
-const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
-
 /** The user said on the page that it is to be worked on after all. */
 export const letGo = (item: QueuedIssue): QueuedIssue => ({
   ...item,
   ...{ state: "queued", isApproved: true, failedStarts: 0, run: null, held: null, detail: null },
 });
 
-export const ended = (item: QueuedIssue, end: IssueSessionEnd): QueuedIssue => (end === "merged" ? done(item) : hold(item, HELD_FOR_END[end]));
+const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
-export const resumed = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running", held: null, isClosePending: false, detail: null });
+/** Nobody is at work on it any more. */
+export const ended = (item: QueuedIssue, end: IssueSessionEnd, detail: string | null = null): QueuedIssue =>
+  end === "merged" ? done(item, detail) : hold(item, HELD_FOR_END[end], detail);
+
+/** Its implementer was closed after that `end`, but for what `left` says; null when it could not be, and is still at work. */
+export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: string | null): QueuedIssue {
+  if (end === null || item.state !== "running") return { ...item, detail: left };
+  return ended(item, end, left);
+}
+
+/** What became of the pull request of one that nobody follows any more, since its implementer had stopped. */
+export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
+  if (pr === "MERGED")
+    return done(item, `It was merged after its implementer had stopped, so nothing was closed. See whether ${item.run?.worktree ?? ""} is still there.`);
+  return pr === "CLOSED" ? hold(item, "closed-unmerged", item.detail) : item;
+}
 
 /** The implementer as the watch follows it, from what was saved of it. */
 export const followed = (item: QueuedIssue): IssueSession | null =>
@@ -171,9 +177,6 @@ export const followed = (item: QueuedIssue): IssueSession | null =>
     blockedTold: false,
     prUnreadable: 0,
   };
-
-export const implementerIn = (items: ReadonlyMap<string, QueuedIssue>, holds: (session: string) => boolean): string | null =>
-  [...items.values()].find(({ state, run }) => state !== "done" && run !== null && holds(run.session))?.run?.session ?? null;
 
 const byAge = (a: QueuedIssue, b: QueuedIssue): number => a.queuedAtMs - b.queuedAtMs;
 

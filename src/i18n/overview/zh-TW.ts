@@ -31,6 +31,8 @@ export const overviewZhTW = {
       untold: "MulmoTerminal 恰好在那時停止，代理可能沒有收到最初的指示。請查看它的終端機：如果它停在空的輸入框，請告訴它處理這個 issue。",
       sending: "正在儲存…",
       sent: "已儲存。",
+      missing: "{place} 中沒有可以繼續的對話。請在那裡開啟新的終端機，或將此 issue 從清單中移除。",
+      unchecked: "無法確認該對話能否開啟。請稍後再試。",
       refused: "操作未成功。議題的狀態可能已經改變，請再看一次。",
       running: "進行中",
       starting: "正在開始",
