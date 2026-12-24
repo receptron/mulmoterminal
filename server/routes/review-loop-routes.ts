@@ -105,8 +105,9 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const key = loopKey(loop);
   const ended = (): boolean => deps.loops.get(key) !== loop;
   let answered = false;
-  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, () => answered || ended()) };
-  const wait = await reviewerAnswer(deps, watched, () => ended() || deps.agentOf(loop.reviewer) === undefined);
+  const nobodyReviews = (): boolean => ended() || deps.agentOf(loop.reviewer) === undefined;
+  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, () => answered || nobodyReviews()) };
+  const wait = await reviewerAnswer(deps, watched, nobodyReviews);
   answered = true;
   if (ended()) return;
   const text = await roundResult(deps, run, wait);

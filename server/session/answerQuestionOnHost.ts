@@ -54,6 +54,14 @@ const onlyOnRecord = (sessionId: string, toolUseId: string): boolean => openDial
  *  typed since it opened. */
 export const isLiveQuestion = (sessionId: string, toolUseId: string): boolean => onlyOnRecord(sessionId, toolUseId) && watchedDialog(sessionId) === toolUseId;
 
+/** The same for a client that saw the question a moment ago. After a restart nothing has counted what was typed into it
+ *  before, so its cursor may be anywhere: it is answered only where the user can see it, not behind history. */
+const isAnswerable = (sessionId: string, toolUseId: string): boolean => {
+  if (!onlyOnRecord(sessionId, toolUseId)) return false;
+  const watched = watchedDialog(sessionId);
+  return watched === undefined ? paneTakesKeys(sessionId) === true : watched === toolUseId;
+};
+
 /**
  * Answer a session's live AskUserQuestion dialog with the host's own PTY and tool-call history.
  * Every client goes through here — the pane beside the terminal, and the phone — so the check and
@@ -68,10 +76,12 @@ export async function answerQuestionOnHost(
   text?: unknown,
   liveOnly = false,
 ): Promise<AnswerResult> {
-  const stillOpen = liveOnly ? isLiveQuestion : onlyOnRecord;
-  // Not known to be answered, only never recorded or not alone: a client told "closed" would call it answered.
-  const notOpenAs: AnswerFailure = liveOnly || onlyOnRecord(sessionId, toolUseId) ? "closed" : "unwritable";
-  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, notOpenAs, pause, gapMs: QUESTION_KEY_GAP_MS };
+  const stillOpen = liveOnly ? isLiveQuestion : isAnswerable;
+  const wasOnRecord = onRecord(sessionId, toolUseId);
+  // A client told "closed" calls the question answered: not one that was never recorded, or that is still there and only cannot be answered from here.
+  const isUnanswered = (): boolean => !wasOnRecord || (onRecord(sessionId, toolUseId) && !isAnswerable(sessionId, toolUseId));
+  const refusedAs = (): AnswerFailure => (!liveOnly && isUnanswered() ? "unwritable" : "closed");
+  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, stillOpen, refusedAs, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.
   // Without it a caller could put an ESC or a bracketed-paste terminator into somebody's terminal.

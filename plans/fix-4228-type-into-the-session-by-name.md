@@ -60,6 +60,8 @@ message now reaches the agent, so the senders on this host ask before the paste 
 - the dedicated answers to a question or a permission are typed by their own writers, not by this;
 - a question is answered from outside the terminal only while it is the one dialog on record: the keys now reach the program behind
   history, where another agent's dialog may be the one that takes them;
+- a question that a restart of the server left open is answered from outside only while no history or list covers it, as before: what was
+  typed into it earlier was not counted, so its cursor may be anywhere;
 - a session whose agent may still show a screen of its start takes nothing but the user's own typing: Claude until its first hook
   (a login, folder trust), Antigravity in a folder that its settings do not trust, until its first hook, or the
   user's Enter once the screen is seen to be gone, since that Enter may have gone to a popup: an input box for Claude, the folder
@@ -83,7 +85,7 @@ The same run of tmux that types makes sure that the pane is not the agent's, so 
 
 ### What stays, and what to know
 
-- What is asked before a write is of the agent that runs then. One started again under the same id in the meantime gets neither
+- What is asked before a write is of the agent that runs then (not for the phone, which types into what it shows). One started again under the same id in the meantime gets neither
   the text nor the Enter of a text that was typed before. What the host sends by itself is offered to it again, with every check
   repeated: the same id is the same conversation, resumed, and it still waits for that review's result.
 - The `askUser` answer keeps its stricter writer: the agent's pane, alone, in no mode.

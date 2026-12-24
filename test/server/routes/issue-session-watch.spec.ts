@@ -140,6 +140,15 @@ describe("watchIssueSessions", () => {
     expect(over?.()).toBe(true);
   });
 
+  it("takes the notice back as soon as the implementer's session is gone, without another look", async () => {
+    blockedSessions.add("s-1");
+    await watchIssueSessions(deps());
+    const over = tellHeld.mock.calls[0]?.[0].over;
+    expect(over?.()).toBe(false);
+    running.delete("s-1");
+    expect(over?.()).toBe(true);
+  });
+
   it("tells the next stop when the first was answered before it could be told", async () => {
     blockedSessions.add("s-1");
     await watchIssueSessions(deps());

@@ -63,8 +63,8 @@ export interface AnswerQuestionDeps {
   /** Asked before every key too: false refuses the answer, or stops it where it is. Absent, the record
    *  and the watch above decide alone. */
   stillOpen?: ((sessionId: string, toolUseId: string) => boolean) | undefined;
-  /** What a question `stillOpen` refuses before the first key is called. "closed" when left out. */
-  notOpenAs?: AnswerFailure | undefined;
+  /** What an answer that something came between before its first key is called, asked then. "closed" when left out. */
+  refusedAs?: (() => AnswerFailure) | undefined;
   /** Between keystrokes: the dialog rebuilds itself between questions (#1679). */
   pause: (ms: number) => Promise<void>;
   gapMs: number;
@@ -96,6 +96,8 @@ const interrupted = (deps: Pick<AnswerQuestionDeps, "otherWriteCount" | "dialogG
 
 const closedSince = (deps: AnswerQuestionDeps, sessionId: string, toolUseId: string): boolean => deps.stillOpen?.(sessionId, toolUseId) === false;
 
+const refusal = (deps: AnswerQuestionDeps): AnswerFailure => deps.refusedAs?.() ?? "closed";
+
 const sendPaced = async (
   deps: AnswerQuestionDeps,
   { sessionId, toolUseId }: AnswerQuestionRequest,
@@ -111,7 +113,7 @@ const sendPaced = async (
       // is BEFORE the dialog is read. A keystroke during that read is one this answer must yield to
       // just as much as one between its keys — a baseline taken afterwards would fold it in and let
       // the sequence carry on into a dialog the user had already closed.
-      if (interrupted(deps, sessionId, generation) || closedSince(deps, sessionId, toolUseId)) return { ...sofar, failure: "closed" };
+      if (interrupted(deps, sessionId, generation) || closedSince(deps, sessionId, toolUseId)) return { ...sofar, failure: refusal(deps) };
       const outcome = deps.write(sessionId, key);
       if (outcome === "refused") return { ...sofar, failure: "unwritable" };
       return { keys: sofar.keys + 1, failure: outcome === "unsure" ? "unwritable" : null };
@@ -137,8 +139,8 @@ const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, pick
   // the dialog is no longer the one these keystrokes were computed for. It may have been answered,
   // cancelled, or merely moved; from here they are indistinguishable, and all three make a sequence
   // built from the recorded question wrong.
-  if (interrupted(deps, sessionId, generation) || watchedByAnother(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
-  if (closedSince(deps, sessionId, toolUseId)) return { ok: false, reason: deps.notOpenAs ?? "closed" };
+  if (interrupted(deps, sessionId, generation) || watchedByAnother(deps, sessionId, toolUseId) || closedSince(deps, sessionId, toolUseId))
+    return { ok: false, reason: refusal(deps) };
   const keys = text === undefined ? keysForAnswers(open.questions, picks ?? []) : keysToAnswerInWords(open.questions, text);
   if (!keys) return { ok: false, reason: "bad-picks" };
   // The questions come from the HOST's own record of the dialog, not from the request: a caller

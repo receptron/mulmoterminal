@@ -50,7 +50,8 @@ function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, text: stri
   const hold = {};
   newestHold.set(entry, hold);
   const isNewest = (): boolean => newestHold.get(entry) === hold;
-  const over = (): boolean => parentGone() || deps.sessions.get(entry.session) !== entry || entry.finished !== null || !entry.blockedTold || !isNewest();
+  const isGone = (): boolean => !deps.isRunning(entry.session) || deps.sessions.get(entry.session) !== entry || entry.finished !== null;
+  const over = (): boolean => parentGone() || isGone() || !entry.blockedTold || !isNewest();
   const answered = (): void => {
     if (isNewest()) entry.blockedTold = false;
   };

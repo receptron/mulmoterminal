@@ -3,6 +3,7 @@
 import type { Express } from "express";
 import { beforeEach, expect, it, vi } from "vitest";
 import { mountReviewLoopRoutes, type ReviewLoopRouteDeps } from "../../../server/routes/review-loop-routes.js";
+import { DELIVERY_RETRY_MS } from "../../../server/routes/deliverWhenFree.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { createSpawnedSessions } from "../../../server/session/spawned-sessions.js";
 import { GivenUpError, InputBlockedError, NotTypedError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
@@ -26,6 +27,8 @@ let lookAtPr: () => Promise<void>;
 let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
 let reviewerGone: boolean;
 let unreadable: boolean;
+/** While set, the look at the reviewer's reply does not come round again. */
+let nextLook: Promise<void> | null;
 let loops: Map<string, ReviewLoop>;
 let routes: Record<string, Handler>;
 
@@ -54,7 +57,7 @@ beforeEach(async () => {
   toReviewer = async () => {};
   reply = lgtm();
   reviewerHeld = false;
-  [reviewerGone, unreadable] = [false, false];
+  [reviewerGone, unreadable, nextLook] = [false, false, null];
   lookAtPr = async () => {};
   startReviewer = vi.fn();
   const spawned = createSpawnedSessions();
@@ -66,7 +69,7 @@ beforeEach(async () => {
     permissionPending: (session) => session === REVIEWER && reviewerHeld,
     holdMark: () => "",
     turnReader: () => (unreadable ? "no reader" : async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply })),
-    sleep: () => new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
+    sleep: (ms) => (ms !== DELIVERY_RETRY_MS && nextLook) || new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
     now: () => 0,
     nonce: () => "nonce000",
     loops,
@@ -174,5 +177,23 @@ it.each([
   await routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: (body) => (message = body.message) });
   expect(message).toMatch(/no worktree|no reader/);
   authorAway = false;
+  await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/is no longer running/)]));
+});
+
+it("does not say that the reviewer waits for the user once it has stopped, before the next look at its reply", async () => {
+  await firstRoundOver();
+  head = "b".repeat(40);
+  reply = null;
+  reviewerHeld = true;
+  expect(await request()).toMatch(/Round 2 of/);
+  let look = (): void => {};
+  nextLook = new Promise((resolve) => (look = resolve));
+  await aWhile();
+  reviewerGone = true;
+  authorAway = false;
+  await aWhile();
+  expect(toAuthor).toEqual([]);
+  nextLook = null;
+  look();
   await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/is no longer running/)]));
 });

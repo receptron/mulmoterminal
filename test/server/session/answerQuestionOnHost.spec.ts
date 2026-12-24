@@ -98,6 +98,7 @@ describe("answerQuestionOnHost for every other client", () => {
   });
   afterEach(() => {
     typing.dialog = "t1";
+    [typing.generation, pane.takesKeys] = [0, true];
     activity.delete("shared");
     forgetAnsweredQuestion("shared");
   });
@@ -107,8 +108,26 @@ describe("answerQuestionOnHost for every other client", () => {
     expect(await ask()).toEqual({ ok: true });
   });
 
+  // What was typed into it before the restart was not counted, and nobody sees where its cursor is.
+  it.each([false, null])("types nothing into such a question behind history, or where that cannot be told (%s)", async (takesKeys) => {
+    activity.set("shared", OPEN);
+    pane.takesKeys = takesKeys;
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
+    expect(await answerQuestionOnHost("shared", "t1", undefined, async () => CALLS(), "in words")).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+    typing.dialog = "t1";
+    expect(await ask()).toEqual({ ok: true });
+  });
+
   it("refuses one that was never recorded as one for the terminal, since nothing says it was answered", async () => {
     activity.set("shared", { working: true });
+    expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("does not call it answered when the typing was counted for another dialog, now over", async () => {
+    activity.set("shared", OPEN);
+    typing.dialog = "permission";
     expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
     expect(write).not.toHaveBeenCalled();
   });
@@ -119,6 +138,32 @@ describe("answerQuestionOnHost for every other client", () => {
     activity.set("shared", WITH_ANOTHER);
     expect(await ask()).toEqual({ ok: false, reason: "unwritable" });
     expect(await answerQuestionOnHost("shared", "t1", undefined, async () => CALLS(), "in words")).toEqual({ ok: false, reason: "unwritable" });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  const FORM_TOO = { dialogs: [...OPEN.dialogs, { kind: "form" as const, at: 2, agentId: "sub" }] };
+  const PERMISSION_TOO = (): void => {
+    activity.set("shared", WITH_ANOTHER);
+    [typing.dialog, typing.generation] = ["permission", 1];
+  };
+  it.each([
+    ["a form", () => void activity.set("shared", FORM_TOO)],
+    ["a permission request, which takes the count of the typing", PERMISSION_TOO],
+  ])("does not call the question answered when %s of another agent opens before the first key", async (_what, opens) => {
+    typing.dialog = "t1";
+    activity.set("shared", OPEN);
+    const whileRead = async () => {
+      opens();
+      return CALLS();
+    };
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], whileRead)).toEqual({ ok: false, reason: "unwritable" });
+    activity.set("shared", OPEN);
+    [typing.dialog, typing.generation] = ["t1", 0];
+    const inThePause = async () => {
+      setTimeout(opens, 5);
+      return CALLS();
+    };
+    expect(await answerQuestionOnHost("shared", "t1", [[1]], inThePause)).toEqual({ ok: false, reason: "unwritable" });
     expect(write).not.toHaveBeenCalled();
   });
 
