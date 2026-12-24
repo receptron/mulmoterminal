@@ -19,6 +19,7 @@ import { LAUNCH_ROW } from "./launchFormClasses";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { isRequestTimeout } from "../utils/requestTimeout";
+import { onScreenNow, type OnScreen } from "../composables/onScreen";
 
 const { t } = useI18n();
 
@@ -31,7 +32,8 @@ const props = defineProps<{
   /** The host's workspace, where a worktree is not offered, as on this machine. */
   workspace: string | null;
 }>();
-const emit = defineEmits<{ (e: "start", path: string): void; (e: "resume", value: RemoteResume): void }>();
+// `asked` is the screen when it was asked for, where that was before a wait.
+const emit = defineEmits<{ (e: "start", path: string, asked?: OnScreen): void; (e: "resume", value: RemoteResume): void }>();
 
 const { value: worktreeList, load: loadWorktrees } = useDirWorktrees();
 
@@ -75,6 +77,7 @@ async function create(): Promise<void> {
 
 async function requestWorktree(repoDir: string, name: string, agent: TerminalAgent): Promise<void> {
   worktreeError.value = null;
+  const asked = onScreenNow();
   try {
     const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repoDir, task: name }) };
     const res = await fetchWithTimeout(repoWritePath(props.host.id, "/api/worktrees/create", repoDir), init, SLOW_COMMAND_TIMEOUT_MS);
@@ -85,7 +88,7 @@ async function requestWorktree(repoDir: string, name: string, agent: TerminalAge
     if (typeof path !== "string") return reportFailure(repoDir, t("tips.launch.remote.worktreeNoPath", { label: props.host.label }));
     if (!stillAsked(repoDir, agent)) return;
     task.value = "";
-    emit("start", path);
+    emit("start", path, asked);
   } catch (e) {
     reportFailure(repoDir, failureText(e));
   }

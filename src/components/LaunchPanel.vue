@@ -24,6 +24,7 @@ import type { Launcher, LaunchPick } from "./launchers";
 import type { LaunchChoice } from "./wsUrl";
 import type { RunCommand } from "./runCommand";
 import type { ResumeRequest } from "./resumeRequest";
+import type { OnScreen } from "../composables/onScreen";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -46,11 +47,11 @@ const emit = defineEmits<{
   // The Agent Picker's value and the model pick ride along, which the form's own `start` does not
   // carry: in a cell both WERE the cell's own state, and here the host has to be told. Dropping
   // `choice` is silent — the cell starts on the directory's default and nothing says the pick went.
-  (e: "start", value: { dir: string | null; pick: AgentPick; choice: LaunchChoice | null; account: string | null }): void;
-  (e: "resume", value: ResumeRequest): void;
+  (e: "start", value: { dir: string | null; pick: AgentPick; choice: LaunchChoice | null; account: string | null }, asked?: OnScreen): void;
+  (e: "resume", value: ResumeRequest, asked?: OnScreen): void;
   (e: "run", value: RunCommand): void;
   (e: "launch", value: LaunchPick): void;
-  (e: "start-remote", value: RemoteStart): void;
+  (e: "start-remote", value: RemoteStart, asked?: OnScreen): void;
   (e: "resume-remote", value: RemoteResume): void;
   (e: "remove-preset", value: string): void;
   // A directory can be deleted while the app is open, so the host re-checks the saved ones on every open.
@@ -161,7 +162,7 @@ onBeforeUnmount(() => {
       v-if="remoteHost"
       :key="remoteHost.id"
       :host="remoteHost"
-      @start="(value) => launchRemote(() => emit('start-remote', value))"
+      @start="(value, asked) => launchRemote(() => emit('start-remote', value, asked))"
       @resume="(value) => launchRemote(() => emit('resume-remote', value))"
       @close="emit('close')"
     />
@@ -184,8 +185,8 @@ onBeforeUnmount(() => {
       @update:agent="choosePickedAgent"
       @update:choice="(value) => (launchChoice = value)"
       @update:account="(value) => (account = value)"
-      @start="(value) => emit('start', { dir: value, pick: pickedAgent, choice: launchChoice, account })"
-      @resume="(value) => emit('resume', value)"
+      @start="(value, asked) => emit('start', { dir: value, pick: pickedAgent, choice: launchChoice, account }, asked)"
+      @resume="(value, asked) => emit('resume', value, asked)"
       @run="(value) => emit('run', value)"
       @launch="(value) => emit('launch', value)"
       @remove-preset="(value) => emit('remove-preset', value)"

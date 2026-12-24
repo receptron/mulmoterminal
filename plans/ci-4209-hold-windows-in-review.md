@@ -28,9 +28,13 @@ again, including the Windows ones, and most pushes in a review loop are supersed
   change's own pull request. It fails towards running Windows. Reading the labels in a job instead would
   put the Windows jobs behind one more wait for a runner.
 
+- **The merge does not wait for the Windows jobs** once the label is off, as `CLAUDE.md` already says for
+  every pull request (#4210).
+
 ## Trade-offs
 
-- A Windows-only failure shows up after the last review round instead of during it.
+- A Windows-only failure shows up after the last review round, and possibly after the merge, instead of
+  during review.
 - The held check is red during review, and still needs one short ubuntu job per push.
 - `windows-pr.yaml` has no base-branch filter, so the Windows package smoke now also runs on a pull
   request into a branch `ci.yml` does not cover.

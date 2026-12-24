@@ -59,7 +59,7 @@ import { useI18n } from "vue-i18n";
 import { useFileOutline } from "../composables/useFileOutline";
 import FilesOutlineMenu from "./FilesOutlineMenu.vue";
 import FilesViewModeButtons from "./FilesViewModeButtons.vue";
-import { previewTabUrl } from "./filesPreviewSrc";
+import { previewTabUrl, remotePreviewTabUrl } from "./filesPreviewSrc";
 import { isOutsidePath } from "./filesOutsidePath";
 import { outsideGrantPath } from "../composables/outsideGrant";
 import { underRootAsWritten } from "../composables/pathWithinCwd";
@@ -150,7 +150,7 @@ const {
 const outsideFile = computed(() => openPath.value !== null && isOutsidePath(openPath.value));
 const pathUnderRoot = computed(() => (outsideFile.value ? null : openPath.value));
 // The open file's Preview as a tab of its own, with the toolbar the pane has no need of (#3238).
-// A tab of its own is this server's page: a remote file's Preview stays in the pane (#3506).
+// A remote file's comes through the byte proxy, as its Preview does.
 // A page too large to edit is a tab at the URL the server gave for it, the one its Preview draws, and
 // a page or SVG outside the root at its one-file URL (#4033) — no route serves its directory.
 const previewOnly = computed(() => previewOnlySrc.value !== null);
@@ -161,9 +161,11 @@ const tabFor = (kind: FilePreviewKind, path: string): string | null => {
   const grantOnly = kind === "html" || props.canvasTarget === true;
   return grantOnly && outsideGrantPath(true, host(), path) !== null ? grantedSrc.value : previewTabUrl(kind, props.cwd, path);
 };
-const previewTab = computed(() =>
-  openPath.value && previewKind.value && !onRemote.value ? (previewOnlySrc.value ?? tabFor(previewKind.value, openPath.value)) : null,
-);
+const previewTab = computed(() => {
+  if (!openPath.value || !previewKind.value) return null;
+  if (isRemoteHost(props.host)) return remotePreviewTabUrl(props.host, previewKind.value, props.cwd, openPath.value);
+  return previewOnlySrc.value ?? tabFor(previewKind.value, openPath.value);
+});
 const openPreviewTab = (): void => {
   if (previewTab.value) window.open(previewTab.value, "_blank", "noopener,noreferrer");
 };

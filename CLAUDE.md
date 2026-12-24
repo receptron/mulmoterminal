@@ -349,14 +349,25 @@ review round. The `in-review` label holds them back (`.github/workflows/windows-
   `gh pr edit <N> --add-label in-review`. Not `gh pr create --label`: the two events race, and when the
   one without the label starts last, the Windows jobs run anyway. The check "Windows held by the
   in-review label" is then red on purpose — it is not a finding to fix.
-- **At the LGTM**: `gh pr edit <N> --remove-label in-review`, then wait for CI. The Windows jobs run on
-  that head without a new push. A Windows failure is fixed with the label left off.
-- **Never merge with the label on**: the Windows jobs have not run on that head.
-- **Before merging, `gh pr checks <N>` must show `test_windows (1)`, `(2)`, `(3)` and
-  `package-smoke (windows-latest)` as `pass`** — not skipped, cancelled or missing. `gh` exits 0 on a
-  cancelled check, and rerunning an older run cancels the current one. To run them again, put the label
-  on and take it off.
+- **At the LGTM**: `gh pr edit <N> --remove-label in-review`. The Windows jobs start on that head without a
+  new push, and the merge does not wait for them (see the next section). One that fails after the merge
+  still needs a fix, in a new pull request.
+- **Never merge with the label on**: the Windows jobs would never run for that pull request.
 - Leave the label out when the change is about Windows (paths, spawning, `fs.watch`), so each round sees it.
+
+## Merging a pull request without asking
+
+The maintainer has agreed in advance to the merge of a pull request you opened yourself, when all of these hold (#4210):
+
+- **The head you merge is the head that was reviewed**: it has an LGTM and nothing was pushed after it. A merge of `main`
+  is a push too. Pass that commit: `gh pr merge <PR> --merge --match-head-commit <sha>`.
+- **CI passed on that head.** Do not wait for the Windows jobs (`test_windows`, `package-smoke (windows-latest)`) or for
+  macOS, which pull requests do not run: the daily runs cover both. One that has already failed counts as a failure.
+- **Nothing under "Items to Confirm / Review" is waiting for a person's decision.** An item that only tells the reader
+  something does not hold the merge.
+
+**Always ask first**, whatever the review said, for a release, a data migration, a change to authentication or
+permissions, and a change to Firestore rules. When it is not clear whether a change is one of these, ask.
 
 ## Publishing a release
 

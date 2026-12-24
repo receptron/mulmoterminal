@@ -10,6 +10,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Features
 
+- **The Files pane opens a remote file's Preview in a browser tab of its own** (#4211), as it does for a file on this machine: Markdown, JSON, CSV/TSV, a gatecrasher policy and SVG. An HTML page still has no Preview there.
 - **The conversation pane opens beside the terminal** instead of over it (#4244), so it can be read while typing. The expand button still gives it the whole width. `conversationPaneCoversTerminal: true`, or the checkbox in Settings → Terminal keys, opens it over the terminal every time as before.
 - **Bottleneck report** in a repository's Insights (#4204): starts an agent on the new bundled skill `mulmoterminal-repo-report`, for any github.com repository `gh` can read.
   - `collect.mjs`, shipped in the skill, gives every instant a PR was open to one turn (draft, CI, author, review, merge), and reports the hours summed and on the clock, per login, and for what is stuck now; per-check duration, failures, how often it finished last, how long it took to start and how long it alone kept PRs waiting (#4206), the latter also for jobs named alike before `(…)` together; how much of the CI turn passed before the check that finished last started; cancelled runs and their minutes; merges with a check started and unfinished; and files by share of fix PRs against the repository's own, with fixes in the week before a feature beside those in the week after.
@@ -21,6 +22,8 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- A launch from the panel that had to wait, for a new worktree or for its folder to be checked, came up over a terminal you had enlarged in the meantime (#4290). It now starts behind that terminal, which keeps the screen and the keyboard.
+- With the tiles sorted by status or priority over more than one page, starting a chat could turn to a page the chat was not on (#4283). The grid now turns to the page that has it.
 - A chat still being started took the keyboard from another tile of the same page that you had begun to type in (#4282), and closed the GitHub board with a reply still being typed there. It now gets its cell and leaves the keyboard, or the screen, where you are typing.
 - With the grid full, a session started from an issue, the Library (promote, tidy), a skill evaluation's draft or a chat button got no terminal, and the page said nothing or pointed at a cell that was not there (#4289). A bar over every screen now says so until each has a terminal, it is dismissed or the page is reloaded. Once a terminal is closed, **Open** gives them one, except those that ended or that another window already has open.
 - Settings → Directory appearance showed **Use a project's own favicon** as on after `autoDirIcon: false` had turned it off (#4293). The icons themselves followed the setting.

@@ -356,18 +356,18 @@ describe("a remote terminal that arrives after the user went to another", () => 
   });
 });
 
-// A chat the server started turns the page by where it is inserted, and the sort puts the remote cell there alone.
+// A chat the server started turns to the page it is on, here one with a remote cell that has not come yet.
 describe("a page turned by a cell the server added", () => {
   it("leaves the keyboard in a field over the grid", async () => {
-    const grid = await open([FIRST - 1], FIRST, null, {}, "priority");
-    const field = document.body.appendChild(document.createElement("input"));
-    field.focus();
+    const grid = await open([FIRST], FIRST + 1);
     placeSpawnedChat({ id: sessionOf(30), agent: "claude", draft: false }, { reveal: false });
     await flushPromises();
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
     const shown = grid.findComponent(Grid).props("cells");
-    expect(shown.map((cell) => cell.uid)).toEqual([FIRST - 1]);
+    expect(shown.map((cell) => cell.uid)).toEqual([FIRST, FIRST + 1]);
     await hostsAnswer();
-    expect(document.querySelector(`[data-terminal="${FIRST - 1}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-terminal="${FIRST}"]`)).not.toBeNull();
     expect(document.activeElement).toBe(field);
     field.remove();
   });
