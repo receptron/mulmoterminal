@@ -58,9 +58,9 @@ const reviewRefusal = (settings: ReviewSettings | string): string | null => (typ
 
 /** Asked right before the spawn, while the launch holds its claim on the worktree: a new one could have been entered too. */
 const whereNobodyWorks =
-  (clone: string, spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
+  (repo: string, clone: string, spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
   async (worktree, seed, branch) => {
-    await requireWorktreeOf(clone, worktree, branch);
+    await requireWorktreeOf({ clone, repo, branch }, worktree);
     await requireNoAgentIn(worktree);
     return spawnSeeded(worktree, seed, branch);
   };
@@ -98,7 +98,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
     newSessionId: randomUUID,
     startWork: (repo, issue, dir, spawnSeeded) =>
-      startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(dir, spawnSeeded), occupancyOf: certainOccupancy }),
+      startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),

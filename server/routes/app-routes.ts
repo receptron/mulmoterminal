@@ -58,7 +58,8 @@ import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountIssueSessions, type SavedIssueWork } from "./issue-sessions-on-host.js";
 import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
-import { agentAtWorkOnHost, isAtWorkOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
+import { agentAtWorkOnHost, isAtWorkOnHost, isGoneOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
+import { requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
@@ -314,7 +315,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     spawn: deps.spawnIssueSession,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
-    isRunning: isAtWorkOnHost,
+    requireNoAgentIn,
   });
 }
 
@@ -342,7 +343,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
     agentOf: agentAtWorkOnHost,
-    close,
+    close: async (session) => close(session) && (await isGoneOnHost(session)),
     workspaces,
   });
   return mountIssueSessions(app, {

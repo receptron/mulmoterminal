@@ -43,6 +43,12 @@ const loopWith = (rounds: ReviewRound[], extra: Partial<ReviewLoop> = {}): Revie
 const request = { author: AUTHOR, reviewer: REVIEWER, head: HEAD };
 
 describe("parseReviewRequest / parseEndRequest", () => {
+  it("knows a repository named with its host as the same one", () => {
+    expect(parseReviewRequest({ repo: "github.com/Owner/repo", pr: 7 })).toMatchObject({ repo: "Owner/repo" });
+    expect(parseEndRequest({ repo: "github.com/Owner/repo", pr: 7 })).toMatchObject({ repo: "Owner/repo" });
+    expect(parseEndRequest({ repo: "gitlab.com/group/repo", pr: 7 })).toMatchObject({ repo: "gitlab.com/group/repo" });
+  });
+
   it("accepts a repository, a PR number and a reviewer session", () => {
     expect(parseReviewRequest({ repo: " owner/repo ", pr: 7, reviewer: REVIEWER })).toEqual({ ok: true, repo: "owner/repo", pr: 7, reviewer: REVIEWER });
     expect(parseEndRequest({ repo: "owner/repo", pr: 7 })).toEqual({ ok: true, repo: "owner/repo", pr: 7 });

@@ -25,6 +25,7 @@ let toAuthor: string[];
 let reviewerHeld: boolean;
 let lookAtPr: () => Promise<void>;
 let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
+let close: ReviewLoopRouteDeps["close"];
 let reviewerGone: boolean;
 /** The author runs in tmux with no terminal here, as after a restart of the server. */
 let authorUnopened: boolean;
@@ -63,6 +64,7 @@ beforeEach(async () => {
   [reviewerGone, unreadable, nextLook, authorUnopened] = [false, false, null, false];
   lookAtPr = async () => {};
   startReviewer = vi.fn();
+  close = async () => true;
   const spawned = createSpawnedSessions();
   spawned.recordSpawn(REVIEWER, AUTHOR);
   rememberSent = vi.spyOn(spawned, "rememberSent");
@@ -89,7 +91,7 @@ beforeEach(async () => {
       const hasNoTerminal = session === REVIEWER ? reviewerGone : authorUnopened;
       return hasNoTerminal ? undefined : "codex";
     },
-    close: () => true,
+    close: (session) => close(session),
     workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
   const app = { post: (path: string, handler: Handler) => (routes[path] = handler) } as unknown as Express;
@@ -239,4 +241,31 @@ it("does not say that the reviewer waits for the user once it has stopped, befor
   nextLook = null;
   look();
   await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/is no longer running/)]));
+});
+
+it("ends a reviewer that no review waits for any more before the next one is started", async () => {
+  await firstRoundOver();
+  await call("/api/plugin/endReview");
+  const order: string[] = [];
+  let started = (): void => {};
+  startReviewer = async () => {
+    order.push("start");
+    if (order.length > 1) return "no more";
+    await new Promise<void>((resolve) => (started = resolve));
+    return { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w" };
+  };
+  close = async () => {
+    await aWhile();
+    order.push("closed");
+    return true;
+  };
+  const ask = async () => routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: () => undefined });
+  const first = ask();
+  await vi.waitFor(() => expect(order).toEqual(["start"]));
+  await call("/api/plugin/endReview");
+  const next = ask();
+  await aWhile();
+  started();
+  await Promise.all([first, next]);
+  expect(order).toEqual(["start", "closed", "start"]);
 });

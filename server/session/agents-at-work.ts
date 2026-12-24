@@ -103,18 +103,22 @@ export function isAtWorkOnHost(session: string): boolean {
 /** It runs in tmux with no terminal here to type into. */
 export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(session) && isAtWorkOnHost(session);
 
-const agentsWithoutClient = new Map<string, SessionAgent>();
+type AgentHere = Pick<PtyEntry, "cwd"> & { agent: SessionAgent };
+const agentsWithoutClient = new Map<string, AgentHere>();
 
 /** Its terminal here has exited, and tmux still holds it. Asked for before the terminal is forgotten. */
 export function noteClientLost(session: string): void {
-  const agent = ptys.get(session)?.agent;
-  if (agent !== undefined) agentsWithoutClient.set(session, agent);
+  const client = ptys.get(session);
+  if (client !== undefined) agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd });
   heldSessions.note(session);
 }
 
 /** The agent at work in the session, also while it has lost its terminal here. */
 export const agentAtWorkOnHost = (session: string): SessionAgent | undefined =>
-  isAtWorkOnHost(session) ? (ptys.get(session)?.agent ?? agentsWithoutClient.get(session)) : undefined;
+  isAtWorkOnHost(session) ? (ptys.get(session) ?? agentsWithoutClient.get(session))?.agent : undefined;
+
+/** What had a terminal here, and is at work now, also while it has lost that. */
+export const agentsHere = (): [string, AgentHere][] => [...agentsWithoutClient, ...ptys].filter(([session]) => isAtWorkOnHost(session));
 
 /** Whether it is certain that nothing of the session is left, a shell beside the agent included. */
 export async function isGoneOnHost(session: string): Promise<boolean> {

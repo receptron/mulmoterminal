@@ -37,7 +37,7 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
     spawn,
     recordSpawn,
     markVisible,
-    isRunning: () => false,
+    requireNoAgentIn: async () => undefined,
     ...overrides,
   };
   return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, markVisible };
@@ -59,9 +59,18 @@ describe("reviewWorkspaces.start", () => {
     const { workspaces, gitCalls, spawn, recordSpawn, markVisible } = setup();
     expect(await workspaces.start(SPEC)).toEqual({ session: "rev-1", workspace: WORKSPACE });
     expect(gitCalls.map(([, args]) => args)).toEqual(["fetch --quiet origin pull/7/head", `worktree add --quiet --detach ${WORKSPACE} ${HEAD}`]);
-    expect(spawn).toHaveBeenCalledWith("codex", WORKSPACE, SPEC.seed, true, null, { networkAccess: true, neverAsk: true });
+    expect(spawn).toHaveBeenCalledWith("codex", WORKSPACE, SPEC.seed, true, null, { networkAccess: true, neverAsk: true, alone: true });
     expect(recordSpawn).toHaveBeenCalledWith("rev-1", AUTHOR);
     expect(markVisible).toHaveBeenCalledWith("rev-1", "codex");
+  });
+
+  it("touches nothing where somebody works, or may work", async () => {
+    const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockRejectedValue(new Error("session s already works in it"));
+    const { workspaces, gitCalls, spawn } = setup({ requireNoAgentIn });
+    await expect(workspaces.start(SPEC)).rejects.toThrow("session s already works in it");
+    expect(requireNoAgentIn).toHaveBeenCalledWith(WORKSPACE);
+    expect(gitCalls).toEqual([]);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("starts nothing without a clone", async () => {
@@ -141,40 +150,37 @@ describe("reviewWorkspaces.move / drop", () => {
   });
 });
 
-describe("the worktree of a pull request with two reviewers", () => {
+describe("the worktree of a pull request that gets another reviewer", () => {
   const ids = (): SpawnIssueSession => {
     const names = ["rev-1", "rev-2"];
     return async (agent) => ({ sessionId: names.shift() ?? "", agent, seedRuns: true });
   };
   const by = (reviewer: string): ReviewLoop => ({ ...loopOn(WORKSPACE), reviewer });
 
-  it("goes with the last of them that runs, in whatever order they leave", async () => {
-    const running = new Set(["rev-1", "rev-2"]);
-    const { workspaces, present } = setup({ spawn: ids(), isRunning: (session) => running.has(session) });
+  it("stays while anybody works in it, or may, and goes at the next chance", async () => {
+    const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockResolvedValue(undefined);
+    const { workspaces, present } = setup({ requireNoAgentIn });
     await workspaces.start(SPEC);
-    await workspaces.start(SPEC);
+    requireNoAgentIn.mockRejectedValueOnce(new Error("session s already works in it"));
     await workspaces.drop(by("rev-1"));
     expect(present.has(WORKSPACE)).toBe(true);
-    await workspaces.drop(by("rev-2"));
+    await workspaces.drop(by("rev-1"));
     expect(present.has(WORKSPACE)).toBe(false);
   });
 
-  it("stays for the one before, which runs, when the next one leaves first", async () => {
-    const running = new Set(["rev-1", "rev-2"]);
-    const { workspaces, present } = setup({ spawn: ids(), isRunning: (session) => running.has(session) });
-    await workspaces.start(SPEC);
-    await workspaces.start(SPEC);
-    running.delete("rev-2");
-    await workspaces.drop(by("rev-2"));
+  it("stays when a reviewer could not be started because somebody else had come", async () => {
+    let isTaken = false;
+    const { workspaces, present } = setup({
+      spawn: async () => {
+        isTaken = true;
+        throw new Error("session s already works in it");
+      },
+      requireNoAgentIn: async () => {
+        if (isTaken) throw new Error("session s already works in it");
+      },
+    });
+    expect(await workspaces.start(SPEC)).toMatch(/could not start the reviewer: session s already works/);
     expect(present.has(WORKSPACE)).toBe(true);
-  });
-
-  it("goes though the one before was never closed, once that one does not run", async () => {
-    const { workspaces, present } = setup({ spawn: ids() });
-    await workspaces.start(SPEC);
-    await workspaces.start(SPEC);
-    await workspaces.drop(by("rev-2"));
-    expect(present.has(WORKSPACE)).toBe(false);
   });
 
   /** What was not made to wait has had its chance to go on by then. */
@@ -195,11 +201,22 @@ describe("the worktree of a pull request with two reviewers", () => {
       return { ok: true, stdout: `worktree ${WORKSPACE}` };
     };
     const worktree = { git, exists: (dir: string) => inner.present.has(dir), isSymlink: () => false, realpath: (dir: string) => dir };
-    return { ...setup({ worktree, spawn: ids(), isRunning: (session) => session === "rev-2" }), present: inner.present, hold };
+    const inside = new Set<string>();
+    const spawnNext = ids();
+    // Only the second is asked about: the first one is closed before it is dropped.
+    const spawn: SpawnIssueSession = async (...of) => {
+      const next = await spawnNext(...of);
+      if (next.sessionId === "rev-2") inside.add(next.sessionId);
+      return next;
+    };
+    const requireNoAgentIn = async (): Promise<void> => {
+      if (inside.size > 0) throw new Error("taken");
+    };
+    return { ...setup({ worktree, spawn, requireNoAgentIn }), present: inner.present, hold, inside };
   }
 
   it("is made anew for one that comes while it is being removed", async () => {
-    const { workspaces, present, hold } = heldGit("remove");
+    const { workspaces, present, hold, inside } = heldGit("remove");
     await workspaces.start(SPEC);
     hold.isOn = true;
     const leaving = workspaces.drop(by("rev-1"));
@@ -212,6 +229,7 @@ describe("the worktree of a pull request with two reviewers", () => {
     expect(present.has(WORKSPACE)).toBe(true);
     // It is still known as one that this server made.
     expect(await workspaces.move(by("rev-2"), NEXT)).toBeNull();
+    inside.clear();
     await workspaces.drop(by("rev-2"));
     expect(present.has(WORKSPACE)).toBe(false);
   });

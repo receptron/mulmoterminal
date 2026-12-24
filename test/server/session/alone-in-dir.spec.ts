@@ -1,0 +1,73 @@
+// @vitest-environment node
+import { beforeEach, expect, it, vi } from "vitest";
+import { TERMINAL_AGENTS } from "../../../common/sessionAgent.js";
+import { takeScratchHome } from "../../support/scratchHome.js";
+
+vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: () => false }));
+
+const scratch = takeScratchHome("mt-alone-");
+const { requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
+const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
+const { heldSessions, noteClientLost } = await import("../../../server/session/agents-at-work.js");
+const { ptys } = await import("../../../server/session/registry.js");
+scratch.release();
+
+let DIR = "/wt/0";
+let nth = 0;
+const enter = (session: string, cwd: string, agent = "claude"): void => void ptys.set(session, { cwd, agent } as never);
+beforeEach(() => {
+  ptys.clear();
+  // One that has lost its terminal is known for good.
+  nth += 1;
+  DIR = `/wt/${nth}`;
+});
+
+it("sees an agent with a terminal in the directory or below it, but no shell, nor an agent that has ended", () => {
+  enter("shell", DIR, "shell");
+  enter("beside", `${DIR}-2`);
+  expect(agentHereIn(DIR)).toBeUndefined();
+  enter("below", `${DIR}/server`, "codex");
+  expect(agentHereIn(DIR)).toBe("below");
+  const over = vi.spyOn(heldSessions, "isAgentOver").mockImplementation((session) => session === "below");
+  expect(agentHereIn(DIR)).toBeUndefined();
+  over.mockRestore();
+});
+
+it("sees one that has lost its terminal here and runs on", () => {
+  enter("lost", DIR);
+  noteClientLost("lost");
+  ptys.clear();
+  expect(agentHereIn(DIR)).toBe("lost");
+  const has = vi.spyOn(heldSessions, "has").mockReturnValue(false);
+  expect(agentHereIn(DIR)).toBeUndefined();
+  has.mockRestore();
+});
+
+it("holds only the one that is to start alone, and only while it starts", async () => {
+  enter("first", DIR);
+  expect(() => requireStillAlone("second")).not.toThrow();
+  await expect(startAlone("second", DIR, async () => requireStillAlone("second"))).rejects.toThrow(`session first already works in ${DIR}`);
+  await startAlone("second", DIR, async () => requireStillAlone("third"));
+  expect(() => requireStillAlone("second")).not.toThrow();
+  ptys.clear();
+  await startAlone("second", DIR, async () => requireStillAlone("second"));
+});
+
+/** Each spawner ends where the terminal is registered, which is where it is asked. */
+const spawnerWhereAnotherCame = () => {
+  const start = (session: string): never => {
+    enter("first", DIR);
+    requireStillAlone(session);
+    return {} as never;
+  };
+  return createIssueSessionSpawner({
+    ...{ spawnClaudePty: start, spawnCodexPty: start, spawnCopilotPty: start, spawnCursorPty: start },
+    ...{ spawnAntigravityPty: start, spawnGrokPty: start, spawnMusePty: start },
+    ...{ groupsFor: async () => null, syncCursorMcp: async () => undefined, reserveWorktreeEnv: async () => undefined, bindAccount: async () => undefined },
+  } as never);
+};
+
+it.each(TERMINAL_AGENTS)("asks for %s when it is told to, and otherwise starts it beside another as before", async (agent) => {
+  await expect(spawnerWhereAnotherCame()(agent, DIR, "seed", true, null, { alone: true })).rejects.toThrow("session first already works in");
+  await expect(spawnerWhereAnotherCame()(agent, DIR, "seed", true, null)).resolves.toMatchObject({ agent });
+});

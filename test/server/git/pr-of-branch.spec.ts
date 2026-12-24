@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import { fetchBranchPr, parseBranchPr } from "../../../server/git/pr-of-branch.js";
+import { fetchBranchPr, MAX_ROWS, parseBranchPr } from "../../../server/git/pr-of-branch.js";
 import { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 
 const runGh = vi.hoisted(() => vi.fn<(args: string[]) => Promise<{ ok: boolean; stdout: string; stderr: string }>>());
@@ -43,6 +43,14 @@ describe("parseBranchPr", () => {
     const row = `{"number":13,"state":"MERGED","mergedAt":"${AFTER}","isCrossRepository":${isFork}}`;
     expect(parse(`[${row}]`)).toBeNull();
     expect(parse(`[${row},{"isCrossRepository":false,"number":9,"state":"OPEN"}]`)).toEqual({ number: 9, state: "OPEN" });
+  });
+
+  it("is not known to be missing when the list was full: it may be behind those of forks", () => {
+    const fork = { number: 13, state: "OPEN", isCrossRepository: true };
+    const full = Array.from({ length: MAX_ROWS }, () => fork);
+    expect(parse(JSON.stringify(full))).toBe(PR_UNREADABLE);
+    expect(parse(JSON.stringify(full.slice(1)))).toBeNull();
+    expect(parse(JSON.stringify([...full.slice(1), { ...fork, number: 9, isCrossRepository: false }]))).toEqual({ number: 9, state: "OPEN" });
   });
 
   // #3440: the issue's branch keeps its name, so a PR an earlier attempt closed is still listed.
@@ -93,9 +101,21 @@ describe("parseBranchPr", () => {
 it("asks github.com, whatever host gh would take by itself", async () => {
   runGh.mockResolvedValue({ ok: true, stdout: "[]", stderr: "" });
   expect(await fetchBranchPr("o/r", "issue/7", STARTED)).toBeNull();
-  const args = runGh.mock.calls[0]?.[0] ?? [];
-  expect(args.slice(0, 6)).toEqual(["pr", "list", "--repo", "github.com/o/r", "--head", "issue/7"]);
-  expect(args[args.indexOf("--json") + 1]?.split(",")).toContain("isCrossRepository");
+  const fields = "number,state,closedAt,mergedAt,isCrossRepository";
+  expect(runGh.mock.calls[0]?.[0]).toEqual([
+    "pr",
+    "list",
+    "--repo",
+    "github.com/o/r",
+    "--head",
+    "issue/7",
+    "--state",
+    "all",
+    "--json",
+    fields,
+    "--limit",
+    String(MAX_ROWS),
+  ]);
   runGh.mockResolvedValue({ ok: false, stdout: "", stderr: "" });
   expect(await fetchBranchPr("o/r", "issue/7", STARTED)).toBe(PR_UNREADABLE);
 });

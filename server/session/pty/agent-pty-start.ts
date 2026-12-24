@@ -11,6 +11,7 @@ import { noteAgentStarted, noteStillAsking, settleAttached } from "../agent-star
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
 import { heldSessions } from "../agents-at-work.js";
+import { requireStillAlone } from "../alone-in-dir.js";
 import type { PtyEntry } from "../types.js";
 
 const SESSION_ID_ENV = "MULMOTERMINAL_SESSION_ID";
@@ -73,6 +74,7 @@ function settleOnFirstOutput(sessionId: string, term: PtyEntry["term"]): void {
 export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const { sessionId, ws, cwd, agent, file, args, spawnEnv, note, asksFirst = false } = start;
   const awaitsHook = agent === "claude" || asksFirst;
+  requireStillAlone(sessionId);
   const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook));
   const spawnedAtMs = Date.now();
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));

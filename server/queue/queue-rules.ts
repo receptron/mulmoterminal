@@ -125,7 +125,8 @@ export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker
 
 export const hold = (item: QueuedIssue, held: HeldReason, detail: string | null = null): QueuedIssue => ({ ...item, state: "held", held, detail });
 
-export const done = (item: QueuedIssue, detail: string | null = null): QueuedIssue => ({ ...item, state: "done", held: null, detail });
+/** The user's approval was for this work alone: the issue may be opened again. */
+export const done = (item: QueuedIssue, detail: string | null = null): QueuedIssue => ({ ...item, state: "done", isApproved: false, held: null, detail });
 
 export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   const failed = { ...item, state: "queued" as const, failedStarts: item.failedStarts + 1, detail };

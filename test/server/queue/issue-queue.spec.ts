@@ -335,6 +335,23 @@ describe("a start", () => {
     expect(saved()[0]?.title).toBe("Title 7");
   });
 
+  it("needs the user's word again once that work is done and the issue is open again", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    world.disk = saved().map((item) => ({ ...item, isApproved: true }));
+    world.facts.set(7, { ...INSIDE, isFromInside: false });
+    world.limit = 1;
+    restart();
+    await settled();
+    world.pr = { number: 3, state: "MERGED" };
+    await watched();
+    expect(stateOf(7)).toBe("done");
+    spawn.mockClear();
+    expect(await world.starter.start(ask(7), "helper")).toContain("o/r#7");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it("is not made once its repository lost what an implementer needs, and says why", async () => {
     world.limit = 0;
     await world.queue.add(ask(7), USER);

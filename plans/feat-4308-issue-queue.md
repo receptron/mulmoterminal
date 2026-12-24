@@ -61,10 +61,13 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   Copilot's sessions cannot tell. That counts as a failed start, so after a few it is the user's to look at. The launcher keeps its old rule, since a user is watching there.
   Right before the start, with the launch's claim held, no agent may be in the worktree at all, a new one included: by where tmux says that each agent's pane was started, and by the
   terminals here. That finds one whose conversation no list has. psmux names no
-  directory, so there it goes by the one that was remembered for the session, a shell's too, and by Cursor's own store.
+  directory, so there it goes by the one that was remembered for the session, a shell's too. One that nothing is known of could be anywhere: nothing starts
+  until it has ended. It is asked once more as the agent's terminal is registered, with nothing awaited between, since other launches do not wait for this one.
 - **What is worked on is the very thing that was asked for.** Issues and pull requests are asked of github.com whatever host `gh` takes by itself, a pull request from a fork is not the
   implementer's, and a worktree is entered, or removed, only while it still is one of that clone, on that issue's branch.
-- **A review worktree is made, moved and removed one step at a time.** So a removal and the next reviewer's checkout cannot meet.
+- **A review worktree is made, moved and removed one step at a time.** So a removal and the next reviewer's checkout cannot meet. The next reviewer is put there
+  only where nobody works, by the same rule: one that could not be closed keeps it, and so does the
+  worktree itself: it is removed only where nobody works.
   Not covered, as before: an agent that the user opens in a folder inside the worktree, for the launcher asks only about the very folder it starts in.
 - **A prompt counts as sent only when its terminal was open for all of it.** One that has closed takes what is written to it without a word.
 - **A start that could not even be saved says so** in the list, and is tried again by every pass.
