@@ -20,10 +20,9 @@ describe("flagEffect", () => {
     expect(flagEffect(at({ waiting: true }), "waiting", true, "Notification", NOW)).toEqual({ next: null, rearmReap: false });
   });
 
-  // The difference the duplication was hiding: working re-arms the reap when it goes FALSE
-  // (a finished turn may be waiting on the user), waiting re-arms when it goes TRUE.
-  it("re-arms the reap when working goes false, not when it goes true", () => {
-    expect(flagEffect(at(), "working", true, "UserPromptSubmit", NOW).rearmReap).toBe(false);
+  // A turn that starts has to be taken off the timer armed while the session was idle.
+  it("re-arms the reap when working goes either way", () => {
+    expect(flagEffect(at(), "working", true, "UserPromptSubmit", NOW).rearmReap).toBe(true);
     expect(flagEffect(at({ working: true }), "working", false, "Stop", NOW).rearmReap).toBe(true);
   });
 

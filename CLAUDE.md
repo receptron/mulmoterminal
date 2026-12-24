@@ -340,6 +340,21 @@ monolith that also documented it was missed.
 section's own copy what the skill does that the controls above it can't — a button that looks like
 a slower way to do what the UI already does is not pressed.
 
+## Hold the Windows jobs while review rounds are pushing
+
+Every push to a pull request queues Windows jobs, and most of those pushes are superseded by the next
+review round. The `in-review` label holds them back (`.github/workflows/windows-pr.yaml`):
+
+- **Starting a review loop**: once `gh pr checks <N>` lists the PR's checks, run
+  `gh pr edit <N> --add-label in-review`. Not `gh pr create --label`: the two events race, and when the
+  one without the label starts last, the Windows jobs run anyway. The check "Windows held by the
+  in-review label" is then red on purpose — it is not a finding to fix.
+- **At the LGTM**: `gh pr edit <N> --remove-label in-review`. The Windows jobs start on that head without a
+  new push, and the merge does not wait for them (see the next section). One that fails after the merge
+  still needs a fix, in a new pull request.
+- **Never merge with the label on**: the Windows jobs would never run for that pull request.
+- Leave the label out when the change is about Windows (paths, spawning, `fs.watch`), so each round sees it.
+
 ## Merging a pull request without asking
 
 The maintainer has agreed in advance to the merge of a pull request you opened yourself, when all of these hold (#4210):

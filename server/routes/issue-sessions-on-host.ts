@@ -21,6 +21,7 @@ import { getMaxIssueSessions } from "../config/config-routes.js";
 import { markUnplacedSession } from "../session/registry.js";
 import { ptys } from "../session/registry.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
+import { startedSessions } from "../session/started-sessions.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 
 export interface IssueSessionsHost {
@@ -59,9 +60,9 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Issue
     cloneOf,
     startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
-    recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
+    recordSpawn: (child, parent) => (parent === null ? startedSessions.note(child) : spawnedSessions.recordSpawn(child, parent)),
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
-    noteStarted: queue.noteStarted,
+    records: queue,
     now: () => Date.now(),
   });
   mountIssueQueueTool(app, queue);
@@ -73,6 +74,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Issue
     blocked: (session) => inputHeld(ask, session),
     deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
+    noteEnded: queue.noteEnded,
     closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
   });
   return queue;

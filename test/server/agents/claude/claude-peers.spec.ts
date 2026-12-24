@@ -6,6 +6,7 @@ import {
   MAX_PEER_NAME_CHARS,
   parseClaudePeer,
   parsePsStartTimes,
+  isInConversation,
   peerNameFor,
   START_TOLERANCE_MS,
   tmuxSessionOf,
@@ -127,6 +128,26 @@ describe("tmuxSessionOf", () => {
     [42, null],
   ])("%j -> %j", (target, session) => {
     expect(tmuxSessionOf(target)).toBe(session);
+  });
+});
+
+describe("isInConversation", () => {
+  const here = (over: Partial<ClaudePeer>): ClaudePeer => peer({ tmuxSession: "mt-s-1", sessionId: "s-1", ...over });
+  it.each([
+    ["the claude there says so", [here({})], true],
+    ["it has moved on", [here({ sessionId: "next" })], false],
+    ["it does not say", [here({ sessionId: null })], false],
+    ["only another tmux session's says so", [here({ tmuxSession: "mt-s-2" }), here({ tmuxSession: null })], false],
+    ["two there disagree", [here({}), here({ sessionId: "next" })], false],
+    ["two there say so, in panes of their own", [here({}), here({})], false],
+    ["what disagrees was started by a program", [here({}), here({ sessionId: "next", startedBy: "program" })], true],
+    ["one in another tmux session is in it too", [here({}), here({ tmuxSession: "mt-s-2" })], false],
+    ["one outside tmux is in it too", [here({}), here({ tmuxSession: null })], false],
+    ["what else is in it was started by a program", [here({}), here({ tmuxSession: null, startedBy: "program" })], true],
+    ["one elsewhere is in another", [here({}), here({ tmuxSession: "mt-s-2", sessionId: "other" })], true],
+    ["only a program says so", [here({ startedBy: "program" })], false],
+  ])("when %s", (_when, peers, expected) => {
+    expect(isInConversation(peers, "mt-s-1", "s-1")).toBe(expected);
   });
 });
 

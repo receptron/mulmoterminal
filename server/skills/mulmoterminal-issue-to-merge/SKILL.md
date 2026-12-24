@@ -49,9 +49,10 @@ lets MulmoTerminal tell that session you are waiting for the user. Ask here, in 
   (`Closes #N` only when it addresses all of it).
 
 **Something else that needs doing** — a separate fault, a follow-up you decided to leave out — does not go into
-this PR. File it as an issue that says it came out of this work, then queue it with
-`manageIssueQueue { action: "add", repo, issue }`: MulmoTerminal has it done in its turn. Only an issue you filed during
-this work; for an older one, tell the user. Without that tool, name the issue in your report.
+this PR. File it as an issue that says it came out of this work. When another session or the issue queue started you,
+queue it with `manageIssueQueue { action: "add", repo, issue }`: MulmoTerminal has it done in its turn. Only an issue you
+filed during this work; for an older one, tell the user. When the user started you directly, ask them before you queue
+it: from their own terminal it goes in as their request. Without that tool, name the issue in your report.
 
 ## 4. Review loop
 

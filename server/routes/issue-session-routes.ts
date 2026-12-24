@@ -9,7 +9,8 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import type { SpawnedSession, StartIssueWorkResult } from "../git/issue-work.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
-import { issueKey } from "../../common/issueQueue.js";
+import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
+import type { StartRecords } from "../queue/issue-queue.js";
 import { messageOf } from "../errors.js";
 import {
   implementerSeed,
@@ -37,12 +38,12 @@ export interface IssueSessionRouteDeps {
   startWork: (repo: string, issue: number, dir: string, spawnSeeded: (cwd: string, seed: string) => Promise<SpawnedSession>) => Promise<StartedWork>;
   /** Start the agent in the worktree, running `seed`, with every GUI tool. */
   spawn: (agent: FullGuiMcpAgent, cwd: string, seed: string) => Promise<SpawnedSession>;
-  /** The caller may now sendToSession to the implementer. */
-  recordSpawn: (child: string, parent: string) => void;
+  /** The parent may now sendToSession to the implementer, and it does not speak for the user. */
+  recordSpawn: (child: string, parent: string | null) => void;
   /** Give the implementer a cell, as a visible spawnBackgroundChat session gets one. */
   markVisible: (session: string, agent: FullGuiMcpAgent) => void;
-  /** It is saved, so that it is followed after a restart of the server too. */
-  noteStarted: (entry: IssueSession, title: string | null) => void;
+  /** Each start is saved, so that it is followed after a restart of the server too. */
+  records: StartRecords;
   now: () => number;
 }
 
@@ -70,8 +71,14 @@ function workFailure(deps: IssueSessionRouteDeps, request: StartRequest, work: S
   return `Could not start ${request.repo}#${request.issue}: ${work.reason ?? "failed"}${detail}.`;
 }
 
+/** The implementer and its issue's title. */
+interface Implementer {
+  entry: IssueSession;
+  title: string | null;
+}
+
 /** The implementer, recorded, or why there is none. */
-async function startImplementer(deps: IssueSessionRouteDeps, parent: string | null, request: StartRequest, dir: string): Promise<IssueSession | string> {
+async function startImplementer(deps: IssueSessionRouteDeps, parent: string | null, request: StartRequest, dir: string): Promise<Implementer | string> {
   // Taken as the agent is spawned, after the worktree was found or cut: an earlier attempt's PR that
   // closes while that runs is still an earlier attempt's.
   const spawnedAt = { ms: deps.now() };
@@ -92,10 +99,9 @@ async function startImplementer(deps: IssueSessionRouteDeps, parent: string | nu
     prUnreadable: 0,
   };
   deps.sessions.set(entry.session, entry);
-  if (parent !== null) deps.recordSpawn(entry.session, parent);
-  deps.noteStarted(entry, work.issue?.title || null);
+  deps.recordSpawn(entry.session, parent);
   deps.markVisible(entry.session, request.agent);
-  return entry;
+  return { entry, title: work.issue?.title || null };
 }
 
 /** Starts implementers up to the limit, for startIssueSession and for the issue queue alike. */
@@ -104,8 +110,9 @@ export interface IssueStarter {
   hasPlace: () => boolean;
   /** The implementer at work on this issue. */
   atWorkOn: (issue: { repo: string; issue: number }) => IssueSession | undefined;
-  /** The implementer, or why there is none. `parent` is the session told about it, or null when the queue starts it. */
-  start: (request: StartRequest, parent: string | null) => Promise<IssueSession | string>;
+  /** The implementer, or why there is none. `parent` is the session told about it. The queue starts one with none, and
+   *  only while its issue is as it was `seen`. */
+  start: (request: StartRequest, parent: string | null, seen?: QueuedIssue) => Promise<IssueSession | string>;
 }
 
 export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
@@ -113,7 +120,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
   const running = (): number => runningCount(deps.sessions.values(), deps.isRunning, starting.size);
-  const attempt = async (request: StartRequest, parent: string | null): Promise<IssueSession | string> => {
+  const attempt = async (request: StartRequest, parent: string | null): Promise<Implementer | string> => {
     try {
       const dir = await deps.cloneOf(request.repo);
       if (dir === null) return `${request.repo} has no clone configured here, so there is nowhere to cut its worktree.`;
@@ -122,19 +129,42 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
       return `Could not start ${request.repo}#${request.issue}: ${messageOf(err)}`;
     }
   };
+  const atWorkOn: IssueStarter["atWorkOn"] = (issue) => runningFor(deps.sessions.values(), issue, deps.isRunning);
+  const saveAndAttempt = async (request: StartRequest, parent: string | null, seen?: QueuedIssue): Promise<IssueSession | string> => {
+    const claim = await deps.records.claim(request, seen);
+    if (claim === null) return `${request.repo}#${request.issue} is not waiting in the queue any more.`;
+    const made = await attempt(request, parent);
+    if (typeof made === "string") {
+      await claim.failed(made);
+      return made;
+    }
+    await claim.started(made.entry, made.title);
+    return made.entry;
+  };
   return {
     running,
     hasPlace: () => running() < deps.limit(),
-    atWorkOn: (issue) => runningFor(deps.sessions.values(), issue, deps.isRunning),
-    async start(request, parent) {
+    atWorkOn,
+    async start(request, parent, seen) {
+      const name = `${request.repo}#${request.issue}`;
+      try {
+        const notReady = await deps.records.notReady();
+        if (notReady !== null) return notReady;
+      } catch (err) {
+        return `${name} was not started: the saved issues could not be read: ${messageOf(err)}`;
+      }
+      const already = atWorkOn(request);
+      if (already) return `${name} is already being worked on by session ${already.session}.`;
       const refusal = limitRefusal(running(), deps.limit());
       if (refusal !== null) return refusal;
       const key = issueKey(request);
-      if (starting.has(key)) return `${request.repo}#${request.issue} is being started already.`;
+      if (starting.has(key)) return `${name} is being started already.`;
       starting.add(key);
-      return attempt(request, parent).finally(() => {
-        starting.delete(key);
-      });
+      return saveAndAttempt(request, parent, seen)
+        .catch((err: unknown) => `${name} was not started: that could not be saved: ${messageOf(err)}`)
+        .finally(() => {
+          starting.delete(key);
+        });
     },
   };
 }
@@ -148,8 +178,6 @@ export function mountIssueSessionRoutes(app: Express, deps: IssueSessionRouteDep
     if (!parent) return res.json({ message: "startIssueSession works only from a MulmoTerminal terminal." });
     if (!deps.isGitHub(request.repo))
       return res.json({ message: `${request.repo} is not a GitHub repository; the implementer's skill reads issues and pull requests with gh.` });
-    const already = starter.atWorkOn(request);
-    if (already) return res.json({ message: `${request.repo}#${request.issue} is already being worked on by session ${already.session}.` });
     const entry = await starter.start(request, parent);
     if (typeof entry === "string") return res.json({ message: entry });
     return res.json({ message: startedMessage(entry, starter.running(), deps.limit()), jsonData: { chatId: entry.session } });

@@ -8,6 +8,7 @@ import express from "express";
 import { afterAll, expect, it, vi } from "vitest";
 import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
+import type { QueuedIssue } from "../../../common/issueQueue.js";
 import type { ToolCall } from "../../../server/session/types.js";
 
 const home = vi.hoisted(() => ({ dir: "" }));
@@ -71,6 +72,7 @@ const DIALOG_CALL = {
 };
 let calls: ToolCall[] = [];
 let published: [string, unknown][] = [];
+const queued = vi.fn<() => Promise<QueuedIssue[]>>(async () => []);
 
 function serve() {
   [calls, published] = [[], []];
@@ -82,7 +84,7 @@ function serve() {
     toolStores: { toolCallsStore: { get: async (session: string) => (session === S ? calls : []) } },
   };
   mountPaneAndAskTools(app, deps);
-  mountOverview(app, deps);
+  mountOverview(app, { ...deps, issueQueue: { items: queued, startHeld: async () => false, takeOut: async () => false } });
   const nothing = () => undefined;
   const later = async () => undefined;
   mountHookRoute(app, {
@@ -106,6 +108,13 @@ function serve() {
   ptys.set(S, fakePtyEntry({ agent: "claude" }));
   return routeCall(app);
 }
+
+it("shows the questions also when the issue queue cannot be read, and says that of the queue alone", async () => {
+  const call = serve();
+  expect(await call("/api/overview")).toMatchObject({ body: { issues: [] } });
+  queued.mockRejectedValueOnce(new Error("not JSON"));
+  expect(await call("/api/overview")).toMatchObject({ status: 200, body: { waiting: expect.any(Array), issues: null } });
+});
 
 it("lists what an agent has asked, until it is put away", async () => {
   const call = serve();

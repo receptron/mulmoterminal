@@ -60,6 +60,7 @@ import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-setting
 import { mountIssueSessions } from "./issue-sessions-on-host.js";
 import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
+import { isAtWorkOnHost } from "../queue/issue-queue-on-host.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
@@ -325,6 +326,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): IssueQueueOnHost {
     openQuestion: openQuestionIn(deps),
     ...holdOnHost(agentScreenText),
     turnReader: liveTurnReader,
+    runsUnopened: (session: string) => !ptys.has(session) && isAtWorkOnHost(session),
     sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
@@ -338,6 +340,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): IssueQueueOnHost {
     loops,
     settingsOf: reviewSettingsOf,
     prState: fetchPrReviewState,
+    isRunning: isAtWorkOnHost,
     agentOf: (session) => ptys.get(session)?.agent,
     close,
     workspaces,

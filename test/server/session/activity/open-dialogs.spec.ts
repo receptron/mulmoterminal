@@ -119,12 +119,22 @@ describe("what ends a dialog", () => {
   });
 });
 
-it("never holds two for one agent, and is the same list when nothing changed", () => {
+it("never holds two for one agent but a form beside its permission, and is the same list when nothing changed", () => {
   const { pick } = seededRandom(4225);
   const events = ["PreToolUse", "PostToolUse", "PermissionRequest", "Notification", "Stop", "UserPromptSubmit", "SessionStart"];
   Array.from({ length: 5000 }).reduce<readonly OpenDialog[]>((open, _unused, at) => {
-    const next = nextOpenDialogs(open, { event: pick(events), at, agentId: pick([undefined, "a", "b"]), ...pick<object>([BASH, EDIT, ASK_TOOL]) });
-    expect(new Set(next.map(({ agentId }) => agentId)).size).toBe(next.length);
+    const notificationType = pick([undefined, "permission_prompt", "elicitation_dialog"]);
+    const next = nextOpenDialogs(open, {
+      event: pick(events),
+      notificationType,
+      at,
+      agentId: pick([undefined, "a", "b"]),
+      ...pick<object>([BASH, EDIT, ASK_TOOL]),
+    });
+    const kindsOf = (agent: string | undefined) => next.filter(({ agentId }) => agentId === agent).map(({ kind }) => kind);
+    [undefined, "a", "b"].map(kindsOf).forEach((kinds) => {
+      if (kinds.length > 1) expect(kinds.toSorted()).toEqual(["form", "permission"]);
+    });
     if (JSON.stringify(next) === JSON.stringify(open)) expect(next).toBe(open);
     return next;
   }, []);

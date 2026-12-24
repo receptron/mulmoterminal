@@ -92,6 +92,8 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
       await prGate?.();
       return pr;
     },
+    isRunning: (session) => running.has(session),
+    runsUnopened: () => false,
     agentOf,
     close,
     workspaces: { start: startReviewer, move: moveReviewer, drop: dropWorkspace },

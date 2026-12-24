@@ -26,6 +26,8 @@ let reviewerHeld: boolean;
 let lookAtPr: () => Promise<void>;
 let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
 let reviewerGone: boolean;
+/** The author runs in tmux with no terminal here, as after a restart of the server. */
+let authorUnopened: boolean;
 let unreadable: boolean;
 let rememberSent: ReturnType<typeof vi.spyOn>;
 /** While set, the look at the reviewer's reply does not come round again. */
@@ -58,7 +60,7 @@ beforeEach(async () => {
   toReviewer = async () => {};
   reply = lgtm();
   reviewerHeld = false;
-  [reviewerGone, unreadable, nextLook] = [false, false, null];
+  [reviewerGone, unreadable, nextLook, authorUnopened] = [false, false, null, false];
   lookAtPr = async () => {};
   startReviewer = vi.fn();
   const spawned = createSpawnedSessions();
@@ -80,7 +82,12 @@ beforeEach(async () => {
       await lookAtPr();
       return { open: true, head, ci: "passing" };
     },
-    agentOf: (session) => (reviewerGone && session === REVIEWER ? undefined : "codex"),
+    isRunning: () => true,
+    runsUnopened: (session) => session === AUTHOR && authorUnopened,
+    agentOf: (session) => {
+      const hasNoTerminal = session === REVIEWER ? reviewerGone : authorUnopened;
+      return hasNoTerminal ? undefined : "codex";
+    },
     close: () => true,
     workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
@@ -116,6 +123,20 @@ it("holds a result while the next round is being asked for, and types it when th
   refuse();
   expect(await next).toMatch(/nothing was sent/);
   await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/round 1\/3/)]));
+});
+
+it("keeps the review of an author that runs with no terminal here, and types its result once somebody opens it", async () => {
+  await firstRoundOver();
+  const loop = loops.get("owner/repo#7");
+  [authorUnopened, authorAway] = [true, false];
+  head = "b".repeat(40);
+  expect(await request()).toMatch(/Round 2 of/);
+  await vi.waitFor(() => expect(loop?.rounds).toHaveLength(2));
+  expect(loops.get("owner/repo#7")).toBe(loop);
+  await aWhile();
+  expect(toAuthor).toEqual([]);
+  authorUnopened = false;
+  await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/round 2\/3/)]));
 });
 
 it("types no request once the review is ended while the reviewer's screen is looked at", async () => {

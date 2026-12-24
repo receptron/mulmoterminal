@@ -20,6 +20,7 @@ const spawns = vi.hoisted(() => ({
 vi.mock("../../../../server/infra/process/spawnCapture.js", () => ({ spawnCapture: spawns.sync, spawnCaptureAsync: spawns.async }));
 
 const { sweepIdleSessions, sweepIdleSessionsAsync } = await import("../../../../server/session/reaping/reap-idle-sessions.js");
+const { keepForWork } = await import("../../../../server/session/kept-for-work.js");
 
 const SEED = 3852;
 const CASES = 100;
@@ -99,4 +100,21 @@ describe("sweepIdleSessionsAsync", () => {
     expect(mismatches, `seed ${SEED}`).toEqual([]);
     expect([...outcomes].sort(), "the generated cases reach every decision").toEqual(["heldBack", "reaped", "recent", "unclear"]);
   });
+});
+
+// An implementer waits for days with nobody attached and nothing written (#4308).
+it("spares a session kept for its work, and no other", () => {
+  const [atWork, idle] = IDS;
+  const listed = (lines: string[]): Captured => ({ status: 0, stdout: lines.join("\n"), stderr: "" });
+  const state: TmuxState = {
+    names: listed([`mt-${atWork}`, `mt-${idle}`]),
+    activity: listed([`mt-${atWork} 1`, `mt-${idle} 1`]),
+    clients: listed([]),
+    killStatus: 0,
+  };
+  spawns.sync.mockImplementation((_bin, args) => answer(state, args));
+  keepForWork("spec", (session) => session === atWork);
+  expect(sweepIdleSessions(NOW_MS, IDLE_DAYS)).toMatchObject({ reaped: [idle], heldBack: 1 });
+  keepForWork("spec", () => false);
+  expect(sweepIdleSessions(NOW_MS, IDLE_DAYS).reaped).toEqual([atWork, idle]);
 });

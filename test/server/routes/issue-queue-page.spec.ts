@@ -1,0 +1,55 @@
+// @vitest-environment node
+// The Overview's buttons on the issue queue (#4308). They speak for the user, so a page elsewhere may not press them.
+import { beforeEach, expect, it, vi } from "vitest";
+import express from "express";
+import { mountIssueQueuePage, type IssueQueuePage } from "../../../server/routes/issue-queue-routes.js";
+import { jsonPost, routeCall } from "../../helpers/routeCall";
+
+const startHeld = vi.fn<IssueQueuePage["startHeld"]>();
+const takeOut = vi.fn<IssueQueuePage["takeOut"]>();
+
+beforeEach(() => {
+  startHeld.mockReset().mockResolvedValue(true);
+  takeOut.mockReset().mockResolvedValue(true);
+});
+
+function served() {
+  const app = express();
+  app.use(express.json());
+  mountIssueQueuePage(app, {
+    queue: { items: async () => [], startHeld, takeOut },
+    isAllowedOrigin: (origin?: string) => origin !== "https://elsewhere.example",
+  });
+  return routeCall(app);
+}
+
+const ISSUE = { repo: "o/r", issue: 7 };
+
+it("starts one, and takes one out", async () => {
+  const call = served();
+  expect((await call("/api/issue-queue/start", jsonPost(ISSUE))).status).toBe(200);
+  expect(startHeld).toHaveBeenCalledWith(ISSUE);
+  expect(takeOut).not.toHaveBeenCalled();
+  expect((await call("/api/issue-queue/drop", jsonPost(ISSUE))).status).toBe(200);
+  expect(takeOut).toHaveBeenCalledWith(ISSUE);
+});
+
+it("says that the issue has moved on, and that the queue could not be saved", async () => {
+  const call = served();
+  startHeld.mockResolvedValue(false);
+  expect((await call("/api/issue-queue/start", jsonPost(ISSUE))).status).toBe(409);
+  takeOut.mockRejectedValue(new Error("no space"));
+  expect((await call("/api/issue-queue/drop", jsonPost(ISSUE))).status).toBe(500);
+});
+
+it.each([{}, { repo: "o/r" }, { repo: "o/r", issue: "7" }, { repo: 1, issue: 7 }])("refuses %o", async (body) => {
+  expect((await served()("/api/issue-queue/start", jsonPost(body))).status).toBe(400);
+  expect(startHeld).not.toHaveBeenCalled();
+});
+
+it("refuses another site's page", async () => {
+  const call = served();
+  expect((await call("/api/issue-queue/start", jsonPost(ISSUE, { origin: "https://elsewhere.example" }))).status).toBe(403);
+  expect((await call("/api/issue-queue/drop", jsonPost(ISSUE, { origin: "https://elsewhere.example" }))).status).toBe(403);
+  expect([startHeld, takeOut].flatMap((fn) => fn.mock.calls)).toEqual([]);
+});

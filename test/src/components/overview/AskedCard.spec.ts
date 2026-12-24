@@ -30,7 +30,7 @@ const question = (id: string, over: Partial<AskedQuestion> = {}): AskedQuestion 
 });
 const listing = (...asked: AskedQuestion[]): Overview => ({
   waiting: asked.map((one) => ({ session: one.session, project: "me/app", title: "Add a button", question: null, answerable: true, asked: one })),
-  projects: [],
+  projects: [], issues: [],
 });
 
 let served: Overview;

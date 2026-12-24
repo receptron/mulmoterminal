@@ -9,13 +9,15 @@
 // Pure so the rules are unit-testable without a socket or an AudioContext; the reactive set
 // lives in useMissedAttention.ts.
 
+import { isTurnEndEvent } from "../../common/endedWhileDown";
+
 export type MissedMark = "mark" | "clear" | "none";
 
 /** Whether the row's attention flag is the session asking for the user. A notify:false session's
  *  finished turn raises the same flag (#4046), and its starter is watching it, so that is not asking:
  *  the ring would announce what the sound deliberately did not. Every agent labels a finished turn Stop. */
 export function askingForUser(row: { waiting?: boolean; event?: string | null; quiet?: boolean }): boolean {
-  return (row.waiting ?? false) && !(row.quiet === true && row.event === "Stop");
+  return (row.waiting ?? false) && !(row.quiet === true && isTurnEndEvent(row.event));
 }
 
 export interface MissedInput {

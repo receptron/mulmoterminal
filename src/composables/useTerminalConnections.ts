@@ -371,6 +371,8 @@ function buildTerminal(key: string, swallowedMouseModes: Set<number>, font: Term
     cursorBlink: true,
     fontSize: font.size,
     fontFamily: font.family,
+    // ① ② ℃ take one cell, and CJK faces draw them two wide, over the character after them.
+    rescaleOverlappingGlyphs: true,
     // The scrollback half of the scroll-speed setting (the alternate buffer's half is the wheel
     // accumulator in ./terminalMouseInput). Read here rather than passed in: it is one per-browser
     // value for every terminal, and setScrollSpeed() below carries a change to the live ones.

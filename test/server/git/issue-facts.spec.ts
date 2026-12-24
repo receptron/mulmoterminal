@@ -2,7 +2,8 @@
 import { expect, it } from "vitest";
 import { parseIssueFacts } from "../../../server/git/issue-facts.js";
 
-const answer = (over: object): string => JSON.stringify({ title: "Fix it", state: "open", created_at: "2026-12-01T00:00:00Z", author_association: "OWNER", ...over });
+const answer = (over: object): string =>
+  JSON.stringify({ title: "Fix it", state: "open", created_at: "2026-12-01T00:00:00Z", author_association: "OWNER", ...over });
 
 it("reads who wrote an issue, when, and whether it is open", () => {
   expect(parseIssueFacts(answer({}))).toEqual({ title: "Fix it", isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: Date.UTC(2026, 11, 1) });

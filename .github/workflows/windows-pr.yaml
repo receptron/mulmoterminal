@@ -1,23 +1,34 @@
-# The Windows gate that runs BEFORE merge, alongside windows-daily.yaml which runs after.
+# The Windows run on a pull request, alongside windows-daily.yaml which runs on main.
 #
-# Why it exists: every Windows portability mistake in this repo has been found by the daily job,
-# which means it was already on main. Fifteen issues say so — #478 #802 #816 #858 #934 #1079 #1212
+# It is an early warning, not a gate: a merge does not wait for it (#4210, CLAUDE.md), so a failure can
+# arrive after the merge. One that has already failed does hold the merge.
+#
+# Why it exists: before it did, every Windows portability mistake in this repo was found by the daily
+# job, which means it was already on main. Fifteen issues say so — #478 #802 #816 #858 #934 #1079 #1212
 # #1267 #1396 #1459 #1481 #1484 #1539 #1653 #1709 — and #1653 sat red long enough to collect five
 # failing specs on top of the first one. Nearly all of them were test-side portability bugs (POSIX
 # path literals, chmod, HOME vs USERPROFILE, fs.watch, timeouts), which is exactly the class a
-# pre-merge run catches.
+# run on the pull request can catch early.
 #
-# What it does NOT do: lint, typecheck, build. Those answer the same on every platform and ci.yml
-# already runs them once. Only `yarn test` behaves differently here, so only `yarn test` runs
-# here — that is what keeps this cheap enough to put on every pull request.
+# What it does NOT have: lint, typecheck or build jobs. Those answer the same on every platform and
+# ci.yml already runs them once. Only `yarn test` and an install of the package behave differently here, so
+# only those run here.
+#
+# The `in-review` label holds these jobs back while review rounds are still pushing: most of those
+# pushes are superseded before their run matters, and the jobs queue for the org's runners (#4209).
+# Removing the label runs them. While it is on, `windows_held` fails, so a pull request that is
+# holding its Windows jobs back does not look green.
 #
 # One node version, not the daily's 24/26 matrix: this runs on every PR, the daily still covers
-# both, and an ABI difference that only shows on one of them is not the class this gate is for.
+# both, and an ABI difference that only shows on one of them is not the class this run is for.
 name: Windows (PR)
 
 # NO `paths-ignore` here, deliberately — see the scope step below.
+# Any label change reruns this, not only in-review: skipping the jobs for the others would put a
+# newer "skipped" check over a failed one on the same commit.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -32,7 +43,18 @@ env:
   TEST_SHARD_COUNT: "3"
 
 jobs:
+  windows_held:
+    name: Windows held by the in-review label
+    if: contains(github.event.pull_request.labels.*.name, 'in-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::The Windows jobs have not run on this commit. Remove the in-review label to run them."
+          exit 1
+
   test_windows:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'in-review') }}
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
@@ -128,3 +150,21 @@ jobs:
       - name: Test
         if: steps.scope.outputs.code == 'true'
         run: yarn test --shard=${{ matrix.shard }}/${{ env.TEST_SHARD_COUNT }}
+
+  # The Windows leg of ci.yml's package-smoke.
+  package_smoke_windows:
+    name: package-smoke (windows-latest)
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'in-review') }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: ./.github/actions/changed-scope
+        id: scope
+
+      - uses: ./.github/actions/package-smoke
+        if: steps.scope.outputs.code == 'true'

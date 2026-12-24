@@ -1,5 +1,5 @@
-// One pass of the issue queue (#4308): settles what ended, follows what a server before this one started, and starts
-// what is next.
+// One pass of the issue queue (#4308): settles what ended, takes up what runs again, and starts what is next. An
+// implementer is followed by the watch over startIssueSession's (issue-session-watch.ts), whoever started it.
 import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
 import type { SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueFacts } from "../git/issue-facts.js";
@@ -7,21 +7,23 @@ import type { BranchPr } from "../git/pr-of-branch.js";
 import type { IssueStarter } from "../routes/issue-session-routes.js";
 import type { IssueSession } from "../routes/issueSessions.js";
 import { PR_UNREADABLE } from "../routes/issueSessionWatch.js";
-import { done, ended, followed, forgetOldDone, resumed, startFailed, waiting, type IssueQueue } from "./queue-rules.js";
+import { ended, followed, forgetOldDone, resumed, startFailed, stopped, waiting, type IssueQueue } from "./queue-rules.js";
 
 export interface QueuePassDeps {
   saved: SavedMap<QueuedIssue>;
-  /** The implementers the watch follows. One of a server before this one is put back into it. */
+  /** The implementers the watch follows. */
   sessions: Map<string, IssueSession>;
   starter: () => IssueStarter;
   /** Null when GitHub did not say. */
   factsOf: (repo: string, issue: number) => Promise<IssueFacts | null>;
+  /** Why no implementer could take an issue of this repository to merge, or null. */
+  repoRefusal: (repo: string) => Promise<string | null>;
   prOf: (repo: string, branch: string, sinceMs: number) => Promise<BranchPr | null | typeof PR_UNREADABLE>;
-  /** Looks again which sessions run; false when that cannot be told now. */
-  lookAtSessions: () => Promise<boolean>;
   isRunning: (session: string) => boolean;
   /** Its starter may send to it again. */
   recordSpawn: (child: string, parent: string) => void;
+  /** The server is going down: nothing more is started. */
+  isStopping: () => boolean;
 }
 
 type Change = (item: QueuedIssue) => QueuedIssue;
@@ -42,64 +44,65 @@ const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change): Pr
     applyTo(seen, change)(items);
   });
 
-function follow(deps: QueuePassDeps, item: QueuedIssue): void {
+/** Hands the implementer of a running item to the watch. */
+export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, item: QueuedIssue): void {
   const entry = followed(item);
   if (entry === null) return;
   deps.sessions.set(entry.session, entry);
   if (entry.parent !== null) deps.recordSpawn(entry.session, entry.parent);
 }
 
-/** Its session is gone: what its pull request came to says how the work ended. */
-async function settleGone(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
+/** The watch says at once when a pull request ended. This is for a session that ended, or was closed, without one: the watch
+ *  may have given up on a GitHub that did not answer, so it is asked until it does. */
+async function settle(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { run } = item;
-  const pr = !run || run.branch === null ? null : await deps.prOf(item.repo, run.branch, run.startedAtMs);
+  const entry = run && deps.sessions.get(run.session);
+  if (!run || entry?.finished === null) return;
+  // No entry while it still runs: it is being closed.
+  if (entry === undefined && deps.isRunning(run.session)) return;
+  const pr = run.branch === null ? null : await deps.prOf(item.repo, run.branch, run.startedAtMs);
   if (pr === PR_UNREADABLE) return;
+  if (entry?.finished === "ended" && (pr?.state === "MERGED" || pr?.state === "CLOSED")) {
+    // The watch had given up on GitHub's answer. It looks once more, tells its starter and closes what is left.
+    entry.finished = null;
+    return;
+  }
   if (pr?.state === "MERGED") return record(deps, item, (seen) => ended(seen, "merged"));
   return record(deps, item, (seen) => ended(seen, pr?.state === "CLOSED" ? "closed" : "ended"));
-}
-
-async function settle(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
-  const session = item.run?.session ?? "";
-  const end = deps.sessions.get(session)?.finished;
-  if (end === null) return; // the watch is following it
-  if (end !== undefined) return record(deps, item, (seen) => ended(seen, end));
-  if (deps.isRunning(session)) follow(deps, item);
-  else await settleGone(deps, item);
 }
 
 /** The user opened it again after it had ended. */
 const isBackAtWork = (deps: QueuePassDeps, { held, run }: QueuedIssue): boolean => held === "session-ended" && run !== null && deps.isRunning(run.session);
 
 async function takeUpAgain(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
-  await record(deps, item, resumed);
-  follow(deps, item);
+  const running = await deps.saved.change(applyTo(item, resumed));
+  if (running !== null) follow(deps, running);
 }
 
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { repo, issue, agent } = item;
-  const facts = await deps.factsOf(repo, issue);
+  const [facts, refusal] = await Promise.all([deps.factsOf(repo, issue), deps.repoRefusal(repo)]);
   if (facts === null) return;
-  if (!facts.isOpen) return record(deps, item, (seen) => done(seen, "it was closed before it was started."));
-  // Saved first, so that a server that stops in the middle of this does not start it twice.
-  const claimed = await deps.saved.change(applyTo(item, (seen) => ({ ...seen, state: "starting" })));
-  if (claimed === null) return;
-  if (!deps.starter().hasPlace()) return record(deps, claimed, () => item);
-  const entry = await deps.starter().start({ repo, issue, agent }, null);
-  if (typeof entry === "string") await record(deps, claimed, (seen) => startFailed(seen, entry));
+  const instead = stopped(item, facts) ?? (refusal === null ? null : startFailed(item, refusal));
+  if (instead !== null) return record(deps, item, () => instead);
+  await deps.starter().start({ repo, issue, agent }, null, item);
 }
 
 async function startWaiting(deps: QueuePassDeps): Promise<void> {
   for (const item of waiting(await deps.saved.current())) {
-    if (!deps.starter().hasPlace()) return;
+    if (deps.isStopping() || !deps.starter().hasPlace()) return;
     if (!deps.starter().atWorkOn(item)) await startOne(deps, item);
   }
 }
 
+const itemsThat = async ({ saved }: QueuePassDeps, holds: (item: QueuedIssue) => boolean): Promise<QueuedIssue[]> =>
+  [...(await saved.current()).values()].filter(holds);
+
 export async function passOverQueue(deps: QueuePassDeps): Promise<void> {
-  if (!(await deps.lookAtSessions())) return;
-  const items = [...(await deps.saved.current()).values()];
-  await Promise.all(items.filter((item) => item.state === "running").map((item) => settle(deps, item)));
-  await Promise.all(items.filter((item) => isBackAtWork(deps, item)).map((item) => takeUpAgain(deps, item)));
+  const running = await itemsThat(deps, ({ state }) => state === "running");
+  await Promise.all(running.map((item) => settle(deps, item)));
+  const back = await itemsThat(deps, (item) => isBackAtWork(deps, item));
+  await Promise.all(back.map((item) => takeUpAgain(deps, item)));
   await startWaiting(deps);
   await deps.saved.change(forgetOldDone);
 }

@@ -8,6 +8,7 @@ export type IssueQueue = Map<string, QueuedIssue>;
 
 export const MAX_FAILED_STARTS = 3;
 const KEPT_DONE = 50;
+const SECOND_MS = 1000;
 
 /** Who asks for an issue: the user's own terminal, the implementer of an issue, or another session a session started. */
 export type Asker = { kind: "user" } | { kind: "implementer"; of: QueuedIssue } | { kind: "helper" };
@@ -31,7 +32,8 @@ function askerRefusal(request: StartRequest, asker: Asker, facts: IssueFacts): s
   if (asker.kind === "helper") return "Only the user's own terminal, or an implementer that found the issue in its work, can queue one.";
   if (asker.kind === "user") return null;
   const { beganAtMs } = asker.of;
-  if (beganAtMs !== null && facts.createdAtMs >= beganAtMs) return null;
+  // GitHub says the time to the second.
+  if (beganAtMs !== null && facts.createdAtMs >= Math.floor(beganAtMs / SECOND_MS) * SECOND_MS) return null;
   return `${nameOf(request)} is older than your work on ${nameOf(asker.of)}, so it did not come out of it. Tell the user about it instead.`;
 }
 
@@ -40,6 +42,11 @@ function presentRefusal(existing: QueuedIssue | undefined): string | null {
   if (existing.state === "held") return `${nameOf(existing)} is in the queue, held for the user: ${heldText(existing)}`;
   return `${nameOf(existing)} is in the queue already (${existing.state}).`;
 }
+
+const entered = ({ repo, issue, agent }: StartRequest, nowMs: number): QueuedIssue => ({
+  ...{ repo, issue, agent, title: null, from: null, queuedAtMs: nowMs, isApproved: false },
+  ...{ state: "queued", beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
+});
 
 export type Admission = { ok: true; item: QueuedIssue } | { ok: false; error: string };
 
@@ -52,21 +59,17 @@ export interface Known {
 export function admit(request: StartRequest, asker: Asker, { facts, existing, nowMs }: Known): Admission {
   const refused = presentRefusal(existing) ?? factsRefusal(request, facts) ?? (facts && askerRefusal(request, asker, facts));
   if (refused !== null || facts === null) return { ok: false, error: refused ?? "" };
-  const item: QueuedIssue = {
-    repo: request.repo,
-    issue: request.issue,
-    title: facts.title || null,
-    agent: request.agent,
-    from: asker.kind === "implementer" ? nameOf(asker.of) : null,
-    queuedAtMs: nowMs,
-    state: "queued",
-    beganAtMs: null,
-    failedStarts: 0,
-    run: null,
-    held: null,
-    detail: null,
-  };
+  const from = asker.kind === "implementer" ? nameOf(asker.of) : null;
+  const item = { ...entered(request, nowMs), title: facts.title || null, from };
   return { ok: true, item: facts.isFromInside ? item : hold(item, "outsider") };
+}
+
+/** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again right
+ *  before the start: it can have changed since it was put in. */
+export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | null {
+  if (!facts.isOpen) return done(item, "it was closed before it was started.");
+  if (facts.isPullRequest) return hold(item, "start-failed", "It is a pull request, not an issue.");
+  return facts.isFromInside || item.isApproved ? null : hold(item, "outsider");
 }
 
 export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker, existing: QueuedIssue | undefined): string | null {
@@ -85,28 +88,25 @@ export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   return failed.failedStarts < MAX_FAILED_STARTS ? failed : hold(failed, "start-failed", detail);
 }
 
+/** As it is saved before anything is started on it. One that was done is worked on anew. */
+export function claimed(request: StartRequest, known: QueuedIssue | undefined, nowMs: number): QueuedIssue {
+  const item = known === undefined || known.state === "done" ? entered(request, nowMs) : known;
+  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
+}
+
 /** An implementer was started on it, by the queue or by startIssueSession. */
-export function started(items: IssueQueue, entry: IssueSession, title: string | null): void {
-  const { session, parent, worktree, branch, startedAtMs, repo, issue, agent } = entry;
-  const known = items.get(issueKey(entry));
-  items.set(issueKey(entry), {
-    ...{ repo, issue, agent },
-    title: title ?? known?.title ?? null,
-    from: known?.from ?? null,
-    queuedAtMs: known?.queuedAtMs ?? startedAtMs,
-    state: "running",
-    beganAtMs: (known?.state === "done" ? null : known?.beganAtMs) ?? startedAtMs,
-    failedStarts: 0,
-    run: { session, parent, worktree, branch, startedAtMs },
-    held: null,
-    detail: null,
-  });
+export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: IssueSession, title: string | null): QueuedIssue {
+  const run = { session, parent, worktree, branch, startedAtMs };
+  return { ...item, title: title ?? item.title, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
 /** The user said on the page that it is to be worked on after all. */
-export const letGo = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "queued", failedStarts: 0, held: null, detail: null });
+export const letGo = (item: QueuedIssue): QueuedIssue => ({
+  ...item,
+  ...{ state: "queued", isApproved: true, failedStarts: 0, run: null, held: null, detail: null },
+});
 
 export const ended = (item: QueuedIssue, end: IssueSessionEnd): QueuedIssue => (end === "merged" ? done(item) : hold(item, HELD_FOR_END[end]));
 
@@ -134,7 +134,9 @@ export function forgetOldDone(items: IssueQueue): void {
 
 /** One that was being started when the server stopped may or may not have an agent in its worktree. */
 export function restoredQueue(saved: unknown): IssueQueue {
-  const items = isUnknownArray(saved) ? saved.filter(isQueuedIssue) : [];
+  const all = isUnknownArray(saved) ? saved : [];
+  const items = all.filter(isQueuedIssue);
+  if (items.length < all.length) console.error(`[issue-queue] ${all.length - items.length} saved issue(s) could not be read and are left out`);
   return new Map(items.map((item) => [issueKey(item), item.state === "starting" ? hold(item, "server-stopped") : item]));
 }
 
