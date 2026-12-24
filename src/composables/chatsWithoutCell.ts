@@ -35,7 +35,7 @@ export function gotCell(ids: readonly string[]): void {
 /** One already waiting keeps its place, and goes on from where it was found since. It is shown when it is opened, wherever it was
  *  started from. */
 export function keepWithoutCell(started: SpawnedChatRequest, filingKey: string | null): void {
-  const request = { ...started, behind: false, turnsPage: true };
+  const request = { ...started, behind: false };
   const known = chatsWithoutCell.value.find((chat) => chat.request.id === request.id);
   if (!known) chatsWithoutCell.value = [...chatsWithoutCell.value, { request, filingKey }];
   else if (request.resumedIn !== undefined && request.resumedIn !== known.request.resumedIn) {
