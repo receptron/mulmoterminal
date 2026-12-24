@@ -2,13 +2,13 @@
 // feed or repository's insights opened, each going back to where inside it the person was. Closing a tab only forgets it;
 // what the screen holds stays.
 import { computed, ref, type ComputedRef } from "vue";
-import { router } from "../router";
+import { afterArriving, router } from "../router";
 import { returnToPlace } from "./overlayLastPlace";
 import { overlayReturnPath } from "./overlayOrigin";
 import { closeTab, tabOfRoute, visitTab, type ScreenTab } from "./screenTabsModel";
 
 const tabs = ref<ScreenTab[]>([]);
-router.afterEach((to) => {
+afterArriving((to) => {
   const target = tabOfRoute(to);
   if (target !== null) tabs.value = visitTab(tabs.value, target, to.fullPath);
 });

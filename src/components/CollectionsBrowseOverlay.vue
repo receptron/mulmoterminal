@@ -12,6 +12,7 @@ import CollectionChatPane from "./CollectionChatPane.vue";
 import { collectionChatDock } from "../composables/collectionChatDock";
 import { collectionShadowCss } from "../collectionShadowCss";
 import { useCollectionBrowse, browseGotoDetail } from "../composables/useCollectionBrowse";
+import "../composables/askBeforeLeaving";
 import { useEscapeToClose } from "../composables/useEscapeToClose";
 import { useCollectionTeleportTarget } from "../composables/useCollectionTeleportTarget";
 import { pushCollectionSurface, popCollectionSurface, type CollectionSurface } from "../composables/collectionSurface";
@@ -172,7 +173,7 @@ const guide = useOfficeCollectionsGuide(
          this is the direction that choice means. The pane sizes ITSELF along the same axis
          (CollectionChatPane), so the two have to read the one preference. -->
     <div class="flex min-h-0 flex-1" :class="collectionChatDock === 'right' ? 'flex-row' : 'flex-col'">
-      <div class="min-h-0 min-w-0 flex-1">
+      <div class="min-h-0 min-w-0 flex-1" data-asks-before-leaving>
         <PluginFrame :css="collectionShadowCss" height="100%" follows-appearance>
           <div ref="probe" style="height: 100%">
             <!-- The FEEDS index is its own component. CollectionsIndexView lists collections and

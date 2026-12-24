@@ -7,6 +7,7 @@
 // The open collection/feed PAGE is the URL; only the open RECORD (a modal) stays
 // in-memory — records are intentionally not addressable (no history entry).
 import { computed, reactive, watch, type ComputedRef } from "vue";
+import { isNavigationFailure, NavigationFailureType } from "vue-router";
 import type { ShortcutKind } from "../../common/shortcuts";
 import { router } from "../router";
 import { overlayOriginState, overlayReturnPath } from "./overlayOrigin";
@@ -129,7 +130,8 @@ export function browseNavigateToRecord(targetSlug: string, recordId?: string, pr
   // path. Always assign — a hop to the CURRENT page (no path change → no watcher
   // fire) with no recordId must still close any stale modal, not reuse it.
   const targetPath = pathFor("collection", targetSlug);
-  void router.push({ path: targetPath, query: queryFor(projectId), state: overlayOriginState() }).then(() => {
+  void router.push({ path: targetPath, query: queryFor(projectId), state: overlayOriginState() }).then((failure) => {
+    if (isNavigationFailure(failure, NavigationFailureType.aborted)) return;
     state.pageKey = recordId ? currentPageKey() : null;
     state.selectedId = recordId ?? null;
   });
