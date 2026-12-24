@@ -29,7 +29,9 @@ beforeEach(() => {
       },
     ],
   ]);
-  loops = new Map([["o/r#8", { repo: "o/r", pr: 8, author: IMPLEMENTER, reviewer: REVIEWER, workspace: "/review/8", rounds: [], running: false }]]);
+  loops = new Map([
+    ["o/r#8", { repo: "o/r", pr: 8, author: IMPLEMENTER, reviewer: REVIEWER, workspace: "/review/8", rounds: [], running: false, launches: 0 }],
+  ]);
   const { armReapForDetached } = createSessionLifecycle({
     publish: () => undefined,
     forgetTitle: () => undefined,
