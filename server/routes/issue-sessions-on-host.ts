@@ -14,6 +14,7 @@ import { mountIssueQueueTool } from "./issue-queue-routes.js";
 import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDeps } from "./issue-session-close.js";
 import { implementerSpawn, mountIssueSessionRoutes } from "./issue-session-routes.js";
 import { startIssueSessionWatch } from "./issue-session-watch.js";
+import { keepIssueWork } from "./issue-work-kept.js";
 import { closeSummary } from "./issueSessionClose.js";
 import type { IssueSession } from "./issueSessions.js";
 import { getMaxIssueSessions } from "../config/config-routes.js";
@@ -49,6 +50,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): void 
   const queue: IssueQueueOnHost = issueQueueOnHost({ sessions: issueSessions, starter: () => starter, repoRefusal: (repo) => queueRefusal(repo, host) });
   const closeDeps = { sessions: issueSessions, ...review, removeWorktree: removeImplementerWorktree };
   mountIssueSessionCloseRoute(app, closeDeps);
+  keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning: isAtWorkOnHost });
   const starter = mountIssueSessionRoutes(app, {
     sessions: issueSessions,
     isRunning: isAtWorkOnHost,

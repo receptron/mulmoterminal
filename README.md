@@ -2688,6 +2688,8 @@ Key rules:
 - A background session that goes **idle** (`Stop`) is **reaped** (killed). If it
   finished with unseen output, its `waiting` flag persists via the on-disk
   session record, so it stays listed and **bold** until you open it.
+- **Work on an issue is not reaped**: an implementer whose PR is not over yet, and the reviewer its
+  author still waits for, stay alive while they wait too (`server/session/kept-for-work.ts`).
 - **Reattach over respawn**: selecting a session that still has a live background
   PTY reattaches to it (replaying a ≤ 64 KB output tail) instead of spawning a
   duplicate `claude`.
