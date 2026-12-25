@@ -50,8 +50,9 @@ export const TMUX_CLIENT_CWD = os.homedir();
 // inside `withoutUnset`, so a caller asking for LANG to be gone still gets it gone.
 export function ptyEnv(unset: readonly string[] = [], extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessEnv {
   const inherited = withFallbackLocale(sanitizePtyEnv(process.env, path.delimiter), process.platform);
-  // This server may itself run in a cell, and which process of THAT cell it is says nothing of the ones it starts.
-  return { ...withoutUnset(inherited, [...unset, PROCESS_ENV]), ...extra };
+  // Only the exit recorder says which process of a cell one is. This server may itself run in a cell, and a folder may
+  // reserve a variable of that name.
+  return withoutUnset({ ...withoutUnset(inherited, unset), ...extra }, [PROCESS_ENV]);
 }
 
 /** What a terminal opened in `cwd` is given on top of the inherited environment: the per-tree

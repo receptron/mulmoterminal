@@ -37,11 +37,16 @@ export const isOfOtherAntigravity = (processHeader: string | undefined): boolean
 // `--noproxy` because curl otherwise sends even a loopback URL to an `http_proxy` the pane inherited.
 // The `cat` drains stdin whenever curl did not (skipped, missing, failed early): agy writes the payload
 // there, and a command that exits without reading it hands the writer an EPIPE.
-export const antigravityHookCommand = (event: AntigravityHookEvent): string =>
+const hookCommand = (event: AntigravityHookEvent, processHeader: string): string =>
   '[ -n "$MULMOTERMINAL_SESSION_ID" ] && ' +
   "curl --noproxy 127.0.0.1 -s -m 5 -X POST -H content-type:application/json -H x-mt-agent:antigravity " +
-  `-H x-mt-hook:${event} -H "x-mt-session:$MULMOTERMINAL_SESSION_ID" -H "${ANTIGRAVITY_PROCESS_HEADER}:$${PROCESS_ENV}" ` +
+  `-H x-mt-hook:${event} -H "x-mt-session:$MULMOTERMINAL_SESSION_ID" ${processHeader}` +
   `-d @- "http://127.0.0.1:$MULMOTERMINAL_PORT/api/hook" >/dev/null 2>&1; cat >/dev/null; echo '${HOOK_REPLY[event]}'`;
+
+export const antigravityHookCommand = (event: AntigravityHookEvent): string => hookCommand(event, `-H "${ANTIGRAVITY_PROCESS_HEADER}:$${PROCESS_ENV}" `);
+
+/** The command as it was before it said which process it runs in. A folder that cannot be written keeps it, and agy runs it. */
+export const antigravityHookCommandWithoutProcess = (event: AntigravityHookEvent): string => hookCommand(event, "");
 
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 

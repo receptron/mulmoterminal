@@ -119,17 +119,6 @@ describe("spawnPty — the environment it hands the pty", () => {
 // shell cell and it has to reach THIS server: it used to find the port through the raw `PORT` the
 // launcher exported to every PTY, which is the leak #1857 is about and had to go. guiMcpEnv still
 // sets the same name on agent spawns, with the same value.
-describe("spawnPty — which process of a cell this server itself is", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("does not hand it on", () => {
-    vi.stubEnv("MULMOTERMINAL_PROCESS", "other");
-    spawnPty("agy", [], EXISTING_CWD);
-    const { env } = spawn.mock.calls.at(-1)?.at(2) as unknown as { env: Record<string, string> };
-    expect(env).not.toHaveProperty("MULMOTERMINAL_PROCESS");
-  });
-});
-
 describe("spawnPty — the port a terminal can find this server on", () => {
   it("gives every terminal MULMOTERMINAL_PORT, agent or not", () => {
     spawnPty("zsh", [], EXISTING_CWD);
@@ -147,6 +136,24 @@ describe("spawnPty — the port a terminal can find this server on", () => {
     ptySpawn(S1, "claude", [], EXISTING_CWD, true);
     const args = (spawn.mock.calls[0] as unknown as [string, string[]])[1];
     expect(args).toContain(`MULMOTERMINAL_PORT=${PORT}`);
+  });
+});
+
+describe("spawnPty — which process of a cell this server itself is", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("does not hand it on", () => {
+    vi.stubEnv("MULMOTERMINAL_PROCESS", "other");
+    spawnPty("agy", [], EXISTING_CWD);
+    expect(envOf()).not.toHaveProperty("MULMOTERMINAL_PROCESS");
+  });
+
+  it("does not take one that the folder reserved", () => {
+    reserved = { MULMOTERMINAL_PROCESS: "other", ITS_OWN: "1" };
+    spawnPty("agy", [], EXISTING_CWD);
+    reserved = {};
+    expect(envOf()).toMatchObject({ ITS_OWN: "1" });
+    expect(envOf()).not.toHaveProperty("MULMOTERMINAL_PROCESS");
   });
 });
 
