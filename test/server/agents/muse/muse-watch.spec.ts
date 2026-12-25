@@ -55,7 +55,7 @@ const startedByOwn = async () => (start: MuseStart) => start.pid === OWN;
 /** Cancelled by itself after a while, as a look has no end of its own. */
 const opts = (claimed: Set<string>, over: Partial<MuseWatch> = {}): MuseWatch => {
   const end = Date.now() + 400;
-  return { claimed, isCancelled: () => Date.now() > end, startedByOwn, mayOwnEarlier: false, canTellStarter: true, hasTerminal: () => true, ...over };
+  return { claimed, isCancelled: () => Date.now() > end, startedByOwn, canTellStarter: true, hasTerminal: () => true, ...over };
 };
 const QUICK = { guessForMs: 200, intervalMs: 5, laterIntervalMs: 10, lostIntervalMs: 10 };
 /** For what is found in the end, however slow the machine is. */
@@ -231,43 +231,48 @@ describe("watchForMuseSession, in doubt", () => {
   const readsOf = (spy: ReturnType<typeof firstLogAnswers>, id: string) => spy.mock.calls.filter(([log]) => path.basename(log) === `${id}.jsonl`).length;
   const times = <T>(count: number, answer: T): T[] => new Array<T>(count).fill(answer);
 
-  const FRESH = { before: [], mayOwnEarlier: false };
-  // The first of a muse that was running before the look is in the snapshot too.
-  const REATTACHED = { before: ["first"], mayOwnEarlier: true };
   it.each([
-    ["does not name its process yet", FRESH, times(4, null)],
-    ["cannot be read, however long", FRESH, times(20, undefined)],
-    ["does not name its process yet, of a muse that was running", REATTACHED, times(4, null)],
-    ["cannot be read, however long, of a muse that was running", REATTACHED, times(20, undefined)],
-    ["cannot be read at first, and then does not name its process yet", FRESH, [...times(9, undefined), ...times(4, null)]],
-  ])("waits for a log that %s, rather than taking a muse that ours runs", async (_name, { before, mayOwnEarlier }, early) => {
+    ["does not name its process yet", times(4, null)],
+    ["cannot be read, however long", times(20, undefined)],
+    ["cannot be read at first, and then does not name its process yet", [...times(9, undefined), ...times(4, null)]],
+  ])("waits for a log that %s, rather than taking a later one of the same muse", async (_name, early) => {
     addSession("first", WS, OWN, 1000);
-    addSession("child", WS, OWN, 2000);
+    addSession("second", WS, OWN, 2000);
     const reads = early.length + 1;
     const spy = firstLogAnswers(...early);
-    expect(await watchForMuseSession(WS, new Set(before), unending({ mayOwnEarlier }), PATIENT)).toBe("first");
-    expect([readsOf(spy, "first"), readsOf(spy, "child")]).toEqual([reads, 1]);
+    // Whether it was there before the look makes no difference: the server may have started again.
+    expect(await watchForMuseSession(WS, new Set(["first"]), unending(), PATIENT)).toBe("first");
+    expect([readsOf(spy, "first"), readsOf(spy, "second")]).toEqual([reads, 1]);
   });
 
   it("waits for a log whose path is not there yet", async () => {
     addSession("first", WS, OWN, 1000);
-    addSession("child", WS, OWN, 2000);
+    addSession("second", WS, OWN, 2000);
     const real = museSession.museLogsIn;
     let looks = 0;
     vi.spyOn(museSession, "museLogsIn").mockImplementation(async (cwd) => (++looks <= 8 ? new Map([...(await real(cwd)), ["first", null]]) : await real(cwd)));
     expect(await watchForMuseSession(WS, new Set(), unending(), PATIENT)).toBe("first");
   });
 
-  it.each([
-    ["that is gone only once, from before a muse that was just started", false, undefined, 1],
-    ["that names none only a few times", false, null, 5],
-    ["that names none only a few times, of a muse that was running", true, null, 5],
-  ])("reads an old log %s", async (_name, mayOwnEarlier, early, reads) => {
+  it("reads a log that never names its process only a few times", async () => {
     addSession("first", WS);
     addSession("mine", WS, OWN);
-    const spy = firstLogAnswers(...times(1000, early));
-    expect(await watchForMuseSession(WS, new Set(["first"]), unending({ mayOwnEarlier }), PATIENT)).toBe("mine");
-    expect(readsOf(spy, "first")).toBe(reads);
+    const spy = firstLogAnswers();
+    expect(await watchForMuseSession(WS, new Set(["first"]), unending(), PATIENT)).toBe("mine");
+    expect(readsOf(spy, "first")).toBe(5);
+  });
+
+  it("does not take a second one when the first is another's, by then or while it asks", async () => {
+    addSession("first", WS, OWN, 1000);
+    addSession("second", WS, OWN, 2000);
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(["first"]), { isCancelled: () => false }), PATIENT)).toBeNull();
+    const claimed = new Set<string>();
+    const takenMeanwhile = async () => {
+      claimed.add("first");
+      return await startedByOwn();
+    };
+    expect(await watchForMuseSession(WS, new Set(), opts(claimed, { startedByOwn: takenMeanwhile, isCancelled: () => false }), PATIENT)).toBeNull();
+    expect([...claimed]).toEqual(["first"]);
   });
 
   it("drops a guess when the first seconds ended while it was made", async () => {

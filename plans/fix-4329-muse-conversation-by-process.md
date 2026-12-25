@@ -18,12 +18,12 @@ pane, with two in the same directory as well.
 ## Change
 
 - `server/agents/muse/muse-start.ts` reads that first record from the head of a log.
-- `server/session/spawn/agents/muse-starter.ts` says whether the process is under the agent's own pane and was running when the
-  record was written: a process number is used again later. It says as well when it cannot be told now, and when the pane is gone.
+- `server/session/spawn/agents/muse-starter.ts` says whether the process is the very one that was started for the session, and was
+  running when the record was written: a process number is used again later. A Muse that this one runs as a command is another's.
+  It says as well when it cannot be told now, and when the pane is gone.
 - `server/agents/muse/muse-watch.ts` is the look. It goes on until it is cancelled, and takes the first session that its own Muse
-  began. In doubt it takes nothing and looks again: while the processes cannot be told, and while a log does not name one yet
-  (for a few reads, as an old log never will). A log that cannot be read is waited for without end: it may be the first one, and
-  another one that a muse of ours runs. Only one from before a muse that was just started is not.
+  began; when that one is another's by then, it takes none. In doubt it takes nothing and looks again: while the processes cannot be
+  told, while a log cannot be read, and while one does not name a process yet (for a few reads, as an old log never will).
 - `spawn-muse.ts` lets it go on for a terminal that was lost while tmux holds the session, not after a close or a new terminal.
   Without its terminal each look asks for the agent's pane too, with one every so often, and it ends once that is gone. It asks
   the mapping again when it starts Muse: the look of the lost terminal may have found the conversation since the caller asked.
@@ -38,7 +38,10 @@ pane, with two in the same directory as well.
 
 - A tmux session from before the agent's pane was marked is tied to nothing once its folder holds a log that names a process:
   whose that is cannot be told there. It was tied by time before, when it was prompted right after being opened again.
-- A session that is attached to again, in a folder where the log of an indexed session is gone or cannot be read, is tied to nothing.
+- In a folder where the log of an indexed session cannot be read, nothing is tied while that lasts. One that is gone does not count
+  for long: Muse drops such a session from its index when it starts.
+- A Muse behind a program of the user's own that stays its parent (`MUSE_BIN`) is not known as the session's: only what the pane
+  itself runs is.
 - Where a log names no process, the reads take a part of the first seconds: a conversation begun at their very end is not taken.
 
 ## Checks

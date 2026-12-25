@@ -17,8 +17,6 @@ export interface MuseWatch {
   /** Without one, the session goes on in tmux: nothing is guessed for it. */
   hasTerminal: () => boolean;
   startedByOwn: () => Promise<StarterAnswer>;
-  /** What was there before may be its own: its muse was running already, or had the time to write. */
-  mayOwnEarlier: boolean;
   /** Whether this machine can answer that at all. */
   canTellStarter: boolean;
 }
@@ -60,26 +58,23 @@ class MuseLook {
     private readonly watch: MuseWatch,
   ) {}
 
-  async find(): Promise<Found | "over" | undefined> {
+  async find(): Promise<Found | "over" | "taken" | undefined> {
     if (!this.watch.canTellStarter) return this.guessAmong([...(await snapshotMuseSessions(this.cwd))], () => true);
     const logs = await museLogsIn(this.cwd);
-    const unclaimed = [...logs.keys()].filter((id) => !this.watch.claimed.has(id));
-    const open = unclaimed.filter((id) => !this.anothers.has(id));
+    // The claimed ones too: when the first of ours is another's by now, a later one is not taken in its place.
+    const open = [...logs.keys()].filter((id) => !this.anothers.has(id));
     await mapConcurrent(open, LOGS_AT_ONCE, (id) => this.read(id, logs.get(id) ?? null));
     const own = await this.ownAmong(open);
     if (own === "over") return own;
-    // One of those may be the first of ours, or a second new one.
     if (own === null || !open.every((id) => this.isSettled(id))) return undefined;
-    return own === undefined ? this.guessAmong(unclaimed, (id) => this.reads.get(id)?.start === null) : { id: own, isGuess: false };
+    if (own === undefined) return this.guessAmong([...logs.keys()], (id) => this.reads.get(id)?.start === null);
+    return this.watch.claimed.has(own) ? "taken" : { id: own, isGuess: false };
   }
 
-  // One that cannot be read may be our first, and one that names a process under ours only a muse that it runs. So it is waited
-  // for without end, and nothing is taken meanwhile. Only what was there before a muse that we have just started is not ours.
+  // Until then it may be the first of ours. muse itself drops a session whose log is gone when it starts.
   private isSettled(id: string): boolean {
     const read = this.reads.get(id);
-    if (read === undefined) return false;
-    if (read.start === undefined) return !this.watch.mayOwnEarlier && this.before.has(id);
-    return read.start !== null || read.namelessReads >= NAMELESS_READS;
+    return read !== undefined && (Boolean(read.start) || read.namelessReads >= NAMELESS_READS);
   }
 
   private async read(id: string, log: string | null): Promise<void> {
@@ -88,7 +83,7 @@ class MuseLook {
     this.reads.set(id, { start, namelessReads: (this.reads.get(id)?.namelessReads ?? 0) + (start === null ? 1 : 0) });
   }
 
-  // The first one: a muse that ours runs as a command, and a second session it begins itself, come later.
+  // The first one: a second session that our muse begins itself comes later.
   private async ownAmong(open: readonly string[]): Promise<string | "over" | null | undefined> {
     const named = open.flatMap((id) => {
       const start = this.reads.get(id)?.start;
@@ -129,10 +124,10 @@ export async function watchForMuseSession(
   while (!watch.isCancelled() && (isEarly() || watch.canTellStarter)) {
     const found = await look.find();
     // A pane is known as the agent's only a moment after the start.
-    if (found === "over" && !isEarly()) return null;
+    if (found === "taken" || (found === "over" && !isEarly())) return null;
     // From here to the claim nothing may be awaited: another look, or the end of this one, could come between.
     const isStillGood = (it: Found) => !watch.claimed.has(it.id) && (!it.isGuess || (isEarly() && watch.hasTerminal()));
-    if (found !== undefined && found !== "over" && !watch.isCancelled() && isStillGood(found)) {
+    if (typeof found === "object" && !watch.isCancelled() && isStillGood(found)) {
       watch.claimed.add(found.id);
       return found.id;
     }

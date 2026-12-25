@@ -34,25 +34,15 @@ import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 // builder then places no seed at all.
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
-interface Before {
-  ids: ReadonlySet<string>;
-  /** Answered so long after the start that the new muse may have written its session by then. */
-  isLate: boolean;
-}
-
-// Far below what muse takes to start and write its first session.
-const SNAPSHOT_IN_TIME_MS = 500;
-
 export function createMuseSpawner(deps: SpawnDeps) {
   // Goes on without its terminal while tmux holds the session (#4329), but then takes only what is known to be its own.
-  function captureMuseSession(sessionId: string, entry: PtyEntry, cwd: string, before: Before): void {
+  function captureMuseSession(sessionId: string, entry: PtyEntry, cwd: string, before: ReadonlySet<string>): void {
     const hasTerminal = () => isCurrentPty(sessionId, entry);
-    watchForMuseSession(cwd, before.ids, {
+    watchForMuseSession(cwd, before, {
       claimed: claimedMuseSessions,
       hasTerminal,
       isCancelled: () => !hasTerminal() && !isLostTerminal(sessionId, entry),
       startedByOwn: () => startedByOwn(sessionId, entry),
-      mayOwnEarlier: entry.reattached === true || before.isLate,
       canTellStarter: process.platform !== "win32",
     })
       .then((id) => {
@@ -121,7 +111,6 @@ export function createMuseSpawner(deps: SpawnDeps) {
     // The seed file may already be on disk (seedFor above), and a spawn that throws never reaches
     // reap() — where the cleanup normally happens. Same guarantee spawn-claude takes for its
     // settings file (#579, #1518).
-    const startingAtMs = Date.now();
     const { entry, spawnedAtMs } = withSettingsCleanup(sessionId, () =>
       startAgentPty({ sessionId, ws, cwd, agent: "muse", file: deps.museBin, args, spawnEnv: { env, binEnvVar: museAdapter.binEnvVar }, note }),
     );
@@ -131,7 +120,7 @@ export function createMuseSpawner(deps: SpawnDeps) {
     } else if (beforePromise) {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       beforePromise.then((realBefore) => {
-        captureMuseSession(sessionId, entry, cwd, { ids: realBefore, isLate: Date.now() - startingAtMs > SNAPSHOT_IN_TIME_MS });
+        captureMuseSession(sessionId, entry, cwd, realBefore);
       });
     }
 
