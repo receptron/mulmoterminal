@@ -31,6 +31,7 @@ const ROWS = [
 const probeWith = (writers: number[] | null, overrides: Partial<WriterProbe> = {}): WriterProbe => ({
   writers: async () => writers,
   listProcesses: async () => ROWS,
+  tellsOwnCodex: false,
   panePids: async (ofAgents) => new Map([[SID, ofAgents ? [AGENT_PANE] : [AGENT_PANE, OTHER_PANE]]]),
   ...overrides,
 });

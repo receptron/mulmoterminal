@@ -40,6 +40,10 @@ that the agent starts writes a conversation of its own.
 
 When a codex outside the session has the file open too, nothing is answered: which of the two only reads is not known.
 
+Those questions take a second or two, in which the codex that wrote a rollout can end, and its cell with it. So a new rollout
+is another's too when the session's own codex has run all along and does not have it open, whether its writer has gone or
+nobody has it open: codex keeps its rollout open. Where the session's own codex cannot be named, time decides, as before.
+
 `listProcessRows` and `listProcessDetails` stay without an answer on Windows: they are polled, and each listing would start a
 PowerShell. A session without a terminal looks once a minute there for the same reason.
 

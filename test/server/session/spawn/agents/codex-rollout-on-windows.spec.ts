@@ -1,6 +1,9 @@
 // @vitest-environment node
 // What the two questions about a rollout ask on Windows, whichever platform the spec runs on.
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const { platform, asked } = vi.hoisted(() => {
   const real = process.platform;
@@ -29,6 +32,7 @@ vi.mock("../../../../../server/infra/process/windows-process-list.js", async (im
 vi.mock("../../../../../server/infra/process/windows-open-files.js", () => ({ windowsCodexesWithOpen: asked.codexes, windowsFilesOpenInCodex: asked.files }));
 vi.mock("../../../../../server/infra/fs/canonical-path.js", () => ({ canonicalPath: (dir: string) => dir.replace("C:\\link", "D:\\real") }));
 const { findOpenCodexRollout, findRolloutOfAgentPane } = await import("../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js");
+const { watchForCodexSession } = await import("../../../../../server/agents/codex/codex-session.js");
 const { isWrittenByAnother } = await import("../../../../../server/session/spawn/agents/codex-rollout-writer.js");
 Object.defineProperty(process, "platform", { value: platform });
 
@@ -117,13 +121,64 @@ describe("whether another codex writes a rollout", () => {
   it.each([
     { whose: "the session's own", codexes: [OWN], another: false },
     { whose: "one started outside", codexes: [OUTSIDE], another: true },
-    { whose: "nobody", codexes: [], another: false },
+    { whose: "nobody, while the session's own runs", codexes: [], another: true },
+    { whose: "one that has gone, while the session's own runs", codexes: [4242], another: true },
+    { whose: "one that has gone, beside the session's own", codexes: [4242, OWN], another: false },
     { whose: "one that could not be asked for", codexes: null, another: false },
     { whose: "one whose command may not be read", codexes: [HIDDEN], another: false },
   ])("answers $another for $whose", async ({ codexes, another }) => {
     asked.codexes.mockResolvedValue(codexes);
     expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(another);
     expect(asked.codexes).toHaveBeenCalledWith(LISTED);
+  });
+
+  it.each([{ codexes: [] }, { codexes: [4242] }])("is not told while the session's own codex cannot be named ($codexes)", async ({ codexes }) => {
+    asked.codexes.mockResolvedValue(codexes);
+    const agent = { pid: OWN, ppid: PANE, image: "agent.exe", command: null, startedMs: 1 };
+    asked.processes.mockResolvedValue([ROWS[0], agent, { pid: 500, ppid: OWN, image: "codex.exe", command: "codex exec hi", startedMs: 1 }]);
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+  });
+
+  it("goes by the moment before the question, not by when it was answered", async () => {
+    let startedMs = 0;
+    asked.codexes.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      startedMs = Date.now();
+      return [OUTSIDE];
+    });
+    asked.processes.mockImplementation(async () => ROWS.map((row) => (row.image === "codex.exe" ? { ...row, startedMs } : row)));
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+  });
+
+  it("does not leave a closing cell's rollout to one that waits beside it", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "mt-codex-closing-"));
+    try {
+      const now = new Date();
+      const day = path.join(root, String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0"));
+      const id = "11723809-6245-4649-a089-d243228ab19b";
+      mkdirSync(day, { recursive: true });
+      writeFileSync(path.join(day, `rollout-${id}.jsonl`), `${JSON.stringify({ type: "session_meta", payload: { id, cwd: "/work", source: "cli" } })}\n`);
+      let closed = false;
+      asked.codexes.mockImplementation(async () => (closed ? [] : [OUTSIDE]));
+      asked.processes.mockImplementation(async ([pid]) => {
+        closed = true;
+        return pid === OUTSIDE ? null : ROWS.filter((row) => row.pid !== OUTSIDE);
+      });
+      const claimed = new Set<string>();
+      const watch = (pid: number, isCancelled: () => boolean) =>
+        watchForCodexSession(root, new Set(), {
+          pollMs: 5,
+          maxWaitMs: 100,
+          cwd: "/work",
+          claimed,
+          isCancelled,
+          isAnothers: (file) => isWrittenByAnother(SID, { tmux: false, term: { pid } }, file),
+        });
+      expect(await Promise.all([watch(OUTSIDE, () => closed), watch(PANE, () => false)])).toEqual([null, null]);
+      expect(claimed.size).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("is not told of a process that got its number after the question", async () => {

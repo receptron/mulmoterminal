@@ -4,7 +4,7 @@ import path from "node:path";
 import { writersOf } from "../../../infra/process/open-files.js";
 import { listProcessDetails } from "../../../infra/process/process-list.js";
 import { windowsCodexesWithOpen } from "../../../infra/process/windows-open-files.js";
-import { listWindowsProcesses } from "../../../infra/process/windows-process-list.js";
+import { cutBelowAgents, isCodexImage, listWindowsProcesses } from "../../../infra/process/windows-process-list.js";
 import { psmuxFirstPanePidsAsync, tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
 import { childrenByParent, processTrees } from "../../list/session-cpu.js";
 import type { PtyEntry } from "../../types.js";
@@ -16,6 +16,8 @@ interface RunningProcess {
   command: string | null;
   /** Known on Windows, which soon gives a number again. */
   startedMs?: number;
+  /** That it is the codex that the session was started with. Known on Windows, short of a codex under another name. */
+  isOwnCodex?: boolean;
 }
 
 export interface WriterProbe {
@@ -23,6 +25,8 @@ export interface WriterProbe {
   /** Null too when one of `roots`, known at `knownAtMs`, is seen to have ended. Without a need for them it does not wait for
    *  `roots`: a writer that ends meanwhile would be missing. */
   listProcesses: (roots: Promise<number[] | undefined>, knownAtMs: number) => Promise<RunningProcess[] | null>;
+  /** Whether `isOwnCodex` is told. */
+  tellsOwnCodex: boolean;
   panePids: (ofAgents: boolean) => Promise<Map<string, number[]> | null>;
 }
 
@@ -31,13 +35,16 @@ const psmuxPanePids: WriterProbe["panePids"] = async (ofAgents) => (ofAgents ? n
 
 async function windowsProcesses(roots: Promise<number[] | undefined>, knownAtMs: number): Promise<RunningProcess[] | null> {
   const known = await roots;
-  return known === undefined ? null : await listWindowsProcesses(known, knownAtMs);
+  const rows = known === undefined ? null : await listWindowsProcesses(known, knownAtMs);
+  if (known === undefined || rows === null) return null;
+  const started = processTrees(known, childrenByParent(cutBelowAgents(rows)));
+  return rows.map((row) => ({ ...row, isOwnCodex: started.has(row.pid) && isCodexImage(row.image) }));
 }
 
 const LIVE_PROBE: WriterProbe =
   process.platform === "win32"
-    ? { writers: windowsCodexesWithOpen, listProcesses: windowsProcesses, panePids: psmuxPanePids }
-    : { writers: (file) => writersOf(file), listProcesses: () => listProcessDetails(), panePids: tmuxPanePidsBySessionAsync };
+    ? { writers: windowsCodexesWithOpen, listProcesses: windowsProcesses, tellsOwnCodex: true, panePids: psmuxPanePids }
+    : { writers: (file) => writersOf(file), listProcesses: () => listProcessDetails(), tellsOwnCodex: false, panePids: tmuxPanePidsBySessionAsync };
 
 /** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
  *  stdio serves only the program that started it. */
@@ -68,17 +75,21 @@ async function ownRoots(sessionId: string, terminal: OwnTerminal, probe: WriterP
   return (await probe.panePids(true))?.get(sessionId) ?? (await probe.panePids(false))?.get(sessionId);
 }
 
-/** True only when it is known: false where the writer cannot be named (it cannot be asked, or has closed it) or serves several. */
+/** True only when it is known: false where the writer cannot be named or serves several. */
 export async function isWrittenByAnother(sessionId: string, terminal: OwnTerminal, file: string, probe: WriterProbe = LIVE_PROBE): Promise<boolean> {
   const askedAtMs = Date.now();
-  const writers = new Set(await probe.writers(file));
-  if (writers.size === 0) return false;
+  const named = await probe.writers(file);
+  if (named === null || (named.length === 0 && !probe.tellsOwnCodex)) return false;
+  const writers = new Set(named);
   const pending = ownRoots(sessionId, terminal, probe);
   const [rows, roots] = await Promise.all([probe.listProcesses(pending, askedAtMs), pending]);
   if (rows === null || roots === undefined) return false;
-  const writing = rows.filter((row) => writers.has(row.pid) && (row.startedMs ?? 0) <= askedAtMs);
-  // One that has gone since may have been the session's own.
-  if (writing.length < writers.size) return false;
+  const isEarlier = (row: RunningProcess): boolean => (row.startedMs ?? 0) <= askedAtMs;
+  const writing = rows.filter((row) => writers.has(row.pid) && isEarlier(row));
   const own = processTrees(roots, childrenByParent(rows));
-  return writing.every((row) => !own.has(row.pid) && !maybeSharedServer(row.command));
+  if (writing.some((row) => own.has(row.pid) || maybeSharedServer(row.command))) return false;
+  // One that has gone since, or before the question, may have been the session's own: not when that runs all along, for codex
+  // keeps its rollout open.
+  const isEachKnown = writers.size > 0 && writing.length === writers.size;
+  return isEachKnown || rows.some((row) => row.isOwnCodex === true && isEarlier(row));
 }

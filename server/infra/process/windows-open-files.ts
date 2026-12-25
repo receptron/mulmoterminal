@@ -1,13 +1,13 @@
 // Which codex has a file open on Windows, where there is no lsof. The Restart Manager, which installers ask what to close,
 // names the processes that use a file. It answers for a file, not for a process, and does not say who only reads: so only a
 // codex counts here, and not this server or an editor that has a conversation open.
+import { CODEX_IMAGE_PREFIX } from "./windows-process-list.js";
 import { runWindowsScript, UNIX_EPOCH_IN_FILETIME_MS } from "./windows-powershell.js";
 
 const RM_SESSION_KEY_CHARS = 33;
 const RM_APP_NAME_CHARS = 256;
 const RM_SERVICE_NAME_CHARS = 64;
 const ERROR_MORE_DATA = 234;
-const CODEX_IMAGE_PREFIX = "codex";
 
 // C# 5 at most: Windows PowerShell compiles it with the .NET Framework's own compiler.
 const HOLDERS_CSHARP = `using System;

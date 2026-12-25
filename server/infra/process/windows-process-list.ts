@@ -16,6 +16,10 @@ export interface WindowsProcess {
 
 type Listed = Omit<WindowsProcess, "startedMs"> & { startedMs: number | null };
 
+/** What the file of each codex program is named by, in any case. */
+export const CODEX_IMAGE_PREFIX = "codex";
+export const isCodexImage = (image: string): boolean => image.toLowerCase().startsWith(CODEX_IMAGE_PREFIX);
+
 const TICKS_PER_MS = 10_000;
 
 const LIST_PROCESSES = `$rows = Get-CimInstance Win32_Process | ForEach-Object {
