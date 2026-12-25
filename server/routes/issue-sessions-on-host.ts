@@ -39,6 +39,13 @@ export interface IssueSessionsHost {
   reviewSettingsIn: (repo: string, dir: string) => ReviewSettings | string;
 }
 
+export interface SavedIssueWork {
+  queue: IssueQueueOnHost;
+  /** Starts it on what is saved: not before the server has its address, which names the file, for until then another server
+   *  may be at work on it. */
+  start: () => void;
+}
+
 const isGitHub = (repo: string): boolean => forgeFromRepoEntry(repo)?.kind === "github";
 
 /** Why the issue queue takes no issue of this repository: its implementer would have nowhere to work, or stop at its review. */
@@ -54,10 +61,10 @@ const reviewRefusal = (settings: ReviewSettings | string): string | null => (typ
 /** Asked right before the spawn, while the launch holds its claim on the worktree: a new one could have been entered too. */
 const whereNobodyWorks =
   (repo: string, clone: string, spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
-  async (worktree, seed, branch) => {
+  async (worktree, seed, branch, title) => {
     await requireWorktreeOf({ clone, repo, branch }, worktree);
     await requireNoAgentIn(worktree);
-    return spawnSeeded(worktree, seed, branch);
+    return spawnSeeded(worktree, seed, branch, title);
   };
 
 const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsked) => {
@@ -66,10 +73,16 @@ const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsk
   else showQuietly(session, agent, cwd);
 };
 
+const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, spawnSeeded, { title }) =>
+  startIssueWork(repo, issue, dir, {
+    ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy },
+    // Its title names the branch. Its text would only go into the draft, which an implementer is not given.
+    ...(title === null ? {} : { fetchIssue: async () => ({ number: issue, title, body: "" }) }),
+  });
+
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
- *  review loops so an implementer's reviewers close with it. What it answers starts them on what is saved: not before the
- *  server has its address, which names the file, for until then another server may be at work on it. */
-export function mountIssueSessions(app: Express, host: IssueSessionsHost): () => void {
+ *  review loops so an implementer's reviewers close with it. */
+export function mountIssueSessions(app: Express, host: IssueSessionsHost): SavedIssueWork {
   const { ask, review, cloneOf } = host;
   const issueSessions = new Map<string, IssueSession>();
   const closing = new Map<string, Promise<void>>();
@@ -99,12 +112,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
     cloneOf,
     reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
     newSessionId: randomUUID,
-    startWork: (repo, issue, dir, spawnSeeded, { title }) =>
-      startIssueWork(repo, issue, dir, {
-        ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy },
-        // Its title names the branch. Its text would only go into the draft, which an implementer is not given.
-        ...(title === null ? {} : { fetchIssue: async () => ({ number: issue, title, body: "" }) }),
-      }),
+    startWork: startWorkOnHost,
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible,
@@ -125,8 +133,9 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
       return closeSummary(entry, await closeImplementer(closeDeps, entry, { holdsPlace: true }));
     },
   };
-  return () => {
+  const start = (): void => {
     startIssueQueue(queue);
     startIssueSessionWatch(watch);
   };
+  return { queue, start };
 }

@@ -43,7 +43,7 @@ import { processesViewOpen } from "../composables/useProcessesView";
 import { usageViewOpen } from "../composables/useUsageView";
 import { automationsViewOpen } from "../composables/useAutomationsView";
 import { overviewViewOpen, useOverviewView } from "../composables/useOverviewView";
-import { overview, useOverviewFeed } from "../composables/overviewStore";
+import { useOverviewFeed, waitingCount, issuesUnread } from "../composables/overviewStore";
 import { useSoundEnabled } from "../composables/useSoundEnabled";
 import { audioBlocked } from "../composables/audioUnlockState";
 import { soundButtonState } from "./soundButtonState";
@@ -94,10 +94,13 @@ const { isOpen: wikiOpen } = useWikiBrowse();
 const { isOpen: prsOpen } = useGithubView();
 const { isOpen: overviewOpen } = useOverviewView();
 useOverviewFeed();
-const waitingCount = computed(() => overview.value?.waiting.length ?? 0);
-const overviewTitle = computed(() =>
-  waitingCount.value > 0 ? `${t("overview.title")} (${t("overview.waitingTitle", { count: waitingCount.value })})` : t("overview.title"),
-);
+const overviewTitle = computed(() => {
+  const notes = [
+    ...(waitingCount.value > 0 ? [t("overview.waitingTitle", { count: waitingCount.value })] : []),
+    ...(issuesUnread.value ? [t("overview.issues.loadFailed")] : []),
+  ];
+  return notes.length > 0 ? `${t("overview.title")} (${notes.join(t("overview.separator"))})` : t("overview.title");
+});
 const { enabled: soundEnabled, toggle: toggleSound } = useSoundEnabled();
 const soundButton = computed(() => soundButtonState(soundEnabled.value, audioBlocked.value));
 const soundLabel = computed(() => t(soundButton.value.labelKey));

@@ -10,6 +10,7 @@ import {
   INSIDE,
   OTHER,
   ask,
+  onPage,
   world,
   spawn,
   watched,
@@ -33,7 +34,7 @@ describe("what enters", () => {
     world.now += 1;
     await world.queue.add(ask(8), USER);
     await settled();
-    expect(saved().map(({ title }) => title)).toEqual(["Fix it", "Fix it"]);
+    expect(saved().map(({ title }) => title)).toEqual(["Title 7", "Fix it"]);
     expect(startedIssues()).toEqual([7]);
     expect(world.sessions.get("s-7")?.parent).toBeNull();
     expect([stateOf(7), stateOf(8)]).toEqual(["running", "queued"]);
@@ -324,16 +325,24 @@ describe("a start", () => {
     expect([stateOf(7), heldAs(7)]).toEqual([state, held]);
   });
 
-  it("is made for one the user let start though somebody outside wrote it", async () => {
+  it("is made for one the user let start though somebody outside wrote it, also after a restart", async () => {
+    world.facts.set(7, { ...INSIDE, isFromInside: false });
     world.limit = 0;
     await world.queue.add(ask(7), USER);
+    expect(await world.queue.startHeld(onPage(7, "O/R"))).toBe(true);
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
     await settled();
-    world.disk = saved().map((item) => ({ ...item, isApproved: true }));
-    world.facts.set(7, { ...INSIDE, isFromInside: false });
     world.limit = 1;
     restart();
     await settled();
     expect(startedIssues()).toEqual([7]);
+    expect(await world.queue.items()).toMatchObject([{ issue: 7, title: "Title 7", state: "running" }]);
+  });
+
+  it("is saved with the title of the issue, also when a session made it", async () => {
+    await world.starter.start(ask(7), USER);
+    await world.queue.idle();
+    expect(saved()[0]?.title).toBe("Title 7");
   });
 
   it("needs the user's word again once that work is done and the issue is open again", async () => {
@@ -562,6 +571,11 @@ describe("taking one out", () => {
     world.limit = 1;
     await startedBy(ask(8), USER);
     expect(await world.queue.drop(ask(8), USER)).toContain("being worked on");
+    expect([await world.queue.startHeld(onPage(8)), await world.queue.takeOut(onPage(8)), await world.queue.takeOut(onPage(9))]).toEqual([false, false, false]);
+    world.facts.set(7, { ...INSIDE, isFromInside: false });
+    await world.queue.add(ask(7), USER);
+    expect(await world.queue.takeOut(onPage(7))).toBe(true);
+    expect((await world.queue.items()).map(({ issue }) => issue)).toEqual([8]);
   });
 
   it.each<[string, () => Promise<unknown>]>([

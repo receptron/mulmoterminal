@@ -86,7 +86,7 @@ describe("buildOverview", () => {
 
   it("is read back whole by the browser's reader", () => {
     const built = buildOverview([seen({ blocked: true, question }), seen({ session: "s2", blocked: true, answerable: false })]);
-    expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
+    expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual({ ...built, issues: [] });
   });
 });
 
@@ -99,6 +99,8 @@ describe("readOverviewBody", () => {
     [{ waiting: [{ session: "s1", project: "p", title: "", answerable: true, question: { bad: true } }], projects: [] }],
     [{ waiting: [{ session: "other", project: "p", title: "", answerable: true, question }], projects: [] }],
     [{ waiting: [], projects: [{ key: "k", name: "n", working: -1, waiting: 0, idle: 0 }] }],
+    [{ waiting: [], projects: [], issues: [{ repo: "o/r" }] }],
+    [{ waiting: [], projects: [], issues: {} }],
   ])("refuses %j rather than dropping a row", (body) => {
     expect(readOverviewBody(body)).toBeNull();
   });
@@ -131,7 +133,7 @@ describe("readOverviewBody", () => {
       buildOverview([seen({ asked, title: "Add a button", cwd: "/w/shop", repo: repo("Me/Shop", "me/shop"), question, answerable: false })]).waiting,
     ).toEqual([{ session: "s1", project: "Me/Shop", title: "Add a button", question: null, answerable: true, asked }]);
     expect(buildOverview([seen({ asked })]).projects[0]).toMatchObject({ waiting: 1, idle: 0 });
-    expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual(built);
+    expect(readOverviewBody(JSON.parse(JSON.stringify(built)))).toEqual({ ...built, issues: [] });
     const older = { ...built.waiting[1], asked: undefined };
     expect(readOverviewBody({ ...built, waiting: [older] })?.waiting[0]?.asked).toBeNull();
     expect(readOverviewBody({ ...built, waiting: [{ ...older, asked: {} }] })).toBeNull();

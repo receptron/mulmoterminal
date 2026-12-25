@@ -1,10 +1,15 @@
-// The route behind manageIssueQueue (#4308). Host tool, before the plugin catch-all. The caller is the broker's header,
+// The routes of the issue queue (#4308): the agents' manageIssueQueue, and the user's buttons on the Overview.
+// manageIssueQueue is a host tool, mounted before the plugin catch-all. Its caller is the broker's header,
 // an assertion rather than a credential (session-ask-routes.ts).
-import type { Express } from "express";
+import type { Express, Request } from "express";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import { isRecord } from "../../common/isRecord.js";
 import { messageOf } from "../errors.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
+import type { IssueDecision, SaidOfIssue } from "../../common/issueQueue.js";
+import { isIssueNumber } from "../../common/prPhase.js";
+import { githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
+import { requestOriginAllowed } from "./same-origin-guard.js";
 import { parseStartRequest } from "./issueSessions.js";
 
 const TOOL = "manageIssueQueue";
@@ -32,4 +37,39 @@ export function mountIssueQueueTool(app: Express, queue: AskedQueue): void {
       return res.json({ message: `${TOOL}: the queue could not be read or saved: ${messageOf(err)}` });
     }
   });
+}
+
+export type IssueQueuePage = Pick<IssueQueueOnHost, "items" | "startHeld" | "takeOut" | "markSeen">;
+
+export interface IssueQueuePageDeps {
+  queue: IssueQueuePage;
+  isAllowedOrigin: Parameters<typeof requestOriginAllowed>[1];
+}
+
+const HTTP = { badRequest: 400, forbidden: 403, conflict: 409, failed: 500 } as const;
+
+const isRepoName = (repo: unknown): repo is string => typeof repo === "string" && isRepoEntry(repo) && githubRepoName(repo) === repo;
+
+const readSaid = ({ body }: Request): SaidOfIssue | null =>
+  isRecord(body) && isRepoName(body.repo) && isIssueNumber(body.issue) && typeof body.revision === "string"
+    ? { repo: body.repo, issue: body.issue, revision: body.revision }
+    : null;
+
+export function mountIssueQueuePage(app: Express, { queue, isAllowedOrigin }: IssueQueuePageDeps): void {
+  const mount = (act: IssueDecision, apply: IssueQueuePage["startHeld"]): void => {
+    app.post(`/api/issue-queue/${act}`, async (req, res) => {
+      if (!requestOriginAllowed(req, isAllowedOrigin)) return res.status(HTTP.forbidden).end();
+      const said = readSaid(req);
+      if (!said) return res.status(HTTP.badRequest).json({ error: "a repository, an issue number and the revision it was seen at are required" });
+      try {
+        return (await apply(said)) ? res.json({ ok: true }) : res.status(HTTP.conflict).json({ error: "the issue is not in that state any more" });
+      } catch (err) {
+        console.warn(`[issue-queue] could not ${act} ${said.repo}#${said.issue}: ${messageOf(err)}`);
+        return res.status(HTTP.failed).json({ error: "the queue could not be read or saved" });
+      }
+    });
+  };
+  mount("start", queue.startHeld);
+  mount("drop", queue.takeOut);
+  mount("seen", queue.markSeen);
 }

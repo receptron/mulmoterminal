@@ -1,5 +1,16 @@
 // What may enter the issue queue, and what becomes of an issue in it (#4308). Pure.
-import { isQueuedIssue, issueKey, MAX_FAILED_STARTS, type HeldReason, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
+import { PROMPT_DUE_MS } from "../session/spawn/prompt-due.js";
+import {
+  isQueuedIssue,
+  issueKey,
+  MAX_FAILED_STARTS,
+  isPromptUnsure,
+  PROMPT_UNSURE,
+  withoutPromptUnsure,
+  type HeldReason,
+  type IssueRun,
+  type QueuedIssue,
+} from "../../common/issueQueue.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import { NO_SUCH_ISSUE, type IssueFacts } from "../git/issue-facts.js";
 import type { PrState } from "../routes/issueSessionWatch.js";
@@ -38,7 +49,7 @@ export const noSuchText = (issue: { repo: string; issue: number }): string =>
   `GitHub shows no ${nameOf(issue)} to the login of gh here: it was deleted, or that login may not see it.`;
 
 function factsRefusal(request: StartRequest, facts: Looked): string | null {
-  if (facts === NO_SUCH_ISSUE) return noSuchText(request);
+  if (facts === NO_SUCH_ISSUE || facts?.isRenumbered) return noSuchText(request);
   if (facts === null) return `GitHub did not say what ${nameOf(request)} is. Try again later.`;
   if (facts.isPullRequest) return `${nameOf(request)} is a pull request, not an issue.`;
   return facts.isOpen ? null : `${nameOf(request)} is closed.`;
@@ -95,16 +106,32 @@ export function directRefusal(request: StartRequest, asker: Asker, { facts: look
   // Its implementer has stopped or is being closed, or this would not be asked.
   if (existing?.state === "running") return settlingText(existing);
   const refused = factsRefusal(request, looked) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
-  if (refused !== null || facts?.isFromInside || (existing?.state === "queued" && existing.isApproved)) return refused;
+  if (refused !== null) return refused;
+  // An approval is for the queue alone, which asks where the issue is and what it is called right before it starts it.
+  if (existing?.state === "queued" && existing.isApproved) return `${nameOf(existing)} was approved by the user: the queue starts it once a place is free.`;
+  if (facts?.isFromInside) return null;
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
 }
+
+/** The user let it start, and it is still what they read then. */
+const isAsApproved = (item: QueuedIssue, facts: IssueFacts): boolean => item.isApproved && facts.title === (item.title ?? "");
+
+const retitled = (item: QueuedIssue, title: string): QueuedIssue =>
+  hold({ ...item, title: title || null, isApproved: false }, "outsider", "Its title was changed after the user let it start.");
+
+/** GitHub answers for an issue that was moved as it is where it went: the user let another one start. */
+const moved = (item: QueuedIssue, movedTo: string): QueuedIssue => hold({ ...item, isApproved: false }, "moved", `It is in ${movedTo} now.`);
 
 /** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again when
  *  its turn has come: it can have changed since it was put in. */
 export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | null {
   if (!facts.isOpen) return done(item, "it was closed before it was started.");
   if (facts.isPullRequest) return hold(item, "start-failed", "It is a pull request, not an issue.");
-  return facts.isFromInside || item.isApproved ? null : hold(item, "outsider");
+  // Before who wrote it: that is answered for the repository it is in now.
+  if ((item.isApproved || facts.isRenumbered) && facts.movedTo !== null) return moved(item, facts.movedTo);
+  if (facts.isFromInside) return null;
+  if (isAsApproved(item, facts)) return null;
+  return item.isApproved ? retitled(item, facts.title) : hold({ ...item, title: facts.title || null }, "outsider");
 }
 
 export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker, existing: QueuedIssue | undefined): string | null {
@@ -116,7 +143,13 @@ export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker
 export const hold = (item: QueuedIssue, held: HeldReason, detail: string | null = null): QueuedIssue => ({ ...item, state: "held", held, detail });
 
 /** The user's approval was for this work alone: the issue may be opened again. */
-export const done = (item: QueuedIssue, detail: string | null = null): QueuedIssue => ({ ...item, state: "done", isApproved: false, held: null, detail });
+export const done = (item: QueuedIssue, detail: string | null = null): QueuedIssue => ({
+  ...item,
+  state: "done",
+  isApproved: false,
+  held: null,
+  detail,
+});
 
 export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   const failed = { ...item, state: "queued" as const, failedStarts: item.failedStarts + 1, detail };
@@ -144,42 +177,46 @@ export function started(item: QueuedIssue, { session, parent, worktree, branch, 
   return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
 
-const NOT_ASSIGNED = "It is not certain that the implementer had its first prompt. Look at its cell.";
-const PROMPT_DUE_MS = 300_000;
-
-const withoutDoubt = (detail: string | null): string | null => detail?.replace(NOT_ASSIGNED, "").trim() || null;
-
-const isDoubted = ({ detail }: QueuedIssue): boolean => detail?.endsWith(NOT_ASSIGNED) === true;
-
 /** One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
 export const takenUp = (item: QueuedIssue): QueuedIssue =>
-  item.run?.isAssigned === false && !isDoubted(item) ? { ...item, detail: [item.detail, NOT_ASSIGNED].filter(Boolean).join(" ") } : item;
+  item.run?.isAssigned === false && !isPromptUnsure(item) ? { ...item, detail: [item.detail, PROMPT_UNSURE].filter(Boolean).join(" ") } : item;
 
 /** What a server finds an issue to be that an earlier one saved. One it was starting was started when its session runs. */
 export function restored(item: QueuedIssue, isRunning: (session: string) => boolean): QueuedIssue {
   const { state, run } = item;
   const runs = run !== null && isRunning(run.session);
-  if (state === "starting") return runs ? takenUp(started(item, run)) : hold(item, "server-stopped");
+  if (state === "starting" && runs) return takenUp(started(item, run));
+  if (state === "starting") return hold(item, "server-stopped");
   return state === "running" && runs ? takenUp(item) : item;
 }
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>
-  item.run === null ? item : { ...item, detail: withoutDoubt(item.detail), run: { ...item.run, isAssigned: true } };
+  item.run === null ? item : { ...item, detail: withoutPromptUnsure(item), run: { ...item.run, isAssigned: true } };
 
 /** Its terminal here may have gone before the prompt was typed: the agent waits, and the user is told while the server runs too. */
 export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
-  item.state === "running" && !isDoubted(item) && item.run?.isAssigned === false && nowMs - item.run.startedAtMs >= PROMPT_DUE_MS;
+  item.state === "running" && !isPromptUnsure(item) && item.run?.isAssigned === false && nowMs - item.run.startedAtMs >= PROMPT_DUE_MS;
+
+/** The user has seen what was to be looked at while it is worked on: its prompt only when that was asked about. */
+export const seen = (item: QueuedIssue): QueuedIssue => ({ ...(isPromptUnsure(item) ? assigned(item) : item), detail: null });
+
+/** The user said on the page that it is to be worked on after all. */
+export const letGo = (item: QueuedIssue): QueuedIssue => ({
+  ...item,
+  ...{ state: "queued", isApproved: true, failedStarts: 0, held: null, detail: null },
+});
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
 /** Nobody is at work on it any more, so there is no prompt left to see to. */
 export const ended = (item: QueuedIssue, end: IssueSessionEnd, detail: string | null): QueuedIssue =>
-  end === "merged" ? done(item, withoutDoubt(detail)) : hold(item, HELD_FOR_END[end], withoutDoubt(detail));
+  end === "merged" ? done(item, withoutPromptUnsure({ detail })) : hold(item, HELD_FOR_END[end], withoutPromptUnsure({ detail }));
 
 /** Its implementer was closed after that `end`, but for what `left` says; null when it could not be, and is still at work. */
 export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: string | null): QueuedIssue {
-  if (end === null || item.state !== "running") return { ...item, detail: left };
+  const noted = { ...item, detail: left };
+  if (end === null || item.state !== "running") return isPromptUnsure(item) ? takenUp(noted) : noted;
   return ended(item, end, left);
 }
 
@@ -230,6 +267,7 @@ export function restoredQueue(saved: unknown): IssueQueue {
 const HELD_TEXT: Record<HeldReason, string> = {
   outsider: "somebody outside the repository wrote it, so the user decides whether it is worked on.",
   "start-failed": "it could not be started.",
+  moved: "it was moved to another repository, or its repository was renamed. To have it worked on, take it out and put it in the queue from there.",
   "server-stopped": "MulmoTerminal stopped while it was being started. Look at its worktree first.",
   "closed-unmerged": "its pull request was closed without merging.",
   "session-ended": "its implementer's session ended before the pull request was merged.",
@@ -253,6 +291,12 @@ function lineOf(item: QueuedIssue): string {
   return `- ${nameOf(item)} ${item.state}${at}${from}${why}`;
 }
 
+/** The oldest first, and then those that are done, the last one last. */
+export const inOrder = (items: ReadonlyMap<string, QueuedIssue>): QueuedIssue[] => {
+  const all = [...items.values()];
+  return [...all.filter(({ state }) => state !== "done").sort(byAge), ...all.filter(({ state }) => state === "done")];
+};
+
 const isEachOnce = (names: readonly string[]): boolean => new Set(names).size === names.length;
 
 /** Whether a saved queue can be taken as it is: an issue left out of it would be one that nobody follows, and so would one of two
@@ -265,7 +309,7 @@ export function isSavedQueue(saved: unknown): boolean {
 }
 
 export const listText = (items: ReadonlyMap<string, QueuedIssue>): string =>
-  items.size === 0 ? "The issue queue is empty." : [...items.values()].sort(byAge).map(lineOf).join("\n");
+  items.size === 0 ? "The issue queue is empty." : inOrder(items).map(lineOf).join("\n");
 
 export function addedText(item: QueuedIssue): string {
   if (item.state === "held") return `${nameOf(item)} is in the queue, held for the user: ${heldText(item)} Tell the user; do not start it yourself.`;

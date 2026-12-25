@@ -17,7 +17,7 @@ const askers = {
 };
 
 const written = (createdAtMs: number, isFromInside: boolean): IssueFacts => ({
-  ...{ title: "Fix it", isOpen: true, isPullRequest: false },
+  ...{ title: "Fix it", isOpen: true, isPullRequest: false, movedTo: null, isRenumbered: false },
   ...{ isFromInside, createdAtMs },
 });
 const facts = {
@@ -28,10 +28,11 @@ const facts = {
   closed: { ...written(NOW + 5000, true), isOpen: false },
   "a pull request": { ...written(NOW + 5000, true), isPullRequest: true },
   "not to be found": NO_SUCH_ISSUE,
+  "elsewhere under another number": { ...written(NOW + 5000, true), movedTo: "o/other#70", isRenumbered: true },
   "not answered for": null,
 } as const;
 
-const queued: QueuedIssue = { ...waiting, issue: 7, state: "queued" };
+const queued: QueuedIssue = { ...waiting, issue: 7, title: "Fix it", state: "queued" };
 const states = {
   "not in the queue": undefined,
   queued,
@@ -48,24 +49,26 @@ const STATES: State[] = ["not in the queue", "queued", "queued and approved", "d
 
 const OLD = "older than your work";
 const OUT = "somebody outside";
+const QUEUE = "the queue starts it";
 const YES = null;
 const FIXED: [What, string][] = [
   ["closed", "is closed"],
   ["a pull request", "is a pull request"],
   ["not to be found", "GitHub shows no"],
+  ["elsewhere under another number", "GitHub shows no"],
   ["not answered for", "GitHub did not say"],
 ];
 
 describe("a direct start that is not the user's", () => {
   // What is said in each of STATES; null starts it.
   const rows: [Who, What, (string | null)[]][] = [
-    ["helper", "new from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
-    ["helper", "old from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
-    ["helper", "new from outside", [OUT, OUT, YES, OUT, "is held for the user", "is being settled"]],
-    ["helper", "old from outside", [OUT, OUT, YES, OUT, "is held for the user", "is being settled"]],
-    ["implementer", "new from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
+    ["helper", "new from inside", [YES, YES, QUEUE, YES, "is held for the user", "is being settled"]],
+    ["helper", "old from inside", [YES, YES, QUEUE, YES, "is held for the user", "is being settled"]],
+    ["helper", "new from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
+    ["helper", "old from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
+    ["implementer", "new from inside", [YES, YES, QUEUE, YES, "is held for the user", "is being settled"]],
     ["implementer", "old from inside", [OLD, OLD, OLD, OLD, "is held for the user", "is being settled"]],
-    ["implementer", "new from outside", [OUT, OUT, YES, OUT, "is held for the user", "is being settled"]],
+    ["implementer", "new from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
     ["implementer", "old from outside", [OLD, OLD, OLD, OLD, "is held for the user", "is being settled"]],
     ...(["helper", "implementer"] as const).flatMap((who) =>
       FIXED.map(([what, said]): [Who, What, string[]] => [who, what, [said, said, said, said, "is held for the user", "is being settled"]]),

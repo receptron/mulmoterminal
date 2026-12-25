@@ -1,12 +1,28 @@
 // The issue queue (#4308): what is asked of it, and its passes one after another.
-import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
+import { isStartOffered, needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
 import { askedDuring, createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
 import { createStoppedLooks } from "./stopped-looks.js";
 import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
-import { addedText, admit, askerOf, dropRefusal, listText, nameOf, restoredQueue, restored, type Admission, closed, ended, put } from "./queue-rules.js";
+import {
+  addedText,
+  admit,
+  askerOf,
+  dropRefusal,
+  ended,
+  closed,
+  inOrder,
+  letGo,
+  seen,
+  listText,
+  nameOf,
+  restoredQueue,
+  restored,
+  type Admission,
+  put,
+} from "./queue-rules.js";
 
 export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, ClaimDeps {
   file: SavedFile<QueuedIssue>;
@@ -18,13 +34,21 @@ export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStoppin
   repoRefusal: (repo: string) => Promise<string | null>;
 }
 
+type IssueName = Pick<QueuedIssue, "repo" | "issue">;
+
 export interface IssueQueueOnHost extends StartRecords {
   /** The implementers of the server before this one are followed. */
   isRecovered: () => boolean;
   /** Each answers what the asking agent is told. */
   add: (request: StartRequest, askedBy: string) => Promise<string>;
-  drop: (issue: { repo: string; issue: number }, askedBy: string) => Promise<string>;
+  drop: (issue: IssueName, askedBy: string) => Promise<string>;
   list: () => Promise<string>;
+  /** The issues themselves, for the page. */
+  items: () => Promise<QueuedIssue[]>;
+  /** The user's own, from the page. False when it is not as they saw it any more. */
+  startHeld: (said: SaidOfIssue) => Promise<boolean>;
+  takeOut: (said: SaidOfIssue) => Promise<boolean>;
+  markSeen: (said: SaidOfIssue) => Promise<boolean>;
   /** The session of an implementer ended before its pull request did: it is the user's from then on. False when this server
    *  stops: the next one looks what became of it, and tells of it. */
   noteEnded: (entry: IssueSession) => Promise<boolean>;
@@ -94,6 +118,43 @@ function notes(saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Pick<Is
   };
 }
 
+/** What the user does with the issues on the page. */
+function pageActions(
+  saved: SavedMap<QueuedIssue>,
+  recovered: { notReady: () => Promise<string | null>; isStopping: () => boolean },
+  startNext: () => void,
+): Pick<IssueQueueOnHost, "items" | "startHeld" | "takeOut" | "markSeen"> {
+  /** Only on the issue as the user saw it. `next` is null when it leaves the queue. */
+  const decide = (said: SaidOfIssue, isOffered: (item: QueuedIssue) => boolean, next: (item: QueuedIssue) => QueuedIssue | null): Promise<boolean> =>
+    saved.change((items) => {
+      const key = issueKey(said);
+      const item = items.get(key);
+      if (recovered.isStopping() || !item || revisionOf(item) !== said.revision || !isOffered(item)) return false;
+      const after = next(item);
+      if (after === null) items.delete(key);
+      else items.set(key, after);
+      return true;
+    });
+  return {
+    items: async () => inOrder(await saved.current()),
+    async startHeld(said) {
+      await recovered.notReady();
+      const isLetGo = await decide(said, isStartOffered, letGo);
+      if (isLetGo) startNext();
+      return isLetGo;
+    },
+    async takeOut(said) {
+      await recovered.notReady();
+      return decide(
+        said,
+        ({ state }) => state === "held",
+        () => null,
+      );
+    },
+    markSeen: (said) => decide(said, (item) => item.state === "running" && needsUser(item), seen),
+  };
+}
+
 async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<void> {
   // What was asked for before is claimed or refused by then, and nothing is claimed after it.
   await saved.idle();
@@ -109,7 +170,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const recovered = recovery(deps, saved, () => isStopping);
   const claims = createClaims(deps, saved, () => isStopping);
   const notReady = async (): Promise<string | null> => (isStopping ? STOPPING : recovered.notReady());
-  let last: Promise<void> = Promise.resolve();
+  let last = Promise.resolve();
   const onePass = async (): Promise<void> => {
     if ((await notReady()) !== null) return;
     await passOverQueue({ ...deps, saved, isStopping: () => isStopping }, stoppedLooks);
@@ -132,6 +193,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       await allSaved(saved, claims);
     },
     list: async () => listText(await saved.current()),
+    ...pageActions(saved, { notReady, isStopping: () => isStopping }, () => void pass()),
     async add(request, session) {
       const { work } = await askedDuring({ workOf: claims.workOf, notReady }, session);
       const [facts, refusal, isUsers] = await Promise.all([deps.factsOf(request.repo, request.issue), deps.repoRefusal(request.repo), deps.isUsers(session)]);

@@ -21,7 +21,9 @@ const asking = (session: string): OverviewWaiting => ({
   asked: null,
 });
 
-let served: Overview | null;
+// `issues` is absent from a server before the issue queue.
+type Served = Omit<Overview, "issues"> & Partial<Overview>;
+let served: Served | null;
 let answerStatus: number;
 let answerReason: string;
 let posts: { url: string; body: unknown }[];

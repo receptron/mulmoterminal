@@ -166,6 +166,20 @@ describe("a link to a session the server started, which no cell holds", () => {
     expect(shownCells()).toHaveLength(COUNT + 2);
   });
 
+  it("keeps the linked cell in front when the first connection comes after a link followed on the grid itself", async () => {
+    await open("/terminals", 0);
+    serve([started(1, true)]);
+    const asked = askedForUnplaced();
+    await router.push(`/terminals?session=${sessionOf(3)}`);
+    await flushPromises();
+    connected.now(true);
+    await flushPromises();
+    expect([enlarged(), askedForUnplaced()]).toEqual([sessionOf(3), asked]);
+    connected.now(false);
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 1);
+  });
+
   it("places what it missed at the first reconnection, when the page was connected before the grid came", async () => {
     await open(`/terminals?session=${sessionOf(3)}`, 0);
     serve([started(1, true)]);

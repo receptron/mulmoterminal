@@ -56,7 +56,8 @@ import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
 import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
-import { mountIssueSessions } from "./issue-sessions-on-host.js";
+import { mountIssueSessions, type SavedIssueWork } from "./issue-sessions-on-host.js";
+import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
 import { agentAtWorkOnHost, isAtWorkOnHost, isGoneOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
 import { requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
@@ -320,8 +321,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
   });
 }
 
-/** Answers what starts the work on the saved issues, for when the server has its address (issue-sessions-on-host.ts). */
-export function mountReviewRoutes(app: Express, deps: AppRouteDeps): () => void {
+export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueWork {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
   const ask = {
     spawned: spawnedSessions,
@@ -402,7 +402,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): () => void {
 
   // sendToSession / waitForSessionReply / reviewSettings / requestReview / endReview (#3404, #3407, #3409):
   // host tools, before the catch-all.
-  const startSavedWork = mountReviewRoutes(app, deps);
+  const { queue: issueQueue, start: startSavedWork } = mountReviewRoutes(app, deps);
 
   mountPaneAndAskTools(app, deps);
 
@@ -548,7 +548,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): () => void {
   mountSessionFacingRoutes(app, deps);
   mountSwitchToken(app, deps);
   mountProcessesPageRoutes(app, deps);
-  mountOverview(app, deps);
+  mountOverview(app, { ...deps, issueQueue });
   mountGridLayoutRoutes(app, { file: GRID_LAYOUT_FILE, isAllowedOrigin: deps.isAllowedOrigin, attachedSessionIds });
   return startSavedWork;
 }
@@ -863,8 +863,10 @@ export function mountPaneAndAskTools(app: Express, deps: Pick<AppRouteDeps, "pub
 
 interface OverviewDeps extends Pick<AppRouteDeps, "publish" | "isAllowedOrigin"> {
   toolStores: { toolCallsStore: Pick<AppRouteDeps["toolStores"]["toolCallsStore"], "get"> };
+  issueQueue: IssueQueuePage;
 }
 export function mountOverview(app: Express, deps: OverviewDeps): void {
-  mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session));
+  mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session), deps.issueQueue.items);
+  mountIssueQueuePage(app, { queue: deps.issueQueue, isAllowedOrigin: deps.isAllowedOrigin });
   mountAskAnswerRoutes(app, askUserDeps(deps));
 }

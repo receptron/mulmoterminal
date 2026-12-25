@@ -46,6 +46,8 @@ export interface IssueSessionOptions {
   sessionId?: string;
   /** Told once the seed was submitted, which for claude and codex is a while after the start. */
   onSeedSent?: () => void;
+  /** After this it is not typed any more. */
+  typeSeedUntilMs?: number;
   claudePermissionMode?: string;
   /** More `--allowedTools` entries for a Claude session (permission rules such as `Write(//dir/**)`).
    *  The other agents ignore it. */
@@ -187,9 +189,9 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
     const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
     const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());
     // With nothing awaited since the start: the prompt is typed as soon as the agent is ready.
-    const { onSeedSent } = options;
+    const { onSeedSent, typeSeedUntilMs } = options;
     if (typedInto === null) onSeedSent?.();
-    else if (onSeedSent) typedInto.onPromptSent = onSeedSent;
+    else if (onSeedSent) Object.assign(typedInto, { onPromptSent: onSeedSent, typePromptUntilMs: typeSeedUntilMs });
     if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
     // Only Claude can leave the seed as a draft; the rule is spawnModeFor's, not a second copy.
     return { sessionId, agent, seedRuns: spawnModeFor(agent, !run) !== "claude-draft" };
