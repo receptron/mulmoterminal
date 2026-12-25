@@ -93,12 +93,17 @@ export function keepReviewLoops(file: SavedFile<ReviewLoop> & { setAside: () => 
   let last: Promise<void> = Promise.resolve();
   // What could be neither read nor moved is still there, and is left alone for as long as this server runs.
   let isUnread = false;
+  let isBehind = false;
   const loops: Map<string, ReviewLoop> = new LoopMap(() => save());
   const write = async (records: readonly ReviewLoop[]): Promise<void> => {
     try {
       await file.write(records);
+      isBehind = false;
     } catch (err) {
       console.warn(`[requestReview] the reviews under way could not be saved: ${messageOf(err)}`);
+      isBehind = true;
+      // What is there from before may name sessions that are somebody else's by now.
+      await file.setAside().catch(() => undefined);
     }
   };
   // As they are now: a loop is changed in place. One whose first round has not gone out is no more than a claim of the call that makes it.
@@ -115,7 +120,11 @@ export function keepReviewLoops(file: SavedFile<ReviewLoop> & { setAside: () => 
       of.forEach((loop) => Object.assign(loop, { lastSent: text }));
       if (of.length > 0) save();
     },
-    idle: () => last,
+    async idle() {
+      await last;
+      if (isBehind) save();
+      await last;
+    },
     async restore() {
       try {
         const left = loopsIn(await file.read());

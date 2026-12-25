@@ -435,11 +435,8 @@ async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: Re
 }
 
 /** The reviewer the PR's loop already has and that is still running. */
-async function currentReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop | undefined): Promise<string | null> {
-  if (loop === undefined) return null;
-  if (deps.runsUnopened(loop.reviewer)) await deps.lookAgain();
-  return deps.agentOf(loop.reviewer) === undefined ? null : loop.reviewer;
-}
+const currentReviewer = (deps: ReviewLoopRouteDeps, loop: ReviewLoop | undefined): string | null =>
+  loop === undefined || deps.agentOf(loop.reviewer) === undefined ? null : loop.reviewer;
 
 interface Settling {
   isOn: boolean;
@@ -548,7 +545,8 @@ function mountRequest(app: Express, deps: ReviewLoopRouteDeps, fromBefore: FromB
     if (settling.isOn) return res.json({ message: NOT_SETTLED });
     const target = { repo: request.repo, pr: request.pr };
     const asked = askedOf(liveLoop(deps, loopKey(target)));
-    const reviewer = request.reviewer ?? (await currentReviewer(deps, asked.loop));
+    if (deps.runsUnopened(request.reviewer ?? asked.loop?.reviewer ?? "")) await deps.lookAgain();
+    const reviewer = request.reviewer ?? currentReviewer(deps, asked.loop);
     if (reviewer !== null) return res.json({ message: await sendRound(deps, caller, { ...target, reviewer }, asked) });
     // Another takes its place, after which no loop names it any more.
     if (asked.loop !== undefined && fromBefore.loops.has(asked.loop)) fromBefore.reviewers.add(asked.loop.reviewer);

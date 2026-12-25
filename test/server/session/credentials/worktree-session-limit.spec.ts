@@ -132,6 +132,18 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
   });
 
+  it("names one that is there for certain, whatever cannot be told of others", async () => {
+    const other = "99999999-2222-3333-4444-555555555555";
+    known.dirs = new Map([
+      [other, []],
+      [SESSION, [worktree]],
+    ]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow(`${SESSION} already works in`);
+    known.dirs = null;
+    started("claude", worktree);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow(`${SESSION} already works in`);
+  });
+
   it("goes by what is remembered of a session that no directory is told for", async () => {
     known.dirs = new Map([[SESSION, []]]);
     // It could be anywhere: a hidden session gets no cell, and with it no remembered directory.

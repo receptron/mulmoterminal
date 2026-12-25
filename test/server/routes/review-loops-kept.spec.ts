@@ -60,6 +60,20 @@ it("starts with none when what was saved cannot be read, and leaves out what is 
   expect([...some.loops.keys()]).toEqual(["owner/repo#7"]);
 });
 
+it("leaves nothing of before where it could not write what is so now, and writes it as the server stops", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const write = vi.fn<(records: readonly ReviewLoop[]) => Promise<void>>().mockRejectedValueOnce(new Error("full")).mockResolvedValue(undefined);
+  const setAside = vi.fn(async () => "elsewhere");
+  const kept = keepReviewLoops({ read: async () => null, write, setAside });
+  const loop: ReviewLoop = { ...TARGET, author: AUTHOR, reviewer: "", workspace: null, rounds: [], running: false, launches: 1 };
+  kept.loops.set("a", loop);
+  kept.save();
+  await vi.waitFor(() => expect(setAside).toHaveBeenCalledTimes(1));
+  await kept.idle();
+  await kept.idle();
+  expect(write.mock.calls.map(([records]) => records)).toEqual([[loop], [loop]]);
+});
+
 it("saves no review whose first round has not gone out, and goes on after a write that failed", async () => {
   const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   const write = vi.fn<(records: readonly ReviewLoop[]) => Promise<void>>().mockRejectedValueOnce(new Error("full")).mockResolvedValue(undefined);

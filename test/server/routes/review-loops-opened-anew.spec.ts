@@ -316,6 +316,19 @@ it("looks whether a reviewer with no terminal here still runs before it speaks o
   expect(await next.ask("requestReview")).toMatch(new RegExp(`Round 2 of .*${SECOND}`));
 });
 
+it("does not send the author to the cell of a reviewer it names that has ended", async () => {
+  world.reply = LGTM;
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  await told(1);
+  world.head = NEXT;
+  world.endedUnseen.add(REVIEWER);
+  const refused = await next.ask("requestReview", { reviewer: REVIEWER });
+  expect(refused).toMatch(/is not running here/);
+  expect(refused).not.toMatch(/open its cell/);
+});
+
 it("speaks of no start that the server before was making", async () => {
   world.reply = LGTM;
   await stoppedInRound1();

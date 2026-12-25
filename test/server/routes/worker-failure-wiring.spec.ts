@@ -54,6 +54,7 @@ mountPluginRoutes(app, {
 });
 mountSessionRoutes(app, { freshenRosterTitle: () => {}, publishActivity: () => {}, agentOfSession: () => null });
 const call = routeCall(app);
+const look = vi.spyOn(heldSessions, "look").mockResolvedValue(true);
 
 /** Spawn through the real route and hand back the id it minted. */
 async function spawn(hidden: boolean, agent = "claude"): Promise<string> {
@@ -91,10 +92,9 @@ describe("what a spawn leaves waiting for a cell", () => {
 });
 
 it("asks what runs before it says who waits for a cell", async () => {
-  const look = vi.spyOn(heldSessions, "look").mockResolvedValue(true);
+  look.mockClear();
   await call("/api/sessions/unplaced");
   expect(look).toHaveBeenCalled();
-  look.mockRestore();
 });
 
 describe("a hidden worker that ends badly", () => {
