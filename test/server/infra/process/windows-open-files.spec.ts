@@ -23,19 +23,19 @@ describe("what is asked of PowerShell", () => {
     expect(sentScript()).toContain("$given = @('C:\\Users\\O''Neil\\日本\\rollout-a.jsonl')\n");
   });
 
-  it("gives the directory, the filter and the processes, and reads one file per line", async () => {
+  it("gives the directory, the filter, the moment and the processes, and reads one file per line", async () => {
     answer("C:\\s\\rollout-a b.jsonl\r\n");
-    expect(await windowsFilesOpenInCodex([12, 34], "C:\\s", "rollout-*.jsonl")).toEqual(["C:\\s\\rollout-a b.jsonl"]);
-    expect(sentScript()).toContain("$given = @('C:\\s', 'rollout-*.jsonl', '12', '34')\n");
+    expect(await windowsFilesOpenInCodex([12, 34], 1766700000000, "C:\\s", "rollout-*.jsonl")).toEqual(["C:\\s\\rollout-a b.jsonl"]);
+    expect(sentScript()).toContain("$given = @('C:\\s', 'rollout-*.jsonl', '1766700000000', '12', '34')\n");
   });
 
   it("tells nobody from an answer that could not be had", async () => {
     answer("");
     expect(await windowsCodexesWithOpen("a")).toEqual([]);
-    expect(await windowsFilesOpenInCodex([1], "d", "*")).toEqual([]);
+    expect(await windowsFilesOpenInCodex([1], 0, "d", "*")).toEqual([]);
     answer("12\r\n", 1);
     expect(await windowsCodexesWithOpen("a")).toBeNull();
-    expect(await windowsFilesOpenInCodex([1], "d", "*")).toBeNull();
+    expect(await windowsFilesOpenInCodex([1], 0, "d", "*")).toBeNull();
   });
 
   it("ends the here-string at the start of a line, without which PowerShell reads no script", async () => {
@@ -55,6 +55,7 @@ const LIVE_TIMEOUT_MS = 120_000;
 const HOLD_FILES = 'process.argv.slice(1).forEach((file) => require("node:fs").openSync(file, "a")); console.log("open"); setInterval(() => {}, 1000);';
 
 describe.runIf(process.platform === "win32")("on Windows", () => {
+  const ended: Promise<unknown>[] = [];
   const children: ChildProcess[] = [];
   let dir = "";
   const rollout = (day: string, name: string) => path.join(dir, "2026", "12", day, `rollout-${name}.jsonl`);
@@ -65,9 +66,13 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
     copyFileSync(process.execPath, exe);
     const child = spawn(exe, ["-e", HOLD_FILES, ...held], { stdio: ["ignore", "pipe", "inherit"] });
     children.push(child);
-    await new Promise((resolve) => child.stdout.once("data", resolve));
+    const closed = new Promise((resolve) => child.once("close", resolve).once("error", resolve));
+    ended.push(closed);
+    const isOpen = new Promise((resolve) => child.stdout.once("data", resolve));
+    await Promise.race([isOpen, closed.then(() => Promise.reject(new Error(`${image} ended before it had its files open`)))]);
     return child.pid ?? 0;
   }
+  let startedAtMs = 0;
   let first = 0;
   let second = 0;
   let reader = 0;
@@ -80,6 +85,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
     Object.assign(files, { a: rollout("24", "a"), b: rollout("25", "b"), closed: rollout("25", "closed"), other: path.join(dir, "2026", "other.jsonl") });
     Object.values(files).forEach((file) => writeFileSync(file, ""));
     Array.from({ length: 40 }, (_, n) => writeFileSync(rollout("24", `idle-${n}`), ""));
+    startedAtMs = Date.now() - 1;
     [first, second, reader] = [
       await holding("codex.exe", [files.a, files.other]),
       await holding("Codex-x64.exe", [files.b]),
@@ -93,7 +99,8 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   });
 
   afterAll(async () => {
-    await Promise.all(children.map((child) => new Promise((resolve) => child.once("exit", resolve).kill())));
+    children.forEach((child) => child.kill());
+    await Promise.all(ended);
     rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
@@ -109,10 +116,11 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   it(
     "finds the files that the given codexes have open, among many, by the filter",
     async () => {
-      const open = (pids: number[]) => windowsFilesOpenInCodex(pids, dir, "rollout-*.jsonl");
+      const open = (pids: number[], startedBy = Date.now()) => windowsFilesOpenInCodex(pids, startedBy, dir, "rollout-*.jsonl");
       expect(await open([first, reader])).toEqual([files.a]);
       expect((await open([first, second]))?.sort()).toEqual([files.a, files.b].sort());
       expect(await open([reader])).toEqual([]);
+      expect(await open([first, second], startedAtMs)).toEqual([]);
     },
     LIVE_TIMEOUT_MS,
   );
@@ -120,7 +128,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   it(
     "answers null for a directory that is not there",
     async () => {
-      expect(await windowsFilesOpenInCodex([first], path.join(dir, "none"), "*")).toBeNull();
+      expect(await windowsFilesOpenInCodex([first], Date.now(), path.join(dir, "none"), "*")).toBeNull();
     },
     LIVE_TIMEOUT_MS,
   );

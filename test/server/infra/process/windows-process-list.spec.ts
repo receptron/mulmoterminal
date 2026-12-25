@@ -11,8 +11,8 @@ describe("parseWindowsProcesses", () => {
       { pid: 8580, ppid: 4640, command: '"C:\\Windows\\System32\\cmd.exe" /c codex', startedMs: 200 },
     ];
     expect(parse(rows)).toEqual([
-      { pid: 4640, ppid: 4, command: null },
-      { pid: 8580, ppid: 4640, command: '"C:\\Windows\\System32\\cmd.exe" /c codex' },
+      { pid: 4640, ppid: 4, command: null, startedMs: 100 },
+      { pid: 8580, ppid: 4640, command: '"C:\\Windows\\System32\\cmd.exe" /c codex', startedMs: 200 },
     ]);
   });
 
@@ -31,7 +31,7 @@ describe("parseWindowsProcesses", () => {
   });
 
   it("drops a row without its numbers", () => {
-    expect(parse([null, "x", { pid: "1", ppid: 2 }, { pid: 1 }, { pid: 3, ppid: 2 }])).toEqual([{ pid: 3, ppid: 2, command: null }]);
+    expect(parse([null, "x", { pid: "1", ppid: 2 }, { pid: 1 }, { pid: 3, ppid: 2 }])).toEqual([{ pid: 3, ppid: 2, command: null, startedMs: null }]);
   });
 
   it.each(["", "not json", "{}", "null"])("answers null for an output that is no listing (%j)", (stdout) => {
@@ -40,9 +40,10 @@ describe("parseWindowsProcesses", () => {
 });
 
 describe.runIf(process.platform === "win32")("listWindowsProcesses on Windows", () => {
-  it("lists this process under its parent, with its command line", async () => {
+  it("lists this process under its parent, with its command line and start", async () => {
     const own = (await listWindowsProcesses())?.find((row) => row.pid === process.pid);
     expect(own).toMatchObject({ ppid: process.ppid });
     expect(own?.command).toContain("node");
+    expect(Math.abs((own?.startedMs ?? 0) - performance.timeOrigin)).toBeLessThan(30_000);
   }, 60_000);
 });

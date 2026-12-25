@@ -63,10 +63,19 @@ describe("findOpenCodexRollout", () => {
     const probe = probeWith({ canonical: () => "/private/home/.codex/sessions", openFiles: async () => [ROLLOUT.replace("/home", "/private/home")] });
     expect(await findOpenCodexRollout(SID, ROOT, new Set(), probe)).toBe(ROLLOUT);
   });
+
+  it("refuses one under a root that leads elsewhere by the time of the answer", async () => {
+    let leadsTo = "/private/a";
+    const openFiles = async () => {
+      leadsTo = "/private/b";
+      return [ROLLOUT.replace(ROOT, "/private/a")];
+    };
+    expect(await findOpenCodexRollout(SID, ROOT, new Set(), probeWith({ canonical: () => leadsTo, openFiles }))).toBeNull();
+  });
 });
 
 describe("findRolloutOfAgentPane", () => {
-  it("asks tmux for the agents' own panes, where opening a session again asks for all of them", async () => {
+  it.skipIf(process.platform === "win32")("asks tmux for the agents' own panes, where opening a session again asks for all of them", async () => {
     await findRolloutOfAgentPane(SID, ROOT, new Set());
     expect(listPanePids).toHaveBeenLastCalledWith(true);
     await findOpenCodexRollout(SID, ROOT, new Set());

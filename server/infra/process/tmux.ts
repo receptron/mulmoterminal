@@ -39,6 +39,7 @@ import {
   PSMUX_EXACT_TARGET_SINCE,
   PSMUX_PANE_ENV_NAMES,
   psmuxConfLine,
+  psmuxFirstPaneLines,
   psmuxGlobalOptions,
   psmuxVersionOf,
   psmuxVtInputFor,
@@ -964,17 +965,25 @@ export async function tmuxPanePidsAsync(): Promise<Map<number, string> | null> {
   return r.status === 0 ? parseTmuxPanePids(r.stdout) : null;
 }
 
-/** The same listing grouped by session: a session split into panes has a root per pane. Empty, not
- *  null, when tmux holds nothing — no server yet is no sessions, not a failure.
- *  `ofAgents` leaves out a shell that the user has beside the agent. */
-export async function tmuxPanePidsBySessionAsync(ofAgents = false): Promise<Map<string, number[]> | null> {
-  const r = await tmuxAsync(["list-panes", "-a", "-F", ofAgents ? `#{?${IS_AGENTS_PANE_FORMAT},#{pane_pid} #{session_name},}` : "#{pane_pid} #{session_name}"]);
+// Grouped by session: a session split into panes has a root per pane. Empty, not null, when tmux holds
+// nothing — no server yet is no sessions, not a failure.
+async function panePidsBySession(format: string, linesOf = (stdout: string): string => stdout): Promise<Map<string, number[]> | null> {
+  const r = await tmuxAsync(["list-panes", "-a", "-F", format]);
   if (tmuxHoldsNothing(r)) return new Map<string, number[]>();
   if (r.status !== 0) return null;
   const bySession = new Map<string, number[]>();
-  parseTmuxPanePids(r.stdout).forEach((id, pid) => bySession.set(id, [...(bySession.get(id) ?? []), pid]));
+  parseTmuxPanePids(linesOf(r.stdout)).forEach((id, pid) => bySession.set(id, [...(bySession.get(id) ?? []), pid]));
   return bySession;
 }
+
+/** The same listing grouped by session. `ofAgents` leaves out a shell that the user has beside the agent. */
+export const tmuxPanePidsBySessionAsync = (ofAgents = false): Promise<Map<string, number[]> | null> =>
+  panePidsBySession(ofAgents ? `#{?${IS_AGENTS_PANE_FORMAT},#{pane_pid} #{session_name},}` : "#{pane_pid} #{session_name}");
+
+/** The pane that each session was created with, which is its agent's: psmux runs no recorder that would mark it. A session
+ *  whose agent has ended is missing, also when the user has another pane open in it. Null when psmux could not answer. */
+export const psmuxFirstPanePidsAsync = (): Promise<Map<string, number[]> | null> =>
+  panePidsBySession("#{pane_id} #{pane_pid} #{session_name}", psmuxFirstPaneLines);
 
 /** Where one of our panes stands: null when the multiplexer names no directory for it. */
 export interface PaneCwd {

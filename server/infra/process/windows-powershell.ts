@@ -6,6 +6,9 @@ import { spawnCaptureAsync } from "./spawnCapture.js";
 /** By absolute path, so nothing on PATH can stand in for a system tool. */
 export const windowsSystemTool = (...segments: string[]): string => path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...segments);
 
+/** 1970 in the time that Windows counts from 1601. */
+export const UNIX_EPOCH_IN_FILETIME_MS = 11_644_473_600_000;
+
 export const WINDOWS_POWERSHELL_SEGMENTS: readonly string[] = ["WindowsPowerShell", "v1.0", "powershell.exe"];
 
 // Starting PowerShell alone can take seconds on a busy machine, and a script that compiles C# takes longer.

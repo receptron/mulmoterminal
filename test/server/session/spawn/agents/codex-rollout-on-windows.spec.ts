@@ -8,14 +8,14 @@ const { platform, asked } = vi.hoisted(() => {
   return {
     platform: real,
     asked: {
-      panes: vi.fn<(ofAgents?: boolean) => Promise<Map<string, number[]> | null>>(),
-      processes: vi.fn<() => Promise<{ pid: number; ppid: number; command: string | null }[] | null>>(),
+      panes: vi.fn<() => Promise<Map<string, number[]> | null>>(),
+      processes: vi.fn<() => Promise<{ pid: number; ppid: number; command: string | null; startedMs: number | null }[] | null>>(),
       codexes: vi.fn<(file: string) => Promise<number[] | null>>(),
-      files: vi.fn<(pids: readonly number[], dir: string, filter: string) => Promise<string[] | null>>(),
+      files: vi.fn<(pids: readonly number[], startedByMs: number, dir: string, filter: string) => Promise<string[] | null>>(),
     },
   };
 });
-vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: asked.panes }));
+vi.mock("../../../../../server/infra/process/tmux.js", () => ({ psmuxFirstPanePidsAsync: asked.panes, tmuxPanePidsBySessionAsync: vi.fn() }));
 vi.mock("../../../../../server/infra/process/windows-process-list.js", () => ({ listWindowsProcesses: asked.processes }));
 vi.mock("../../../../../server/infra/process/windows-open-files.js", () => ({ windowsCodexesWithOpen: asked.codexes, windowsFilesOpenInCodex: asked.files }));
 vi.mock("../../../../../server/infra/fs/canonical-path.js", () => ({ canonicalPath: (dir: string) => dir.replace("C:\\link", "D:\\real") }));
@@ -37,7 +37,7 @@ const ROWS = [
   { pid: OWN, ppid: NODE, command: '"C:\\npm\\codex.exe"' },
   { pid: OUTSIDE, ppid: 1, command: '"C:\\npm\\codex.exe"' },
   { pid: HIDDEN, ppid: 1, command: null },
-];
+].map((row) => ({ ...row, startedMs: 1 }));
 
 beforeEach(() => {
   asked.panes.mockReset().mockResolvedValue(new Map([[SID, [PANE]]]));
@@ -52,22 +52,28 @@ afterAll(() => {
 describe("the rollout that a session's codex has open", () => {
   it("is asked for under the resolved root, of the pane's processes, and spelled as the root is listed", async () => {
     expect(await findOpenCodexRollout(SID, ROOT, NONE)).toBe(LISTED);
-    expect(asked.files).toHaveBeenCalledWith([PANE, NODE, OWN], "D:\\real\\sessions", "rollout-*.jsonl");
+    expect(asked.files).toHaveBeenCalledWith([PANE, NODE, OWN], expect.any(Number), "D:\\real\\sessions", "rollout-*.jsonl");
   });
 
   it("is refused when another cell has it", async () => {
     expect(await findOpenCodexRollout(SID, ROOT, new Set([LISTED]))).toBeNull();
   });
 
-  it("is looked for in the only pane of a session without a terminal, as psmux marks none as the agent's", async () => {
+  it("is looked for in the pane that the agent was started in, with and without a terminal", async () => {
     expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBe(LISTED);
-    expect(asked.panes).toHaveBeenCalledWith();
   });
 
-  it("is not guessed among several panes, and the session is not taken for ended", async () => {
-    asked.panes.mockResolvedValue(new Map([[SID, [PANE, 5]]]));
-    expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeNull();
-    expect(asked.files).not.toHaveBeenCalled();
+  it("is asked of processes that ran before they were listed, as Windows soon gives a number again", async () => {
+    const before = Date.now();
+    asked.processes.mockImplementation(async () => {
+      expect(Date.now()).toBeGreaterThanOrEqual(before);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return ROWS;
+    });
+    await findOpenCodexRollout(SID, ROOT, NONE);
+    const startedBy = asked.files.mock.calls[0]?.[1] ?? 0;
+    expect(startedBy).toBeGreaterThanOrEqual(before);
+    expect(startedBy).toBeLessThan(Date.now() - 10);
   });
 
   it("tells a session that has ended from a psmux that does not answer", async () => {
@@ -79,9 +85,6 @@ describe("the rollout that a session's codex has open", () => {
 });
 
 describe("whether another codex writes a rollout", () => {
-  // psmux knows no pane as the agent's.
-  beforeEach(() => asked.panes.mockImplementation(async (ofAgents) => (ofAgents ? new Map() : new Map([[SID, [PANE]]]))));
-
   it.each([
     { whose: "the session's own", codexes: [OWN], another: false },
     { whose: "one started outside", codexes: [OUTSIDE], another: true },
@@ -92,5 +95,11 @@ describe("whether another codex writes a rollout", () => {
     asked.codexes.mockResolvedValue(codexes);
     expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(another);
     expect(asked.codexes).toHaveBeenCalledWith(LISTED);
+  });
+
+  it("is not told of a process that got its number after the question", async () => {
+    asked.codexes.mockResolvedValue([OUTSIDE]);
+    asked.processes.mockResolvedValue(ROWS.map((row) => ({ ...row, startedMs: Date.now() + 60_000 })));
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
   });
 });

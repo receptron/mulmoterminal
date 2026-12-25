@@ -23,8 +23,13 @@ under psmux: it names the codex of each conversation, idle ones included, and no
   ended and gives it to a later process, so a parent that is younger than its child is not taken for one.
 - The rules (one rollout or none, never one of another cell, another's only when that is known) are the same as elsewhere.
 
-psmux runs no exit recorder, so the agent's own pane is not marked. A session without a terminal is looked at only when it
-has a single pane. A session with a terminal goes by all its panes, as one from before the recorder does elsewhere.
+psmux runs no exit recorder, so the agent's own pane is not marked. But each psmux session has a server of its own, whose
+first pane is always `%1`, and that number is not given again (seen on psmux 3.3.8 and 3.4.0, through a split, a second
+window, a swap and the end of the first pane). That pane is the one the session was created with, so it alone is asked, with
+and without a terminal: a codex that the user runs beside the cell's own is another's.
+
+The two questions are asked one after the other, and Windows soon gives a number again. A process counts only when it started
+before the first of them, so one that got the number of a process seen earlier does not.
 
 `listProcessRows` and `listProcessDetails` stay without an answer on Windows: they are polled, and each listing would start a
 PowerShell. A session without a terminal looks once a minute there for the same reason.
@@ -34,5 +39,4 @@ PowerShell. A session without a terminal looks once a minute there for the same 
 - codex through its shared background server, as elsewhere.
 - A Windows that lets PowerShell compile no C# (Constrained Language Mode), or a codex whose program has another name: by
   time, as before.
-- Of several panes, a codex that the user runs beside the cell's own counts as the session's.
 - Muse and Antigravity on Windows.

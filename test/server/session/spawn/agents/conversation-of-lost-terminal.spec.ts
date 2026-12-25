@@ -87,8 +87,10 @@ const lost = async (): Promise<string> => {
   await giveUp(look);
   return id;
 };
+// Each look starts PowerShell on Windows, so they are further apart there.
+const UNTIL_NEXT_LOOK_MS = process.platform === "win32" ? 60_000 : 10_000;
 const later = async (): Promise<void> => {
-  await vi.advanceTimersByTimeAsync(10_000);
+  await vi.advanceTimersByTimeAsync(UNTIL_NEXT_LOOK_MS);
   await settle();
 };
 

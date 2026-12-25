@@ -1,7 +1,7 @@
 // Which codex has a file open on Windows, where there is no lsof. The Restart Manager, which installers ask what to close,
 // names the processes that use a file. It answers for a file, not for a process, and does not say who only reads: so only a
 // codex counts here, and not this server or an editor that has a conversation open.
-import { runWindowsScript } from "./windows-powershell.js";
+import { runWindowsScript, UNIX_EPOCH_IN_FILETIME_MS } from "./windows-powershell.js";
 
 const RM_SESSION_KEY_CHARS = 33;
 const RM_APP_NAME_CHARS = 256;
@@ -17,6 +17,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class MtHolders {
+  const long UnixEpochMs = ${UNIX_EPOCH_IN_FILETIME_MS};
   [StructLayout(LayoutKind.Sequential)]
   struct UniqueProcess { public int Pid; public System.Runtime.InteropServices.ComTypes.FILETIME Started; }
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -44,7 +45,11 @@ public static class MtHolders {
     catch (InvalidOperationException) { return false; }
   }
 
-  static int[] Users(uint handle) {
+  static long StartedMs(UniqueProcess one) {
+    return (((long)one.Started.dwHighDateTime << 32) | (uint)one.Started.dwLowDateTime) / 10000 - UnixEpochMs;
+  }
+
+  static UniqueProcess[] Users(uint handle) {
     uint needed = 16, count, reasons = 0;
     while (true) {
       count = needed;
@@ -52,25 +57,25 @@ public static class MtHolders {
       int code = RmGetList(handle, out needed, ref count, list, ref reasons);
       if (code == ${ERROR_MORE_DATA}) continue;
       Check(code, "RmGetList");
-      return list.Take((int)count).Select(one => one.Process.Pid).ToArray();
+      return list.Take((int)count).Select(one => one.Process).ToArray();
     }
   }
 
-  public static int[] Codexes(string[] files) {
+  public static int[] Codexes(string[] files, long startedBy) {
     uint handle;
     Check(RmStartSession(out handle, 0, new StringBuilder(${RM_SESSION_KEY_CHARS})), "RmStartSession");
     try {
       Check(RmRegisterResources(handle, (uint)files.Length, files, 0, IntPtr.Zero, 0, null), "RmRegisterResources");
-      return Users(handle).Where(IsCodex).ToArray();
+      return Users(handle).Where(one => StartedMs(one) <= startedBy && IsCodex(one.Pid)).Select(one => one.Pid).ToArray();
     } finally { RmEndSession(handle); }
   }
 
   // Many files are asked about in one question, so the ones in use are narrowed down by halves.
-  public static IEnumerable<string> OpenIn(string[] files, HashSet<int> pids) {
-    if (files.Length == 0 || !Codexes(files).Any(pids.Contains)) return new string[0];
+  public static IEnumerable<string> OpenIn(string[] files, HashSet<int> pids, long startedBy) {
+    if (files.Length == 0 || !Codexes(files, startedBy).Any(pids.Contains)) return new string[0];
     if (files.Length == 1) return files;
     int half = files.Length / 2;
-    return OpenIn(files.Take(half).ToArray(), pids).Concat(OpenIn(files.Skip(half).ToArray(), pids)).ToArray();
+    return OpenIn(files.Take(half).ToArray(), pids, startedBy).Concat(OpenIn(files.Skip(half).ToArray(), pids, startedBy)).ToArray();
   }
 }`;
 
@@ -80,14 +85,14 @@ ${HOLDERS_CSHARP}
 '@`;
 
 const CODEXES_OF_FILE = `${LOAD_HOLDERS}
-[MtHolders]::Codexes([string[]]$given)`;
+[MtHolders]::Codexes([string[]]$given, [long]::MaxValue)`;
 
-// `$given` is the directory, the file filter, then the processes.
+// `$given` is the directory, the file filter, the moment, then the processes.
 const FILES_OF_PROCESSES = `${LOAD_HOLDERS}
 $files = [System.IO.Directory]::GetFiles($given[0], $given[1], 'AllDirectories')
 $pids = New-Object 'System.Collections.Generic.HashSet[int]'
-$given | Select-Object -Skip 2 | ForEach-Object { [void]$pids.Add([int]$_) }
-[MtHolders]::OpenIn($files, $pids)`;
+$given | Select-Object -Skip 3 | ForEach-Object { [void]$pids.Add([int]$_) }
+[MtHolders]::OpenIn($files, $pids, [long]$given[2])`;
 
 const linesOf = (stdout: string): string[] => stdout.split(/\r?\n/).filter((line) => line !== "");
 
@@ -97,8 +102,9 @@ export async function windowsCodexesWithOpen(file: string): Promise<number[] | n
   return stdout === null ? null : linesOf(stdout).map(Number);
 }
 
-/** The files under `dir` that match `filter` and that a codex among `pids` has open, or null when Windows could not be asked. */
-export async function windowsFilesOpenInCodex(pids: readonly number[], dir: string, filter: string): Promise<string[] | null> {
-  const stdout = await runWindowsScript(FILES_OF_PROCESSES, [dir, filter, ...pids.map(String)]);
+/** The files under `dir` that match `filter` and that a codex among `pids` has open, or null when Windows could not be asked.
+ *  One that started after `startedByMs` only got the number of a process that was listed by then. */
+export async function windowsFilesOpenInCodex(pids: readonly number[], startedByMs: number, dir: string, filter: string): Promise<string[] | null> {
+  const stdout = await runWindowsScript(FILES_OF_PROCESSES, [dir, filter, String(startedByMs), ...pids.map(String)]);
   return stdout === null ? null : linesOf(stdout);
 }

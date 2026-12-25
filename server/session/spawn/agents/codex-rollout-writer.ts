@@ -5,7 +5,7 @@ import { writersOf } from "../../../infra/process/open-files.js";
 import { listProcessDetails } from "../../../infra/process/process-list.js";
 import { windowsCodexesWithOpen } from "../../../infra/process/windows-open-files.js";
 import { listWindowsProcesses } from "../../../infra/process/windows-process-list.js";
-import { tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
+import { psmuxFirstPanePidsAsync, tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
 import { childrenByParent, processTrees } from "../../list/session-cpu.js";
 import type { PtyEntry } from "../../types.js";
 
@@ -14,6 +14,8 @@ interface RunningProcess {
   ppid: number;
   /** Null when it may not be read (Windows). */
   command: string | null;
+  /** Known on Windows, which soon gives a number again. */
+  startedMs?: number | null;
 }
 
 export interface WriterProbe {
@@ -24,7 +26,7 @@ export interface WriterProbe {
 
 const LIVE_PROBE: WriterProbe =
   process.platform === "win32"
-    ? { writers: windowsCodexesWithOpen, listProcesses: listWindowsProcesses, panePids: tmuxPanePidsBySessionAsync }
+    ? { writers: windowsCodexesWithOpen, listProcesses: listWindowsProcesses, panePids: () => psmuxFirstPanePidsAsync() }
     : { writers: (file) => writersOf(file), listProcesses: () => listProcessDetails(), panePids: tmuxPanePidsBySessionAsync };
 
 /** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
@@ -58,11 +60,12 @@ async function ownRoots(sessionId: string, terminal: OwnTerminal, probe: WriterP
 
 /** True only when it is known: false where the writer cannot be named (it cannot be asked, or has closed it) or serves several. */
 export async function isWrittenByAnother(sessionId: string, terminal: OwnTerminal, file: string, probe: WriterProbe = LIVE_PROBE): Promise<boolean> {
+  const askedAtMs = Date.now();
   const writers = new Set(await probe.writers(file));
   if (writers.size === 0) return false;
   const [rows, roots] = await Promise.all([probe.listProcesses(), ownRoots(sessionId, terminal, probe)]);
   if (rows === null || roots === undefined) return false;
-  const writing = rows.filter((row) => writers.has(row.pid));
+  const writing = rows.filter((row) => writers.has(row.pid) && (row.startedMs ?? 0) <= askedAtMs);
   // One that has gone since may have been the session's own.
   if (writing.length < writers.size) return false;
   const own = processTrees(roots, childrenByParent(rows));
