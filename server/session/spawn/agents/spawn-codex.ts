@@ -10,6 +10,7 @@ import { codexGuiMcpServers, guiMcpEnv } from "../setup/mcp-config.js";
 import { wantsCodexPermissionHook } from "../../../agents/codex/codex-hook.js";
 import { readSessionMeta, snapshotSessions, watchForCodexSession } from "../../../agents/codex/codex-session.js";
 import { findOpenCodexRollout } from "./codex-open-rollout-recovery.js";
+import { mappedElsewhere, recordRolloutOfLost } from "./codex-lost-rollout.js";
 import { accountSpawnEnv, codexSessionRoot, codexSessionSkillsDir } from "../../session-home.js";
 import { codexRolloutPath } from "../../../agents/codex/codex-sessions.js";
 import { trackCodexActivity } from "../../activity/codex-activity-track.js";
@@ -58,7 +59,7 @@ function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry
   const { root, before, cwd, seed } = search;
   watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => ptys.get(sessionId) !== entry, seed })
     .then((meta) => {
-      if (!meta) return;
+      if (!meta) return recordRolloutOfLost(sessionId, entry, search);
       claimedCodexRollouts.add(meta.file);
       rememberCodexRollout(sessionId, meta.id, cwd);
       // A rollout only discovered now is one this session just created, so it is read
@@ -86,16 +87,12 @@ async function adoptOpenRollout(deps: SpawnDeps, sessionId: string, entry: PtyEn
   return true;
 }
 
-// Paths are claimed only by this process; the log also knows conversations other cells resumed.
-const mappedElsewhere = (sessionId: string, conversationId: string): boolean =>
-  [...codexRollouts.values()].some((record) => record.conversationId === conversationId && record.sessionId !== sessionId);
-
 // Not for a scheduled run: its seed is not kept past the first spawn, so neither rule could tell its
 // rollout from another chat's in the folder. Asked of the log on disk, which another server on this
 // home may have written after this one booted.
 async function recoverUnlessScheduled(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): Promise<void> {
   const readable = await refreshUserScheduledSessions();
-  if (!readable || isUserScheduledSession(sessionId) || ptys.get(sessionId) !== entry) return;
+  if (!readable || isUserScheduledSession(sessionId)) return;
   recoverUnmappedRollout(deps, sessionId, entry, search);
 }
 
