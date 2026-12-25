@@ -9,7 +9,7 @@ const REQUEST = { sessionId: ID, expiresAt: EXPIRES_AT };
 /** `gone` holds the answers in the order they are asked for. */
 const hostWith = (gone: boolean[], isEnded = true) => {
   const answers = [...gone];
-  return { endAndCloseCell: vi.fn(() => isEnded), isGone: vi.fn(async () => answers.shift() ?? false), now: () => EXPIRES_AT };
+  return { endAndCloseCell: vi.fn(() => isEnded), isGone: vi.fn(async () => answers.shift() ?? false), now: () => EXPIRES_AT - 1 };
 };
 
 describe("closeTerminalSession (#4360)", () => {
@@ -26,7 +26,7 @@ describe("closeTerminalSession (#4360)", () => {
   });
 
   it("ends nothing once the time for it has run out, also while it looked at what is left", async () => {
-    const host = { ...hostWith([]), clock: EXPIRES_AT };
+    const host = { ...hostWith([]), clock: EXPIRES_AT - 1 };
     const asleep = vi.fn(async () => {
       host.clock += 1;
       return false;

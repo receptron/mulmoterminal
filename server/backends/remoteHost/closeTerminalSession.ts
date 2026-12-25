@@ -10,7 +10,7 @@ export interface CloseTerminalSessionDeps {
 
 export interface CloseRequest {
   sessionId: string;
-  /** Until when it may be carried out, in milliseconds. */
+  /** It may be carried out before this, in milliseconds, and no more at it. */
   expiresAt: number;
 }
 
@@ -26,7 +26,7 @@ export async function closeTerminalSession(
   // Closed elsewhere, or by an earlier tap whose answer was lost. An id that names nothing must not be recorded as closed.
   if (await isGone(sessionId)) return { ok: true };
   // The channel asks this too, but only as the command arrives: a computer asleep since then would end what was started later.
-  if (now() > expiresAt) return { ok: false, error: CLOSE_TOO_LATE_ERROR };
+  if (now() >= expiresAt) return { ok: false, error: CLOSE_TOO_LATE_ERROR };
   const isClosed = endAndCloseCell(sessionId) && (await isGone(sessionId));
   return isClosed ? { ok: true } : { ok: false, error: CLOSE_UNCONFIRMED_ERROR };
 }
