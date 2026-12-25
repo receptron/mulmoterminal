@@ -63,7 +63,7 @@ const goInHistory = async (delta: number): Promise<void> => {
   });
   router.go(delta);
   await settled;
-  await vi.waitFor(() => expect(location.pathname).toBe(router.currentRoute.value.path), SLOW);
+  await vi.waitFor(() => expect(location.pathname + location.search + location.hash).toBe(router.currentRoute.value.fullPath), SLOW);
   await flushPromises();
 };
 const open = async (screen: typeof AccountingOverlay | typeof CollectionsBrowseOverlay, path: string): Promise<void> => {
@@ -150,25 +150,15 @@ describe("a collection's form", () => {
     type("title", "draft");
     const { position } = history.state;
     await goBack();
+    const movedTo = new Promise((resolve) => window.addEventListener("popstate", () => resolve(location.pathname), { once: true }));
     router.options.history.go(-1, false);
-    await vi.waitFor(() => expect(location.pathname).toBe("/collections"), SLOW);
+    expect(await movedTo).toBe("/collections");
     await vi.waitFor(() => expect([location.pathname, history.state.position]).toEqual([BOOKS, position]), SLOW);
     await flushPromises();
     expect(confirm).toHaveBeenCalledOnce();
     expect(field("title")?.value).toBe("draft");
     await goBack();
     expect(confirm).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps its entry when another screen is opened while the address is being put right", async () => {
-    type("title", "draft");
-    await goBack();
-    router.options.history.go(-1, false);
-    await vi.waitFor(() => expect(location.pathname).toBe("/collections"), SLOW);
-    await goTo("/wiki");
-    expect(place()).toBe("/wiki");
-    await goBack();
-    expect(place()).toBe(BOOKS);
   });
 
   it("does not ask when only the address changes and the form stays", async () => {

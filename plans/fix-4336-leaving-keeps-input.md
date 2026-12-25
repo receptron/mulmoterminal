@@ -16,7 +16,8 @@ it without a word.
   the page will change, so a refusal there would leave them changed. The form covers the toolbar anyway.
 - `afterEach` also runs for a navigation that did not take place, so what records the screen in front (tabs, last place, office
   mode) goes through `afterArriving`, which leaves those out.
-- A second press of the button already under way takes the router past the entry it goes back to. The address is then put right.
+- A second press of the button already under way takes the router past the entry it goes back to. The address is then put right,
+  a moment later. Nothing in the app waits for that: a wait would let another press cancel what navigates in the app.
 - The view of a collection is made anew for each collection. The plugin keeps an open form when only its collection changes, and
   saving would write it into the next one.
 
@@ -29,5 +30,7 @@ beside a terminal would take them over while it is hidden.
 - A row only added or taken out with its button, and a feed's address being typed.
 - What is typed in a view of a collection's own (an embedded page), which cannot be seen from outside.
 - Reloading or closing the tab.
+- Opening another screen in the moment before the address is put right: that entry of the history is then
+  replaced, and closing the other screen can go to the terminals instead of the office.
 - A journal entry half typed is dropped by Accounting when its book is changed elsewhere, shown or hidden. That is the plugin's.
 - Escape in a collection's form also closes the screen: #4338.

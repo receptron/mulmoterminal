@@ -20,28 +20,20 @@ router.afterEach((_to, _from, failure) => {
 
 // The router goes back to the entry it left, but a second press already under way takes it past that one.
 const SETTLED_MS = 300;
-const wait = (duration_ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, duration_ms));
-async function returnToEntry(): Promise<void> {
-  await wait(SETTLED_MS);
+function returnToEntry(): void {
   const now = entryNow();
-  if (typeof page.entry !== "number" || typeof now !== "number" || now === page.entry) return;
-  const isBack = new Promise<void>((resolve) => window.addEventListener("popstate", () => resolve(), { once: true }));
-  router.options.history.go(page.entry - now, false);
-  await Promise.race([isBack, wait(SETTLED_MS)]);
+  if (typeof page.entry === "number" && typeof now === "number" && now !== page.entry) router.go(page.entry - now);
 }
 
-const refusal: { settled?: Promise<void> } = {};
 function staysForForm(): boolean {
   if (!halfFilledForm() || window.confirm(i18n.global.t("leavingScreen.loseForm"))) return false;
-  refusal.settled = returnToEntry();
+  setTimeout(returnToEntry, SETTLED_MS);
   return true;
 }
 
 const isSamePage = (to: RouteLocationNormalized, from: RouteLocationNormalized): boolean => to.path === from.path && to.query.project === from.query.project;
-router.beforeEach(async (to, from) => {
+router.beforeEach((to, from) => {
   const { moved } = byHistory;
   byHistory.moved = false;
-  if (moved) return isSamePage(to, from) || !staysForForm();
-  await refusal.settled; // else its new entry would take the place of the one stayed on
-  return true;
+  return !moved || isSamePage(to, from) || !staysForForm();
 });
