@@ -80,11 +80,10 @@ export function psmuxStartupNote(version: PsmuxVersion | null): string {
 }
 
 // Each psmux session has a server of its own, whose first pane is this one. The number is not given again once it has ended.
-const PSMUX_FIRST_PANE = "%1 ";
+const PSMUX_FIRST_PANE = " %1";
 
-/** Of lines that begin with a pane's id, those of the pane that its session was created with, without the id. */
+/** Of lines that end with a pane's id, those of the pane that its session was created with. */
 export const psmuxFirstPaneLines = (stdout: string): string =>
   splitLines(stdout)
-    .filter((line) => line.startsWith(PSMUX_FIRST_PANE))
-    .map((line) => line.slice(PSMUX_FIRST_PANE.length))
+    .filter((line) => line.endsWith(PSMUX_FIRST_PANE))
     .join("\n");

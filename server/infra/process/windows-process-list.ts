@@ -54,7 +54,7 @@ function undatedTrees(rows: readonly Listed[], mayBeParent: (parent: number, chi
 /** Only processes whose descent is certain. Windows keeps the number of a parent that has ended, and gives it to a later
  *  process: a parent younger than its child is such a one. Where a start is unknown that cannot be told, so such a process
  *  is left out with all below it, as one that has gone. */
-export function parseWindowsProcesses(stdout: string): WindowsProcess[] | null {
+export function parseWindowsProcesses(stdout: string): { running: WindowsProcess[]; uncertain: ReadonlySet<number> } | null {
   const parsed = parsedJson(stdout);
   if (!Array.isArray(parsed)) return null;
   const rows = parsed.flatMap(listedOf);
@@ -62,9 +62,10 @@ export function parseWindowsProcesses(stdout: string): WindowsProcess[] | null {
   const mayBeParent = (parent: number, child: Listed): boolean =>
     startedMs.has(parent) && (startedMs.get(parent) ?? -Infinity) <= (child.startedMs ?? Infinity);
   const undated = undatedTrees(rows, mayBeParent);
-  return rows.flatMap((row) =>
+  const running = rows.flatMap((row) =>
     row.startedMs === null || undated.has(row.pid) ? [] : [{ ...row, startedMs: row.startedMs, ppid: mayBeParent(row.ppid, row) ? row.ppid : 0 }],
   );
+  return { running, uncertain: undated };
 }
 
 // What stands between a pane and its codex: cmd for a batch file, and node for the script that npm installs.
@@ -77,10 +78,14 @@ export function cutBelowAgents(rows: readonly WindowsProcess[]): WindowsProcess[
   return rows.map((row) => (launchers.has(row.ppid) ? row : { ...row, ppid: 0 }));
 }
 
-/** Null too when one of `roots` is not there any more, or only its number is: whoever named them knew them at `knownAtMs`. */
-export async function listWindowsProcesses(roots: readonly number[], knownAtMs: number): Promise<WindowsProcess[] | null> {
+/** The processes, "ended" when none of `roots` runs any more, or null when nobody can say. Whoever named the roots knew them at
+ *  `knownAtMs`: a later process only has the number of one. */
+export async function listWindowsProcesses(roots: readonly number[], knownAtMs: number): Promise<WindowsProcess[] | "ended" | null> {
+  if (roots.length === 0) return "ended";
   const stdout = await runWindowsScript(LIST_PROCESSES);
-  const rows = stdout === null ? null : parseWindowsProcesses(stdout);
-  const running = new Set(rows?.filter((row) => row.startedMs <= knownAtMs).map((row) => row.pid));
-  return roots.every((pid) => running.has(pid)) ? rows : null;
+  const listed = stdout === null ? null : parseWindowsProcesses(stdout);
+  if (listed === null || roots.some((pid) => listed.uncertain.has(pid))) return null;
+  const known = new Set(listed.running.filter((row) => row.startedMs <= knownAtMs).map((row) => row.pid));
+  if (roots.every((pid) => known.has(pid))) return listed.running;
+  return roots.some((pid) => known.has(pid)) ? null : "ended";
 }

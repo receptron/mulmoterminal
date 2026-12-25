@@ -36,7 +36,7 @@ const WINDOWS_PROBE: OpenRolloutProbe = {
   listPanePids: () => psmuxFirstPanePidsAsync(),
   listProcesses: async (roots, knownAtMs) => {
     const rows = await listWindowsProcesses(roots, knownAtMs);
-    return rows && cutBelowAgents(rows);
+    return Array.isArray(rows) ? cutBelowAgents(rows) : null;
   },
   openFiles: (pids, knownAtMs, root) => windowsFilesOpenInCodex(pids, knownAtMs, canonicalPath(root), "rollout-*.jsonl"),
   paths: win32,
@@ -77,7 +77,9 @@ export async function findRolloutOfAgentPane(
   const panes = await probe.listPanePids();
   if (panes === null) return null;
   const own = panes.get(sessionId);
-  return own && rolloutOpenUnder(own, askedAtMs, root, claimed, probe);
+  // On psmux a session can go on in a pane beside the agent's.
+  if (own === undefined || own.length === 0) return undefined;
+  return rolloutOpenUnder(own, askedAtMs, root, claimed, probe);
 }
 
 async function rolloutOpenUnder(

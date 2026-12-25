@@ -21,19 +21,19 @@ const [A, B] = ["11111111-2222-4333-8444-555555555555", "99999999-2222-4333-8444
 const answer = (...lines: string[]) => (reply.now = { status: 0, stdout: `${lines.join("\r\n")}\r\n`, stderr: "" });
 
 it("is the pane that the session was created with, wherever it stands by now", async () => {
-  answer(`%5 5456 mt-${A}`, `%1 7616 mt-${A}`, `%1 5056 mt-${B}`, `%11 5072 mt-${B}`);
+  answer(`5456 mt-${A} %5`, `7616 mt-${A} %1`, `5056 mt-${B} %1`, `5072 mt-${B} %11`);
   expect(await psmuxFirstPanePidsAsync()).toEqual(
     new Map([
       [A, [7616]],
       [B, [5056]],
     ]),
   );
-  expect(reply.args.slice(-2)).toEqual(["-F", "#{pane_id} #{pane_pid} #{session_name}"]);
+  expect(reply.args.slice(-2)).toEqual(["-F", "#{pane_pid} #{session_name} #{pane_id}"]);
 });
 
 it("is none once that one has ended, whatever the user has open beside where it was", async () => {
-  answer(`%5 5456 mt-${A}`, `%9 1460 mt-${A}`, "%1 77 the-users-own");
-  expect(await psmuxFirstPanePidsAsync()).toEqual(new Map());
+  answer(`5456 mt-${A} %5`, `1460 mt-${A} %9`, "77 the-users-own %1");
+  expect(await psmuxFirstPanePidsAsync()).toEqual(new Map([[A, []]]));
 });
 
 it("tells no sessions from a psmux that did not answer", async () => {

@@ -10,7 +10,7 @@ vi.mock("../../../../server/infra/process/windows-powershell.js", async (importO
 });
 const { cutBelowAgents, listWindowsProcesses, parseWindowsProcesses } = await import("../../../../server/infra/process/windows-process-list.js");
 
-const parse = (rows: unknown) => parseWindowsProcesses(JSON.stringify(rows));
+const parse = (rows: unknown) => parseWindowsProcesses(JSON.stringify(rows))?.running;
 
 describe("parseWindowsProcesses", () => {
   it("keeps each process with its parent, its program and its command line without the quotes, null for one that may not be read", () => {
@@ -94,23 +94,32 @@ describe("listWindowsProcesses", () => {
   });
 
   it.each([
-    { what: "has ended", rows: [STALE_CHILD] },
-    { what: "is another that got the number", rows: [STALE_CHILD, { pid: 100, ppid: 1, command: "x", startedMs: 51 }] },
-    { what: "has no known start", rows: [STALE_CHILD, { pid: 100, ppid: 1, command: "x", startedMs: null }] },
-  ])("is null when a root $what", async ({ rows }) => {
+    { what: "has ended", rows: [STALE_CHILD], said: "ended" },
+    { what: "is another that got the number", rows: [STALE_CHILD, { pid: 100, ppid: 1, command: "x", startedMs: 51 }], said: "ended" },
+    { what: "has no known start", rows: [STALE_CHILD, { pid: 100, ppid: 1, command: "x", startedMs: null }], said: null },
+  ])("says $said when the root $what", async ({ rows, said }) => {
     listing(...rows);
-    expect(await listWindowsProcesses([100], 50)).toBeNull();
+    expect(await listWindowsProcesses([100], 50)).toBe(said);
+  });
+
+  it("says nothing when only some of the roots run, and that all have ended for none, without asking", async () => {
+    listing({ pid: 100, ppid: 1, command: "cmd", startedMs: 50 });
+    expect(await listWindowsProcesses([100, 200], 50)).toBeNull();
+    answered.mockClear();
+    expect(await listWindowsProcesses([], 50)).toBe("ended");
+    expect(answered).not.toHaveBeenCalled();
   });
 
   it("is null when Windows could not be asked", async () => {
     answered.mockResolvedValueOnce(null);
-    expect(await listWindowsProcesses([], 50)).toBeNull();
+    expect(await listWindowsProcesses([100], 50)).toBeNull();
   });
 });
 
 describe.runIf(process.platform === "win32")("listWindowsProcesses on Windows", () => {
   it("lists this process under its parent, with its command line and start", async () => {
-    const own = (await listWindowsProcesses([process.pid], Date.now()))?.find((row) => row.pid === process.pid);
+    const listed = await listWindowsProcesses([process.pid], Date.now());
+    const own = (Array.isArray(listed) ? listed : []).find((row) => row.pid === process.pid);
     expect(own).toMatchObject({ ppid: process.ppid, image: path.basename(process.execPath) });
     expect(own?.command).toContain("node");
     expect(Math.abs((own?.startedMs ?? 0) - performance.timeOrigin)).toBeLessThan(30_000);

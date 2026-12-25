@@ -22,9 +22,9 @@ interface RunningProcess {
 
 export interface WriterProbe {
   writers: (file: string) => Promise<number[] | null>;
-  /** Null too when one of `roots`, known at `knownAtMs`, is seen to have ended. Without a need for them it does not wait for
+  /** "ended" when the session's own, known by `roots` at `knownAtMs`, is seen to have ended. Without a need for them it does not wait for
    *  `roots`: a writer that ends meanwhile would be missing. */
-  listProcesses: (roots: Promise<number[] | undefined>, knownAtMs: number) => Promise<RunningProcess[] | null>;
+  listProcesses: (roots: Promise<number[] | undefined>, knownAtMs: number) => Promise<RunningProcess[] | "ended" | null>;
   /** Whether `isOwnCodex` is told. */
   tellsOwnCodex: boolean;
   panePids: (ofAgents: boolean) => Promise<Map<string, number[]> | null>;
@@ -33,10 +33,10 @@ export interface WriterProbe {
 // psmux marks no pane as the agent's, but its first one is.
 const psmuxPanePids: WriterProbe["panePids"] = async (ofAgents) => (ofAgents ? null : await psmuxFirstPanePidsAsync());
 
-async function windowsProcesses(roots: Promise<number[] | undefined>, knownAtMs: number): Promise<RunningProcess[] | null> {
+async function windowsProcesses(roots: Promise<number[] | undefined>, knownAtMs: number): Promise<RunningProcess[] | "ended" | null> {
   const known = await roots;
   const rows = known === undefined ? null : await listWindowsProcesses(known, knownAtMs);
-  if (known === undefined || rows === null) return null;
+  if (known === undefined || !Array.isArray(rows)) return rows;
   const started = processTrees(known, childrenByParent(cutBelowAgents(rows)));
   return rows.map((row) => ({ ...row, isOwnCodex: started.has(row.pid) && isCodexImage(row.image) }));
 }
@@ -84,6 +84,8 @@ export async function isWrittenByAnother(sessionId: string, terminal: OwnTermina
   const pending = ownRoots(sessionId, terminal, probe);
   const [rows, roots] = await Promise.all([probe.listProcesses(pending, askedAtMs), pending]);
   if (rows === null || roots === undefined) return false;
+  // Its terminal can go on with a pane that the user has beside it, and must not take what others begin.
+  if (rows === "ended") return true;
   const isEarlier = (row: RunningProcess): boolean => (row.startedMs ?? 0) <= askedAtMs;
   const writing = rows.filter((row) => writers.has(row.pid) && isEarlier(row));
   const own = processTrees(roots, childrenByParent(rows));

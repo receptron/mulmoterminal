@@ -1,6 +1,6 @@
 // @vitest-environment node
 // What the two questions about a rollout ask on Windows, whichever platform the spec runs on.
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,7 +17,7 @@ const { platform, asked } = vi.hoisted(() => {
           (
             roots: readonly number[],
             knownAtMs: number,
-          ) => Promise<{ pid: number; ppid: number; image: string; command: string | null; startedMs: number }[] | null>
+          ) => Promise<{ pid: number; ppid: number; image: string; command: string | null; startedMs: number }[] | "ended" | null>
         >(),
       codexes: vi.fn<(file: string) => Promise<number[] | null>>(),
       files: vi.fn<(pids: readonly number[], startedByMs: number, dir: string, filter: string) => Promise<string[] | null>>(),
@@ -112,6 +112,8 @@ describe("the rollout that a session's codex has open", () => {
   it("tells a session that has ended from a psmux that does not answer", async () => {
     asked.panes.mockResolvedValue(new Map());
     expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeUndefined();
+    asked.panes.mockResolvedValue(new Map([[SID, []]]));
+    expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeUndefined();
     asked.panes.mockResolvedValue(null);
     expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeNull();
   });
@@ -150,35 +152,66 @@ describe("whether another codex writes a rollout", () => {
     expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
   });
 
-  it("does not leave a closing cell's rollout to one that waits beside it", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "mt-codex-closing-"));
-    try {
+  describe("of two cells that wait for the same new rollout", () => {
+    const ID = "11723809-6245-4649-a089-d243228ab19b";
+    let root = "";
+    let file = "";
+    beforeEach(() => {
+      root = mkdtempSync(path.join(tmpdir(), "mt-codex-two-"));
       const now = new Date();
       const day = path.join(root, String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0"));
-      const id = "11723809-6245-4649-a089-d243228ab19b";
       mkdirSync(day, { recursive: true });
-      writeFileSync(path.join(day, `rollout-${id}.jsonl`), `${JSON.stringify({ type: "session_meta", payload: { id, cwd: "/work", source: "cli" } })}\n`);
+      file = path.join(day, `rollout-${ID}.jsonl`);
+      writeFileSync(file, `${JSON.stringify({ type: "session_meta", payload: { id: ID, cwd: "/work", source: "cli" } })}\n`);
+    });
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+    const claimed = new Set<string>();
+    const watch = (sessionId: string, terminal: { tmux: boolean; term: { pid: number } }, isCancelled = () => false) =>
+      watchForCodexSession(root, new Set(), {
+        pollMs: 5,
+        maxWaitMs: 100,
+        cwd: "/work",
+        claimed,
+        isCancelled,
+        isAnothers: (candidate) => isWrittenByAnother(sessionId, terminal, candidate),
+      });
+    beforeEach(() => claimed.clear());
+
+    it("leaves none to the other when the one that wrote it closes", async () => {
       let closed = false;
+      const withoutWriter = ROWS.filter((row) => row.pid !== OUTSIDE);
       asked.codexes.mockImplementation(async () => (closed ? [] : [OUTSIDE]));
       asked.processes.mockImplementation(async ([pid]) => {
         closed = true;
-        return pid === OUTSIDE ? null : ROWS.filter((row) => row.pid !== OUTSIDE);
+        return pid === OUTSIDE ? "ended" : withoutWriter;
       });
-      const claimed = new Set<string>();
-      const watch = (pid: number, isCancelled: () => boolean) =>
-        watchForCodexSession(root, new Set(), {
-          pollMs: 5,
-          maxWaitMs: 100,
-          cwd: "/work",
-          claimed,
-          isCancelled,
-          isAnothers: (file) => isWrittenByAnother(SID, { tmux: false, term: { pid } }, file),
-        });
-      expect(await Promise.all([watch(OUTSIDE, () => closed), watch(PANE, () => false)])).toEqual([null, null]);
+      const writer = watch("writer", { tmux: false, term: { pid: OUTSIDE } }, () => closed);
+      expect(await Promise.all([writer, watch(SID, { tmux: false, term: { pid: PANE } })])).toEqual([null, null]);
       expect(claimed.size).toBe(0);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    });
+
+    it("gives it to the one that wrote it when the other's codex has ended beside a pane that goes on", async () => {
+      let otherIsDone = false;
+      const isOtherDone = () => otherIsDone;
+      asked.codexes.mockResolvedValue([OWN]);
+      asked.panes.mockResolvedValue(
+        new Map([
+          [SID, [PANE]],
+          ["other", []],
+        ]),
+      );
+      asked.processes.mockImplementation(async (roots) => {
+        if (roots.length === 0) return "ended";
+        await vi.waitUntil(isOtherDone, { interval: 1 });
+        return ROWS;
+      });
+      const writer = watch(SID, { tmux: true, term: { pid: 1 } });
+      const other = watch("other", { tmux: true, term: { pid: 2 } }).finally(() => (otherIsDone = true));
+      expect((await writer)?.file).toBe(file);
+      expect(await other).toBeNull();
+      expect([...claimed]).toEqual([file]);
+    });
   });
 
   it("is not told of a process that got its number after the question", async () => {
@@ -187,7 +220,7 @@ describe("whether another codex writes a rollout", () => {
     expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
   });
 
-  it("is not told when the session's own pane has ended, and asks psmux once", async () => {
+  it("is not told when psmux does not know the session, and asks it once", async () => {
     asked.codexes.mockResolvedValue([OUTSIDE]);
     asked.panes.mockResolvedValue(new Map());
     expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
