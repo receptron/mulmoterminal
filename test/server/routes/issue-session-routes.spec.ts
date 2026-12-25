@@ -261,6 +261,12 @@ describe("startIssueSession", () => {
     expect((await call(handler, req(BODY))).chatId).toBe("s-1");
   });
 
+  it("tells the implementer when the issue had its worktree before", async () => {
+    isReused = true;
+    await call(route(), req(BODY));
+    expect(spawn.mock.calls[0]?.[2]).toContain("Go on with that work");
+  });
+
   it("knows a repository by one name, however it is written", async () => {
     const handler = route();
     await call(handler, req({ repo: "github.com/owner/repo", issue: 7 }));

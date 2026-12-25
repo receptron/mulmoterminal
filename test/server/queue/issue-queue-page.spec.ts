@@ -90,12 +90,15 @@ describe("one whose implementer stopped", () => {
     expect(saved()).toMatchObject([{ state: "running", held: null, run: { session: "s-7-again" } }]);
   });
 
-  it("is not taken up with the earlier session, should that run again, while the new one is being started", async () => {
+  it.each([
+    ["by the queue", () => world.queue.startHeld(onPage(7))],
+    ["by an agent the user asked", async () => void startedBy(ask(7), USER)],
+  ])("is not taken up with the earlier session, should that run again, while the new one is started %s", async (_what, start) => {
     await stopped();
-    world.running.add("s-7");
     world.workDelay = new Promise(() => undefined);
-    await world.queue.startHeld(onPage(7));
+    await start();
     await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null }));
+    world.running.add("s-7");
     restart();
     await looked();
     expect([heldAs(7), saved()[0]?.run]).toEqual(["server-stopped", null]);
