@@ -71,6 +71,7 @@ const isLoop = (value: unknown): value is ReviewLoop =>
   isOptional(value.lastSent, isText) &&
   isOptional(value.awaited, isAwaited) &&
   isOptional(value.openedAnew, (given) => Array.isArray(given) && given.every(isSession)) &&
+  isOptional(value.savedAt, isCount) &&
   isOptional(value.seedDue, (given) => given === true) &&
   isOptional(value.untold, isOutcome);
 
@@ -109,7 +110,8 @@ export function keepReviewLoops(file: SavedFile<ReviewLoop> & { setAside: () => 
   // As they are now: a loop is changed in place. One whose first round has not gone out is no more than a claim of the call that makes it.
   const save = (): void => {
     if (isUnread) return;
-    const now = structuredClone([...loops.values()].filter(({ launches }) => launches > 0));
+    const savedAt = Date.now();
+    const now = structuredClone([...loops.values()].filter(({ launches }) => launches > 0)).map((loop) => ({ savedAt, ...loop }));
     last = last.then(() => write(now));
   };
   return {

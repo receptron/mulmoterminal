@@ -39,6 +39,7 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
     recordSpawn,
     markVisible,
     requireNoAgentIn: async () => undefined,
+    isInUse: async () => false,
     ...overrides,
   };
   return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, markVisible };
@@ -112,6 +113,16 @@ describe("reviewWorkspaces.move / drop", () => {
     if (typeof started === "string") throw new Error(started);
     expect(await workspaces.move(loopOn(started.workspace), NEXT, () => true)).toBeNull();
     expect(gitCalls.at(-1)).toEqual([started.workspace, `checkout --quiet --force --detach ${NEXT}`]);
+  });
+
+  it("leaves the worktree when a shell of the user's may be open in it", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { workspaces, gitCalls, present } = setup({ isInUse: async (dir) => dir === WORKSPACE });
+    present.add(WORKSPACE);
+    workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/repo" });
+    await workspaces.drop(loopOn(WORKSPACE));
+    logged.mockRestore();
+    expect(gitCalls.some(([, args]) => args.startsWith("worktree remove"))).toBe(false);
   });
 
   it("overwrites nothing for a round that is wanted no more by the time it was fetched", async () => {

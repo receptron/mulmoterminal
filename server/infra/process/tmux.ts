@@ -61,7 +61,7 @@ const SESSION_PREFIX = "mt-";
 const CONF_FILE = path.join(os.homedir(), ".mulmoterminal", "tmux.conf");
 
 const tmux = (args: string[]) => spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args]);
-const tmuxAsync = (args: string[], timeoutMs?: number) =>
+export const tmuxAsync = (args: string[], timeoutMs?: number) =>
   spawnCaptureAsync("tmux", ["-L", SERVER_SOCKET, ...args], timeoutMs === undefined ? {} : { timeoutMs });
 
 let cachedAvailable: boolean | null = null;
@@ -511,11 +511,12 @@ export async function tmuxClearStartupMark(id: string): Promise<void> {
   if (tmuxAvailable()) await tmuxAsync(["set-environment", "-t", tmuxSessionTarget(id), "-u", STARTUP_MARK_ENV]);
 }
 
-/** Whether a persistent session for this id is alive in our tmux server. Null when tmux ended without a word on it, as when it took too long. */
+/** Whether a persistent session for this id is alive in our tmux server. Null when tmux did not say, as when it took too long. */
 export function tmuxSessionIsAlive(id: string): boolean | null {
-  const { status } = tmux(["has-session", "-t", tmuxSessionTarget(id)]);
-  if (status === 0) return true;
-  return status === TMUX_USAGE_ERROR_STATUS ? false : null;
+  const result = tmux(["has-session", "-t", tmuxSessionTarget(id)]);
+  if (result.status === 0) return true;
+  // psmux has no words of its own for one that is not there.
+  return saysNoSession(result) || (tmuxIsPsmux() && result.status === TMUX_USAGE_ERROR_STATUS) ? false : null;
 }
 
 export const tmuxHasSession = (id: string): boolean => tmuxSessionIsAlive(id) === true;
@@ -579,10 +580,13 @@ export const tmuxKillSession = (id: string): boolean => tmuxKill(id) === "ended"
 
 const NO_SUCH_SESSION = /^can't find session\b/im;
 
+const saysNoSession = (result: { status: number | null; stderr: string }): boolean =>
+  tmuxHoldsNothing(result) || (result.status === TMUX_USAGE_ERROR_STATUS && NO_SUCH_SESSION.test(result.stderr));
+
 /** "absent" when tmux said that it holds no such session, "unknown" when it did not end it and that is all there is to know. */
 export function tmuxKillFrom(result: { status: number | null; stderr: string }): "ended" | "absent" | "unknown" {
   if (result.status === 0) return "ended";
-  return tmuxHoldsNothing(result) || (result.status === TMUX_USAGE_ERROR_STATUS && NO_SUCH_SESSION.test(result.stderr)) ? "absent" : "unknown";
+  return saysNoSession(result) ? "absent" : "unknown";
 }
 
 export const tmuxKill = (id: string): ReturnType<typeof tmuxKillFrom> => tmuxKillFrom(tmux(["kill-session", "-t", tmuxSessionTarget(id)]));

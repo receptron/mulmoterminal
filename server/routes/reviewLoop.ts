@@ -56,6 +56,8 @@ export interface ReviewLoop {
   /** Its author or reviewer, once another agent was started in that session. This server goes on with it; one after it is not to take that
    *  agent for the one that was asked. */
   openedAnew?: string[];
+  /** When the server before this one last saved it, until it is taken up: a session made after that is not one it speaks of. */
+  savedAt?: number;
   /** Rounds that went to a reviewer, those that ended with no verdict to record too. */
   launches: number;
   /** The clone `workspace` was made from. */

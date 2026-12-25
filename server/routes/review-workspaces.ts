@@ -20,6 +20,8 @@ export interface ReviewWorkspaceDeps {
   markVisible: (session: string, agent: TerminalAgent) => void;
   /** Rejects unless it is certain that no agent, or none but `except`, works in the directory. */
   requireNoAgentIn: (dir: string, except?: string) => Promise<void>;
+  /** Whether anybody works there, a shell too, or that cannot be told. */
+  isInUse: (dir: string) => Promise<boolean>;
 }
 
 const NOT_OURS = "its worktree is not one this server made";
@@ -60,6 +62,7 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
     if (clone === undefined) return;
     try {
       await deps.requireNoAgentIn(workspace);
+      if (await deps.isInUse(workspace)) throw new Error("something else may be open there");
       const failed = await removeReviewWorktree(deps.worktree, clone, workspace);
       if (failed === null) cloneOfWorkspace.delete(workspace);
       else console.error(`[requestReview] ${failed}`);

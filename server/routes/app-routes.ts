@@ -187,6 +187,7 @@ import { mountLoadRoute } from "./load-routes.js";
 import { startEventLoopLag } from "../infra/process/event-loop-lag.js";
 import { workspaceForRoute } from "./routeParams.js";
 import { reviewWorkspaces } from "./review-workspaces.js";
+import { isWorktreeInUse } from "../git/worktree-cleanup.js";
 import { git } from "../git/worktrees.js";
 import { reviewWorktreesRootDir } from "../config/worktree/worktree-task.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
@@ -321,6 +322,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
     requireNoAgentIn,
+    isInUse: isWorktreeInUse,
   });
 }
 

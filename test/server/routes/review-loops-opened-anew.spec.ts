@@ -422,6 +422,42 @@ it("still knows for the next server of an author opened after both of two reques
   await vi.waitFor(() => expect(JSON.parse(world.saved ?? "[]")).toMatchObject([{ launches: 3, openedAnew: [AUTHOR] }]));
 });
 
+describe("a session that was opened again just before the server stopped, so that no file says it", () => {
+  const A_MINUTE_MS = 60_000;
+
+  it("is no reviewer any more", async () => {
+    await stoppedInRound1();
+    world.madeAt.set(REVIEWER, Date.now() + A_MINUTE_MS);
+    const next = server();
+    await next.resume();
+    await told(1);
+    expect(world.toAuthor[0]).toMatch(/Call requestReview again without `reviewer`/);
+    await next.ask("endReview");
+    expect([world.closed, next.spawned.parentOf(REVIEWER)]).toEqual([[], undefined]);
+  });
+
+  it("is no author any more", async () => {
+    await stoppedInRound1();
+    world.madeAt.set(AUTHOR, Date.now() + A_MINUTE_MS);
+    const next = server();
+    await next.resume();
+    await vi.waitFor(() => expect(world.closed).toEqual([REVIEWER]));
+    expect([next.loops.size, world.toAuthor]).toEqual([0, []]);
+  });
+
+  it("is told from one that was made before, and the review is saved as of now again", async () => {
+    await stoppedInRound1();
+    world.saved = JSON.stringify(JSON.parse(world.saved ?? "[]").map((loop: object) => ({ ...loop, savedAt: 2000 })));
+    [AUTHOR, REVIEWER].forEach((session) => world.madeAt.set(session, 1000));
+    const next = server();
+    await next.resume();
+    world.reply = LGTM;
+    await told(1);
+    expect(world.toAuthor[0]).toMatch(/LGTM/);
+    await vi.waitFor(() => expect(JSON.parse(world.saved ?? "[]")[0].savedAt).toBeGreaterThan(2000));
+  });
+});
+
 it("ends the review of an author that is gone only for a request that is not refused", async () => {
   await stoppedInRound1();
   const next = server();

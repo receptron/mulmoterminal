@@ -8,7 +8,13 @@ import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { isAgentPaneAlone } from "../../../server/infra/process/tmux-key-route.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
-const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[], panes: "", asListed: () => {} }));
+const tmux = vi.hoisted(() => ({
+  held: null as string[] | null,
+  sessions: [] as string[],
+  madeAt: new Map() as Map<string, number> | null,
+  panes: "",
+  asListed: () => {},
+}));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxAgentsHeld: async () => tmux.held,
@@ -18,6 +24,8 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
     return tmux.sessions;
   },
 }));
+
+vi.mock("../../../server/infra/process/tmux-sessions-made.js", () => ({ tmuxSessionsMadeAt: async () => tmux.madeAt }));
 
 const scratch = takeScratchHome("mt-review-kept-");
 const { reviewLoopsOnHost } = await import("../../../server/routes/review-loops-on-host.js");
@@ -53,6 +61,17 @@ it("is not settled before tmux has answered", async () => {
   // What it said once says nothing of now.
   tmux.held = null;
   expect(await isSettled()).toBe(false);
+});
+
+it("takes none for running on that was made after what is known of it was saved", async () => {
+  const { isSettled, runsOn } = reviewLoopsOnHost();
+  tmux.held = [loop.reviewer, NOWHERE];
+  tmux.madeAt = null;
+  expect(await isSettled()).toBe(false);
+  tmux.madeAt = new Map([[loop.reviewer, 5000]]);
+  expect(await isSettled()).toBe(true);
+  expect([runsOn(loop.reviewer), runsOn(loop.reviewer, 5000), runsOn(loop.reviewer, 4999), runsOn(NOWHERE, 1)]).toEqual([true, true, false, true]);
+  tmux.madeAt = new Map();
 });
 
 it("takes no shell that is left of an agent for that agent", async () => {
@@ -302,11 +321,11 @@ it("writes what is under way to a file of this server's own by the time it exits
   before.saveLoops();
   await whenSessionStatePersisted();
   const [name = ""] = readdirSync(MULMOTERMINAL_HOME).filter((file) => file.startsWith("review-loops-"));
-  expect(JSON.parse(readFileSync(path.join(MULMOTERMINAL_HOME, name), "utf8"))).toEqual([loop]);
+  expect(JSON.parse(readFileSync(path.join(MULMOTERMINAL_HOME, name), "utf8"))).toEqual([{ ...loop, savedAt: expect.any(Number) }]);
   const next = reviewLoopsOnHost();
   // Asked by the sweep of idle sessions, which comes before anything is taken up.
   expect([loop.reviewer, loop.author].map(isKeptForWork)).toEqual([true, false]);
-  expect(await next.restoreLoops()).toEqual([loop]);
+  expect(await next.restoreLoops()).toEqual([{ ...loop, savedAt: expect.any(Number) }]);
   expect(isKeptForWork(loop.reviewer)).toBe(true);
   tmux.held = [];
   expect(await next.isSettled()).toBe(true);
