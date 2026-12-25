@@ -37,6 +37,7 @@ const { hostMayClearBox, interruptChatSession, sendAnswerToSession, sendChatToSe
 const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeForHost } = await import("../../../server/session/write-to-session.js");
 const { InputBlockedError, NotTypedError, SubmitLostError } = await import("../../../server/backends/remoteHost/terminalInput.js");
 const { forgetAgentStartup, noteAgentHook, noteAgentStarted } = await import("../../../server/session/agent-startup.js");
+const { awaitFirstPrompt } = await import("../../../server/session/own-text.js");
 const { textLeftInBox } = await import("../../../server/session/left-in-box.js");
 const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
@@ -535,4 +536,16 @@ describe("hostMayClearBox", () => {
     expect(hostMayClearBox(other.id)).toBe(false);
     expect(hostMayClearBox("sess-none")).toBe(false);
   });
+});
+
+it("types no line of the host's own before a first prompt that is still to come", async () => {
+  const { id, written } = idleClaude();
+  const terminal = awaitFirstPrompt(id, Date.now() + 60_000, () => undefined);
+  await expect(sendToSession(id, "x")).rejects.toThrow(InputBlockedError);
+  expect(written).toEqual([]);
+  terminal.onPromptSent();
+  const sent = sendToSession(id, "x");
+  await vi.advanceTimersByTimeAsync(SUBMIT_DELAY_MS);
+  await sent;
+  expect(written.join("")).toContain("x");
 });

@@ -1,6 +1,9 @@
 // @vitest-environment node
 // The issue queue goes on with work that a stop of the server interrupted (#4308).
-import { beforeEach, expect, it, vi } from "vitest";
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { isSavedQueue, MAX_TIMES_GONE_ON } from "../../../server/queue/queue-rules.js";
 import { MAX_FAILED_STARTS } from "../../../common/issueQueue.js";
 import { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
@@ -157,9 +160,11 @@ it("leaves one whose session was opened again before its turn to the user, also 
   await settled();
   expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("opened again") });
   expect([goOn.mock.calls.length, world.sessions.size]).toEqual([0, 0]);
+  // Its starter may wait for nothing else.
+  expect(told.mock.calls).toEqual([["dispatcher", expect.stringMatching(/opened again[^]*PR #3 was merged[^]*start the next issue/)]]);
   await world.queue.startHeld(onPage(7));
   await settled();
-  expect([heldAs(7), goOn.mock.calls.length]).toEqual(["session-ended", 0]);
+  expect([heldAs(7), goOn.mock.calls.length, told.mock.calls.length]).toEqual(["session-ended", 0, 1]);
   world.running.delete("s-7");
   await world.queue.startHeld(onPage(7));
   await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
@@ -227,6 +232,7 @@ it("goes on with its settling when the server stops in the middle of it", async 
   removeWorktree.mockImplementationOnce(() => new Promise(() => undefined));
   void world.queue.pass();
   await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalled());
+  expect(await world.queue.drop(ask(7), USER)).not.toContain("out of the queue");
   expect(stateOf(7)).toBe("queued");
   world.closing.clear();
   interrupted();
@@ -234,7 +240,7 @@ it("goes on with its settling when the server stops in the middle of it", async 
   expect(stateOf(7)).toBe("done");
 });
 
-it("keeps the worktree for the work of a later implementer that is to go on in it", async () => {
+it.each([false, true])("keeps the worktree for the work of a later implementer that is to go on in it, by another name for it: %s", async (isLinked) => {
   world.running.delete("s-7");
   await watched();
   await world.queue.idle();
@@ -245,7 +251,15 @@ it("keeps the worktree for the work of a later implementer that is to go on in i
   await world.queue.idle();
   world.limit = 0;
   await world.queue.startHeld(onPage(7));
-  if (first) await closedByStarter(first);
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "queue-worktree-")));
+  symlinkSync(dir, `${dir}-link`, "junction");
+  onTestFinished(() => [`${dir}-link`, dir].forEach((made) => rmSync(made, { recursive: true, force: true })));
+  if (isLinked) {
+    world.disk = saved().map((item) => ({ ...item, run: item.run && { ...item.run, worktree: dir } }));
+    restart();
+    await settled();
+  }
+  if (first) await closedByStarter(isLinked ? { ...first, worktree: `${dir}-link` } : first);
   expect(first).toBeDefined();
   expect(removeWorktree).not.toHaveBeenCalled();
 });

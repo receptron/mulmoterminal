@@ -227,6 +227,9 @@ export const UNREADABLE_TOO_LONG = "GitHub did not say for a long time what beca
 export const givenUp = (item: QueuedIssue, why: string): QueuedIssue => hold(item, "session-ended", why);
 export const isTooOften = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
 
+/** The user had it go on after it was held, and it has not yet. */
+export const isAskedAgain = ({ run }: QueuedIssue): boolean => run?.timesGoneOn === 0;
+
 /** The user, or a page by itself, opened its session again before its turn came: it is theirs, as one opened while it is held. */
 export const openedAgain = (item: QueuedIssue): QueuedIssue =>
   hold(

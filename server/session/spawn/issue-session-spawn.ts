@@ -5,6 +5,7 @@
 // GUI-started chat gets, which is why spawnSeededSession is not reused as it stands. What each
 // agent needs to get there differs (codex and copilot take a flag, cursor's file has to be written
 // and approved first), so each has its own entry, kept in step with its cell in ws-routes.ts.
+import { awaitFirstPrompt } from "../own-text.js";
 import { startAlone } from "../alone-in-dir.js";
 import { giveNoCellBeside } from "../replaced-in-dir.js";
 import { randomUUID } from "node:crypto";
@@ -198,7 +199,7 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
     // With nothing awaited since the start: the prompt is typed as soon as the agent is ready.
     const { onSeedSent, typeSeedUntilMs } = options;
     if (typedInto === null) onSeedSent?.();
-    else if (onSeedSent) Object.assign(typedInto, { onPromptSent: onSeedSent, typePromptUntilMs: typeSeedUntilMs });
+    else if (onSeedSent) Object.assign(typedInto, { ...awaitFirstPrompt(sessionId, typeSeedUntilMs, onSeedSent), typePromptUntilMs: typeSeedUntilMs });
     if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
     // Only Claude can leave the seed as a draft; the rule is spawnModeFor's, not a second copy.
     return { sessionId, agent, seedRuns: spawnModeFor(agent, !run) !== "claude-draft" };

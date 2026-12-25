@@ -113,6 +113,12 @@ describe("a slot whose session may have been closed", () => {
     expect(new URL(lastSocket().url).searchParams.get("session")).toBe(S);
   });
 
+  it("leaves the slot of another server's session alone, though it has the same id", () => {
+    const ws = attach({ remoteHost: "studio" });
+    ws.onmessage?.(frame({ type: "exit", exitCode: 0 }));
+    expect(conn.reconnectsOf(S)).toEqual([]);
+  });
+
   it("goes on with a session that began here", () => {
     const ws = attach({ sessionId: null });
     expect(goesOn()).toBe(false);

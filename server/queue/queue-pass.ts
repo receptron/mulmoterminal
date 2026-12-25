@@ -12,6 +12,7 @@ import {
   answered,
   ended,
   followed,
+  isAskedAgain,
   isToGoOn,
   forgetOldDone,
   givenUp,
@@ -87,7 +88,7 @@ async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<vo
   if (pr !== PR_UNREADABLE) await record(deps, item, (seen) => standing(seen, pr?.state ?? null));
 }
 
-/** Does `end` to one that nobody works on, while it is as it was seen and nothing of it is being closed. */
+/** Does `end` to one that no implementer works on, while it is as it was seen and nothing of it is being closed. */
 async function endAbsent<T>(deps: QueuePassDeps, item: QueuedIssue, end: (items: Map<string, QueuedIssue>) => T): Promise<T | null> {
   const made: T[] = [];
   await deps.saved.record((items) => {
@@ -122,6 +123,15 @@ async function giveUp(deps: QueuePassDeps, item: QueuedIssue, why: string, pr: P
   if (entry !== null) deps.ends().tell(entry, { kind: "ended", ...pr }, "");
 }
 
+/** Its starter waits to be told, and nothing follows a session of the user's. Of one that the user had held it was told before. */
+async function leaveToUser(deps: QueuePassDeps, item: QueuedIssue, pr: BranchPr | null | typeof PR_UNREADABLE): Promise<void> {
+  const entry = await endAbsent(deps, item, (items) => {
+    put(items, openedAgain(item));
+    return isAskedAgain(item) ? null : followed(item, "ended");
+  });
+  if (entry !== null) deps.ends().tell(entry, { kind: "reopened", pr }, "");
+}
+
 const UNREADABLE_FOR_MS = 30 * 60_000;
 /** Since when GitHub has not said what became of the pull request. */
 const unreadableSince = new WeakMap<QueuedIssue, number>();
@@ -146,7 +156,7 @@ async function goOnWith(deps: QueuePassDeps, seen: QueuedIssue): Promise<void> {
   // The time without an answer is counted anew from then on.
   const item = pr === PR_UNREADABLE ? seen : answered(seen);
   if (item !== seen) await record(deps, seen, () => item);
-  if (deps.isRunning(run.session)) return record(deps, item, openedAgain);
+  if (deps.isRunning(run.session)) return leaveToUser(deps, item, pr);
   if (pr === PR_UNREADABLE) return notRead(deps, item);
   if (pr !== null && pr.state !== "OPEN") return settle(deps, item, pr.state === "MERGED" ? "merged" : "closed", pr.number);
   if (isTooOften(item)) return giveUp(deps, item, TOO_OFTEN, { pr: pr?.number ?? null });

@@ -190,7 +190,7 @@ const unsubmittedNote = (err: unknown): string =>
 
 function sendFailure(reviewer: string, err: unknown): string {
   if (err instanceof InputBlockedError)
-    return `Reviewer session ${reviewer} is waiting on a question dialog, a permission prompt or a screen of its start; nothing was sent.`;
+    return `Reviewer session ${reviewer} is waiting on a question dialog, a permission prompt or a screen of its start, or is still to get its first prompt; nothing was sent.`;
   return `Could not send to reviewer session ${reviewer}: ${messageOf(err)}`;
 }
 

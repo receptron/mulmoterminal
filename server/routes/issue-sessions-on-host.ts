@@ -10,6 +10,7 @@ import { repoForDir } from "../git/forge-support.js";
 import { requireWorktreeOf } from "../git/worktree-identity.js";
 import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
 import { issueQueueOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
+import { isSameRealPath } from "../infra/fs/canonical-path.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
 import type { AbsentEnds } from "../queue/queue-pass.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
@@ -129,7 +130,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     isWorktreeNeeded: queue.isWorktreeNeeded,
     takeStock: queue.notReady,
     isTakenOver: (entry) =>
-      starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && other.worktree === entry.worktree),
+      starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && isSameRealPath(other.worktree, entry.worktree)),
     removeWorktree: (of) => removeImplementerWorktree(of, { isInUse: isWorktreeInUse, repoOf: repoForDir }),
   };
   mountIssueSessionCloseRoute(app, closeDeps);

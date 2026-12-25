@@ -28,6 +28,7 @@ import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
 import { mayBeAtStartup } from "./startup-over.js";
 import { inputBoxFreeAfter } from "./input-box-free.js";
 import { noteBox } from "./left-in-box.js";
+import { isFirstPromptDue } from "./own-text.js";
 import { agentScreenText } from "./permissionPane.js";
 import { standingDialogs } from "./overview/standingDialogs.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
@@ -67,11 +68,12 @@ const dialogOpen = async (sessionId: string): Promise<boolean> =>
   (await mayBeAtStartup(sessionId, agentScreenText)) || (await standingDialogs(sessionId, agentScreenText)).length > 0;
 
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
- *  Rejects when the session has no live PTY in this process. */
+ *  Rejects when the session has no live PTY in this process, and while its first prompt is still to be typed, which waits for no
+ *  other line. */
 export const sendToSession = createTerminalInputSender({
   chains: hostChains,
   writeToSession: hostWrite,
-  dialogOpen,
+  dialogOpen: async (sessionId) => isFirstPromptDue(sessionId) || (await dialogOpen(sessionId)),
   noteBox,
   recipient,
   submitSequence,
