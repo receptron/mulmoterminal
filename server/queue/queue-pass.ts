@@ -18,7 +18,7 @@ import {
   isToGoOn,
   forgetOldDone,
   givenUp,
-  isTooOften,
+  whyNoMore,
   isPromptOverdue,
   noSuchText,
   notStarted,
@@ -28,7 +28,6 @@ import {
   startFailed,
   stopped,
   takenUp,
-  TOO_OFTEN,
   unanswered,
   UNREADABLE_TOO_LONG,
   waiting,
@@ -149,7 +148,8 @@ const unreadableSince = new WeakMap<QueuedIssue, number>();
 /** A computer that has just started may not be connected yet. One that GitHub never answers for is the user's. */
 function notRead(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const since = unreadableSince.get(item) ?? deps.now();
-  if (deps.now() - since >= UNREADABLE_FOR_MS) return giveUp(deps, item, UNREADABLE_TOO_LONG, { pr: null, prUnread: true });
+  if (deps.now() - since >= UNREADABLE_FOR_MS)
+    return giveUp(deps, item, hasTriesLeft(item) ? UNREADABLE_TOO_LONG : `${UNREADABLE_TOO_LONG} ${whyFailed(item)}`, { pr: null, prUnread: true });
   return record(deps, item, (seen) => {
     const told = unanswered(seen);
     unreadableSince.set(told, since);
@@ -169,9 +169,8 @@ async function goOnWith(deps: QueuePassDeps, seen: QueuedIssue): Promise<void> {
   if (deps.isRunning(run.session)) return leaveToUser(deps, item, pr);
   if (pr === PR_UNREADABLE) return notRead(deps, item);
   if (pr !== null && pr.state !== "OPEN") return settle(deps, item, pr.state === "MERGED" ? "merged" : "closed", pr.number);
-  if (isTooOften(item)) return giveUp(deps, item, TOO_OFTEN, { pr: pr?.number ?? null });
-  // The server stopped before it was given up.
-  if (!hasTriesLeft(item)) return giveUp(deps, item, whyFailed(item), { pr: pr?.number ?? null });
+  const why = whyNoMore(item);
+  if (why !== null) return giveUp(deps, item, why, { pr: pr?.number ?? null });
   if (deps.isStopping() || !deps.starter().hasPlace()) return;
   const said = await deps.starter().goOn(item, sinceMs);
   if (typeof said === "string") await notGoneOn(deps, item, said, pr?.number ?? null);

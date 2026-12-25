@@ -87,18 +87,30 @@ export function startedMessage(entry: IssueSession, running: number, limit: numb
   return `Started ${entry.agent} session ${entry.session} on ${entry.repo}#${entry.issue} in ${entry.worktree}. It runs the issue to merge and asks the user its own questions in its cell. ${running} of ${limit} implementers are running.`;
 }
 
-/** By the table it is in: the implementer that a session was last given anew. Kept when its entry goes. */
-const followedLast = new WeakMap<ReadonlyMap<string, IssueSession>, Map<string, IssueSession>>();
+interface Notice {
+  isVoid: boolean;
+}
 
-/** What is still to be said of it is no longer so: work went on in the same session. */
-export function isSuperseded(sessions: ReadonlyMap<string, IssueSession>, entry: IssueSession): boolean {
-  const last = followedLast.get(sessions)?.get(entry.session);
-  return last !== undefined && last !== entry;
+/** By the table and session: what is still to be said of its implementer. Kept only until it is said. */
+const unsaid = new WeakMap<ReadonlyMap<string, IssueSession>, Map<string, Set<Notice>>>();
+
+/** Something to be said of an implementer, which is no longer so once work goes on in the same session. */
+export function noticeOf(sessions: ReadonlyMap<string, IssueSession>, entry: IssueSession): { isVoid: () => boolean; said: () => void } {
+  const now = sessions.get(entry.session);
+  const notice: Notice = { isVoid: now !== undefined && now !== entry && now.finished === null };
+  const bySession = unsaid.get(sessions) ?? new Map<string, Set<Notice>>();
+  const ofSession = bySession.get(entry.session) ?? new Set<Notice>();
+  unsaid.set(sessions, bySession.set(entry.session, ofSession.add(notice)));
+  const said = (): void => {
+    ofSession.delete(notice);
+    if (ofSession.size === 0 && bySession.get(entry.session) === ofSession) bySession.delete(entry.session);
+  };
+  return { isVoid: () => notice.isVoid, said };
 }
 
 /** Follows an implementer in the place of any that had its session before. */
 export function followInstead(sessions: Map<string, IssueSession>, entry: IssueSession): void {
-  const last = followedLast.get(sessions) ?? new Map<string, IssueSession>();
-  followedLast.set(sessions, last.set(entry.session, entry));
+  const ofSession = unsaid.get(sessions)?.get(entry.session) ?? new Set<Notice>();
+  ofSession.forEach((notice) => Object.assign(notice, { isVoid: true }));
   sessions.set(entry.session, entry);
 }

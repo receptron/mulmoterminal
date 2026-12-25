@@ -160,25 +160,40 @@ it.each([1, MAX_FAILED_STARTS])("tells its starter when the user takes it out of
   expect(told.mock.calls).toEqual([["dispatcher", expect.stringMatching(/took it out of the queue[^]*start the next issue/)]]);
 });
 
-it("is not tried once more when the server stopped right after its last try", async () => {
-  goOn.mockRejectedValue(new Error("no reviewer"));
-  interrupted();
-  for (let time = 1; time < MAX_FAILED_STARTS; time += 1) await looked();
-  let isStopped = Promise.resolve();
-  goOn.mockImplementationOnce(async () => {
-    isStopped = world.queue.stop();
-    throw new Error("no reviewer");
-  });
-  await settled();
-  await isStopped;
-  expect(saved()[0]).toMatchObject({ state: "queued", failedStarts: MAX_FAILED_STARTS });
-  expect(told).not.toHaveBeenCalled();
-  goOn.mockClear();
-  interrupted();
-  await looked();
-  expect([goOn.mock.calls.length, heldAs(7), told.mock.calls.length]).toEqual([0, "session-ended", 1]);
-  expect(saved()[0]?.detail).toContain("no reviewer");
-});
+it.each([true, false])(
+  "is not tried once more when the server stopped right after its last try, and says why (GitHub answers later: %s)",
+  async (isReadLater) => {
+    goOn.mockRejectedValue(new Error("no reviewer"));
+    interrupted();
+    for (let time = 1; time < MAX_FAILED_STARTS; time += 1) await looked();
+    let isStopped = Promise.resolve();
+    goOn.mockImplementationOnce(async () => {
+      isStopped = world.queue.stop();
+      throw new Error("no reviewer");
+    });
+    await settled();
+    await isStopped;
+    expect(saved()[0]).toMatchObject({ state: "queued", failedStarts: MAX_FAILED_STARTS });
+    expect(told).not.toHaveBeenCalled();
+    goOn.mockClear();
+    interrupted();
+    const open = world.pr;
+    world.pr = PR_UNREADABLE;
+    await settled();
+    world.now += 20 * 60_000;
+    if (isReadLater) {
+      world.pr = open;
+      await looked();
+    } else {
+      await settled();
+      expect(heldAs(7)).toBeNull();
+      world.now += 11 * 60_000;
+      await settled();
+    }
+    expect([goOn.mock.calls.length, heldAs(7), told.mock.calls.length]).toEqual([0, "session-ended", 1]);
+    expect(saved()[0]?.detail).toContain("no reviewer");
+  },
+);
 
 it("needs a declared reviewer only when the queue itself had started it", async () => {
   [world.limit, world.refusal] = [2, "o/r declares no reviewer"];

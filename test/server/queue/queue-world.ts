@@ -178,9 +178,11 @@ const watchDeps = (): IssueSessionWatchDeps => ({
   lookAtSessions: async () => world.canLook,
   prOf,
   blocked: async () => false,
-  deliver: async (parent, text, isOver) => {
+  // Its starter is not free yet.
+  deliver: (parent, text, isOver) => {
     noLongerSo.push(isOver);
     told(parent, text);
+    return new Promise(() => undefined);
   },
   tellHeld: async () => undefined,
   noteEnded: world.queue.noteEnded,

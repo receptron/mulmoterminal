@@ -167,8 +167,8 @@ const UNANSWERED = "GitHub did not say what it is by now, so it is not started y
 /** Its turn has come, and it was not even claimed. */
 export const notStarted = (item: QueuedIssue, why: string): QueuedIssue => (item.detail === why ? item : { ...item, detail: why });
 
-/** Its turn has come and nobody can say what it is. The same item when that is told already. */
-export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
+/** Its turn has come and nobody can say what it is. Why its last try failed is still to be told. The same item when that is told already. */
+export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED || !hasTriesLeft(item) ? item : { ...item, detail: UNANSWERED });
 
 /** GitHub said it after all. The same item when nothing was told of that. */
 export const answered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? { ...item, detail: null } : item);
@@ -223,13 +223,18 @@ export const nextRun = (run: IssueRun, sinceMs: number): IssueRun => ({
   ...{ startedAtMs: Math.floor(sinceMs / SECOND_MS) * SECOND_MS, isAssigned: false, timesGoneOn: (run.timesGoneOn ?? 0) + 1 },
 });
 
-export const TOO_OFTEN = `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`;
+const TOO_OFTEN = `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`;
 const FAILED_TOO_OFTEN = `Going on with it failed ${MAX_FAILED_STARTS} times.`;
 export const whyFailed = ({ detail }: QueuedIssue): string => detail ?? FAILED_TOO_OFTEN;
 export const UNREADABLE_TOO_LONG = "GitHub did not say for a long time what became of its pull request, so it was not gone on with.";
 /** It is not gone on with by itself. */
 export const givenUp = (item: QueuedIssue, why: string): QueuedIssue => hold(item, "session-ended", why);
-export const isTooOften = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
+const isTooOften = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
+/** Why it is not to be gone on with by itself any more. Its last try may have failed right before the server stopped. */
+export function whyNoMore(item: QueuedIssue): string | null {
+  if (isTooOften(item)) return TOO_OFTEN;
+  return hasTriesLeft(item) ? null : whyFailed(item);
+}
 
 /** The user had it go on after it was held, and it has not yet. */
 export const isAskedAgain = ({ run }: QueuedIssue): boolean => run?.timesGoneOn === 0;

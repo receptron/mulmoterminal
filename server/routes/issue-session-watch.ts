@@ -3,7 +3,7 @@
 // the user — and types what changed into the session that started it. That session never polls; the
 // progress lives here, not in its context (#3403, decision 1).
 import { messageOf } from "../errors.js";
-import { isSuperseded, type IssueSession } from "./issueSessions.js";
+import { noticeOf, type IssueSession } from "./issueSessions.js";
 import { PR_UNREADABLE, watchMessage, watchStep, type ImplementerEvent, type ImplementerObservation } from "./issueSessionWatch.js";
 import { closeAgainText } from "./issueSessionClose.js";
 import type { HoldNotice } from "./holdNotice.js";
@@ -72,10 +72,13 @@ export function tellStarter(deps: IssueSessionWatchDeps, entry: IssueSession, ev
   const { parent } = entry;
   if (parent === null) return;
   const text = [watchMessage(entry, event), closed].filter(Boolean).join(" ");
-  const parentGone = (): boolean => !deps.isRunning(parent) || isSuperseded(deps.sessions, entry);
+  const notice = noticeOf(deps.sessions, entry);
+  const parentGone = (): boolean => !deps.isRunning(parent) || notice.isVoid();
   // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
   const telling = event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
-  telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));
+  telling
+    .catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`))
+    .finally(notice.said);
 }
 
 /** One look at one implementer: record what it came to, and tell its starter when that is news. */
