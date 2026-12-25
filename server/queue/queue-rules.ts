@@ -6,7 +6,6 @@ import {
   isPromptUnsure,
   PROMPT_UNSURE,
   withoutPromptUnsure,
-  type EarlierWork,
   type HeldReason,
   type IssueRun,
   type QueuedIssue,
@@ -138,7 +137,6 @@ export const done = (item: QueuedIssue, detail: string | null = null): QueuedIss
   ...item,
   state: "done",
   isApproved: false,
-  earlier: null,
   held: null,
   detail,
 });
@@ -156,18 +154,11 @@ export const notStarted = (item: QueuedIssue, why: string): QueuedIssue => (item
 /** Its turn has come and nobody can say what it is. The same item when that is told already. */
 export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
 
-/** The first one that was not gone on from yet: its pull request may have been merged since. */
-function leftBy({ earlier, run }: QueuedIssue): EarlierWork | null {
-  if (earlier) return earlier;
-  return run && { worktree: run.worktree, branch: run.branch, startedAtMs: run.startedAtMs };
-}
-
-/** As it is saved before anything is started on it. One that was done is worked on anew. The run it had is over: its
- *  session may run again as the user's own, and is not to be taken for the next implementer. `from` is the issue whose
+/** As it is saved before anything is started on it. One that was done is worked on anew. `from` is the issue whose
  *  implementer starts it. */
 export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", earlier: leftBy(item), run: null, held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
@@ -177,7 +168,7 @@ export function started(
   title: string | null,
 ): QueuedIssue {
   const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true };
-  return { ...item, title: title ?? item.title, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, earlier: null, run };
+  return { ...item, title: title ?? item.title, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
 
 const PROMPT_DUE_MS = 300_000;
@@ -206,12 +197,10 @@ export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
 /** The user has seen what was to be looked at while it is worked on: its prompt only when that was asked about. */
 export const seen = (item: QueuedIssue): QueuedIssue => ({ ...(isPromptUnsure(item) ? assigned(item) : item), detail: null });
 
-/** The user said on the page that it is to be worked on after all, whatever came of it before. The next implementer finds in its
- *  worktree what the last one left. */
+/** The user said on the page that it is to be worked on after all. */
 export const letGo = (item: QueuedIssue): QueuedIssue => ({
   ...item,
-  earlier: leftBy(item),
-  ...{ state: "queued", isApproved: true, beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
+  ...{ state: "queued", isApproved: true, failedStarts: 0, held: null, detail: null },
 });
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
@@ -238,10 +227,6 @@ export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
     );
   return pr === "CLOSED" && item.held !== "closed-unmerged" ? hold(item, "closed-unmerged", item.detail) : item;
 }
-
-/** The same of one that waits for the next implementer. */
-export const mergedBefore = (item: QueuedIssue): QueuedIssue =>
-  done(item, `The pull request of its last implementer was merged before the next one started. See whether ${item.earlier?.worktree ?? ""} is still there.`);
 
 /** The implementer as the watch follows it, from what was saved of it. */
 export const followed = (item: QueuedIssue): IssueSession | null =>

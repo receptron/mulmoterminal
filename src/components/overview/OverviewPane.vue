@@ -9,8 +9,8 @@ import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
 import { issuesForUser, issuesUnread, overview, overviewFailed, refreshOverview, waitingCount } from "../../composables/overviewStore";
+import { askedAs } from "../../composables/issueDecisions";
 import { useSettledClicks } from "../../composables/useSettledClicks";
-import { issueKey, revisionOf } from "../../../common/issueQueue";
 import type { OverviewProject } from "../../../common/overview";
 
 const { t } = useI18n();
@@ -69,9 +69,9 @@ whileOverlayVisible(() => void refreshOverview());
             <AskedCard v-if="item.asked" :item="item" :asked="item.asked" />
             <OverviewWaitingCard v-else :item="item" />
           </template>
-          <HeldIssueCard v-for="item in issuesForUser" :key="`${issueKey(item)} ${revisionOf(item)}`" :item="item" />
+          <HeldIssueCard v-for="item in issuesForUser" :key="askedAs(item)" :item="item" />
         </section>
-        <OverviewIssues :issues="overview.issues" />
+        <OverviewIssues :issues="overview.issues ?? []" :is-unread="issuesUnread" />
         <section class="flex flex-col gap-1">
           <h2 class="m-0 mb-1 text-[16px] font-[650] text-fg">{{ t("overview.projectsTitle") }}</h2>
           <p v-if="projects.length === 0" class="m-0 text-[13px] text-dim">{{ t("overview.noProjects") }}</p>

@@ -26,7 +26,7 @@ export const overviewZhTW = {
       loadFailed: "無法讀取議題清單，稍後會重試。",
       foundIn: "來自 {from} 的工作",
       start: "開始處理",
-      goOn: "繼續處理",
+      workLeft: "留下的工作：分支 {branch}（{worktree}）",
       takeOut: "從清單中移除",
       seen: "它正在工作",
       untold: "MulmoTerminal 恰好在那時停止，或失去了它的終端機，代理可能沒有收到最初的指示。請查看它的終端機：如果它停在空的輸入框，請告訴它處理這個 issue。",
@@ -42,9 +42,9 @@ export const overviewZhTW = {
       held: {
         outsider: "這是專案以外的人寫的議題。要開始處理嗎？",
         "start-failed": "未能開始處理。",
-        "server-stopped": "正要開始處理時 MulmoTerminal 停止了。要重新開始嗎？",
-        "closed-unmerged": "它的拉取請求未合併就被關閉了。可以讓新的代理接著已有的工作繼續。",
-        "session-ended": "負責的代理在合併之前停止了。可以讓新的代理接著它留下的工作繼續。",
+        "server-stopped": "正要開始處理時 MulmoTerminal 停止了。",
+        "closed-unmerged": "它的拉取請求未合併就被關閉了。",
+        "session-ended": "負責的代理在合併之前停止了。要繼續，請重新開啟它的對話。",
       },
     },
     asked: {

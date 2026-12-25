@@ -16,6 +16,7 @@ export const OVERVIEW_EVENT_DELAY_MS = 700;
 
 const current = shallowRef<Overview | null>(null);
 const failed = ref(false);
+const areIssuesUnread = ref(false);
 let isReading = false;
 /** Those who asked since the last read began. */
 let asked: (() => void)[] = [];
@@ -26,8 +27,8 @@ export const overview = computed(() => current.value);
 export const issuesForUser = computed(() => (current.value?.issues ?? []).filter(needsUser));
 /** Everything that needs the user: the sessions stopped on them, and the issues that wait for their word. */
 export const waitingCount = computed(() => (current.value?.waiting.length ?? 0) + issuesForUser.value.length);
-/** The questions were read and the issues were not, so the count may leave some out. */
-export const issuesUnread = computed(() => current.value?.issues === null);
+/** The questions were read and the issues were not: those of the last time are shown, and the count may leave some out. */
+export const issuesUnread = computed(() => areIssuesUnread.value);
 export const overviewFailed = computed(() => failed.value);
 
 async function fetchOverview(): Promise<Overview | null> {
@@ -40,7 +41,8 @@ async function fetchOverview(): Promise<Overview | null> {
 }
 
 function show(read: Overview): void {
-  current.value = read;
+  areIssuesUnread.value = read.issues === null;
+  current.value = { ...read, issues: read.issues ?? current.value?.issues ?? null };
   keepDraftsOf(new Set(read.waiting.flatMap(({ asked }) => (asked ? [asked.id] : []))));
 }
 
@@ -53,8 +55,9 @@ async function readUntilSettled(): Promise<void> {
     const read = await fetchOverview();
     failed.value = read === null;
     if (read !== null) show(read);
-    else waitingForList.push(...waiters);
-    [...askers, ...(read === null ? [] : waiters)].forEach((tell) => tell());
+    const isListRead = read !== null && read.issues !== null;
+    if (!isListRead) waitingForList.push(...waiters);
+    [...askers, ...(isListRead ? waiters : [])].forEach((tell) => tell());
   }
   isReading = false;
 }

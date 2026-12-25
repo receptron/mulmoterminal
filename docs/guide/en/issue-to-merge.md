@@ -193,15 +193,12 @@ The start puts it back in the queue with your approval, and it begins once a pla
 You can also ask an agent in a terminal you opened to start it with `startIssueSession`: that is tried at once, and refused when no place is free.
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
-without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. Where an implementer had
-worked on it already, the button is **Go on with the work**: a new implementer starts in the same worktree, looks at what is there and at the PR, and goes on from it.
-Where that worktree was removed when the implementer was closed, it goes on from the branch that was pushed. It does not start when the worktree is there but is on another branch, or belongs to another
-clone than the one in use now: the card then says where the work is. When the earlier PR was merged in the meantime, nothing is started and the issue is `done`.
+without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. When work was
+left behind, it names the branch and the worktree instead of offering a start.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
-its own cell. When its session ended before the merge, the issue is held for you: press **Go on with the work** and a new one takes over.
-Close the old terminal first when you have it open. You can also open the old conversation yourself and go on there: it is
+its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on (if only a shell is left in it, close that first): it is
 your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
 A codex implementer reopened in its own cell [keeps its permissions](#codex), and asks for no approval.
 The list sees within some minutes that the PR was merged. Look at the

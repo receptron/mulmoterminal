@@ -66,15 +66,18 @@ it("asks about what is held, counts it as waiting, and lists the rest: at work, 
   expect(wrapper.get("[data-testid=overview-issue-link]").attributes("href")).toBe("https://github.com/me/app/issues/7");
 });
 
-it.each<[HeldReason, string]>([
-  ["outsider", "Start work on it"],
-  ["start-failed", "Start work on it"],
-  ["server-stopped", "Start work on it"],
-  ["closed-unmerged", "Go on with the work"],
-  ["session-ended", "Go on with the work"],
-])("offers for one held as %s to %s, or to take it off the list, and no terminal", async (held, word) => {
-  const wrapper = await shown([heldFor(held, { run: word.startsWith("Go on") ? RUN : null, detail: "no space left" })]);
-  expect(wrapper.get(START).text()).toBe(word);
+it.each<[HeldReason, boolean]>([
+  ["outsider", false],
+  ["start-failed", false],
+  ["server-stopped", false],
+  ["server-stopped", true],
+  ["closed-unmerged", true],
+  ["session-ended", true],
+])("offers to start one held as %s unless work was left (%s), which it names, and to take it off the list", async (held, isWorkLeft) => {
+  const wrapper = await shown([heldFor(held, { run: isWorkLeft ? RUN : null, detail: "no space left" })]);
+  expect(wrapper.find(START).exists()).toBe(!isWorkLeft);
+  expect(wrapper.find("[data-testid=overview-issue-work-left]").exists()).toBe(isWorkLeft);
+  if (isWorkLeft) expect(wrapper.get(CARD).text()).toMatch(/issue\/7.*\/wt\/7/);
   expect(wrapper.find(TERMINAL).exists()).toBe(false);
   expect(wrapper.find(DROP).exists()).toBe(true);
   expect(wrapper.get(CARD).text()).toContain("no space left");
@@ -238,7 +241,26 @@ it("names the project of an issue in its link", async () => {
   expect(wrapper.findAll("[data-testid=overview-issue-link]").map((link) => link.attributes("aria-label"))).toEqual(["me/app#7", "me/other#7"]);
 });
 
+it("keeps a decision under way when the issues alone could not be read, or the page was left, until they were read after it", async () => {
+  const first = await shown([heldFor("outsider")]);
+  served = null;
+  await first.get(START).trigger("click");
+  await flushPromises();
+  expect(first.get(CARD).text()).toContain("Saved.");
+  expect(first.get("[data-testid=overview-issues]").text()).toContain("could not be read");
+  first.unmount();
+  const again = await shown(null);
+  expect(again.get(CARD).text()).toContain("Saved.");
+  await again.get(DROP).trigger("click");
+  expect(posts).toHaveLength(1);
+  await shown([]);
+  expect(again.find(CARD).exists()).toBe(false);
+  await shown([heldFor("outsider")]);
+  expect(again.get(CARD).text()).not.toContain("Saved.");
+});
+
 it("says that the queue could not be read, and nothing of it when it is empty", async () => {
+  await shown([]);
   const unread = await shown(null);
   expect(unread.get("[data-testid=overview-issues]").text()).toContain("could not be read");
   expect(unread.text()).not.toContain("Nothing needs you");

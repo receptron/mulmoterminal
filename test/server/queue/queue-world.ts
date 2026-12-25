@@ -72,11 +72,7 @@ export const prOf = vi.fn<IssueQueueDeps["prOf"]>();
 const unreadable: unknown[] = [];
 afterEach(() => expect(unreadable.splice(0)).toEqual([]));
 
-/** What each start was told of the work before it. */
-export const knownOfWork: Parameters<IssueSessionRouteDeps["startWork"]>[4][] = [];
-
-const startWork: IssueSessionRouteDeps["startWork"] = async (_repo, issue, _dir, spawnSeeded, known) => {
-  knownOfWork.push(known);
+const startWork: IssueSessionRouteDeps["startWork"] = async (_repo, issue, _dir, spawnSeeded) => {
   await world.workDelay;
   if (world.failure !== null) return { ok: false, reason: "worktree-failed", detail: world.failure };
   const worktree = `/wt/${issue}`;
@@ -87,7 +83,7 @@ const startWork: IssueSessionRouteDeps["startWork"] = async (_repo, issue, _dir,
     worktree,
     branch: `issue/${issue}`,
     issue: { number: issue, title: `Title ${issue}`, body: "" },
-    ...(await spawnSeeded(worktree, "", `issue/${issue}`, false)),
+    ...(await spawnSeeded(worktree, "", `issue/${issue}`)),
   };
 };
 

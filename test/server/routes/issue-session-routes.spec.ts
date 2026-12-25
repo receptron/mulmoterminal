@@ -26,7 +26,6 @@ let clone: string | null;
 let work: (spawnSeeded: SpawnSeeded) => Promise<StartIssueWorkResult & Partial<SpawnedSession>>;
 let nextId: number;
 let reviewless: string | null;
-let isReused: boolean;
 const STARTED_AT_MS = 1_790_000_000_000;
 let clock_ms = STARTED_AT_MS;
 const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
@@ -83,7 +82,7 @@ async function call(handler: Handler, request: Req): Promise<{ message: string; 
 
 /** A fresh worktree per issue, seeded through the spawn the route hands over. */
 const freshWorktree = async (spawnSeeded: SpawnSeeded) => {
-  const spawned = await spawnSeeded("/wt/7", "the issue text", "issue/7-thing", isReused);
+  const spawned = await spawnSeeded("/wt/7", "the issue text", "issue/7-thing");
   return { ok: true, outcome: "created" as const, worktree: "/wt/7", branch: "issue/7-thing", ...spawned };
 };
 
@@ -92,7 +91,7 @@ beforeEach(() => {
   running = new Set([PARENT]);
   limit = 2;
   clone = "/repo";
-  [nextId, reviewless, isReused] = [0, null, false];
+  [nextId, reviewless] = [0, null];
   work = freshWorktree;
   spawn.mockReset();
   spawn.mockImplementation(async (agent, _cwd, _seed, sessionId) => {
@@ -115,12 +114,11 @@ describe("startIssueSession", () => {
     const answer = await call(route(), req({ ...BODY, agent: "codex" }));
     expect(answer.chatId).toBe("s-1");
     expect(answer.message).toContain("1 of 2");
-    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { title: null, isLetGo: false, earlier: null });
+    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { title: null });
     const [agent, cwd, seed] = spawn.mock.calls[0] ?? [];
     expect([agent, cwd]).toEqual(["codex", "/wt/7"]);
     expect(seed).toContain("mulmoterminal-issue-to-merge");
     expect(seed).not.toBe("the issue text");
-    expect(seed).not.toContain("was there before you");
     expect(recordSpawn).toHaveBeenCalledWith("s-1", PARENT);
     expect(markVisible).toHaveBeenCalledWith("s-1", "codex", true);
     expect(sessions.get("s-1")).toMatchObject({ parent: PARENT, repo: "owner/repo", issue: 7, branch: "issue/7-thing", worktree: "/wt/7" });
@@ -261,16 +259,10 @@ describe("startIssueSession", () => {
     expect((await call(handler, req(BODY))).chatId).toBe("s-1");
   });
 
-  it("tells the implementer when the issue had its worktree before", async () => {
-    isReused = true;
-    await call(route(), req(BODY));
-    expect(spawn.mock.calls[0]?.[2]).toContain("Go on with that work");
-  });
-
   it("knows a repository by one name, however it is written", async () => {
     const handler = route();
     await call(handler, req({ repo: "github.com/owner/repo", issue: 7 }));
-    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { title: null, isLetGo: false, earlier: null });
+    expect(startWork).toHaveBeenCalledWith("owner/repo", 7, "/repo", expect.any(Function), { title: null });
     expect((await call(handler, req(BODY))).message).toContain("already being worked on");
   });
 

@@ -1,5 +1,5 @@
 // The issue queue (#4308): what is asked of it, and its passes one after another.
-import { needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
+import { isStartOffered, needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
@@ -118,8 +118,6 @@ function notes(saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Pick<Is
   };
 }
 
-const isHeld = ({ state }: QueuedIssue): boolean => state === "held";
-
 /** What the user does with the issues on the page. */
 function pageActions(
   saved: SavedMap<QueuedIssue>,
@@ -141,13 +139,17 @@ function pageActions(
     items: async () => inOrder(await saved.current()),
     async startHeld(said) {
       await recovered.notReady();
-      const isLetGo = await decide(said, isHeld, letGo);
+      const isLetGo = await decide(said, isStartOffered, letGo);
       if (isLetGo) startNext();
       return isLetGo;
     },
     async takeOut(said) {
       await recovered.notReady();
-      return decide(said, isHeld, () => null);
+      return decide(
+        said,
+        ({ state }) => state === "held",
+        () => null,
+      );
     },
     markSeen: (said) => decide(said, (item) => item.state === "running" && needsUser(item), seen),
   };
