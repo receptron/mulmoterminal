@@ -27,7 +27,7 @@ import { showQuietly } from "../session/unplaced-announce.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { isEnding } from "../session/pty/ending-ptys.js";
 import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
-import { certainOccupancy, requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
+import { certainOccupancy, requireNoAgentIn, type WorktreeOccupancy } from "../session/credentials/worktree-session-limit.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 
 export interface IssueSessionsHost {
@@ -61,10 +61,10 @@ const reviewRefusal = (settings: ReviewSettings | string): string | null => (typ
 /** Asked right before the spawn, while the launch holds its claim on the worktree: a new one could have been entered too. */
 const whereNobodyWorks =
   (repo: string, clone: string, spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
-  async (worktree, seed, branch) => {
+  async (worktree, seed, branch, isReused) => {
     await requireWorktreeOf({ clone, repo, branch }, worktree);
     await requireNoAgentIn(worktree);
-    return spawnSeeded(worktree, seed, branch);
+    return spawnSeeded(worktree, seed, branch, isReused);
   };
 
 const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsked) => {
@@ -73,9 +73,15 @@ const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsk
   else showQuietly(session, agent, cwd);
 };
 
-const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, spawnSeeded, { title }) =>
+/** Only what somebody has open. Whether an agent runs there with nobody looking is asked right before the spawn. */
+const openOccupancy = async (cwd: string): Promise<WorktreeOccupancy> => {
+  const found = await certainOccupancy(cwd);
+  return found.session?.attached ? found : { ...found, session: null };
+};
+
+const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, spawnSeeded, { title, isLetGo }) =>
   startIssueWork(repo, issue, dir, {
-    ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy },
+    ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: isLetGo ? openOccupancy : certainOccupancy },
     // Its title names the branch. Its text would only go into the draft, which an implementer is not given.
     ...(title === null ? {} : { fetchIssue: async () => ({ number: issue, title, body: "" }) }),
   });

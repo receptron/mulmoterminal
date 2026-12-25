@@ -2,9 +2,9 @@
 // An issue of the queue that waits for the user (#4308): to say what becomes of it, or to look at the one at work on it.
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { canStartHeld, isPromptUnsure, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
-import { decideIssue } from "../../composables/issueQueueApi";
-import { openImplementer, type NotOpenedImplementer } from "../../composables/openImplementer";
+import { isPromptUnsure, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
+import { decideIssue, type DecisionResult } from "../../composables/issueQueueApi";
+import { openSessionInGrid } from "../../composables/gridSessionJump";
 import { refreshOverview } from "../../composables/overviewStore";
 import IssueName from "./IssueName.vue";
 
@@ -13,11 +13,14 @@ const { t } = useI18n();
 
 type Phase = "asking" | "sending" | "sent";
 const phase = ref<Phase>("asking");
-const isRefused = ref(false);
+const notSaved = ref<Exclude<DecisionResult, "saved"> | null>(null);
 const name = computed(() => `${props.item.repo}#${props.item.issue}`);
 const isUntold = computed(() => props.item.state === "running" && isPromptUnsure(props.item));
 const detail = computed(() => withoutPromptUnsure(props.item));
 const labelOf = (text: string): string => `${text}${t("overview.separator")}${name.value}`;
+
+const hasWork = computed(() => props.item.held === "session-ended" || props.item.held === "closed-unmerged");
+const startWord = computed(() => t(hasWork.value ? "overview.issues.goOn" : "overview.issues.start"));
 
 // One at work cannot be taken off the list: the user closes its cell to stop it.
 const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
@@ -27,30 +30,22 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
 async function decide(act: IssueDecision): Promise<void> {
   if (phase.value !== "asking") return;
   phase.value = "sending";
-  isRefused.value = false;
-  const isDone = await decideIssue(act, props.item);
-  if (isDone) phase.value = "sent";
-  await refreshOverview();
-  if (isDone) return;
-  isRefused.value = true;
-  phase.value = "asking";
+  notSaved.value = null;
+  const result = await decideIssue(act, props.item);
+  if (result === "saved") phase.value = "sent";
+  const isRead = await refreshOverview();
+  // Still here once the list was read again: it is held anew, as it was before.
+  if (result !== "saved" || isRead) phase.value = "asking";
+  else isNextReadNew = true;
+  if (result !== "saved") notSaved.value = result;
 }
-// Still here once the list was read again: it is held anew, as it was before.
+let isNextReadNew = false;
 watch(
   () => props.item,
   () => {
-    if (phase.value === "sent") phase.value = "asking";
+    if (isNextReadNew && phase.value === "sent") phase.value = "asking";
   },
 );
-
-const isOpening = ref(false);
-const notOpened = ref<NotOpenedImplementer | null>(null);
-async function openTerminal(): Promise<void> {
-  if (!props.item.run || isOpening.value) return;
-  [isOpening.value, notOpened.value] = [true, null];
-  notOpened.value = await openImplementer(props.item.agent, props.item.run);
-  isOpening.value = false;
-}
 </script>
 
 <template>
@@ -64,32 +59,28 @@ async function openTerminal(): Promise<void> {
     <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t("overview.issues.untold") }}</p>
     <p v-if="detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ detail }}</p>
     <p v-if="phase !== 'asking'" class="m-0 text-[14px] text-secondary" role="status">{{ t(`overview.issues.${phase}`) }}</p>
-    <p v-if="isRefused && phase === 'asking'" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-refused">
-      {{ t("overview.issues.refused") }}
-    </p>
-    <p v-if="notOpened" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-not-opened">
-      {{ t(`overview.issues.${notOpened}`, { place: item.run?.worktree ?? "", branch: item.run?.branch ?? "" }) }}
+    <p v-if="notSaved" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-not-saved">
+      {{ t(`overview.issues.${notSaved}`) }}
     </p>
     <div class="flex flex-wrap gap-2">
       <button
-        v-if="canStartHeld(item)"
+        v-if="item.held"
         type="button"
         data-testid="overview-issue-start"
-        :aria-label="labelOf(t('overview.issues.start'))"
+        :aria-label="labelOf(startWord)"
         :aria-disabled="phase !== 'asking'"
         class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover aria-disabled:cursor-default aria-disabled:text-dim"
         @click="decide('start')"
       >
-        {{ t("overview.issues.start") }}
+        {{ startWord }}
       </button>
       <button
         v-else-if="item.run"
         type="button"
         data-testid="overview-issue-terminal"
         :aria-label="labelOf(t('overview.openTerminal'))"
-        :aria-disabled="isOpening"
         class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover"
-        @click="openTerminal"
+        @click="openSessionInGrid(item.run.session)"
       >
         {{ t("overview.openTerminal") }}
       </button>

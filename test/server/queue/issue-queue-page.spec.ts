@@ -72,6 +72,36 @@ describe("an implementer whose first prompt may not have been sent", () => {
   });
 });
 
+describe("one whose implementer stopped", () => {
+  const stopped = async (): Promise<void> => {
+    await startedBy(ask(7), USER);
+    await world.queue.idle();
+    world.running.clear();
+    world.disk = saved().map((item) => ({ ...item, state: "held", held: "session-ended" }));
+    restart();
+    await looked();
+  };
+
+  it("is gone on with by a new one when the user says so", async () => {
+    await stopped();
+    expect(await world.queue.startHeld(onPage(7))).toBe(true);
+    await vi.waitFor(() => expect(startedIssues()).toEqual([7, 7]));
+    await world.queue.idle();
+    expect(saved()).toMatchObject([{ state: "running", held: null, run: { session: "s-7-again" } }]);
+  });
+
+  it("is not taken up with the earlier session, should that run again, while the new one is being started", async () => {
+    await stopped();
+    world.running.add("s-7");
+    world.workDelay = new Promise(() => undefined);
+    await world.queue.startHeld(onPage(7));
+    await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null }));
+    restart();
+    await looked();
+    expect([heldAs(7), saved()[0]?.run]).toEqual(["server-stopped", null]);
+  });
+});
+
 describe("the user's word on an issue that is not as they saw it", () => {
   const byAnOutsider = async (title = "Fix it"): Promise<void> => {
     world.facts.set(7, { ...INSIDE, isFromInside: false, title });
@@ -106,7 +136,9 @@ describe("the user's word on an issue that is not as they saw it", () => {
     await settled();
     expect(startedIssues()).toEqual([]);
     expect(saved()[0]).toMatchObject({ held: "outsider", title: "Something else", isApproved: false });
-    expect(saved()[0]?.detail).toContain("Fix it");
+    // An agent reads this reason, and a title from outside is for the user's eyes.
+    expect(saved()[0]?.detail).toContain("title was changed");
+    expect(await world.queue.list()).not.toMatch(/Fix it|Something else/);
     await world.queue.startHeld(onPage(7));
     await vi.waitFor(() => expect(startedIssues()).toEqual([7]));
   });

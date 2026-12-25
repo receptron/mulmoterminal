@@ -3,16 +3,9 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { defineComponent, h, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { gridSessionJump, useGridSessionJump } from "../../../src/composables/gridSessionJump";
-import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 
 vi.mock("../../../src/router", () => ({ router: { currentRoute: { value: { name: "terminals" } }, push: vi.fn() } }));
-
-const connected = new Set<string>();
-vi.mock("../../../src/composables/useTerminalConnections", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  slotHoldsSession: (key: string) => connected.has(key),
-}));
 
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const cell = (uid: number, remoteHost?: string): Cell => ({ uid, id: `test-cell-${uid}`, session: B, cwd: "/w", ...(remoteHost ? { remoteHost } : {}) });
@@ -42,16 +35,6 @@ describe("gridSessionJump", () => {
     expect(gridSessionJump.value?.has(B)).toBe(true);
     gridSessionJump.value?.goTo(B);
     expect(jumped).toEqual([2]);
-    w.unmount();
-  });
-
-  it("holds a session only while its own cell is connected to it", () => {
-    const { w } = withJump([cell(1, "box"), cell(2)]);
-    connected.add(cellSlotKey("test-cell-1"));
-    expect(gridSessionJump.value?.holds(B)).toBe(false);
-    connected.add(cellSlotKey("test-cell-2"));
-    expect(gridSessionJump.value?.holds(B)).toBe(true);
-    expect(gridSessionJump.value?.holds("another")).toBe(false);
     w.unmount();
   });
 

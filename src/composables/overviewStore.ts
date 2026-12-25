@@ -16,8 +16,9 @@ export const OVERVIEW_EVENT_DELAY_MS = 700;
 
 const current = shallowRef<Overview | null>(null);
 const failed = ref(false);
-let reading: Promise<void> | null = null;
-let askedMeanwhile = false;
+let isReading = false;
+/** Those who asked since the last read began, told whether the next one could be read. */
+let asked: ((isRead: boolean) => void)[] = [];
 
 export const overview = computed(() => current.value);
 export const issuesForUser = computed(() => (current.value?.issues ?? []).filter(needsUser));
@@ -43,25 +44,25 @@ function show(read: Overview): void {
 
 // A failed read keeps what was shown, and says it failed.
 async function readUntilSettled(): Promise<void> {
-  do {
-    askedMeanwhile = false;
+  isReading = true;
+  while (asked.length > 0) {
+    const askers = asked;
+    asked = [];
     const read = await fetchOverview();
     failed.value = read === null;
     if (read !== null) show(read);
-  } while (askedMeanwhile);
+    askers.forEach((tell) => tell(read !== null));
+  }
+  isReading = false;
 }
 
 /** Read it again. One read at a time: a call during one is answered by one more read after it, so a
- *  steady stream of them can neither pile up nor keep an answer from being shown. */
-export function refreshOverview(): Promise<void> {
-  if (reading) {
-    askedMeanwhile = true;
-    return reading;
-  }
-  reading = readUntilSettled().finally(() => {
-    reading = null;
-  });
-  return reading;
+ *  steady stream of them can neither pile up nor keep an answer from being shown. Resolves once a read that began
+ *  after the call is over, with whether it could be read. */
+export function refreshOverview(): Promise<boolean> {
+  const answered = new Promise<boolean>((resolve) => asked.push(resolve));
+  if (!isReading) void readUntilSettled();
+  return answered;
 }
 
 /** Keeps the overview current while the caller is mounted. Called once, by the toolbar. */

@@ -6,7 +6,7 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import { isRecord } from "../../common/isRecord.js";
 import { messageOf } from "../errors.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
-import type { ImplementerConversation, IssueDecision, IssueRun, QueuedIssue, SaidOfIssue } from "../../common/issueQueue.js";
+import type { IssueDecision, SaidOfIssue } from "../../common/issueQueue.js";
 import { isIssueNumber } from "../../common/prPhase.js";
 import { githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
@@ -43,12 +43,10 @@ export type IssueQueuePage = Pick<IssueQueueOnHost, "items" | "startHeld" | "tak
 
 export interface IssueQueuePageDeps {
   queue: IssueQueuePage;
-  /** What the implementer of that run left to go on with. */
-  conversationOf: (agent: QueuedIssue["agent"], run: IssueRun) => Promise<ImplementerConversation>;
   isAllowedOrigin: Parameters<typeof requestOriginAllowed>[1];
 }
 
-const HTTP = { badRequest: 400, forbidden: 403, notFound: 404, conflict: 409, failed: 500 } as const;
+const HTTP = { badRequest: 400, forbidden: 403, conflict: 409, failed: 500 } as const;
 
 const isRepoName = (repo: unknown): repo is string => typeof repo === "string" && isRepoEntry(repo) && githubRepoName(repo) === repo;
 
@@ -57,21 +55,7 @@ const readSaid = ({ body }: Request): SaidOfIssue | null =>
     ? { repo: body.repo, issue: body.issue, revision: body.revision }
     : null;
 
-function mountConversation(app: Express, { queue, conversationOf }: Pick<IssueQueuePageDeps, "queue" | "conversationOf">): void {
-  app.get("/api/issue-queue/conversation", async (req, res) => {
-    try {
-      const item = (await queue.items()).find(({ run }) => run?.session === req.query.session);
-      if (!item?.run) return res.status(HTTP.notFound).json({ error: "no issue of the queue has that session" });
-      return res.json(await conversationOf(item.agent, item.run));
-    } catch (err) {
-      console.warn(`[issue-queue] could not look for a conversation: ${messageOf(err)}`);
-      return res.status(HTTP.failed).json({ error: "the conversation could not be looked for" });
-    }
-  });
-}
-
-export function mountIssueQueuePage(app: Express, { queue, conversationOf, isAllowedOrigin }: IssueQueuePageDeps): void {
-  mountConversation(app, { queue, conversationOf });
+export function mountIssueQueuePage(app: Express, { queue, isAllowedOrigin }: IssueQueuePageDeps): void {
   const mount = (act: IssueDecision, apply: IssueQueuePage["startHeld"]): void => {
     app.post(`/api/issue-queue/${act}`, async (req, res) => {
       if (!requestOriginAllowed(req, isAllowedOrigin)) return res.status(HTTP.forbidden).end();

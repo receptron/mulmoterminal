@@ -104,20 +104,21 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts. An issue from
   outside that is called something else by then is held again, with the new title. A change to its text alone is not noticed: the implementer reads the issue when it
   starts, and it can be edited after that too.
-- **It is offered only where nothing was worked on yet** (`canStartHeld`): an outsider's, one that could not be started, one whose start was
-  interrupted before its first prompt was sent. One that was interrupted later, or had been worked on before, is held as one whose session ended. The user opens that session.
-- **The server says what the terminal button opens** (`implementer-conversation.ts`): the session that runs the conversation now, whichever it is, else the conversation under its own
-  id, which is what the launch panel resumes too. Nothing is started when there is none, when the worktree is gone, when another window has it, or when it
-  cannot be told: attaching to a conversation that is not there starts an empty one. Two windows that open it in the same moment take it from each other, as everywhere.
-- **It takes the screen only while the user is still there** (`placeStartedChat`), and a full grid says so in its own bar.
+- **It is offered on every held issue.** Where an implementer had worked on it, a new one goes on in the same worktree: it is told to look at what is there and at
+  the pull request first. The old conversation is not opened from here. Which session runs a conversation now, whether another window has it and whether its worktree
+  is still the issue's own are each uncertain, and a wrong answer starts a second agent on one conversation or in one worktree.
+- **The user's word lets it into a worktree whose conversation has ended**, which any other start is refused. What somebody has open still refuses it, and
+  whether an agent runs there is asked right before the spawn (`requireNoAgentIn`), as is whether the worktree is still the issue's.
+- **The run is dropped the moment the next start begins**, so the earlier session, which the user may have opened again, is never taken for the new implementer.
+- **A card says when it is not certain that a decision was saved**: a refusal is told apart from an answer that never came. It is offered again
+  only after a read of the list that began after the decision.
 - **One at work is a card too when something about it has to be looked at** (`needsUser`): its first prompt may not have been sent, or its cell could
   not be closed. It cannot be taken off the list; the user opens its terminal, or says that all is well, which is saved. That settles the first prompt only when the card
   asked about it.
 - `POST /api/issue-queue/start`, `/drop` and `/seen` are the page's own, with the check of the origin that the other writing routes have.
-  `GET /api/issue-queue/conversation` answers for the sessions of the queue alone.
 
 ## Left for the next parts
 
 - `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
-- Starting a stopped implementer again, and waking one whose review round was lost with the old server.
+- Going on by itself with an implementer that a stop of the server cut off, and waking one whose review round was lost with the old server.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.

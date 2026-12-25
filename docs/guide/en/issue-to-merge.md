@@ -193,13 +193,14 @@ The start puts it back in the queue with your approval, and it begins once a pla
 You can also ask an agent in a terminal you opened to start it with `startIssueSession`: that is tried at once, and refused when no place is free.
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
-without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. Where the work has a conversation already, it has **Open
-the terminal** in place of the start.
+without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. Where an implementer had
+worked on it already, the button is **Go on with the work**: a new implementer starts in the same worktree, looks at what is there and at the PR, and goes on from it.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
-its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on (if only a shell is left in it, close that first): it is
-your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
+its own cell. When its session ended before the merge, the issue is held for you: press **Go on with the work** and a new one takes over.
+Close the old terminal first when you have it open. You can also open the old conversation yourself and go on there: it is
+your own terminal from then on, with your own permission settings, so it takes no place, nothing closes it, and you may have to review and merge yourself.
 The list sees within some minutes that the PR was merged. Look at the
 issue's worktree before you start it anew: what the last implementer left is still there. When MulmoTerminal stopped just as an
 issue was being started, look at the issue's worktree before you start it again: an agent may be at work there.

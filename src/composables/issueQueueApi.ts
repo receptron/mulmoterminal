@@ -2,8 +2,13 @@
 import { revisionOf, type IssueDecision, type QueuedIssue, type SaidOfIssue } from "../../common/issueQueue";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
-/** False when it was refused, or nothing says that it went through. */
-export async function decideIssue(act: IssueDecision, item: QueuedIssue): Promise<boolean> {
+/** `unsure` when no answer, or none that says whether it was saved, came back. */
+export type DecisionResult = "saved" | "refused" | "unsure";
+
+const CLIENT_ERROR = 400;
+const SERVER_ERROR = 500;
+
+export async function decideIssue(act: IssueDecision, item: QueuedIssue): Promise<DecisionResult> {
   const said: SaidOfIssue = { repo: item.repo, issue: item.issue, revision: revisionOf(item) };
   try {
     const res = await fetchWithTimeout(`/api/issue-queue/${act}`, {
@@ -11,8 +16,9 @@ export async function decideIssue(act: IssueDecision, item: QueuedIssue): Promis
       headers: { "content-type": "application/json" },
       body: JSON.stringify(said),
     });
-    return res.ok;
+    if (res.ok) return "saved";
+    return res.status >= CLIENT_ERROR && res.status < SERVER_ERROR ? "refused" : "unsure";
   } catch {
-    return false;
+    return "unsure";
   }
 }

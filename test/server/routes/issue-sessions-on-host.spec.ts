@@ -69,7 +69,7 @@ vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
     world.occupancyOf = occupancyOf;
     return {
       ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
-      ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`)),
+      ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`, false)),
     };
   },
 }));
@@ -425,6 +425,24 @@ it("takes no worktree for free while tmux does not say who runs", async () => {
   await startedOne(await server());
   world.held = null;
   await expect(world.occupancyOf?.("/wt/7")).rejects.toThrow("tmux did not say");
+});
+
+it("goes into a worktree whose conversation has ended once the user let it start, and never into one somebody has open", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  world.held?.splice(0);
+  leaveSaved({ state: "queued", isApproved: true, run: null, beganAtMs: null });
+  const { modules } = await server();
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(saved()[0]).toMatchObject({ state: "running" });
+  });
+  const terminal = { agent: "claude", cwd: "/wt/7", ws: { OPEN: 1, readyState: 3 } };
+  modules.registry.ptys.set(session, terminal as never);
+  expect(await world.occupancyOf?.("/wt/7")).toMatchObject({ session: null });
+  terminal.ws.readyState = terminal.ws.OPEN;
+  expect(await world.occupancyOf?.("/wt/7")).toMatchObject({ session: { id: session, attached: true } });
 });
 
 it("goes by a pull request made after its implementer was started, not by an old one of the same branch", async () => {

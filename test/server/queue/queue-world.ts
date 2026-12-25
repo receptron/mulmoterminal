@@ -83,7 +83,7 @@ const startWork: IssueSessionRouteDeps["startWork"] = async (_repo, issue, _dir,
     worktree,
     branch: `issue/${issue}`,
     issue: { number: issue, title: `Title ${issue}`, body: "" },
-    ...(await spawnSeeded(worktree, "", `issue/${issue}`)),
+    ...(await spawnSeeded(worktree, "", `issue/${issue}`, false)),
   };
 };
 

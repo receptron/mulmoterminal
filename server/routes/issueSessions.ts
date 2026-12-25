@@ -83,11 +83,15 @@ export function runningFor(
   return [...sessions].find((entry) => issueKey(entry) === issueKey(request) && working(entry, isRunning));
 }
 
+const GO_ON =
+  "This worktree was there before you: an earlier session may have worked on the issue in it. Before anything else, see what is there (uncommitted changes, commits, what was pushed) and whether this branch has a pull request, open or closed, with its reviews and checks. Go on with that work rather than start over.";
+
 /** The implementer's first turn. Prose rather than a `/skill` line, which codex and copilot do not read. */
-export function implementerSeed(request: { repo: string; issue: number }, parent: string | null): string {
+export function implementerSeed(request: { repo: string; issue: number }, parent: string | null, isReused = false): string {
   const starter = parent === null ? "The issue queue started you and follows your PR." : `Session ${parent} started you and is told when you finish or stop.`;
   return [
     `Use the "mulmoterminal-issue-to-merge" skill to take ${request.repo}#${request.issue} (https://github.com/${request.repo}/issues/${request.issue}) to merge, working in this directory, which is the issue's worktree. Work on the branch it is on and open the PR from that branch: it is how your PR is followed.`,
+    ...(isReused ? [GO_ON] : []),
     `${starter} Ask your questions here, in this session: the user answers them in this cell.`,
   ].join("\n\n");
 }

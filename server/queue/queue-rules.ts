@@ -113,7 +113,7 @@ export function directRefusal(request: StartRequest, asker: Asker, { facts: look
 const isAsApproved = (item: QueuedIssue, facts: IssueFacts): boolean => item.isApproved && facts.title === (item.title ?? "");
 
 const retitled = (item: QueuedIssue, title: string): QueuedIssue =>
-  hold({ ...item, title: title || null, isApproved: false }, "outsider", `Its title was "${item.title ?? ""}" when you let it start.`);
+  hold({ ...item, title: title || null, isApproved: false }, "outsider", "Its title was changed after the user let it start.");
 
 /** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again when
  *  its turn has come: it can have changed since it was put in. */
@@ -148,12 +148,12 @@ export const notStarted = (item: QueuedIssue, why: string): QueuedIssue => (item
 /** Its turn has come and nobody can say what it is. The same item when that is told already. */
 export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
 
-/** As it is saved before anything is started on it. One that was done is worked on anew; another keeps the run it had until the
- *  next one is there, for a server that stops in between. `from` is the issue whose
+/** As it is saved before anything is started on it. One that was done is worked on anew. The run it had is over: its
+ *  session may run again as the user's own, and is not to be taken for the next implementer. `from` is the issue whose
  *  implementer starts it. */
 export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
@@ -172,19 +172,12 @@ const PROMPT_DUE_MS = 300_000;
 export const takenUp = (item: QueuedIssue): QueuedIssue =>
   item.run?.isAssigned === false && !isPromptUnsure(item) ? { ...item, detail: [item.detail, PROMPT_UNSURE].filter(Boolean).join(" ") } : item;
 
-/** The start had come as far as the work, or there was work before it: the user goes on with that. */
-function stoppedDuringStart(item: QueuedIssue): QueuedIssue {
-  const { run, beganAtMs } = item;
-  const isWorkedOn = run !== null && (run.isAssigned || beganAtMs !== null);
-  return isWorkedOn ? hold({ ...item, beganAtMs: beganAtMs ?? run.startedAtMs }, "session-ended") : hold(item, "server-stopped");
-}
-
 /** What a server finds an issue to be that an earlier one saved. One it was starting was started when its session runs. */
 export function restored(item: QueuedIssue, isRunning: (session: string) => boolean): QueuedIssue {
   const { state, run } = item;
   const runs = run !== null && isRunning(run.session);
   if (state === "starting" && runs) return takenUp(started(item, run, null));
-  if (state === "starting") return stoppedDuringStart(item);
+  if (state === "starting") return hold(item, "server-stopped");
   return state === "running" && runs ? takenUp(item) : item;
 }
 
@@ -199,7 +192,8 @@ export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
 /** The user has seen what was to be looked at while it is worked on: its prompt only when that was asked about. */
 export const seen = (item: QueuedIssue): QueuedIssue => ({ ...(isPromptUnsure(item) ? assigned(item) : item), detail: null });
 
-/** The user said on the page that it is to be worked on after all: from the start, whatever came of it before. */
+/** The user said on the page that it is to be worked on after all, whatever came of it before. The next implementer finds in its
+ *  worktree what the last one left. */
 export const letGo = (item: QueuedIssue): QueuedIssue => ({
   ...item,
   ...{ state: "queued", isApproved: true, beganAtMs: null, failedStarts: 0, run: null, held: null, detail: null },
