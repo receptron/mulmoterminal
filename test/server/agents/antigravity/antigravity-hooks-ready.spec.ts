@@ -16,6 +16,20 @@ describe("antigravityHooksReadiness", () => {
     expect(antigravityHooksReadiness(withOurs(), "linux")).toEqual({ ok: true });
   });
 
+  // Written out as it was: a folder that cannot be written keeps it, and agy goes on running it.
+  it("is ready for the entry as it was before it said which process it runs in", () => {
+    const command = (event: string, reply: string) =>
+      '[ -n "$MULMOTERMINAL_SESSION_ID" ] && ' +
+      "curl --noproxy 127.0.0.1 -s -m 5 -X POST -H content-type:application/json -H x-mt-agent:antigravity " +
+      `-H x-mt-hook:${event} -H "x-mt-session:$MULMOTERMINAL_SESSION_ID" ` +
+      `-d @- "http://127.0.0.1:$MULMOTERMINAL_PORT/api/hook" >/dev/null 2>&1; cat >/dev/null; echo '${reply}'`;
+    const handlers = (event: string, reply: string) => [{ type: "command", command: command(event, reply), timeout: 10 }];
+    const earlier = { enabled: true, PreInvocation: handlers("PreInvocation", "{}"), Stop: handlers("Stop", '{"decision":""}') };
+    expect(antigravityHooksReadiness({ [ANTIGRAVITY_HOOK_NAME]: earlier }, "darwin")).toEqual({ ok: true });
+    expect(reasonOf({ [ANTIGRAVITY_HOOK_NAME]: { ...earlier, enabled: false } })).toMatch(/no current/u);
+    expect(mergeAntigravityHooks({ [ANTIGRAVITY_HOOK_NAME]: earlier })).toEqual({ [ANTIGRAVITY_HOOK_NAME]: ourAntigravityHook() });
+  });
+
   it("is ready for exactly what the spawn's merge writes, beside the user's well-formed hooks", () => {
     const users = { mine: { enabled: true, Stop: [{ type: "command", command: "echo done" }], PreToolUse: [{ matcher: "*", hooks: [] }] } };
     expect(antigravityHooksReadiness(mergeAntigravityHooks(users), "darwin")).toEqual({ ok: true });
