@@ -18,7 +18,6 @@
 import path from "node:path";
 import { queryReadOnlySqlite, type SqliteRow as Row } from "../sqlite-read.js";
 import { agentHome } from "../agent-homes.js";
-import { readMuseStart, type MuseStart } from "./muse-start.js";
 
 /** Where muse keeps everything. `MUSE_HOME` is honoured for the same reason `GROK_HOME` is: a spec
  *  (and a sandboxed run) must be able to point the reads somewhere that is not the developer's own
@@ -120,101 +119,13 @@ export async function snapshotMuseSessions(cwd: string): Promise<Set<string>> {
   return new Set(rows.map((row) => text(row, "session_id")).filter((id): id is string => id !== null));
 }
 
-interface MuseRow {
-  id: string;
-  log: string | null;
-}
-
-async function museRowsIn(cwd: string): Promise<MuseRow[]> {
+/** The log of each session a workspace holds, by id. */
+export async function museLogsIn(cwd: string): Promise<Map<string, string | null>> {
   const rows = await queryMuseIndex("SELECT session_id, session_log_path FROM sessions WHERE workspace_root = ?", [cwd]);
-  return rows.flatMap((row) => {
-    const id = text(row, "session_id");
-    return id === null ? [] : [{ id, log: text(row, "session_log_path") }];
-  });
-}
-
-export interface MuseWatch {
-  /** The ids that already belong to a session. */
-  claimed: Set<string>;
-  isCancelled: () => boolean;
-  /** Whether a session was begun by the muse this look is for, or null when that cannot be told now. */
-  startedByOwn: () => Promise<((start: MuseStart) => boolean) | null>;
-  /** Whether this machine can answer that at all. */
-  canTellStarter: boolean;
-  /** Whether a session that names no process may be taken for being the only new one. */
-  mayGuess: () => boolean;
-}
-
-export interface MuseWatchTiming {
-  guessForMs: number;
-  intervalMs: number;
-  laterIntervalMs: number;
-}
-
-const TIMING: MuseWatchTiming = { guessForMs: 15_000, intervalMs: 500, laterIntervalMs: 3000 };
-
-const sole = <T>(items: readonly T[]): T | undefined => (items.length === 1 ? items[0] : undefined);
-
-/** One look after another at the sessions of a directory, for the one that belongs to the muse we started. */
-class MuseLook {
-  // Who began a session does not change, so another's is asked about once.
-  private readonly anothers = new Set<string>();
-
-  constructor(
-    private readonly cwd: string,
-    private readonly before: ReadonlySet<string>,
-    private readonly watch: MuseWatch,
-  ) {}
-
-  async find(mayGuess: boolean): Promise<string | undefined> {
-    const rows = (await museRowsIn(this.cwd)).filter(({ id }) => !this.watch.claimed.has(id) && !this.anothers.has(id));
-    const begun = await Promise.all(rows.map(async ({ id, log }) => ({ id, start: log === null ? null : await readMuseStart(log) })));
-    const named = this.watch.canTellStarter ? begun.flatMap(({ id, start }) => (start ? [{ id, start }] : [])) : [];
-    const own = await this.ownOf(named);
-    if (own !== undefined) return own;
-    const unnamed = begun.filter(({ id }) => !named.some((row) => row.id === id));
-    // One that was there before and names no process never will.
-    unnamed.filter(({ id }) => this.before.has(id)).forEach(({ id }) => this.anothers.add(id));
-    return mayGuess ? sole(unnamed.filter(({ id }) => !this.before.has(id)))?.id : undefined;
-  }
-
-  // The first one: a muse that this one runs as a command, and a second session it begins itself, come later.
-  private async ownOf(named: readonly { id: string; start: MuseStart }[]): Promise<string | undefined> {
-    if (named.length === 0) return undefined;
-    const isOwn = await this.watch.startedByOwn();
-    if (isOwn === null) return undefined;
-    named.filter(({ start }) => !isOwn(start)).forEach(({ id }) => this.anothers.add(id));
-    return named.filter(({ start }) => isOwn(start)).sort((a, b) => a.start.recordedAtMs - b.start.recordedAtMs)[0]?.id;
-  }
-}
-
-/**
- * The id muse minted for a session we started. muse writes it down with the first prompt, which can be hours away, so the
- * look goes on until it is cancelled: whose a session is comes from the process its log names, not from when it appeared.
- *
- * Where that cannot be told (a log that names no process, a machine that cannot list them), only the sole new row of the
- * first seconds is taken (#1533): what is taken is PERSISTED, and a wrong one is what every cold reconnect then resumes.
- *
- * It is claimed HERE, synchronously with the last check, not in the caller's `.then`: two watchers awaiting the same tick
- * would otherwise both take the same row.
- */
-export async function watchForMuseSession(
-  cwd: string,
-  before: ReadonlySet<string>,
-  watch: MuseWatch,
-  timing: MuseWatchTiming = TIMING,
-): Promise<string | null> {
-  const guessUntil = Date.now() + timing.guessForMs;
-  const look = new MuseLook(cwd, before, watch);
-  while (!watch.isCancelled()) {
-    const isEarly = Date.now() < guessUntil;
-    if (!isEarly && !watch.canTellStarter) return null;
-    const found = await look.find(isEarly && watch.mayGuess());
-    if (found !== undefined && !watch.isCancelled() && !watch.claimed.has(found)) {
-      watch.claimed.add(found);
-      return found;
-    }
-    await new Promise((resolve) => setTimeout(resolve, isEarly ? timing.intervalMs : timing.laterIntervalMs).unref());
-  }
-  return null;
+  return new Map(
+    rows.flatMap((row): [string, string | null][] => {
+      const id = text(row, "session_id");
+      return id === null ? [] : [[id, text(row, "session_log_path")]];
+    }),
+  );
 }

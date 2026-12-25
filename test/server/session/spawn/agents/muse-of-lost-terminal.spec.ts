@@ -2,7 +2,7 @@
 // Until when a muse's conversation is looked for (#4329): past the loss of the terminal here, not past a close or a new one.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
-import type { MuseWatch } from "../../../../../server/agents/muse/muse-session.js";
+import type { MuseWatch } from "../../../../../server/agents/muse/muse-watch.js";
 import { takeScratchHome } from "../../../../support/scratchHome.js";
 
 interface Look {
@@ -33,6 +33,8 @@ vi.mock("../../../../../server/agents/muse/muse-mcp.js", () => ({ syncMuseMcpPlu
 vi.mock("../../../../../server/agents/muse/muse-session.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   snapshotMuseSessions: async () => new Set(),
+}));
+vi.mock("../../../../../server/agents/muse/muse-watch.js", () => ({
   watchForMuseSession: (_cwd: string, _before: unknown, watch: MuseWatch) => new Promise((answer) => looks.push({ watch, answer })),
 }));
 vi.mock("../../../../../server/session/spawn/agents/muse-starter.js", () => ({
@@ -64,10 +66,10 @@ beforeEach(() => {
   [looks, exits, remembered, asked].forEach((list) => (list.length = 0));
 });
 
-it("asks of its own terminal, and may guess while that is open", async () => {
+it("asks of its own terminal, and says that it is open", async () => {
   const id = randomUUID();
   const { entry, look } = await start(id);
-  expect([look.watch.isCancelled(), look.watch.mayGuess(), look.watch.canTellStarter]).toEqual([false, true, process.platform !== "win32"]);
+  expect([look.watch.isCancelled(), look.watch.hasTerminal(), look.watch.canTellStarter]).toEqual([false, true, process.platform !== "win32"]);
   await look.watch.startedByOwn();
   expect(asked).toEqual([[id, entry]]);
 });
@@ -77,7 +79,7 @@ it("goes on for a terminal that is lost, without guessing, and records what it f
   const { look, exit } = await start(id);
   exit();
   expect(ptys.has(id)).toBe(false);
-  expect([look.watch.isCancelled(), look.watch.mayGuess()]).toEqual([false, false]);
+  expect([look.watch.isCancelled(), look.watch.hasTerminal()]).toEqual([false, false]);
   look.answer(FOUND);
   await settle();
   expect(remembered).toEqual([[id, FOUND, DIR]]);

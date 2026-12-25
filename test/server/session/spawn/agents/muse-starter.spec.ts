@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawn } from "node:child_process";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { startedByOwn, type StarterProbe } from "../../../../../server/session/spawn/agents/muse-starter.js";
 import type { ProcessDetail } from "../../../../../server/infra/process/process-list.js";
 
@@ -19,21 +19,23 @@ const row = (pid: number, ppid: number, elapsedSeconds = AGE_S): ProcessDetail =
 const ROWS = [row(10, 1), row(11, 10), row(20, 1), row(21, 20), row(30, 1)];
 const probe = (over: Partial<StarterProbe> = {}): StarterProbe => ({
   listProcesses: async () => ROWS,
-  panePids: async (ofAgents) => new Map([[ID, ofAgents ? [10] : [10, 20]]]),
+  agentPanes: async () => new Map([[ID, [10]]]),
   ...over,
 });
 const tmux = { tmux: true, term: { pid: 99 } };
 const now = () => Date.now();
-const ask = async (pid: number, recordedAtMs = now(), over: Partial<StarterProbe> = {}, terminal = tmux) =>
-  (await startedByOwn(ID, terminal, probe(over)))?.({ pid, recordedAtMs });
+const ask = async (pid: number, recordedAtMs = now(), over: Partial<StarterProbe> = {}, terminal = tmux) => {
+  const answer = await startedByOwn(ID, terminal, probe(over));
+  return typeof answer === "function" ? answer({ pid, recordedAtMs }) : answer;
+};
 
 it("knows the muse under the agent's pane from one beside it and one elsewhere", async () => {
   expect(await Promise.all([11, 21, 30, 12345].map((pid) => ask(pid)))).toEqual([true, false, false, false]);
 });
 
-it("asks every pane of a session from before the agent's was marked", async () => {
-  const unmarked = { panePids: async (ofAgents: boolean) => new Map(ofAgents ? [] : [[ID, [10]]]) };
-  expect(await ask(11, now(), unmarked)).toBe(true);
+it("says that the agent is over when tmux answers and has no pane of it, and only then", async () => {
+  expect(await ask(11, now(), { agentPanes: async () => new Map([["s2", [10]]]) })).toBe("over");
+  expect(await ask(11, now(), { agentPanes: async () => null })).toBeNull();
 });
 
 it("goes by the terminal's own process without tmux", async () => {
@@ -48,21 +50,36 @@ it("does not take a session from before the process was started: its number was 
   expect(await ask(11, now() - (AGE_S + 1) * 1000)).toBe(true);
 });
 
-it.each([
-  ["processes", { listProcesses: async () => null }],
-  ["panes", { panePids: async () => null }],
-  ["pane of this session", { panePids: async () => new Map() }],
-])("cannot tell without the %s", async (_name, over: Partial<StarterProbe>) => {
-  expect(await startedByOwn(ID, tmux, probe(over))).toBeNull();
+it("cannot tell without the processes", async () => {
+  expect(await ask(11, now(), { listProcesses: async () => null })).toBeNull();
+});
+
+it("does not take a process for younger than it is when tmux or ps answers late", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const late =
+      <T>(answer: T) =>
+      async (): Promise<T> => {
+        vi.setSystemTime(Date.now() + 10_000);
+        return answer;
+      };
+    const start = Date.now();
+    // Its age is told at the end of the listing at the latest, 20 seconds on: it began as this was written.
+    const rows = [row(10, 1), row(11, 10, 10)];
+    expect(await ask(11, start + 100, { agentPanes: late(new Map([[ID, [10]]])), listProcesses: late(rows) })).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.skipIf(process.platform === "win32")("tells it of real processes", async () => {
   const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
   try {
     const isOwn = await startedByOwn(ID, { tmux: false, term: { pid: process.pid } });
-    expect(isOwn?.({ pid: child.pid as number, recordedAtMs: Date.now() })).toBe(true);
-    expect(isOwn?.({ pid: process.ppid, recordedAtMs: Date.now() })).toBe(false);
-    expect(isOwn?.({ pid: child.pid as number, recordedAtMs: Date.now() - 3_600_000 })).toBe(false);
+    if (typeof isOwn !== "function") throw new Error("the processes could not be listed");
+    expect(isOwn({ pid: child.pid as number, recordedAtMs: Date.now() })).toBe(true);
+    expect(isOwn({ pid: process.ppid, recordedAtMs: Date.now() })).toBe(false);
+    expect(isOwn({ pid: child.pid as number, recordedAtMs: Date.now() - 3_600_000 })).toBe(false);
   } finally {
     child.kill();
   }

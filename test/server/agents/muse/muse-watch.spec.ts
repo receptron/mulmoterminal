@@ -1,16 +1,13 @@
 // @vitest-environment node
-// The spawn watcher that maps a MulmoTerminal session key to the id muse minted for it. It used
-// to take the FIRST new row in the workspace — with two spawns in one directory, or a `before`
-// snapshot a busy sqlite answered empty, that guess mapped a cell to somebody else's conversation
-// and PERSISTED it, so every cold reconnect after resumed the wrong one (#1533). Now it attributes
-// only an unambiguous sole row, and claims it synchronously with the selection — the same rules
-// codex and agy already had.
+// The look that maps a MulmoTerminal session to the id muse minted for it. What it takes is PERSISTED, and is what every cold
+// reconnect then resumes: it goes by the process a log names, and only where none is named by being the only new session (#1533).
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { snapshotMuseSessions, watchForMuseSession, type MuseWatch } from "../../../../server/agents/muse/muse-session.js";
+import { snapshotMuseSessions } from "../../../../server/agents/muse/muse-session.js";
+import { watchForMuseSession, type MuseWatch, type StarterAnswer } from "../../../../server/agents/muse/muse-watch.js";
 import type { MuseStart } from "../../../../server/agents/muse/muse-start.js";
 
 const WS = "/work/project";
@@ -55,10 +52,15 @@ const startedByOwn = async () => (start: MuseStart) => start.pid === OWN;
 
 /** Cancelled by itself after a while, as a look has no end of its own. */
 const opts = (claimed: Set<string>, over: Partial<MuseWatch> = {}): MuseWatch => {
-  const end = Date.now() + 200;
-  return { claimed, isCancelled: () => Date.now() > end, startedByOwn, canTellStarter: true, mayGuess: () => true, ...over };
+  const end = Date.now() + 400;
+  return { claimed, isCancelled: () => Date.now() > end, startedByOwn, canTellStarter: true, hasTerminal: () => true, ...over };
 };
-const QUICK = { guessForMs: 60, intervalMs: 10, laterIntervalMs: 10 };
+const QUICK = { guessForMs: 200, intervalMs: 5, laterIntervalMs: 10, lostIntervalMs: 10 };
+/** For what is found in the end, however slow the machine is. */
+const PATIENT = { ...QUICK, guessForMs: 60_000 };
+const unending = (over: Partial<MuseWatch> = {}) => opts(new Set(), { ...over, isCancelled: () => false });
+/** What a log holds until muse has named its process in it. */
+const writeLog = (id: string, text: string) => writeFileSync(path.join(home, `${id}.jsonl`), text);
 const later = (ms: number, act: () => void) => setTimeout(act, ms);
 
 describe("watchForMuseSession", () => {
@@ -67,7 +69,7 @@ describe("watchForMuseSession", () => {
     const before = await snapshotMuseSessions(WS);
     addSession("new-1", WS);
     const claimed = new Set<string>();
-    expect(await watchForMuseSession(WS, before, opts(claimed), QUICK)).toBe("new-1");
+    expect(await watchForMuseSession(WS, before, opts(claimed, { isCancelled: () => false }), PATIENT)).toBe("new-1");
     expect(claimed.has("new-1")).toBe(true);
   });
 
@@ -86,7 +88,7 @@ describe("watchForMuseSession", () => {
     const before = await snapshotMuseSessions(WS);
     addSession("new-1", WS);
     addSession("new-2", WS);
-    expect(await watchForMuseSession(WS, before, opts(new Set(["new-1"])), QUICK)).toBe("new-2");
+    expect(await watchForMuseSession(WS, before, opts(new Set(["new-1"]), { isCancelled: () => false }), PATIENT)).toBe("new-2");
   });
 
   // The empty-snapshot hole: a busy sqlite answers `before = ∅`, and every EXISTING row then reads
@@ -109,7 +111,7 @@ describe("watchForMuseSession, by the process that a log names", () => {
     addSession("theirs", WS, ANOTHERS);
     addSession("mine", WS, OWN);
     const claimed = new Set<string>();
-    expect(await watchForMuseSession(WS, new Set(), opts(claimed), QUICK)).toBe("mine");
+    expect(await watchForMuseSession(WS, new Set(), opts(claimed, { isCancelled: () => false }), PATIENT)).toBe("mine");
     expect([...claimed]).toEqual(["mine"]);
   });
 
@@ -119,19 +121,19 @@ describe("watchForMuseSession, by the process that a log names", () => {
   });
 
   it("goes on for a first prompt that comes after the first seconds", async () => {
-    later(100, () => addSession("mine", WS, OWN));
-    expect(await watchForMuseSession(WS, new Set(), opts(new Set()), QUICK)).toBe("mine");
+    later(250, () => addSession("mine", WS, OWN));
+    expect(await watchForMuseSession(WS, new Set(), unending(), QUICK)).toBe("mine");
   });
 
   it("takes its own even when it was there before the look: the server started again", async () => {
     addSession("mine", WS, OWN);
-    expect(await watchForMuseSession(WS, await snapshotMuseSessions(WS), opts(new Set()), QUICK)).toBe("mine");
+    expect(await watchForMuseSession(WS, await snapshotMuseSessions(WS), unending(), PATIENT)).toBe("mine");
   });
 
   it("takes the first that its muse began, not one that came of it", async () => {
     addSession("second", WS, OWN, 2000);
     addSession("first", WS, OWN, 1000);
-    expect(await watchForMuseSession(WS, new Set(), opts(new Set()), QUICK)).toBe("first");
+    expect(await watchForMuseSession(WS, new Set(), unending(), PATIENT)).toBe("first");
   });
 
   it("waits while the processes cannot be told, rather than guessing", async () => {
@@ -168,7 +170,7 @@ describe("watchForMuseSession, by the process that a log names", () => {
 
 describe("watchForMuseSession, where a log names no process", () => {
   it("does not guess after the first seconds", async () => {
-    later(100, () => addSession("new-1", WS));
+    later(250, () => addSession("new-1", WS));
     expect(await watchForMuseSession(WS, new Set(), opts(new Set()), QUICK)).toBeNull();
   });
 
@@ -179,7 +181,7 @@ describe("watchForMuseSession, where a log names no process", () => {
 
   it("does not guess for a session without a terminal", async () => {
     addSession("new-1", WS);
-    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { mayGuess: () => false }), QUICK)).toBeNull();
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { hasTerminal: () => false }), QUICK)).toBeNull();
   });
 
   it("guesses, and ends with the first seconds, on a machine that cannot list processes", async () => {
@@ -187,7 +189,92 @@ describe("watchForMuseSession, where a log names no process", () => {
     const blind = { canTellStarter: false, startedByOwn: asked, isCancelled: () => false };
     expect(await watchForMuseSession(WS, new Set(), opts(new Set(), blind), QUICK)).toBeNull();
     addSession("new-1", WS, ANOTHERS);
-    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), blind), QUICK)).toBe("new-1");
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), blind), PATIENT)).toBe("new-1");
     expect(asked).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchForMuseSession, in doubt", () => {
+  const twoNew = () => {
+    addSession("mine", WS, OWN);
+    addSession("nameless", WS);
+  };
+  /** An answer that comes with the third question. */
+  const lateAnswer = (first: StarterAnswer) => {
+    let asked = 0;
+    return async () => (++asked < 3 ? first : await startedByOwn());
+  };
+
+  it("does not take the one without a name while whose the other is cannot be told", async () => {
+    twoNew();
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { startedByOwn: async () => null }), QUICK)).toBeNull();
+    expect(await watchForMuseSession(WS, new Set(), unending({ startedByOwn: lateAnswer(null) }), PATIENT)).toBe("mine");
+  });
+
+  it("does not take the one without a name beside another's: two were new", async () => {
+    addSession("theirs", WS, ANOTHERS);
+    addSession("nameless", WS);
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set()), QUICK)).toBeNull();
+  });
+
+  it("waits for a log that does not name its process yet, rather than taking a later one of the same muse", async () => {
+    addSession("first", WS);
+    writeLog("first", "{}\n");
+    addSession("child", WS, OWN, 2000);
+    const named = `${JSON.stringify({ payload: { kind: "route_facts", record: { pid: OWN } }, recorded_at: 1_000_000 })}\n`;
+    // Asked after the logs were read, so the next look is the first to see it.
+    const nameMeanwhile = async () => {
+      writeLog("first", named);
+      return await startedByOwn();
+    };
+    expect(await watchForMuseSession(WS, new Set(["first"]), unending({ startedByOwn: nameMeanwhile }), PATIENT)).toBe("first");
+  });
+
+  it("does not wait for ever for a log that never names one", async () => {
+    addSession("old", WS);
+    addSession("mine", WS, OWN);
+    expect(await watchForMuseSession(WS, new Set(["old"]), unending(), PATIENT)).toBe("mine");
+  });
+
+  it("drops a guess when the terminal was lost while it was made", async () => {
+    addSession("new-1", WS);
+    const claimed = new Set<string>();
+    // Here the terminal is asked about right before the claim alone.
+    expect(await watchForMuseSession(WS, new Set(), opts(claimed, { canTellStarter: false, hasTerminal: () => false }), QUICK)).toBeNull();
+    expect(claimed.size).toBe(0);
+  });
+
+  it("gives one session to one of two looks that find it together", async () => {
+    addSession("mine", WS, OWN);
+    const claimed = new Set<string>();
+    let waiting = 0;
+    let release: () => void = () => {};
+    const both = new Promise<void>((resolve) => (release = resolve));
+    const together = async () => {
+      if (++waiting === 2) release();
+      await both;
+      return () => true;
+    };
+    const look = () => watchForMuseSession(WS, new Set(), opts(claimed, { startedByOwn: together }), QUICK);
+    expect((await Promise.all([look(), look()])).sort()).toEqual(["mine", null]);
+  });
+});
+
+describe("watchForMuseSession, its end", () => {
+  it("ends for a session without a terminal once its agent is gone, with nothing new to ask about", async () => {
+    expect(await watchForMuseSession(WS, new Set(), unending({ hasTerminal: () => false, startedByOwn: async () => "over" }), QUICK)).toBeNull();
+  });
+
+  it("does not take the agent for gone in the first seconds", async () => {
+    addSession("mine", WS, OWN);
+    let asked = 0;
+    const startedByLate = async () => (++asked < 3 ? "over" : await startedByOwn());
+    expect(await watchForMuseSession(WS, new Set(), unending({ startedByOwn: startedByLate }), PATIENT)).toBe("mine");
+  });
+
+  it("goes on for a session without a terminal while it cannot be told", async () => {
+    const asked = vi.fn(async () => null);
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { hasTerminal: () => false, startedByOwn: asked }), QUICK)).toBeNull();
+    expect(asked.mock.calls.length).toBeGreaterThan(3);
   });
 });

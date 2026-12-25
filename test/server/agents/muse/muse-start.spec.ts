@@ -20,6 +20,7 @@ it.each([
   ["no pid", event("route_facts", {})],
   ["a pid that is not a number", event("route_facts", { pid: "7" })],
   ["no time", event("route_facts", { pid: 7 }, null)],
+  ["a time that is no number", event("route_facts", { pid: 7 }, 1).replace('"recorded_at":1', '"recorded_at":1e400')],
   ["no record", event("route_facts", null)],
   ["lines that are not records", "[]\nnull\n7"],
 ])("names none for %s", (_name, head) => {

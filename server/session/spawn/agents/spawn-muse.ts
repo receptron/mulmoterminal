@@ -12,7 +12,8 @@
 //   is told them (bridge-session.ts). `mcpGroups` is therefore recorded here, not written to a file.
 import { museAdapter } from "../../../agents/muse/muse.js";
 import { buildMuseArgs } from "../../../agents/muse/muse-args.js";
-import { snapshotMuseSessions, watchForMuseSession } from "../../../agents/muse/muse-session.js";
+import { snapshotMuseSessions } from "../../../agents/muse/muse-session.js";
+import { watchForMuseSession } from "../../../agents/muse/muse-watch.js";
 import { syncMuseMcpPlugin } from "../../../agents/muse/muse-mcp.js";
 import { musePluginEnv } from "../../../agents/muse/muse-mcp.js";
 import { entitledToolGroups, rememberEntitledToolGroups } from "../../bridge-session.js";
@@ -20,7 +21,8 @@ import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { claimedMuseSessions, ptys, rememberMuseSession } from "../../registry.js";
+import { claimedMuseSessions, rememberMuseSession } from "../../registry.js";
+import { isCurrentPty } from "../../pty/pty-exit.js";
 import { isLostTerminal } from "../../pty/lost-terminals.js";
 import type { PtyEntry } from "../../types.js";
 import { startedByOwn } from "./muse-starter.js";
@@ -35,13 +37,13 @@ const seedFor = (sessionId: string, prompt: string | null): string | null => (pr
 export function createMuseSpawner(deps: SpawnDeps) {
   // Goes on without its terminal while tmux holds the session (#4329), but then takes only what is known to be its own.
   function captureMuseSession(sessionId: string, entry: PtyEntry, cwd: string, before: ReadonlySet<string>): void {
-    const hasTerminal = () => ptys.get(sessionId) === entry;
+    const hasTerminal = () => isCurrentPty(sessionId, entry);
     watchForMuseSession(cwd, before, {
       claimed: claimedMuseSessions,
+      hasTerminal,
       isCancelled: () => !hasTerminal() && !isLostTerminal(sessionId, entry),
       startedByOwn: () => startedByOwn(sessionId, entry),
       canTellStarter: process.platform !== "win32",
-      mayGuess: hasTerminal,
     })
       .then((id) => {
         if (!id) return;
@@ -76,16 +78,8 @@ export function createMuseSpawner(deps: SpawnDeps) {
     // would otherwise wait for a spawn that happens to have one already.
     syncMuseMcpPlugin();
 
-    // Snapshot before spawn for fresh sessions. The snapshot is async (sqlite)
-    // so we start it BEFORE ptySpawn — otherwise the fire-and-forget read can
-    // finish after Muse has already written its row and realBefore already
-    // contains the new id, causing watchForMuseSession to exclude it forever.
-    // We start the snapshot before ptySpawn to bound the race; awaiting it
-    // before spawn would require making this spawner async and changing all
-    // callers (ws-routes, plugin-routes, index) to await — a heavy lift that
-    // trades a rare first-launch cold-resume miss for a sync-vs-async split
-    // across the spawner surface. The `starts-before` ordering keeps the window
-    // to ~the SQLite read itself (ms) vs. Muse's row write (100ms+).
+    // Only for a session that can be told by nothing but its time (muse-watch.ts): one that is in here is not taken as new.
+    // Asked before the spawn and not awaited, as this is sync: the read takes far less time than muse needs to write.
     let beforePromise: Promise<Set<string>> | null = null;
     if (!resumeConversationId) {
       beforePromise = snapshotMuseSessions(cwd).catch(() => new Set<string>());

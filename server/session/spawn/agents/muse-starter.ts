@@ -2,31 +2,41 @@
 // terminal, and was already running when it was written down. A pid alone is not enough, as numbers are used again.
 import { listProcessDetails, type ProcessDetail } from "../../../infra/process/process-list.js";
 import { tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
-import type { MuseStart } from "../../../agents/muse/muse-start.js";
+import type { StarterAnswer } from "../../../agents/muse/muse-watch.js";
 import { childrenByParent, processTrees } from "../../list/session-cpu.js";
-import { agentRoots, type OwnTerminal, type PanePids } from "./agent-roots.js";
+import type { PtyEntry } from "../../types.js";
 
 export interface StarterProbe {
   listProcesses: () => Promise<ProcessDetail[] | null>;
-  panePids: PanePids;
+  /** Of the agents alone: a muse that the user runs in a shell beside one is not that session's. */
+  agentPanes: () => Promise<Map<string, number[]> | null>;
 }
 
-const LIVE_PROBE: StarterProbe = { listProcesses: listProcessDetails, panePids: tmuxPanePidsBySessionAsync };
+const LIVE_PROBE: StarterProbe = { listProcesses: listProcessDetails, agentPanes: () => tmuxPanePidsBySessionAsync(true) };
+
+type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };
 
 const MS_PER_SECOND = 1000;
 // `ps` tells a process's age in whole seconds.
 const CLOCK_SLACK_MS = 2000;
 
-/** The question to ask of each start, or null when the processes cannot be told now. */
-export async function startedByOwn(
-  sessionId: string,
-  terminal: OwnTerminal,
-  probe: StarterProbe = LIVE_PROBE,
-): Promise<((start: MuseStart) => boolean) | null> {
-  const [rows, roots] = await Promise.all([probe.listProcesses(), agentRoots(sessionId, terminal, probe.panePids)]);
-  if (rows === null || roots === undefined) return null;
-  const listedAtMs = Date.now();
+async function ownRoots(sessionId: string, terminal: OwnTerminal, probe: StarterProbe): Promise<number[] | "over" | null> {
+  if (!terminal.tmux) return [terminal.term.pid];
+  const panes = await probe.agentPanes();
+  return panes && (panes.get(sessionId) ?? "over");
+}
+
+export async function startedByOwn(sessionId: string, terminal: OwnTerminal, probe: StarterProbe = LIVE_PROBE): Promise<StarterAnswer> {
+  const roots = await ownRoots(sessionId, terminal, probe);
+  if (roots === null || roots === "over") return roots;
+  // From before the listing: a late answer then makes a process look older, never younger than a session it began.
+  const askedAtMs = Date.now();
+  const rows = await probe.listProcesses();
+  if (rows === null) return null;
   const own = processTrees(roots, childrenByParent(rows));
-  const begunAtMs = new Map(rows.filter((row) => own.has(row.pid)).map((row) => [row.pid, listedAtMs - row.elapsedSeconds * MS_PER_SECOND]));
-  return ({ pid, recordedAtMs }) => recordedAtMs >= (begunAtMs.get(pid) ?? Infinity) - CLOCK_SLACK_MS;
+  const begunAtMs = new Map(rows.filter((row) => own.has(row.pid)).map((row) => [row.pid, askedAtMs - row.elapsedSeconds * MS_PER_SECOND]));
+  return ({ pid, recordedAtMs }) => {
+    const begun = begunAtMs.get(pid);
+    return begun !== undefined && recordedAtMs >= begun - CLOCK_SLACK_MS;
+  };
 }

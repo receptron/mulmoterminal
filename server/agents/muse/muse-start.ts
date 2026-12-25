@@ -19,7 +19,7 @@ export function museStartIn(head: string): MuseStart | null {
     .map(parseJsonRecord)
     .find((event) => payloadOf(event)?.kind === "route_facts");
   const facts = payloadOf(first ?? null)?.record;
-  if (!isRecord(facts) || typeof facts.pid !== "number" || typeof first?.recorded_at !== "number") return null;
+  if (!isRecord(facts) || typeof facts.pid !== "number" || typeof first?.recorded_at !== "number" || !Number.isFinite(first.recorded_at)) return null;
   return { pid: facts.pid, recordedAtMs: first.recorded_at / US_PER_MS };
 }
 

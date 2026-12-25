@@ -18,18 +18,20 @@ pane, with two in the same directory as well.
 ## Change
 
 - `server/agents/muse/muse-start.ts` reads that first record from the head of a log.
-- `server/session/spawn/agents/muse-starter.ts` says whether the process is under the session's own terminal and was running when
-  the record was written: a process number is used again later.
-- `watchForMuseSession` goes on until it is cancelled, and takes the first session that its own Muse began. Another's is asked
-  about once, and the processes are listed only when there is a session that has not been asked about.
+- `server/session/spawn/agents/muse-starter.ts` says whether the process is under the agent's own pane and was running when the
+  record was written: a process number is used again later. It says as well when it cannot be told now, and when the pane is gone.
+- `server/agents/muse/muse-watch.ts` is the look. It goes on until it is cancelled, and takes the first session that its own Muse
+  began. In doubt it takes nothing and looks again: while the processes cannot be told, and while a log does not name one yet
+  (for a few tries, as an old log never will).
 - `spawn-muse.ts` lets it go on for a terminal that was lost while tmux holds the session, not after a close or a new terminal.
-- `agentRoots` moved out of `codex-rollout-writer.ts` unchanged, as both ask it.
+  Without its terminal the look asks for the agent's pane too, and ends once that is gone.
 
 ## Not changed
 
 - A log that names no process (an older Muse), and Windows, where processes cannot be listed: as before, the only new session of
   the first seconds, and only while the terminal is open.
 - A second session that the same Muse begins later: the mapping stays with the first.
+- A tmux session from before the agent's pane was marked goes by time alone.
 
 ## Checks
 

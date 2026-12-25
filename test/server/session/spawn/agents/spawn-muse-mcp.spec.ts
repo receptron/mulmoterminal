@@ -59,6 +59,8 @@ vi.mock("../../../../../server/session/bridge-session.js", () => ({
 }));
 vi.mock("../../../../../server/agents/muse/muse-session.js", () => ({
   snapshotMuseSessions: () => Promise.resolve(new Set<string>()),
+}));
+vi.mock("../../../../../server/agents/muse/muse-watch.js", () => ({
   watchForMuseSession: () => Promise.resolve(null),
 }));
 
