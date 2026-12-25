@@ -22,6 +22,7 @@ import PeerNameChipSource from "../../../src/components/PeerNameChip.vue?raw";
 import HostMarkSource from "../../../src/components/HostMark.vue?raw";
 import RemoteHostGoneSource from "../../../src/components/RemoteHostGone.vue?raw";
 import ModelContextBadgeSource from "../../../src/components/ModelContextBadge.vue?raw";
+import TerminalHistoryButtonSource from "../../../src/components/TerminalHistoryButton.vue?raw";
 import workCommentNoticeSource from "../../../src/composables/workCommentNotice.ts?raw";
 
 // The surface this section covers. A file added to the cell's chrome belongs here too.
@@ -43,6 +44,7 @@ const CELL_SOURCES: Record<string, string> = {
   "HostMark.vue": HostMarkSource,
   "RemoteHostGone.vue": RemoteHostGoneSource,
   "ModelContextBadge.vue": ModelContextBadgeSource,
+  "TerminalHistoryButton.vue": TerminalHistoryButtonSource,
   "workCommentNotice.ts": workCommentNoticeSource,
 };
 

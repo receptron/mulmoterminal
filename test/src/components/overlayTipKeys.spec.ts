@@ -22,6 +22,7 @@ import SharedAppPreviewSource from "../../../src/components/SharedAppPreview.vue
 import SharedAppAccessPanelSource from "../../../src/components/SharedAppAccessPanel.vue?raw";
 import SkillMenuSource from "../../../src/components/SkillMenu.vue?raw";
 import SkillsOverlaySource from "../../../src/components/SkillsOverlay.vue?raw";
+import TerminalHistoryDialogSource from "../../../src/components/TerminalHistoryDialog.vue?raw";
 import WikiBrowseOverlaySource from "../../../src/components/WikiBrowseOverlay.vue?raw";
 import WikiGraphViewSource from "../../../src/components/WikiGraphView.vue?raw";
 
@@ -47,6 +48,7 @@ describeTipSurface("overlays", {
   "SharedAppAccessPanel.vue": SharedAppAccessPanelSource,
   "SkillMenu.vue": SkillMenuSource,
   "SkillsOverlay.vue": SkillsOverlaySource,
+  "TerminalHistoryDialog.vue": TerminalHistoryDialogSource,
   "WikiBrowseOverlay.vue": WikiBrowseOverlaySource,
   "WikiGraphView.vue": WikiGraphViewSource,
 });
