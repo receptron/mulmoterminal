@@ -249,7 +249,7 @@ async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<stri
 async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promise<string | null> {
   try {
     const isClosed = await deps.closeIfOurs(reviewer, () => deps.close(reviewer));
-    if (isClosed === null) return "it may have ended, and the user may be at work in its session. Ask the user whether its cell can be closed.";
+    if (isClosed === null) return "the user may be at work in its session, beside it or since it ended. Ask the user whether its cell can be closed.";
     return isClosed ? null : "it may still be running. Close its cell by hand.";
   } catch (err) {
     return messageOf(err);

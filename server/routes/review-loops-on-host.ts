@@ -6,6 +6,7 @@ import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.j
 import { heldSessions, isGoneOnHost, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
+import { tmuxAgentPaneAlone } from "../infra/process/tmux.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import {
   devTerminalCwdsHydrated,
@@ -145,8 +146,8 @@ export function reviewLoopsOnHost(): KeptDeps {
     isTold: heldSessions.isCurrent,
     closeIfOurs: async (session, close) => {
       if (!fromBefore.has(session)) return close();
-      // Nothing is waited for between what allows a close and the close: the reviewer may end, and the user open its session, at any moment.
-      if ((await heldSessions.isSeen(session)) && !isOpenedAnew(session)) return close();
+      // A close ends all that is in the session. Nothing is waited for between what allows it and the close: that can change at any moment.
+      if (!isOpenedAnew(session) && tmuxAgentPaneAlone(session, true)) return close();
       return (await isGoneOnHost(session)) && !ptys.has(session) ? close() : null;
     },
     runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),

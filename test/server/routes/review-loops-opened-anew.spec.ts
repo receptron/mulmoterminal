@@ -46,7 +46,7 @@ describe("a session of before that is opened anew once the review goes on", () =
     world.shells.add(REVIEWER);
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     next.openedAnew(AUTHOR);
-    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringMatching(/was not closed: it may have ended/)));
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringMatching(/was not closed: the user may be at work/)));
     expect([next.loops.size, world.closed, world.dropped]).toEqual([0, [], []]);
     logged.mockRestore();
   });
@@ -368,7 +368,7 @@ it("says nothing about a reviewer when tmux falls silent after it was looked for
 });
 
 it.each([
-  ["while it is being closed", true, /could not be closed: it may have ended.*Ask the user/],
+  ["while it is being closed", true, /could not be closed: the user may be at work.*Ask the user/],
   ["before its turn to be closed", false, /Its reviewer had ended already/],
 ])("names a reviewer whose session is opened %s, and does not say it was closed", async (_when, isClosing, says) => {
   await stoppedInRound1();

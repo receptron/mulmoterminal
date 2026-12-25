@@ -5,19 +5,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
+import { isAgentPaneAlone } from "../../../server/infra/process/tmux-key-route.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
-const tmux = vi.hoisted(() => ({
-  held: null as string[] | null,
-  slow: [] as Promise<string[] | null>[],
-  sessions: [] as string[],
-  isPsmux: false,
-  asListed: () => {},
-}));
+const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[], panes: "", asListed: () => {} }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxAgentsHeld: async () => tmux.slow.shift() ?? tmux.held,
-  tmuxIsPsmux: () => tmux.isPsmux,
+  tmuxAgentsHeld: async () => tmux.held,
+  tmuxAgentPaneAlone: (_session: string, isRecorded: boolean) => isAgentPaneAlone(tmux.panes, isRecorded),
   tmuxHeldIfInstalled: async () => {
     tmux.asListed();
     return tmux.sessions;
@@ -127,76 +122,47 @@ it("has no page open a reviewer that ended with no terminal here once its review
 const HERE = { agent: "codex", cwd: "/review/7", recordsExit: true, reattached: true };
 const OPENED_SINCE = { agent: "codex", cwd: "/review/7", recordsExit: true };
 
-it.each<[string, { held: string[] | null; left: boolean; terminal?: object; opened?: object }, boolean]>([
-  ["the reviewer itself, with no terminal here", { held: ["it"], left: true }, true],
-  ["the reviewer itself, in its terminal", { held: ["it"], left: true, terminal: HERE }, true],
-  ["nothing", { held: [], left: false }, true],
-  ["a shell beside it, with no terminal here", { held: [], left: true }, false],
-  ["a shell beside it, in the terminal it was in until just now", { held: [], left: true, terminal: HERE }, false],
-  ["what tmux says nothing of", { held: null, left: true, terminal: HERE }, false],
-  ["an agent opened there while tmux was asked, which names the one before", { held: ["it"], left: true, opened: OPENED_SINCE }, false],
-  ["an agent opened there once nothing was left", { held: [], left: false, opened: OPENED_SINCE }, false],
-])("closes the session of a reviewer of before when in it is %s: %#", async (_what, { held, left, terminal, opened }, isClosed) => {
+/** What tmux says of the pane in use: the panes beside it, the windows, and whether the agent was started in it. */
+const ALONE = "1|1|1";
+
+it.each<[string, { panes: string; left: boolean; terminal?: object; opened?: object }, boolean]>([
+  ["the reviewer alone, with no terminal here", { panes: ALONE, left: true }, true],
+  ["the reviewer alone, in its terminal", { panes: ALONE, left: true, terminal: HERE }, true],
+  ["nothing", { panes: "", left: false }, true],
+  ["the reviewer, and another pane beside it", { panes: "2|1|1", left: true }, false],
+  ["the reviewer, and another window", { panes: "1|2|1", left: true }, false],
+  ["a shell that was beside it", { panes: "1|1|0", left: true }, false],
+  ["a shell that was beside it, in the terminal it was in until just now", { panes: "1|1|0", left: true, terminal: HERE }, false],
+  ["what tmux, or psmux, does not tell", { panes: "", left: true, terminal: HERE }, false],
+  ["an agent opened there since, alone", { panes: ALONE, left: true, opened: OPENED_SINCE }, false],
+  ["an agent opened there once nothing was left", { panes: "", left: false, opened: OPENED_SINCE }, false],
+])("closes the session of a reviewer of before when in it is %s: %#", async (_what, { panes, left, terminal, opened }, isClosed) => {
   const reviewer = "5a2c7163-6666-4777-8888-e999aaaabbbb";
   const { adoptReviewer, closeIfOurs, isSettled } = reviewLoopsOnHost();
   const close = vi.fn(() => "closed");
   adoptReviewer({ ...loop, reviewer, workspace: null });
   if (terminal !== undefined) ptys.set(reviewer, terminal as never);
-  // It was seen there itself.
-  [tmux.held, tmux.sessions] = [[reviewer, NOWHERE], [reviewer]];
+  tmux.held = [reviewer, NOWHERE];
   await isSettled();
-  tmux.held = held && [NOWHERE, ...held.map(() => reviewer)];
-  tmux.sessions = left ? [reviewer] : [];
-  const closing = closeIfOurs(reviewer, close);
+  [tmux.panes, tmux.sessions] = [panes, left ? [reviewer] : []];
   if (opened !== undefined) ptys.set(reviewer, opened as never);
-  expect([await closing, close.mock.calls.length]).toEqual(isClosed ? ["closed", 1] : [null, 0]);
+  expect([await closeIfOurs(reviewer, close), close.mock.calls.length]).toEqual(isClosed ? ["closed", 1] : [null, 0]);
   ptys.clear();
-  [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
+  [tmux.held, tmux.panes, tmux.sessions] = [[loop.reviewer, NOWHERE], "", []];
   await isSettled();
 });
 
-it("asks nothing more once it has seen the reviewer, for it could end meanwhile", async () => {
+it("closes the reviewer in the same step that finds it alone, for that can change at any moment", async () => {
   const reviewer = "ad71c6b8-bbbb-4ccc-8ddd-deeeffff0000";
-  const { adoptReviewer, closeIfOurs, isSettled } = reviewLoopsOnHost();
+  const { adoptReviewer, closeIfOurs } = reviewLoopsOnHost();
   adoptReviewer({ ...loop, reviewer, workspace: null });
-  [tmux.held, tmux.sessions, tmux.asListed] = [[reviewer, NOWHERE], [reviewer], vi.fn()];
-  expect(await closeIfOurs(reviewer, () => "closed")).toBe("closed");
-  expect(tmux.asListed).not.toHaveBeenCalled();
-  [tmux.held, tmux.sessions, tmux.asListed] = [[loop.reviewer, NOWHERE], [], () => {}];
-  await isSettled();
-});
-
-it("closes no session of a reviewer of before by what another look at tmux found meanwhile", async () => {
-  const reviewer = "ce93e8da-dddd-4eee-8fff-f00011112222";
-  const { adoptReviewer, closeIfOurs, lookAgain } = reviewLoopsOnHost();
-  adoptReviewer({ ...loop, reviewer, workspace: null });
-  const late: ((held: string[]) => void)[] = [];
-  tmux.slow = [new Promise((resolve) => late.push(resolve))];
-  [tmux.held, tmux.sessions] = [[reviewer, NOWHERE], [reviewer]];
+  [tmux.panes, tmux.sessions] = [ALONE, [reviewer]];
   const close = vi.fn();
   const closing = closeIfOurs(reviewer, close);
-  await lookAgain();
-  // It has ended since, and left the user's shell.
-  tmux.held = [NOWHERE];
-  late.forEach((answer) => answer([NOWHERE]));
-  expect(await closing).toBeNull();
-  expect(close).not.toHaveBeenCalled();
-  [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
-  await lookAgain();
-});
-
-it("closes no reviewer of before under psmux, which names a session also when only a shell is left in it", async () => {
-  const reviewer = "df04f9eb-eeee-4fff-8000-011122223333";
-  const { adoptReviewer, closeIfOurs, runsOn } = reviewLoopsOnHost();
-  adoptReviewer({ ...loop, reviewer, workspace: null });
-  [tmux.isPsmux, tmux.held, tmux.sessions] = [true, [reviewer, NOWHERE], [reviewer]];
-  const close = vi.fn(() => "closed");
-  expect(await closeIfOurs(reviewer, close)).toBeNull();
-  // Its review goes on all the same.
-  expect([runsOn(reviewer), close.mock.calls]).toEqual([true, []]);
-  [tmux.held, tmux.sessions] = [[NOWHERE], []];
-  expect(await closeIfOurs(reviewer, close)).toBe("closed");
-  tmux.isPsmux = false;
+  tmux.panes = "2|1|1";
+  expect(close).toHaveBeenCalledOnce();
+  await closing;
+  [tmux.panes, tmux.sessions] = ["", []];
 });
 
 it("closes one that was started here as it is told", async () => {
