@@ -33,6 +33,8 @@ const TIMING: MuseWatchTiming = { guessForMs: 15_000, intervalMs: 500, laterInte
 const LOGS_AT_ONCE = 8;
 // A log that is being written, or could not be opened, may name its process a moment later.
 const READ_TRIES = 5;
+// With nothing to ask about, the agent may still have ended: its terminal stays open for a shell that the user has beside it.
+const LOOKS_PER_CHECK = 20;
 
 interface Found {
   id: string;
@@ -40,16 +42,15 @@ interface Found {
 }
 
 interface LogRead {
-  start: MuseStart | null;
+  start: MuseStart | null | undefined;
   tries: number;
 }
-
-const isSettled = (read: LogRead | undefined): boolean => read !== undefined && (read.start !== null || read.tries >= READ_TRIES);
 
 class MuseLook {
   private readonly reads = new Map<string, LogRead>();
   // Who began a session does not change, so another's is asked about once.
   private readonly anothers = new Set<string>();
+  private looks = 0;
 
   constructor(
     private readonly cwd: string,
@@ -66,14 +67,21 @@ class MuseLook {
     const own = await this.ownAmong(open);
     if (own === "over") return own;
     // One of those may be the first of ours, or a second new one.
-    if (own === null || !open.every((id) => isSettled(this.reads.get(id)))) return undefined;
+    if (own === null || !open.every((id) => this.isSettled(id))) return undefined;
     return own === undefined ? this.guessAmong(unclaimed, (id) => this.reads.get(id)?.start === null) : { id: own, isGuess: false };
   }
 
+  // A new one that cannot be read may be ours, and one that names a process under ours a muse that it runs: it is waited for.
+  private isSettled(id: string): boolean {
+    const read = this.reads.get(id);
+    if (read === undefined || read.start) return read !== undefined;
+    return read.tries >= READ_TRIES && (read.start === null || this.before.has(id));
+  }
+
   private async read(id: string, log: string | null): Promise<void> {
-    const last = this.reads.get(id);
-    if (isSettled(last)) return;
-    this.reads.set(id, { start: log === null ? null : await readMuseStart(log), tries: (last?.tries ?? 0) + 1 });
+    if (this.isSettled(id)) return;
+    const tries = (this.reads.get(id)?.tries ?? 0) + 1;
+    this.reads.set(id, { start: log === null ? null : await readMuseStart(log), tries });
   }
 
   // The first one: a muse that ours runs as a command, and a second session it begins itself, come later.
@@ -82,7 +90,8 @@ class MuseLook {
       const start = this.reads.get(id)?.start;
       return start ? [{ id, start }] : [];
     });
-    if (named.length === 0 && this.watch.hasTerminal()) return undefined;
+    this.looks += 1;
+    if (named.length === 0 && this.watch.hasTerminal() && this.looks % LOOKS_PER_CHECK !== 0) return undefined;
     const answer = await this.watch.startedByOwn();
     if (answer === null || answer === "over") return answer;
     named.filter(({ start }) => !answer(start)).forEach(({ id }) => this.anothers.add(id));

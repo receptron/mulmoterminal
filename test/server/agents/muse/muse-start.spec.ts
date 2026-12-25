@@ -27,6 +27,6 @@ it.each([
   expect(museStartIn(head)).toBeNull();
 });
 
-it("names none for a log that is not there", async () => {
-  expect(await readMuseStart("/nowhere/session.jsonl")).toBeNull();
+it("says that a log cannot be read", async () => {
+  expect(await readMuseStart("/nowhere/session.jsonl")).toBeUndefined();
 });

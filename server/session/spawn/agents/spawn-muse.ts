@@ -21,7 +21,7 @@ import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { claimedMuseSessions, rememberMuseSession } from "../../registry.js";
+import { claimedMuseSessions, museConversations, rememberMuseSession } from "../../registry.js";
 import { isCurrentPty } from "../../pty/pty-exit.js";
 import { isLostTerminal } from "../../pty/lost-terminals.js";
 import type { PtyEntry } from "../../types.js";
@@ -54,7 +54,9 @@ export function createMuseSpawner(deps: SpawnDeps) {
       .catch(() => {});
   }
 
-  const spawnMusePty: SpawnDirectoryMcpPty = (sessionId, ws, resumeConversationId, cwd, options) => {
+  const spawnMusePty: SpawnDirectoryMcpPty = (sessionId, ws, askedToResume, cwd, options) => {
+    // Asked again: the look of a terminal that was lost may have found it since the caller did.
+    const resumeConversationId = askedToResume ?? museConversations.get(sessionId)?.conversationId ?? null;
     const { mcpGroups, initialPrompt = null } = options;
 
     // Registered on EVERY path, including a tmux reattach — which is where this differs from the

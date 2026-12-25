@@ -67,6 +67,9 @@ it("does not take a process for younger than it is when tmux or ps answers late"
     // Its age is told at the end of the listing at the latest, 20 seconds on: it began as this was written.
     const rows = [row(10, 1), row(11, 10, 10)];
     expect(await ask(11, start + 100, { agentPanes: late(new Map([[ID, [10]]])), listProcesses: late(rows) })).toBe(true);
+    // And tmux's lateness is not counted in: this one was written before the process can have begun.
+    vi.setSystemTime(start);
+    expect(await ask(11, start - 3000, { agentPanes: late(new Map([[ID, [10]]])), listProcesses: late(rows) })).toBe(false);
   } finally {
     vi.useRealTimers();
   }

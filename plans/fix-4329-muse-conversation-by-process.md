@@ -22,16 +22,22 @@ pane, with two in the same directory as well.
   record was written: a process number is used again later. It says as well when it cannot be told now, and when the pane is gone.
 - `server/agents/muse/muse-watch.ts` is the look. It goes on until it is cancelled, and takes the first session that its own Muse
   began. In doubt it takes nothing and looks again: while the processes cannot be told, and while a log does not name one yet
-  (for a few tries, as an old log never will).
+  (for a few tries, as an old log never will; a new log that cannot be read is waited for).
 - `spawn-muse.ts` lets it go on for a terminal that was lost while tmux holds the session, not after a close or a new terminal.
-  Without its terminal the look asks for the agent's pane too, and ends once that is gone.
+  Without its terminal each look asks for the agent's pane too, with one every so often, and it ends once that is gone. It asks
+  the mapping again when it starts Muse: the look of the lost terminal may have found the conversation since the caller asked.
 
 ## Not changed
 
 - A log that names no process (an older Muse), and Windows, where processes cannot be listed: as before, the only new session of
   the first seconds, and only while the terminal is open.
 - A second session that the same Muse begins later: the mapping stays with the first.
-- A tmux session from before the agent's pane was marked goes by time alone.
+
+## Given up
+
+- A tmux session from before the agent's pane was marked is tied to nothing once its folder holds a log that names a process:
+  whose that is cannot be told there. It was tied by time before, when it was prompted right after being opened again.
+- Where a log names no process, the tries take a part of the first seconds: a conversation begun at their very end is not taken.
 
 ## Checks
 

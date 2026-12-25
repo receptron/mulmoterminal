@@ -46,6 +46,7 @@ vi.mock("../../../../../server/session/activity/dialog-record.js", () => ({ endD
 vi.mock("../../../../../server/session/registry.js", () => ({
   ptys: new Map(),
   claimedMuseSessions: new Set(),
+  museConversations: new Map(),
   rememberMuseSession: vi.fn(),
 }));
 

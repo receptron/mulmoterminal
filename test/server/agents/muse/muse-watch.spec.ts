@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import * as museStart from "../../../../server/agents/muse/muse-start.js";
 import { snapshotMuseSessions } from "../../../../server/agents/muse/muse-session.js";
 import { watchForMuseSession, type MuseWatch, type StarterAnswer } from "../../../../server/agents/muse/muse-watch.js";
 import type { MuseStart } from "../../../../server/agents/muse/muse-start.js";
@@ -29,7 +30,7 @@ const withDb = (fn: (db: DatabaseSync) => void): void => {
 const addSession = (id: string, workspace: string, pid?: number, recordedAtMs = 1000): void => {
   const log = path.join(home, `${id}.jsonl`);
   const facts = { payload: { kind: "route_facts", record: { pid } }, recorded_at: recordedAtMs * 1000 };
-  if (pid !== undefined) writeFileSync(log, `{}\n${JSON.stringify(facts)}\n`);
+  writeFileSync(log, pid === undefined ? "{}\n" : `{}\n${JSON.stringify(facts)}\n`);
   withDb((db) => db.prepare("INSERT INTO sessions (session_id, workspace_root, session_log_path) VALUES (?, ?, ?)").run(id, workspace, log));
 };
 
@@ -41,6 +42,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (priorMuseHome === undefined) delete process.env.MUSE_HOME;
   else process.env.MUSE_HOME = priorMuseHome;
   rmSync(home, { recursive: true, force: true });
@@ -59,8 +61,6 @@ const QUICK = { guessForMs: 200, intervalMs: 5, laterIntervalMs: 10, lostInterva
 /** For what is found in the end, however slow the machine is. */
 const PATIENT = { ...QUICK, guessForMs: 60_000 };
 const unending = (over: Partial<MuseWatch> = {}) => opts(new Set(), { ...over, isCancelled: () => false });
-/** What a log holds until muse has named its process in it. */
-const writeLog = (id: string, text: string) => writeFileSync(path.join(home, `${id}.jsonl`), text);
 const later = (ms: number, act: () => void) => setTimeout(act, ms);
 
 describe("watchForMuseSession", () => {
@@ -141,13 +141,18 @@ describe("watchForMuseSession, by the process that a log names", () => {
     expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { startedByOwn: async () => null }), QUICK)).toBeNull();
   });
 
-  it("asks about another's only once, and about nothing while nothing is new", async () => {
-    const asked = vi.fn(startedByOwn);
-    await watchForMuseSession(WS, new Set(), opts(new Set(), { startedByOwn: asked }), QUICK);
-    expect(asked).not.toHaveBeenCalled();
+  it("asks about another's only once", async () => {
+    let questions = 0;
+    const claimed = new Set<string>();
     addSession("theirs", WS, ANOTHERS);
-    await watchForMuseSession(WS, new Set(), opts(new Set(), { startedByOwn: asked }), QUICK);
-    expect(asked).toHaveBeenCalledTimes(1);
+    // Its own comes after a few looks, before the check that is made now and then.
+    const asked = vi.fn(startedByOwn);
+    const isCancelled = () => {
+      if (++questions === 10) addSession("mine", WS, OWN);
+      return false;
+    };
+    expect(await watchForMuseSession(WS, new Set(), opts(claimed, { startedByOwn: asked, isCancelled }), PATIENT)).toBe("mine");
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 
   it("claims nothing when it is cancelled, or another took it, while it asks", async () => {
@@ -217,23 +222,35 @@ describe("watchForMuseSession, in doubt", () => {
     expect(await watchForMuseSession(WS, new Set(), opts(new Set()), QUICK)).toBeNull();
   });
 
-  it("waits for a log that does not name its process yet, rather than taking a later one of the same muse", async () => {
-    addSession("first", WS);
-    writeLog("first", "{}\n");
+  /** The first log answers this until it was asked for so many times, and what is there from then on. */
+  const firstLogAnswers = (early: null | undefined, times: number) => {
+    const real = museStart.readMuseStart;
+    let asked = 0;
+    const isFirst = (log: string) => path.basename(log) === "first.jsonl";
+    return vi.spyOn(museStart, "readMuseStart").mockImplementation(async (log) => (isFirst(log) && ++asked <= times ? early : await real(log)));
+  };
+  const readsOf = (spy: ReturnType<typeof firstLogAnswers>, id: string) => spy.mock.calls.filter(([log]) => path.basename(log) === `${id}.jsonl`).length;
+
+  it.each([
+    ["does not name its process yet", null, 4],
+    ["cannot be read, however long", undefined, 20],
+  ])("waits for a log that %s, rather than taking a muse that ours runs", async (_name, early, times) => {
+    addSession("first", WS, OWN, 1000);
     addSession("child", WS, OWN, 2000);
-    const named = `${JSON.stringify({ payload: { kind: "route_facts", record: { pid: OWN } }, recorded_at: 1_000_000 })}\n`;
-    // Asked after the logs were read, so the next look is the first to see it.
-    const nameMeanwhile = async () => {
-      writeLog("first", named);
-      return await startedByOwn();
-    };
-    expect(await watchForMuseSession(WS, new Set(["first"]), unending({ startedByOwn: nameMeanwhile }), PATIENT)).toBe("first");
+    const spy = firstLogAnswers(early, times);
+    expect(await watchForMuseSession(WS, new Set(), unending(), PATIENT)).toBe("first");
+    expect([readsOf(spy, "first"), readsOf(spy, "child")]).toEqual([times + 1, 1]);
   });
 
-  it("does not wait for ever for a log that never names one", async () => {
-    addSession("old", WS);
+  it.each([
+    ["an old log that is gone", undefined],
+    ["an old log that names none", null],
+  ])("waits for %s only a few times", async (_name, early) => {
+    addSession("first", WS);
     addSession("mine", WS, OWN);
-    expect(await watchForMuseSession(WS, new Set(["old"]), unending(), PATIENT)).toBe("mine");
+    const spy = firstLogAnswers(early, 1000);
+    expect(await watchForMuseSession(WS, new Set(["first"]), unending(), PATIENT)).toBe("mine");
+    expect(readsOf(spy, "first")).toBe(5);
   });
 
   it("drops a guess when the terminal was lost while it was made", async () => {
@@ -263,6 +280,15 @@ describe("watchForMuseSession, in doubt", () => {
 describe("watchForMuseSession, its end", () => {
   it("ends for a session without a terminal once its agent is gone, with nothing new to ask about", async () => {
     expect(await watchForMuseSession(WS, new Set(), unending({ hasTerminal: () => false, startedByOwn: async () => "over" }), QUICK)).toBeNull();
+  });
+
+  it("ends once the agent is gone though the terminal is open, asking only now and then", async () => {
+    let reads = 0;
+    // Asked about once a look.
+    const isCancelled = () => ++reads < 0;
+    const asked = vi.fn(async (): Promise<StarterAnswer> => "over");
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { isCancelled, startedByOwn: asked }), { ...QUICK, guessForMs: 0 })).toBeNull();
+    expect([reads, asked.mock.calls.length]).toEqual([20, 1]);
   });
 
   it("does not take the agent for gone in the first seconds", async () => {

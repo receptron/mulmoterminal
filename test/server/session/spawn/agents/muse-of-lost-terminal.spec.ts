@@ -10,6 +10,7 @@ interface Look {
   answer: (id: string | null) => void;
 }
 const looks = vi.hoisted(() => [] as Look[]);
+const argvs = vi.hoisted(() => [] as string[][]);
 const exits = vi.hoisted(() => [] as (() => void)[]);
 const remembered = vi.hoisted(() => [] as unknown[][]);
 const asked = vi.hoisted(() => [] as unknown[][]);
@@ -18,7 +19,8 @@ const scratch = takeScratchHome("mt-lost-muse-");
 afterAll(() => scratch.release());
 
 vi.mock("../../../../../server/session/pty/pty-spawn.js", () => ({
-  ptySpawn: () => {
+  ptySpawn: (_id: string, _file: string, args: string[]) => {
+    argvs.push(args);
     const onExit = (heard: (exit: object) => void) => exits.push(() => heard({ exitCode: 0, signal: 9 }));
     return { term: { pid: 1, onData: () => ({ dispose: () => {} }), onExit, write: () => {} }, tmux: true, reattached: false };
   },
@@ -48,7 +50,7 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
   rememberMuseSession: (...record: unknown[]) => remembered.push(record),
 }));
 
-const { ptys } = await import("../../../../../server/session/registry.js");
+const { ptys, museConversations } = await import("../../../../../server/session/registry.js");
 const { createMuseSpawner } = await import("../../../../../server/session/spawn/agents/spawn-muse.js");
 
 const DIR = "/w";
@@ -62,6 +64,7 @@ const start = async (id: string) => {
 };
 
 beforeEach(() => {
+  vi.restoreAllMocks();
   ptys.clear();
   [looks, exits, remembered, asked].forEach((list) => (list.length = 0));
 });
@@ -100,4 +103,13 @@ it("ends once the session has another terminal, lost before or not", async () =>
   expect([first.look.watch.isCancelled(), second.look.watch.isCancelled()]).toEqual([true, false]);
   await start(id);
   expect(second.look.watch.isCancelled()).toBe(true);
+});
+
+it("does not look again for a session whose conversation was found since the caller asked", async () => {
+  const id = randomUUID();
+  vi.spyOn(museConversations, "get").mockReturnValue({ sessionId: id, conversationId: FOUND, cwd: DIR, startedAt: 1 });
+  await start(id);
+  expect(looks).toEqual([]);
+  expect(remembered).toEqual([[id, FOUND, DIR]]);
+  expect(argvs.at(-1)).toContain(FOUND);
 });

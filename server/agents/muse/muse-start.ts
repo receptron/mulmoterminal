@@ -23,8 +23,8 @@ export function museStartIn(head: string): MuseStart | null {
   return { pid: facts.pid, recordedAtMs: first.recorded_at / US_PER_MS };
 }
 
-/** Null when the log cannot be read, or names no process (a muse that did not write it, or not yet). */
-export async function readMuseStart(log: string): Promise<MuseStart | null> {
+/** Null when the log names no process (a muse that does not write it, or not yet), undefined when it cannot be read. */
+export async function readMuseStart(log: string): Promise<MuseStart | null | undefined> {
   const read = await readTranscriptHead(log, HEAD_BYTES);
-  return read && museStartIn(read.head);
+  return read === null ? undefined : museStartIn(read.head);
 }
