@@ -14,6 +14,8 @@ vi.mock("../../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "asked-home-"));
   return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir, BIND_HOST: "::1", PORT: 34999 };
 });
+/** Written out: the questions of a server that listens there are in it already. */
+const ASKED_FILE = "asked-questions-34999-__1.json";
 const OPEN_ROUTE: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] };
 const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[]; startedHere: boolean[]; held: () => Promise<string[] | null> } => ({
   route: { pane: null, clients: null },
@@ -81,6 +83,7 @@ describe("the file", () => {
     expect(names[0]).toBe("asked-questions-34567.json");
     expect(new Set(names).size).toBe(names.length);
     names.forEach((name) => expect(name).toMatch(/^[\w.-]+$/));
+    expect(path.basename(perServerFile("/h", "asked-questions", "::1", 34999))).toBe(ASKED_FILE);
   });
   it("is waited for when the server stops", async () => {
     const idle = vi.spyOn(askedQuestions, "idle");
@@ -455,7 +458,7 @@ it("drops at the start those of the sessions recorded as closed, one out of sigh
   await forgetQuestionsOfClosed();
   await whenSessionStatePersisted();
   expect(await askedQuestions.sessions()).toEqual([open]);
-  const saved: unknown = JSON.parse(await readFile(perServerFile(home.dir, "asked-questions", "::1", 34999), "utf8"));
+  const saved: unknown = JSON.parse(await readFile(path.join(home.dir, ASKED_FILE), "utf8"));
   expect(saved).toMatchObject([{ session: open }]);
   await askedQuestions.forget(open ?? "");
 });
@@ -477,7 +480,7 @@ it("drops the question of a session that tmux no longer holds, unless a terminal
   pane.held = () => new Promise((resolve) => setTimeout(() => resolve([]), 30));
   forgetQuestionOf(ID);
   await whenSessionStatePersisted();
-  expect(JSON.parse(await readFile(perServerFile(home.dir, "asked-questions", "::1", 34999), "utf8"))).toEqual([]);
+  expect(JSON.parse(await readFile(path.join(home.dir, ASKED_FILE), "utf8"))).toEqual([]);
   expect(await askedQuestions.of(ID)).toBeNull();
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isQueuedIssue, issueKey, MAX_FAILED_STARTS, type QueuedIssue } from "../../common/issueQueue";
+import { isQueuedIssue, issueKey, type QueuedIssue } from "../../common/issueQueue";
 
 const ITEM: QueuedIssue = {
   repo: "o/r",
@@ -19,12 +19,13 @@ const ITEM: QueuedIssue = {
 
 const WAITING: QueuedIssue = { ...ITEM, state: "queued", beganAtMs: null, run: null };
 
+// Written out: queues that are saved already hold these numbers, and one of them refused is a queue that cannot be read.
 describe("isQueuedIssue", () => {
   it("takes what the server writes", () => {
     expect(isQueuedIssue(ITEM)).toBe(true);
     expect(isQueuedIssue({ ...ITEM, state: "held", held: "outsider", beganAtMs: null, run: null })).toBe(true);
-    expect(isQueuedIssue({ ...WAITING, failedStarts: MAX_FAILED_STARTS - 1 })).toBe(true);
-    expect(isQueuedIssue({ ...WAITING, state: "held", held: "start-failed", failedStarts: MAX_FAILED_STARTS })).toBe(true);
+    expect(isQueuedIssue({ ...WAITING, failedStarts: 2 })).toBe(true);
+    expect(isQueuedIssue({ ...WAITING, state: "held", held: "start-failed", failedStarts: 3 })).toBe(true);
   });
   it.each([
     ["no record", null],
@@ -51,8 +52,8 @@ describe("isQueuedIssue", () => {
     ["at work since no known time", { ...ITEM, beganAtMs: null }],
     ["work that began while it waits", { ...ITEM, state: "queued", run: null }],
     ["fewer than no failed starts", { ...ITEM, failedStarts: -1 }],
-    ["more failed starts than it is held at", { ...ITEM, failedStarts: MAX_FAILED_STARTS + 1 }],
-    ["as many failed starts as it is held at, while it waits", { ...WAITING, failedStarts: MAX_FAILED_STARTS }],
+    ["more failed starts than it is held at", { ...ITEM, failedStarts: 4 }],
+    ["as many failed starts as it is held at, while it waits", { ...WAITING, failedStarts: 3 }],
     ["half a failed start", { ...ITEM, failedStarts: 0.5 }],
     ["a time before all others", { ...ITEM, beganAtMs: -1 }],
     ["a time that is none", { ...ITEM, queuedAtMs: "1" }],

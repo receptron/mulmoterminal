@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Express } from "express";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PORT } from "../../../server/config/env.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import type { StartIssueWorkDeps } from "../../../server/git/issue-work.js";
@@ -19,10 +20,17 @@ const world = vi.hoisted(() => ({
   worktreeOf: [] as unknown[][],
   replaced: null as Error | null,
   reviewSettings: {} as object | string,
+  clone: "/clone" as string | null,
   occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
   issue: {} as object,
   prs: [] as object[],
   prAsks: 0,
+  /** GitHub answers `gh issue view`, which is asked beside the facts. */
+  canView: true,
+  /** What the branches are named by. */
+  titles: [] as string[],
+  /** How often it was asked for the facts. */
+  factsAsks: 0,
   spawned: [] as unknown[][],
   savedAtSpawn: [] as unknown[],
 }));
@@ -36,8 +44,11 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
 vi.mock("../../../server/git/gh.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runGh: async (args: string[]) => {
-    const [kind] = args;
+    const [kind, what, number] = args;
+    if (kind === "issue" && what === "view")
+      return { ok: world.canView, stdout: JSON.stringify({ number: Number(number), title: "Fix it", body: "" }), stderr: "" };
     if (kind === "pr") world.prAsks += 1;
+    else world.factsAsks += 1;
     return { ok: true, stdout: JSON.stringify(kind === "pr" ? world.prs : { ...world.issue, number: Number(args.at(-1)?.split("/").at(-1)) }), stderr: "" };
   },
 }));
@@ -50,7 +61,11 @@ vi.mock("../../../server/git/worktree-identity.js", async (importOriginal) => ({
 }));
 vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  startIssueWork: async (_repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf }: StartIssueWorkDeps) => {
+  startIssueWork: async (repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf, fetchIssue }: StartIssueWorkDeps) => {
+    const { fetchIssueDetail } = await importOriginal<typeof import("../../../server/git/issue-work.js")>();
+    const detail = await (fetchIssue ?? fetchIssueDetail)(repo, issue);
+    world.titles.push(detail?.title ?? "none");
+    if (detail === null) return { ok: false, reason: "issue-not-found" };
     world.occupancyOf = occupancyOf;
     return {
       ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
@@ -74,13 +89,15 @@ type Handler = (req: unknown, res: { json: (body: { message: string }) => void }
 interface Server {
   call: (tool: string, body: object, caller: string) => Promise<string>;
   isKept: (session: string) => boolean;
-  modules: { registry: typeof import("../../../server/session/registry.js") };
+  modules: { registry: typeof import("../../../server/session/registry.js"); lone: typeof import("../../../server/session/lone-agents.js") };
   /** The sessions that are still to get a cell. */
   unplaced: () => unknown[];
   /** Those an open grid was told of. */
   announced: string[];
   loops: Map<string, ReviewLoop>;
   exit: () => Promise<unknown>;
+  /** It has its address now. */
+  listen: () => void;
 }
 
 const endedIf = (ended: boolean): { ended: boolean; wasKilled: boolean } => ({ ended, wasKilled: ended });
@@ -102,6 +119,7 @@ async function server({
   const { noteUserSession } = await import("../../../server/session/user-sessions.js");
   const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
   const registry = await import("../../../server/session/registry.js");
+  const lone = await import("../../../server/session/lone-agents.js");
   const { drainPersistQueues } = await import("../../../server/session/reaping/persist-drain.js");
   const handlers = new Map<string, Handler>();
   const app = { post: (route: string, handler: Handler) => handlers.set(route, handler) } as unknown as Express;
@@ -118,7 +136,7 @@ async function server({
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
     review: { loops, close: (session) => endedIf(close(session)), dropWorkspace },
-    cloneOf: async () => "/clone",
+    cloneOf: async () => world.clone,
     reviewSettingsIn: () => world.reviewSettings as never,
   });
   if (isListening) startSavedWork();
@@ -130,7 +148,16 @@ async function server({
     return message;
   };
   exits.push(drainPersistQueues);
-  return { call, isKept: isKeptForWork, unplaced: registry.unplacedSessionRows, announced, modules: { registry }, loops, exit: drainPersistQueues };
+  return {
+    call,
+    isKept: isKeptForWork,
+    unplaced: registry.unplacedSessionRows,
+    announced,
+    modules: { registry, lone },
+    loops,
+    exit: drainPersistQueues,
+    listen: startSavedWork,
+  };
 }
 
 beforeEach(() => {
@@ -140,10 +167,11 @@ beforeEach(() => {
   home = mkdtempSync(path.join(os.tmpdir(), "mt-queue-host-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
+  vi.stubEnv("MULMOTERMINAL_HOST", "127.0.0.1");
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
   world.replaced = null;
-  world.reviewSettings = {};
-  world.prAsks = 0;
+  [world.reviewSettings, world.clone] = [{}, "/clone"];
+  [world.prAsks, world.factsAsks, world.canView, world.titles] = [0, 0, true, []];
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
 });
 afterEach(async () => {
@@ -170,14 +198,59 @@ it("starts what the user queued on the agent they chose, writes down its session
   expect(first.announced).toEqual([session]);
   expect(saved()[0]).toMatchObject({ agent: "codex", run: { session, worktree: "/wt/7", branch: "issue/7", parent: null } });
 
+  await first.modules.lone.noteLoneAgent(session, "/wt/7");
   await first.exit();
   const second = await server({ isUserHere: false });
+  // Before anything else: a cell of the one that ended there before may connect at once.
+  expect(second.modules.lone.loneAgentsIn("/wt/7", STRANGER)).toEqual([session]);
   expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([true, false]);
   expect(await second.call("manageIssueQueue", { ...ISSUE, action: "drop" }, USER)).toContain("being worked on");
   expect(await second.call("startIssueSession", ISSUE, USER)).toContain(`already being worked on by session ${session}`);
   await soon(() => expect(second.unplaced()).toEqual([{ id: session, agent: "codex", reveal: false }]));
   expect(second.announced).toEqual([session]);
   expect(world.spawned).toHaveLength(1);
+});
+
+it("takes no issue of a repository that has no clone here, or declares no reviewer", async () => {
+  const { call } = await server();
+  world.clone = null;
+  expect(await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER)).toContain("has no clone configured here");
+  [world.clone, world.reviewSettings] = ["/clone", "o/r declares no reviewer"];
+  expect(await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER)).toContain("declares no reviewer");
+  expect(await call("manageIssueQueue", { action: "list" }, USER)).toContain("is empty");
+  expect(world.spawned).toEqual([]);
+});
+
+it("asks GitHub once what an issue of the queue is, and does ask for one that is started directly", async () => {
+  world.canView = false;
+  const made = await server();
+  await startedOne(made);
+  expect(world.spawned).toHaveLength(1);
+  expect(await made.call("startIssueSession", { ...ISSUE, issue: 8 }, USER)).toContain("issue-not-found");
+  expect(world.titles).toEqual(["Fix it", "none"]);
+  expect(world.spawned).toHaveLength(1);
+});
+
+it("names the branch by what the issue is called when its turn comes, and asks no more than once then", async () => {
+  [world.held, world.canView] = [null, false];
+  const made = await server();
+  await made.call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
+  world.issue = { ...world.issue, title: "Fix it well" };
+  [world.held, world.factsAsks] = [[], 0];
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(world.titles).toEqual(["Fix it well"]);
+  });
+  expect(world.factsAsks).toBe(1);
+});
+
+it("keeps to the names of the files that servers before it left", async () => {
+  const made = await server();
+  await startedOne(made);
+  await made.modules.lone.noteLoneAgent(STRANGER, "/wt/named");
+  await made.exit();
+  const names = readdirSync(path.join(home, ".mulmoterminal"));
+  expect(names).toEqual(expect.arrayContaining(["issue-queue", "lone-agents", "user-sessions"].map((base) => `${base}-${PORT}.json`)));
 });
 
 it("takes nobody's word for the user's but that of a session noted as theirs", async () => {
@@ -233,6 +306,15 @@ it.each<[string, object, boolean]>([
   world.held = null;
   const second = await server();
   expect([second.isKept(session), second.isKept(STRANGER)]).toEqual([isKept, false]);
+});
+
+it("knows of one that the server before it started while this one was not listening yet", async () => {
+  const first = await server();
+  const second = await server({ isListening: false });
+  await first.modules.lone.noteLoneAgent("late", "/wt/7");
+  expect(second.modules.lone.loneAgentsIn("/wt/7", STRANGER)).toEqual([]);
+  second.listen();
+  expect(second.modules.lone.loneAgentsIn("/wt/7", STRANGER)).toEqual(["late"]);
 });
 
 it("leaves the worktree to the next implementer when the one before is closed", async () => {

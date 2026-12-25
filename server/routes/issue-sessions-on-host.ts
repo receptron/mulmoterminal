@@ -73,6 +73,13 @@ const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsk
   else showQuietly(session, agent, cwd);
 };
 
+const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, spawnSeeded, { title }) =>
+  startIssueWork(repo, issue, dir, {
+    ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy },
+    // Its title names the branch. Its text would only go into the draft, which an implementer is not given.
+    ...(title === null ? {} : { fetchIssue: async () => ({ number: issue, title, body: "" }) }),
+  });
+
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
  *  review loops so an implementer's reviewers close with it. */
 export function mountIssueSessions(app: Express, host: IssueSessionsHost): SavedIssueWork {
@@ -105,8 +112,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     cloneOf,
     reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
     newSessionId: randomUUID,
-    startWork: (repo, issue, dir, spawnSeeded) =>
-      startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy }),
+    startWork: startWorkOnHost,
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible,

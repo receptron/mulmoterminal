@@ -12,7 +12,6 @@
 // it needs the workspace artifacts root, which a plugin is not handed.
 import path from "node:path";
 import {
-  describePrintReport,
   executeExportShapeScriptStl,
   EXPORT_STL_DESCRIPTION,
   EXPORT_STL_PROMPT,
@@ -37,13 +36,13 @@ export const EXPORT_SHAPE_SCRIPT_STL: ToolDefinition = {
  *
  *  Absolute for the reason the USDZ tool's is: sessions run in per-project
  *  directories, where the package's workspace-relative `artifacts/shapes/x.stl`
- *  names nothing. The package's first sentence is rewritten rather than appended
- *  to, so the agent sees one path; the report follows it unchanged. */
+ *  names nothing. Only the path in the package's message is replaced, so the agent
+ *  sees one path and everything else the package reports. */
 export async function runExportShapeScriptStl(args: Record<string, unknown>): Promise<{ message: string; filePath: string }> {
-  const { filePath, bytes, report } = await executeExportShapeScriptStl({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args);
+  const { filePath, message } = await executeExportShapeScriptStl({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args);
   const absolute = path.join(artifactsRoot(), ...toArtifactsRelative(filePath).split("/"));
   return {
-    message: `Saved STL to ${absolute} (${bytes} bytes).\n${describePrintReport(report)}`,
+    message: message.replace(filePath, () => absolute),
     filePath: absolute,
   };
 }

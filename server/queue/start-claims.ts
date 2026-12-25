@@ -108,7 +108,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
       settle();
     };
   };
-  const claimOf = (key: string, item: QueuedIssue, known: QueuedIssue | undefined): StartClaim => {
+  const claimOf = (key: string, { item, known, isQueued }: { item: QueuedIssue; known: QueuedIssue | undefined; isQueued: boolean }): StartClaim => {
     const settle = untilSettled();
     const put = (items: Map<string, QueuedIssue>, next: QueuedIssue): void => {
       items.set(key, next);
@@ -129,8 +129,8 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
         saved
           .record((items) => {
             if (known === undefined) items.delete(key);
-            // One of another agent, started directly, says nothing of the agent it waits for.
-            else put(items, known.state === "queued" && known.agent === item.agent ? startFailed(known, why) : known);
+            // Who starts it directly is told why it failed. The queue gives up after its own tries alone.
+            else put(items, isQueued ? startFailed(known, why) : known);
           })
           .finally(settle),
     };
@@ -152,7 +152,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
         items.set(key, item);
         return { item, known };
       });
-      return typeof made === "string" ? made : claimOf(key, made.item, made.known);
+      return typeof made === "string" ? made : claimOf(key, { ...made, isQueued: by.seen !== undefined });
     },
   };
 }

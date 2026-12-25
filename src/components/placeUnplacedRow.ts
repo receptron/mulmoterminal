@@ -24,12 +24,10 @@ export function whenOneIsToPlace(subscribe: Subscribe, place: () => void): () =>
   return () => stops.forEach((stop) => stop());
 }
 
-/** `place` for each connection, but the first when the page was opened by a link. */
-export function afterArrival(byLink: boolean, place: () => void): () => void {
-  let isToSkip = byLink;
-  return () => {
-    if (!isToSkip) place();
-    isToSkip = false;
+/** `place` for each connection, but the first when the user has come to the grid by a link. */
+export function afterArrival(cameByLink: () => boolean, place: () => void): (isFirst: boolean) => void {
+  return (isFirst) => {
+    if (!isFirst || !cameByLink()) place();
   };
 }
 

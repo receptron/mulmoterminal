@@ -163,7 +163,11 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
 
   it("knows the worktree by another spelling", async () => {
     const link = path.join(home, "link");
-    symlinkSync(worktree, link);
+    try {
+      symlinkSync(worktree, link, "junction");
+    } catch {
+      return; // Windows without the privilege to create one
+    }
     known.dirs = new Map([[SESSION, [link]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
   });

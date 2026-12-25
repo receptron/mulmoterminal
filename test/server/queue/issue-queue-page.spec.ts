@@ -1,10 +1,39 @@
 // @vitest-environment node
 // What the user presses on the queue's page (#4308), after a restart of the server and while it stops.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
-import { USER, ask, world, startedBy, saved, stateOf, heldAs, looked, restart, newWorld } from "./queue-world.js";
+import { USER, ask, world, startedBy, saved, stateOf, heldAs, startedIssues, settled, looked, restart, newWorld } from "./queue-world.js";
 
 beforeEach(newWorld);
+
+/** One more than it takes to be held. */
+const STARTS_TRIED = 4;
+
+describe("a start the user asks for again", () => {
+  it("is tried afresh, and at once, for one the user starts again after it failed for good", async () => {
+    world.failure = "disk full";
+    await world.queue.add(ask(7), USER);
+    for (let pass = 0; pass < STARTS_TRIED; pass += 1) await settled();
+    expect(heldAs(7)).toBe("start-failed");
+    world.failure = null;
+    await world.queue.startHeld(ask(7));
+    await vi.waitFor(() => expect(startedIssues()).toEqual([7]));
+    await world.queue.idle();
+    expect(saved()).toMatchObject([{ state: "running", held: null, detail: null, failedStarts: 0 }]);
+  });
+
+  it("is tried as often again before it is held once more", async () => {
+    world.failure = "disk full";
+    await world.queue.add(ask(7), USER);
+    for (let pass = 0; pass < STARTS_TRIED; pass += 1) await settled();
+    world.limit = 0;
+    await world.queue.startHeld(ask(7));
+    await settled();
+    world.limit = 1;
+    await settled();
+    expect([stateOf(7), saved()[0]?.failedStarts]).toEqual(["queued", 1]);
+  });
+});
 
 describe("an implementer whose first prompt may not have been sent", () => {
   beforeEach(async () => {

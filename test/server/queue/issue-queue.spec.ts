@@ -4,7 +4,6 @@
 import { NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { IssueSessionEnd } from "../../../server/routes/issueSessions.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_FAILED_STARTS } from "../../../common/issueQueue.js";
 import {
   USER,
   NOW,
@@ -142,11 +141,27 @@ describe("what enters", () => {
 });
 
 describe("a start", () => {
-  it("is tried a few times, then left to the user with the reason", async () => {
-    world.failure = "no worktree could be cut";
+  const failedTwice = async (): Promise<void> => {
+    world.limit = 0;
     await world.queue.add(ask(7), USER);
     await settled();
-    for (let pass = 1; pass < MAX_FAILED_STARTS; pass += 1) await settled();
+    [world.limit, world.failure] = [1, "no worktree could be cut"];
+    await settled();
+    await settled();
+    expect(saved()[0]).toMatchObject({ state: "queued", failedStarts: 2 });
+  };
+
+  it("that failed twice is tried a third time", async () => {
+    await failedTwice();
+    world.failure = null;
+    await settled();
+    expect([stateOf(7), startedIssues()]).toEqual(["running", [7]]);
+  });
+
+  it("is tried three times, then left to the user with the reason", async () => {
+    await failedTwice();
+    await settled();
+    expect(saved()[0]).toMatchObject({ state: "held", failedStarts: 3 });
     world.failure = null;
     await settled();
     expect(spawn).not.toHaveBeenCalled();
@@ -165,6 +180,12 @@ describe("a start", () => {
     expect(startedIssues()).toEqual([8]);
     expect(stateOf(7)).toBe("queued");
     expect(await world.queue.list()).toContain("#7 queued: GitHub did not say what it is by now");
+    world.limit = 2;
+    for (let pass = 0; pass < 4; pass += 1) await settled();
+    expect(saved()[0]).toMatchObject({ issue: 7, state: "queued", failedStarts: 0 });
+    world.facts.set(7, INSIDE);
+    await settled();
+    expect(startedIssues()).toEqual([8, 7]);
   });
 
   it("is given up after a while for one that GitHub says is not there, and the next one is started", async () => {
@@ -277,6 +298,18 @@ describe("a start", () => {
     expect(stateOf(7)).toBe("running");
   });
 
+  it("is not made when its session cannot be written down, though the claim was", async () => {
+    world.limit = 0;
+    await world.queue.add(ask(7), USER);
+    await settled();
+    [world.limit, world.isRunSavable] = [2, false];
+    await settled();
+    expect(saved()).toMatchObject([{ state: "queued", failedStarts: 1, run: null }]);
+    expect(await world.starter.start(ask(8), USER)).toContain("no space");
+    expect(saved()).toHaveLength(1);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it.each<[string, () => unknown, string, string]>([
     ["is somebody outside's now", () => world.facts.set(7, { ...INSIDE, isFromInside: false }), "held", "outsider"],
     ["is a pull request", () => world.facts.set(7, { ...INSIDE, isPullRequest: true }), "held", "start-failed"],
@@ -303,30 +336,6 @@ describe("a start", () => {
     await settled();
     expect(startedIssues()).toEqual([7]);
     expect(await world.queue.items()).toMatchObject([{ issue: 7, title: "Title 7", state: "running" }]);
-  });
-
-  it("is tried afresh, and at once, for one the user starts again after it failed for good", async () => {
-    world.failure = "disk full";
-    await world.queue.add(ask(7), USER);
-    for (let pass = 0; pass <= MAX_FAILED_STARTS; pass += 1) await settled();
-    expect(heldAs(7)).toBe("start-failed");
-    world.failure = null;
-    await world.queue.startHeld(ask(7));
-    await vi.waitFor(() => expect(startedIssues()).toEqual([7]));
-    await world.queue.idle();
-    expect(saved()).toMatchObject([{ state: "running", held: null, detail: null, failedStarts: 0 }]);
-  });
-
-  it("is tried as often again before it is held once more", async () => {
-    world.failure = "disk full";
-    await world.queue.add(ask(7), USER);
-    for (let pass = 0; pass <= MAX_FAILED_STARTS; pass += 1) await settled();
-    world.limit = 0;
-    await world.queue.startHeld(ask(7));
-    await settled();
-    world.limit = 1;
-    await settled();
-    expect([stateOf(7), saved()[0]?.failedStarts]).toEqual(["queued", 1]);
   });
 
   it("is saved with the title of the issue, also when a session made it", async () => {
@@ -515,6 +524,26 @@ describe("the list", () => {
 });
 
 describe("taking one out", () => {
+  it("is refused while its start is under way", async () => {
+    let [cut, run] = [(): void => undefined, (): void => undefined];
+    world.workDelay = new Promise((resolve) => (cut = resolve));
+    const isRun = new Promise<void>((resolve) => (run = resolve));
+    spawn.mockImplementationOnce(async (agent, _cwd, _seed, sessionId) => {
+      await isRun;
+      return { sessionId, agent, seedRuns: true };
+    });
+    const start = world.starter.start(ask(7), USER);
+    await vi.waitFor(() => expect(saved()).toMatchObject([{ state: "starting", run: null }]));
+    expect(await world.queue.drop(ask(7), USER)).toContain("being worked on");
+    cut();
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    expect(saved()).toMatchObject([{ state: "starting", run: { session: "s-7" } }]);
+    expect(await world.queue.drop(ask(7), USER)).toContain("being worked on");
+    run();
+    await start;
+    expect(stateOf(7)).toBe("running");
+  });
+
   it("is refused while an implementer is closed after its merge, and before it is known who runs", async () => {
     await startedBy(ask(7), USER);
     world.pr = { number: 3, state: "MERGED" };
@@ -546,6 +575,34 @@ describe("taking one out", () => {
     await world.queue.add(ask(7), USER);
     expect(await world.queue.takeOut(ask(7))).toBe(true);
     expect((await world.queue.items()).map(({ issue }) => issue)).toEqual([8]);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["held as an outsider's", () => (world.facts.set(7, OUTSIDE), world.queue.add(ask(7), USER))],
+    [
+      "held after its implementer ended",
+      async () => {
+        const { session } = await startedBy(ask(7), USER);
+        world.running.delete(session);
+        await watched();
+      },
+    ],
+    [
+      "done",
+      async () => {
+        await startedBy(ask(7), USER);
+        world.pr = { number: 3, state: "MERGED" };
+        await watched();
+      },
+    ],
+  ])("is done for one that is %s, for good", async (_what, given) => {
+    await given();
+    expect(["held", "done"]).toContain(stateOf(7));
+    expect(await world.queue.drop(ask(7), USER)).toContain("out of the queue");
+    expect(saved()).toEqual([]);
+    restart();
+    await looked();
+    expect(await world.queue.list()).toContain("empty");
   });
 
   const OUTSIDE = { ...INSIDE, isFromInside: false };

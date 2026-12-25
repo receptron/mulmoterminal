@@ -197,7 +197,7 @@ the terminal** in place of the start.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
-its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on: it is
+its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on (if only a shell is left in it, close that first): it is
 your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
 The list sees within some minutes that the PR was merged. Look at the
 issue's worktree before you start it anew: what the last implementer left is still there. When MulmoTerminal stopped just as an
@@ -299,13 +299,14 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | "I don't have the review tools" | The command ran in a project cell. Run it from a workspace cell. |
 | It stops at the review step asking about settings | The repository has no valid `review` key. Add `"review": {}`, or check Settings → Directory settings for *ignored*. |
 | A start is refused for the limit, and nothing of yours is running | Other sessions on this machine hold the places. Wait, raise `maxIssueSessions`, or ask the dispatcher to try again later. |
-| A start is refused: the issue already has a session | That issue's worktree has a conversation, running or stopped. Open it again and go on there. |
+| A start is refused: the issue already has a session | That issue's worktree has a conversation, running or stopped. Open it again and go on there. If only a shell is left in it, close that first. |
 | A review is refused: the reviewer's terminal was lost | The reviewer still runs, but nothing can be typed into it. Open its cell, then have the review asked for again. |
 | A worktree is kept though the PR was merged | Something is not on a remote, another branch is checked out in it, or a terminal is open in it. Remove it yourself when you are done there. |
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |
 | The queue says only a terminal the user opened may do that | The cell was started by an agent, or was open before the update. Open a new terminal and ask there. |
 | A start is refused: the last implementer is being settled | It has just ended and is being looked at or closed. Try again in a moment. |
-| Nothing starts, and the answer names a file | If it says that the saved queue could not be read, or is not as MulmoTerminal writes it: stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. If it could not be written, leave the file where it is, and see to the free space and the permissions of its folder; what is in the queue already goes on by itself, and anything that was refused has to be asked for again. |
+| Nothing starts, and the answer names a file called `issue-queue-…` | If it says that the saved queue could not be read, or is not as MulmoTerminal writes it: stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. If it could not be written, leave the file where it is, and see to the free space and the permissions of its folder. Then ask for the queue: what waits goes on by itself, one that is held after three failed starts has to be started by you, and anything that was refused has to be asked for again. |
+| A start is refused, and the answer names a file called `lone-agents-…` | MulmoTerminal keeps in it which agents it started, so that no two work in one worktree. Repair it. If you cannot, close every implementer and reviewer that still runs first, and only then move the file away: without it, a stopped agent could be started again beside one that works. |
 | The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
 | A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers that the dispatcher or the queue starts get the permissions described [above](#codex). |
 

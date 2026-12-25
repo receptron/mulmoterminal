@@ -99,11 +99,14 @@ function parsedOrNothing(text: string | null): { value: unknown } | null {
   }
 }
 
-/** What `file` holds now, or null when there is none. Throws when that cannot be told, or is not `isWhole`. */
-export function readWhole(file: string, isWhole: (saved: unknown) => boolean): unknown {
+const REPAIR = "Repair it, or move it away to start with none.";
+
+/** What `file` holds now, or null when there is none. Throws when that cannot be told, or is not `isWhole`; `repair` says what the
+ *  user can do then. */
+export function readWhole(file: string, isWhole: (saved: unknown) => boolean, repair = REPAIR): unknown {
   const saved = parsedOrNothing(textOf(file));
   if (saved === null || isWhole(saved.value)) return saved?.value ?? null;
-  throw new Error(`${file} is not as MulmoTerminal writes it. Repair it, or move it away to start with none.`);
+  throw new Error(`${file} is not as MulmoTerminal writes it. ${repair}`);
 }
 
 /** The records in `file`. One that is no JSON is set aside rather than written over; `what` names it in the log. */
@@ -126,9 +129,9 @@ export const savedJsonFile = <T>(file: string, what: string): SavedFile<T> => ({
 
 /** The same for records that must not be taken for none: what `isWhole` does not know is left where it is, and every read
  *  refused until somebody has looked at it. */
-export const strictJsonFile = <T>(file: string, isWhole: (saved: unknown) => boolean): SavedFile<T> => ({
+export const strictJsonFile = <T>(file: string, isWhole: (saved: unknown) => boolean, repair = REPAIR): SavedFile<T> => ({
   ...savedJsonFile<T>(file, file),
-  read: async () => readWhole(file, isWhole),
+  read: async () => readWhole(file, isWhole, repair),
 });
 
 const DEFAULT_BIND_HOST = "127.0.0.1";

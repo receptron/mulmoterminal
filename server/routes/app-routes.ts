@@ -184,7 +184,7 @@ import { startEventLoopLag } from "../infra/process/event-loop-lag.js";
 import { workspaceForRoute } from "./routeParams.js";
 import { reviewWorkspaces } from "./review-workspaces.js";
 import { git } from "../git/worktrees.js";
-import { mulmoterminalHome } from "../infra/fs/mulmoterminal-home.js";
+import { reviewWorktreesRootDir } from "../config/worktree/worktree-task.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { mountDevUiRedirect } from "../infra/http/dev-ui-redirect.js";
 import { clientPort } from "../../common/client-port.js";
@@ -305,7 +305,7 @@ const reviewSettingsOf = async (repo: string): Promise<ReviewSettings | string> 
 function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
   return reviewWorkspaces({
     cloneOf: cloneOfRepo,
-    root: () => path.join(mulmoterminalHome(), "review-worktrees"),
+    root: reviewWorktreesRootDir,
     worktree: {
       git: (args, cwd) => git(args, cwd),
       exists: existsSync,

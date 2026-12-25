@@ -14,6 +14,7 @@ import { keepForWork } from "../session/kept-for-work.js";
 import { devTerminalCwdsHydrated, placedSessionsHydrated, unplacedSessionsHydrated } from "../session/registry.js";
 import { showQuietly } from "../session/unplaced-announce.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
+import { keepLoneAgents, readLoneAgentsAgain } from "../session/lone-agents.js";
 import { keepUserSessions } from "../session/user-sessions.js";
 import { createIssueQueue, type IssueQueueOnHost } from "./issue-queue.js";
 import { isSavedQueue, restoredQueue } from "./queue-rules.js";
@@ -53,6 +54,7 @@ async function showAgain({ session, worktree }: IssueRun, agent: TerminalAgent):
 
 export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
   const file = perServerFile(MULMOTERMINAL_HOME, "issue-queue", BIND_HOST, PORT);
+  keepLoneAgents();
   const queue = createIssueQueue({
     ...host,
     file: strictJsonFile(file, isSavedQueue),
@@ -74,6 +76,7 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
 
 /** Looks again a while after each pass ends, so a slow gh never runs two at once. */
 export function startIssueQueue(queue: Pick<IssueQueueOnHost, "pass" | "notReady">): void {
+  readLoneAgentsAgain();
   // At once, since nothing can be started before it. A pass does it again when it fails.
   queue.notReady().catch((err: unknown) => console.error(`[issue-queue] ${messageOf(err)}`));
   const pass = (): void => {
