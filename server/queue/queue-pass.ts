@@ -13,7 +13,8 @@ import {
   ended,
   followed,
   isAskedAgain,
-  isLastTry,
+  hasTriesLeft,
+  whyFailed,
   isToGoOn,
   forgetOldDone,
   givenUp,
@@ -76,7 +77,9 @@ const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change): Pr
 export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, item: QueuedIssue, finished: IssueSessionEnd | null = null): IssueSession | null {
   const entry = followed(item, finished);
   if (entry === null) return null;
-  followInstead(deps.sessions, entry);
+  // Its starter may still have to be told of the end before: no work went on since.
+  if (finished !== null && isAskedAgain(item)) deps.sessions.set(entry.session, entry);
+  else followInstead(deps.sessions, entry);
   if (entry.parent !== null) deps.recordSpawn(entry.session, entry.parent);
   return entry;
 }
@@ -167,6 +170,8 @@ async function goOnWith(deps: QueuePassDeps, seen: QueuedIssue): Promise<void> {
   if (pr === PR_UNREADABLE) return notRead(deps, item);
   if (pr !== null && pr.state !== "OPEN") return settle(deps, item, pr.state === "MERGED" ? "merged" : "closed", pr.number);
   if (isTooOften(item)) return giveUp(deps, item, TOO_OFTEN, { pr: pr?.number ?? null });
+  // The server stopped before it was given up.
+  if (!hasTriesLeft(item)) return giveUp(deps, item, whyFailed(item), { pr: pr?.number ?? null });
   if (deps.isStopping() || !deps.starter().hasPlace()) return;
   const said = await deps.starter().goOn(item, sinceMs);
   if (typeof said === "string") await notGoneOn(deps, item, said, pr?.number ?? null);
@@ -177,7 +182,7 @@ async function notGoneOn(deps: QueuePassDeps, item: QueuedIssue, said: string, p
   if (now === item) {
     // It was refused, not tried.
     if (deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));
-  } else if (isLastTry(item) && now && isToGoOn(now) && now.run?.session === item.run?.session) await giveUp(deps, now, said, { pr });
+  } else if (now && isToGoOn(now) && !hasTriesLeft(now) && now.run?.session === item.run?.session) await giveUp(deps, now, said, { pr });
 }
 
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {

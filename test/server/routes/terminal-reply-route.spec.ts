@@ -185,7 +185,7 @@ describe("POST /api/terminal/:sessionId/reply", () => {
     const res = makeRes();
     await routes().post(request(SESSION, { text: "into the dialog" }), res);
     expect(res.statusCode).toBe(409);
-    expect(res.payload).toMatchObject({ reason: "question-open" });
+    expect(res.payload).toMatchObject({ reason: "question-open", error: expect.stringMatching(/first instructions are still to be typed.*try again later/) });
   });
 
   it("says that the reply is in the box, not to be sent again, when a dialog opened before its Enter", async () => {

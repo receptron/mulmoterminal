@@ -15,6 +15,7 @@ import {
   goOn,
   heldAs,
   looked,
+  noLongerSo,
   newWorld,
   onPage,
   prOf,
@@ -159,6 +160,26 @@ it.each([1, MAX_FAILED_STARTS])("tells its starter when the user takes it out of
   expect(told.mock.calls).toEqual([["dispatcher", expect.stringMatching(/took it out of the queue[^]*start the next issue/)]]);
 });
 
+it("is not tried once more when the server stopped right after its last try", async () => {
+  goOn.mockRejectedValue(new Error("no reviewer"));
+  interrupted();
+  for (let time = 1; time < MAX_FAILED_STARTS; time += 1) await looked();
+  let isStopped = Promise.resolve();
+  goOn.mockImplementationOnce(async () => {
+    isStopped = world.queue.stop();
+    throw new Error("no reviewer");
+  });
+  await settled();
+  await isStopped;
+  expect(saved()[0]).toMatchObject({ state: "queued", failedStarts: MAX_FAILED_STARTS });
+  expect(told).not.toHaveBeenCalled();
+  goOn.mockClear();
+  interrupted();
+  await looked();
+  expect([goOn.mock.calls.length, heldAs(7), told.mock.calls.length]).toEqual([0, "session-ended", 1]);
+  expect(saved()[0]?.detail).toContain("no reviewer");
+});
+
 it("does not tell its starter what that took out itself", async () => {
   world.limit = 0;
   world.users.add("dispatcher");
@@ -183,6 +204,22 @@ it.each([
   world.now += 31 * 60_000;
   await settled();
   expect([stateOf(7) === "queued", told.mock.calls.length]).toEqual([false, 1]);
+  // Its starter may not have been free for it until now.
+  expect(noLongerSo.map((isOver) => isOver())).toEqual([false]);
+});
+
+it("no longer says that it was given up once its work goes on after all", async () => {
+  goOn.mockRejectedValue(new Error("no reviewer"));
+  interrupted();
+  for (let time = 0; time < 2 * MAX_FAILED_STARTS; time += 1) {
+    if (time === MAX_FAILED_STARTS) await world.queue.startHeld(onPage(7));
+    await looked();
+  }
+  expect(noLongerSo.map((isOver) => isOver())).toEqual([false]);
+  goOn.mockReset().mockResolvedValue(undefined);
+  await world.queue.startHeld(onPage(7));
+  await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
+  expect(noLongerSo.map((isOver) => isOver())).toEqual([true]);
 });
 
 it("goes on once more when the server stops while it is about to", async () => {

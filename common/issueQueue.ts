@@ -116,7 +116,8 @@ const AFTER_IT_BEGAN: readonly unknown[] = ["running", "closed-unmerged", "sessi
 /** What an issue stands at goes with whether work on it has begun: as the server writes it, and in no other way. */
 const isWhole = ({ state, run, held, beganAtMs, failedStarts }: Record<string, unknown>): boolean => {
   if ((state === "held") !== (held !== null)) return false;
-  const maxFailed = state === "queued" ? MAX_FAILED_STARTS - 1 : MAX_FAILED_STARTS;
+  // One with a run is given up by the queue's next pass.
+  const maxFailed = state === "queued" && run === null ? MAX_FAILED_STARTS - 1 : MAX_FAILED_STARTS;
   if (!isCount(failedStarts) || failedStarts > maxFailed) return false;
   const standsAt = held ?? state;
   // One with a run is gone on with.

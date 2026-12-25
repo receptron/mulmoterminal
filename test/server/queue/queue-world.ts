@@ -72,6 +72,8 @@ export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
 export const noteRecorded = vi.fn<IssueQueueDeps["noteRecorded"]>();
 export const showAgain = vi.fn<IssueQueueDeps["showAgain"]>();
 export const told = vi.fn<(parent: string, text: string) => void>();
+/** Whether each of these, when its starter is not free yet, needs no saying any more. */
+export const noLongerSo: (() => boolean)[] = [];
 export const removeWorktree = vi.fn<(worktree: string) => Promise<void>>();
 
 export const isRunning = (session: string): boolean => world.running.has(session);
@@ -176,7 +178,10 @@ const watchDeps = (): IssueSessionWatchDeps => ({
   lookAtSessions: async () => world.canLook,
   prOf,
   blocked: async () => false,
-  deliver: async (parent, text) => told(parent, text),
+  deliver: async (parent, text, isOver) => {
+    noLongerSo.push(isOver);
+    told(parent, text);
+  },
   tellHeld: async () => undefined,
   noteEnded: world.queue.noteEnded,
   closeFinished: (entry) => closedAs(entry, { holdsPlace: true }),
@@ -240,6 +245,7 @@ export function newWorld(): void {
     world.running.add(run.session);
     if (world.sendsSeed) onSeedSent();
   });
+  noLongerSo.length = 0;
   [recordSpawn, noteRecorded, told, removeWorktree].forEach((fn) => fn.mockReset());
   prOf.mockReset().mockImplementation(async () => {
     await world.prDelay;
