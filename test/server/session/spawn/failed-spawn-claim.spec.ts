@@ -8,15 +8,10 @@
 // process it would have picked up is still running with the url it was given, so its record stays.
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
-import { makeTempDir } from "../../../support/tempDir";
+import os from "node:os";
 import type { SpawnDeps } from "../../../../server/session/spawn/spawn-deps.js";
 
-// The registry derives MULMOTERMINAL_HOME from the home directory at import time and persists the
-// claim log, so HOME is pointed somewhere disposable before anything imports it.
-const HOME = makeTempDir("mt-failed-spawn-claim-");
-const REAL_HOME = process.env.HOME;
-process.env.HOME = HOME;
+const HOME = os.homedir();
 
 const pty = vi.hoisted(() => ({ fails: false, reattaching: false }));
 const SPAWN_FAILURE = "tmux: command not found";
@@ -44,9 +39,6 @@ const { createCopilotSpawner } = await import("../../../../server/session/spawn/
 
 afterAll(async () => {
   await whenSessionStatePersisted();
-  if (REAL_HOME === undefined) delete process.env.HOME;
-  else process.env.HOME = REAL_HOME;
-  rmSync(HOME, { recursive: true, force: true });
 });
 
 const deps: SpawnDeps = {
