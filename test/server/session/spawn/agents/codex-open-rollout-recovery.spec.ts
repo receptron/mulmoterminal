@@ -2,7 +2,7 @@
 // The walk from a session to the rollout its processes hold open (#3283), with the three listings
 // injected: which pids are asked about, and that a listing nobody could take attributes nothing.
 import { describe, it, expect, vi } from "vitest";
-import { findOpenCodexRollout, type OpenRolloutProbe } from "../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js";
+import { findOpenCodexRollout, findRolloutOfAgentPane, type OpenRolloutProbe } from "../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js";
 
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01";
 const ROOT = "/home/.codex/sessions";
@@ -57,5 +57,16 @@ describe("findOpenCodexRollout", () => {
   it("compares against the resolved root lsof prints", async () => {
     const probe = probeWith({ canonical: () => "/private/home/.codex/sessions", openFiles: async () => [ROLLOUT.replace("/home", "/private/home")] });
     expect(await findOpenCodexRollout(SID, ROOT, new Set(), probe)).toBe(ROLLOUT);
+  });
+});
+
+describe("findRolloutOfAgentPane", () => {
+  it("finds what is open under the pane", async () => {
+    expect(await findRolloutOfAgentPane(SID, ROOT, new Set(), probeWith())).toBe(ROLLOUT);
+  });
+
+  it("tells an agent's pane that is gone from a tmux that did not answer", async () => {
+    expect(await findRolloutOfAgentPane(SID, ROOT, new Set(), probeWith({ listPanePids: async () => new Map() }))).toBeUndefined();
+    expect(await findRolloutOfAgentPane(SID, ROOT, new Set(), probeWith({ listPanePids: async () => null }))).toBeNull();
   });
 });

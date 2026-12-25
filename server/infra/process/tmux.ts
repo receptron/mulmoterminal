@@ -759,7 +759,7 @@ export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
 // The permission answer's guard sits beside its write, so it must be synchronous; this bounds how
 // long a stalled tmux can hold the event loop there (twice: one probe per half).
 const KEY_ROUTE_TIMEOUT_MS = 500;
-export const tmuxQuick = (args: string[], input?: string) =>
+const tmuxQuick = (args: string[], input?: string) =>
   spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args], { timeoutMs: KEY_ROUTE_TIMEOUT_MS, ...(input === undefined ? {} : { input }) });
 
 const paneProbe = (id: string) => ["display-message", "-p", "-t", tmuxPaneTarget(id), KEY_ROUTE_PANE_FORMAT];
@@ -972,9 +972,9 @@ export async function tmuxPanePidsAsync(): Promise<Map<number, string> | null> {
 }
 
 /** The same listing grouped by session: a session split into panes has a root per pane. Empty, not
- *  null, when tmux holds nothing — no server yet is no sessions, not a failure. */
-export async function tmuxPanePidsBySessionAsync(): Promise<Map<string, number[]> | null> {
-  const r = await tmuxAsync(["list-panes", "-a", "-F", "#{pane_pid} #{session_name}"]);
+ *  null, when tmux holds nothing — no server yet is no sessions, not a failure. *  `ofAgents` leaves out a shell that the user has beside the agent. */
+export async function tmuxPanePidsBySessionAsync(ofAgents = false): Promise<Map<string, number[]> | null> {
+  const r = await tmuxAsync(["list-panes", "-a", "-F", ofAgents ? `#{?${IS_AGENTS_PANE_FORMAT},#{pane_pid} #{session_name},}` : "#{pane_pid} #{session_name}"]);
   if (tmuxHoldsNothing(r)) return new Map<string, number[]>();
   if (r.status !== 0) return null;
   const bySession = new Map<string, number[]>();

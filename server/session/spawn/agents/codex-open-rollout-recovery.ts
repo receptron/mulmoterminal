@@ -17,14 +17,13 @@ export interface OpenRolloutProbe {
 }
 
 const LIVE_PROBE: OpenRolloutProbe = {
-  listPanePids: tmuxPanePidsBySessionAsync,
+  listPanePids: () => tmuxPanePidsBySessionAsync(),
   listProcesses: listProcessRows,
   openFiles: writableFilesOf,
   canonical: canonicalPath,
 };
 
-async function sessionProcessTree(sessionId: string, probe: OpenRolloutProbe): Promise<number[]> {
-  const panes = (await probe.listPanePids())?.get(sessionId) ?? [];
+async function processesUnder(panes: readonly number[], probe: OpenRolloutProbe): Promise<number[]> {
   if (panes.length === 0) return [];
   const rows = await probe.listProcesses();
   if (rows === null) return [];
@@ -40,7 +39,24 @@ export async function findOpenCodexRollout(
   claimed: ReadonlySet<string>,
   probe: OpenRolloutProbe = LIVE_PROBE,
 ): Promise<string | null> {
-  const pids = await sessionProcessTree(sessionId, probe);
+  return rolloutOpenUnder((await probe.listPanePids())?.get(sessionId) ?? [], root, claimed, probe);
+}
+
+/** The same of the agent's own pane alone, or undefined once tmux has no such pane. */
+export async function findRolloutOfAgentPane(
+  sessionId: string,
+  root: string,
+  claimed: ReadonlySet<string>,
+  probe: OpenRolloutProbe = { ...LIVE_PROBE, listPanePids: () => tmuxPanePidsBySessionAsync(true) },
+): Promise<string | null | undefined> {
+  const panes = await probe.listPanePids();
+  if (panes === null) return null;
+  const own = panes.get(sessionId);
+  return own && rolloutOpenUnder(own, root, claimed, probe);
+}
+
+async function rolloutOpenUnder(panes: readonly number[], root: string, claimed: ReadonlySet<string>, probe: OpenRolloutProbe): Promise<string | null> {
+  const pids = await processesUnder(panes, probe);
   if (pids.length === 0) return null;
   const open = await probe.openFiles(pids);
   return open === null ? null : pickOpenRollout(open, { listed: root, canonical: probe.canonical(root) }, claimed);

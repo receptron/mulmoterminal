@@ -179,7 +179,7 @@ const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 // codex persists a session's rollout only AFTER its first user turn (like claude's transcript),
 // so we watch for the whole session — not just at spawn — until the rollout appears, then read
-// its minted id. Stops when the caller says so (isCancelled), so it can't outlive its agent. No
+// its minted id. Stops when the session is gone (isCancelled) so it can't outlive the pty. No
 // deadline unless one is asked for: a first prompt can come hours after the cell opened.
 export async function watchForCodexSession(
   root: string,

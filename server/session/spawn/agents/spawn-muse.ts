@@ -20,9 +20,7 @@ import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { claimedMuseSessions, museConversations, rememberMuseSession } from "../../registry.js";
-import { lookAgainLater, mayGuessFor, mayLookFor, mayRecordFor } from "../../conversation-look.js";
-import type { PtyEntry } from "../../types.js";
+import { claimedMuseSessions, ptys, rememberMuseSession } from "../../registry.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 
@@ -32,16 +30,10 @@ import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
 export function createMuseSpawner(deps: SpawnDeps) {
-  function captureMuseSession(sessionId: string, entry: PtyEntry, cwd: string, before: ReadonlySet<string>): void {
-    const goesOn = () => mayLookFor(sessionId, entry) && mayGuessFor(sessionId, entry, "its directory");
-    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !goesOn() })
+  function captureMuseSession(sessionId: string, cwd: string, before: ReadonlySet<string>): void {
+    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !ptys.has(sessionId) })
       .then((id) => {
         if (!id) return;
-        if (!goesOn() || !mayRecordFor(sessionId, entry)) {
-          claimedMuseSessions.delete(id);
-          lookAgainLater(goesOn, () => captureMuseSession(sessionId, entry, cwd, before));
-          return;
-        }
         claimedMuseSessions.add(id);
         rememberMuseSession(sessionId, id, cwd);
         deps.publishActivity(sessionId);
@@ -50,10 +42,8 @@ export function createMuseSpawner(deps: SpawnDeps) {
       .catch(() => {});
   }
 
-  const spawnMusePty: SpawnDirectoryMcpPty = (sessionId, ws, resolvedConversationId, cwd, options) => {
+  const spawnMusePty: SpawnDirectoryMcpPty = (sessionId, ws, resumeConversationId, cwd, options) => {
     const { mcpGroups, initialPrompt = null } = options;
-    // Asked again: the look for a session that had lost its terminal may have found it since the caller did.
-    const resumeConversationId = resolvedConversationId ?? museConversations.get(sessionId)?.conversationId ?? null;
 
     // Registered on EVERY path, including a tmux reattach — which is where this differs from the
     // two agents that write a config file in the directory, and the difference is not a detail.
@@ -124,7 +114,8 @@ export function createMuseSpawner(deps: SpawnDeps) {
     } else if (beforePromise) {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       beforePromise.then((realBefore) => {
-        if (mayLookFor(sessionId, entry)) captureMuseSession(sessionId, entry, cwd, realBefore);
+        if (!ptys.has(sessionId)) return;
+        captureMuseSession(sessionId, cwd, realBefore);
       });
     }
 
