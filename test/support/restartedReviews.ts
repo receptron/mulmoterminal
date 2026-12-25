@@ -66,7 +66,7 @@ interface World {
   /** The user has something open beside them, and they were started here. */
   beside: Set<string>;
   /** Runs while the pull request is read. */
-  asPrRead: () => void;
+  asPrRead: () => void | Promise<void>;
   /** Runs while a reviewer is being started. */
   asStarting: () => void;
   /** Runs while the author's line waits for its turn. */
@@ -186,7 +186,7 @@ const host = (whileUp: WhileUp) =>
     isSettled: async () => world.isSettled,
     settingsOf: async () => ({ reviewer: "codex", maxRounds: 3, requiredLgtm: 1, skill: "s" }),
     prState: async () => {
-      world.asPrRead();
+      await world.asPrRead();
       return world.isPrSlow ? new Promise(() => undefined) : { open: true, head: world.head, ci: "passing" };
     },
     isRunning: (session) => world.running.has(session),

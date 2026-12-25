@@ -350,7 +350,7 @@ it("looks whether a reviewer with no terminal here still runs before it speaks o
   await stoppedInRound1();
   const next = server();
   await next.resume();
-  world.asPrRead = () => world.endedUnseen.add(REVIEWER);
+  world.asPrRead = () => void world.endedUnseen.add(REVIEWER);
   world.reply = `REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`;
   await told(1);
   expect(world.toAuthor[0]).toMatch(/--comments/);
@@ -400,6 +400,26 @@ it("leaves alone what the user has beside a reviewer that starts while its autho
   await Promise.all(ends);
   logged.mockRestore();
   expect([ends.length, only.loops.size, world.closed, world.dropped]).toEqual([1, 0, [], []]);
+});
+
+it("still knows for the next server of an author opened after both of two requests that overlapped", async () => {
+  const only = server();
+  await only.resume();
+  world.reply = LGTM;
+  await only.ask("requestReview");
+  await told(1);
+  only.openedAnew(AUTHOR);
+  world.asPrRead = async () => {
+    world.asPrRead = () => undefined;
+    world.head = NEXT;
+    expect(await only.ask("requestReview")).toMatch(/Round 2 of/);
+    only.openedAnew(AUTHOR);
+    world.reply = "No verdict.";
+    await told(2);
+    await aWhile();
+  };
+  expect(await only.ask("requestReview")).toMatch(/Round 3 of/);
+  await vi.waitFor(() => expect(JSON.parse(world.saved ?? "[]")).toMatchObject([{ launches: 3, openedAnew: [AUTHOR] }]));
 });
 
 it("ends the review of an author that is gone only for a request that is not refused", async () => {

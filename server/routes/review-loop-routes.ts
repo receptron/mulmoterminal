@@ -273,12 +273,13 @@ async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string, closeIf
 
 type Checked = { settings: ReviewSettings; head: string };
 /** The loop a request found. `openedAnew`: how many it had noted by then, for whoever was in those sessions asked for the round, which nobody that came
- *  later did. */
+ *  later did. A launch since begins that list anew. */
 interface Asked {
   loop: ReviewLoop | undefined;
   openedAnew: number;
+  launches: number;
 }
-const askedOf = (loop: ReviewLoop | undefined): Asked => ({ loop, openedAnew: loop?.openedAnew?.length ?? 0 });
+const askedOf = (loop: ReviewLoop | undefined): Asked => ({ loop, openedAnew: loop?.openedAnew?.length ?? 0, launches: loop?.launches ?? 0 });
 type NamedRequest = ReviewTarget & { reviewer: string };
 
 /** The settings and the open PR's head, unless the loop already on it refuses this round. `reviewer`
@@ -367,8 +368,9 @@ function launch(
   isWith = "was sent to",
 ): string {
   const round = loop.rounds.length + 1;
+  const { asked } = checked;
+  const since = loop.openedAnew?.slice(loop.launches === asked.launches ? asked.openedAnew : 0) ?? [];
   loop.launches += 1;
-  const since = loop.openedAnew?.slice(checked.asked.openedAnew) ?? [];
   delete loop.openedAnew;
   if (since.length > 0) loop.openedAnew = since;
   const dir = deps.dirOf(loop.reviewer);
