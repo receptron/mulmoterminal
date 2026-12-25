@@ -6,7 +6,8 @@ import { heldSessions, isOpenedAnew, noteAgentKept } from "../session/agents-at-
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
-import { devTerminalCwdsHydrated, markSessionPlaced, ptys, sessionCwd } from "../session/registry.js";
+import { devTerminalCwdsHydrated, markSessionPlaced, ptys, sessionCwd, unplacedSessionRows, withholdUnplaced } from "../session/registry.js";
+import { announceUnplaced } from "../session/unplaced-announce.js";
 import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
 import { keepReviewLoops, reviewersIn, type KeptLoops } from "./review-loops-kept.js";
 
@@ -23,8 +24,10 @@ function savedReviewers(file: string): (session: string) => boolean {
   };
 }
 
-type KeptDeps = Pick<KeptLoops, "noteSent"> &
-  Pick<ReviewLoopRouteDeps, "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "retireReviewer" | "dirOf" | "adoptReviewer" | "savedTurnReader">;
+type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & Pick<
+    ReviewLoopRouteDeps,
+    "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "isOpenedAnew" | "retireReviewer" | "dirOf" | "adoptReviewer" | "savedTurnReader"
+  >;
 
 export function reviewLoopsOnHost(): KeptDeps {
   const file = perServerFile(MULMOTERMINAL_HOME, "review-loops", BIND_HOST, PORT);
@@ -34,7 +37,17 @@ export function reviewLoopsOnHost(): KeptDeps {
   const isSaved = savedReviewers(file);
   // For the sweep of idle sessions at boot, which comes before anything is taken up.
   keepForWork("saved-reviews", (session) => !isTakenUp && isSaved(session));
+  // A page would start one that has ended again, in the folder its replacement needs.
+  let areOffered = false;
+  withholdUnplaced((session) => !areOffered && isSaved(session));
   return {
+    offerReviewers: () => {
+      const before = unplacedSessionRows().map(({ id }) => id);
+      areOffered = true;
+      unplacedSessionRows()
+        .filter(({ id }) => !before.includes(id))
+        .forEach(({ id }) => announceUnplaced(id));
+    },
     loops: kept.loops,
     saveLoops: kept.save,
     noteSent: kept.noteSent,
@@ -49,7 +62,8 @@ export function reviewLoopsOnHost(): KeptDeps {
       isTakenUp = await heldSessions.look();
       return isTakenUp;
     },
-    runsOn: (session) => heldSessions.has(session) && !isOpenedAnew(session),
+    runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),
+    isOpenedAnew,
     retireReviewer: markSessionPlaced,
     dirOf: (session) => ptys.get(session)?.cwd ?? sessionCwd(session),
     adoptReviewer: ({ reviewer, agent, dir }) => {

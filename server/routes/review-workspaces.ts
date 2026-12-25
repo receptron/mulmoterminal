@@ -23,6 +23,15 @@ export interface ReviewWorkspaceDeps {
 
 const NOT_OURS = "its worktree is not one this server made";
 
+async function whyTaken(deps: ReviewWorkspaceDeps, workspace: string): Promise<string | null> {
+  try {
+    await deps.requireNoAgentIn(workspace);
+    return null;
+  } catch (err) {
+    return `${messageOf(err)} (a session of an earlier review may have been opened again: ask the user to close its cell, then request the review again)`;
+  }
+}
+
 export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
   // The clone each worktree was made from: `git worktree` is asked from there, and the repository's
   // default clone may have changed since.
@@ -44,12 +53,9 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
   };
   const startIn = async (workspace: string, clone: string, spec: Parameters<ReviewWorkspaces["start"]>[0]): ReturnType<ReviewWorkspaces["start"]> => {
     // The checkout below throws away what is there. One could not be closed, was left by a server before, or is the user's.
-    await deps.requireNoAgentIn(workspace).catch((err: unknown) => {
-      throw new Error(
-        `${messageOf(err)} (a session of an earlier review may have been opened again: ask the user to close its cell, then request the review again)`,
-      );
-    });
-    const placed = await checkoutReviewHead(deps.worktree, clone, workspace, spec.pr, spec.head);
+    const taken = await whyTaken(deps, workspace);
+    if (taken !== null) return taken;
+    const placed = await checkoutReviewHead(deps.worktree, clone, workspace, spec.pr, spec.head, () => whyTaken(deps, workspace));
     if (placed !== null) return placed;
     cloneOfWorkspace.set(workspace, clone);
     try {
@@ -75,11 +81,13 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
       const workspace = reviewWorktreeDir(deps.root(), spec.repo, spec.pr);
       return inTurn(workspace, () => startIn(workspace, clone, spec));
     },
-    move: async ({ workspace, pr }, head) => {
+    move: async ({ workspace, pr }, head, isWanted) => {
       if (workspace === null) return NOT_OURS;
       return inTurn(workspace, async () => {
         const clone = cloneOfWorkspace.get(workspace);
-        return clone === undefined ? NOT_OURS : checkoutReviewHead(deps.worktree, clone, workspace, pr, head);
+        return clone === undefined
+          ? NOT_OURS
+          : checkoutReviewHead(deps.worktree, clone, workspace, pr, head, async () => (isWanted() ? null : "its review ended meanwhile"));
       });
     },
     drop: async ({ workspace }) => {

@@ -3,7 +3,17 @@ import type { ReviewLoopRouteDeps } from "../../server/routes/review-loop-routes
 /** For review loops that no restart of the server is tried on, with input boxes that are empty. */
 export const noLoopsKept: Pick<
   ReviewLoopRouteDeps,
-  "textLeft" | "holdMark" | "saveLoops" | "restoreLoops" | "isSettled" | "adoptReviewer" | "runsOn" | "retireReviewer" | "dirOf" | "savedTurnReader"
+  | "textLeft"
+  | "holdMark"
+  | "saveLoops"
+  | "restoreLoops"
+  | "isSettled"
+  | "adoptReviewer"
+  | "runsOn"
+  | "isOpenedAnew"
+  | "retireReviewer"
+  | "dirOf"
+  | "savedTurnReader"
 > = {
   textLeft: () => false,
   holdMark: () => "",
@@ -11,6 +21,7 @@ export const noLoopsKept: Pick<
   restoreLoops: async () => [],
   isSettled: async () => true,
   runsOn: () => true,
+  isOpenedAnew: () => false,
   retireReviewer: () => undefined,
   dirOf: () => null,
   adoptReviewer: () => undefined,

@@ -51,6 +51,10 @@ export interface ReviewLoop {
   workspace: string | null;
   rounds: ReviewRound[];
   running: boolean;
+  /** Its last round is over, and the pull request is being read for the author's line about it. Not for a later server. */
+  describing?: true;
+  /** Its author's session was opened anew before it was known whose the reviewer is: the review is over. */
+  authorGone?: true;
   /** Rounds that went to a reviewer, those that ended with no verdict to record too. */
   launches: number;
   /** The clone `workspace` was made from. */
@@ -152,16 +156,21 @@ export interface RoundRequest {
   head: string;
 }
 
+const stillRunning = ({ rounds, repo, pr }: ReviewLoop): string =>
+  `Round ${rounds.length + 1} of ${repo}#${pr} is still running; you will be told when it ends.`;
+
 /** Why this round may not start, or null when it may. Checked against the loop already running on
  *  the PR, so one reviewer stays with one PR and a head that was turned down is not asked about again. */
 export function roundRefusal(loop: ReviewLoop | undefined, request: RoundRequest, settings: ReviewSettings): string | null {
   if (loop === undefined) return null;
   if (loop.author !== request.author) return `Another session is running the review of ${loop.repo}#${loop.pr}.`;
-  if (!hasReviewer(loop) && request.reviewer !== "" && !loop.running)
+  if (loop.describing) return `Round ${loop.rounds.length} of ${loop.repo}#${loop.pr} has just ended; you will be told how in a moment.`;
+  if (!hasReviewer(loop) && loop.running) return stillRunning(loop);
+  if (!hasReviewer(loop) && request.reviewer !== "")
     return `The reviewer of ${loop.repo}#${loop.pr} has ended. Call requestReview without \`reviewer\` to have one started, or endReview first to name another.`;
   if (loop.reviewer !== request.reviewer)
     return `${loop.repo}#${loop.pr} is reviewed by session ${loop.reviewer}; one reviewer stays with one PR. Call endReview first to start over with another.`;
-  if (loop.running) return `Round ${loop.rounds.length + 1} of ${loop.repo}#${loop.pr} is still running; you will be told when it ends.`;
+  if (loop.running) return stillRunning(loop);
   if (loop.rounds.length >= settings.maxRounds)
     return `${loop.repo}#${loop.pr} has had ${loop.rounds.length} review rounds, the most this repository allows. Ask the user how to go on.`;
   const last = loop.rounds.at(-1);

@@ -326,7 +326,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
 
 export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueWork {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
-  const { noteSent, ...kept } = reviewLoopsOnHost();
+  const { noteSent, offerReviewers, ...kept } = reviewLoopsOnHost();
   const rememberSent = (child: string, text: string): void => {
     spawnedSessions.rememberSent(child, text);
     noteSent(child, text);
@@ -369,7 +369,10 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     reviews
       .resume()
       .catch((err: unknown) => console.error(`[requestReview] the reviews of before could not go on: ${messageOf(err)}`))
-      .finally(work.start);
+      .finally(() => {
+        offerReviewers();
+        work.start();
+      });
   };
   return { queue: work.queue, start };
 }

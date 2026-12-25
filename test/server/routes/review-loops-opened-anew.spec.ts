@@ -1,0 +1,170 @@
+// @vitest-environment node
+// Sessions of a review that went over a restart of the server (#4308), when somebody opens them again: whoever is in
+// them then is not the agent the review names.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AUTHOR,
+  aWhile,
+  HEAD,
+  LGTM,
+  newWorld,
+  NEXT,
+  REVIEWER,
+  server,
+  stoppedInRound1,
+  stopServers,
+  told,
+  world,
+  type Server,
+} from "../../support/restartedReviews.js";
+
+const SECOND = "3e0a5f41-4444-4555-8666-c77788889999";
+
+beforeEach(newWorld);
+afterEach(stopServers);
+
+describe("a session of before that is opened anew once the review goes on", () => {
+  async function goesOn(): Promise<Server> {
+    await stoppedInRound1();
+    const next = server();
+    await next.resume();
+    return next;
+  }
+
+  it("ends the review when it is the author's", async () => {
+    const next = await goesOn();
+    next.openedAnew(AUTHOR);
+    world.reply = LGTM;
+    await vi.waitFor(() => expect(world.closed).toEqual([REVIEWER]));
+    await aWhile();
+    expect([next.loops.size, world.toAuthor, next.spawned.parentOf(REVIEWER)]).toEqual([0, [], undefined]);
+  });
+
+  it("is no reviewer any more when it was one: not addressed, not closed, and given no cell", async () => {
+    const next = await goesOn();
+    next.openedAnew(REVIEWER);
+    await told(1);
+    expect(world.toAuthor[0]).toMatch(/Call requestReview again without `reviewer`/);
+    expect([next.spawned.parentOf(REVIEWER), next.spawned.lastSentTo(REVIEWER), world.retired]).toEqual([undefined, undefined, [REVIEWER]]);
+    expect(await next.ask("requestReview", { reviewer: REVIEWER })).not.toMatch(/was sent/);
+    expect(await next.ask("endReview")).toMatch(/Its reviewer had ended already/);
+    expect([world.closed, world.dropped]).toEqual([[], []]);
+  });
+
+  it("gets no round that was being typed as it was opened", async () => {
+    world.reply = LGTM;
+    const next = await goesOn();
+    await told(1);
+    world.head = NEXT;
+    world.asTyped = () => next.openedAnew(REVIEWER);
+    expect(await next.ask("requestReview")).toMatch(/no result will come/);
+    expect(next.loops.get("owner/repo#7")).toMatchObject({ running: false, reviewer: "", launches: 1 });
+  });
+
+  it("changes nothing for a review that was asked for here", async () => {
+    const only = server();
+    await only.ask("requestReview");
+    only.openedAnew(REVIEWER);
+    only.openedAnew(AUTHOR);
+    world.reply = LGTM;
+    await told(1);
+    expect(only.loops.get("owner/repo#7")?.reviewer).toBe(REVIEWER);
+  });
+
+  it("is no reviewer any more either when it was started for the review here", async () => {
+    const next = await goesOn();
+    next.openedAnew(REVIEWER);
+    await told(1);
+    world.reviewers = [SECOND];
+    expect(await next.ask("requestReview")).toMatch(/Round 1 of/);
+    next.openedAnew(SECOND);
+    await told(2);
+    expect(await next.ask("endReview")).toMatch(/Its reviewer had ended already/);
+    expect([world.closed, next.spawned.parentOf(SECOND)]).toEqual([[], undefined]);
+  });
+
+  it("keeps its files when it is opened while they are being moved to the next head", async () => {
+    world.reply = LGTM;
+    const next = await goesOn();
+    await told(1);
+    world.head = NEXT;
+    world.asMoved = () => next.openedAnew(REVIEWER);
+    expect(await next.ask("requestReview")).toMatch(/wanted no more/);
+    expect(next.loops.get("owner/repo#7")).toMatchObject({ running: false, reviewer: "" });
+  });
+
+  it("is not addressed by the author after the review was ended either", async () => {
+    const next = await goesOn();
+    await next.ask("endReview");
+    expect(next.spawned.parentOf(REVIEWER)).toBe(AUTHOR);
+    next.openedAnew(REVIEWER);
+    expect([next.spawned.parentOf(REVIEWER), next.spawned.lastSentTo(REVIEWER)]).toEqual([undefined, undefined]);
+  });
+
+  it("is not addressed by the author when another reviewer had taken its place", async () => {
+    const next = await goesOn();
+    world.running.delete(REVIEWER);
+    await told(1);
+    world.reviewers = [SECOND];
+    expect(await next.ask("requestReview")).toMatch(/Round 1 of/);
+    next.openedAnew(REVIEWER);
+    expect([next.spawned.parentOf(REVIEWER), next.spawned.parentOf(SECOND)]).toEqual([undefined, AUTHOR]);
+    expect(next.loops.get("owner/repo#7")?.reviewer).toBe(SECOND);
+  });
+
+  it("is not closed when it is opened while its review waits to end it", async () => {
+    const next = await goesOn();
+    const end = next.ask("endReview");
+    next.openedAnew(REVIEWER);
+    await end;
+    expect([world.closed, world.dropped.map(({ workspace }) => workspace)]).toEqual([[], [null]]);
+  });
+
+  it.each([
+    ["the reviewer's", REVIEWER, /Call requestReview again without `reviewer`/],
+    ["the author's", AUTHOR, null],
+  ])("is still a new one to the server after next, when %s was opened before it was known who runs", async (_whose, session, line) => {
+    await stoppedInRound1();
+    world.isSettled = false;
+    const second = server();
+    void second.resume();
+    await aWhile();
+    second.openedAnew(session);
+    await second.stop();
+    world.isSettled = true;
+    const third = server();
+    await third.resume();
+    await aWhile();
+    expect(world.toAuthor.map((text) => line?.test(text))).toEqual(line === null ? [] : [true]);
+    expect([third.loops.size, world.closed]).toEqual(line === null ? [0, [REVIEWER]] : [1, []]);
+  });
+
+  it("is noticed also when a page was faster than the file", async () => {
+    await stoppedInRound1();
+    world.reopened.add(AUTHOR);
+    world.isSettled = false;
+    const second = server();
+    void second.resume();
+    await vi.waitFor(() => expect(JSON.parse(world.saved ?? "[]")).toMatchObject([{ authorGone: true }]));
+  });
+});
+
+it("writes the author's line anew when the reviewer ends while it waits for its turn at the terminal", async () => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  world.asOffered = () => next.openedAnew(REVIEWER);
+  world.reply = `REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`;
+  await told(1);
+  expect(world.toAuthor[0]).toMatch(/--comments/);
+  expect(world.toAuthor[0]).not.toMatch(/waitForSessionReply/);
+});
+
+it("refuses the next round, while the last is being described, with that one's number", async () => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  const loop = next.loops.get("owner/repo#7");
+  Object.assign(loop ?? {}, { rounds: [{ head: HEAD, verdict: "lgtm" }], describing: true });
+  expect(await next.ask("requestReview")).toMatch(/Round 1 of owner\/repo#7 has just ended/);
+});

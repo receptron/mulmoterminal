@@ -70,7 +70,7 @@ describe("reviewWorkspaces.start", () => {
   it("touches nothing where somebody works, or may work", async () => {
     const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockRejectedValue(new Error("session s already works in it"));
     const { workspaces, gitCalls, spawn } = setup({ requireNoAgentIn });
-    await expect(workspaces.start(SPEC)).rejects.toThrow("session s already works in it");
+    expect(await workspaces.start(SPEC)).toMatch(/session s already works in it.*ask the user to close its cell/);
     expect(requireNoAgentIn).toHaveBeenCalledWith(WORKSPACE);
     expect(gitCalls).toEqual([]);
     expect(spawn).not.toHaveBeenCalled();
@@ -109,14 +109,34 @@ describe("reviewWorkspaces.move / drop", () => {
     const { workspaces, gitCalls } = setup();
     const started = await workspaces.start(SPEC);
     if (typeof started === "string") throw new Error(started);
-    expect(await workspaces.move(loopOn(started.workspace), NEXT)).toBeNull();
+    expect(await workspaces.move(loopOn(started.workspace), NEXT, () => true)).toBeNull();
     expect(gitCalls.at(-1)).toEqual([started.workspace, `checkout --quiet --force --detach ${NEXT}`]);
+  });
+
+  it("overwrites nothing for a round that is wanted no more by the time it was fetched", async () => {
+    const { workspaces, gitCalls, present } = setup();
+    present.add(WORKSPACE);
+    workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/repo" });
+    expect(await workspaces.move(loopOn(WORKSPACE), NEXT, () => false)).toMatch(/ended meanwhile/);
+    expect(gitCalls.some(([, args]) => args.startsWith("checkout"))).toBe(false);
+  });
+
+  it("overwrites nothing for a new reviewer when somebody came to work there meanwhile", async () => {
+    const requireNoAgentIn = vi
+      .fn<(dir: string) => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(new Error("session s already works in it"));
+    const { workspaces, gitCalls, present, spawn } = setup({ requireNoAgentIn });
+    present.add(WORKSPACE);
+    expect(await workspaces.start(SPEC)).toMatch(/already works in it/);
+    expect(gitCalls.some(([, args]) => args.startsWith("checkout"))).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("refuses to move or remove a directory it did not make", async () => {
     const { workspaces, gitCalls } = setup();
-    expect(await workspaces.move(loopOn("/elsewhere"), NEXT)).toMatch(/not one this server made/);
-    expect(await workspaces.move(loopOn(null), NEXT)).toMatch(/not one this server made/);
+    expect(await workspaces.move(loopOn("/elsewhere"), NEXT, () => true)).toMatch(/not one this server made/);
+    expect(await workspaces.move(loopOn(null), NEXT, () => true)).toMatch(/not one this server made/);
     await workspaces.drop(loopOn("/elsewhere"));
     await workspaces.drop(loopOn(null));
     expect(gitCalls).toEqual([]);
@@ -126,7 +146,7 @@ describe("reviewWorkspaces.move / drop", () => {
     const { workspaces, gitCalls, present } = setup();
     present.add(WORKSPACE);
     workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/of-before" });
-    expect(await workspaces.move(loopOn(WORKSPACE), NEXT)).toBeNull();
+    expect(await workspaces.move(loopOn(WORKSPACE), NEXT, () => true)).toBeNull();
     await workspaces.drop(loopOn(WORKSPACE));
     expect(gitCalls.at(-1)).toEqual(["/src/of-before", `worktree remove --force ${WORKSPACE}`]);
   });
@@ -243,7 +263,7 @@ describe("the worktree of a pull request that gets another reviewer", () => {
     expect(await starting).toMatchObject({ session: "rev-2" });
     expect(present.has(WORKSPACE)).toBe(true);
     // It is still known as one that this server made.
-    expect(await workspaces.move(by("rev-2"), NEXT)).toBeNull();
+    expect(await workspaces.move(by("rev-2"), NEXT, () => true)).toBeNull();
     inside.clear();
     await workspaces.drop(by("rev-2"));
     expect(present.has(WORKSPACE)).toBe(false);

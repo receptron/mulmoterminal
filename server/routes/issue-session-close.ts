@@ -72,7 +72,7 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseRev
   const authored = [...deps.loops].filter(([, loop]) => loop.author === implementer.session);
   authored.forEach(([key]) => deps.loops.delete(key));
   const triedBefore = stillOpen.get(implementer) ?? [];
-  const started = [...triedBefore, ...authored.map(([, loop]) => loop).filter((loop) => loop.reviewer !== "")];
+  const started = [...triedBefore, ...authored.map(([, loop]) => loop)].filter((loop) => loop.reviewer !== "");
   // As with the implementer: what still runs in one that was tried before may be the user's. By the session, for a later
   // round may have had the same reviewer.
   const triedSessions = new Set(triedBefore.map((loop) => loop.reviewer));

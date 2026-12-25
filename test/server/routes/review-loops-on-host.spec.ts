@@ -56,6 +56,20 @@ it("takes no shell that is left of an agent for that agent", async () => {
   await isSettled();
 });
 
+it("takes one for running on only by its own pane, not by a terminal that was lost while tmux was asked", async () => {
+  const { isSettled, runsOn } = reviewLoopsOnHost();
+  tmux.held = [NOWHERE];
+  const settled = isSettled();
+  noteClientLost(loop.author, { agent: "claude", cwd: "/a", reattached: true });
+  await settled;
+  // Lost after tmux had answered, or before it was asked: neither says that the agent is there.
+  noteClientLost(loop.author, { agent: "claude", cwd: "/a", reattached: true });
+  expect(runsUnopenedOnHost(loop.author)).toBe(true);
+  expect(runsOn(loop.author)).toBe(false);
+  tmux.held = [loop.reviewer, NOWHERE];
+  await isSettled();
+});
+
 it("has no page open an ended reviewer by itself", () => {
   markUnplacedSession(NOWHERE, "codex");
   expect(unplacedSessionRows().map(({ id }) => id)).toEqual([NOWHERE]);

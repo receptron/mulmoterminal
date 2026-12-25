@@ -1,9 +1,11 @@
 // @vitest-environment node
 // What the review loop and the issue sessions are given of this server (#4308): which sessions run, and where work is cut.
+import { mkdirSync, writeFileSync } from "node:fs";
 import type { Express } from "express";
 import { beforeEach, expect, it, vi } from "vitest";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
+const AUTHOR = "1c8e3d2f-2222-4333-8444-a55566667777";
 type Given = Record<string, (session: string) => unknown> & { ask?: Given };
 const held = vi.hoisted(() => ({ now: null as string[] | null }));
 const given = vi.hoisted(() => ({
@@ -44,7 +46,10 @@ const { mountReviewRoutes } = await import("../../../server/routes/app-routes.js
 const { noteClientLost } = await import("../../../server/session/agents-at-work.js");
 const { requireNoAgentIn } = await import("../../../server/session/credentials/worktree-session-limit.js");
 const { registerPty } = await import("../../../server/session/pty/pty-register.js");
-const { ptys } = await import("../../../server/session/registry.js");
+const { markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { publishUnplacedOn } = await import("../../../server/session/unplaced-announce.js");
+const { MULMOTERMINAL_HOME, BIND_HOST, PORT } = await import("../../../server/config/env.js");
+const { perServerFile } = await import("../../../server/infra/fs/saved-map.js");
 scratch.release();
 
 const app = { get: () => undefined, post: () => undefined } as unknown as Express;
@@ -84,15 +89,34 @@ it("tells the issue queue while the reviews of before are being taken up", () =>
 it("goes on with the reviews of before once the server has its address, and with the issues after them, whatever came of that", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const resumed: { fail?: (reason: Error) => void } = {};
+  markUnplacedSession("0b7d2c1e-1111-4222-8333-944455556666", "codex");
+  const announced: string[] = [];
+  publishUnplacedOn((_channel, { sessionId }) => announced.push(sessionId));
   given.resume.mockReturnValueOnce(new Promise((_resolve, reject) => (resumed.fail = reject)));
   const { start } = mountReviewRoutes(app, {} as never);
+  mkdirSync(MULMOTERMINAL_HOME, { recursive: true });
+  const saved = {
+    repo: "o/r",
+    pr: 7,
+    author: AUTHOR,
+    reviewer: "0b7d2c1e-1111-4222-8333-944455556666",
+    workspace: "/w",
+    rounds: [],
+    running: false,
+    launches: 1,
+  };
+  writeFileSync(perServerFile(MULMOTERMINAL_HOME, "review-loops", BIND_HOST, PORT), JSON.stringify([saved]));
   expect(given.resume).not.toHaveBeenCalled();
   start();
   expect(given.resume).toHaveBeenCalledTimes(1);
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(given.start).not.toHaveBeenCalled();
+  expect([unplacedSessionRows(), announced]).toEqual([[], []]);
   resumed.fail?.(new Error("no"));
   await vi.waitFor(() => expect(given.start).toHaveBeenCalledTimes(1));
+  expect(unplacedSessionRows()).toHaveLength(1);
+  expect(announced).toHaveLength(1);
+  publishUnplacedOn(null);
   expect(error).toHaveBeenCalledTimes(1);
 });
 

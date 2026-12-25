@@ -39,8 +39,9 @@ it("starts with none when what was saved cannot be read, and leaves out what is 
     { ...good, untold: { kind: "unread" } },
     { ...good, untold: { kind: "other" } },
     { ...good, seedDue: false },
+    { ...good, authorGone: "yes" },
   ];
-  const some = keepReviewLoops({ read: async () => [...bad, good], write: async () => undefined });
+  const some = keepReviewLoops({ read: async () => [...bad, { ...good, describing: true }], write: async () => undefined });
   // Nothing awaited it: the call that was starting its round went with the server.
   expect(await some.restore()).toEqual([{ ...good, running: false }]);
   expect([...some.loops.keys()]).toEqual(["owner/repo#7"]);

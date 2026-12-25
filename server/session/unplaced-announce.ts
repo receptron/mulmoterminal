@@ -12,7 +12,8 @@ export function publishUnplacedOn(next: Publish | null): void {
   publish = next;
 }
 
-function announceUnplaced(sessionId: string): void {
+/** For one that is marked, and may be shown now. */
+export function announceUnplaced(sessionId: string): void {
   try {
     publish?.(SESSION_UNPLACED_CHANNEL, { sessionId });
   } catch (err) {

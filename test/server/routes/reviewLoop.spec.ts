@@ -111,6 +111,8 @@ describe("roundRefusal", () => {
     ["another author's loop", loopWith([], { author: OTHER }), /Another session/],
     ["another reviewer on the PR", loopWith([], { reviewer: OTHER }), /one reviewer stays with one PR/],
     ["a round still running", loopWith([], { running: true }), /still running/],
+    ["a round of a reviewer that has ended, whoever is named", loopWith([], { running: true, reviewer: "" }), /Round 1 of .* is still running/],
+    ["a round that is being described", loopWith([{ head: HEAD, verdict: "lgtm" }], { running: true, describing: true }), /Round 1 of .* has just ended/],
     [
       "the round limit",
       loopWith([

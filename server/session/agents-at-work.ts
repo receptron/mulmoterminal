@@ -13,6 +13,8 @@ type Client = Pick<PtyEntry, "recordsExit" | "reattached">;
 
 export interface HeldSessions {
   has: (session: string) => boolean;
+  /** The last look found the agent's own pane. `has` also counts a session that has only lost its terminal here since. */
+  hasPane: (session: string) => boolean;
   /** False until tmux has answered once: nothing it holds is known by then. */
   isKnown: () => boolean;
   /** Its terminal here is gone, and tmux was just seen to hold it. */
@@ -77,6 +79,7 @@ export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
   const noted = new Map<string, number>();
   return {
     has: (session) => held.has(session) || noted.has(session),
+    hasPane: (session) => held.has(session),
     isKnown: () => answered > 0,
     note: (session) => noted.set(session, asked),
     noteRecorded: over.noteRecorded,

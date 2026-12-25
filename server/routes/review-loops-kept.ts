@@ -70,11 +70,16 @@ const isLoop = (value: unknown): value is ReviewLoop =>
   isOptional(value.dir, isText) &&
   isOptional(value.lastSent, isText) &&
   isOptional(value.awaited, isAwaited) &&
+  isOptional(value.authorGone, (given) => given === true) &&
   isOptional(value.seedDue, (given) => given === true) &&
   isOptional(value.untold, isOutcome);
 
 /** A round is under way after a restart only when it was with the reviewer: the call that was making one is gone. */
-const restored = (loop: ReviewLoop): ReviewLoop => ({ ...loop, running: loop.awaited !== undefined });
+const restored = (loop: ReviewLoop): ReviewLoop => {
+  const kept = { ...loop, running: loop.awaited !== undefined };
+  delete kept.describing;
+  return kept;
+};
 
 const loopsIn = (saved: unknown): ReviewLoop[] => (Array.isArray(saved) ? saved : []).filter(isLoop).map(restored);
 

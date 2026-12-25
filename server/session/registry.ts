@@ -417,8 +417,14 @@ export function unpinSession(id: string): void {
 }
 export const isPinnedSession = (id: string): boolean => pinnedSessions.has(id);
 
+let isWithheld: ((id: string) => boolean) | null = null;
+/** Sessions that no page is to give a cell yet. Whoever withholds them says when to ask again (`SESSION_UNPLACED_CHANNEL`). */
+export function withholdUnplaced(rule: ((id: string) => boolean) | null): void {
+  isWithheld = rule;
+}
+
 export function unplacedSessionRows(): { id: string; agent: UnplacedKind; reveal: boolean }[] {
-  return [...unplacedSessions].filter(([id]) => !placedSessions.has(id)).map(([id, { agent, reveal }]) => ({ id, agent, reveal }));
+  return [...unplacedSessions].filter(([id]) => !placedSessions.has(id) && !isWithheld?.(id)).map(([id, { agent, reveal }]) => ({ id, agent, reveal }));
 }
 
 /** Whether the phone may list this session: a grid cell, or one on its way to being one.

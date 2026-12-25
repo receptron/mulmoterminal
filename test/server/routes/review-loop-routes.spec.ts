@@ -368,7 +368,7 @@ describe("findings of the first review round", () => {
     await call(requestRoute, req(BODY));
     await vi.waitFor(() => expect(held).toBe(true));
     pr = { open: true, head: NEXT, ci: "passing" };
-    expect(await call(requestRoute, req(BODY))).toMatch(/still running/);
+    expect(await call(requestRoute, req(BODY))).toMatch(/has just ended/);
     release();
     await roundsEnded(1);
     expect(typedToAuthor()[0]).toMatch(/round 1\/3/);
@@ -458,7 +458,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     reply = "REVIEW VERDICT: LGTM (head bbbbbbb)";
     expect(await call(routes().requestRoute, req(UNNAMED))).toMatch(/Round 2 of owner\/repo#7 was sent/);
     expect(startReviewer).toHaveBeenCalledTimes(1);
-    expect(moveReviewer).toHaveBeenCalledWith(expect.objectContaining({ workspace: WORKSPACE }), NEXT);
+    expect(moveReviewer).toHaveBeenCalledWith(expect.objectContaining({ workspace: WORKSPACE }), NEXT, expect.any(Function));
     const askedAt = send.mock.calls.findIndex(([session]) => session === REVIEWER2);
     expect(askedAt).toBeGreaterThanOrEqual(0);
     expect(moveReviewer.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[askedAt] ?? 0);
