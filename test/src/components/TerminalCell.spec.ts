@@ -2358,6 +2358,8 @@ describe("TerminalCell", () => {
     await flushPromises();
     await w.find(".cell-close").trigger("click");
     expect(w.find('[data-testid="cell-close-confirm"]').exists()).toBe(true);
+    // The grid's keys go on working in the other cells: this covers only its own.
+    expect(w.find('[data-testid="cell-close-confirm"]').attributes("data-covers")).toBe("cell");
     expect(w.findComponent({ name: "TerminalView" }).exists()).toBe(true); // session not torn down yet
   });
 

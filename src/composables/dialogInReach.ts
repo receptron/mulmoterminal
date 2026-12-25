@@ -13,11 +13,19 @@ const inReach = (dialog: Element): boolean => {
   return onScreen && dialog.closest("[inert]") === null;
 };
 
+const modalsInReach = (): Element[] => [...document.querySelectorAll(MODAL)].filter(inReach);
+
+// Opt-out, so that a dialog added later takes the keyboard without anyone listing it.
+const COVERS_ONE_CELL = "[data-covers=cell]";
+
+/** Whether a dialog covers the page now, so that the keyboard is its own. One that covers a single cell leaves the others in use. */
+export const pageDialogInReach = (): boolean => modalsInReach().some((dialog) => !dialog.matches(COVERS_ONE_CELL));
+
 /** Followed only while `wanted`: every change to the page, and every scroll in it, is looked at. */
 export function useDialogInReach(wanted: Readonly<Ref<boolean>>): Readonly<Ref<boolean>> {
   const found = ref(false);
   const look = (): void => {
-    found.value = [...document.querySelectorAll(MODAL)].some(inReach);
+    found.value = modalsInReach().length > 0;
   };
   const observer = new MutationObserver(look);
   let moves = new AbortController();
