@@ -2561,6 +2561,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
         <div
           v-if="closeConfirm && !removingWorktree"
           data-testid="cell-close-confirm"
+          data-covers="cell"
           class="absolute inset-0 z-[25] flex items-center justify-center bg-[color-mix(in_srgb,var(--bg-base)_82%,transparent)] p-4"
           role="dialog"
           aria-modal="true"

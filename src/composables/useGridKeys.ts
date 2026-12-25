@@ -7,6 +7,7 @@ import type { Keymap, KeymapAction } from "../../common/keymap";
 import { gateShortcut, isEditableTarget, type GridKeyState, type GridShortcut } from "./gridShortcut";
 import { isImeConfirming } from "./imeComposition";
 import { openCommandPalette, providePaletteHost } from "./commandPalette";
+import { pageDialogInReach } from "./dialogInReach";
 import { runFocusMode } from "./focusMode";
 import { runAppAction } from "./runAppAction";
 import { isAppAction } from "../../common/appActions";
@@ -21,7 +22,7 @@ export interface GridKeys {
   onKey: (keymap: Keymap, e: KeyboardEvent) => void;
 }
 
-// The checks about the key itself; the host's `available` is the ones about the grid. A key
+// The checks about the key itself; `available` is the ones about the grid. A key
 // confirming an IME candidate is the IME's, not a shortcut: `gridShortcutFor` already refuses `e.isComposing`, and
 // this is the Safari case, where compositionend fires first and the flag is already false (#1353).
 export function keyYieldsToPage(e: KeyboardEvent): boolean {
@@ -32,11 +33,13 @@ export function keyYieldsToPage(e: KeyboardEvent): boolean {
 export function useGridKeys(
   run: (shortcut: GridShortcut) => void,
   zoomed: () => boolean,
-  available: () => boolean,
+  hostAvailable: () => boolean,
   manualOrder: Readonly<Ref<boolean>>,
   filesOpen: () => boolean,
 ): GridKeys {
   const prefix = usePrefixKeys();
+  // Looked for on the page, so a dialog added later has the keyboard without the grid knowing of it.
+  const available = (): boolean => hostAvailable() && !pageDialogInReach();
   const keyState = (): GridKeyState => ({ zoomed: zoomed(), manualOrder: manualOrder.value });
   const runAction = (action: KeymapAction): void => {
     if (action === "command-palette") return openCommandPalette();

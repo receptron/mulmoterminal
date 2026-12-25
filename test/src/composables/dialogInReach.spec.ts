@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { effectScope, ref } from "vue";
-import { useDialogInReach } from "../../../src/composables/dialogInReach";
+import { pageDialogInReach, useDialogInReach } from "../../../src/composables/dialogInReach";
 
 const ON_SCREEN = { left: 100, top: 100, width: 300, height: 200 };
 const scopes: ReturnType<typeof effectScope>[] = [];
@@ -107,5 +107,30 @@ describe("a dialog the user can answer", () => {
     window.dispatchEvent(new Event("scroll"));
     await settled();
     expect(look).not.toHaveBeenCalled();
+  });
+});
+
+describe("a dialog that covers the page", () => {
+  it("is one on the screen, only while it is open", () => {
+    expect(pageDialogInReach()).toBe(false);
+    const dialog = dialogAt(ON_SCREEN);
+    document.body.append(dialog);
+    expect(pageDialogInReach()).toBe(true);
+    dialog.remove();
+    expect(pageDialogInReach()).toBe(false);
+  });
+
+  it("is not one the user cannot see", () => {
+    document.body.append(dialogAt({ ...ON_SCREEN, left: -99999 }));
+    expect(pageDialogInReach()).toBe(false);
+  });
+
+  it("is not one that covers a single cell, but is found beside it", () => {
+    const inCell = dialogAt(ON_SCREEN);
+    inCell.dataset.covers = "cell";
+    document.body.append(inCell);
+    expect(pageDialogInReach()).toBe(false);
+    document.body.append(dialogAt(ON_SCREEN));
+    expect(pageDialogInReach()).toBe(true);
   });
 });
