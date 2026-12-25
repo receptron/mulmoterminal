@@ -972,7 +972,8 @@ export async function tmuxPanePidsAsync(): Promise<Map<number, string> | null> {
 }
 
 /** The same listing grouped by session: a session split into panes has a root per pane. Empty, not
- *  null, when tmux holds nothing — no server yet is no sessions, not a failure. *  `ofAgents` leaves out a shell that the user has beside the agent. */
+ *  null, when tmux holds nothing — no server yet is no sessions, not a failure.
+ *  `ofAgents` leaves out a shell that the user has beside the agent. */
 export async function tmuxPanePidsBySessionAsync(ofAgents = false): Promise<Map<string, number[]> | null> {
   const r = await tmuxAsync(["list-panes", "-a", "-F", ofAgents ? `#{?${IS_AGENTS_PANE_FORMAT},#{pane_pid} #{session_name},}` : "#{pane_pid} #{session_name}"]);
   if (tmuxHoldsNothing(r)) return new Map<string, number[]>();
