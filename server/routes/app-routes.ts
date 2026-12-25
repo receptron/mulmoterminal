@@ -346,7 +346,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
     agentOf: agentAtWorkOnHost,
-    close: async (session) => close(session).ended && (await isGoneOnHost(session)),
+    close: async (session) => closeSessionAndCell(deps, session) && (await isGoneOnHost(session)),
     workspaces,
   });
   return mountIssueSessions(app, {
@@ -819,6 +819,10 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     armedReapIntervalHours,
   };
 }
+
+/** Ends the session and closes its cell, as the grid's own close does. */
+export const closeSessionAndCell = (deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap">, sessionId: string): boolean =>
+  endTmuxSession(tmuxRouteDeps(deps), sessionId, "close").ended;
 
 // The live entry's exit then tells its cell the session ended (#3067); nothing to mark without one.
 function markCloseRequested(id: string): () => void {

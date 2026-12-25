@@ -9,6 +9,8 @@ import { listTerminalSessions } from "./hostSessionList.js";
 import { captureTerminalScreen } from "./hostScreens.js";
 import { permissionScreenText } from "../../session/permissionPane.js";
 import { decideLaunchTerminal, NO_BROWSER_ERROR } from "./launchTerminal.js";
+import { closeTerminalSession } from "./closeTerminalSession.js";
+import { isGoneOnHost } from "../../session/agents-at-work.js";
 import { markUnplacedSession, ptys } from "../../session/registry.js";
 import { tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
 import { agentOfSession, cwdOfSession } from "../../session/list/session-lookup.js";
@@ -38,6 +40,8 @@ export interface RemoteHostDeps {
   /** One tab, not every tab — see launchTerminal below. Answers whether anyone took it. */
   publishToOne: (channel: string, data: unknown) => boolean;
   subscriberCount: (channel: string) => number;
+  /** What the grid's own close does; false when the session is seen to be still there. */
+  endAndCloseCell: (sessionId: string) => boolean;
 }
 
 // startChat reuses the claude spawn for a VISIBLE session the user can watch. Started from the
@@ -116,6 +120,7 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     spawnChat: (message) => spawnChat(spawnClaudePty, message),
     spawnIssueSeed: (agent, cwd, seed, run) => spawnIssueSeed(deps.spawnIssueSession, agent, cwd, seed, run),
     launchTerminal: (agent, sessionId) => launchTerminal(deps, agent, sessionId),
+    closeTerminalSession: (request) => closeTerminalSession({ endAndCloseCell: deps.endAndCloseCell, isGone: isGoneOnHost, now: Date.now }, request),
     listTerminalSessions,
     captureTerminalScreen: (sessionId) => captureTerminalScreen(sessionId, deps.outputBufferLimit),
     // The phone's transcript view (#1751), through the picker's own cwd lookup — the transcript is
