@@ -324,6 +324,40 @@ describe("watchForCodexSession and another codex's rollout", () => {
     expect(claimed.size).toBe(0);
   });
 
+  it("lets one that cannot tell wait for all that asked before it, not only the last", async () => {
+    const before = snapshotSessions(root);
+    const file = writeRollout(root, UUID_A, "/work");
+    const claimed = new Set<string>();
+    const watch = (answer: boolean | null, afterMs: number) =>
+      watchForCodexSession(root, before, {
+        pollMs: 10,
+        maxWaitMs: 100,
+        cwd: "/work",
+        claimed,
+        isAnothers: () => new Promise((resolve) => setTimeout(() => resolve(answer), afterMs)),
+      });
+    const owner = watch(false, 60);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const passing = watch(true, 0);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const unsure = watch(null, 0);
+    expect((await owner)?.file).toBe(file);
+    expect(await Promise.all([passing, unsure])).toEqual([null, null]);
+  });
+
+  it("does not let one that knows it for its own wait for others", async () => {
+    const before = snapshotSessions(root);
+    const file = writeRollout(root, UUID_A, "/work");
+    const claimed = new Set<string>();
+    const opts = { pollMs: 10, cwd: "/work", claimed };
+    let answer: (isAnothers: null) => void = () => {};
+    const unsure = watchForCodexSession(root, before, { ...opts, maxWaitMs: 0, isAnothers: () => new Promise((resolve) => (answer = resolve)) });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect((await watchForCodexSession(root, before, { ...opts, maxWaitMs: 0, isAnothers: async () => false }))?.file).toBe(file);
+    answer(null);
+    expect(await unsure).toBeNull();
+  });
+
   it("gives one rollout to only one of two watchers that ask at the same time", async () => {
     const before = snapshotSessions(root);
     writeRollout(root, UUID_A, "/work");

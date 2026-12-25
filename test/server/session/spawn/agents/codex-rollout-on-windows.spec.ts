@@ -117,6 +117,14 @@ describe("the rollout that a session's codex has open", () => {
     asked.panes.mockResolvedValue(null);
     expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeNull();
   });
+
+  it("tells an agent that ended after its pane was listed from processes that could not be listed", async () => {
+    asked.processes.mockResolvedValue("ended");
+    expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeUndefined();
+    expect(await findOpenCodexRollout(SID, ROOT, NONE)).toBeNull();
+    asked.processes.mockResolvedValue(null);
+    expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeNull();
+  });
 });
 
 describe("whether another codex writes a rollout", () => {
@@ -126,8 +134,8 @@ describe("whether another codex writes a rollout", () => {
     { whose: "nobody, while the session's own runs", codexes: [], another: true },
     { whose: "one that has gone, while the session's own runs", codexes: [4242], another: true },
     { whose: "one that has gone, beside the session's own", codexes: [4242, OWN], another: false },
-    { whose: "one that could not be asked for", codexes: null, another: false },
-    { whose: "one whose command may not be read", codexes: [HIDDEN], another: false },
+    { whose: "one that could not be asked for", codexes: null, another: null },
+    { whose: "one whose command may not be read", codexes: [HIDDEN], another: null },
   ])("answers $another for $whose", async ({ codexes, another }) => {
     asked.codexes.mockResolvedValue(codexes);
     expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(another);
@@ -138,7 +146,7 @@ describe("whether another codex writes a rollout", () => {
     asked.codexes.mockResolvedValue(codexes);
     const agent = { pid: OWN, ppid: PANE, image: "agent.exe", command: null, startedMs: 1 };
     asked.processes.mockResolvedValue([ROWS[0], agent, { pid: 500, ppid: OWN, image: "codex.exe", command: "codex exec hi", startedMs: 1 }]);
-    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBeNull();
   });
 
   it("goes by the moment before the question, not by when it was answered", async () => {
@@ -149,7 +157,7 @@ describe("whether another codex writes a rollout", () => {
       return [OUTSIDE];
     });
     asked.processes.mockImplementation(async () => ROWS.map((row) => (row.image === "codex.exe" ? { ...row, startedMs } : row)));
-    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBeNull();
   });
 
   describe("of two cells that wait for the same new rollout", () => {
@@ -212,18 +220,65 @@ describe("whether another codex writes a rollout", () => {
       expect(await other).toBeNull();
       expect([...claimed]).toEqual([file]);
     });
+
+    const OTHER_PANE = 9500;
+    const OTHER = { tmux: false, term: { pid: OTHER_PANE } };
+    const WITH_OTHER = [...ROWS, { pid: OTHER_PANE, ppid: 1, image: "cmd.exe", command: "cmd", startedMs: 1 }];
+    const answersLate = async <T>(answer: T): Promise<T> => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return answer;
+    };
+
+    it.each([
+      { what: "who has it open", holders: null, processes: WITH_OTHER },
+      { what: "which processes run", holders: [OWN], processes: null },
+    ])("gives it to the one that wrote it when the other, asking later, is not told $what", async ({ holders, processes }) => {
+      asked.codexes.mockResolvedValue(holders).mockResolvedValueOnce([OWN]);
+      asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersLate(ROWS) : processes));
+      const writer = watch(SID, { tmux: false, term: { pid: PANE } });
+      await vi.waitUntil(() => asked.processes.mock.calls.length > 0, { interval: 1 });
+      const other = watch("other", OTHER);
+      expect((await writer)?.file).toBe(file);
+      expect(await other).toBeNull();
+      expect([...claimed]).toEqual([file]);
+    });
+
+    it("gives it to the one that wrote it when the other, asking first, has ended and is not told who has it open", async () => {
+      asked.codexes.mockResolvedValue([OWN]).mockResolvedValueOnce(null);
+      asked.panes.mockResolvedValue(
+        new Map([
+          [SID, [PANE]],
+          ["other", []],
+        ]),
+      );
+      asked.processes.mockImplementation(async (roots) => (roots.length === 0 ? "ended" : answersLate(ROWS)));
+      const other = watch("other", { tmux: true, term: { pid: 2 } });
+      await vi.waitUntil(() => asked.codexes.mock.calls.length > 0, { interval: 1 });
+      const writer = watch(SID, { tmux: true, term: { pid: 1 } });
+      expect((await writer)?.file).toBe(file);
+      expect(await other).toBeNull();
+    });
+
+    it("gives it to the one that asked first when neither is told", async () => {
+      asked.codexes.mockResolvedValue(null).mockImplementationOnce(() => answersLate(null));
+      const first = watch(SID, { tmux: false, term: { pid: PANE } });
+      await vi.waitUntil(() => asked.codexes.mock.calls.length > 0, { interval: 1 });
+      const second = watch("other", OTHER);
+      expect((await first)?.file).toBe(file);
+      expect(await second).toBeNull();
+    });
   });
 
   it("is not told of a process that got its number after the question", async () => {
     asked.codexes.mockResolvedValue([OUTSIDE]);
     asked.processes.mockResolvedValue(ROWS.map((row) => ({ ...row, startedMs: Date.now() + 60_000 })));
-    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBeNull();
   });
 
   it("is not told when psmux does not know the session, and asks it once", async () => {
     asked.codexes.mockResolvedValue([OUTSIDE]);
     asked.panes.mockResolvedValue(new Map());
-    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBeNull();
     expect(asked.panes).toHaveBeenCalledTimes(1);
     expect(asked.processes).not.toHaveBeenCalled();
   });

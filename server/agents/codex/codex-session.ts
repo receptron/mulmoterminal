@@ -188,8 +188,25 @@ export interface WatchOptions {
   isCancelled?: () => boolean;
   claimed?: Set<string>;
   seed?: string | null;
-  /** Whether a rollout is known to be written by another codex than this session's. Asked once of each one that would be taken. */
-  isAnothers?: (file: string) => Promise<boolean>;
+  /** Whether a rollout is written by another codex than this session's, or null when that cannot be told but another session
+   *  that asks could know. Asked of each one that would be taken, and not again once it is true. */
+  isAnothers?: (file: string) => Promise<boolean | null>;
+}
+
+/** Of each rollout that sessions are asking about, when all that have asked so far are done with it. */
+const askedAbout = new Map<string, Promise<unknown>>();
+
+/** Runs `decide`, giving it the wait for the sessions that asked about the same rollout before. */
+async function inOrderOfAsking<T>(file: string, decide: (earlier: Promise<unknown> | undefined) => Promise<T>): Promise<T> {
+  const earlier = askedAbout.get(file);
+  const decision = decide(earlier);
+  const all = Promise.allSettled([earlier, decision]);
+  askedAbout.set(file, all);
+  try {
+    return await decision;
+  } finally {
+    void all.then(() => askedAbout.get(file) === all && askedAbout.delete(file));
+  }
 }
 
 // codex persists a session's rollout only AFTER its first user turn (like claude's transcript),
@@ -207,11 +224,16 @@ export async function watchForCodexSession(root: string, before: Set<string>, op
   const claims: Claims = { has: (file) => opts.claimed?.has(file) ?? false, add: () => undefined };
   const pick = async (): Promise<RolloutMeta | null> => {
     const found = await (seed === null ? pickFreshSession(root, before, cwd, claims, scan) : pickSeededSession(root, before, cwd, seed, claims, scan));
-    if (!found) return null;
-    if (await opts.isAnothers?.(found.file)) {
+    return found && inOrderOfAsking(found.file, (earlier) => take(found, earlier));
+  };
+  const take = async (found: RolloutMeta, earlier: Promise<unknown> | undefined): Promise<RolloutMeta | null> => {
+    const isAnothers = await opts.isAnothers?.(found.file);
+    if (isAnothers) {
       scan.foreign.add(found.file);
       return null;
     }
+    // Answers take unlike times, so a session that cannot tell would come before the one that is about to know it for its own.
+    if (isAnothers === null) await earlier;
     // Checked and claimed in one synchronous step: two watchers can have chosen the same one.
     if (opts.claimed?.has(found.file)) return null;
     opts.claimed?.add(found.file);

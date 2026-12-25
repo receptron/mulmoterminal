@@ -15,8 +15,8 @@ import { pickOpenRollout } from "../../../agents/codex/codex-open-rollout.js";
 
 export interface OpenRolloutProbe {
   listPanePids: () => Promise<Map<string, number[]> | null>;
-  /** Null too when one of `roots`, known at `knownAtMs`, is seen to have ended. */
-  listProcesses: (roots: readonly number[], knownAtMs: number) => Promise<Pick<ProcessRow, "pid" | "ppid">[] | null>;
+  /** "ended" when none of `roots`, known at `knownAtMs`, runs any more, where that is told. */
+  listProcesses: (roots: readonly number[], knownAtMs: number) => Promise<Pick<ProcessRow, "pid" | "ppid">[] | "ended" | null>;
   /** At least those under `root`, of processes that ran at `knownAtMs`. */
   openFiles: (pids: readonly number[], knownAtMs: number, root: string) => Promise<string[] | null>;
   /** The rules of the paths that `openFiles` gives. */
@@ -36,7 +36,7 @@ const WINDOWS_PROBE: OpenRolloutProbe = {
   listPanePids: () => psmuxFirstPanePidsAsync(),
   listProcesses: async (roots, knownAtMs) => {
     const rows = await listWindowsProcesses(roots, knownAtMs);
-    return Array.isArray(rows) ? cutBelowAgents(rows) : null;
+    return Array.isArray(rows) ? cutBelowAgents(rows) : rows;
   },
   openFiles: (pids, knownAtMs, root) => windowsFilesOpenInCodex(pids, knownAtMs, canonicalPath(root), "rollout-*.jsonl"),
   paths: win32,
@@ -47,9 +47,10 @@ const onWindows = process.platform === "win32";
 const LIVE_PROBE = onWindows ? WINDOWS_PROBE : POSIX_PROBE;
 const LIVE_AGENT_PROBE = onWindows ? WINDOWS_PROBE : { ...POSIX_PROBE, listPanePids: () => tmuxPanePidsBySessionAsync(true) };
 
-async function processesUnder(panes: readonly number[], knownAtMs: number, probe: OpenRolloutProbe): Promise<number[]> {
+async function processesUnder(panes: readonly number[], knownAtMs: number, probe: OpenRolloutProbe): Promise<number[] | "ended"> {
   if (panes.length === 0) return [];
   const rows = await probe.listProcesses(panes, knownAtMs);
+  if (rows === "ended") return rows;
   if (rows === null) return [];
   return [...processTrees(panes, childrenByParent(rows))];
 }
@@ -63,10 +64,10 @@ export async function findOpenCodexRollout(
   probe: OpenRolloutProbe = LIVE_PROBE,
 ): Promise<string | null> {
   const askedAtMs = Date.now();
-  return rolloutOpenUnder((await probe.listPanePids())?.get(sessionId) ?? [], askedAtMs, root, claimed, probe);
+  return (await rolloutOpenUnder((await probe.listPanePids())?.get(sessionId) ?? [], askedAtMs, root, claimed, probe)) ?? null;
 }
 
-/** The same of the agent's own pane alone, or undefined once tmux has no such pane. */
+/** The same of the agent's own pane alone, or undefined once tmux has no such pane or its process is known to have ended. */
 export async function findRolloutOfAgentPane(
   sessionId: string,
   root: string,
@@ -88,8 +89,9 @@ async function rolloutOpenUnder(
   root: string,
   claimed: ReadonlySet<string>,
   probe: OpenRolloutProbe,
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   const pids = await processesUnder(panes, knownAtMs, probe);
+  if (pids === "ended") return undefined;
   if (pids.length === 0) return null;
   const open = await probe.openFiles(pids, knownAtMs, root);
   // Resolved after the answer: a root that leads elsewhere by now matches nothing in it.
