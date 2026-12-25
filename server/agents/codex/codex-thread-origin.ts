@@ -46,3 +46,11 @@ export function sessionSourceKind(source: unknown): SessionSourceKind {
 /** Is this a thread a person can meaningfully resume? */
 export const isResumableThread = ({ sourceKind, threadSource }: ThreadOrigin): boolean =>
   sourceKind === "root" && (threadSource === null || !MACHINERY_THREAD_SOURCES.has(threadSource));
+
+/** Whether the codex running in a terminal can have begun this thread, from a `session_meta` payload. `codex exec` cannot:
+ *  a cell runs the interactive codex. Not an allow-list of `"cli"`: one that goes through codex's shared server says `"vscode"`. */
+export function canBeginInTerminal(payload: Record<string, unknown>): boolean {
+  const { source, thread_source: threadSource } = payload;
+  if (source === "exec") return false;
+  return isResumableThread({ sourceKind: sessionSourceKind(source), threadSource: typeof threadSource === "string" ? threadSource : null });
+}

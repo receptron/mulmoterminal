@@ -105,7 +105,7 @@ describe("pickSeededSession", () => {
     writeRollout(root, UUID_A, [meta(UUID_A), userItem("fix the login bug")]);
     const mine = writeRollout(root, UUID_B, [meta(UUID_B), preamble, userItem(SEED)]);
     const claimed = new Set<string>();
-    expect(await pickSeededSession(root, new Set(), "/w", SEED, claimed, newScan())).toEqual({ id: UUID_B, cwd: "/w", file: mine });
+    expect(await pickSeededSession(root, new Set(), "/w", SEED, claimed, newScan())).toEqual({ id: UUID_B, cwd: "/w", canBeSessions: true, file: mine });
     expect([...claimed]).toEqual([mine]);
   });
 
