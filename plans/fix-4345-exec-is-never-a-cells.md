@@ -1,4 +1,4 @@
-# A codex cell never takes a `codex exec` conversation (#4345)
+# A codex cell waiting for its first conversation passes over a `codex exec` one (#4345)
 
 ## Problem
 
@@ -19,5 +19,8 @@ codex's shared background server, and an unknown or missing value is treated as 
 
 ## Not covered
 
+- A session reattached without a known conversation takes the one its processes hold open, whatever `source` says. A
+  `codex exec` conversation can be resumed in a cell, so refusing it there would lose the cell its own. One that a
+  `codex exec` in another pane of the same session holds open can still be taken there while the cell's codex is idle.
 - An interactive codex started outside in the same folder: on Windows, and through the shared background server.
 - Antigravity where its hooks do not run, and Muse on Windows or in a version whose log names no process.
