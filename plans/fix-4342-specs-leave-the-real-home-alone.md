@@ -13,7 +13,9 @@ run on, on the directory the first had saved there. CI does not see it: every ru
   It also drops the variables that put an agent's folder, or ours, outside the home: a run started from a cell inherits them.
 - `test/support/spec-homes.ts` (`globalSetup`) makes the folder they are in, and removes it after the whole run. Removing each
   with its file left some behind: a write still on its way made the folder again.
-  The folders for dropped files, which are beside the home and named after it, go with them.
+  A server keeps dropped files in the temp directory, in a folder named after its home. Each home gets that folder with it, made
+  new and recorded, and only what is recorded is removed. Where the account's home is not known, no spec starts: every home
+  would share the live server's names.
 - The home folder also decides the name of the tmux server, so a spec that reaches tmux no longer names the developer's live one.
   The spec that pinned the live name goes by the home folder it runs under; `home-scope-wiring.spec.ts` still pins the live one.
 

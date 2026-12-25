@@ -3,17 +3,13 @@
 // earlier run had left there.
 //
 // The home is never put back: a write still on its way when the file ends would go to the real one.
-import { mkdtempSync } from "node:fs";
 import os from "node:os";
-import path from "node:path";
 import { inject } from "vitest";
-import { TERMINAL_AGENTS } from "../../common/sessionAgent.js";
-import { agentHomeEnvVar } from "../../server/agents/agent-homes.js";
+import { dropFolderOverrides, makeSpecHome } from "./spec-home.js";
 
-// These name a folder outside the home, and a spec started from a cell inherits them.
-["MULMOTERMINAL_HOME", ...TERMINAL_AGENTS.map(agentHomeEnvVar)].forEach((name) => name !== null && Reflect.deleteProperty(process.env, name));
+dropFolderOverrides(process.env);
 
-const home = mkdtempSync(path.join(inject("specHomes"), "home-"));
+const home = makeSpecHome(inject("specHomes"));
 // `os.homedir()` reads USERPROFILE on Windows and HOME everywhere else.
 process.env.HOME = home;
 process.env.USERPROFILE = home;
