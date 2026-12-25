@@ -99,9 +99,10 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseRev
 
 /** For work that goes on in that session: its next agent knows nothing of the reviews the last one asked for. */
 export async function endReviewsOf(deps: IssueSessionCloseDeps, session: string): Promise<void> {
+  // All of them first: also the one that is left out next may be having another reviewer started.
+  [...deps.loops.values()].filter((loop) => loop.author === session).forEach(noteEndedUnasked);
   // Whoever opened a reviewer's session again since works there, in its folder.
   [...deps.loops].filter(([, loop]) => loop.author === session && loop.openedAnew?.includes(loop.reviewer)).forEach(([key]) => deps.loops.delete(key));
-  [...deps.loops.values()].filter((loop) => loop.author === session).forEach(noteEndedUnasked);
   const { left } = await closeReviewers(deps, { session }, deps.closeIfAlone);
   if (left.length > 0) console.error(`[issue-queue] reviewers of session ${session} were not closed: ${left.join(", ")}`);
 }

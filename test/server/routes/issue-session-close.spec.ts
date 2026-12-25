@@ -121,7 +121,7 @@ it("ends the reviews of a session that is gone on with, but no reviewer somebody
   loops.set("owner/repo#11", { ...loop(11, IMPLEMENTER, "r-theirs"), openedAnew: ["r-theirs"] });
   const before = [...loops.values()];
   await endReviewsOf(deps(), IMPLEMENTER);
-  expect(before.filter(isEndedUnasked).map(({ reviewer }) => reviewer)).toEqual(["r-mine"]);
+  expect(before.filter(isEndedUnasked).map(({ reviewer }) => reviewer)).toEqual(["r-mine", "r-theirs"]);
   expect(calls).toEqual(["close r-mine", "drop r-mine"]);
   expect([...loops.keys()]).toEqual(["owner/repo#10"]);
 });
