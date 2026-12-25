@@ -35,13 +35,17 @@ const Terminal = defineComponent({
     if (cell.launcher || cell.command) emit("status", "working");
     const input = ref<HTMLElement | null>(null);
     onMounted(() => input.value && attachMayTakeFocus(input.value) && input.value.focus());
-    return () => h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid });
+    // What a press on a terminal lands on: xterm's screen, beside its field.
+    return () => [
+      h("textarea", { ref: input, "data-slot": cellSlotKey(cell.id), "data-terminal": cell.uid }),
+      h("div", { class: "xterm" }, h("div", { "data-screen": cell.uid })),
+    ];
   },
 });
 const Grid = defineComponent({
   name: "TerminalGrid",
   props: { cells: { type: Array as () => Cell[], required: true }, expandedUid: { type: Number, default: null } },
-  emits: ["focus-cell", "run-spare", "cell-shortcut", "new-here", "status"],
+  emits: ["close", "toggle-expand", "focus-cell", "run-spare", "cell-shortcut", "new-here", "status"],
   setup:
     (props, { emit }) =>
     () =>
@@ -294,8 +298,8 @@ describe("typing elsewhere while the launch waited", () => {
     field?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     field?.focus();
   };
-  const launchAfter = async (grid: VueWrapper, going: () => void): Promise<void> => {
-    await fromCell("new-here", undefined)(grid, 2);
+  const launchAfter = async (grid: VueWrapper, going: () => void, from = 2): Promise<void> => {
+    await fromCell("new-here", undefined)(grid, from);
     const asked = onScreenNow();
     going();
     await flushPromises();
@@ -308,6 +312,149 @@ describe("typing elsewhere while the launch waited", () => {
     await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="1"]')));
     expect(shown()).toContain(NEW);
     expect(typingIn()).toBe(1);
+  });
+
+  // The panel had the keyboard when the launch was asked for, so this is going somewhere too (#4326).
+  it("in the terminal used last, which keeps it with the new one beside it", async () => {
+    const grid = await open("manual", 0);
+    typeIn(2);
+    await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="2"]')));
+    expect(shown()).toEqual([0, 1, 2, NEW, ...upTo(PAGE_SIZE - 4, 3)]);
+    expect(typingIn()).toBe(2);
+  });
+
+  it("in the enlarged terminal used last, which stays enlarged", async () => {
+    const grid = await open("manual", 0, { expanded: 2 });
+    typeIn(2);
+    await launchAfter(grid, () => goTypeIn(document.querySelector('[data-terminal="2"]')));
+    expect(stored().cells).toHaveLength(COUNT + 1);
+    expect(stored().expanded).toBe(2);
+    expect(typingIn()).toBe(2);
+  });
+
+  it.each([{}, { expanded: 2 }])("not in the terminal used last, only before the launch: the new one has it (%o)", async (more) => {
+    const grid = await open("manual", 0, more);
+    goTypeIn(document.querySelector('[data-terminal="2"]'));
+    await launchAfter(grid, () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    expect(typingIn()).toBe(NEW);
+  });
+
+  const terminalOf = (uid: number | undefined): HTMLElement | null => document.querySelector(`[data-terminal="${uid}"]`);
+  const send = (target: Element | null, type: string): void => {
+    target?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+  };
+
+  // A terminal can take the keyboard by itself, when its host answers. What is done in it first counts.
+  it.each(["keydown", "input", "pointerdown", "click"])("in a terminal that already had the keyboard, by one %s", async (type) => {
+    const grid = await open("manual", 0);
+    await launchAfter(grid, () => {
+      typeIn(2);
+      send(terminalOf(2), type);
+    });
+    expect(shown()).toContain(NEW);
+    expect(typingIn()).toBe(2);
+  });
+
+  it("not where the keyboard went by itself during a press on something else", async () => {
+    const grid = await open("manual", 0, { expanded: 2 });
+    typeIn(2);
+    await launchAfter(grid, () => {
+      send(document.body, "pointerdown");
+      typeIn(2);
+    });
+    expect(stored().expanded).toBe(NEW);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it.each(["pointerdown", "click"])("in a terminal that already had the keyboard, by a %s on its screen", async (type) => {
+    const grid = await open("manual", 0);
+    await launchAfter(grid, () => {
+      typeIn(2);
+      send(document.querySelector('[data-screen="2"]'), type);
+    });
+    expect(typingIn()).toBe(2);
+  });
+
+  // A key that moves nothing can be pressed just as a terminal takes the keyboard by itself.
+  it.each([
+    { key: "Tab", typing: 2 },
+    { key: "Shift", typing: NEW },
+  ])("in the terminal used last, which got the keyboard with $key: $typing has it", async ({ key, typing }) => {
+    const grid = await open("manual", 0);
+    typeIn(2);
+    await launchAfter(grid, () => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      typeIn(2);
+    });
+    expect(typingIn()).toBe(typing);
+  });
+
+  it("in a terminal closed since: the new one has it", async () => {
+    const grid = await open("manual", 0);
+    typeIn(1);
+    await launchAfter(grid, () => {
+      send(terminalOf(1), "keydown");
+      grid.findComponent(Grid).vm.$emit("close", 1);
+    });
+    expect(shown()).not.toContain(1);
+    expect(typingIn()).toBe(NEW);
+  });
+
+  it.each([
+    { how: "alone in the grid", others: 0 },
+    { how: "beside a conversation opened again", others: 1 },
+  ])("in the launch form of the empty tile, which stays: $how", async ({ others }) => {
+    const grid = await open("manual", 0, { count: 0 });
+    const empty = shown()[0];
+    upTo(others).forEach((n) => placeSpawnedChat({ id: uuid(n, "b"), agent: "claude", draft: false, aside: true }));
+    await flushPromises();
+    const other = shown().find((uid) => uid !== empty);
+    if (other !== undefined) typeIn(other);
+    await launchAfter(grid, () => goTypeIn(terminalOf(empty)));
+    expect(shown()).toHaveLength(others + 2);
+    expect(typingIn()).toBe(empty);
+  });
+
+  // The strip beside an enlarged terminal shows the other tiles, forms too.
+  it.each([
+    { how: "typed in, stays", typed: true, left: 3 },
+    { how: "unused, closes", typed: false, left: 2 },
+  ])("with a terminal enlarged, the launch form of the empty tile: $how", async ({ typed, left }) => {
+    const grid = await open("manual", 0, { count: 0 });
+    const empty = shown()[0];
+    placeSpawnedChat({ id: uuid(0, "b"), agent: "claude", draft: false });
+    await flushPromises();
+    const other = stored().cells.find(({ session }) => session !== null)?.uid;
+    grid.findComponent(Grid).vm.$emit("toggle-expand", other);
+    await flushPromises();
+    expect(stored().expanded).toBe(other);
+    const gone = typed ? empty : other;
+    await launchAfter(grid, () => goTypeIn(terminalOf(gone)));
+    expect(stored().cells).toHaveLength(left);
+    expect(stored().cells.some(({ uid }) => uid === empty)).toBe(typed);
+    expect(stored().expanded).toBe(other);
+    expect(typingIn()).toBe(gone);
+  });
+
+  it("in the last tile of a page, which goes out of sight as the new terminal's page is turned to: no terminal has it", async () => {
+    const grid = await open("manual", 0);
+    const last = PAGE_SIZE - 1;
+    typeIn(last);
+    await launchAfter(grid, () => goTypeIn(terminalOf(last)), last);
+    expect(shown()).toEqual([NEW, ...upTo(PAGE_SIZE - 1, PAGE_SIZE)]);
+    expect(typingIn()).toBeNaN();
+  });
+
+  it("in the terminal beside an empty tile, whose launch form closes", async () => {
+    const grid = await open("manual", 0, { count: 0 });
+    const empty = shown()[0];
+    placeSpawnedChat({ id: uuid(0, "b"), agent: "claude", draft: false, aside: true });
+    await flushPromises();
+    const other = shown().find((uid) => uid !== empty);
+    await launchAfter(grid, () => goTypeIn(terminalOf(other)));
+    expect(shown()).toHaveLength(2);
+    expect(shown()).not.toContain(empty);
+    expect(typingIn()).toBe(other);
   });
 
   it("in nothing: the new terminal has it", async () => {
@@ -337,16 +484,23 @@ describe("typing elsewhere while the launch waited", () => {
   });
 
   it.each([
-    { how: "typed in", typed: true, name: "collections" },
-    { how: "left alone", typed: false, name: "terminals" },
-  ])("the terminal beside a collection, $how", async ({ typed, name }) => {
+    { how: "gone to", going: goTypeIn, name: "collections" },
+    { how: "typed in with the keyboard there already", going: (field: HTMLElement) => send(field, "keydown"), name: "collections" },
+    { how: "pressed on its screen", going: (field: HTMLElement) => send(field.nextElementSibling, "pointerdown"), name: "collections" },
+    { how: "gone since", going: (field: HTMLElement) => (send(field, "keydown"), field.remove()), name: "terminals" },
+    { how: "left alone", going: () => undefined, name: "terminals" },
+  ])("the terminal beside a collection, $how", async ({ going, name }) => {
     const grid = await open("manual", 0);
     await router.push("/collections");
     const beside = document.body.appendChild(document.createElement("textarea"));
     beside.className = "xterm-helper-textarea";
-    await launchAfter(grid, () => typed && goTypeIn(beside));
+    const screen = document.body.appendChild(document.createElement("div"));
+    screen.className = "xterm";
+    beside.focus();
+    await launchAfter(grid, () => going(beside));
     expect(stored().cells).toHaveLength(COUNT + 1);
     expect(router.currentRoute.value.name).toBe(name);
     beside.remove();
+    screen.remove();
   });
 });

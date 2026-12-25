@@ -202,7 +202,8 @@ async function refuseSecondWorktreeSession(
   cwd: string,
   session: { requested: string | null; sessionId: string },
 ): Promise<boolean> {
-  if (isContinuingSession(session.requested, session.sessionId)) return refuseFor(ws, kind, cwd, await replacedReason(session.sessionId, cwd));
+  const replaced = await replacedReason(session.sessionId, cwd);
+  if (replaced !== null || isContinuingSession(session.requested, session.sessionId)) return refuseFor(ws, kind, cwd, replaced);
   // Claimed BEFORE the occupancy read, which is asynchronous: two launches aimed at one worktree
   // would otherwise both read it as free and both spawn (#1208, found by Codex). The claim is
   // dropped with the socket, which covers every early return below as well as a client that leaves

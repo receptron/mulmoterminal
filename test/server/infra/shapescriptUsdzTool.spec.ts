@@ -34,7 +34,7 @@ describe("exportShapeScriptUsdz host tool", () => {
   it("is offered with the shared contract, not a local copy of it", () => {
     expect(EXPORT_SHAPE_SCRIPT_USDZ.name).toBe("exportShapeScriptUsdz");
     expect(EXPORT_SHAPE_SCRIPT_USDZ.description).toContain("USDZ");
-    expect(Object.keys(EXPORT_SHAPE_SCRIPT_USDZ.parameters?.properties ?? {})).toEqual(["script", "path", "title"]);
+    expect(Object.keys(EXPORT_SHAPE_SCRIPT_USDZ.parameters?.properties ?? {})).toEqual(["script", "path", "title", "time", "animation"]);
   });
 
   // ABSOLUTE is the point: sessions run in per-project directories, where the
@@ -48,6 +48,12 @@ describe("exportShapeScriptUsdz host tool", () => {
     // One path, the absolute one — not the package's relative sentence with ours appended.
     expect(message.match(/tiny-cube-\d+-[0-9a-f]{8}\.usdz/g)).toHaveLength(1);
     expect(isZip(filePath)).toBe(true);
+  });
+
+  it("passes on what the package says about the animation it was asked for", async () => {
+    const { message, filePath } = await runExportShapeScriptUsdz({ script: CUBE, title: "Still", animation: true });
+    expect(message).toContain(filePath);
+    expect(message).toContain("the file is a still model");
   });
 
   it("exports a saved model by its artifact path and inherits its name", async () => {

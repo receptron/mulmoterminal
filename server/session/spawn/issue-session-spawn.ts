@@ -186,10 +186,11 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
     };
     const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
     const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());
-    if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
+    // With nothing awaited since the start: the prompt is typed as soon as the agent is ready.
     const { onSeedSent } = options;
     if (typedInto === null) onSeedSent?.();
     else if (onSeedSent) typedInto.onPromptSent = onSeedSent;
+    if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
     // Only Claude can leave the seed as a draft; the rule is spawnModeFor's, not a second copy.
     return { sessionId, agent, seedRuns: spawnModeFor(agent, !run) !== "claude-draft" };
   };

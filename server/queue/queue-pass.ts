@@ -71,9 +71,10 @@ async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { repo, issue, agent } = item;
   const facts = await deps.factsOf(repo, issue);
   if (facts === null) return record(deps, item, unanswered);
-  const instead = facts === NO_SUCH_ISSUE ? startFailed(item, noSuchText(item)) : stopped(item, facts);
+  if (facts === NO_SUCH_ISSUE) return record(deps, item, () => startFailed(item, noSuchText(item)));
+  const instead = stopped(item, facts);
   if (instead !== null) return record(deps, item, () => instead);
-  const said = await deps.starter().start({ repo, issue, agent }, null, item);
+  const said = await deps.starter().start({ repo, issue, agent }, null, { seen: item, title: facts.title });
   // One that was claimed is not as it was seen any more: what came of that start is noted already.
   if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));
 }

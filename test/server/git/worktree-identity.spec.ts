@@ -2,7 +2,7 @@
 import { cpSync, rmSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { git, gitTopLevel } from "../../../server/git/worktrees.js";
+import { git } from "../../../server/git/worktrees.js";
 import { requireWorktreeOf } from "../../../server/git/worktree-identity.js";
 import { makeTempDir } from "../../support/tempDir.js";
 import { GIT_TEST_TIMEOUT_MS, rmDirRetrying } from "./wtTestUtil.js";
@@ -24,7 +24,6 @@ async function repository(name: string): Promise<string> {
 
 beforeEach(async () => {
   root = makeTempDir("mt-identity-");
-  root = (await gitTopLevel(root)) ?? root;
   clone = await repository("clone");
   worktree = path.join(root, "wt");
   await git(["worktree", "add", "-q", "-b", BRANCH, worktree], clone);

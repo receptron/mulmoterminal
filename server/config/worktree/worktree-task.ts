@@ -10,6 +10,9 @@ import { mulmoterminalHome } from "../../infra/fs/mulmoterminal-home.js";
 /** The managed worktree root. */
 export const worktreesRootDir = (): string => path.join(mulmoterminalHome(), "worktrees");
 
+/** Where reviewers are started, each on the head of its pull request. */
+export const reviewWorktreesRootDir = (): string => path.join(mulmoterminalHome(), "review-worktrees");
+
 // A managed worktree lives at <root>/<repo>-<hash>/<task>. The task is the FIRST segment
 // under <root> — NOT path.basename, which would return the wrong name for any cwd deeper
 // than the task dir itself (a session working in <task>/src would read as "src"). Root is a

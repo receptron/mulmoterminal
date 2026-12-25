@@ -1,65 +1,33 @@
 // @vitest-environment node
 // An agent the server started alone in a worktree is not joined by the one that ended there before (#4308).
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import path from "node:path";
-import { makeTempDir } from "../../support/tempDir.js";
-import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "../git/wtTestUtil.js";
+import { takeScratchHome } from "../../support/scratchHome.js";
 
-const known = vi.hoisted(() => ({ sessions: [] as string[], dirs: new Map<string, string[]>() as Map<string, string[]> | null, users: [] as string[] }));
+const known = vi.hoisted(() => ({ sessions: [] as string[], agents: [] as string[] | null }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxAgentDirs: async () => known.dirs,
+  tmuxAgentsHeld: async () => known.agents,
   tmuxHasSessionAsync: async (id: string) => known.sessions.includes(id),
 }));
-vi.mock("../../../server/session/user-sessions.js", () => ({ openedByUser: async (session: string) => known.users.includes(session) }));
 
+const scratch = takeScratchHome("mt-replaced-");
 const { giveNoCellBeside, replacedReason } = await import("../../../server/session/replaced-in-dir.js");
-const { createWorktree, gitTopLevel } = await import("../../../server/git/worktrees.js");
-const { markDevTerminalSession, markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { noteLoneAgent } = await import("../../../server/session/lone-agents.js");
+const { heldSessions } = await import("../../../server/session/agents-at-work.js");
+const { markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
+scratch.release();
 
 const idOf = (last: number): string => `99999999-2222-3333-4444-55555555555${last}`;
 const [ENDED, OTHER] = [idOf(0), idOf(9)];
-
-const hasGit = (() => {
-  try {
-    // eslint-disable-next-line sonarjs/no-os-command-from-path -- 'git' from PATH in a test; argv only, no shell
-    execFileSync("git", ["--version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-})();
-
-let repo = "";
-let home = "";
-let worktree = "";
-
+let DIR = "";
+let nth = 0;
 beforeEach(async () => {
   ptys.clear();
-  home = makeTempDir("wt-limit-home-");
-  process.env.MULMOTERMINAL_HOME = home;
-  repo = makeTempDir("wt-limit-repo-");
-  if (!hasGit) return;
-  // eslint-disable-next-line sonarjs/no-os-command-from-path -- 'git' from PATH in a test; argv only, no shell
-  const git = (...a: string[]) => execFileSync("git", ["-C", repo, ...a], { stdio: "ignore" });
-  git("init", "-b", "main");
-  git("config", "user.email", "t@t.t");
-  git("config", "user.name", "t");
-  writeFileSync(path.join(repo, "README.md"), "hi");
-  git("add", "-A");
-  git("commit", "-m", "init");
-  repo = (await gitTopLevel(repo)) ?? repo;
-  worktree = (await createWorktree(repo, "fix login"))?.path ?? "";
-}, GIT_TEST_TIMEOUT_MS);
-
-afterEach(() => {
-  ptys.clear();
-  delete process.env.MULMOTERMINAL_HOME;
-  Object.assign(known, { sessions: [], dirs: new Map(), users: [] });
-  rmDirRetrying(home);
-  rmDirRetrying(repo);
+  Object.assign(known, { sessions: [], agents: [] });
+  await heldSessions.look();
+  nth += 1;
+  DIR = `/wt/${nth}`;
 });
 
 describe("giveNoCellBeside", () => {
@@ -78,53 +46,51 @@ describe("giveNoCellBeside", () => {
   });
 });
 
-describe.skipIf(!hasGit)("replacedReason", () => {
-  const startedHere = (id: string, agent: string, cwd: string) => ptys.set(id, { cwd, agent } as never);
+describe("replacedReason", () => {
+  const reason = () => replacedReason(ENDED, DIR);
 
-  it("lets an ended one go on when nobody works there", async () => {
-    startedHere(OTHER, "claude", `${worktree}-2`);
-    expect(await replacedReason(ENDED, worktree)).toBeNull();
-  });
-
-  it("names the agent that works there now, with its terminal here or without", async () => {
-    startedHere(OTHER, "codex", worktree);
-    expect(await replacedReason(ENDED, worktree)).toContain(`${OTHER} already works in`);
+  it("names the agent the server put there, with its terminal here or only in tmux, as after a restart", async () => {
+    await noteLoneAgent(OTHER, DIR);
+    ptys.set(OTHER, { cwd: DIR, agent: "codex" } as never);
+    expect(await reason()).toContain(`${OTHER} already works in ${DIR}`);
     ptys.clear();
-    known.dirs = new Map([[OTHER, [path.join(worktree, "server")]]]);
-    expect(await replacedReason(ENDED, worktree)).toContain(`${OTHER} already works in`);
+    known.agents = [OTHER];
+    expect(await reason()).toContain(`${OTHER} already works in ${DIR}`);
+    known.agents = [];
+    expect(await reason()).toBeNull();
   });
 
-  it("goes by the directory it remembers where tmux names none, as psmux does", async () => {
-    known.dirs = new Map([[OTHER, []]]);
-    expect(await replacedReason(ENDED, worktree)).toBeNull();
-    markDevTerminalSession(OTHER, worktree);
-    expect(await replacedReason(ENDED, worktree)).toContain(`${OTHER} already works in`);
+  it("finds the one that works among several, by tmux alone", async () => {
+    await noteLoneAgent(idOf(6), DIR);
+    await noteLoneAgent(idOf(7), DIR);
+    known.agents = [idOf(7)];
+    expect(await reason()).toContain(`${idOf(7)} already works in ${DIR}`);
   });
 
-  it("leaves the user's own two beside each other, and a shell", async () => {
-    startedHere(OTHER, "codex", worktree);
-    known.users = [OTHER];
-    expect(await replacedReason(ENDED, worktree)).toBeNull();
-    startedHere(OTHER, "shell", worktree);
-    known.users = [];
-    expect(await replacedReason(ENDED, worktree)).toBeNull();
+  it("holds it while tmux does not say whether that one still works, and names it when it is known all the same", async () => {
+    await noteLoneAgent(OTHER, DIR);
+    known.agents = null;
+    expect(await reason()).toContain(`did not say whether ${OTHER} still works`);
+    ptys.set(OTHER, { cwd: DIR, agent: "codex" } as never);
+    expect(await reason()).toContain("already works in");
   });
 
-  it("does not hold one that still runs, which is only connected to", async () => {
-    startedHere(OTHER, "codex", worktree);
-    // No agent of it is listed: only the shell beside it is left.
+  it("holds nobody for an agent the user started, one elsewhere, or itself", async () => {
+    ptys.set(OTHER, { cwd: DIR, agent: "codex" } as never);
+    await noteLoneAgent(idOf(8), `${DIR}/server`);
+    ptys.set(idOf(8), { cwd: `${DIR}/server`, agent: "codex" } as never);
+    await noteLoneAgent(ENDED, DIR);
+    known.agents = null;
+    expect(await reason()).toBeNull();
+  });
+
+  it("does not hold one that is only connected to, though no more than a shell of it is left", async () => {
+    await noteLoneAgent(OTHER, DIR);
+    known.agents = [OTHER];
     known.sessions = [ENDED];
-    expect(await replacedReason(ENDED, worktree)).toBeNull();
+    expect(await reason()).toBeNull();
     known.sessions = [];
-    startedHere(ENDED, "claude", worktree);
-    expect(await replacedReason(ENDED, worktree)).toBeNull();
-  });
-
-  it("holds nobody outside a worktree of ours, or when tmux does not say who works there", async () => {
-    startedHere(OTHER, "codex", repo);
-    expect(await replacedReason(ENDED, repo)).toBeNull();
-    startedHere(OTHER, "codex", worktree);
-    known.dirs = null;
-    expect(await replacedReason(ENDED, worktree)).toBeNull();
+    ptys.set(ENDED, { cwd: DIR, agent: "claude" } as never);
+    expect(await reason()).toBeNull();
   });
 });

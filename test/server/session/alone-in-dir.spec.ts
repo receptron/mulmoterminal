@@ -4,10 +4,14 @@ import { TERMINAL_AGENTS } from "../../../common/sessionAgent.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
 vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: () => false }));
-vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxHeldIfInstalled: async () => [] }));
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  tmuxHeldIfInstalled: async () => [],
+  tmuxAgentsHeld: async () => [],
+}));
 
 const scratch = takeScratchHome("mt-alone-");
-const { requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
+const { notBesideReason, requireStillAlone, startAlone, agentHereIn } = await import("../../../server/session/alone-in-dir.js");
 const { createIssueSessionSpawner } = await import("../../../server/session/spawn/issue-session-spawn.js");
 const { heldSessions, isAtWorkOnHost, isGoneOnHost, noteClientLost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { noteEnding } = await import("../../../server/session/pty/ending-ptys.js");
@@ -91,6 +95,39 @@ it("holds only the one that is to start alone, and only while it starts", async 
   expect(() => requireStillAlone("second")).not.toThrow();
   ptys.clear();
   await startAlone("second", DIR, async () => requireStillAlone("second"));
+});
+
+it("lets nobody start where one was started alone until tmux has said for the first time what runs", async () => {
+  await startAlone("own", DIR, async () => undefined);
+  expect(notBesideReason("old", DIR)).toContain("tmux did not say whether own still works");
+  expect([notBesideReason("own", DIR), notBesideReason("old", `${DIR}/server`)]).toEqual([null, null]);
+  await heldSessions.look();
+  expect(notBesideReason("old", DIR)).toBeNull();
+});
+
+it("finds the one at work among those that were started alone there one after another", async () => {
+  await heldSessions.look();
+  // Known by no other case: a session keeps the place in the order that it was first noted at.
+  for (const session of ["one", "two", "three"]) await startAlone(session, DIR, async () => undefined);
+  enter("two", DIR);
+  expect(notBesideReason("old", DIR)).toBe(`session two already works in ${DIR}`);
+  ptys.clear();
+  expect(notBesideReason("old", DIR)).toBeNull();
+});
+
+it("lets nobody start beside one that was started alone, from its start on and for as long as it works", async () => {
+  await startAlone("own", DIR, async () => {
+    expect(notBesideReason("old", DIR)).toBeNull();
+    enter("own", DIR);
+    // Its first prompt may take a while to be sent.
+    expect(notBesideReason("old", DIR)).toBe(`session own already works in ${DIR}`);
+  });
+  expect([notBesideReason("own", DIR), notBesideReason("old", `${DIR}/server`)]).toEqual([null, null]);
+  ptys.clear();
+  expect(notBesideReason("old", DIR)).toBeNull();
+  // Opened again, by a grid whose connection was cut or by the user.
+  enter("own", DIR);
+  expect(notBesideReason("old", DIR)).toContain("already works in");
 });
 
 /** Each spawner ends where the terminal is registered, which is where it is asked. */

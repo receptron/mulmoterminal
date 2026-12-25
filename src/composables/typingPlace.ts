@@ -23,12 +23,13 @@ export function noteTileInUse(uid: Readonly<Ref<number | null>>): void {
 
 let count = 0;
 let lastTile: { uid: number; at: number } | null = null;
-/** The terminal last typed in outside the tiles: the one in the pane beside a collection. */
-let lastLent: { terminal: Element; at: number } | null = null;
+/** Where a terminal was last gone to by hand: a tile, or the terminal in the pane beside a collection. */
+let lastUsed: { place: number | Element; at: number } | null = null;
 /** The text fields outside the tiles. All of them: a reply left in one is lost with the screen, whatever is gone to next. */
 const fields = new Map<Element, { at: number; edited: boolean }>();
 
 const TERMINAL_INPUT = ".xterm-helper-textarea";
+const TERMINAL = `.xterm, ${TERMINAL_INPUT}`;
 const TYPED_INPUTS = ["text", "search", "url", "email", "tel", "password", "number"].map((type) => `input[type="${type}"]`);
 const TEXT_FIELD = ["input:not([type])", ...TYPED_INPUTS, "textarea", '[contenteditable]:not([contenteditable="false"])'].join();
 
@@ -44,23 +45,38 @@ function noteField(target: EventTarget | null, edits: boolean): void {
   count += 1;
   const uid = tileOf(target);
   if (uid !== null) lastTile = { uid, at: count };
-  else if (target.matches(TERMINAL_INPUT)) lastLent = { terminal: target, at: count };
   if (uid !== null || target.matches(TERMINAL_INPUT)) return;
   [...fields.keys()].filter((field) => !field.isConnected).forEach((field) => fields.delete(field));
   fields.set(target, { at: count, edited: edits || fields.get(target)?.edited === true });
 }
 
+function noteUse(target: EventTarget | null): void {
+  if (!(target instanceof Element)) return;
+  const terminal = closestAcrossRoots(target, TERMINAL);
+  if (!terminal && !target.matches(TEXT_FIELD)) return;
+  const place = tileOf(target) ?? terminal;
+  if (place === null) return;
+  count += 1;
+  lastUsed = { place, at: count };
+}
+
 // Until the browser is done with what the user did: the keyboard moves after the event itself, or once Vue has rendered.
 let acting = 0;
-function noteAct(): void {
+let byTab = false;
+function noteAct(event: Event): void {
   acting += 1;
+  byTab = event instanceof KeyboardEvent && event.key === "Tab";
   setTimeout(() => (acting -= 1));
 }
 const onWindow = (type: string, heard: (event: Event) => void) => window.addEventListener(type, heard, { capture: true, passive: true });
 ["pointerdown", "mousedown", "keydown", "click"].forEach((type) => onWindow(type, noteAct));
 onWindow("focusin", (event) => {
-  if (acting > 0) noteField(originOf(event), false);
+  if (acting === 0) return;
+  noteField(originOf(event), false);
+  // A press or a key typed says itself where it is. Tab does by where it takes the keyboard.
+  if (byTab) noteUse(originOf(event));
 });
+["pointerdown", "click", "keydown", "input"].forEach((type) => onWindow(type, (event) => noteUse(originOf(event))));
 onWindow("keydown", (event) => noteField(originOf(event), false));
 onWindow("input", (event) => noteField(originOf(event), true));
 
@@ -86,7 +102,13 @@ export const typesElsewhere = (mark: TypingMark): boolean =>
       at > mark.at && field !== mark.field && field.isConnected && (field === activeField() || (edited && textIn(field).trim() !== "")),
   );
 
-/** Whether the user has gone to type in the terminal beside a collection since `mark`. Not part of `typesElsewhere`: a chat
- *  asked for there comes into the pane that terminal is in. */
-export const typesInLentTerminal = (mark: TypingMark): boolean =>
-  lastLent !== null && lastLent.at > mark.at && lastLent.terminal !== mark.field && lastLent.terminal.isConnected;
+export const usesSoFar = (): number => count;
+
+/** Whether the user has pressed or typed in a terminal since `usesSoFar` was read, whichever had the keyboard then. Not part of
+ *  `typesElsewhere`: a chat's button can be in the tile typed in, and a chat asked for beside a collection comes into that pane. */
+export function usesTerminalSince(at: number): boolean {
+  if (!lastUsed || lastUsed.at <= at) return false;
+  const { place } = lastUsed;
+  if (typeof place !== "number") return place.isConnected;
+  return officeGrid()?.state.value.cells.some(({ uid }) => uid === place) === true;
+}

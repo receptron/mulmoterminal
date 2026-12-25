@@ -99,8 +99,12 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): () =>
     cloneOf,
     reviewRefusal: (repo, dir) => reviewRefusal(host.reviewSettingsIn(repo, dir)),
     newSessionId: randomUUID,
-    startWork: (repo, issue, dir, spawnSeeded) =>
-      startIssueWork(repo, issue, dir, { spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy }),
+    startWork: (repo, issue, dir, spawnSeeded, { title }) =>
+      startIssueWork(repo, issue, dir, {
+        ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy },
+        // Its title names the branch. Its text would only go into the draft, which an implementer is not given.
+        ...(title === null ? {} : { fetchIssue: async () => ({ number: issue, title, body: "" }) }),
+      }),
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible,
