@@ -1,50 +1,30 @@
-// The home folder of one spec file, and what goes with it. All of a run are in one folder, `specHomes`.
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+// Points the environment of one spec file at folders of its own, inside the folder of the run (spec-homes.ts).
+import { mkdirSync, mkdtempSync } from "node:fs";
 import path from "node:path";
 import { TERMINAL_AGENTS } from "../../common/sessionAgent.js";
 import { agentHomeEnvVar } from "../../server/agents/agent-homes.js";
-import { homeScopeSuffix } from "../../server/config/home-scope.js";
 
-const PRIVATE_MODE = 0o700;
-const recordsOf = (specHomes: string): string => path.join(specHomes, "drops");
-const removeFolder = (dir: string): void => rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+/** Name a folder that would be used instead of one in the home. A run started from a cell inherits them. */
+export const FOLDER_OVERRIDES = [
+  "MULMOTERMINAL_HOME",
+  "CLAUDE_CWD",
+  "MULMOCLAUDE_WORKSPACE_PATH",
+  "XDG_DATA_HOME",
+  ...TERMINAL_AGENTS.map(agentHomeEnvVar),
+].filter((name) => name !== null);
 
-/** Where a server on `home` keeps the files dropped into it (session-drops.ts). Throws when it cannot be told from the
- *  account's own home: specs would then share the live server's folder and tmux. */
-export function dropsOf(home: string): string {
-  const suffix = homeScopeSuffix(home, userInfo().homedir);
-  if (suffix === "") throw new Error(`${home} is not told apart from the account's own home`);
-  return path.join(tmpdir(), `mulmoterminal-drops${suffix}`);
-}
+/** What `os.homedir()` and `os.tmpdir()` read: the first names on Windows, the others everywhere else. */
+const HOME_NAMES = ["USERPROFILE", "HOME"];
+const TEMP_NAMES = ["TEMP", "TMP", "TMPDIR"];
 
-/** Made here and never taken over, and recorded once made: only a folder that is recorded is removed. */
-export function makeDrops(specHomes: string, home: string): void {
-  const drops = dropsOf(home);
-  mkdirSync(drops, { mode: PRIVATE_MODE });
-  mkdirSync(recordsOf(specHomes), { recursive: true });
-  writeFileSync(path.join(recordsOf(specHomes), path.basename(drops)), "");
-}
-
-export function makeSpecHome(specHomes: string): string {
-  const home = mkdtempSync(path.join(specHomes, "home-"));
-  makeDrops(specHomes, home);
-  return home;
-}
-
-/** Drops the variables that name a folder outside the home: a run started from a cell inherits them. */
-export function dropFolderOverrides(env: NodeJS.ProcessEnv): void {
-  ["MULMOTERMINAL_HOME", ...TERMINAL_AGENTS.map(agentHomeEnvVar)].forEach((name) => name !== null && Reflect.deleteProperty(env, name));
-}
-
-/** One that cannot be removed does not keep the others. */
-export function removeSpecHomes(specHomes: string, remove: (dir: string) => void = removeFolder): void {
-  const drops = readdirSync(specHomes).includes("drops") ? readdirSync(recordsOf(specHomes)).map((name) => path.join(tmpdir(), name)) : [];
-  [...drops, specHomes].forEach((dir) => {
-    try {
-      remove(dir);
-    } catch (err) {
-      console.warn(`[spec-homes] could not remove ${dir}: ${String(err)}`);
-    }
-  });
+/** The temp folder moves too: a server keeps dropped files there, under a name made from its home, and nothing in the real one
+ *  is then the run's to remove. */
+export function useSpecHome(env: NodeJS.ProcessEnv, runFolder: string): { home: string; temp: string } {
+  FOLDER_OVERRIDES.forEach((name) => Reflect.deleteProperty(env, name));
+  const home = mkdtempSync(path.join(runFolder, "home-"));
+  const temp = path.join(runFolder, "t");
+  mkdirSync(temp, { recursive: true });
+  HOME_NAMES.forEach((name) => (env[name] = home));
+  TEMP_NAMES.forEach((name) => (env[name] = temp));
+  return { home, temp };
 }

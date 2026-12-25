@@ -5,12 +5,7 @@
 // The home is never put back: a write still on its way when the file ends would go to the real one.
 import os from "node:os";
 import { inject } from "vitest";
-import { dropFolderOverrides, makeSpecHome } from "./spec-home.js";
+import { useSpecHome } from "./spec-home.js";
 
-dropFolderOverrides(process.env);
-
-const home = makeSpecHome(inject("specHomes"));
-// `os.homedir()` reads USERPROFILE on Windows and HOME everywhere else.
-process.env.HOME = home;
-process.env.USERPROFILE = home;
-if (os.homedir() !== home) throw new Error(`os.homedir() still answers ${os.homedir()} after HOME and USERPROFILE were pointed at ${home}`);
+const { home, temp } = useSpecHome(process.env, inject("specHomes"));
+if (os.homedir() !== home || os.tmpdir() !== temp) throw new Error(`the home and temp folders are ${os.homedir()} and ${os.tmpdir()}, not ${home} and ${temp}`);

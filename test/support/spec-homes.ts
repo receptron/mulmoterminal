@@ -1,10 +1,10 @@
-// The folder that every spec file's own home folder is made in (setup-scratch-home.ts), removed when the whole run is over.
-// Not when its file is: a write still on its way then makes the folder again, and nobody would remove that one.
-import { mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+// The folder of a run: every spec file's own home folder is in it (setup-scratch-home.ts), and the temp folder they share. It is
+// all that is removed when the run is over. Not each home with its file: a write still on its way then makes the folder again,
+// and nobody would remove that one.
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import type { TestProject } from "vitest/node";
-import { dropsOf, removeSpecHomes } from "./spec-home.js";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -13,9 +13,10 @@ declare module "vitest" {
 }
 
 export default function makeSpecHomes(project: TestProject): () => void {
-  // Asked before any spec starts, so that none runs where homes are not told apart.
-  dropsOf(tmpdir());
-  const homes = realpathSync.native(mkdtempSync(path.join(tmpdir(), "mt-spec-homes-")));
+  // Throws for an account without a home. No spec may start there: every home would get the live tmux server's name (home-scope.ts).
+  userInfo();
+  // Short, because the path of a socket made below it has a limit.
+  const homes = realpathSync.native(mkdtempSync(path.join(tmpdir(), "mt-")));
   project.provide("specHomes", homes);
-  return () => removeSpecHomes(homes);
+  return () => rmSync(homes, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 }
