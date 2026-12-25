@@ -36,6 +36,21 @@ it("keeps what it knew when tmux does not answer, and says so", async () => {
   expect([await second, held.has("s")]).toEqual([false, true]);
 });
 
+it("is current while the newest look was answered, and not for a late silence of one before", async () => {
+  const held = heldNow();
+  const [first, second] = [held.look(), held.look()];
+  expect(held.isCurrent()).toBe(false);
+  answers[1]?.(["s"]);
+  await second;
+  answers[0]?.(null);
+  await first;
+  expect(held.isCurrent()).toBe(true);
+  const third = held.look();
+  answers[2]?.(null);
+  await third;
+  expect(held.isCurrent()).toBe(false);
+});
+
 it("knows what runs from the first answer on, not from the first question", async () => {
   const held = heldNow();
   const isKnownAfter = async (answer: Answer): Promise<boolean[]> => {

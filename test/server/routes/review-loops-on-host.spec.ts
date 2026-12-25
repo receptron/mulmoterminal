@@ -7,8 +7,12 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
-const tmux = vi.hoisted(() => ({ held: null as string[] | null }));
-vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxAgentsHeld: async () => tmux.held }));
+const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[] }));
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  tmuxAgentsHeld: async () => tmux.held,
+  tmuxHeldIfInstalled: async () => tmux.sessions,
+}));
 
 const scratch = takeScratchHome("mt-review-kept-");
 const { reviewLoopsOnHost } = await import("../../../server/routes/review-loops-on-host.js");
@@ -16,6 +20,7 @@ const { agentAtWorkOnHost, dirOfUnopened, noteClientLost, runsUnopenedOnHost } =
 const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
 const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
 const { markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { publishUnplacedOn } = await import("../../../server/session/unplaced-announce.js");
 const { MULMOTERMINAL_HOME } = await import("../../../server/config/env.js");
 scratch.release();
 
@@ -104,6 +109,48 @@ it("has no page open a reviewer that ended with no terminal here once its review
   tmux.held = [NOWHERE];
   await isSettled();
   expect(isOffered()).toBe(false);
+  retireReviewer(reviewer);
+  tmux.held = [loop.reviewer, NOWHERE];
+  await isSettled();
+});
+
+it("tells a shell that is left of a reviewer of before from its agent, and from nothing", async () => {
+  const { adoptReviewer, isLeftToUser } = reviewLoopsOnHost();
+  const reviewer = "5a2c7163-6666-4777-8888-e999aaaabbbb";
+  [tmux.held, tmux.sessions] = [[NOWHERE], [reviewer]];
+  expect(await isLeftToUser(reviewer)).toBe(false);
+  adoptReviewer({ ...loop, reviewer, workspace: null });
+  expect(await isLeftToUser(reviewer)).toBe(true);
+  tmux.sessions = [];
+  expect(await isLeftToUser(reviewer)).toBe(false);
+  [tmux.held, tmux.sessions] = [[reviewer], [reviewer]];
+  expect(await isLeftToUser(reviewer)).toBe(false);
+  [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
+  await reviewLoopsOnHost().isSettled();
+});
+
+it("gives a page no reviewer of which it cannot be told whether it runs, and tells the page once it can", async () => {
+  const reviewer = "6b3d8274-7777-4888-8999-faaabbbbcccc";
+  markUnplacedSession(reviewer, "codex");
+  const { adoptReviewer, isSettled, lookAgain, offerReviewers, retireReviewer } = reviewLoopsOnHost();
+  const isOffered = (): boolean => unplacedSessionRows().some(({ id }) => id === reviewer);
+  tmux.held = [reviewer, NOWHERE];
+  await isSettled();
+  adoptReviewer({ ...loop, reviewer });
+  offerReviewers();
+  const announced = vi.fn();
+  publishUnplacedOn((_channel, { sessionId }) => announced(sessionId));
+  vi.useFakeTimers();
+  tmux.held = null;
+  expect(await lookAgain()).toBe(false);
+  expect(isOffered()).toBe(false);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(announced).not.toHaveBeenCalled();
+  tmux.held = [reviewer, NOWHERE];
+  await vi.advanceTimersByTimeAsync(6000);
+  expect([isOffered(), announced.mock.calls]).toEqual([true, [[reviewer]]]);
+  vi.useRealTimers();
+  publishUnplacedOn(null);
   retireReviewer(reviewer);
   tmux.held = [loop.reviewer, NOWHERE];
   await isSettled();

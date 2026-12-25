@@ -15,6 +15,8 @@ export interface IssueSessionCloseDeps {
   /** End the session and close its cell. `ended` is false when its tmux session is still there; `wasKilled` is true only when this
    *  ended it, for a tmux that does not answer shows no session either. */
   close: (session: string) => { ended: boolean; wasKilled: boolean };
+  /** Its agent ended, and what goes on in it is the user's. */
+  isLeftToUser: (session: string) => Promise<boolean>;
   /** It is certain that nothing of the session is left: its worktree may go only then. */
   isGone: (session: string) => Promise<boolean>;
   /** It was told to end, and still runs. */
@@ -76,7 +78,8 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseRev
   // As with the implementer: what still runs in one that was tried before may be the user's. By the session, for a later
   // round may have had the same reviewer.
   const triedSessions = new Set(triedBefore.map((loop) => loop.reviewer));
-  const isKept = async (reviewer: string): Promise<boolean> => !isForced && triedSessions.has(reviewer) && !(await deps.isGone(reviewer));
+  const isKept = async (reviewer: string): Promise<boolean> =>
+    !isForced && ((await deps.isLeftToUser(reviewer)) || (triedSessions.has(reviewer) && !(await deps.isGone(reviewer))));
   const closeReviewer = async (reviewer: string): Promise<boolean> => !(await isKept(reviewer)) && (await closeOne(deps, reviewer)).isClosed;
   const reviewers = [...new Set(started.map((loop) => loop.reviewer))];
   const areClosed = await Promise.all(reviewers.map(closeReviewer));

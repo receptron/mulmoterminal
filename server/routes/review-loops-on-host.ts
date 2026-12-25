@@ -3,7 +3,7 @@ import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.js";
-import { heldSessions, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
+import { heldSessions, isAtWorkOnHost, isGoneOnHost, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
@@ -17,6 +17,8 @@ import {
   withholdUnplaced,
 } from "../session/registry.js";
 import { announceUnplaced } from "../session/unplaced-announce.js";
+import { messageOf } from "../errors.js";
+import { DELIVERY_RETRY_MS } from "./deliverWhenFree.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
 import { keepReviewLoops, reviewersIn, type KeptLoops } from "./review-loops-kept.js";
@@ -34,6 +36,55 @@ function savedReviewers(file: string): (session: string) => boolean {
   };
 }
 
+/** Those that no page was given since it could not be told whether they run: a page hears of them once it can. */
+function createDoubted(): { add: (session: string) => void } {
+  const sessions = new Set<string>();
+  const lookLater = (): void => {
+    setTimeout(() => {
+      lookNow().catch((err: unknown) => console.warn(`[requestReview] could not ask which reviewers run: ${messageOf(err)}`));
+    }, DELIVERY_RETRY_MS).unref();
+  };
+  const lookNow = async (): Promise<void> => {
+    if (!(await heldSessions.look())) return lookLater();
+    const shown = unplacedSessionRows().filter(({ id }) => sessions.has(id));
+    sessions.clear();
+    shown.forEach(({ id }) => announceUnplaced(id));
+  };
+  return {
+    add: (session) => {
+      if (sessions.size === 0) lookLater();
+      sessions.add(session);
+    },
+  };
+}
+
+/** Which reviewers a page may give a cell: none that `isSaved` names before `start`, and none of those adopted since that may have ended. */
+function offersOf(isSaved: (session: string) => boolean): { start: () => void; adopt: (session: string) => void } {
+  // A page would start one that has ended again, in the folder its replacement needs.
+  let areOffered = false;
+  const adopted = new Set<string>();
+  const doubted = createDoubted();
+  // One of those taken up may end later, with no terminal here that would tell.
+  const mayHaveEnded = (session: string): boolean => {
+    if (!adopted.has(session) || ptys.has(session)) return false;
+    if (!heldSessions.has(session)) return true;
+    if (heldSessions.isCurrent()) return false;
+    doubted.add(session);
+    return true;
+  };
+  withholdUnplaced((session) => (areOffered ? mayHaveEnded(session) : isSaved(session)));
+  return {
+    adopt: (session) => adopted.add(session),
+    start: () => {
+      const before = unplacedSessionRows().map(({ id }) => id);
+      areOffered = true;
+      unplacedSessionRows()
+        .filter(({ id }) => !before.includes(id))
+        .forEach(({ id }) => announceUnplaced(id));
+    },
+  };
+}
+
 type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & Pick<
     ReviewLoopRouteDeps,
     | "loops"
@@ -41,6 +92,7 @@ type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & P
     | "restoreLoops"
     | "isSettled"
     | "lookAgain"
+    | "isLeftToUser"
     | "runsOn"
     | "isOpenedAnew"
     | "retireReviewer"
@@ -70,20 +122,10 @@ export function reviewLoopsOnHost(): KeptDeps {
   const isSaved = savedReviewers(file);
   // For the sweep of idle sessions at boot, which comes before anything is taken up.
   keepForWork("saved-reviews", (session) => !isTakenUp && isSaved(session));
-  // A page would start one that has ended again, in the folder its replacement needs.
-  let areOffered = false;
-  const adopted = new Set<string>();
-  // One of those taken up may end later, with no terminal here that would tell.
-  const hasEnded = (session: string): boolean => adopted.has(session) && !ptys.has(session) && !heldSessions.has(session);
-  withholdUnplaced((session) => (areOffered ? hasEnded(session) : isSaved(session)));
+  const offers = offersOf(isSaved);
+  const fromBefore = new Set<string>();
   return {
-    offerReviewers: () => {
-      const before = unplacedSessionRows().map(({ id }) => id);
-      areOffered = true;
-      unplacedSessionRows()
-        .filter(({ id }) => !before.includes(id))
-        .forEach(({ id }) => announceUnplaced(id));
-    },
+    offerReviewers: offers.start,
     loops: kept.loops,
     saveLoops: kept.save,
     noteSent: kept.noteSent,
@@ -99,12 +141,18 @@ export function reviewLoopsOnHost(): KeptDeps {
       return isTakenUp;
     },
     lookAgain: () => heldSessions.look(),
+    isLeftToUser: async (session) => {
+      if (!fromBefore.has(session)) return false;
+      await heldSessions.look();
+      return !isAtWorkOnHost(session) && !(await isGoneOnHost(session));
+    },
     runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),
     isOpenedAnew,
     retireReviewer: markSessionPlaced,
     dirOf: (session) => ptys.get(session)?.cwd ?? sessionCwd(session),
     adoptReviewer: ({ reviewer, agent, dir, workspace }) => {
-      if (workspace !== null) adopted.add(reviewer);
+      fromBefore.add(reviewer);
+      if (workspace !== null) offers.adopt(reviewer);
       // Not knowing where it works does not make it one that has ended.
       if (agent !== undefined) noteAgentKept(reviewer, { agent, cwd: dir ?? homedir() });
     },

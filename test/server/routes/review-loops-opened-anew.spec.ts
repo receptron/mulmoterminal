@@ -41,6 +41,16 @@ describe("a session of before that is opened anew once the review goes on", () =
     expect([next.loops.size, world.toAuthor, next.spawned.parentOf(REVIEWER)]).toEqual([0, [], undefined]);
   });
 
+  it("leaves the shell alone that is left of the reviewer when the author's is opened, and the worktree with it", async () => {
+    const next = await goesOn();
+    world.shells.add(REVIEWER);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    next.openedAnew(AUTHOR);
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringMatching(/was not closed: its agent has ended/)));
+    expect([next.loops.size, world.closed, world.dropped]).toEqual([0, [], []]);
+    logged.mockRestore();
+  });
+
   it("is no reviewer any more when it was one: not addressed, not closed, and given no cell", async () => {
     const next = await goesOn();
     next.openedAnew(REVIEWER);
@@ -314,6 +324,23 @@ it("looks whether a reviewer with no terminal here still runs before it speaks o
   world.reviewers = [SECOND];
   world.head = NEXT;
   expect(await next.ask("requestReview")).toMatch(new RegExp(`Round 2 of .*${SECOND}`));
+});
+
+it("says and does nothing about a reviewer while it cannot be told whether it runs", async () => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  world.endedUnseen.add(REVIEWER);
+  world.isTmuxSilent = true;
+  world.reply = LGTM;
+  await aWhile();
+  expect(world.toAuthor).toEqual([]);
+  world.head = NEXT;
+  expect(await next.ask("requestReview", { reviewer: REVIEWER })).toMatch(/cannot be told now/);
+  expect(await next.ask("requestReview")).toMatch(/cannot be told now/);
+  world.isTmuxSilent = false;
+  await told(1);
+  expect(world.toAuthor[0]).toMatch(/\(ended\)/);
 });
 
 it("does not send the author to the cell of a reviewer it names that has ended", async () => {

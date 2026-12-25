@@ -44,6 +44,7 @@ let loops: Map<string, ReviewLoop>;
 let calls: string[];
 let stillOpen: Set<string>;
 let leftOver: Set<string>;
+let shells: Set<string>;
 /** Those that tmux says nothing of: they seem ended, and nothing ended them. */
 let unanswered: Set<string>;
 /** Those that were told to end and run on. */
@@ -76,6 +77,7 @@ function deps(): IssueSessionCloseDeps {
     },
     isGone: async (session) => !running.has(session) && !leftOver.has(session) && !unanswered.has(session) && !slow.has(session),
     isEnding: (session) => slow.has(session),
+    isLeftToUser: async (session) => shells.has(session),
     takeStock,
     closing,
     leaving,
@@ -99,6 +101,7 @@ beforeEach(() => {
   [stillOpen, leftOver, closing, leaving, isTakenOver] = [new Set(), new Set(), new Map(), new Map(), false];
   [canLook, running, unanswered, slow] = [true, new Set(), new Set(), new Set()];
   [goesOnIn, isNeeded] = [null, false];
+  shells = new Set();
   noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
   dropWorkspace.mockReset();
@@ -115,6 +118,16 @@ it("ends the reviews of a session that is gone on with, but no reviewer somebody
   await endReviewsOf(deps(), IMPLEMENTER);
   expect(calls).toEqual(["close r-mine", "drop r-mine"]);
   expect([...loops.keys()]).toEqual(["owner/repo#10"]);
+});
+
+it("leaves a shell that is left of a reviewer alone, and its worktree, unless it is told to close all", async () => {
+  shells.add("r-mine");
+  await closeImplementer(deps(), entry());
+  expect(calls).not.toContain("close r-mine");
+  expect(calls).not.toContain("drop r-mine");
+  loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+  await closeImplementer(deps(), entry(), { isForced: true });
+  expect(calls).toContain("close r-mine");
 });
 
 describe("closeImplementer", () => {

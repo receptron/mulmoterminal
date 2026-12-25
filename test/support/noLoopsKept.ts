@@ -12,6 +12,7 @@ export const noLoopsKept: Pick<
   | "runsOn"
   | "isOpenedAnew"
   | "lookAgain"
+  | "isLeftToUser"
   | "retireReviewer"
   | "dirOf"
   | "savedTurnReader"
@@ -24,6 +25,7 @@ export const noLoopsKept: Pick<
   runsOn: () => true,
   isOpenedAnew: () => false,
   lookAgain: async () => true,
+  isLeftToUser: async () => false,
   retireReviewer: () => undefined,
   dirOf: () => null,
   adoptReviewer: () => undefined,

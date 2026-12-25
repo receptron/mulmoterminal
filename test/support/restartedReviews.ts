@@ -56,6 +56,9 @@ interface World {
   asMoved: () => void;
   /** Ended with no terminal here, which only a look at tmux shows. */
   endedUnseen: Set<string>;
+  isTmuxSilent: boolean;
+  /** Their agent has ended, and the user's shell goes on. */
+  shells: Set<string>;
   /** Runs while the pull request is read. */
   asPrRead: () => void;
   /** Runs while the author's line waits for its turn. */
@@ -81,6 +84,8 @@ const fresh = (): World => ({
   asOffered: () => undefined,
   asPrRead: () => undefined,
   endedUnseen: new Set(),
+  isTmuxSilent: false,
+  shells: new Set(),
   isPrSlow: false,
   reopened: new Set(),
   authorHeld: false,
@@ -167,9 +172,12 @@ const host = (whileUp: WhileUp) =>
     },
     isRunning: (session) => world.running.has(session),
     runsUnopened: (session) => (session === AUTHOR && world.authorAway) || world.endedUnseen.has(session),
+    isLeftToUser: async (session) => world.shells.has(session),
     lookAgain: async () => {
+      if (world.isTmuxSilent) return false;
       world.endedUnseen.forEach((session) => world.running.delete(session));
       world.endedUnseen.clear();
+      return true;
     },
     agentOf: (session) => (world.running.has(session) ? "codex" : undefined),
     close: async (session) => {

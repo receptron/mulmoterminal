@@ -72,8 +72,10 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   restoreLoops: () => Promise<ReviewLoop[]>;
   /** Whether it is known which sessions run; asks when it is not. */
   isSettled: () => Promise<boolean>;
-  /** Asks tmux anew which sessions run: one with no terminal here ends without telling. */
-  lookAgain: () => Promise<unknown>;
+  /** Asks tmux anew which sessions run, for one with no terminal here ends without telling; false when it did not answer. */
+  lookAgain: () => Promise<boolean>;
+  /** The agent of before that ran in it has ended, and a shell beside it goes on, which is the user's. */
+  isLeftToUser: (session: string) => Promise<boolean>;
   /** It has run since before this server, rather than been opened again. */
   runsOn: (session: string) => boolean;
   /** This server has opened it, or seen it opened, after its agent had ended. */
@@ -177,15 +179,17 @@ async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcome: 
   const { launches } = loop;
   // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
   const superseded = (): boolean => ended() || loop.launches !== launches;
+  // Nothing is said of a reviewer while it cannot be told whether it runs.
+  let isSure = true;
   const isOff = async (): Promise<boolean> => {
-    if (deps.runsUnopened(loop.reviewer)) await deps.lookAgain();
+    isSure = !deps.runsUnopened(loop.reviewer) || (await deps.lookAgain());
     return superseded();
   };
   const text = (): string => outcomeMessage(loop, outcome, now, deps.agentOf(loop.reviewer) !== undefined);
   let offered = "";
   const offer = (): string => (offered = text());
   // It may wait for its turn at the terminal, and its reviewer end meanwhile: it is written anew then.
-  const movedSince = (): boolean => superseded() || loop.running || text() !== offered;
+  const movedSince = (): boolean => superseded() || !isSure || loop.running || text() !== offered;
   const isOver = await deliverWhenFree(deps, loop.author, offer, { ended: isOff, movedSince }, "requestReview");
   // One that never got through is kept for the next server.
   if (!isOver || superseded()) return;
@@ -225,6 +229,7 @@ async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<stri
 
 async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promise<string | null> {
   try {
+    if (await deps.isLeftToUser(reviewer)) return "its agent has ended, and a shell beside it still runs. Close its cell by hand.";
     return (await deps.close(reviewer)) ? null : "it may still be running. Close its cell by hand.";
   } catch (err) {
     return messageOf(err);
@@ -545,7 +550,11 @@ function mountRequest(app: Express, deps: ReviewLoopRouteDeps, fromBefore: FromB
     if (settling.isOn) return res.json({ message: NOT_SETTLED });
     const target = { repo: request.repo, pr: request.pr };
     const asked = askedOf(liveLoop(deps, loopKey(target)));
-    if (deps.runsUnopened(request.reviewer ?? asked.loop?.reviewer ?? "")) await deps.lookAgain();
+    const mayRun = request.reviewer ?? asked.loop?.reviewer ?? "";
+    if (deps.runsUnopened(mayRun) && !(await deps.lookAgain()))
+      return res.json({
+        message: `Whether reviewer session ${mayRun} still runs cannot be told now, so nothing was sent. Request the review again in a minute.`,
+      });
     const reviewer = request.reviewer ?? currentReviewer(deps, asked.loop);
     if (reviewer !== null) return res.json({ message: await sendRound(deps, caller, { ...target, reviewer }, asked) });
     // Another takes its place, after which no loop names it any more.
