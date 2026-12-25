@@ -6,7 +6,7 @@ import { canonicalPath } from "../../../infra/fs/canonical-path.js";
 import { tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
 import { listProcessRows, type ProcessRow } from "../../../infra/process/process-list.js";
 import { writableFilesOf } from "../../../infra/process/open-files.js";
-import { childrenByParent, processTree } from "../../list/session-cpu.js";
+import { childrenByParent, processTrees } from "../../list/session-cpu.js";
 import { pickOpenRollout } from "../../../agents/codex/codex-open-rollout.js";
 
 export interface OpenRolloutProbe {
@@ -27,8 +27,7 @@ async function processesUnder(panes: readonly number[], probe: OpenRolloutProbe)
   if (panes.length === 0) return [];
   const rows = await probe.listProcesses();
   if (rows === null) return [];
-  const children = childrenByParent(rows);
-  return [...new Set(panes.flatMap((pane) => processTree(pane, children)))];
+  return [...processTrees(panes, childrenByParent(rows))];
 }
 
 /** The rollout file this session's processes hold open, spelled under `root`, or null when there

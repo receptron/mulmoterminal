@@ -93,8 +93,14 @@ interface RolloutMeta extends CodexSessionMeta {
 const sameDir = (recorded: string | null | undefined, cwd: string | null): boolean =>
   cwd === null || (!!recorded && canonicalPath(recorded) === canonicalPath(cwd));
 
-/** What one watcher carries between polls: the day it started, every meta it has already read, and
- *  for a seeded watcher the rollouts already known to start with another prompt. */
+/** The rollouts that sessions hold, as a selector sees them. */
+export interface Claims {
+  has: (file: string) => boolean;
+  add: (file: string) => unknown;
+}
+
+/** What one watcher carries between polls: the day it started, every meta it has already read, and the
+ *  rollouts already known to be another's: written by another codex, or for a seeded watcher started with another prompt. */
 export interface FreshScan {
   startedAt: Date;
   metaCache: Map<string, CodexSessionMeta>;
@@ -120,16 +126,11 @@ function forgetUnlisted(scan: FreshScan, candidates: readonly string[]): void {
   [...scan.foreign].filter((file) => !listed.has(file)).forEach((file) => scan.foreign.delete(file));
 }
 
-export async function pickFreshSession(
-  root: string,
-  before: Set<string>,
-  cwd: string | null,
-  claimed?: Set<string>,
-  scan?: FreshScan,
-): Promise<RolloutMeta | null> {
+export async function pickFreshSession(root: string, before: Set<string>, cwd: string | null, claimed?: Claims, scan?: FreshScan): Promise<RolloutMeta | null> {
   const candidates = listRecentRollouts(root, new Date(), scan?.startedAt).filter((file) => !before.has(file) && !claimed?.has(file));
   if (scan) forgetUnlisted(scan, candidates);
-  const read = await Promise.all(candidates.map(async (file) => ({ file, meta: await cachedMeta(file, scan) })));
+  const unknown = candidates.filter((file) => !scan?.foreign.has(file));
+  const read = await Promise.all(unknown.map(async (file) => ({ file, meta: await cachedMeta(file, scan) })));
   // Everything from here to the claim runs in ONE synchronous block, and the `claimed` filter is
   // re-applied rather than trusted from before the await. Reading the meta used to be synchronous,
   // so selecting and claiming could not be interleaved; with the read awaited, two watchers polling
@@ -151,7 +152,7 @@ export async function pickSeededSession(
   before: Set<string>,
   cwd: string | null,
   seed: string,
-  claimed?: Set<string>,
+  claimed?: Claims,
   scan?: FreshScan,
 ): Promise<RolloutMeta | null> {
   const candidates = listRecentRollouts(root, new Date(), scan?.startedAt).filter((file) => !before.has(file) && !claimed?.has(file));
@@ -177,30 +178,49 @@ function soleFresh(found: readonly { file: string; meta: CodexSessionMeta }[], c
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+export interface WatchOptions {
+  cwd?: string | null;
+  pollMs?: number;
+  maxWaitMs?: number;
+  isCancelled?: () => boolean;
+  claimed?: Set<string>;
+  seed?: string | null;
+  /** Whether a rollout is known to be written by another codex than this session's. Asked once of each one that would be taken. */
+  isAnothers?: (file: string) => Promise<boolean>;
+}
+
 // codex persists a session's rollout only AFTER its first user turn (like claude's transcript),
 // so we watch for the whole session — not just at spawn — until the rollout appears, then read
 // its minted id. Stops when the session is gone (isCancelled) so it can't outlive the pty. No
 // deadline unless one is asked for: a first prompt can come hours after the cell opened.
-export async function watchForCodexSession(
-  root: string,
-  before: Set<string>,
-  opts: { cwd?: string | null; pollMs?: number; maxWaitMs?: number; isCancelled?: () => boolean; claimed?: Set<string>; seed?: string | null } = {},
-): Promise<RolloutMeta | null> {
+export async function watchForCodexSession(root: string, before: Set<string>, opts: WatchOptions = {}): Promise<RolloutMeta | null> {
   const pollMs = opts.pollMs ?? WATCH_POLL_MS;
   const deadline = opts.maxWaitMs === undefined ? Infinity : Date.now() + opts.maxWaitMs;
   const isCancelled = opts.isCancelled ?? (() => false);
   const cwd = opts.cwd ?? null;
   const seed = opts.seed ?? null;
   const scan: FreshScan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set() };
-  const pick = () => (seed === null ? pickFreshSession(root, before, cwd, opts.claimed, scan) : pickSeededSession(root, before, cwd, seed, opts.claimed, scan));
+  // Selecting claims nothing: while it is not known whose a rollout is, the session it belongs to must still find it free.
+  const claims: Claims = { has: (file) => opts.claimed?.has(file) ?? false, add: () => undefined };
+  const pick = async (): Promise<RolloutMeta | null> => {
+    const found = await (seed === null ? pickFreshSession(root, before, cwd, claims, scan) : pickSeededSession(root, before, cwd, seed, claims, scan));
+    if (!found) return null;
+    if (await opts.isAnothers?.(found.file)) {
+      scan.foreign.add(found.file);
+      return null;
+    }
+    // Checked and claimed in one synchronous step: two watchers can have chosen the same one.
+    if (opts.claimed?.has(found.file)) return null;
+    opts.claimed?.add(found.file);
+    return found;
+  };
   let result = await pick();
   while (!result && Date.now() < deadline && !isCancelled()) {
     await delay(pollMs);
     result = await pick();
   }
-  // The claim is made by `pickFreshSession`, synchronously with the selection (#1533, and see the
-  // note there on why the await made that necessary). What is left here is releasing it: the read
-  // is asynchronous now, so the session this watcher speaks for can die DURING it — and a claim
+  // The claim is made by `pick`, in one step with the last check (#1533). What is left here is releasing
+  // it: the look is asynchronous, so the session this watcher speaks for can die DURING it — and a claim
   // that outlives its session is either an attribution to a dead pty or a rollout no other session
   // can ever take (Codex on #1555). Released rather than kept, because nothing else will.
   if (result && isCancelled()) {

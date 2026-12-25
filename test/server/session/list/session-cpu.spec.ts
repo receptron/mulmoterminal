@@ -3,10 +3,23 @@
 // a process that just appeared, or a pid the kernel reused, must not bill the session for a
 // lifetime it did not spend here.
 import { describe, it, expect } from "vitest";
-import { processTree, sessionCpuPercent } from "../../../../server/session/list/session-cpu";
+import { processTree, processTrees, sessionCpuPercent } from "../../../../server/session/list/session-cpu";
 import type { ProcessRow } from "../../../../server/infra/process/process-list";
 
 const row = (pid: number, ppid: number, cpuSeconds: number): ProcessRow => ({ pid, ppid, cpuSeconds });
+
+describe("processTrees", () => {
+  it("counts a process reached from two roots once, and leaves the others out", () => {
+    const children = new Map([
+      [10, [11]],
+      [11, [12]],
+      [20, [21]],
+      [30, [31]],
+    ]);
+    expect([...processTrees([10, 11, 20], children)].sort((a, b) => a - b)).toEqual([10, 11, 12, 20, 21]);
+    expect(processTrees([], children).size).toBe(0);
+  });
+});
 
 describe("processTree", () => {
   const children = new Map([
