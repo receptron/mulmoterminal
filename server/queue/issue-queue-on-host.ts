@@ -27,6 +27,8 @@ export interface QueueHost {
   repoRefusal: (repo: string) => Promise<string | null>;
   closing: ReadonlyMap<string, unknown>;
   ends: () => AbsentEnds;
+  /** False while it cannot be told which sessions run. */
+  lookAtSessions: () => Promise<boolean>;
 }
 
 /** The implementers of the server before this one, which the sweep of idle sessions at boot must find before the queue has
@@ -63,7 +65,6 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
     file: strictJsonFile(file, isSavedQueue),
     factsOf: fetchIssueFacts,
     prOf: fetchBranchPr,
-    lookAtSessions: heldSessions.look,
     isRunning: isAtWorkOnHost,
     isUsers: keepUserSessions().has,
     showAgain,

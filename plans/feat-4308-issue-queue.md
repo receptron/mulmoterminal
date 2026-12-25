@@ -149,8 +149,9 @@ An implementer waits for its review with its turn ended. The loop was in memory 
 - **A round is awaited again by what was sent**, which is how its answer is known anyway. An answer given while no server ran is found the same way, also when the reviewer has ended since.
 - **How a round ended is kept until the author was told**, for that can take as long as the author is busy or has no terminal here.
 - **An author that ended takes its loop along**, with its reviewer and worktree: the rule of a running server. An implementer the queue goes on with is told to ask again (`goOnSeed`).
-- **The reviews are taken up before the queue starts**: they go by which implementers have ended, and the queue starts those again under the same session.
-- **A reviewer that did not run on is not closed** (`reviewerEnded`): its session may have been opened again by the user.
+- **The reviews are taken up before the queue does anything**: they go by which implementers have ended, and the queue starts those again under the same session. Until then the queue answers that it cannot tell which sessions run, so nothing is started or closed either.
+- **A reviewer that did not run on is taken off its loop**, for the user may have opened its session again: it is not addressed, moved or closed any more, and its worktree stays for the next reviewer of the pull request. Its review is read in its comment on the pull request.
+- **Two moments are as they are for every session**: a dialog that opened while no server ran is not on record, and an agent that names its conversation itself (Codex) and was started a second before the stop has no name on record. The round then ends with its time limit, or as one whose reviewer is gone.
 - **The author may be told twice** when the server stops while the line is on its way, or of a reviewer held on the user, once by each server. The line says what to check first, so a second one does no harm; one that is lost would leave the work standing still.
 - **A file that cannot be read is left as it is**: nothing is saved until the next start.
 - **Nothing is decided before tmux has said which sessions run**: until then both would look gone. A request is refused for that moment.

@@ -122,6 +122,9 @@ export function noteAgentKept(session: string, agent: AgentHere): void {
   if (runsUnopenedOnHost(session)) agentsWithoutClient.set(session, agent);
 }
 
+/** Where it works, while it runs with no terminal here. */
+export const dirOfUnopened = (session: string): string | undefined => (runsUnopenedOnHost(session) ? agentsWithoutClient.get(session)?.cwd : undefined);
+
 /** The agent at work in the session, also while it has lost its terminal here. */
 export const agentAtWorkOnHost = (session: string): SessionAgent | undefined =>
   isAtWorkOnHost(session) ? (ptys.get(session) ?? agentsWithoutClient.get(session))?.agent : undefined;

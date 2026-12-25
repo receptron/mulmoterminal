@@ -11,7 +11,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ..
 
 const scratch = takeScratchHome("mt-review-kept-");
 const { reviewLoopsOnHost } = await import("../../../server/routes/review-loops-on-host.js");
-const { agentAtWorkOnHost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
+const { agentAtWorkOnHost, dirOfUnopened, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
 const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
 const { ptys } = await import("../../../server/session/registry.js");
@@ -53,6 +53,10 @@ it("knows the agent of a reviewer that runs on with no terminal here, and of non
   // Also one of which it is not known where it works.
   adoptReviewer({ ...loop, reviewer: NOWHERE });
   expect(agentAtWorkOnHost(NOWHERE)).toBe("codex");
+  // Where it works is known to whoever reads its replies.
+  adoptReviewer({ ...loop, dir: "/named/dir" });
+  expect(dirOfUnopened(loop.reviewer)).toBe("/named/dir");
+  expect(dirOfUnopened(loop.author)).toBeUndefined();
   adoptReviewer({ ...loop, reviewer: loop.author });
   expect(agentAtWorkOnHost(loop.author)).toBeUndefined();
 });

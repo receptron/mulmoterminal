@@ -324,8 +324,13 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
 
 export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueWork {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
+  const { noteSent, ...kept } = reviewLoopsOnHost();
+  const rememberSent = (child: string, text: string): void => {
+    spawnedSessions.rememberSent(child, text);
+    noteSent(child, text);
+  };
   const ask = {
-    spawned: spawnedSessions,
+    spawned: { ...spawnedSessions, rememberSent },
     send: (sessionId: string, text: string, options: SendOptions) => sendToSession(sessionId, text, options),
     openQuestion: openQuestionIn(deps),
     ...holdOnHost(agentScreenText),
@@ -336,10 +341,9 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
   };
   mountSessionAskRoutes(app, ask);
-  const kept = reviewLoopsOnHost();
   const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
   const workspaces = reviewerWorkspaces(deps);
-  const resumeReviews = mountReviewLoopRoutes(app, {
+  const reviews = mountReviewLoopRoutes(app, {
     ...ask,
     ...kept,
     settingsOf: reviewSettingsOf,
@@ -355,10 +359,12 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     review: { loops: kept.loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
     cloneOf: cloneToWorkIn(cloneOfRepo),
     reviewSettingsIn,
+    areReviewsSettling: reviews.isSettling,
   });
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
-    resumeReviews()
+    reviews
+      .resume()
       .catch((err: unknown) => console.error(`[requestReview] the reviews of before could not go on: ${messageOf(err)}`))
       .finally(work.start);
   };

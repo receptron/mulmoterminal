@@ -39,8 +39,9 @@ let readFrom: (string | undefined)[];
 let servers: Server[];
 
 interface Server {
-  ask: (tool: string) => Promise<string>;
+  ask: (tool: string, more?: object) => Promise<string>;
   resume: () => Promise<void>;
+  isSettling: () => boolean;
   stop: () => Promise<void>;
   loops: Map<string, ReviewLoop>;
   spawned: SpawnedSessions;
@@ -59,7 +60,14 @@ function server(): Server {
       if (isUp) saved = JSON.stringify(records);
     },
   });
-  const spawned = createSpawnedSessions();
+  const sessions = createSpawnedSessions();
+  const spawned: SpawnedSessions = {
+    ...sessions,
+    rememberSent: (session, text) => {
+      sessions.rememberSent(session, text);
+      kept.noteSent(session, text);
+    },
+  };
   const adopted: string[] = [];
   const routes: Record<string, Handler> = {};
   const deps: ReviewLoopRouteDeps = {
@@ -116,16 +124,17 @@ function server(): Server {
     },
   };
   const app = { post: (path: string, handler: Handler) => (routes[path] = handler) } as unknown as Express;
-  const resume = mountReviewLoopRoutes(app, deps);
+  const { resume, isSettling } = mountReviewLoopRoutes(app, deps);
   const started: Server = {
     loops: kept.loops,
     spawned,
     adopted,
     resume,
-    ask: async (tool) => {
+    isSettling,
+    ask: async (tool, more = {}) => {
       let message = "";
       await routes[`/api/plugin/${tool}`]?.(
-        { body: TARGET, get: (name) => (name === SESSION_HEADER ? AUTHOR : undefined) },
+        { body: { ...TARGET, ...more }, get: (name) => (name === SESSION_HEADER ? AUTHOR : undefined) },
         { json: (body) => (message = body.message) },
       );
       return message;
@@ -207,10 +216,41 @@ describe("a round that was under way when the server stopped", () => {
     await next.resume();
     await told(1);
     expect(toAuthor[0]).toMatch(/no longer running/);
-    expect(await next.ask("endReview")).toMatch(/Ended the review/);
-    expect(dropped).toHaveLength(1);
-    expect(closed).toEqual([]);
+    expect(next.spawned.parentOf(REVIEWER)).toBeUndefined();
+    expect(await next.ask("requestReview", { reviewer: REVIEWER })).not.toMatch(/Round 1 of .* was sent/);
+    expect(await next.ask("endReview")).toMatch(/Its reviewer had ended already/);
+    // The worktree is what they work in now.
+    expect([dropped, closed]).toEqual([[], []]);
     expect(await next.ask("requestReview")).toMatch(/Round 1 of/);
+  });
+
+  it("leaves what they work in when its author has ended too", async () => {
+    await stoppedInRound1();
+    reopened.add(REVIEWER);
+    running.delete(AUTHOR);
+    const next = server();
+    await next.resume();
+    await aWhile();
+    expect([next.loops.size, dropped, closed]).toEqual([0, [], []]);
+  });
+
+  it("still leaves it alone after one more restart, with nothing left to tell", async () => {
+    reply = LGTM;
+    const first = server();
+    await first.ask("requestReview");
+    await told(1);
+    await vi.waitFor(() => expect(first.loops.get("owner/repo#7")).not.toHaveProperty("untold"));
+    await first.stop();
+    reopened.add(REVIEWER);
+    const second = server();
+    await second.resume();
+    await second.stop();
+    // To the third server it looks like one that runs on from before.
+    reopened.clear();
+    const third = server();
+    await third.resume();
+    expect(await third.ask("endReview")).toMatch(/Its reviewer had ended already/);
+    expect(closed).toEqual([]);
   });
 
   it("closes one started in the place of an ended one also when no round comes of it", async () => {
@@ -265,30 +305,14 @@ describe("a round that was under way when the server stopped", () => {
     await aWhile();
     expect(await next.ask("requestReview")).toMatch(/has just started/);
     expect(await next.ask("endReview")).toMatch(/has just started/);
-    // Whoever ends it now finds whose the worktree is.
-    expect(next.adopted).toEqual(["/src/repo"]);
+    expect([next.isSettling(), next.adopted]).toEqual([true, []]);
     expect(next.loops.size).toBe(1);
     expect(closed).toEqual([]);
     isSettled = true;
     await resumed;
+    expect(next.isSettling()).toBe(false);
     reply = LGTM;
     await told(1);
-  });
-
-  it("is not gone on with when it was ended before that was known", async () => {
-    await stoppedInRound1();
-    isSettled = false;
-    const next = server();
-    const resumed = next.resume();
-    await aWhile();
-    // As the close of its implementer does.
-    next.loops.delete("owner/repo#7");
-    isSettled = true;
-    await resumed;
-    reply = LGTM;
-    await aWhile();
-    expect(toAuthor).toEqual([]);
-    expect(next.adopted).toEqual(["/src/repo"]);
   });
 });
 
@@ -307,6 +331,29 @@ describe("a round that had ended", () => {
     const next = server();
     await next.resume();
     expect(next.spawned.lastSentTo(REVIEWER)).toBe(seed);
+  });
+
+  it("does not put its request in the place of what the author asked its reviewer afterwards", async () => {
+    await endedUntold();
+    const second = server();
+    await second.resume();
+    second.spawned.rememberSent(REVIEWER, "and why?");
+    await second.stop();
+    const third = server();
+    await third.resume();
+    expect(third.spawned.lastSentTo(REVIEWER)).toBe("and why?");
+  });
+
+  it("is read on the pull request when the reviewer has ended since, said once", async () => {
+    await endedUntold();
+    running.delete(REVIEWER);
+    const second = server();
+    await second.resume();
+    await second.stop();
+    authorAway = false;
+    await server().resume();
+    await told(1);
+    expect(toAuthor[0]?.match(/--comments/g)).toHaveLength(1);
   });
 
   it("is told by the next server when a dialog kept it from the author all the time", async () => {

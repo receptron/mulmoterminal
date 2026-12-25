@@ -40,6 +40,8 @@ export interface IssueSessionsHost {
   cloneOf: (repo: string) => Promise<string | null>;
   /** The review settings a repository's clone declares, or why there are none. */
   reviewSettingsIn: (repo: string, dir: string) => ReviewSettings | string;
+  /** The reviews of the server before are not taken up yet. They go by which implementers have ended, so none is started or closed. */
+  areReviewsSettling: () => boolean;
 }
 
 export interface SavedIssueWork {
@@ -125,12 +127,12 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     repoRefusal: (repo) => queueRefusal(repo, host),
     closing,
     ends: () => absentEnds(closeDeps, watch),
+    lookAtSessions: async () => !host.areReviewsSettling() && heldSessions.look(),
   });
   const closeDeps: IssueSessionCloseDeps = {
-    ...{ sessions: issueSessions, closing, leaving, ...review },
+    ...{ sessions: issueSessions, closing, leaving, ...review, takeStock: queue.notReady },
     ...{ isGone: isGoneOnHost, isEnding, lookAtSessions: heldSessions.look, noteClosed: queue.noteClosed, goesOnIn: queue.goesOnIn },
     isWorktreeNeeded: queue.isWorktreeNeeded,
-    takeStock: queue.notReady,
     isTakenOver: (entry) =>
       starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && isSameRealPath(other.worktree, entry.worktree)),
     removeWorktree: (of) => removeImplementerWorktree(of, { isInUse: isWorktreeInUse, repoOf: repoForDir }),

@@ -8,7 +8,7 @@ import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import { devTerminalCwdsHydrated, ptys, sessionCwd } from "../session/registry.js";
 import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
-import { keepReviewLoops, reviewersIn } from "./review-loops-kept.js";
+import { keepReviewLoops, reviewersIn, type KeptLoops } from "./review-loops-kept.js";
 
 /** Every session, when the file cannot be read. */
 function savedReviewers(file: string): (session: string) => boolean {
@@ -23,7 +23,8 @@ function savedReviewers(file: string): (session: string) => boolean {
   };
 }
 
-type KeptDeps = Pick<ReviewLoopRouteDeps, "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "dirOf" | "adoptReviewer" | "savedTurnReader">;
+type KeptDeps = Pick<KeptLoops, "noteSent"> &
+  Pick<ReviewLoopRouteDeps, "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "dirOf" | "adoptReviewer" | "savedTurnReader">;
 
 export function reviewLoopsOnHost(): KeptDeps {
   const file = perServerFile(MULMOTERMINAL_HOME, "review-loops", BIND_HOST, PORT);
@@ -36,6 +37,7 @@ export function reviewLoopsOnHost(): KeptDeps {
   return {
     loops: kept.loops,
     saveLoops: kept.save,
+    noteSent: kept.noteSent,
     restoreLoops: async () => {
       const left = await kept.restore();
       isTakenUp = left.length === 0;

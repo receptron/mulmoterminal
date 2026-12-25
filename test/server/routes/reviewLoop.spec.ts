@@ -227,14 +227,14 @@ describe("roundEndMessage", () => {
     now: { open?: boolean; head: string; ci: "passing" | "pending" | "failing" | "none" } | null,
     timedOut = false,
     settings = SETTINGS,
-    reviewerRuns = true,
-  ) => roundEndMessage({ loop: loopWith(rounds), settings, now: now && { open: true, ...now }, timedOut, reviewerRuns });
+    reviewer = loopWith([]).reviewer,
+  ) => roundEndMessage({ loop: { ...loopWith(rounds), reviewer }, settings, now: now && { open: true, ...now }, timedOut });
 
   it("sends the author to the PR's comments for the review of a reviewer that has ended", () => {
     const now = { head: HEAD, ci: "passing" } as const;
     const rounds: ReviewRound[] = [{ head: HEAD, verdict: "changes" }];
     expect(ended(rounds, now)).toMatch(/waitForSessionReply/);
-    const message = ended(rounds, now, false, SETTINGS, false);
+    const message = ended(rounds, now, false, SETTINGS, "");
     expect(message).toContain(`gh pr view ${loopWith([]).pr} -R github.com/${loopWith([]).repo} --comments`);
     expect(message).not.toMatch(/waitForSessionReply/);
   });

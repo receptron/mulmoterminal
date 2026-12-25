@@ -11,6 +11,8 @@ export interface KeptLoops {
   loops: Map<string, ReviewLoop>;
   /** After a loop was changed. One that is taken out is noted by itself. */
   save: () => void;
+  /** What was sent to a session, when it is a reviewer. */
+  noteSent: (session: string, text: string) => void;
   /** Takes up what the last server left, and answers it. */
   restore: () => Promise<ReviewLoop[]>;
   idle: () => Promise<void>;
@@ -44,9 +46,10 @@ const isSettings = (value: unknown): value is ReviewSettings =>
   isText(value.skill) &&
   isReviewSkillName(value.skill);
 
-const isAwaited = (value: unknown): value is AwaitedRound => isRecord(value) && isText(value.head) && isSettings(value.settings);
+const isAwaited = (value: unknown): value is AwaitedRound => isRecord(value) && isText(value.head) && isText(value.sent) && isSettings(value.settings);
 
-const isTarget = (value: Record<string, unknown>): boolean => isText(value.repo) && isCount(value.pr) && isSession(value.author) && isSession(value.reviewer);
+const isTarget = (value: Record<string, unknown>): boolean =>
+  isText(value.repo) && isCount(value.pr) && isSession(value.author) && (value.reviewer === "" || isSession(value.reviewer));
 
 const isLoop = (value: unknown): value is ReviewLoop =>
   isRecord(value) &&
@@ -58,18 +61,18 @@ const isLoop = (value: unknown): value is ReviewLoop =>
   isOptional(value.clone, isText) &&
   isOptional(value.agent, isAgent) &&
   isOptional(value.dir, isText) &&
-  isOptional(value.sent, isText) &&
-  isOptional(value.reviewerEnded, (given) => given === true) &&
+  isOptional(value.lastSent, isText) &&
   isOptional(value.awaited, isAwaited) &&
   isOptional(value.untold, isText);
 
 /** A round is under way after a restart only when it was with the reviewer: the call that was making one is gone. */
-const restored = (loop: ReviewLoop): ReviewLoop => ({ ...loop, running: loop.awaited !== undefined && loop.sent !== undefined });
+const restored = (loop: ReviewLoop): ReviewLoop => ({ ...loop, running: loop.awaited !== undefined });
 
 const loopsIn = (saved: unknown): ReviewLoop[] => (Array.isArray(saved) ? saved : []).filter(isLoop).map(restored);
 
 /** The reviewers a server started that are in what it saved: they are to run on until it is known who still waits for them. */
-export const reviewersIn = (saved: unknown): string[] => loopsIn(saved).flatMap(({ reviewer, workspace }) => (workspace === null ? [] : [reviewer]));
+export const reviewersIn = (saved: unknown): string[] =>
+  loopsIn(saved).flatMap(({ reviewer, workspace }) => (workspace === null || reviewer === "" ? [] : [reviewer]));
 
 export function keepReviewLoops(file: SavedFile<ReviewLoop>): KeptLoops {
   let last: Promise<void> = Promise.resolve();
@@ -92,6 +95,11 @@ export function keepReviewLoops(file: SavedFile<ReviewLoop>): KeptLoops {
   return {
     loops,
     save,
+    noteSent(session, text) {
+      const of = [...loops.values()].filter(({ reviewer }) => reviewer === session);
+      of.forEach((loop) => Object.assign(loop, { lastSent: text }));
+      if (of.length > 0) save();
+    },
     idle: () => last,
     async restore() {
       try {

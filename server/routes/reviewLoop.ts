@@ -29,6 +29,8 @@ export interface ReviewRound {
 /** A round that is with the reviewer, as much as it takes to wait for its answer again. */
 export interface AwaitedRound {
   head: string;
+  /** What the reviewer was sent, by which its answer is known. */
+  sent: string;
   settings: ReviewSettings;
 }
 
@@ -37,6 +39,7 @@ export interface ReviewLoop {
   pr: number;
   /** The session that asked: the author, told how each round ended. */
   author: string;
+  /** "" while there is none: it is still to be started, or did not live to see this server. */
   reviewer: string;
   /** The worktree MulmoTerminal checked the PR's head out in for a reviewer it started, else null. */
   workspace: string | null;
@@ -49,10 +52,8 @@ export interface ReviewLoop {
   /** The reviewer's agent, and where it works. */
   agent?: ReviewerAgent;
   dir?: string;
-  /** What the reviewer was sent last, by which its answer is known. */
-  sent?: string;
-  /** The reviewer did not live to see this server. Whoever is in its session now is the user's. */
-  reviewerEnded?: true;
+  /** What the author sent the reviewer last, in a round or between two. */
+  lastSent?: string;
   awaited?: AwaitedRound;
   /** How the last round ended, until the author was told. */
   untold?: string;
@@ -113,10 +114,16 @@ export function reviewerRefusal(loops: Iterable<ReviewLoop>, target: ReviewTarge
   return other === undefined ? null : `Session ${reviewer} is already reviewing ${other.repo}#${other.pr}; start another reviewer for this PR.`;
 }
 
+const hasReviewer = ({ reviewer }: ReviewLoop): boolean => reviewer !== "";
+
+/** Where the review of a reviewer that has ended is read. */
+export const readInComments = ({ repo, pr }: ReviewTarget): string =>
+  `The reviewer has ended: read its review in its comment on the PR (gh pr view ${pr} -R ${ghRepo(repo)} --comments).`;
+
 /** What the author is told when the reviewer session stops running mid-round. */
 export const reviewerGoneMessage = (loop: ReviewLoop): string =>
-  `[requestReview] ${loop.repo}#${loop.pr}: reviewer session ${loop.reviewer} is no longer running, so round ${loop.rounds.length + 1} did not finish and was not counted. ${
-    loop.workspace === null
+  `[requestReview] ${loop.repo}#${loop.pr}: ${hasReviewer(loop) ? "reviewer session " + loop.reviewer : "the reviewer"} is no longer running, so round ${loop.rounds.length + 1} did not finish and was not counted. ${
+    loop.workspace === null && hasReviewer(loop)
       ? "Call endReview, start a new reviewer, and call requestReview with it — or ask the user."
       : "Call requestReview again without `reviewer` and MulmoTerminal starts a new one — or ask the user."
   }`;
@@ -142,6 +149,8 @@ export interface RoundRequest {
 export function roundRefusal(loop: ReviewLoop | undefined, request: RoundRequest, settings: ReviewSettings): string | null {
   if (loop === undefined) return null;
   if (loop.author !== request.author) return `Another session is running the review of ${loop.repo}#${loop.pr}.`;
+  if (!hasReviewer(loop) && request.reviewer !== "" && !loop.running)
+    return `The reviewer of ${loop.repo}#${loop.pr} has ended. Call requestReview without \`reviewer\` to have one started, or endReview first to name another.`;
   if (loop.reviewer !== request.reviewer)
     return `${loop.repo}#${loop.pr} is reviewed by session ${loop.reviewer}; one reviewer stays with one PR. Call endReview first to start over with another.`;
   if (loop.running) return `Round ${loop.rounds.length + 1} of ${loop.repo}#${loop.pr} is still running; you will be told when it ends.`;
@@ -195,8 +204,6 @@ export interface RoundEnd {
   /** The PR as it is when the round ends, or null when it could not be read. */
   now: PrNow | null;
   timedOut: boolean;
-  /** Its replies can still be read with waitForSessionReply. */
-  reviewerRuns: boolean;
 }
 
 function ciPhrase(ci: CiState): string {
@@ -246,11 +253,9 @@ export function roundEndMessage(end: RoundEnd): string {
   const { loop, settings, now, timedOut } = end;
   const round = loop.rounds.at(-1);
   if (round === undefined) return "";
-  const readIt = end.reviewerRuns
-    ? `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).`
-    : `Its session has ended: read the review in its comment on the PR (gh pr view ${loop.pr} -R ${ghRepo(loop.repo)} --comments).`;
+  const readIt = hasReviewer(loop) ? `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).` : readInComments(loop);
   const parts = [
-    `[requestReview] ${loop.repo}#${loop.pr} round ${loop.rounds.length}/${settings.maxRounds}, reviewer ${settings.reviewer} (session ${loop.reviewer}):`,
+    `[requestReview] ${loop.repo}#${loop.pr} round ${loop.rounds.length}/${settings.maxRounds}, reviewer ${settings.reviewer} (${hasReviewer(loop) ? "session " + loop.reviewer : "ended"}):`,
     `${verdictPhrase(round, timedOut)} on head ${short(round.head)}.`,
   ];
   if (now !== null && now.head !== round.head) parts.push(`The PR has moved to ${short(now.head)} since; that head is not reviewed yet.`);

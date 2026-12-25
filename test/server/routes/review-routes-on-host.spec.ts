@@ -6,11 +6,18 @@ import { takeScratchHome } from "../../support/scratchHome.js";
 
 type Given = Record<string, (session: string) => unknown> & { ask?: Given };
 const held = vi.hoisted(() => ({ now: null as string[] | null }));
-const given = vi.hoisted(() => ({ loops: {} as object, issues: {} as object, workspaces: {} as object, resume: vi.fn(async () => undefined), start: vi.fn() }));
+const given = vi.hoisted(() => ({
+  loops: {} as object,
+  issues: {} as object,
+  workspaces: {} as object,
+  settling: false,
+  resume: vi.fn(async () => undefined),
+  start: vi.fn(),
+}));
 vi.mock("../../../server/routes/review-loop-routes.js", () => ({
   mountReviewLoopRoutes: (_app: unknown, deps: object) => {
     given.loops = deps;
-    return given.resume;
+    return { resume: given.resume, isSettling: () => given.settling };
   },
 }));
 vi.mock("../../../server/routes/issue-sessions-on-host.js", () => ({
@@ -56,6 +63,14 @@ it("goes by what tmux holds too, for authors, reviewers and those a line is type
   expect(asked(loops.runsUnopened)).toEqual([true, false, false]);
   expect(asked(issues.ask?.runsUnopened)).toEqual([true, false, false]);
   expect(asked(loops.agentOf)).toEqual(["claude", "codex", undefined]);
+});
+
+it("tells the issue queue while the reviews of before are being taken up", () => {
+  const { areReviewsSettling } = given.issues as Given;
+  expect(areReviewsSettling?.("")).toBe(false);
+  given.settling = true;
+  expect(areReviewsSettling?.("")).toBe(true);
+  given.settling = false;
 });
 
 it("goes on with the reviews of before once the server has its address, and with the issues after them, whatever came of that", async () => {

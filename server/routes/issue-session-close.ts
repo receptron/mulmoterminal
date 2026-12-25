@@ -74,10 +74,8 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSes
   // As with the implementer: what still runs in one that was tried before may be the user's. By the session, for a later
   // round may have had the same reviewer.
   const triedSessions = new Set(triedBefore.map((loop) => loop.reviewer));
-  const endedBefore = new Set(started.filter((loop) => loop.reviewerEnded).map((loop) => loop.reviewer));
   const isKept = async (reviewer: string): Promise<boolean> => !isForced && triedSessions.has(reviewer) && !(await deps.isGone(reviewer));
-  const closeReviewer = async (reviewer: string): Promise<boolean> =>
-    endedBefore.has(reviewer) || (!(await isKept(reviewer)) && (await closeOne(deps, reviewer)).isClosed);
+  const closeReviewer = async (reviewer: string): Promise<boolean> => !(await isKept(reviewer)) && (await closeOne(deps, reviewer)).isClosed;
   const reviewers = [...new Set(started.map((loop) => loop.reviewer))];
   const areClosed = await Promise.all(reviewers.map(closeReviewer));
   const closedSessions = reviewers.filter((_, index) => areClosed[index]);
@@ -87,7 +85,7 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSes
   const isEmpty = ({ workspace }: ReviewLoop): boolean => !left.some((other) => other.workspace === workspace);
   await Promise.all(closed.filter(isEmpty).map((loop) => deps.dropWorkspace(loop)));
   stillOpen.set(implementer, left);
-  return { closed: closedSessions.filter((reviewer) => !endedBefore.has(reviewer)), left: reviewers.filter((reviewer) => !closedSessions.includes(reviewer)) };
+  return { closed: closedSessions, left: reviewers.filter((reviewer) => !closedSessions.includes(reviewer)) };
 }
 
 async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<WorktreeOutcome> {
