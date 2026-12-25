@@ -2,7 +2,7 @@
 // Which codex has a file open on Windows. The script itself runs only there; elsewhere what is sent to PowerShell is checked.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type * as SpawnCapture from "../../../../server/infra/process/spawnCapture.js";
@@ -59,11 +59,11 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   const children: ChildProcess[] = [];
   let dir = "";
   const rollout = (day: string, name: string) => path.join(dir, "2026", "12", day, `rollout-${name}.jsonl`);
-  const files = { a: "", b: "", closed: "", other: "" };
+  const files = { a: "", b: "", closed: "", other: "", shared: "" };
 
   async function holding(image: string, held: string[]): Promise<number> {
     const exe = path.join(dir, image);
-    copyFileSync(process.execPath, exe);
+    if (!existsSync(exe)) copyFileSync(process.execPath, exe);
     const child = spawn(exe, ["-e", HOLD_FILES, ...held], { stdio: ["ignore", "pipe", "inherit"] });
     children.push(child);
     const closed = new Promise((resolve) => child.once("close", resolve).once("error", resolve));
@@ -75,6 +75,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   let startedAtMs = 0;
   let first = 0;
   let second = 0;
+  let sharing: number[] = [];
   let reader = 0;
 
   beforeAll(async () => {
@@ -82,7 +83,13 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
     spawnCaptureAsync.mockImplementation(real.spawnCaptureAsync);
     dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), "mt holders é日本'")));
     ["24", "25"].forEach((day) => mkdirSync(path.join(dir, "2026", "12", day), { recursive: true }));
-    Object.assign(files, { a: rollout("24", "a"), b: rollout("25", "b"), closed: rollout("25", "closed"), other: path.join(dir, "2026", "other.jsonl") });
+    Object.assign(files, {
+      a: rollout("24", "a"),
+      b: rollout("25", "b"),
+      closed: rollout("25", "closed"),
+      shared: rollout("25", "shared"),
+      other: path.join(dir, "2026", "other.jsonl"),
+    });
     Object.values(files).forEach((file) => writeFileSync(file, ""));
     Array.from({ length: 40 }, (_, n) => writeFileSync(rollout("24", `idle-${n}`), ""));
     startedAtMs = Date.now() - 1;
@@ -91,6 +98,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
       await holding("Codex-x64.exe", [files.b]),
       await holding("editor.exe", [files.a, files.closed]),
     ];
+    sharing = [await holding("codex.exe", [files.shared]), await holding("codex-indexer.exe", [files.shared])];
   }, LIVE_TIMEOUT_MS);
 
   beforeEach(async () => {
@@ -121,6 +129,16 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
       expect((await open([first, second]))?.sort()).toEqual([files.a, files.b].sort());
       expect(await open([reader])).toEqual([]);
       expect(await open([first, second], startedAtMs)).toEqual([]);
+    },
+    LIVE_TIMEOUT_MS,
+  );
+
+  it(
+    "answers null when a codex that is not given has the file open too, as either may only read it",
+    async () => {
+      const open = (pids: number[]) => windowsFilesOpenInCodex(pids, Date.now(), dir, "rollout-*.jsonl");
+      expect(await open(sharing)).toEqual([files.shared]);
+      expect(await open([...sharing.slice(0, 1), first])).toBeNull();
     },
     LIVE_TIMEOUT_MS,
   );

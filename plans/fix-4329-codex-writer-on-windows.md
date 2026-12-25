@@ -30,6 +30,10 @@ and without a terminal: a codex that the user runs beside the cell's own is anot
 
 The two questions are asked one after the other, and Windows soon gives a number again. A process counts only when it started
 before the first of them, so one that got the number of a process seen earlier does not.
+The pane's own process has to be there still, and a parent that is not listed is none: without that, a process of an earlier
+owner of the number would pass for the pane's child.
+
+When a codex outside the session has the file open too, nothing is answered: which of the two only reads is not known.
 
 `listProcessRows` and `listProcessDetails` stay without an answer on Windows: they are polled, and each listing would start a
 PowerShell. A session without a terminal looks once a minute there for the same reason.

@@ -9,7 +9,10 @@ const { platform, asked } = vi.hoisted(() => {
     platform: real,
     asked: {
       panes: vi.fn<() => Promise<Map<string, number[]> | null>>(),
-      processes: vi.fn<() => Promise<{ pid: number; ppid: number; command: string | null; startedMs: number | null }[] | null>>(),
+      processes:
+        vi.fn<
+          (roots: readonly number[], knownAtMs: number) => Promise<{ pid: number; ppid: number; command: string | null; startedMs: number | null }[] | null>
+        >(),
       codexes: vi.fn<(file: string) => Promise<number[] | null>>(),
       files: vi.fn<(pids: readonly number[], startedByMs: number, dir: string, filter: string) => Promise<string[] | null>>(),
     },
@@ -63,17 +66,17 @@ describe("the rollout that a session's codex has open", () => {
     expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBe(LISTED);
   });
 
-  it("is asked of processes that ran before they were listed, as Windows soon gives a number again", async () => {
+  it("is asked of processes that ran before the pane was asked for, as Windows soon gives a number again", async () => {
     const before = Date.now();
-    asked.processes.mockImplementation(async () => {
-      expect(Date.now()).toBeGreaterThanOrEqual(before);
+    asked.panes.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      return ROWS;
+      return new Map([[SID, [PANE]]]);
     });
     await findOpenCodexRollout(SID, ROOT, NONE);
     const startedBy = asked.files.mock.calls[0]?.[1] ?? 0;
     expect(startedBy).toBeGreaterThanOrEqual(before);
     expect(startedBy).toBeLessThan(Date.now() - 10);
+    expect(asked.processes).toHaveBeenCalledWith([PANE], startedBy);
   });
 
   it("tells a session that has ended from a psmux that does not answer", async () => {
@@ -101,5 +104,21 @@ describe("whether another codex writes a rollout", () => {
     asked.codexes.mockResolvedValue([OUTSIDE]);
     asked.processes.mockResolvedValue(ROWS.map((row) => ({ ...row, startedMs: Date.now() + 60_000 })));
     expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+  });
+
+  it("is not told when the session's own pane has ended, and asks psmux once", async () => {
+    asked.codexes.mockResolvedValue([OUTSIDE]);
+    asked.panes.mockResolvedValue(new Map());
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, LISTED)).toBe(false);
+    expect(asked.panes).toHaveBeenCalledTimes(1);
+    expect(asked.processes).not.toHaveBeenCalled();
+  });
+
+  it("asks for the processes by the session's own root, known when the question began", async () => {
+    asked.codexes.mockResolvedValue([OUTSIDE]);
+    const before = Date.now();
+    await isWrittenByAnother(SID, { tmux: false, term: { pid: PANE } }, LISTED);
+    expect(asked.processes).toHaveBeenCalledWith([PANE], expect.any(Number));
+    expect(asked.processes.mock.calls[0]?.[1]).toBeGreaterThanOrEqual(before);
   });
 });

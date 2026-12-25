@@ -5,9 +5,9 @@ import { runWindowsScript, UNIX_EPOCH_IN_FILETIME_MS } from "./windows-powershel
 
 export interface WindowsProcess {
   pid: number;
-  /** 0 when the parent has ended, even if its number is in use again. */
+  /** 0 when the parent has ended, even if its number is in use again, or when nobody can tell. */
   ppid: number;
-  /** Null for a process that this user may not read. */
+  /** Without the quotes around its arguments, as `ps` gives it. Null for a process that this user may not read. */
   command: string | null;
   /** Null where Windows does not say. */
   startedMs: number | null;
@@ -23,7 +23,7 @@ ConvertTo-Json -Compress -InputObject @($rows)`;
 
 function listedOf(row: unknown): WindowsProcess[] {
   if (!isRecord(row) || typeof row.pid !== "number" || typeof row.ppid !== "number") return [];
-  const command = typeof row.command === "string" ? row.command : null;
+  const command = typeof row.command === "string" ? row.command.replaceAll('"', "") : null;
   return [{ pid: row.pid, ppid: row.ppid, command, startedMs: typeof row.startedMs === "number" ? row.startedMs : null }];
 }
 
@@ -36,17 +36,20 @@ function parsedJson(text: string): unknown {
 }
 
 /** Windows keeps the number of a parent that has ended, and gives it to a later process: a parent younger than its child is
- *  such a one. */
+ *  such a one, and so is one that is not listed. */
 export function parseWindowsProcesses(stdout: string): WindowsProcess[] | null {
   const parsed = parsedJson(stdout);
   if (!Array.isArray(parsed)) return null;
   const rows = parsed.flatMap(listedOf);
   const startedMs = new Map(rows.map((row) => [row.pid, row.startedMs]));
-  const isYoungerThan = (parent: number, child: WindowsProcess): boolean => (startedMs.get(parent) ?? 0) > (child.startedMs ?? Infinity);
-  return rows.map((row) => ({ ...row, ppid: isYoungerThan(row.ppid, row) ? 0 : row.ppid }));
+  const isParentOf = (parent: number, child: WindowsProcess): boolean => (startedMs.get(parent) ?? Infinity) <= (child.startedMs ?? -Infinity);
+  return rows.map((row) => ({ ...row, ppid: isParentOf(row.ppid, row) ? row.ppid : 0 }));
 }
 
-export async function listWindowsProcesses(): Promise<WindowsProcess[] | null> {
+/** Null too when one of `roots` is not there any more, or only its number is: whoever named them knew them at `knownAtMs`. */
+export async function listWindowsProcesses(roots: readonly number[], knownAtMs: number): Promise<WindowsProcess[] | null> {
   const stdout = await runWindowsScript(LIST_PROCESSES);
-  return stdout === null ? null : parseWindowsProcesses(stdout);
+  const rows = stdout === null ? null : parseWindowsProcesses(stdout);
+  const running = new Set(rows?.filter((row) => row.startedMs !== null && row.startedMs <= knownAtMs).map((row) => row.pid));
+  return roots.every((pid) => running.has(pid)) ? rows : null;
 }

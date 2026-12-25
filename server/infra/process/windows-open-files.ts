@@ -61,21 +61,29 @@ public static class MtHolders {
     }
   }
 
-  public static int[] Codexes(string[] files, long startedBy) {
+  static UniqueProcess[] Codexes(string[] files) {
     uint handle;
     Check(RmStartSession(out handle, 0, new StringBuilder(${RM_SESSION_KEY_CHARS})), "RmStartSession");
     try {
       Check(RmRegisterResources(handle, (uint)files.Length, files, 0, IntPtr.Zero, 0, null), "RmRegisterResources");
-      return Users(handle).Where(one => StartedMs(one) <= startedBy && IsCodex(one.Pid)).Select(one => one.Pid).ToArray();
+      return Users(handle).Where(one => IsCodex(one.Pid)).ToArray();
     } finally { RmEndSession(handle); }
   }
 
+  public static int[] CodexPids(string[] files) { return Codexes(files).Select(one => one.Pid).ToArray(); }
+
   // Many files are asked about in one question, so the ones in use are narrowed down by halves.
   public static IEnumerable<string> OpenIn(string[] files, HashSet<int> pids, long startedBy) {
-    if (files.Length == 0 || !Codexes(files, startedBy).Any(pids.Contains)) return new string[0];
-    if (files.Length == 1) return files;
-    int half = files.Length / 2;
-    return OpenIn(files.Take(half).ToArray(), pids, startedBy).Concat(OpenIn(files.Skip(half).ToArray(), pids, startedBy)).ToArray();
+    if (files.Length == 0) return files;
+    bool[] given = Codexes(files).Select(one => pids.Contains(one.Pid) && StartedMs(one) <= startedBy).ToArray();
+    if (!given.Contains(true)) return new string[0];
+    if (files.Length > 1) {
+      int half = files.Length / 2;
+      return OpenIn(files.Take(half).ToArray(), pids, startedBy).Concat(OpenIn(files.Skip(half).ToArray(), pids, startedBy)).ToArray();
+    }
+    // Which of them only reads is not known, so no answer is given at all: another file must not win by its absence.
+    if (given.Contains(false)) throw new InvalidOperationException("open in another codex too");
+    return files;
   }
 }`;
 
@@ -85,7 +93,7 @@ ${HOLDERS_CSHARP}
 '@`;
 
 const CODEXES_OF_FILE = `${LOAD_HOLDERS}
-[MtHolders]::Codexes([string[]]$given, [long]::MaxValue)`;
+[MtHolders]::CodexPids([string[]]$given)`;
 
 // `$given` is the directory, the file filter, the moment, then the processes.
 const FILES_OF_PROCESSES = `${LOAD_HOLDERS}
@@ -102,8 +110,8 @@ export async function windowsCodexesWithOpen(file: string): Promise<number[] | n
   return stdout === null ? null : linesOf(stdout).map(Number);
 }
 
-/** The files under `dir` that match `filter` and that a codex among `pids` has open, or null when Windows could not be asked.
- *  One that started after `startedByMs` only got the number of a process that was listed by then. */
+/** The files under `dir` that match `filter` and that a codex among `pids` has open, or null when Windows could not be asked
+ *  or another codex has one of them open too. One that started after `startedByMs` only got the number of a process that was listed by then. */
 export async function windowsFilesOpenInCodex(pids: readonly number[], startedByMs: number, dir: string, filter: string): Promise<string[] | null> {
   const stdout = await runWindowsScript(FILES_OF_PROCESSES, [dir, filter, String(startedByMs), ...pids.map(String)]);
   return stdout === null ? null : linesOf(stdout);

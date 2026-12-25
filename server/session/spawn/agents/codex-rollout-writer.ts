@@ -20,13 +20,17 @@ interface RunningProcess {
 
 export interface WriterProbe {
   writers: (file: string) => Promise<number[] | null>;
-  listProcesses: () => Promise<RunningProcess[] | null>;
+  /** Null too when one of `roots`, known at `knownAtMs`, is seen to have ended. */
+  listProcesses: (roots: readonly number[], knownAtMs: number) => Promise<RunningProcess[] | null>;
   panePids: (ofAgents: boolean) => Promise<Map<string, number[]> | null>;
 }
 
+// psmux marks no pane as the agent's, but its first one is.
+const psmuxPanePids: WriterProbe["panePids"] = async (ofAgents) => (ofAgents ? null : await psmuxFirstPanePidsAsync());
+
 const LIVE_PROBE: WriterProbe =
   process.platform === "win32"
-    ? { writers: windowsCodexesWithOpen, listProcesses: listWindowsProcesses, panePids: () => psmuxFirstPanePidsAsync() }
+    ? { writers: windowsCodexesWithOpen, listProcesses: listWindowsProcesses, panePids: psmuxPanePids }
     : { writers: (file) => writersOf(file), listProcesses: () => listProcessDetails(), panePids: tmuxPanePidsBySessionAsync };
 
 /** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
@@ -52,7 +56,7 @@ function maybeSharedServer(command: string | null): boolean {
 
 type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };
 
-// A session from before the exit recorder has no pane marked as its agent's.
+// A session from before the exit recorder, or on psmux, has no pane marked as its agent's.
 async function ownRoots(sessionId: string, terminal: OwnTerminal, probe: WriterProbe): Promise<number[] | undefined> {
   if (!terminal.tmux) return [terminal.term.pid];
   return (await probe.panePids(true))?.get(sessionId) ?? (await probe.panePids(false))?.get(sessionId);
@@ -63,7 +67,8 @@ export async function isWrittenByAnother(sessionId: string, terminal: OwnTermina
   const askedAtMs = Date.now();
   const writers = new Set(await probe.writers(file));
   if (writers.size === 0) return false;
-  const [rows, roots] = await Promise.all([probe.listProcesses(), ownRoots(sessionId, terminal, probe)]);
+  const roots = await ownRoots(sessionId, terminal, probe);
+  const rows = roots === undefined ? null : await probe.listProcesses(roots, askedAtMs);
   if (rows === null || roots === undefined) return false;
   const writing = rows.filter((row) => writers.has(row.pid) && (row.startedMs ?? 0) <= askedAtMs);
   // One that has gone since may have been the session's own.
