@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { PANE_EXIT_DIR_SEGMENTS, paneExitWrapped, parsePaneExitRecord } from "../../../../server/infra/process/tmux-pane-exit";
+import { PANE_EXIT_DIR_SEGMENTS, PROCESS_ENV, paneExitWrapped, parsePaneExitRecord } from "../../../../server/infra/process/tmux-pane-exit";
 import { spawnCapture } from "../../../../server/infra/process/spawnCapture";
 
 const hasTmux = process.platform !== "win32" && spawnCapture("tmux", ["-V"]).status === 0;
@@ -153,6 +153,21 @@ describe.skipIf(!hasTmux)("the recorder under a real tmux", () => {
       expect(tmux(["new-session", "-d", "-s", "argv", "--", pane.file, ...pane.args]).status).toBe(0);
       expect(await untilEnded("argv")).toBe(true);
       expect(readIfThere(homeFile("argv-seen"))).toBe(`${tricky.join("|")}|`);
+    });
+
+    // A window the user opens in the session inherits all the session's own variables, but not this one.
+    it("tells the session's agent from a program started beside it", async () => {
+      const report = (file: string, rest: string) => `printf %s "$${PROCESS_ENV}" > "$HOME/${file}.part"; mv "$HOME/${file}.part" "$HOME/${file}"; ${rest}`;
+      const untilWritten = async (file: string): Promise<string> => {
+        for (let i = 0; i < POLL_LIMIT && !existsSync(homeFile(file)); i += 1) await sleep(POLL_MS);
+        return readIfThere(homeFile(file));
+      };
+      const pane = paneExitWrapped("beside", "sh", ["-c", report("of-agent", "sleep 30")]);
+      expect(tmux(["new-session", "-d", "-s", "beside", "-e", `${PROCESS_ENV}=${pane.env[PROCESS_ENV]}`, "--", pane.file, ...pane.args]).status).toBe(0);
+      expect(tmux(["new-window", "-t", "=beside:", "sh", "-c", report("of-window", "true")]).status).toBe(0);
+      expect(tmux(["split-window", "-t", "=beside:", "sh", "-c", report("of-split", "true")]).status).toBe(0);
+      expect([await untilWritten("of-agent"), await untilWritten("of-window"), await untilWritten("of-split")]).toEqual(["agent", "other", "other"]);
+      tmux(["kill-session", "-t", "=beside"]);
     });
 
     // The property the tmux-hook design lost under load: started together, every session still ends

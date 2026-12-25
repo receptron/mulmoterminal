@@ -175,6 +175,20 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     expect(antigravityConfirmedConversations.get(ID)).toBe(AGY_OWN_ID);
   });
 
+  // A second agy in another window of the session posts under the session's id.
+  it("does not map the session to the conversation of an agy started beside its own, whose turns still show", async () => {
+    liveCell(false);
+    const beside = { ...BASE, conversationId: "9adf6586-78a8-43e8-819e-96d1393a371f" };
+    const besideHeaders = { "x-mt-session": ID, "x-mt-process": "other" };
+    await postAgy("PreInvocation", { ...beside, invocationNum: 0 }, besideHeaders);
+    expect(deps.setWorking).toHaveBeenLastCalledWith(ID, true, "UserPromptSubmit");
+    await postAgy("Stop", beside, besideHeaders);
+    expect(deps.setWorking).toHaveBeenLastCalledWith(ID, false, "Stop");
+    expect(remembered).toEqual([]);
+    await postAgy("PreInvocation", { ...BASE, invocationNum: 0 }, { "x-mt-session": ID, "x-mt-process": "agent" });
+    expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
+  });
+
   // A Stop on a cell already idle moves no flag, so the binding itself has to publish.
   it("maps the session from a Stop alone and tells the cell", async () => {
     liveCell(false);

@@ -449,8 +449,8 @@ export function tmuxNewSessionArgs(
   env: Readonly<Record<string, string>> = {},
   options: { recordExit?: boolean } = {},
 ): string[] {
-  const envArgs = Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
-  const pane = options.recordExit && !cachedPsmux ? paneExitWrapped(tmuxSessionName(id), file, args) : { file, args };
+  const pane = options.recordExit && !cachedPsmux ? paneExitWrapped(tmuxSessionName(id), file, args, env) : { file, args, env };
+  const envArgs = Object.entries(pane.env).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
   return ["-L", SERVER_SOCKET, "-f", CONF_FILE, "-u", "new-session", "-A", "-s", tmuxSessionName(id), "-c", cwd, ...envArgs, "--", pane.file, ...pane.args];
 }
 
