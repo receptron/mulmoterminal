@@ -44,6 +44,7 @@ grouped in `handlers/terminalSession.ts`.
 | `answerQuestion` | `sessionId`, `toolUseId`, `picks?` (`{ options: number[] }[]`) or `text?` | `{ ok: true }`; throws when the dialog has closed, moved on or cannot be typed into |
 | `answerPermission` | `sessionId`, `toolUseId`, `allow` (boolean) | `{ ok: true }` — the host presses the digit its own screen shows; throws on the same refusals |
 | `launchTerminal` | `agent`, `sessionId` | `{ ok: true }` |
+| `closeTerminalSession` | `sessionId` | `{ ok: true }` — the session is over and its cell on the desktop goes; also for one that is already gone. Throws when the end could not be confirmed |
 | `startChat` | `message`, `attachments?` | `{ started: true, chatId }` |
 | `listIssues` | — | `{ repos: RepoIssueRows[] }` |
 | `startIssueWork` | `repo`, `issue`, `run?`, `agent?` | `{ started: true, sessionId, branch, issue, outcome, ran }` |
@@ -501,6 +502,19 @@ This is about opening a cell for a session that already exists, not about starti
 that SPAWNS can mark its session unplaced and let a grid adopt it later, which is what
 `startChat` and `startIssueWork` do. Nothing has to be open for those.
 
+## `closeTerminalSession` ends the session (#4360)
+
+It does what `POST /api/session/:id/close` does: the agent is ended, busy or not, and every grid drops its
+cell, now or before it next shows it. No tab has to be open.
+
+- **The phone confirms first.** The host does not refuse a session that is still working, as the grid's own
+  close button does not.
+- **A worktree is kept**, as with **Keep worktree** on the desktop. Removing one can discard work, and that
+  question is asked only there.
+- **A second call for the same session answers `ok`**, so a tap whose answer was lost can be repeated.
+- Offer it only when `capabilities` has it, and never queue it for an offline host: by the time it ran, the
+  session could be at work on something else.
+
 ## Where the pieces are
 
 | Concern | File |
@@ -510,6 +524,7 @@ that SPAWNS can mark its session unplaced and let a grid adopt it later, which i
 | Typing into a session (sanitize, bracketed paste, Enter timing) | `server/backends/remoteHost/terminalInput.ts` |
 | Quick-command scoping | `server/backends/remoteHost/quickCommands.ts` |
 | Launch validation | `server/backends/remoteHost/launchTerminal.ts` |
+| Closing a session | `server/backends/remoteHost/closeTerminalSession.ts` |
 | Bot jobs (handler, run.sh, tokens) | `server/backends/botJobs/` |
 | Issue work (list, refuse, start) | `server/backends/remoteHost/handlers/issueWork.ts`, `server/git/issue-work.ts` |
 | Whether the seed is typed or typed-and-run | `server/session/spawn/issue-spawn-options.ts` |

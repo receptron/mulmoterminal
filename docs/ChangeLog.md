@@ -10,6 +10,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Features
 
+- **A session can be closed from the phone** (#4360): the **×** on its row in the terminal list, then a confirmation. The agent ends and its cell on the computer goes too, with no browser tab needed there. A worktree is kept. Before, sessions started on the move could only be cleared away at the computer.
 - **Starting in a folder that does not exist offers to create it** (#4354), with `git init` if you like. A box remembers the answer, which Settings → Sessions and background tasks changes again (`missingDir`: `ask`, `create`, `create-git` or `refuse`). A launch command of the form asks too. Before, the form refused such a folder.
 - **The Files pane opens a remote file's Preview in a browser tab of its own** (#4211), as it does for a file on this machine: Markdown, JSON, CSV/TSV, a gatecrasher policy and SVG. An HTML page still has no Preview there.
 - **The conversation pane opens beside the terminal** instead of over it (#4244), so it can be read while typing. The expand button still gives it the whole width. `conversationPaneCoversTerminal: true`, or the checkbox in Settings → Terminal keys, opens it over the terminal every time as before.

@@ -13,7 +13,7 @@ const SURVIVOR_SESSION = "22222222-2222-4222-8222-222222222222";
 const LIVE_CWD = "/repo/live";
 const REMEMBERED_CWD = "/repo/remembered";
 
-const { typed, initRemoteHostBackend, sessionCwd, markUnplacedSession, noteUserSession, tmuxHeldSessionIdsAsync } = vi.hoisted(() => ({
+const { typed, initRemoteHostBackend, sessionCwd, markUnplacedSession, noteUserSession, tmuxHeldSessionIdsAsync, tmuxHeldIfInstalled } = vi.hoisted(() => ({
   typed: { agentInFront: true, chunks: [] as string[][], enter: "written" },
   initRemoteHostBackend: vi.fn(),
   sessionCwd: vi.fn<(id: string) => string | null>(() => null),
@@ -22,6 +22,7 @@ const { typed, initRemoteHostBackend, sessionCwd, markUnplacedSession, noteUserS
   // The EXACT list of session ids tmux holds. `tmuxHasSession` is deliberately not used by the
   // code under test: tmux resolves `-t NAME` by prefix, so probing cannot answer "this one".
   tmuxHeldSessionIdsAsync: vi.fn<() => Promise<string[] | null>>(async () => []),
+  tmuxHeldIfInstalled: vi.fn<() => Promise<string[] | null>>(async () => []),
 }));
 
 vi.mock("../../../../server/backends/remoteHost/index.js", () => ({ initRemoteHostBackend }));
@@ -31,6 +32,7 @@ vi.mock("../../../../server/session/user-sessions.js", () => ({ noteUserSession 
 vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxHeldSessionIdsAsync,
+  tmuxHeldIfInstalled,
 }));
 // `ptys` stays the REAL map — it is half of the lookup under test. Only the persisted side is
 // stubbed, because recording a cwd for real appends to a file under MULMOTERMINAL_HOME, and the
@@ -196,6 +198,40 @@ describe("initRemoteHost — issue start wiring", () => {
     expect(spawnIssueSession).toHaveBeenCalledWith("codex", "/wt/7-x", "GitHub issue #7", false, null);
     expect(markUnplacedSession).toHaveBeenCalledWith("s-issue", "codex", true, "/wt/7-x");
     expect(noteUserSession).toHaveBeenCalledWith("s-issue");
+  });
+});
+
+describe("initRemoteHost — closing a session from the phone (#4360)", () => {
+  type Close = (sessionId: string) => Promise<{ ok: boolean }>;
+  const closeWith = (endAndCloseCell: (id: string) => boolean): Close => {
+    initRemoteHostBackend.mockClear();
+    initRemoteHost({ toolStores: { toolCallsStore: { get: vi.fn() } }, outputBufferLimit: 1024, endAndCloseCell } as never);
+    return initRemoteHostBackend.mock.calls[0][0].closeTerminalSession;
+  };
+  afterEach(() => {
+    ptys.delete(SURVIVOR_SESSION);
+    tmuxHeldIfInstalled.mockResolvedValue([]);
+  });
+
+  it("ends one that only tmux holds, and answers ok once tmux lacks it", async () => {
+    tmuxHeldIfInstalled.mockResolvedValue([SURVIVOR_SESSION]);
+    const end = vi.fn(() => {
+      tmuxHeldIfInstalled.mockResolvedValue([]);
+      return true;
+    });
+    expect((await closeWith(end)(SURVIVOR_SESSION)).ok).toBe(true);
+    expect(end.mock.calls).toEqual([[SURVIVOR_SESSION]]);
+  });
+
+  it("ends one with a terminal here", async () => {
+    putLivePty(SURVIVOR_SESSION, LIVE_CWD);
+    expect((await closeWith((id) => ptys.delete(id))(SURVIVOR_SESSION)).ok).toBe(true);
+    expect(ptys.has(SURVIVOR_SESSION)).toBe(false);
+  });
+
+  it("does not say that one is closed when tmux does not answer", async () => {
+    tmuxHeldIfInstalled.mockResolvedValue(null);
+    expect((await closeWith(() => true)(SURVIVOR_SESSION)).ok).toBe(false);
   });
 });
 

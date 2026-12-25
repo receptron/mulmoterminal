@@ -75,6 +75,7 @@ describe("createRemoteHostHandlers · getFeed", () => {
       submitSequence: () => "\r",
       sessionAgent: () => "claude" as const,
       launchTerminal: async () => ({ ok: true }) as const,
+      closeTerminalSession: async () => ({ ok: true }) as const,
       openQuestion: async () => null,
       answerQuestion: async (): Promise<AnswerResult> => ({ ok: true }),
       openPermission: async () => null,
