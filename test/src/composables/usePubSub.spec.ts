@@ -32,16 +32,25 @@ describe("usePubSub connect callbacks", () => {
 
   it("tells onConnect about the first connect and onReconnect only about later ones", () => {
     const connects: string[] = [];
-    const stopConnect = usePubSub().onConnect(() => connects.push("connect"));
+    const stopConnect = usePubSub().onConnect((isFirst) => connects.push(isFirst ? "first" : "connect"));
     const stopReconnect = usePubSub().onReconnect(() => connects.push("reconnect"));
     connect();
-    expect(connects).toEqual(["connect"]);
+    expect(connects).toEqual(["first"]);
     connect();
-    expect(connects).toEqual(["connect", "reconnect", "connect"]);
+    expect(connects).toEqual(["first", "reconnect", "connect"]);
     stopConnect();
     stopReconnect();
     connect();
-    expect(connects).toEqual(["connect", "reconnect", "connect"]); // both let go
+    expect(connects).toEqual(["first", "reconnect", "connect"]); // both let go
+  });
+
+  it("does not take a later subscriber's first connect for the socket's", () => {
+    connect();
+    const told: boolean[] = [];
+    const stop = usePubSub().onConnect((isFirst) => told.push(isFirst));
+    connect();
+    expect(told).toEqual([false]);
+    stop();
   });
 
   // The rooms are re-joined on every connect, which is what makes a subscription survive one — and

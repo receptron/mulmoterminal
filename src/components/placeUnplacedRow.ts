@@ -25,11 +25,9 @@ export function whenOneIsToPlace(subscribe: Subscribe, place: () => void): () =>
 }
 
 /** `place` for each connection, but the first when the user has come to the grid by a link. */
-export function afterArrival(cameByLink: () => boolean, place: () => void): () => void {
-  let isFirst = true;
-  return () => {
+export function afterArrival(cameByLink: () => boolean, place: () => void): (isFirst: boolean) => void {
+  return (isFirst) => {
     if (!isFirst || !cameByLink()) place();
-    isFirst = false;
   };
 }
 

@@ -7,12 +7,12 @@ import { router } from "../../../src/router";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 
-const connected = vi.hoisted(() => ({ now: (): void => undefined }));
+const connected = vi.hoisted(() => ({ now: (_isFirst: boolean): void => undefined }));
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({
     subscribe: () => () => {},
     onReconnect: () => () => {},
-    onConnect: (cb: () => void) => {
+    onConnect: (cb: (isFirst: boolean) => void) => {
       connected.now = cb;
       return () => {};
     },
@@ -158,12 +158,20 @@ describe("a link to a session the server started, which no cell holds", () => {
   it("places no other when the first connection comes after an arrival by a link, but does at the next", async () => {
     serve([started(1, true), started(2, false)]);
     await open(`/terminals?session=${uuid(2, "b")}`, 0);
-    connected.now();
+    connected.now(true);
     await flushPromises();
     expect(shownCells()).toHaveLength(COUNT + 1);
-    connected.now();
+    connected.now(false);
     await flushPromises();
     expect(shownCells()).toHaveLength(COUNT + 2);
+  });
+
+  it("places what it missed at the first reconnection, when the page was connected before the grid came", async () => {
+    await open(`/terminals?session=${sessionOf(3)}`, 0);
+    serve([started(1, true)]);
+    connected.now(false);
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 1);
   });
 
   it("goes by the last arrival when the first connection comes late, after a link or after a visit without one", async () => {
@@ -172,7 +180,7 @@ describe("a link to a session the server started, which no cell holds", () => {
     serve([started(1, true)]);
     await router.push(`/terminals?session=${sessionOf(3)}`);
     await flushPromises();
-    connected.now();
+    connected.now(true);
     await flushPromises();
     expect(enlarged()).toBe(sessionOf(3));
     expect(askedForUnplaced()).toBe(0);
@@ -184,7 +192,7 @@ describe("a link to a session the server started, which no cell holds", () => {
     await router.push("/terminals");
     await flushPromises();
     const asked = askedForUnplaced();
-    connected.now();
+    connected.now(true);
     await flushPromises();
     expect(askedForUnplaced()).toBe(asked + 1);
   });
