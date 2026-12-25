@@ -235,6 +235,16 @@ it("starts what the user queued on the agent they chose, writes down its session
   expect(world.spawned).toHaveLength(1);
 });
 
+it("has a page wait for the implementer of the server before, until it is known what became of it", async () => {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  world.settling = true;
+  await server();
+  const { isComingBack } = await import("../../../server/session/coming-back.js");
+  expect([await isComingBack(session), await isComingBack(STRANGER)]).toEqual([true, false]);
+});
+
 it("takes no issue of a repository that has no clone here, or declares no reviewer", async () => {
   const { call } = await server();
   world.clone = null;

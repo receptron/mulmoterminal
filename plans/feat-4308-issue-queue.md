@@ -131,7 +131,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **What was interrupted by itself is told of when it is not gone on with**, once and in one place (`tellStarter`): its pull request ended, going on failed or was tried too often, GitHub never answered, the user opened its session first or took it out of the queue. Only the pass gives it up, so nothing else can end it without a word: its starter may have nothing else left that would wake it.
 - **What GitHub said of its pull request counts all the same**: merged is done and closed is held as closed, with the cell left open, so there is no button that would start the work again.
 - **A session that was opened again before its turn came is the user's** (`openedAgain`), as one that is opened while its issue is held: neither followed nor typed into. It may be on another branch, lack the
-  review tools, or have the user typing in it. The issue is held with that reason. The first pass comes at once after the start, so that a page seldom comes first.
+  review tools, or have the user typing in it. The issue is held with that reason. A page that only shows its cell again waits (part 5).
 - **A pull request that GitHub does not answer for** keeps the work waiting, for a computer that has just started may not be connected. After a long while it is given up like one that was interrupted too often.
 - **A worktree stays while the work of any implementer that is not done is in it**, also when the one that is closed had another session.
 - **No line of MulmoTerminal's own is typed before its first prompt**: a review it had asked for may come back just then, or its starter may write. The one sender behind all of them (`sendToSession`) refuses until then. That is kept by session, not by terminal, for the agent and its input box outlive a terminal that is lost.
@@ -170,3 +170,13 @@ An implementer waits for its review with its turn ended. The loop was in memory 
 - `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
 - Keeping a page from opening an interrupted session before the queue has looked for the first time.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.
+
+## Part 5: a page does not come before the queue
+
+- **A page that only shows a session again waits** (`onceBack`) while the queue is about to go on in it: after a restart of the computer an open page would otherwise resume the
+  session first, and the work would be the user's although nobody had opened anything.
+- **What the user opens is not kept waiting.** The page says which of the two it is (`opening`, `continues`, from #4216). An older page says neither and is let in as before.
+- **There is no time limit**, for each way out of the queue ends the wait: it goes on, it is held, its pull request had ended, or it is given up because GitHub never answers. The cell
+  says what it waits for.
+- **Before the queue has seen which sessions run** (`mayComeBack`) one that was at work counts as one that may come back.
+- When the queue cannot be read the cell opens as before.

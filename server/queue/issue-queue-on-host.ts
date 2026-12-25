@@ -9,6 +9,7 @@ import type { IssueStarter } from "../routes/issue-session-routes.js";
 import type { IssueSession } from "../routes/issueSessions.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import { heldSessions, isAtWorkOnHost } from "../session/agents-at-work.js";
+import { setComingBack } from "../session/coming-back.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { devTerminalCwdsHydrated, placedSessionsHydrated, unmarkPlaced, unplacedSessionsHydrated } from "../session/registry.js";
 import { showQuietly } from "../session/unplaced-announce.js";
@@ -75,6 +76,7 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
   trackPersistQueue(queue.stop);
   const isSaved = savedImplementers(file);
   keepForWork("saved-issue-work", (session) => !queue.isRecovered() && isSaved(session));
+  setComingBack(queue.mayComeBack);
   return queue;
 }
 
@@ -84,6 +86,6 @@ export function startIssueQueue(queue: Pick<IssueQueueOnHost, "pass">): void {
   const pass = (): void => {
     void queue.pass().finally(() => setTimeout(pass, PASS_INTERVAL_MS).unref());
   };
-  // At once: a page that opens would start the interrupted sessions itself, and nobody would tell them to go on.
+  // At once: the cells of the interrupted sessions wait for it.
   pass();
 }
