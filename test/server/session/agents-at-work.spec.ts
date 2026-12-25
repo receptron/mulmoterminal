@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHeldSessions, type HeldSessions } from "../../../server/session/agents-at-work.js";
 
 type Answer = readonly string[] | null;
@@ -61,6 +61,59 @@ it("is not current for a late answer to a look before one that was not answered"
   const third = held.look();
   answers[2]?.(["s"]);
   expect([await third, held.isCurrent()]).toEqual([true, true]);
+});
+
+it.each<[string, Answer, Answer, boolean]>([
+  ["its own answer has it", ["s"], null, true],
+  ["its own answer has it no more, whatever a look before said", [], ["s"], false],
+  ["tmux does not answer it, whatever a look before said", null, ["s"], false],
+])("sees an agent when %s", async (_what, own, before, isSeen) => {
+  const held = heldNow();
+  const first = held.look();
+  answers[0]?.(before);
+  await first;
+  const seeing = held.isSeen("s");
+  answers[1]?.(own);
+  expect(await seeing).toBe(isSeen);
+});
+
+it.each<[string, Answer, Answer, boolean]>([
+  ["its own next answer, once it is overtaken", ["s"], ["s"], true],
+  ["no answer of another look, which may be of before the agent ended", ["s"], [], false],
+])("goes by %s, to see an agent", async (_what, other, next, isSeen) => {
+  const held = heldNow();
+  const seeing = held.isSeen("s");
+  const overtaking = held.look();
+  answers[1]?.(other);
+  await overtaking;
+  answers[0]?.([]);
+  await vi.waitFor(() => expect(answers).toHaveLength(3));
+  answers[2]?.(next);
+  expect(await seeing).toBe(isSeen);
+});
+
+it("sees no agent when each look for it is overtaken, and does not go on for ever", async () => {
+  const held = heldNow();
+  const seeing = held.isSeen("s");
+  for (const own of [0, 2, 4]) {
+    await vi.waitFor(() => expect(answers).toHaveLength(own + 1));
+    const overtaking = held.look();
+    answers[own + 1]?.(["s"]);
+    await overtaking;
+    answers[own]?.(["s"]);
+  }
+  expect(await seeing).toBe(false);
+  expect(answers).toHaveLength(6);
+});
+
+it("sees no agent when tmux fails to answer a look that was overtaken", async () => {
+  const held = heldNow();
+  const unanswered = held.isSeen("s");
+  const overtaking = held.look();
+  answers[1]?.(["s"]);
+  await overtaking;
+  answers[0]?.(null);
+  expect(await unanswered).toBe(false);
 });
 
 it("knows what runs from the first answer on, not from the first question", async () => {

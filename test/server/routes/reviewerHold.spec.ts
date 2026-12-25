@@ -12,6 +12,8 @@ const HELD = expect.stringMatching(/round 1 is paused/);
 
 let loop: ReviewLoop;
 let held: boolean;
+/** A dialog is open in the author's terminal too. */
+let isAuthorHeld: boolean;
 /** Whether the reviewer still runs can be told. */
 let isKnown: boolean;
 /** What is seen of it as that is asked. */
@@ -33,7 +35,7 @@ let sleepers: (() => void)[];
 const deps: HoldNoticeDeps = {
   openQuestion: async () => null,
   textLeft: () => false,
-  permissionPending: (session) => session === REVIEWER && held,
+  permissionPending: (session) => (session === REVIEWER ? held : isAuthorHeld),
   runsUnopened: () => false,
   holdMark: (session) => `${session} ${mark}`,
   send: async (session, text, { blocked, isGivenUp }) => {
@@ -72,7 +74,7 @@ beforeEach(() => {
   loop = { repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 };
   mark = "asked";
   whileLooking = () => {};
-  [held, authorAway, isKnown, isOver] = [true, true, true, false];
+  [held, authorAway, isKnown, isOver, isAuthorHeld] = [true, true, true, false, false];
   asAsked = () => {};
   beforePaste = () => {};
   afterPaste = () => {};
@@ -200,16 +202,34 @@ describe("while it cannot be told whether the reviewer still runs", () => {
     whileLooking = () => (isKnown = false);
     await poll(reader());
     expect(typed).toEqual([]);
-    whileLooking = () => (isKnown = true);
+    whileLooking = () => {};
+    isKnown = true;
     await retry();
     expect(submitted).toEqual([HELD]);
   });
 
-  it("tells it later when that took longer than a line is offered for", async () => {
+  it("tells it later also when a dialog held the author at the same time", async () => {
+    isAuthorHeld = true;
     const read = reader();
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await poll(read);
     for (let attempt = 0; attempt < DELIVERY_ATTEMPTS; attempt += 1) await retry();
+    logged.mockRestore();
+    [isKnown, isAuthorHeld] = [true, false];
+    await poll(read);
+    expect(submitted).toEqual([HELD]);
+  });
+
+  it.each([
+    ["after the last attempt was given up", () => undefined],
+    ["while the last attempt is waited out", () => (isKnown = true)],
+  ])("tells it later when that took longer than a line is offered for, and it can %s", async (_when, atTheLast) => {
+    const read = reader();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await poll(read);
+    for (let attempt = 1; attempt < DELIVERY_ATTEMPTS; attempt += 1) await retry();
+    atTheLast();
+    await retry();
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
     isKnown = true;

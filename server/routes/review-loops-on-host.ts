@@ -146,7 +146,7 @@ export function reviewLoopsOnHost(): KeptDeps {
     closeIfOurs: async (session, close) => {
       if (!fromBefore.has(session)) return close();
       // Nothing is waited for between what allows a close and the close: the reviewer may end, and the user open its session, at any moment.
-      if ((await heldSessions.look()) && heldSessions.hasPane(session) && !isOpenedAnew(session)) return close();
+      if ((await heldSessions.isSeen(session)) && !isOpenedAnew(session)) return close();
       return (await isGoneOnHost(session)) && !ptys.has(session) ? close() : null;
     },
     runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),

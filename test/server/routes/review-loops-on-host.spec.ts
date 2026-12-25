@@ -7,10 +7,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
-const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[], asListed: () => {} }));
+const tmux = vi.hoisted(() => ({ held: null as string[] | null, slow: [] as Promise<string[] | null>[], sessions: [] as string[], asListed: () => {} }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxAgentsHeld: async () => tmux.held,
+  tmuxAgentsHeld: async () => tmux.slow.shift() ?? tmux.held,
   tmuxHeldIfInstalled: async () => {
     tmux.asListed();
     return tmux.sessions;
@@ -157,6 +157,25 @@ it("asks nothing more once it has seen the reviewer, for it could end meanwhile"
   expect(tmux.asListed).not.toHaveBeenCalled();
   [tmux.held, tmux.sessions, tmux.asListed] = [[loop.reviewer, NOWHERE], [], () => {}];
   await isSettled();
+});
+
+it("closes no session of a reviewer of before by what another look at tmux found meanwhile", async () => {
+  const reviewer = "ce93e8da-dddd-4eee-8fff-f00011112222";
+  const { adoptReviewer, closeIfOurs, lookAgain } = reviewLoopsOnHost();
+  adoptReviewer({ ...loop, reviewer, workspace: null });
+  const late: ((held: string[]) => void)[] = [];
+  tmux.slow = [new Promise((resolve) => late.push(resolve))];
+  [tmux.held, tmux.sessions] = [[reviewer, NOWHERE], [reviewer]];
+  const close = vi.fn();
+  const closing = closeIfOurs(reviewer, close);
+  await lookAgain();
+  // It has ended since, and left the user's shell.
+  tmux.held = [NOWHERE];
+  late.forEach((answer) => answer([NOWHERE]));
+  expect(await closing).toBeNull();
+  expect(close).not.toHaveBeenCalled();
+  [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
+  await lookAgain();
 });
 
 it("closes one that was started here as it is told", async () => {

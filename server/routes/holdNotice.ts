@@ -26,9 +26,12 @@ export async function tellOfHold(deps: HoldNoticeDeps, notice: HoldNotice, label
   const { about, over } = notice;
   let answered = false;
   let markWhenHeld = "";
+  /** The last attempt was put off for want of an answer. */
+  let wasUnknown = false;
   const ended = async (): Promise<boolean> => {
     if (answered || over()) return true;
     await notice.refresh();
+    wasUnknown = !notice.isKnown();
     if (over()) return true;
     markWhenHeld = deps.holdMark(about);
     if (await inputHeld(deps, about)) return false;
@@ -36,8 +39,11 @@ export async function tellOfHold(deps: HoldNoticeDeps, notice: HoldNotice, label
     notice.answered();
     return true;
   };
-  const movedSince = (): boolean => !notice.isKnown() || over() || deps.holdMark(about) !== markWhenHeld;
+  const movedSince = (): boolean => {
+    wasUnknown ||= !notice.isKnown();
+    return wasUnknown || over() || deps.holdMark(about) !== markWhenHeld;
+  };
   const isOver = await deliverWhenFree(deps, notice.to, notice.text, { ended, movedSince }, label);
   // Not told for want of an answer: it is still news.
-  if (!isOver && !notice.isKnown()) notice.answered();
+  if (!isOver && wasUnknown) notice.answered();
 }
