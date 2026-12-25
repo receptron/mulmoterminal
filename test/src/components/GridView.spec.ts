@@ -460,7 +460,7 @@ const ShortcutGridStub = {
   props: ["cells", "listRows", "expandedUid", "reorderable"],
   emits: ["focus-cell", "cell-shortcut"],
   setup: (_props: unknown, { expose }: { expose: (e: Record<string, unknown>) => void }) => {
-    expose({ runCellAction: (action: string, uid: number) => cellActions.push([action, uid]) > 0 });
+    expose({ runCellAction: (action: string, uid: number) => cellActions.push([action, uid]) > 0, requestClose: () => false });
     return {};
   },
   template: '<div class="shortcut-stub" />',
@@ -628,6 +628,67 @@ describe("GridView keyboard shortcuts (#829)", () => {
   // so a failing assertion before the reset would carry an open composition into the next test and
   // silence its keys instead.
   afterEach(() => resetImeComposition());
+
+  // #4351. The timeline, a cell's whole output, a code block to copy: each covers the page, and none is the grid's to know.
+  describe("while a dialog is open", () => {
+    const openDialog = (covers?: "cell") => {
+      const dialog = document.createElement("div");
+      dialog.setAttribute("aria-modal", "true");
+      if (covers) dialog.dataset.covers = covers;
+      const button = document.createElement("button");
+      dialog.append(button);
+      dialog.getBoundingClientRect = () => new DOMRect(100, 100, 300, 200); // jsdom lays nothing out
+      document.body.append(dialog);
+      return { dialog, button };
+    };
+    const pressOn = async (target: HTMLElement, key: string) => {
+      const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(e);
+      await flushPromises();
+      return e;
+    };
+    afterEach(() => document.querySelectorAll("[aria-modal=true]").forEach((dialog) => dialog.remove()));
+
+    it("leaves the terminals behind it alone, from a button in it and from the page", async () => {
+      const w = await mountShortcutGrid(3, { expanded: 0 }, { "zoom-next": "PageDown", "terminal-close": "F7" });
+      const { dialog, button } = openDialog();
+      for (const target of [button, document.body]) {
+        expect((await pressOn(target, "PageDown")).defaultPrevented).toBe(false);
+        await pressOn(target, "F7");
+        expect(gridOf(w).props("expandedUid")).toBe(0);
+        expect(cellOrder(w)).toEqual([0, 1, 2]);
+      }
+      dialog.remove();
+      await press("PageDown");
+      expect(gridOf(w).props("expandedUid")).toBe(1);
+      await press("F7");
+      expect(cellOrder(w)).toEqual([0, 2]);
+      w.unmount();
+    });
+
+    it("refuses a palette pick, and tells the palette so", async () => {
+      const w = await mountShortcutGrid(3, { expanded: 0 });
+      const { dialog } = openDialog();
+      expect(paletteHost.value?.available()).toBe(false);
+      paletteHost.value?.run("zoom-next");
+      await flushPromises();
+      expect(gridOf(w).props("expandedUid")).toBe(0);
+      dialog.remove();
+      expect(paletteHost.value?.available()).toBe(true);
+      paletteHost.value?.run("zoom-next");
+      await flushPromises();
+      expect(gridOf(w).props("expandedUid")).toBe(1);
+      w.unmount();
+    });
+
+    it("keeps the keys when it covers one cell only", async () => {
+      const w = await mountShortcutGrid(3, { expanded: 0 });
+      openDialog("cell");
+      await press("PageDown");
+      expect(gridOf(w).props("expandedUid")).toBe(1);
+      w.unmount();
+    });
+  });
 
   // #1890 (codex [P2]). The grid's handler is capture-phase and the panel's Escape is not, so a
   // shortcut bound to Escape ran its action AND left the panel open. The settings modal already
