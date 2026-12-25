@@ -6,11 +6,15 @@ import type { MuseWatch } from "../../../../../server/agents/muse/muse-watch.js"
 import { takeScratchHome } from "../../../../support/scratchHome.js";
 
 interface Look {
+  cwd: string;
+  before: ReadonlySet<string>;
   watch: MuseWatch;
   answer: (id: string | null) => void;
 }
 const looks = vi.hoisted(() => [] as Look[]);
-const snapshot = vi.hoisted(() => ({ answered: Promise.resolve() }));
+const snapshot = vi.hoisted(() => ({ answered: Promise.resolve(), ids: [] as string[] }));
+/** What was done, in order: the snapshot of a directory, and the start. */
+const done = vi.hoisted(() => [] as string[]);
 const argvs = vi.hoisted(() => [] as string[][]);
 const exits = vi.hoisted(() => [] as (() => void)[]);
 const remembered = vi.hoisted(() => [] as unknown[][]);
@@ -22,6 +26,7 @@ afterAll(() => scratch.release());
 vi.mock("../../../../../server/session/pty/pty-spawn.js", () => ({
   ptySpawn: (_id: string, _file: string, args: string[]) => {
     argvs.push(args);
+    done.push("start");
     const onExit = (heard: (exit: object) => void) => exits.push(() => heard({ exitCode: 0, signal: 9 }));
     return { term: { pid: 1, onData: () => ({ dispose: () => {} }), onExit, write: () => {} }, tmux: true, reattached: false };
   },
@@ -35,13 +40,14 @@ vi.mock("../../../../../server/infra/process/tmux.js", async (importOriginal) =>
 vi.mock("../../../../../server/agents/muse/muse-mcp.js", () => ({ syncMuseMcpPlugin: () => {}, musePluginEnv: () => ({}) }));
 vi.mock("../../../../../server/agents/muse/muse-session.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  snapshotMuseSessions: async () => {
+  snapshotMuseSessions: async (cwd: string) => {
+    done.push(cwd);
     await snapshot.answered;
-    return new Set();
+    return new Set(snapshot.ids);
   },
 }));
 vi.mock("../../../../../server/agents/muse/muse-watch.js", () => ({
-  watchForMuseSession: (_cwd: string, _before: unknown, watch: MuseWatch) => new Promise((answer) => looks.push({ watch, answer })),
+  watchForMuseSession: (cwd: string, before: ReadonlySet<string>, watch: MuseWatch) => new Promise((answer) => looks.push({ cwd, before, watch, answer })),
 }));
 vi.mock("../../../../../server/session/spawn/agents/muse-starter.js", () => ({
   startedByOwn: async (...question: unknown[]) => {
@@ -61,8 +67,8 @@ const DIR = "/w";
 const FOUND = "11723809-6245-4649-a089-d243228ab19b";
 const deps = { museBin: "muse", museModel: null, outputBufferLimit: 10, reap: (id: string) => ptys.delete(id), publishActivity: () => {} } as never;
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
-const start = async (id: string) => {
-  const entry = createMuseSpawner(deps).spawnMusePty(id, null, null, DIR, { mcpGroups: [] });
+const start = async (id: string, resume: string | null = null) => {
+  const entry = createMuseSpawner(deps).spawnMusePty(id, null, resume, DIR, { mcpGroups: [] });
   await settle();
   return { entry, look: looks.at(-1) as Look, exit: exits.at(-1) as () => void };
 };
@@ -70,7 +76,7 @@ const start = async (id: string) => {
 beforeEach(() => {
   vi.restoreAllMocks();
   ptys.clear();
-  [looks, exits, remembered, asked].forEach((list) => (list.length = 0));
+  [looks, exits, remembered, asked, done].forEach((list) => (list.length = 0));
 });
 
 it("asks of its own terminal, and says that it is open", async () => {
@@ -138,4 +144,19 @@ it("knows a conversation as taken once any session is mapped to it, by a resume 
   mapped.mockRestore();
   look.watch.claim(FOUND);
   expect(look.watch.taken().has(FOUND)).toBe(true);
+});
+
+it("resumes what the caller asked for, though no session is mapped to it, and does not look", async () => {
+  const id = randomUUID();
+  await start(id, FOUND);
+  expect(argvs.at(-1)).toEqual(expect.arrayContaining(["resume", FOUND]));
+  expect(remembered).toEqual([[id, FOUND, DIR]]);
+  expect(looks).toEqual([]);
+});
+
+it("looks in its own directory, with what was there before the start", async () => {
+  snapshot.ids = ["old-1"];
+  const { look } = await start(randomUUID());
+  expect(done).toEqual([DIR, "start"]);
+  expect([look.cwd, [...look.before]]).toEqual([DIR, ["old-1"]]);
 });

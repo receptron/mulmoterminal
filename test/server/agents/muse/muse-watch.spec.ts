@@ -213,6 +213,17 @@ describe("watchForMuseSession, where a log names no process", () => {
     expect(await watchForMuseSession(WS, new Set(), opts(new Set(), blind), PATIENT)).toBe("new-1");
     expect(asked).not.toHaveBeenCalled();
   });
+
+  it("reads no log on such a machine, and asks once a look what is taken", async () => {
+    Array.from({ length: 30 }, (_, at) => addSession(`new-${at}`, WS));
+    const looked = vi.spyOn(museSession, "snapshotMuseSessions");
+    const reads = [vi.spyOn(museSession, "museLogsIn"), vi.spyOn(museStart, "readMuseStart")];
+    const taken = vi.fn(() => new Set<string>());
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { canTellStarter: false, taken, isCancelled: () => false }), QUICK)).toBeNull();
+    expect(taken).toHaveBeenCalled();
+    expect(taken.mock.calls.length).toBeLessThanOrEqual(looked.mock.calls.length);
+    reads.forEach((read) => expect(read).not.toHaveBeenCalled());
+  });
 });
 
 describe("watchForMuseSession, in doubt", () => {
@@ -272,10 +283,34 @@ describe("watchForMuseSession, in doubt", () => {
 
   it("reads a log that never names its process only a few times", async () => {
     addSession("first", WS);
-    addSession("mine", WS, OWN);
+    const real = museSession.museLogsIn;
+    let looks = 0;
+    // Its own comes well after the last read of the other.
+    vi.spyOn(museSession, "museLogsIn").mockImplementation(async (cwd) => {
+      if (++looks === 12) addSession("mine", WS, OWN);
+      return await real(cwd);
+    });
     const spy = firstLogAnswers();
     expect(await watchForMuseSession(WS, new Set(["first"]), unending(), PATIENT)).toBe("mine");
     expect(readsOf(spy, "first")).toBe(5);
+  });
+
+  it.each([
+    ["the processes cannot be told", null],
+    ["its agent's pane is not known yet", "over" as const],
+  ])("does not guess the sole new one while %s, though its own was there before", async (_name, early) => {
+    addSession("mine", WS, OWN);
+    addSession("nameless", WS);
+    let asked = 0;
+    const startedByLate = async () => (++asked <= 12 ? early : await startedByOwn());
+    expect(await watchForMuseSession(WS, new Set(["mine"]), unending({ startedByOwn: startedByLate }), PATIENT)).toBe("mine");
+  });
+
+  it("does not guess the sole new one while a log from before cannot be read", async () => {
+    addSession("first", WS, OWN);
+    addSession("nameless", WS);
+    firstLogAnswers(...times(12, undefined));
+    expect(await watchForMuseSession(WS, new Set(["first"]), unending(), PATIENT)).toBe("first");
   });
 
   it("does not take a second one when the first is another's, by then or while it asks", async () => {

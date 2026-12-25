@@ -22,6 +22,7 @@ it.each([
   ["no such record", event("created", { pid: 7 })],
   ["no pid", event("route_facts", {})],
   ["a pid that is not a number", event("route_facts", { pid: "7" })],
+  ["no pid in the first one, though a resume has one", [event("route_facts", {}), event("route_facts", { pid: 8 })].join("\n")],
   ["no time", event("route_facts", { pid: 7 }, null)],
   ["a time that is no number", event("route_facts", { pid: 7 }, 1).replace('"recorded_at":1', '"recorded_at":1e400')],
   ["no record", event("route_facts", null)],

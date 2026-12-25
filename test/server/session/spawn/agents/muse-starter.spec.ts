@@ -23,11 +23,15 @@ const row = (pid: number, ppid: number, elapsedSeconds = AGE_S): ProcessDetail =
   startedAt: lstart(STARTED_AT_MS + (AGE_S - elapsedSeconds) * 1000),
   command: "muse",
 });
-// 10 is the agent's pane, 11 the muse in it, 12 what that runs and 13 a muse there, 20 a shell beside it with a muse, 30 one elsewhere.
+// 10 is the agent's pane, 11 the muse in it, 12 what that runs and 13 a muse there, 20 the pane of another session, or a shell beside it, with a muse, 30 one elsewhere.
 const ROWS = [row(10, 1), row(11, 10), row(12, 11), row(13, 12), row(20, 1), row(21, 20), row(30, 1)];
 const probe = (over: Partial<StarterProbe> = {}): StarterProbe => ({
   listProcesses: async () => ROWS,
-  agentPanes: async () => new Map([[ID, [10]]]),
+  agentPanes: async () =>
+    new Map([
+      [ID, [10]],
+      ["s2", [20]],
+    ]),
   ...over,
 });
 const tmux = { tmux: true, term: { pid: 99 } };
@@ -38,7 +42,7 @@ const ask = async (pid: number, recordedAtMs = now(), over: Partial<StarterProbe
 };
 
 it("knows the agent's muse from one that it runs, one beside it and one elsewhere", async () => {
-  expect(await Promise.all([11, 13, 21, 30, 12345].map((pid) => ask(pid)))).toEqual([true, false, false, false, false]);
+  expect(await Promise.all([11, 12, 13, 21, 30, 12345].map((pid) => ask(pid)))).toEqual([true, false, false, false, false, false]);
 });
 
 it("says that the agent is over when tmux answers and has no pane of it, and only then", async () => {
