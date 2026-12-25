@@ -83,8 +83,8 @@ function parseDetailLine(line: string): ProcessDetail | null {
 export const parseProcessDetails = (stdout: string): ProcessDetail[] => stdout.split("\n").flatMap((line) => parseDetailLine(line) ?? []);
 
 /** The listing the Processes page reads. `etime` is printed in `time`'s shape, so one parser reads
- *  both; LC_ALL=C keeps `lstart` to the five words the parser counts. */
-export async function listProcessDetails(): Promise<ProcessDetail[] | null> {
-  const r = await spawnCaptureAsync("ps", ["-Ao", "pid=,ppid=,time=,rss=,etime=,lstart=,command="], { env: { ...process.env, LC_ALL: "C" } });
+ *  both; LC_ALL=C keeps `lstart` to the five words the parser counts. `lstart` is in the local time zone unless one is given. */
+export async function listProcessDetails(zone: { TZ?: string } = {}): Promise<ProcessDetail[] | null> {
+  const r = await spawnCaptureAsync("ps", ["-Ao", "pid=,ppid=,time=,rss=,etime=,lstart=,command="], { env: { ...process.env, ...zone, LC_ALL: "C" } });
   return r.status === 0 ? parseProcessDetails(r.stdout) : null;
 }
