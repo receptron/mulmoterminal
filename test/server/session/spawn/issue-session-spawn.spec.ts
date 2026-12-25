@@ -21,6 +21,7 @@ vi.mock("../../../../server/session/replaced-in-dir.js", () => ({
 }));
 
 const { createIssueSessionSpawner, requestedIssueAccount, requestedIssueAgent } = await import("../../../../server/session/spawn/issue-session-spawn.js");
+import { PROMPT_DUE_MS } from "../../../../server/session/spawn/prompt-due.js";
 import type { AgentAccount } from "../../../../common/agentAccounts";
 
 const GROUPS: readonly ToolGroup[] = ["render"];
@@ -29,7 +30,7 @@ const SEED = "GitHub issue #7: The thing";
 
 function setup() {
   const calls: Array<{ spawner: string; args: unknown[] }> = [];
-  const terminals: Array<{ onPromptSent?: () => void }> = [];
+  const terminals: Array<{ onPromptSent?: () => void; typePromptUntilMs?: number }> = [];
   const order: string[] = [];
   const record =
     (spawner: string) =>
@@ -94,6 +95,13 @@ describe("createIssueSessionSpawner", () => {
     expect(onSeedSent).toHaveBeenCalledTimes(isTyped ? 0 : 1);
     terminals[0]?.onPromptSent?.();
     expect(onSeedSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops typing the seed before the user is asked to give it", async () => {
+    const { spawn, terminals } = setup();
+    const askedAtMs = Date.now() + PROMPT_DUE_MS;
+    await spawn("claude", CWD, SEED, true, null, { onSeedSent: vi.fn() });
+    expect(terminals[0]?.typePromptUntilMs).toBeLessThan(askedAtMs);
   });
 
   it("hears that the seed was typed while the start is still being finished", async () => {

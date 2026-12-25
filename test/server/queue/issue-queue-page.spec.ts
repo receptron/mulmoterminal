@@ -1,12 +1,12 @@
 // @vitest-environment node
 // What the user presses on the queue's page (#4308), after a restart of the server and while it stops.
+import { PROMPT_DUE_MS } from "../../../server/session/spawn/prompt-due.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
 import { INSIDE, USER, ask, onPage, world, startedBy, saved, stateOf, heldAs, startedIssues, settled, looked, restart, newWorld } from "./queue-world.js";
 
 beforeEach(newWorld);
 
-const PROMPT_DUE_MS = 300_000;
 /** One more than it takes to be held. */
 const STARTS_TRIED = 4;
 
@@ -175,11 +175,11 @@ describe("the user's word on an issue that is not as they saw it", () => {
     expect(heldAs(7)).toBe("outsider");
   });
 
-  it("does not stand for the issue in the repository it was moved to", async () => {
+  it.each([false, true])("does not stand for the issue in the repository it was moved to, where its author is from inside: %s", async (isFromInside) => {
     world.limit = 0;
     await byAnOutsider();
     await world.queue.startHeld(onPage(7));
-    world.facts.set(7, { ...INSIDE, isFromInside: false, movedTo: "o/other" });
+    world.facts.set(7, { ...INSIDE, isFromInside, movedTo: "o/other" });
     world.limit = 1;
     await settled();
     expect(startedIssues()).toEqual([]);

@@ -51,6 +51,8 @@ export interface PtyEntry {
   recordsExit?: boolean;
   /** Told once the first prompt it was started with has been typed and submitted. */
   onPromptSent?: () => void;
+  /** After this the first prompt is not typed any more: somebody has been asked to give it. */
+  typePromptUntilMs?: number;
   // Someone asked, through `POST /api/session/:id/close`, for the session to end AND its cell to go
   // (#3067). The reap runs before the pty dies, so its exit reads as `gone` — this is what tells the
   // cell that it was the session ending, not a restart replacing it.

@@ -55,6 +55,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("a first prompt that somebody has been asked to give by now", () => {
+  it.each([
+    ["on time", 1, 2],
+    ["too late", 0, 0],
+  ])("is typed by claude's scanner only while there is time: %s", (_when, spareMs, writes) => {
+    const { writes: written, entry } = target();
+    const scan = attachDraftInjection({ ...entry, typePromptUntilMs: Date.now() + 3 * TRUST_QUIET_MS + SETTLE_MS + spareMs }, "run me", undefined, () => CR);
+    // A screen that never falls silent, and then is ready.
+    Array.from({ length: (3 * TRUST_QUIET_MS) / 1000 }).forEach(() => {
+      scan("still drawing");
+      vi.advanceTimersByTime(1000);
+    });
+    typeAndSubmit(scan);
+    expect(written).toHaveLength(writes);
+  });
+});
+
 describe("the word that the first prompt was sent", () => {
   it.each<[string, (entry: ReturnType<typeof target>["entry"]) => (data: string) => void, number]>([
     ["claude", (entry) => attachDraftInjection(entry, "run me", undefined, () => CR), SETTLE_MS],

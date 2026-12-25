@@ -13,7 +13,9 @@ import { submittableLineForAgent } from "../../../common/terminalSubmit.js";
 
 // All a session needs to be typed into: where the bytes go, and which agent reads them
 // (both the submit mapping and the completion-menu guard are Claude Code's behaviour).
-type DraftTarget = Pick<PtyEntry, "agent" | "onPromptSent"> & { term: Pick<IPty, "write" | "pid"> };
+type DraftTarget = Pick<PtyEntry, "agent" | "onPromptSent" | "typePromptUntilMs"> & { term: Pick<IPty, "write" | "pid"> };
+
+const isTooLate = (entry: DraftTarget): boolean => entry.typePromptUntilMs !== undefined && Date.now() >= entry.typePromptUntilMs;
 
 /** The Enter after the paste. The prompt is sent only where the terminal could take both: one that has closed takes a write
  *  without a word, and the agent in tmux gets nothing. */
@@ -98,6 +100,7 @@ export function attachDraftInjection(
   const typeDraft = () => {
     if (done) return;
     done = true;
+    if (isTooLate(entry)) return;
     try {
       // Type the paste first; for an auto-run, submit in a SEPARATE write a beat later
       // (DRAFT_SUBMIT_MS) so the Enter isn't dropped while Claude's TUI is still committing
@@ -179,6 +182,7 @@ export function attachCodexAutoRun(entry: PtyEntry, prompt: string): (data: stri
     if (done) return;
     done = true;
     if (quiet) clearTimeout(quiet);
+    if (isTooLate(entry)) return;
     try {
       const isPasted = isTerminalOpen(entry.term);
       entry.term.write(`\x1b[200~${text}\x1b[201~`);

@@ -1,4 +1,5 @@
 // What may enter the issue queue, and what becomes of an issue in it (#4308). Pure.
+import { PROMPT_DUE_MS } from "../session/spawn/prompt-due.js";
 import {
   isQueuedIssue,
   issueKey,
@@ -126,8 +127,9 @@ const moved = (item: QueuedIssue, movedTo: string): QueuedIssue =>
 export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | null {
   if (!facts.isOpen) return done(item, "it was closed before it was started.");
   if (facts.isPullRequest) return hold(item, "start-failed", "It is a pull request, not an issue.");
+  // Before who wrote it: that is answered for the repository it is in now.
+  if (item.isApproved && facts.movedTo !== null) return moved(item, facts.movedTo);
   if (facts.isFromInside) return null;
-  if (facts.movedTo !== null) return moved(item, facts.movedTo);
   if (isAsApproved(item, facts)) return null;
   return item.isApproved ? retitled(item, facts.title) : hold({ ...item, title: facts.title || null }, "outsider");
 }
@@ -174,8 +176,6 @@ export function started(item: QueuedIssue, { session, parent, worktree, branch, 
   const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true };
   return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
-
-const PROMPT_DUE_MS = 300_000;
 
 /** One that may sit at an empty prompt is not given it again, since it may have had it: the user looks. */
 export const takenUp = (item: QueuedIssue): QueuedIssue =>
