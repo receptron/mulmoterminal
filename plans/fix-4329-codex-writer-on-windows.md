@@ -46,7 +46,8 @@ nobody has it open: codex keeps its rollout open. So is each one for a
 session whose codex has ended while the user has another pane open in it. Where the session's own codex cannot be named, time
 decides, as before: a session that cannot tell takes the rollout, but only after all that asked about it earlier are done. One
 that knows it for its own takes it at once, and keeps it when its terminal is lost: the search for a lost terminal, or a reattach,
-of that session alone finds it then.
+of that session alone finds it then. One that a session asked about and went before it took it may have been that session's,
+so nobody takes it by timing.
 
 `listProcessRows` and `listProcessDetails` stay without an answer on Windows: they are polled, and each listing would start a
 PowerShell. A session without a terminal looks once a minute there for the same reason.

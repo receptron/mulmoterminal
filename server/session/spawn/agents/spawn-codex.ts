@@ -16,7 +16,7 @@ import { accountSpawnEnv, codexSessionRoot, codexSessionSkillsDir } from "../../
 import { codexRolloutPath } from "../../../agents/codex/codex-sessions.js";
 import { trackCodexActivity } from "../../activity/codex-activity-track.js";
 import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, refreshUserScheduledSessions, rememberCodexRollout } from "../../registry.js";
-import { codexRolloutsOfOthers, noteOwnCodexRollout } from "../../codex-rollout-claims.js";
+import { codexClaimsOf, codexRolloutsOfOthers, noteOwnCodexRollout } from "../../codex-rollout-claims.js";
 import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { spawnWithFullGuiClaim, type FullGuiClaimRequest } from "../spawn-with-full-gui-claim.js";
@@ -63,7 +63,7 @@ function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry
   const isCancelled = () => ptys.get(sessionId) !== entry;
   const isAnothers = (file: string) => isWrittenByAnother(sessionId, entry, file);
   const noteOwn = tellsOwnRollout() ? (file: string) => noteOwnCodexRollout(sessionId, file) : undefined;
-  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled, seed, isAnothers, noteOwn })
+  watchForCodexSession(root, before, { cwd, claimed: codexClaimsOf(sessionId), isCancelled, seed, isAnothers, noteOwn })
     .then((meta) => {
       if (!meta) return recordRolloutOfLost(sessionId, entry, search);
       claimedCodexRollouts.add(meta.file);

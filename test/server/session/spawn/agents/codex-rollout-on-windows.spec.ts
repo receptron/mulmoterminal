@@ -33,6 +33,8 @@ vi.mock("../../../../../server/infra/process/windows-open-files.js", () => ({ wi
 vi.mock("../../../../../server/infra/fs/canonical-path.js", () => ({ canonicalPath: (dir: string) => dir.replace("C:\\link", "D:\\real") }));
 const { findOpenCodexRollout, findRolloutOfAgentPane } = await import("../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js");
 const { watchForCodexSession } = await import("../../../../../server/agents/codex/codex-session.js");
+const { codexClaimsOf, noteOwnCodexRollout } = await import("../../../../../server/session/codex-rollout-claims.js");
+const { claimedCodexRollouts: claimed } = await import("../../../../../server/session/registry.js");
 const { isWrittenByAnother } = await import("../../../../../server/session/spawn/agents/codex-rollout-writer.js");
 Object.defineProperty(process, "platform", { value: platform });
 
@@ -175,15 +177,14 @@ describe("whether another codex writes a rollout", () => {
     });
     afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-    const claimed = new Set<string>();
-    const watch = (sessionId: string, terminal: { tmux: boolean; term: { pid: number } }, isCancelled = () => false, noteOwn?: (file: string) => void) =>
+    const watch = (sessionId: string, terminal: { tmux: boolean; term: { pid: number } }, isCancelled = () => false) =>
       watchForCodexSession(root, new Set(), {
         pollMs: 5,
         maxWaitMs: 100,
         cwd: "/work",
-        claimed,
+        claimed: codexClaimsOf(sessionId),
         isCancelled,
-        noteOwn,
+        noteOwn: (own) => noteOwnCodexRollout(sessionId, own),
         isAnothers: (candidate) => isWrittenByAnother(sessionId, terminal, candidate),
       });
     beforeEach(() => claimed.clear());
@@ -265,16 +266,15 @@ describe("whether another codex writes a rollout", () => {
 
     it("keeps it for the one that wrote it when that loses its terminal while it asks", async () => {
       let isLost = false;
-      const noteOwn = vi.fn();
       asked.codexes.mockResolvedValue(null).mockResolvedValueOnce([OWN]);
       asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersAfter(OTHER_PANE, ROWS) : WITH_OTHER));
-      const writer = watch(SID, { tmux: false, term: { pid: PANE } }, () => isLost, noteOwn);
+      const writer = watch(SID, { tmux: false, term: { pid: PANE } }, () => isLost);
       await vi.waitUntil(() => asked.processes.mock.calls.length > 0, { interval: 1 });
       const other = watch("other", OTHER);
       isLost = true;
       expect(await Promise.all([writer, other])).toEqual([null, null]);
-      expect(noteOwn.mock.calls).toEqual([[file]]);
       expect([...claimed]).toEqual([file]);
+      expect((await watch(SID, { tmux: false, term: { pid: PANE } }))?.file).toBe(file);
     });
 
     it("gives it to the one that asked first when both have it open, as one of them only reads", async () => {

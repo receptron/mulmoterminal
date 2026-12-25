@@ -364,20 +364,37 @@ describe("watchForCodexSession and another codex's rollout", () => {
   });
 
   it.each([
-    { what: "keeps", noteOwn: vi.fn(), answer: false, kept: 1 },
-    { what: "gives back, as nobody could tell,", noteOwn: vi.fn(), answer: null, kept: 0 },
-    { what: "gives back, where no answer says that it is its own,", noteOwn: undefined, answer: false, kept: 0 },
-  ])("$what the claim of a session that goes while it asks", async ({ noteOwn, answer, kept }) => {
+    { answer: false, noted: 1 },
+    { answer: null, noted: 0 },
+    { answer: true, noted: 0 },
+  ])("notes for its own only one that it is told is its own ($answer)", async ({ answer, noted }) => {
     const before = snapshotSessions(root);
     writeRollout(root, UUID_A, "/work");
+    const noteOwn = vi.fn();
+    const watcher = await asking(before, new Set(), { noteOwn });
+    watcher.tell(answer);
+    await watcher.found;
+    expect(noteOwn).toHaveBeenCalledTimes(noted);
+  });
+
+  it.each([{ answer: null }, { answer: true }])("leaves one to nobody by timing when a session goes while it asks about it ($answer)", async ({ answer }) => {
+    const before = snapshotSessions(root);
+    const file = writeRollout(root, UUID_A, "/work");
     const claimed = new Set<string>();
     let gone = false;
-    const watcher = await asking(before, claimed, { isCancelled: () => gone, noteOwn });
+    const going = await asking(before, claimed, { isCancelled: () => gone });
+    const waiting = await asking(before, claimed);
+    waiting.tell(null);
     gone = true;
-    watcher.tell(answer);
-    expect(await watcher.found).toBeNull();
-    expect(claimed.size).toBe(kept);
-    if (noteOwn) expect(noteOwn).toHaveBeenCalledTimes(kept);
+    going.tell(answer);
+    expect(await Promise.all([going.found, waiting.found])).toEqual([null, null]);
+    const later = await asking(before, claimed);
+    later.tell(null);
+    expect(await later.found).toBeNull();
+    expect(claimed.size).toBe(0);
+    const owner = await asking(before, claimed);
+    owner.tell(false);
+    expect((await owner.found)?.file).toBe(file);
   });
 
   it("gives one rollout to only one of two watchers that ask at the same time", async () => {
