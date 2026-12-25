@@ -49,6 +49,8 @@ export interface PtyEntry {
   reattached?: boolean;
   // The program runs under the exit recorder (#3272), so an exit that left no record is unexplained.
   recordsExit?: boolean;
+  /** Told once the first prompt it was started with has been typed and submitted. */
+  onPromptSent?: () => void;
   // Someone asked, through `POST /api/session/:id/close`, for the session to end AND its cell to go
   // (#3067). The reap runs before the pty dies, so its exit reads as `gone` — this is what tells the
   // cell that it was the session ending, not a restart replacing it.

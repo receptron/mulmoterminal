@@ -100,7 +100,19 @@ export async function copilotSessionTitle(id: string, cwd: string): Promise<stri
 }
 
 export async function listCopilotSessionsForCwd(cwd: string): Promise<CopilotSessionMeta[]> {
-  const rows = await queryStore("SELECT id, summary, updated_at FROM sessions WHERE cwd = ?", [cwd]);
+  return (await copilotSessionsOrNull(cwd)) ?? [];
+}
+
+/** The same for one who must not take an unreadable store for an empty one: rejects. */
+export async function certainCopilotSessionsForCwd(cwd: string): Promise<CopilotSessionMeta[]> {
+  const sessions = await copilotSessionsOrNull(cwd);
+  if (sessions === null) throw new Error("copilot's sessions could not be read");
+  return sessions;
+}
+
+async function copilotSessionsOrNull(cwd: string): Promise<CopilotSessionMeta[] | null> {
+  const rows = await queryStoreOrNull("SELECT id, summary, updated_at FROM sessions WHERE cwd = ?", [cwd]);
+  if (rows === null) return null;
   return rows.map(copilotSessionMeta).filter((meta): meta is CopilotSessionMeta => meta !== null);
 }
 

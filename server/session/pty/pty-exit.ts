@@ -10,6 +10,7 @@
 // here sends one (node-pty's `kill()` sends SIGHUP), so it came from outside — macOS ending a
 // process under memory pressure, in the reported case. Reaping there kills a tmux session with a
 // live agent in it, and forgets the title, which is what drops the row from the phone's list.
+import { noteClientLost } from "../agents-at-work.js";
 import { markSessionPlaced, ptys } from "../registry.js";
 import { retireRolloutHook } from "../activity/completion-hooks.js";
 import { shouldCloseEndedCell } from "../../../common/endedCellClose.js";
@@ -77,6 +78,7 @@ function applyPtyExit(sessionId: string, disposition: PtyExitDisposition, reap: 
     // The entry has to go even though the session stays: `ptys.has()` is what every reconnect path
     // reads as "there is a live pty here", and a dead one left in the table would be reused instead
     // of reattached.
+    noteClientLost(sessionId);
     ptys.delete(sessionId);
     // NOT forgetAnsweredQuestion here: this is the branch where the SESSION survives (tmux is still
     // running, a reattach makes a new pty for it), so the dialog on screen is the same one and the

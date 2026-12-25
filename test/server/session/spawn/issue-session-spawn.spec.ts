@@ -12,6 +12,14 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", async (importOriginal) =>
   ptyWouldReattach: () => wouldReattach.value,
 }));
 
+const besides = vi.hoisted(() => ({ calls: [] as string[][], delay: undefined as Promise<void> | undefined }));
+vi.mock("../../../../server/session/replaced-in-dir.js", () => ({
+  giveNoCellBeside: async (...of: string[]) => {
+    besides.calls.push(of);
+    await besides.delay;
+  },
+}));
+
 const { createIssueSessionSpawner, requestedIssueAccount, requestedIssueAgent } = await import("../../../../server/session/spawn/issue-session-spawn.js");
 import type { AgentAccount } from "../../../../common/agentAccounts";
 
@@ -21,13 +29,16 @@ const SEED = "GitHub issue #7: The thing";
 
 function setup() {
   const calls: Array<{ spawner: string; args: unknown[] }> = [];
+  const terminals: Array<{ onPromptSent?: () => void }> = [];
   const order: string[] = [];
   const record =
     (spawner: string) =>
     (...args: unknown[]) => {
       calls.push({ spawner, args });
       order.push(`spawn:${spawner}`);
-      return {} as never;
+      const terminal = {};
+      terminals.push(terminal);
+      return terminal as never;
     };
   const syncCursorMcp = vi.fn(async (cwd: string, groups: readonly ToolGroup[]) => {
     order.push(`sync:${cwd}:${groups.join(",")}`);
@@ -56,7 +67,7 @@ function setup() {
     bindAccount,
     newSessionId: () => "s-1",
   });
-  return { spawn, calls, order, syncCursorMcp, groupsFor, reserveWorktreeEnv, bindAccount };
+  return { spawn, calls, terminals, order, syncCursorMcp, groupsFor, reserveWorktreeEnv, bindAccount };
 }
 
 beforeEach(() => {
@@ -64,11 +75,54 @@ beforeEach(() => {
 });
 
 describe("createIssueSessionSpawner", () => {
+  it("takes the place of whichever ended there only when it starts alone, and has started", async () => {
+    besides.calls.length = 0;
+    const { spawn, bindAccount } = setup();
+    await spawn("codex", CWD, SEED, true, null);
+    bindAccount.mockRejectedValueOnce(new Error("no"));
+    await expect(spawn("codex", CWD, SEED, true, "work", { alone: true })).rejects.toThrow("no");
+    expect(besides.calls).toEqual([]);
+    await spawn("codex", CWD, SEED, true, null, { alone: true });
+    expect(besides.calls).toEqual([["s-1", CWD]]);
+  });
+
+  it.each(TERMINAL_AGENTS)("says that %s was given its seed when it was: with the start, or once it is typed", async (agent) => {
+    const { spawn, terminals } = setup();
+    const onSeedSent = vi.fn();
+    await spawn(agent, CWD, SEED, true, null, { onSeedSent });
+    const isTyped = agent === "claude" || agent === "codex";
+    expect(onSeedSent).toHaveBeenCalledTimes(isTyped ? 0 : 1);
+    terminals[0]?.onPromptSent?.();
+    expect(onSeedSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("hears that the seed was typed while the start is still being finished", async () => {
+    let finish = (): void => undefined;
+    besides.delay = new Promise((resolve) => (finish = resolve));
+    besides.calls.length = 0;
+    const { spawn, terminals } = setup();
+    const onSeedSent = vi.fn();
+    const started = spawn("codex", CWD, SEED, true, null, { alone: true, onSeedSent });
+    await vi.waitFor(() => expect(besides.calls).toHaveLength(1));
+    terminals[0]?.onPromptSent?.();
+    expect(onSeedSent).toHaveBeenCalledTimes(1);
+    finish();
+    besides.delay = undefined;
+    await started;
+  });
+
   it.each(TERMINAL_AGENTS)("starts %s through its own spawner, and nothing else", async (agent) => {
     const { spawn, calls } = setup();
     const session = await spawn(agent, CWD, SEED, false, null);
     expect(calls.map((c) => c.spawner)).toEqual([agent]);
     expect(session).toMatchObject({ sessionId: "s-1", agent });
+  });
+
+  it.each(TERMINAL_AGENTS)("starts %s under the id the caller has written down already", async (agent) => {
+    const { spawn, calls } = setup();
+    expect(await spawn(agent, CWD, SEED, true, null, { sessionId: "s-known" })).toMatchObject({ sessionId: "s-known" });
+    expect(JSON.stringify(calls[0]?.args)).toContain("s-known");
+    expect(JSON.stringify(calls[0]?.args)).not.toContain("s-1");
   });
 
   // The desktop's draft, the phone's run (#1253): Claude's two shapes, never both keys at once.

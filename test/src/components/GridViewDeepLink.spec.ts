@@ -7,8 +7,16 @@ import { router } from "../../../src/router";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 
+const connected = vi.hoisted((): { now: (isFirst: boolean) => void } => ({ now: () => undefined }));
 vi.mock("../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+  usePubSub: () => ({
+    subscribe: () => () => {},
+    onReconnect: () => () => {},
+    onConnect: (cb: (isFirst: boolean) => void) => {
+      connected.now = cb;
+      return () => {};
+    },
+  }),
 }));
 
 const uuid = (n: number, digit: string): string =>
@@ -144,6 +152,58 @@ describe("a link to a session the server started, which no cell holds", () => {
     await router.push(`/terminals?session=${uuid(2, "b")}`);
     await flushPromises();
     expect(enlarged()).toBe(uuid(2, "b"));
+    expect(shownCells()).toHaveLength(COUNT + 1);
+  });
+
+  it("places no other when the first connection comes after an arrival by a link, but does at the next", async () => {
+    serve([started(1, true), started(2, false)]);
+    await open(`/terminals?session=${uuid(2, "b")}`, 0);
+    connected.now(true);
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 1);
+    connected.now(false);
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 2);
+  });
+
+  it("places what it missed at the first reconnection, when the page was connected before the grid came", async () => {
+    await open(`/terminals?session=${sessionOf(3)}`, 0);
+    serve([started(1, true)]);
+    connected.now(false);
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 1);
+  });
+
+  it("goes by the last arrival when the first connection comes late, after a link or after a visit without one", async () => {
+    await open("/terminals", 0);
+    await router.push("/overview");
+    serve([started(1, true)]);
+    await router.push(`/terminals?session=${sessionOf(3)}`);
+    await flushPromises();
+    connected.now(true);
+    await flushPromises();
+    expect(enlarged()).toBe(sessionOf(3));
+    expect(askedForUnplaced()).toBe(0);
+    wrapper?.unmount();
+
+    serve([]);
+    await open(`/terminals?session=${sessionOf(3)}`, 0);
+    await router.push("/overview");
+    await router.push("/terminals");
+    await flushPromises();
+    const asked = askedForUnplaced();
+    connected.now(true);
+    await flushPromises();
+    expect(askedForUnplaced()).toBe(asked + 1);
+  });
+
+  it("takes going to the office and back, by no link, for an arrival of its own", async () => {
+    await open(`/terminals?session=${sessionOf(3)}`, 0);
+    serve([started(1, true)]);
+    expect(askedForUnplaced()).toBe(0);
+    await router.push("/office");
+    await router.push("/terminals");
+    await flushPromises();
     expect(shownCells()).toHaveLength(COUNT + 1);
   });
 

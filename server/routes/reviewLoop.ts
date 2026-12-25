@@ -4,7 +4,7 @@
 import type { CiState } from "../../common/ghItems.js";
 import type { CodexVerdict } from "../../common/githubBoard.js";
 import { isRecord } from "../../common/isRecord.js";
-import { isRepoEntry } from "../../common/repoEntry.js";
+import { GITHUB_HOST, githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { parseVerdictLine } from "../git/codexVerdict.js";
@@ -40,9 +40,9 @@ export interface ReviewLoop {
   launches: number;
 }
 
-/** One MulmoTerminal started, whose author is there to ask for the next round. */
+/** One MulmoTerminal started that still runs, whose author is there to ask for the next round. */
 export const isAwaitedReviewer = (loops: Iterable<ReviewLoop>, session: string, isRunning: (session: string) => boolean): boolean =>
-  [...loops].some((loop) => loop.reviewer === session && loop.workspace !== null && isRunning(loop.author));
+  [...loops].some((loop) => loop.reviewer === session && loop.workspace !== null && isRunning(session) && isRunning(loop.author));
 
 export interface ReviewTarget {
   repo: string;
@@ -56,7 +56,7 @@ function targetOf(record: Record<string, unknown>): ReviewTarget | null {
   const repo = typeof record.repo === "string" ? record.repo.trim() : "";
   const pr = record.pr;
   if (!isRepoEntry(repo) || repo.length > MAX_REPO_CHARS || typeof pr !== "number" || !Number.isInteger(pr) || pr < 1) return null;
-  return { repo, pr };
+  return { repo: githubRepoName(repo) ?? repo, pr };
 }
 
 const TARGET_REQUIRED = "`repo` must be owner/repo and `pr` a pull request number.";
@@ -88,6 +88,8 @@ export function verdictFor(reply: string, head: string): CodexVerdict | null {
 /** Why `reviewer` may not review `target`, or null: a session reviews one PR, since its reply is
  *  matched by its last turn and ending either loop would close it under the other. */
 export function reviewerRefusal(loops: Iterable<ReviewLoop>, target: ReviewTarget, reviewer: string): string | null {
+  // One that is still to be started is no session yet, and there can be several.
+  if (reviewer === "") return null;
   const key = loopKey(target);
   const other = [...loops].find((loop) => loop.reviewer === reviewer && loopKey(loop) !== key);
   return other === undefined ? null : `Session ${reviewer} is already reviewing ${other.repo}#${other.pr}; start another reviewer for this PR.`;
@@ -142,16 +144,19 @@ export interface PromptFacts extends ReviewTarget {
   skill: string;
 }
 
+/** As a gh command names it: gh may be set to take another host for one that is not named. */
+const ghRepo = (repo: string): string => (githubRepoName(repo) === null ? repo : `${GITHUB_HOST}/${githubRepoName(repo)}`);
+
 /** What the reviewer is sent. It arrives as one line, so it is written as sentences, not a list. */
 export function reviewPrompt({ repo, pr, head, round, maxRounds, skill }: PromptFacts): string {
   const parts = [
     `Review pull request #${pr} of ${repo} at head ${head} (round ${round} of at most ${maxRounds}).`,
     `Follow the ${skill} skill for how to review; where it and this message differ on the verdict line or the PR comment, this message wins.`,
-    `Read it with gh pr view ${pr} -R ${repo} and gh pr diff ${pr} -R ${repo}.`,
+    `Read it with gh pr view ${pr} -R ${ghRepo(repo)} and gh pr diff ${pr} -R ${ghRepo(repo)}.`,
     "Do not modify, check out or commit in any existing checkout; to run code, make your own worktree or clone in a temporary directory.",
     "Report every finding you have in this one round, each with a severity (P1 must fix, P2 should fix, P3 optional, N a note that does not block) and file:line, and the smallest change that resolves it.",
     `Begin your reply with exactly one line: REVIEW VERDICT: LGTM (head ${head}) or REVIEW VERDICT: CHANGES REQUESTED (head ${head}).`,
-    `Then post the same reply as a comment on the PR: write it to a file and run gh pr comment ${pr} -R ${repo} --body-file <that file>.`,
+    `Then post the same reply as a comment on the PR: write it to a file and run gh pr comment ${pr} -R ${ghRepo(repo)} --body-file <that file>.`,
   ];
   if (round > 1)
     parts.push(
@@ -183,7 +188,7 @@ function ciPhrase(ci: CiState): string {
 const LAST_ROUND = "That was the last round this repository allows: ask the user how to go on.";
 
 // Whole, so that it runs as it is and merges no other head.
-const mergeCommand = ({ pr, repo }: ReviewLoop, head: string): string => `gh pr merge ${pr} -R ${repo} --merge --match-head-commit ${head}`;
+const mergeCommand = ({ pr, repo }: ReviewLoop, head: string): string => `gh pr merge ${pr} -R ${ghRepo(repo)} --merge --match-head-commit ${head}`;
 
 function lgtmNext(loop: ReviewLoop, settings: ReviewSettings, now: PrNow | null): string {
   if (now === null) return "The PR could not be read to check the merge condition; check it with gh pr view before merging.";
@@ -195,7 +200,7 @@ function lgtmNext(loop: ReviewLoop, settings: ReviewSettings, now: PrNow | null)
     return `${lgtm}: ${again}`;
   }
   if (now.ci !== "passing")
-    return `${lgtm}, but ${ciPhrase(now.ci)}: wait until every check passes (gh pr checks ${loop.pr} -R ${loop.repo} --watch); if its head is still ${now.head} by then, you may merge that head (${mergeCommand(loop, now.head)}), then call endReview.`;
+    return `${lgtm}, but ${ciPhrase(now.ci)}: wait until every check passes (gh pr checks ${loop.pr} -R ${ghRepo(loop.repo)} --watch); if its head is still ${now.head} by then, you may merge that head (${mergeCommand(loop, now.head)}), then call endReview.`;
   return `Merge condition met: ${lgtm} and ${ciPhrase(now.ci)}. That was so when this was written: if its head is still ${now.head} and every check still passes, you may merge that head (${mergeCommand(loop, now.head)}), then call endReview.`;
 }
 

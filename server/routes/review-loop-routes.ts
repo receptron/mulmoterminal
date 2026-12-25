@@ -15,6 +15,7 @@ import { noticingHold } from "./reviewerHold.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { PrReviewState } from "../git/pr-review-state.js";
 import { messageOf } from "../errors.js";
+import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import type { SessionAskRouteDeps } from "./session-ask-routes.js";
 import { addressRefusal, askTag, awaitReply, type ReplyWait } from "./sessionAsk.js";
 import {
@@ -56,10 +57,12 @@ export interface ReviewLoopRouteDeps extends SessionAskRouteDeps, HoldNoticeDeps
   /** The repository's declared review settings, or why there are none to run a loop with. */
   settingsOf: (repo: string) => Promise<ReviewSettings | string>;
   prState: (repo: string, pr: number) => Promise<PrReviewState | string>;
+  /** The session runs, with a terminal here or, after a restart of the server, without one. */
+  isRunning: (session: string) => boolean;
   /** The agent a session running here is, or undefined when it is not running here. */
   agentOf: (session: string) => string | undefined;
-  /** End the session and close its cell; false when its tmux session is still there. */
-  close: (session: string) => boolean;
+  /** End the session and close its cell; false when it is not certain to be gone. */
+  close: (session: string) => Promise<boolean>;
   workspaces: ReviewWorkspaces;
 }
 
@@ -124,21 +127,32 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
  *  reviewer, which only that author could address. */
 function liveLoop(deps: ReviewLoopRouteDeps, key: string): ReviewLoop | undefined {
   const loop = deps.loops.get(key);
-  if (loop === undefined || deps.agentOf(loop.author) !== undefined) return loop;
+  if (loop === undefined || deps.isRunning(loop.author)) return loop;
   deps.loops.delete(key);
-  closeReviewer(deps, loop.reviewer, key);
-  void deps.workspaces.drop(loop);
+  void endReviewer(deps, loop);
   return undefined;
 }
 
-/** Closes a reviewer, logging rather than throwing. A loop whose first reviewer is still starting
- *  names none yet (""), and that start ends its own reviewer once it sees the loop gone. */
-function closeReviewer(deps: ReviewLoopRouteDeps, reviewer: string, key: string): void {
-  if (reviewer === "") return;
+// The next reviewer of a pull request is started only once the last one is gone, or known to stay.
+const inTurn = createKeySerializer();
+
+/** Closes the loop's reviewer and removes its worktree; why it could not be closed, or null. Its worktree stays then, since it
+ *  may still be at work there. A loop whose first reviewer is still starting names none yet (""), and that start ends its own
+ *  reviewer once it sees the loop gone. */
+const endReviewer = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> => inTurn(loopKey(loop), () => endNow(deps, loop));
+
+async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> {
+  const left = loop.reviewer === "" ? null : await whyNotClosed(deps, loop.reviewer);
+  if (left === null) await deps.workspaces.drop(loop);
+  else console.error(`[requestReview] reviewer session ${loop.reviewer} of ${loopKey(loop)} was not closed: ${left}`);
+  return left;
+}
+
+async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promise<string | null> {
   try {
-    if (!deps.close(reviewer)) console.error(`[requestReview] reviewer session ${reviewer} of ${key} is still running after close.`);
+    return (await deps.close(reviewer)) ? null : "it may still be running. Close its cell by hand.";
   } catch (err) {
-    console.error(`[requestReview] could not close reviewer session ${reviewer} of ${key}: ${messageOf(err)}`);
+    return messageOf(err);
   }
 }
 
@@ -204,10 +218,10 @@ function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedReq
   return loop;
 }
 
-/** A reviewer started for a round that will not run: closed, and its worktree removed. */
-async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, started: { session: string; workspace: string }): Promise<void> {
-  closeReviewer(deps, started.session, loopKey(loop));
-  await deps.workspaces.drop({ ...loop, reviewer: started.session, workspace: started.workspace });
+/** A reviewer started for a round that will not run: closed, and its worktree removed. Says what became of it. */
+async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, started: { session: string; workspace: string }): Promise<string> {
+  const left = await endNow(deps, { ...loop, reviewer: started.session, workspace: started.workspace });
+  return left === null ? "The reviewer was closed." : `Reviewer session ${started.session} could not be closed: ${left}`;
 }
 
 /** A claim given back: a loop that never ran a round goes, so the next request starts clean. */
@@ -235,6 +249,8 @@ function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, s
 async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedRequest): Promise<string> {
   const checked = await roundCheck(deps, caller, request);
   if (typeof checked === "string") return checked;
+  if (deps.runsUnopened(request.reviewer))
+    return `Reviewer session ${request.reviewer} still runs, but its terminal here was lost, so nothing can be typed into it. Ask the user to open its cell, then request the review again.`;
   const readTurn = deps.turnReader(request.reviewer);
   if (typeof readTurn === "string") return readTurn;
   const loop = claimRound(deps, caller, request, checked);
@@ -264,6 +280,24 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
   return awaited();
 }
 
+/** The loop's reviewer, started and written into it, or why there is none. One that no round will come of is ended before the
+ *  next one of the pull request has its turn. */
+async function startReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, spec: ReviewerStart): Promise<{ readTurn: RoundRun["readTurn"] } | string> {
+  const name = `${spec.repo}#${spec.pr}`;
+  const isWanted = (): boolean => deps.loops.get(loopKey(loop)) === loop;
+  // It waited for the reviewer before to be closed.
+  if (!isWanted()) return `The review of ${name} ended before its reviewer was started.`;
+  const started = await deps.workspaces.start(spec).catch((err: unknown) => messageOf(err));
+  if (typeof started === "string") return `Could not start a ${spec.agent} reviewer for ${name}: ${started}`;
+  // endReview, or another session taking over from a gone author, may have dropped the loop during
+  // the start: nothing would ever end a reviewer started for it, so it is ended here.
+  if (!isWanted()) return `The review of ${name} ended while its reviewer was starting. ${await abandonReviewer(deps, loop, started)}`;
+  const readTurn = deps.turnReader(started.session);
+  if (typeof readTurn === "string") return `${readTurn} ${await abandonReviewer(deps, loop, started)}`;
+  Object.assign(loop, { reviewer: started.session, workspace: started.workspace });
+  return { readTurn };
+}
+
 /** A round for a reviewer MulmoTerminal starts now, on the PR's head in a worktree of its own, with
  *  the request as its first message. `stale` is the PR's loop whose reviewer stopped, kept for its
  *  rounds. */
@@ -276,27 +310,11 @@ async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: Re
   const loop = claimRound(deps, caller, named, checked);
   if (typeof loop === "string") return loop;
   const sent = roundText(deps, loop, checked);
-  const started = await deps.workspaces
-    .start({ ...request, head: checked.head, agent: settings.reviewer, author: caller, seed: sent })
-    .catch((err: unknown) => messageOf(err));
-  if (typeof started === "string") {
-    releaseClaim(deps, loop);
-    return `Could not start a ${settings.reviewer} reviewer for ${request.repo}#${request.pr}: ${started}`;
-  }
-  // endReview, or another session taking over from a gone author, may have dropped the loop during
-  // the start: nothing would ever end a reviewer started for it, so it is ended here.
-  if (deps.loops.get(loopKey(loop)) !== loop) {
-    await abandonReviewer(deps, loop, started);
-    return `The review of ${request.repo}#${request.pr} ended while its reviewer was starting, so the reviewer was closed.`;
-  }
-  const readTurn = deps.turnReader(started.session);
-  if (typeof readTurn === "string") {
-    await abandonReviewer(deps, loop, started);
-    releaseClaim(deps, loop);
-    return readTurn;
-  }
-  Object.assign(loop, { reviewer: started.session, workspace: started.workspace });
-  return launch(deps, loop, checked, sent, readTurn);
+  const spec = { ...request, head: checked.head, agent: settings.reviewer, author: caller, seed: sent };
+  const started = await inTurn(loopKey(loop), () => startReviewer(deps, loop, spec));
+  if (typeof started !== "string") return launch(deps, loop, checked, sent, started.readTurn);
+  releaseClaim(deps, loop);
+  return started;
 }
 
 /** The reviewer the PR's loop already has and that is still running, or the loop whose reviewer is gone. */
@@ -332,13 +350,9 @@ function mountEnd(app: Express, deps: ReviewLoopRouteDeps): void {
     deps.loops.delete(key);
     if (loop.reviewer === "")
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} while its reviewer was starting; it is closed as it starts.` });
-    const notClosed = `Ended the review of ${loop.repo}#${loop.pr}, but reviewer session ${loop.reviewer} could not be closed`;
-    try {
-      if (!deps.close(loop.reviewer)) return res.json({ message: `${notClosed}: it is still running. Close its cell by hand.` });
-    } catch (err) {
-      return res.json({ message: `${notClosed}: ${messageOf(err)}` });
-    }
-    await deps.workspaces.drop(loop);
+    const left = await endReviewer(deps, loop);
+    if (left !== null)
+      return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr}, but reviewer session ${loop.reviewer} could not be closed: ${left}` });
     return res.json({
       message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds and closed reviewer session ${loop.reviewer}.`,
     });

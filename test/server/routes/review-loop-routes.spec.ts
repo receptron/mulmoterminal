@@ -8,10 +8,9 @@ import type { Express } from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import type { TurnSnapshot } from "../../../common/turnCorrelation.js";
 import type { ReviewSettings } from "../../../common/reviewSettings.js";
-import { mountReviewLoopRoutes } from "../../../server/routes/review-loop-routes.js";
+import { mountReviewLoopRoutes, type ReviewerStart } from "../../../server/routes/review-loop-routes.js";
 import { DELIVERY_ATTEMPTS } from "../../../server/routes/deliverWhenFree.js";
 import { REVIEW_WAIT_MS, type ReviewLoop } from "../../../server/routes/reviewLoop.js";
-import type { ReviewerStart } from "../../../server/routes/review-loop-routes.js";
 import type { PrReviewState } from "../../../server/git/pr-review-state.js";
 import { createSpawnedSessions, type SpawnedSessions } from "../../../server/session/spawned-sessions.js";
 import { InputBlockedError, NotTypedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
@@ -52,6 +51,7 @@ let pr: PrReviewState | string;
 let prGate: (() => Promise<void>) | null;
 let sleep: (ms: number) => Promise<void>;
 let agent: string | undefined;
+let unopened = new Set<string>();
 /** Sessions other than the reviewer that are running here. */
 let running: Set<string>;
 let spawned: SpawnedSessions;
@@ -93,8 +93,10 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
       await prGate?.();
       return pr;
     },
+    isRunning: (session) => running.has(session),
+    runsUnopened: (session) => unopened.has(session),
     agentOf,
-    close,
+    close: async (session) => close(session),
     workspaces: { start: startReviewer, move: moveReviewer, drop: dropWorkspace },
   });
   const requestRoute = map["/api/plugin/requestReview"];
@@ -119,6 +121,7 @@ const roundsEnded = (count: number): Promise<void> => vi.waitFor(() => expect(ty
 beforeEach(() => {
   // Ends any round a previous test left waiting: its watcher stops once its loop is gone.
   loops.clear();
+  unopened = new Set();
   send.mockReset();
   send.mockImplementation(async () => undefined);
   openQuestion.mockReset();
@@ -417,7 +420,7 @@ describe("endReview", () => {
     await call(requestRoute, req(BODY));
     await roundsEnded(1);
     const message = await call(endRoute, req({ repo: "owner/repo", pr: 7 }));
-    expect(message).toMatch(/could not be closed: it is still running/);
+    expect(message).toMatch(/could not be closed: it may still be running/);
     expect(message).not.toMatch(/and closed reviewer/);
   });
 
@@ -488,6 +491,16 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     expect(loops.get("owner/repo#7")?.reviewer).toBe(REVIEWER);
   });
 
+  it("starts no second reviewer beside one that only lost its terminal here, and asks for its cell to be opened", async () => {
+    reply = "REVIEW VERDICT: CHANGES REQUESTED (head aaaaaaa)";
+    await call(routes().requestRoute, req(UNNAMED));
+    await roundsEnded(1);
+    unopened.add(REVIEWER2);
+    pr = { open: true, head: NEXT, ci: "passing" };
+    expect(await call(routes().requestRoute, req(UNNAMED))).toMatch(/still runs, but its terminal here was lost.*open its cell/);
+    expect([startReviewer.mock.calls.length, moveReviewer.mock.calls.length]).toEqual([1, 0]);
+  });
+
   it("tells the author to ask again without a reviewer when the one it started stops mid-round", async () => {
     reply = null;
     sleep = async () => {
@@ -532,7 +545,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     expect(await call(endRoute, req(UNNAMED))).toMatch(/while its reviewer was starting/);
     expect(close).not.toHaveBeenCalled();
     finish();
-    expect(await starting).toMatch(/ended while its reviewer was starting, so the reviewer was closed/);
+    expect(await starting).toMatch(/ended while its reviewer was starting\. The reviewer was closed/);
     expect(close).toHaveBeenCalledWith(REVIEWER2);
     expect(dropWorkspace).toHaveBeenCalledWith(expect.objectContaining({ reviewer: REVIEWER2, workspace: WORKSPACE }));
     expect(loops.size).toBe(0);
@@ -565,6 +578,10 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
       return { session: OTHER, workspace: WORKSPACE };
     });
     unreadable.add(OTHER);
+    close.mockImplementationOnce(() => false);
+    expect(await call(requestRoute, req(UNNAMED))).toMatch(/cannot be read.*could not be closed/);
+    // It may be at work there still.
+    expect(dropWorkspace).not.toHaveBeenCalled();
     expect(await call(requestRoute, req(UNNAMED))).toMatch(/cannot be read/);
     expect(close).toHaveBeenCalledWith(OTHER);
     expect(dropWorkspace).toHaveBeenCalledWith(expect.objectContaining({ workspace: WORKSPACE }));
@@ -575,17 +592,11 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     await call(routes().requestRoute, req(UNNAMED));
     await roundsEnded(1);
     close.mockImplementation(() => false);
-    expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/still running/);
+    expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/may still be running/);
     expect(dropWorkspace).not.toHaveBeenCalled();
     loops.set("owner/repo#7", {
-      repo: "owner/repo",
-      pr: 7,
-      author: AUTHOR,
-      reviewer: REVIEWER2,
-      workspace: WORKSPACE,
-      rounds: [],
-      running: false,
-      launches: 0,
+      ...{ repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER2 },
+      ...{ workspace: WORKSPACE, rounds: [], running: false, launches: 0 },
     });
     close.mockImplementation(() => true);
     expect(await call(routes().endRoute, req(UNNAMED))).toMatch(/closed reviewer session/);
@@ -593,13 +604,17 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     expect(close.mock.invocationCallOrder.at(-1)).toBeLessThan(dropWorkspace.mock.invocationCallOrder[0] ?? 0);
   });
 
-  it("removes the worktree when the author is gone and another session takes the PR", async () => {
+  it.each([
+    ["removes", true],
+    ["keeps", false],
+  ])("%s the worktree when the author is gone and another session takes the PR, as its reviewer was closed or not", async (_what, isClosed) => {
     await call(routes().requestRoute, req(UNNAMED));
     await roundsEnded(1);
     running.delete(AUTHOR);
     spawned.recordSpawn(REVIEWER, OTHER);
+    close.mockImplementation(() => isClosed);
     await call(routes().requestRoute, req(BODY, OTHER));
-    expect(dropWorkspace).toHaveBeenCalledWith(expect.objectContaining({ workspace: WORKSPACE }));
+    expect(dropWorkspace).toHaveBeenCalledTimes(isClosed ? 1 : 0);
   });
 });
 

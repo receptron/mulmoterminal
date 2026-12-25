@@ -167,6 +167,9 @@ vi.mock("../../../server/session/credentials/worktree-session-limit.js", () => (
   worktreeOccupancy: () => Promise.resolve({ isWorktree: false, session: null }),
 }));
 
+const noteUserSession = vi.fn();
+vi.mock("../../../server/session/user-sessions.js", () => ({ noteUserSession }));
+
 const settleCredential = vi.fn();
 vi.mock("../../../server/session/credentials/credential-announce.js", () => ({ settleCredential }));
 
@@ -295,6 +298,25 @@ describe("/ws/codex after a server restart (tmux survivor, no live pty)", () => 
     release();
     await connecting;
     expect(spawnCodexPty).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the user's own sessions (#4308)", () => {
+  it.each([
+    ["claude", handleClaudeConnection, spawnClaudePty],
+    ["codex", handleCodexConnection, spawnCodexPty],
+  ])("include a %s cell opened as a new one, neither one that is reconnected to nor what takes its place", async (_agent, connect, spawn) => {
+    await connect(makeDeps(), fakeWs() as unknown as WebSocket, request("&gui=0"));
+    const [opened] = spawn.mock.calls[0] as unknown[];
+    expect(noteUserSession.mock.calls).toEqual([[opened]]);
+    mocks.tmuxHas = true;
+    await connect(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    mocks.tmuxHas = false;
+    await connect(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
+    expect(spawn).toHaveBeenCalledTimes(3);
+    const [replacing] = spawn.mock.calls[2] as unknown[];
+    expect(replacing).not.toBe(SID);
+    expect(noteUserSession).toHaveBeenCalledTimes(1);
   });
 });
 

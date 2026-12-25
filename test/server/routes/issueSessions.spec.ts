@@ -44,6 +44,7 @@ describe("parseStartRequest", () => {
     { repo: "owner/repo" },
     { issue: 7 },
     { repo: "not a repo", issue: 7 },
+    { repo: "github.com/o/r/extra", issue: 7 },
     { repo: "owner/repo", issue: 0 },
     { repo: "owner/repo", issue: "7" },
   ])("refuses %j", (body) => {
@@ -52,17 +53,19 @@ describe("parseStartRequest", () => {
 });
 
 describe("the limit", () => {
-  it("counts implementers still running, and starts in flight", () => {
-    const sessions = [entry("a"), entry("b", 8), entry("c", 9)];
-    expect(runningCount(sessions, (s) => s !== "b", 0)).toBe(2);
-    expect(runningCount(sessions, (s) => s !== "b", 1)).toBe(3);
-    expect(runningCount([], () => true, 0)).toBe(0);
+  it("counts implementers whose end is not written down, and starts in flight", () => {
+    const sessions = [entry("a"), entry("c", 9)];
+    expect(runningCount(sessions, new Set())).toBe(2);
+    expect(runningCount(sessions, new Set(["owner/repo#1"]))).toBe(3);
+    // Just started: its place is still claimed while that is written down.
+    expect(runningCount(sessions, new Set(["owner/repo#9"]))).toBe(2);
+    expect(runningCount([], new Set())).toBe(0);
   });
 
   // A merged implementer's cell may stay open for the user to read; it no longer holds a place.
   it("does not count an implementer the watch saw finish, though its session still runs", () => {
     const merged = { ...entry("a"), finished: "merged" as const };
-    expect(runningCount([merged, entry("b", 8)], () => true, 0)).toBe(1);
+    expect(runningCount([merged, entry("b", 8)], new Set())).toBe(1);
     expect(runningFor([merged], { repo: "owner/repo", issue: 7 }, () => true)).toBeUndefined();
   });
 
@@ -94,7 +97,8 @@ describe("what the implementer and the caller are told", () => {
   it("names the skill and the issue in prose, and says where questions go", () => {
     const seed = implementerSeed({ repo: "owner/repo", issue: 7 }, "parent-1");
     expect(seed).toContain('"mulmoterminal-issue-to-merge"');
-    expect(seed).toContain("owner/repo#7");
+    // The whole address: the agent's own `gh` may look at another host.
+    expect(seed).toContain("owner/repo#7 (https://github.com/owner/repo/issues/7)");
     expect(seed).toContain("parent-1");
     expect(seed).toMatch(/Work on the branch it is on and open the PR from that branch/);
     expect(seed.startsWith("/")).toBe(false);

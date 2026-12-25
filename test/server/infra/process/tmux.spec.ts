@@ -9,6 +9,7 @@ import {
   tmuxPaneTarget,
   tmuxSessionIdsFrom,
   tmuxHoldsNothing,
+  tmuxKillFrom,
   tmuxNewSessionArgs,
   TMUX_CONF_LINES,
   tmuxConfLinesFor,
@@ -665,14 +666,33 @@ describe("parseTmuxPanePids", () => {
 
 // A pane standing in a worktree is what keeps it off the removal list, so a path that is dropped
 // or cut short here offers a worktree somebody's shell is in.
+describe("tmuxKillFrom", () => {
+  it.each<[string, number | null, string]>([
+    ["ended", 0, ""],
+    ["absent", 1, "can't find session: mt-aaaa\n"],
+    ["absent", 1, "no server running on /tmp/tmux-501/mulmoterminal\n"],
+    ["unknown", 1, "error connecting to /tmp/tmux-501/mulmoterminal (Permission denied)\n"],
+    ["unknown", 1, ""],
+    ["unknown", null, "can't find session: mt-aaaa\n"],
+  ])("says %s for status %s and %j", (expected, status, stderr) => {
+    expect(tmuxKillFrom({ status, stderr })).toBe(expected);
+  });
+});
+
 describe("parseTmuxPaneCwds", () => {
   it("keeps our panes' directories whole, spaces included", () => {
     const stdout = ["mt-aaaa\t/repo/wt one", "other\t/elsewhere", "mt-bbbb\t/repo/wt-two"].join("\n");
-    expect(parseTmuxPaneCwds(stdout)).toEqual(["/repo/wt one", "/repo/wt-two"]);
+    expect(parseTmuxPaneCwds(stdout)).toEqual([
+      { session: "aaaa", cwd: "/repo/wt one" },
+      { session: "bbbb", cwd: "/repo/wt-two" },
+    ]);
   });
 
-  it("ignores a row without a tab or without a path", () => {
-    expect(parseTmuxPaneCwds(["", "mt-aaaa /no/tab", "mt-bbbb\t", "mt-cccc\t  "].join("\n"))).toEqual([]);
+  it("ignores a row without a tab, and says of which pane no directory is named", () => {
+    expect(parseTmuxPaneCwds(["", "mt-aaaa /no/tab", "mt-bbbb\t", "mt-cccc\t  "].join("\n"))).toEqual([
+      { session: "bbbb", cwd: null },
+      { session: "cccc", cwd: null },
+    ]);
   });
 });
 

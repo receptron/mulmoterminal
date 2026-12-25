@@ -21,7 +21,7 @@ const reconnectListeners = new Set<() => void>();
 // consumer whose state predates the socket does have something to check: the collection pane files
 // a chat the moment it is spawned, which can be before this socket has ever come up, and an ending
 // in that window is pushed to nobody (#2001).
-const connectListeners = new Set<() => void>();
+const connectListeners = new Set<(isFirst: boolean) => void>();
 let hasConnected = false;
 
 function connect(): Socket {
@@ -33,7 +33,7 @@ function connect(): Socket {
   sock.on("connect", () => {
     for (const channel of listeners.keys()) sock.emit("subscribe", channel);
     if (hasConnected) for (const cb of reconnectListeners) cb();
-    for (const cb of connectListeners) cb();
+    for (const cb of connectListeners) cb(!hasConnected);
     hasConnected = true;
   });
 
@@ -78,8 +78,9 @@ export function usePubSub() {
   }
 
   /** Register a callback fired on every connect, the first included. Returns an unsubscribe.
-   *  For state that exists BEFORE the socket does and has to be checked once it is up. */
-  function onConnect(callback: () => void): Unsubscribe {
+   *  For state that exists BEFORE the socket does and has to be checked once it is up. `isFirst` is the socket's, which
+   *  another subscriber may have brought up before this one came. */
+  function onConnect(callback: (isFirst: boolean) => void): Unsubscribe {
     connectListeners.add(callback);
     connect();
     return () => connectListeners.delete(callback);

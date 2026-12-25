@@ -9,16 +9,32 @@ import path from "node:path";
 import { makeTempDir } from "../../../support/tempDir.js";
 import { rmDirRetrying, GIT_TEST_TIMEOUT_MS } from "../../git/wtTestUtil.js";
 
+const known = vi.hoisted(() => ({
+  held: [] as string[] | null,
+  dirs: new Map<string, string[]>() as Map<string, string[]> | null,
+  canReadCopilot: true,
+}));
 // The real tmux server must not be probed from a test: mocked to "nobody holds anything", which
 // leaves the in-process socket as the only signal — exactly the case being set up below.
 vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxAttachedCountsAsync: async () => new Map<string, number>(),
+  tmuxHeldIfInstalled: async () => known.held,
+  tmuxAgentsHeld: async () => known.held,
+  tmuxAgentDirs: async () => known.dirs,
+}));
+vi.mock("../../../../server/agents/copilot/copilot-sessions.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  certainCopilotSessionsForCwd: async () => {
+    if (!known.canReadCopilot) throw new Error("copilot's sessions could not be read");
+    return [];
+  },
 }));
 
-const { claimLaunch, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
+const { noteClientLost } = await import("../../../../server/session/agents-at-work.js");
+const { certainOccupancy, claimLaunch, requireNoAgentIn, worktreeOccupancy } = await import("../../../../server/session/credentials/worktree-session-limit.js");
 const { createWorktree, gitTopLevel } = await import("../../../../server/git/worktrees.js");
-const { ptys } = await import("../../../../server/session/registry.js");
+const { hiddenSessions, markDevTerminalSession, ptys } = await import("../../../../server/session/registry.js");
 const { projectSessionsDir } = await import("../../../../server/session/project-dir.js");
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
@@ -65,6 +81,97 @@ afterEach(() => {
 
 // An agent this process is running, with its browser socket still open.
 const occupyWorktree = () => ptys.set(SESSION, { cwd: worktree, agent: "claude", ws: OPEN_SOCKET, tmux: true } as never);
+
+describe.skipIf(!hasGit)("certainOccupancy", () => {
+  afterEach(() => Object.assign(known, { held: [], canReadCopilot: true }));
+
+  it("says who is there, and that nobody is", async () => {
+    expect(await certainOccupancy(worktree)).toEqual({ isWorktree: true, session: null });
+    occupyWorktree();
+    expect((await certainOccupancy(worktree)).session?.id).toBe(SESSION);
+  });
+
+  it("does not take the worktree for free when what runs cannot be told", async () => {
+    known.held = null;
+    await expect(certainOccupancy(worktree)).rejects.toThrow("tmux did not say");
+    Object.assign(known, { held: [SESSION], canReadCopilot: false });
+    await expect(certainOccupancy(worktree)).rejects.toThrow("copilot's sessions");
+  });
+
+  it("needs no copilot sessions where nothing has survived", async () => {
+    known.canReadCopilot = false;
+    expect((await certainOccupancy(worktree)).session).toBeNull();
+  });
+});
+
+describe.skipIf(!hasGit)("requireNoAgentIn", () => {
+  afterEach(() => {
+    known.dirs = new Map();
+    hiddenSessions.delete(SESSION);
+  });
+  const started = (agent: string, cwd: string) => ptys.set(SESSION, { cwd, agent } as never);
+
+  it("lets nobody in beside an agent whose conversation no list has", async () => {
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    known.dirs = new Map([[SESSION, ["/elsewhere", worktree]]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow(`${SESSION} already works in`);
+    known.dirs = new Map([[SESSION, [path.join(worktree, "server")]]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    known.dirs = new Map([[SESSION, [`${worktree}-2`]]]);
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    known.dirs = null;
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("tmux did not say");
+  });
+
+  it("counts a terminal here that is in no tmux, a hidden one too, but not a shell", async () => {
+    started("shell", worktree);
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    started("muse", worktree);
+    hiddenSessions.add(SESSION);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+  });
+
+  it("goes by what is remembered of a session that no directory is told for", async () => {
+    known.dirs = new Map([[SESSION, []]]);
+    // It could be anywhere: a hidden session gets no cell, and with it no remembered directory.
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow(`it is not known where session ${SESSION} works`);
+    markDevTerminalSession(SESSION, "/elsewhere");
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    markDevTerminalSession(SESSION, worktree);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    // With a terminal here it is known to be a shell.
+    started("shell", worktree);
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+  });
+
+  it("counts an agent that was started there, though its terminal here says another directory", async () => {
+    started("claude", "/elsewhere");
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+    known.dirs = new Map([[SESSION, [worktree]]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+  });
+
+  it("does not count one that was closed after it had lost its terminal here", async () => {
+    started("claude", worktree);
+    noteClientLost(SESSION);
+    ptys.delete(SESSION);
+    [known.held, known.dirs] = [[SESSION], new Map([[SESSION, [worktree]]])];
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+    [known.held, known.dirs] = [[], new Map()];
+    await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
+  });
+
+  it("knows the worktree by another spelling", async () => {
+    const link = path.join(home, "link");
+    try {
+      symlinkSync(worktree, link, "junction");
+    } catch {
+      return; // Windows without the privilege to create one
+    }
+    known.dirs = new Map([[SESSION, [link]]]);
+    await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
+  });
+});
 
 describe.skipIf(!hasGit)("worktreeOccupancy", () => {
   it(

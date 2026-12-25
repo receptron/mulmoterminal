@@ -7,7 +7,7 @@ import { startIssueSessionWatch, watchIssueSessions, type IssueSessionWatchDeps 
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 
-const entry = (session: string, issue: number, parent = "parent"): IssueSession => ({
+const entry = (session: string, issue: number, parent: string | null = "parent"): IssueSession => ({
   session,
   parent,
   repo: "owner/repo",
@@ -25,19 +25,23 @@ let sessions: Map<string, IssueSession>;
 let running: Set<string>;
 let prs: Map<string, BranchPr | null>;
 let blockedSessions: Set<string>;
+let canLook: boolean;
 const tellHeld = vi.fn<IssueSessionWatchDeps["tellHeld"]>();
 const deliver = vi.fn<IssueSessionWatchDeps["deliver"]>();
 const prOf = vi.fn<IssueSessionWatchDeps["prOf"]>();
+const noteEnded = vi.fn<IssueSessionWatchDeps["noteEnded"]>();
 const closeFinished = vi.fn<IssueSessionWatchDeps["closeFinished"]>();
 
 function deps(): IssueSessionWatchDeps {
   return {
     sessions,
     isRunning: (session) => running.has(session),
+    lookAtSessions: async () => canLook,
     prOf,
     blocked: async (session) => blockedSessions.has(session),
     deliver,
     tellHeld,
+    noteEnded,
     closeFinished,
   };
 }
@@ -52,18 +56,40 @@ beforeEach(() => {
   ]);
   running = new Set(["parent", "s-1", "s-2"]);
   prs = new Map();
-  blockedSessions = new Set();
+  [blockedSessions, canLook] = [new Set(), true];
   tellHeld.mockReset();
   tellHeld.mockImplementation(async () => undefined);
   deliver.mockReset();
   deliver.mockImplementation(async () => undefined);
   prOf.mockReset();
   prOf.mockImplementation(async (_repo, branch) => prs.get(branch) ?? null);
+  noteEnded.mockReset();
+  noteEnded.mockResolvedValue(true);
   closeFinished.mockReset();
   closeFinished.mockImplementation(async (closing) => `Closed implementer session ${closing.session}.`);
 });
 
 describe("watchIssueSessions", () => {
+  it("follows one the issue queue started, and tells nobody", async () => {
+    sessions = new Map([["s-1", entry("s-1", 7, null)]]);
+    blockedSessions.add("s-1");
+    await watchIssueSessions(deps());
+    prs.set("issue/7", { number: 3, state: "MERGED" });
+    await watchIssueSessions(deps());
+    expect(sessions.get("s-1")?.finished).toBe("merged");
+    expect(closeFinished).toHaveBeenCalledTimes(1);
+    expect([told(), toldHeld()]).toEqual([[], []]);
+  });
+
+  it("takes none for ended while nothing says which sessions run", async () => {
+    [running, canLook] = [new Set(), false];
+    await watchIssueSessions(deps());
+    expect([...sessions.values()].map(({ finished }) => finished)).toEqual([null, null]);
+    canLook = true;
+    await watchIssueSessions(deps());
+    expect(sessions.get("s-1")?.finished).toBe("ended");
+  });
+
   it("tells the starter nothing while its implementers work", async () => {
     prs.set("issue/7", { number: 9, state: "OPEN" });
     await watchIssueSessions(deps());
@@ -88,6 +114,38 @@ describe("watchIssueSessions", () => {
     await watchIssueSessions(deps());
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(prOf.mock.calls.map(([, branch]) => branch)).toEqual(["issue/8"]);
+  });
+
+  it("notes that a session ended before its pull request did, and nothing for one that it closes", async () => {
+    prs.set("issue/7", { number: 9, state: "CLOSED" });
+    running.delete("s-2");
+    const order: string[] = [];
+    noteEnded.mockImplementation(async (entry) => order.push(`ended ${entry.session}`) > 0);
+    closeFinished.mockImplementation(async (entry) => {
+      order.push(`close ${entry.session}`);
+      return "";
+    });
+    await watchIssueSessions(deps());
+    expect(order.sort()).toEqual(["close s-1", "ended s-2"]);
+  });
+
+  it("tells the starter of an end only once that is saved", async () => {
+    running.delete("s-2");
+    let save = (): void => undefined;
+    noteEnded.mockReturnValue(new Promise((resolve) => (save = () => resolve(true))));
+    const looking = watchIssueSessions(deps());
+    await vi.waitFor(() => expect(noteEnded).toHaveBeenCalled());
+    expect(deliver).not.toHaveBeenCalled();
+    save();
+    await looking;
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves an end that a server going down did not note to the next one", async () => {
+    running.delete("s-2");
+    noteEnded.mockResolvedValue(false);
+    await watchIssueSessions(deps());
+    expect(deliver).not.toHaveBeenCalled();
   });
 
   it("does not finish an ended implementer on a pass gh could not answer, and sees its merge later", async () => {
@@ -173,6 +231,16 @@ describe("watchIssueSessions", () => {
     expect(ended?.()).toBe(false);
   });
 
+  it("tells that one ended also when the user has opened it again, since nothing else frees its place for the starter", async () => {
+    running.delete("s-1");
+    prs.set("issue/8", { number: 10, state: "MERGED" });
+    await watchIssueSessions(deps());
+    const isOver = (issue: string): boolean | undefined => deliver.mock.calls.find(([, text]) => text.includes(issue))?.[2]();
+    expect([isOver("#7"), isOver("#8")]).toEqual([false, false]);
+    running.add("s-1");
+    expect([isOver("#7"), isOver("#8")]).toEqual([false, false]);
+  });
+
   it("closes an implementer once its PR is merged or closed, and says so in the line", async () => {
     prs.set("issue/7", { number: 9, state: "MERGED" });
     prs.set("issue/8", { number: 10, state: "CLOSED" });
@@ -213,10 +281,16 @@ describe("watchIssueSessions", () => {
     ).toBe(false);
   });
 
-  it("does not ask gh about an implementer with no branch", async () => {
-    sessions.set("s-1", { ...entry("s-1", 7), branch: null });
+  it("says nothing about one that closeIssueSession ended while gh was asked, though not for certain", async () => {
+    prOf.mockImplementation(async (_repo, branch) => {
+      const one = sessions.get("s-1");
+      if (branch !== "issue/7" || one === undefined) return null;
+      one.finished = "ended";
+      return { number: 9, state: "MERGED" };
+    });
     await watchIssueSessions(deps());
-    expect(prOf.mock.calls.map(([, branch]) => branch)).toEqual(["issue/8"]);
+    expect(sessions.get("s-1")?.finished).toBe("ended");
+    expect([told(), closeFinished.mock.calls]).toEqual([[], []]);
   });
 
   it("keeps looking at the others when one look fails, or a delivery throws", async () => {

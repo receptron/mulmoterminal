@@ -43,6 +43,17 @@ const loopWith = (rounds: ReviewRound[], extra: Partial<ReviewLoop> = {}): Revie
 const request = { author: AUTHOR, reviewer: REVIEWER, head: HEAD };
 
 describe("parseReviewRequest / parseEndRequest", () => {
+  it("names another forge's repository in its commands as it is", () => {
+    const facts = { repo: "gitlab.com/group/repo", pr: 7, head: HEAD, round: 1, maxRounds: 3, skill: "s" };
+    expect(reviewPrompt(facts as Parameters<typeof reviewPrompt>[0])).toContain("gh pr diff 7 -R gitlab.com/group/repo.");
+  });
+
+  it("knows a repository named with its host as the same one", () => {
+    expect(parseReviewRequest({ repo: "github.com/Owner/repo", pr: 7 })).toMatchObject({ repo: "Owner/repo" });
+    expect(parseEndRequest({ repo: "github.com/Owner/repo", pr: 7 })).toMatchObject({ repo: "Owner/repo" });
+    expect(parseEndRequest({ repo: "gitlab.com/group/repo", pr: 7 })).toMatchObject({ repo: "gitlab.com/group/repo" });
+  });
+
   it("accepts a repository, a PR number and a reviewer session", () => {
     expect(parseReviewRequest({ repo: " owner/repo ", pr: 7, reviewer: REVIEWER })).toEqual({ ok: true, repo: "owner/repo", pr: 7, reviewer: REVIEWER });
     expect(parseEndRequest({ repo: "owner/repo", pr: 7 })).toEqual({ ok: true, repo: "owner/repo", pr: 7 });
@@ -171,12 +182,13 @@ describe("reviewPrompt", () => {
     const prompt = reviewPrompt({ ...facts, skill: "my-plugin:deep-review" });
     expect(prompt).toContain("Follow the my-plugin:deep-review skill");
     expect(prompt).toContain("this message wins");
-    expect(prompt).toContain("gh pr comment 7 -R owner/repo");
+    expect(prompt).toContain("gh pr comment 7 -R github.com/owner/repo");
   });
 
   it("names the PR, the head, and both verdict lines in a form the parser reads", () => {
     const prompt = reviewPrompt(facts);
-    expect(prompt).toContain(`gh pr diff 7 -R owner/repo`);
+    expect(prompt).toContain(`gh pr diff 7 -R github.com/owner/repo`);
+    expect(prompt).toContain("gh pr view 7 -R github.com/owner/repo");
     expect(prompt).toContain(HEAD);
     const lines = [...prompt.matchAll(/REVIEW VERDICT: [A-Z ]+ \(head [0-9a-f]+\)/g)].map((match) => match[0]);
     expect(lines.map((line) => parseVerdictLine(line))).toEqual([
@@ -209,7 +221,7 @@ describe("reviewPrompt", () => {
 });
 
 describe("roundEndMessage", () => {
-  const MERGE = `gh pr merge ${loopWith([]).pr} -R ${loopWith([]).repo} --merge --match-head-commit ${HEAD}`;
+  const MERGE = `gh pr merge ${loopWith([]).pr} -R github.com/${loopWith([]).repo} --merge --match-head-commit ${HEAD}`;
   const ended = (
     rounds: ReviewRound[],
     now: { open?: boolean; head: string; ci: "passing" | "pending" | "failing" | "none" } | null,
@@ -238,6 +250,7 @@ describe("roundEndMessage", () => {
   ])("holds the merge back while CI is %s", (ci, reason) => {
     const message = ended([{ head: HEAD, verdict: "lgtm" }], { head: HEAD, ci });
     expect(message).toMatch(reason);
+    expect(message).toContain(`(gh pr checks ${loopWith([]).pr} -R github.com/owner/repo --watch)`);
     expect(message).toContain(`if its head is still ${HEAD} by then, you may merge that head (${MERGE})`);
     expect(message).not.toMatch(/Merge condition met/);
   });
@@ -304,6 +317,7 @@ describe("isAwaitedReviewer", () => {
   it.each([
     ["one MulmoTerminal started, its author running", [started], REVIEWER, everyone, true],
     ["one whose author is gone", [started], REVIEWER, (id: string) => id !== AUTHOR, false],
+    ["one that has ended, a shell left beside it", [started], REVIEWER, (id: string) => id !== REVIEWER, false],
     ["the user's own session", [loopWith([], { workspace: null })], REVIEWER, everyone, false],
     ["another session", [started], OTHER, everyone, false],
     ["the author", [started], AUTHOR, everyone, false],

@@ -1,25 +1,27 @@
 // What startIssueSession accepts, what it counts against the limit, and what it tells the caller
 // (#3413). Pure: the route hands in the table, which sessions are still running, and the limit.
 import { isRecord } from "../../common/isRecord.js";
+import { issueKey } from "../../common/issueQueue.js";
 import { isIssueNumber } from "../../common/prPhase.js";
-import { isRepoEntry } from "../../common/repoEntry.js";
+import { githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
 import { agentCarriesFullGuiMcp, FULL_GUI_MCP_AGENTS, type FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
 import { isTerminalAgent } from "../../common/sessionAgent.js";
+import { forgeFromRepoEntry } from "../git/forge-host.js";
 import type { Parsed } from "./sessionAsk.js";
 
 /** How an implementer's work ended, as the watch saw it (routes/issueSessionWatch.ts). */
 export type IssueSessionEnd = "merged" | "closed" | "ended";
 
-/** An implementer startIssueSession started, for as long as this process runs. */
+/** An implementer startIssueSession or the issue queue started. */
 export interface IssueSession {
   session: string;
-  /** The session that started it, and the one told about it. */
-  parent: string;
+  /** The session that started it, and the one told about it; null when the issue queue did, which tells nobody. */
+  parent: string | null;
   repo: string;
   issue: number;
   agent: FullGuiMcpAgent;
   worktree: string;
-  branch: string | null;
+  branch: string;
   /** When it was started: a PR from its branch that was over before this is an earlier attempt's. */
   startedAtMs: number;
   /** Set once, by the watch or a close; a finished implementer no longer holds a place. */
@@ -48,18 +50,23 @@ export function parseStartRequest(body: unknown): Parsed<StartRequest> {
   const record = isRecord(body) ? body : {};
   const { repo, issue } = record;
   if (typeof repo !== "string" || !isRepoEntry(repo)) return { ok: false, error: "`repo` must be the repository, as owner/repo." };
+  const onGitHub = githubRepoName(repo);
+  // Saved under its name, which one that is none of GitHub's could not be read back by.
+  if (onGitHub === null && forgeFromRepoEntry(repo)?.kind === "github") return { ok: false, error: "`repo` must be the repository, as owner/repo." };
   if (!isIssueNumber(issue)) return { ok: false, error: "`issue` must be the issue number." };
   const agent = agentOf(record.agent);
   if (agent === null) return { ok: false, error: `\`agent\` must be one of ${AGENTS_TEXT}, or left out for claude.` };
-  return { ok: true, repo, issue, agent };
+  // One name for one repository, however it was written: it is compared, saved and put into GitHub's addresses.
+  return { ok: true, repo: onGitHub ?? repo.trim(), issue, agent };
 }
 
 /** Still working on its issue: running here, and not yet merged, closed or ended. */
 const working = (entry: IssueSession, isRunning: (session: string) => boolean): boolean => entry.finished === null && isRunning(entry.session);
 
-/** Implementers still working, plus starts that have claimed a place and not finished spawning. */
-export function runningCount(sessions: Iterable<IssueSession>, isRunning: (session: string) => boolean, starting: number): number {
-  return [...sessions].filter((entry) => working(entry, isRunning)).length + starting;
+/** The places taken: by every implementer whose end is not written down yet, since one that ended can be opened again until then,
+ *  and by the issues in `taken`, which are being started or closed. One that has just spawned is both for a moment. */
+export function runningCount(sessions: Iterable<IssueSession>, taken: ReadonlySet<string>): number {
+  return [...sessions].filter((entry) => entry.finished === null && !taken.has(issueKey(entry))).length + taken.size;
 }
 
 export function limitRefusal(running: number, limit: number): string | null {
@@ -73,14 +80,15 @@ export function runningFor(
   request: { repo: string; issue: number },
   isRunning: (session: string) => boolean,
 ): IssueSession | undefined {
-  return [...sessions].find((entry) => entry.repo === request.repo && entry.issue === request.issue && working(entry, isRunning));
+  return [...sessions].find((entry) => issueKey(entry) === issueKey(request) && working(entry, isRunning));
 }
 
 /** The implementer's first turn. Prose rather than a `/skill` line, which codex and copilot do not read. */
-export function implementerSeed(request: { repo: string; issue: number }, parent: string): string {
+export function implementerSeed(request: { repo: string; issue: number }, parent: string | null): string {
+  const starter = parent === null ? "The issue queue started you and follows your PR." : `Session ${parent} started you and is told when you finish or stop.`;
   return [
-    `Use the "mulmoterminal-issue-to-merge" skill to take ${request.repo}#${request.issue} to merge, working in this directory, which is the issue's worktree. Work on the branch it is on and open the PR from that branch: it is how your PR is followed.`,
-    `Session ${parent} started you and is told when you finish or stop. Ask your questions here, in this session: the user answers them in this cell.`,
+    `Use the "mulmoterminal-issue-to-merge" skill to take ${request.repo}#${request.issue} (https://github.com/${request.repo}/issues/${request.issue}) to merge, working in this directory, which is the issue's worktree. Work on the branch it is on and open the PR from that branch: it is how your PR is followed.`,
+    `${starter} Ask your questions here, in this session: the user answers them in this cell.`,
   ].join("\n\n");
 }
 

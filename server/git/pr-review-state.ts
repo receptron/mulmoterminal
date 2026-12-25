@@ -3,6 +3,7 @@
 import { isRecord } from "../../common/isRecord.js";
 import { readString } from "../../common/readString.js";
 import type { CiState } from "../../common/ghItems.js";
+import { GITHUB_HOST } from "./forge-host.js";
 import { runGh } from "./gh.js";
 import { rollupCiState } from "./prs.js";
 
@@ -31,7 +32,7 @@ export function parsePrReviewState(stdout: string): PrReviewState | null {
 }
 
 export async function fetchPrReviewState(repo: string, pr: number): Promise<PrReviewState | string> {
-  const result = await runGh(["pr", "view", String(pr), "--repo", repo, "--json", FIELDS]);
+  const result = await runGh(["pr", "view", String(pr), "--repo", `${GITHUB_HOST}/${repo}`, "--json", FIELDS]);
   if (!result.ok) return (result.stderr.trim() || `gh pr view ${pr} --repo ${repo} failed`).slice(0, ERROR_MAX_CHARS);
   return parsePrReviewState(result.stdout) ?? `could not read gh's answer for ${repo}#${pr}`;
 }

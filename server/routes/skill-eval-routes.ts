@@ -38,6 +38,7 @@ import { docSource } from "./skill-source-query.js";
 import { requestBody } from "./requestBody.js";
 import { homedir, tmpdir } from "node:os";
 import { authorWriteRules } from "../backends/skillEval/evalWriteRulesOnDisk.js";
+import { noteUserSession } from "../session/user-sessions.js";
 
 export const SKILL_EVALS_ROOT = path.join(MULMOTERMINAL_HOME, "skill-evals");
 
@@ -132,6 +133,7 @@ async function startAuthoring(ctx: Context, body: Record<string, unknown>, res: 
     const turn = authorTurn(skill, await conversationsOf(ctx, skill), languageOf(body));
     const options = { claudePermissionMode: AUTHOR_PERMISSION_MODE, claudeAllowedTools: await authorWriteRules(skill.evalDir, ctx.root) };
     const spawned = await ctx.spawnSession("claude", cwd, turn, true, null, options);
+    noteUserSession(spawned.sessionId);
     res.json({ chatId: spawned.sessionId, agent: spawned.agent });
   } catch (err) {
     fail(res, 500, err instanceof Error ? err.message : "the session could not be started");

@@ -1,0 +1,132 @@
+// Which sessions' agents run, with or without a terminal here (#4308). A session goes on in tmux over a restart of the
+// server, and when its client is lost.
+import { tmuxAgentsHeld, tmuxHeldIfInstalled } from "../infra/process/tmux.js";
+import type { SessionAgent } from "../../common/sessionAgent.js";
+import { endingAgents, hasEnded, isEnding } from "./pty/ending-ptys.js";
+import { ptys } from "./registry.js";
+import type { PtyEntry } from "./types.js";
+
+// What a new session takes to show its agent in tmux, on a machine under load.
+const START_GRACE_MS = 10_000;
+
+type Client = Pick<PtyEntry, "recordsExit" | "reattached">;
+
+export interface HeldSessions {
+  has: (session: string) => boolean;
+  /** False until tmux has answered once: nothing it holds is known by then. */
+  isKnown: () => boolean;
+  /** Its terminal here is gone, and tmux was just seen to hold it. */
+  note: (session: string) => void;
+  /** Asks tmux again; false when it did not answer, and what was known stays. */
+  look: () => Promise<boolean>;
+  /** The session's agent was started under the recorder, whichever server started it. */
+  noteRecorded: (session: string) => void;
+  /** Its agent has ended, though its terminal here goes on: the user has a shell beside it. */
+  isAgentOver: (session: string, client: Client) => boolean;
+}
+
+export interface HeldSessionsDeps {
+  /** The sessions whose agent's pane tmux holds; null when it did not answer. */
+  list: () => Promise<readonly string[] | null>;
+  /** The terminals here, by session. */
+  clients: () => Iterable<readonly [string, Client]>;
+  now: () => number;
+}
+
+/** Which terminals here outlived their agent. By the terminal, so that a new one of the same session starts afresh. */
+function overAgents({ clients, now }: HeldSessionsDeps): Pick<HeldSessions, "noteRecorded" | "isAgentOver"> & { note: (held: ReadonlySet<string>) => void } {
+  const recorded = new Set<string>();
+  // Attached to with no agent's pane there: over, when it is known to have had one that the recorder started.
+  const attachedToNone = new WeakSet<Client>();
+  const seen = new WeakSet<Client>();
+  const missingSince = new WeakMap<Client, number>();
+  const over = new WeakSet<Client>();
+  const noteMissing = (client: Client): void => {
+    // Only an agent started under the recorder is known by its pane, and one attached to may be of a version before it.
+    if (!client.recordsExit) return;
+    if (client.reattached && !seen.has(client)) {
+      attachedToNone.add(client);
+      return;
+    }
+    const since = missingSince.get(client) ?? now();
+    missingSince.set(client, since);
+    if (now() - since >= START_GRACE_MS) over.add(client);
+  };
+  return {
+    noteRecorded: (session) => recorded.add(session),
+    isAgentOver: (session, client) => over.has(client) || (attachedToNone.has(client) && recorded.has(session)),
+    note: (held) => {
+      held.forEach((session) => recorded.add(session));
+      [...clients()].forEach(([session, client]) => {
+        if (!held.has(session)) return noteMissing(client);
+        seen.add(client);
+        attachedToNone.delete(client);
+        missingSince.delete(client);
+        over.delete(client);
+      });
+    },
+  };
+}
+
+export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
+  const over = overAgents(deps);
+  let held: ReadonlySet<string> = new Set();
+  let asked = 0;
+  let answered = 0;
+  // By the look that was the newest as it was noted: an answer that was asked for before says nothing of it.
+  const noted = new Map<string, number>();
+  return {
+    has: (session) => held.has(session) || noted.has(session),
+    isKnown: () => answered > 0,
+    note: (session) => noted.set(session, asked),
+    noteRecorded: over.noteRecorded,
+    isAgentOver: over.isAgentOver,
+    async look() {
+      asked += 1;
+      const mine = asked;
+      const now = await deps.list();
+      if (now === null) return false;
+      // A later look has answered already.
+      if (mine < answered) return true;
+      answered = mine;
+      held = new Set(now);
+      over.note(held);
+      noted.forEach((at, session) => at < mine && noted.delete(session));
+      return true;
+    },
+  };
+}
+
+export const heldSessions = createHeldSessions({ list: () => tmuxAgentsHeld(), clients: () => ptys, now: () => Date.now() });
+
+export function isAtWorkOnHost(session: string): boolean {
+  const client = ptys.get(session);
+  // One that was told to end works on until it has.
+  return heldSessions.has(session) || isEnding(session) || (client !== undefined && !heldSessions.isAgentOver(session, client));
+}
+
+/** It runs in tmux with no terminal here to type into. */
+export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(session) && heldSessions.has(session);
+
+type AgentHere = Pick<PtyEntry, "cwd"> & { agent: SessionAgent };
+const agentsWithoutClient = new Map<string, AgentHere>();
+
+/** Its terminal here is gone, and tmux still holds it. The terminal has to be given once it is forgotten. */
+export function noteClientLost(session: string, client: AgentHere | undefined = ptys.get(session)): void {
+  if (client !== undefined) agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd });
+  heldSessions.note(session);
+}
+
+/** The agent at work in the session, also while it has lost its terminal here. */
+export const agentAtWorkOnHost = (session: string): SessionAgent | undefined =>
+  isAtWorkOnHost(session) ? (ptys.get(session) ?? agentsWithoutClient.get(session))?.agent : undefined;
+
+/** What had a terminal here, and is at work now, also while it has lost that or takes its time to end. */
+export const agentsHere = (): [string, AgentHere][] => [...[...agentsWithoutClient, ...ptys].filter(([session]) => isAtWorkOnHost(session)), ...endingAgents()];
+
+/** Whether it is certain that nothing of the session is left, a shell beside the agent included. */
+export async function isGoneOnHost(session: string): Promise<boolean> {
+  if (!(await hasEnded(session))) return false;
+  const left = await tmuxHeldIfInstalled();
+  return left !== null && !left.includes(session) && !ptys.has(session);
+}

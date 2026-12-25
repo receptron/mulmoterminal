@@ -26,6 +26,7 @@ beforeEach(() => {
     openQuestion: async () => null,
     permissionPending: () => dialogOpen,
     textLeft: textLeftInBox,
+    runsUnopened: () => false,
     send: (...of) => ((attempts += 1), send(...of)),
     sleep: async (ms) => {
       vi.advanceTimersByTime(ms);

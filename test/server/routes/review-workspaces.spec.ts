@@ -37,6 +37,7 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
     spawn,
     recordSpawn,
     markVisible,
+    requireNoAgentIn: async () => undefined,
     ...overrides,
   };
   return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, markVisible };
@@ -58,9 +59,18 @@ describe("reviewWorkspaces.start", () => {
     const { workspaces, gitCalls, spawn, recordSpawn, markVisible } = setup();
     expect(await workspaces.start(SPEC)).toEqual({ session: "rev-1", workspace: WORKSPACE });
     expect(gitCalls.map(([, args]) => args)).toEqual(["fetch --quiet origin pull/7/head", `worktree add --quiet --detach ${WORKSPACE} ${HEAD}`]);
-    expect(spawn).toHaveBeenCalledWith("codex", WORKSPACE, SPEC.seed, true, null, { networkAccess: true, neverAsk: true });
+    expect(spawn).toHaveBeenCalledWith("codex", WORKSPACE, SPEC.seed, true, null, { networkAccess: true, neverAsk: true, alone: true });
     expect(recordSpawn).toHaveBeenCalledWith("rev-1", AUTHOR);
     expect(markVisible).toHaveBeenCalledWith("rev-1", "codex");
+  });
+
+  it("touches nothing where somebody works, or may work", async () => {
+    const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockRejectedValue(new Error("session s already works in it"));
+    const { workspaces, gitCalls, spawn } = setup({ requireNoAgentIn });
+    await expect(workspaces.start(SPEC)).rejects.toThrow("session s already works in it");
+    expect(requireNoAgentIn).toHaveBeenCalledWith(WORKSPACE);
+    expect(gitCalls).toEqual([]);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("starts nothing without a clone", async () => {
@@ -137,5 +147,119 @@ describe("reviewWorkspaces.move / drop", () => {
     if (typeof started === "string") throw new Error(started);
     await expect(workspaces.drop(loopOn(started.workspace))).resolves.toBeUndefined();
     expect(remove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the worktree of a pull request that gets another reviewer", () => {
+  const ids = (): SpawnIssueSession => {
+    const names = ["rev-1", "rev-2"];
+    return async (agent) => ({ sessionId: names.shift() ?? "", agent, seedRuns: true });
+  };
+  const by = (reviewer: string): ReviewLoop => ({ ...loopOn(WORKSPACE), reviewer });
+
+  it("stays while anybody works in it, or may, and goes at the next chance", async () => {
+    const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockResolvedValue(undefined);
+    const { workspaces, present } = setup({ requireNoAgentIn });
+    await workspaces.start(SPEC);
+    requireNoAgentIn.mockImplementationOnce(async (dir) => {
+      // The clone is free: it is not the one to ask about.
+      if (dir === WORKSPACE) throw new Error("session s already works in it");
+    });
+    await workspaces.drop(by("rev-1"));
+    expect(present.has(WORKSPACE)).toBe(true);
+    await workspaces.drop(by("rev-1"));
+    expect(present.has(WORKSPACE)).toBe(false);
+  });
+
+  it("stays when a reviewer could not be started because somebody else had come", async () => {
+    let isTaken = false;
+    const { workspaces, present } = setup({
+      spawn: async () => {
+        isTaken = true;
+        throw new Error("session s already works in it");
+      },
+      requireNoAgentIn: async (dir) => {
+        if (isTaken && dir === WORKSPACE) throw new Error("session s already works in it");
+      },
+    });
+    expect(await workspaces.start(SPEC)).toMatch(/could not start the reviewer: session s already works/);
+    expect(present.has(WORKSPACE)).toBe(true);
+  });
+
+  /** What was not made to wait has had its chance to go on by then. */
+  const asFarAsItGets = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+
+  /** Holds back the next git command of that kind; `go` lets it through, or fails it. */
+  function heldGit(kind: string) {
+    const inner = setup();
+    const hold = { go: undefined as ((isOk: boolean) => void) | undefined, isOn: false };
+    const git: ReviewWorkspaceDeps["worktree"]["git"] = async (args) => {
+      if (hold.isOn && args.includes(kind)) {
+        hold.isOn = false;
+        const isOk = await new Promise<boolean>((resolve) => (hold.go = resolve));
+        if (!isOk) return { ok: false, stdout: "" };
+      }
+      if (args[1] === "add") inner.present.add(args[4] ?? "");
+      if (args[1] === "remove") inner.present.delete(args[3] ?? "");
+      return { ok: true, stdout: `worktree ${WORKSPACE}` };
+    };
+    const worktree = { git, exists: (dir: string) => inner.present.has(dir), isSymlink: () => false, realpath: (dir: string) => dir };
+    const inside = new Set<string>();
+    const spawnNext = ids();
+    // Only the second is asked about: the first one is closed before it is dropped.
+    const spawn: SpawnIssueSession = async (...of) => {
+      const next = await spawnNext(...of);
+      if (next.sessionId === "rev-2") inside.add(next.sessionId);
+      return next;
+    };
+    const requireNoAgentIn = async (): Promise<void> => {
+      if (inside.size > 0) throw new Error("taken");
+    };
+    return { ...setup({ worktree, spawn, requireNoAgentIn }), present: inner.present, hold, inside };
+  }
+
+  it("is made anew for one that comes while it is being removed", async () => {
+    const { workspaces, present, hold, inside } = heldGit("remove");
+    await workspaces.start(SPEC);
+    hold.isOn = true;
+    const leaving = workspaces.drop(by("rev-1"));
+    await vi.waitFor(() => expect(hold.go).toBeDefined());
+    const starting = workspaces.start(SPEC);
+    await asFarAsItGets();
+    hold.go?.(true);
+    await leaving;
+    expect(await starting).toMatchObject({ session: "rev-2" });
+    expect(present.has(WORKSPACE)).toBe(true);
+    // It is still known as one that this server made.
+    expect(await workspaces.move(by("rev-2"), NEXT)).toBeNull();
+    inside.clear();
+    await workspaces.drop(by("rev-2"));
+    expect(present.has(WORKSPACE)).toBe(false);
+  });
+
+  it.each([
+    ["stays for the next one, which was on its way", true],
+    ["goes after all when the next one's head could not be fetched", false],
+  ])("%s as the last one left", async (_what, canFetch) => {
+    const { workspaces, present, hold } = heldGit("fetch");
+    await workspaces.start(SPEC);
+    hold.isOn = true;
+    const starting = workspaces.start(SPEC);
+    await vi.waitFor(() => expect(hold.go).toBeDefined());
+    const leaving = workspaces.drop(by("rev-1"));
+    await asFarAsItGets();
+    hold.go?.(canFetch);
+    await Promise.all([starting, leaving]);
+    expect(present.has(WORKSPACE)).toBe(canFetch);
+  });
+
+  it("goes when the next one could not be started, though the last one left before that", async () => {
+    const spawn = vi.fn<SpawnIssueSession>(async (agent) => ({ sessionId: "rev-1", agent, seedRuns: true }));
+    const { workspaces, present } = setup({ spawn });
+    await workspaces.start(SPEC);
+    spawn.mockRejectedValue(new Error("no"));
+    const [failed] = await Promise.all([workspaces.start(SPEC), workspaces.drop(by("rev-1"))]);
+    expect(failed).toMatch(/could not start/);
+    expect(present.has(WORKSPACE)).toBe(false);
   });
 });

@@ -166,6 +166,40 @@ declares, independently.
 When the queue is empty and every implementer has finished, the dispatcher reports one line per issue:
 the PR and how it ended.
 
+## Leave issues to the queue {#queue}
+
+A dispatcher keeps its list in its own conversation, so the list ends with that cell. The **issue queue** is
+kept by MulmoTerminal itself, saved on disk. In a workspace cell, say it in your own words:
+
+```
+Put receptron/mulmoterminal#12 and #15 in the issue queue
+```
+
+- Whenever a place is free (`maxIssueSessions`, counted together with a dispatcher's), MulmoTerminal starts
+  the next issue in its own cell. Nothing is typed into the cell you asked from, and you can close it.
+- After a restart of MulmoTerminal it goes on: an implementer that still runs is followed again, and one whose
+  PR was merged meanwhile counts as done.
+- When it is not certain that an implementer had its first prompt, the list says so: MulmoTerminal stopped, or lost the cell, before it was typed.
+  Look at its cell: when the prompt is not there, type what it should do.
+- Ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
+  of the queue* for one that is not being worked on.
+
+**What starts by itself is only what you asked for, and what came out of it.** An implementer may queue an issue
+it filed itself during its work, as long as MulmoTerminal started it; one that is older than that work is refused. An issue written by somebody outside
+the repository is **held** until you decide, whoever queues it. To have one of those done after all, ask an agent
+in a terminal you opened to start it with `startIssueSession`.
+
+An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
+without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started.
+The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
+
+**Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
+its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on (if only a shell is left in it, close that first): it is
+your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
+The list sees within some minutes that the PR was merged. Look at the
+issue's worktree before you start it anew: what the last implementer left is still there. When MulmoTerminal stopped just as an
+issue was being started, look at the issue's worktree before you start it again: an agent may be at work there.
+
 ## What you will see {#what-you-see}
 
 **Cells.** The dispatcher's cell, one implementer cell per running issue (its header shows the issue's
@@ -217,7 +251,7 @@ exact head being merged.
 
 ## Codex as implementer or reviewer {#codex}
 
-A codex session MulmoTerminal starts for this — an implementer the dispatcher started, or a reviewer
+A codex session MulmoTerminal starts for this — an implementer the dispatcher or the queue started, or a reviewer
 started for a review round — runs unattended. Its sandbox stays on, widened only where the job needs it:
 
 - **Network**, because it talks to GitHub with `gh`.
@@ -232,9 +266,10 @@ view](github.html#start-from-issue) or on its board — keeps your own sandbox a
 
 ## With no browser open {#no-browser}
 
-An implementer the dispatcher started, and a reviewer MulmoTerminal started, go on with no browser open, also
-while one of them waits for the other, for CI or for your answer. A reviewer goes on for as long as its implementer
-does. That holds until the server restarts. A reviewer you named yourself is an ordinary cell.
+An implementer that the dispatcher or the queue started, and a reviewer MulmoTerminal started, go on with no browser
+open, also while one of them waits for the other, for CI or for your answer. A reviewer goes on for as long as its
+implementer does. After the server restarts, the implementers are followed again; a review that was under way is not,
+and its implementer has to ask for it again. A reviewer you named yourself is an ordinary cell.
 
 The cell you type in is an ordinary one: with no browser open it is ended some time after its turn ends. For the
 dispatcher that means nothing starts the next issue. If you run a single issue from it, that cell is the
@@ -248,7 +283,7 @@ so the PR still leads to it. A worktree with uncommitted changes or commits no r
 and the line says so.
 
 An implementer whose session **ended on its own** is left for the session that started it, which closes
-it — no other session may. It will not close an implementer that is still at work unless forced, and a
+it — no other session may. One you have opened again meanwhile is yours, and stays open. It will not close an implementer that is still at work unless forced, and a
 dispatcher forces it only when you say so.
 
 The dispatcher's own cell stays open when it is done; close it like any other.
@@ -261,10 +296,16 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | "I don't have the review tools" | The command ran in a project cell. Run it from a workspace cell. |
 | It stops at the review step asking about settings | The repository has no valid `review` key. Add `"review": {}`, or check Settings → Directory settings for *ignored*. |
 | A start is refused for the limit, and nothing of yours is running | Other sessions on this machine hold the places. Wait, raise `maxIssueSessions`, or ask the dispatcher to try again later. |
-| A start is refused: the issue already has a session | That issue's worktree is already occupied. Finish or close that session first. |
+| A start is refused: the issue already has a session | That issue's worktree has a conversation, running or stopped. Open it again and go on there. If only a shell is left in it, close that first. |
+| A review is refused: the reviewer's terminal was lost | The reviewer still runs, but nothing can be typed into it. Open its cell, then have the review asked for again. |
+| A worktree is kept though the PR was merged | Something is not on a remote, another branch is checked out in it, or a terminal is open in it. Remove it yourself when you are done there. |
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |
+| The queue says only a terminal the user opened may do that | The cell was started by an agent, or was open before the update. Open a new terminal and ask there. |
+| A start is refused: the last implementer is being settled | It has just ended and is being looked at or closed. Try again in a moment. |
+| Nothing starts, and the answer names a file called `issue-queue-…` | If it says that the saved queue could not be read, or is not as MulmoTerminal writes it: stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. If it could not be written, leave the file where it is, and see to the free space and the permissions of its folder. Then ask for the queue: what waits goes on by itself, one that is held after three failed starts has to be started by you, and anything that was refused has to be asked for again. |
+| A start is refused, and the answer names a file called `lone-agents-…` | MulmoTerminal keeps in it which agents it started, so that no two work in one worktree. Repair it. If you cannot, close every implementer and reviewer that still runs first, and only then move the file away: without it, a stopped agent could be started again beside one that works. |
 | The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
-| A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers the dispatcher starts for you get the permissions described [above](#codex). |
+| A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers that the dispatcher or the queue starts get the permissions described [above](#codex). |
 
 ## Tools, for the curious {#tools}
 
@@ -277,6 +318,7 @@ The skills drive these; you never call them yourself. They are offered to a work
 | `endReview { repo, pr }` | Closes the reviewer and removes its worktree, after the merge. |
 | `startIssueSession { repo, issue, agent }` | Starts an implementer in the issue's worktree, up to `maxIssueSessions`. |
 | `closeIssueSession { session, force? }` | Closes an implementer the caller started. |
+| `manageIssueQueue { action, repo, issue, agent }` | Adds an issue to the [issue queue](#queue), lists it, or drops one that is not being worked on. |
 | `sendToSession` / `waitForSessionReply` | Message a session you started, and read its answer. |
 
 The skills themselves: `mulmoterminal-issue-to-merge` (the implementer), `mulmoterminal-dispatch-issues`
