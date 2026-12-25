@@ -15,16 +15,21 @@ export interface WriterProbe {
 
 const LIVE_PROBE: WriterProbe = { writers: writersOf, listProcesses: listProcessDetails, panePids: tmuxPanePidsBySessionAsync };
 
-const TAKES_A_VALUE = new Set(["-c", "--config"]);
+/** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
+ *  stdio serves only the program that started it. */
+const servesSeveral = (args: readonly string[]): boolean => /(?:^| )--listen[ =](?!stdio)\S/.test(args.join(" "));
 
-/** codex's background server writes for every codex that is connected to it, a session's own included. One started without
- *  `--listen` serves only the program that started it. Read as the subcommand, the first word that is no option: a prompt is
- *  in the command line too, and can say the same words. */
-function isSharedServer(command: string): boolean {
+/** Whether a command can be that server. A prompt is in the command line too and can say the same words, so nothing but
+ *  options may come before the subcommand. Any option may have a value: one that is not known to must not make a shared
+ *  server another's, which would lose the session its own rollout, where the opposite only leaves the choice to timing. */
+function maybeSharedServer(command: string): boolean {
   const words = command.split(/\s+/);
   const args = words.slice(words.findIndex((word) => path.basename(word) === "codex") + 1);
-  const subcommand = args.findIndex((word, i) => !word.startsWith("-") && !TAKES_A_VALUE.has(args[i - 1] ?? ""));
-  return args[subcommand] === "app-server" && args.slice(subcommand).some((word) => word === "--listen" || word.startsWith("--listen="));
+  const at = args.indexOf("app-server");
+  if (at < 0) return false;
+  const before = args.slice(0, at);
+  const onlyOptions = !before.includes("--") && before.every((word, i) => word.startsWith("-") || before[i - 1]?.startsWith("-"));
+  return onlyOptions && servesSeveral(args.slice(at));
 }
 
 type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };
@@ -45,5 +50,5 @@ export async function isWrittenByAnother(sessionId: string, terminal: OwnTermina
   // One that has gone since may have been the session's own.
   if (writing.length < writers.size) return false;
   const own = processTrees(roots, childrenByParent(rows));
-  return writing.every((row) => !own.has(row.pid) && !isSharedServer(row.command));
+  return writing.every((row) => !own.has(row.pid) && !maybeSharedServer(row.command));
 }
