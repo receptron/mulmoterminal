@@ -25,7 +25,7 @@ export interface WriterProbe {
 const LIVE_PROBE: WriterProbe =
   process.platform === "win32"
     ? { writers: windowsCodexesWithOpen, listProcesses: listWindowsProcesses, panePids: tmuxPanePidsBySessionAsync }
-    : { writers: writersOf, listProcesses: () => listProcessDetails(), panePids: tmuxPanePidsBySessionAsync };
+    : { writers: (file) => writersOf(file), listProcesses: () => listProcessDetails(), panePids: tmuxPanePidsBySessionAsync };
 
 /** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
  *  stdio serves only the program that started it. */
