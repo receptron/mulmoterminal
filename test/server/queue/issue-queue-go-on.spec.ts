@@ -126,6 +126,65 @@ it("is held with its worktree and branch when it cannot go on, and offers it aga
   await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
 });
 
+it("is closed at its starter's word once it could not be gone on with", async () => {
+  goOn.mockRejectedValue(new Error("no reviewer"));
+  interrupted();
+  for (let time = 0; time < MAX_FAILED_STARTS; time += 1) await looked();
+  const entry = world.sessions.get("s-7");
+  expect(entry).toMatchObject({ finished: "ended", worktree: "/wt/7" });
+  if (entry) await closedByStarter(entry);
+  expect(removeWorktree).toHaveBeenCalledWith("/wt/7");
+  // It was told of that already.
+  await world.queue.drop({ repo: "o/r", issue: 7 }, USER);
+  expect([saved().length, told.mock.calls.length]).toEqual([0, 1]);
+});
+
+it.each([1, MAX_FAILED_STARTS])("tells its starter when the user takes it out of the queue as try %i fails", async (tries) => {
+  goOn.mockRejectedValue(new Error("no reviewer"));
+  interrupted();
+  for (let time = 1; time < tries; time += 1) await looked();
+  const takenOut = async (): Promise<void> => {
+    // It is refused for as long as the try is under way.
+    while (!(await world.queue.drop({ repo: "o/r", issue: 7 }, USER)).includes("out of the queue"));
+  };
+  let isOut = Promise.resolve();
+  goOn.mockImplementationOnce(async () => {
+    isOut = takenOut();
+    throw new Error("no reviewer");
+  });
+  await looked();
+  await isOut;
+  await looked();
+  expect(saved()).toEqual([]);
+  expect(told.mock.calls).toEqual([["dispatcher", expect.stringMatching(/took it out of the queue[^]*start the next issue/)]]);
+});
+
+it("does not tell its starter what that took out itself", async () => {
+  world.limit = 0;
+  world.users.add("dispatcher");
+  interrupted();
+  await settled();
+  expect(await world.queue.drop({ repo: "o/r", issue: 7 }, "dispatcher")).toContain("out of the queue");
+  expect(told).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["MERGED", { number: 3, state: "MERGED" }],
+  ["CLOSED", { number: 3, state: "CLOSED" }],
+  ["never read", PR_UNREADABLE],
+] as const)("is not told of twice when the user has it go on and its pull request is %s", async (_, pr) => {
+  goOn.mockRejectedValue(new Error("no reviewer"));
+  interrupted();
+  for (let time = 0; time < MAX_FAILED_STARTS; time += 1) await looked();
+  expect(told).toHaveBeenCalledTimes(1);
+  world.pr = pr;
+  expect(await world.queue.startHeld(onPage(7))).toBe(true);
+  await settled();
+  world.now += 31 * 60_000;
+  await settled();
+  expect([stateOf(7) === "queued", told.mock.calls.length]).toEqual([false, 1]);
+});
+
 it("goes on once more when the server stops while it is about to", async () => {
   interrupted();
   goOn.mockImplementationOnce(() => new Promise(() => undefined));

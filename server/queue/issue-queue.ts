@@ -6,12 +6,13 @@ import { isSameRealPath } from "../infra/fs/canonical-path.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
 import { askedDuring, createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
 import { createStoppedLooks } from "./stopped-looks.js";
-import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
+import { follow, passOverQueue, tellStarter, type QueuePassDeps } from "./queue-pass.js";
 import {
   addedText,
   admit,
   askerOf,
   dropRefusal,
+  followed,
   settlingText,
   ended,
   closed,
@@ -174,11 +175,25 @@ async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<v
 const worksIn = ({ state, run }: QueuedIssue, { session, worktree }: IssueSession): boolean =>
   state !== "done" && run !== null && run.session !== session && isSameRealPath(run.worktree, worktree);
 
-function takenOff(items: Map<string, QueuedIssue>, issue: { repo: string; issue: number }, closing: ReadonlyMap<string, unknown>): string {
+interface TakenOut {
+  said: string;
+  /** What is out of the queue now. */
+  gone?: QueuedIssue | undefined;
+}
+
+function takenOff(items: Map<string, QueuedIssue>, issue: { repo: string; issue: number }, refusal: string | null, isClosing: boolean): TakenOut {
+  if (refusal !== null) return { said: refusal };
   // Its item is what the next server finds the clean-up by.
-  if (closing.has(issueKey(issue))) return settlingText(issue);
+  if (isClosing) return { said: settlingText(issue) };
+  const gone = items.get(issueKey(issue));
   items.delete(issueKey(issue));
-  return `${nameOf(issue)} is out of the queue.`;
+  return { said: `${nameOf(issue)} is out of the queue.`, gone };
+}
+
+/** Its starter is told of interrupted work, unless it took that out itself. */
+function tellDropped(deps: IssueQueueDeps, item: QueuedIssue | undefined, session: string): void {
+  const entry = item && isToGoOn(item) && item.run?.parent !== session ? followed(item, "ended") : null;
+  if (item && entry !== null) tellStarter(deps, item, entry, { kind: "dropped" });
 }
 
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
@@ -233,10 +248,12 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       const unknown = await notReady();
       if (unknown !== null) return unknown;
       const isUsers = await deps.isUsers(session);
-      return saved.change((items) => {
+      const { said, gone } = await saved.change((items) => {
         const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, { isUsers }), items.get(issueKey(issue)));
-        return refusal ?? takenOff(items, issue, deps.closing);
+        return takenOff(items, issue, refusal, deps.closing.has(issueKey(issue)));
       });
+      tellDropped(deps, gone, session);
+      return said;
     },
   };
 }

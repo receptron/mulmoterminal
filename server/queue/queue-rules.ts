@@ -154,10 +154,14 @@ export const done = (item: QueuedIssue, detail: string | null = null): QueuedIss
   detail,
 });
 
+const LAST_TRY = MAX_FAILED_STARTS - 1;
+export const isLastTry = ({ failedStarts }: QueuedIssue): boolean => failedStarts >= LAST_TRY;
+
 export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   const failed = { ...item, state: "queued" as const, failedStarts: item.failedStarts + 1, detail };
-  if (failed.failedStarts < MAX_FAILED_STARTS) return failed;
-  return hold(failed, item.run === null ? "start-failed" : "session-ended", detail);
+  // One to go on with is given up by the pass, which tells its starter.
+  if (item.run !== null) return { ...failed, failedStarts: Math.min(failed.failedStarts, LAST_TRY) };
+  return failed.failedStarts < MAX_FAILED_STARTS ? failed : hold(failed, "start-failed", detail);
 }
 
 const UNANSWERED = "GitHub did not say what it is by now, so it is not started yet. It is asked again.";
@@ -209,7 +213,7 @@ export const MAX_TIMES_GONE_ON = 3;
  *  has begun. A start that a session had asked for is not made again then: nothing says any more who is to be told of it. */
 function cutOff(item: QueuedIssue): QueuedIssue {
   const { run } = item;
-  const back: QueuedIssue = { ...item, state: "queued", failedStarts: Math.min(item.failedStarts, MAX_FAILED_STARTS - 1), held: null };
+  const back: QueuedIssue = { ...item, state: "queued", failedStarts: Math.min(item.failedStarts, LAST_TRY), held: null };
   if (run !== null) return { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, detail: withoutPromptUnsure(item) };
   return item.isByQueue === true ? { ...back, beganAtMs: null, detail: null } : hold(item, "server-stopped");
 }

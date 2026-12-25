@@ -13,6 +13,7 @@ import {
   ended,
   followed,
   isAskedAgain,
+  isLastTry,
   isToGoOn,
   forgetOldDone,
   givenUp,
@@ -88,6 +89,12 @@ async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<vo
   if (pr !== PR_UNREADABLE) await record(deps, item, (seen) => standing(seen, pr?.state ?? null));
 }
 
+/** Interrupted work that is not gone on with: its starter may wait for nothing else. Of one that the user had go on after it was
+ *  held it was told before. */
+export function tellStarter(deps: Pick<QueuePassDeps, "ends">, item: QueuedIssue, entry: IssueSession, event: ImplementerEvent, closed = ""): void {
+  if (!isAskedAgain(item)) deps.ends().tell(entry, event, closed);
+}
+
 /** Does `end` to one that no implementer works on, while it is as it was seen and nothing of it is being closed. */
 async function endAbsent<T>(deps: QueuePassDeps, item: QueuedIssue, end: (items: Map<string, QueuedIssue>) => T): Promise<T | null> {
   const made: T[] = [];
@@ -112,7 +119,7 @@ async function settle(deps: QueuePassDeps, item: QueuedIssue, end: "merged" | "c
     // What is left of it is noted by the close, but for one that the user has opened again.
     if (now && isToGoOn(now) && now.run?.session === begun.entry.session) put(items, ended(now, end, now === item ? closed : now.detail));
   });
-  deps.ends().tell(begun.entry, { kind: end, pr }, closed);
+  tellStarter(deps, item, begun.entry, { kind: end, pr }, closed);
 }
 
 async function giveUp(deps: QueuePassDeps, item: QueuedIssue, why: string, pr: Pick<ImplementerEvent & { kind: "ended" }, "pr" | "prUnread">): Promise<void> {
@@ -120,24 +127,16 @@ async function giveUp(deps: QueuePassDeps, item: QueuedIssue, why: string, pr: P
     put(items, givenUp(item, why));
     return follow(deps, item, "ended");
   });
-  if (entry !== null) deps.ends().tell(entry, { kind: "ended", ...pr }, "");
+  if (entry !== null) tellStarter(deps, item, entry, { kind: "ended", ...pr });
 }
 
-/** Its starter waits to be told, and nothing follows a session of the user's. Of one that the user had held it was told before. */
+/** Nothing follows a session of the user's. */
 async function leaveToUser(deps: QueuePassDeps, item: QueuedIssue, pr: BranchPr | null | typeof PR_UNREADABLE): Promise<void> {
   const entry = await endAbsent(deps, item, (items) => {
     put(items, openedAgain(item, pr === PR_UNREADABLE ? null : (pr?.state ?? null)));
-    return isAskedAgain(item) ? null : followed(item, "ended");
+    return followed(item, "ended");
   });
-  if (entry !== null) deps.ends().tell(entry, { kind: "reopened", pr }, "");
-}
-
-/** Trying to go on with it failed for the last time: it is left as it is, and its starter waits to be told. */
-async function tellWhenHeld(deps: QueuePassDeps, item: QueuedIssue, pr: number | null): Promise<void> {
-  const now = (await deps.saved.current()).get(issueKey(item));
-  const isHeld = now?.held === "session-ended" && now.run?.session === item.run?.session;
-  const entry = isHeld && !isAskedAgain(item) ? followed(now, "ended") : null;
-  if (entry !== null) deps.ends().tell(entry, { kind: "ended", pr }, "");
+  if (entry !== null) tellStarter(deps, item, entry, { kind: "reopened", pr });
 }
 
 const UNREADABLE_FOR_MS = 30 * 60_000;
@@ -170,9 +169,15 @@ async function goOnWith(deps: QueuePassDeps, seen: QueuedIssue): Promise<void> {
   if (isTooOften(item)) return giveUp(deps, item, TOO_OFTEN, { pr: pr?.number ?? null });
   if (deps.isStopping() || !deps.starter().hasPlace()) return;
   const said = await deps.starter().goOn(item, sinceMs);
-  if (typeof said !== "string") return;
-  if (deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (now) => notStarted(now, said));
-  await tellWhenHeld(deps, item, pr?.number ?? null);
+  if (typeof said === "string") await notGoneOn(deps, item, said, pr?.number ?? null);
+}
+
+async function notGoneOn(deps: QueuePassDeps, item: QueuedIssue, said: string, pr: number | null): Promise<void> {
+  const now = (await deps.saved.current()).get(issueKey(item));
+  if (now === item) {
+    // It was refused, not tried.
+    if (deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));
+  } else if (isLastTry(item) && now && isToGoOn(now) && now.run?.session === item.run?.session) await giveUp(deps, now, said, { pr });
 }
 
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {

@@ -23,6 +23,8 @@ export interface ImplementerObservation {
 export type ImplementerEvent =
   | { kind: IssueSessionEnd; pr: number | null; prUnread?: true }
   | { kind: "blocked" }
+  /** It was interrupted, and the user took it out of the queue before MulmoTerminal went on with it. */
+  | { kind: "dropped" }
   /** It was interrupted, and the user opened its session before MulmoTerminal went on with it. */
   | { kind: "reopened"; pr: ImplementerObservation["pr"] };
 
@@ -79,6 +81,7 @@ export function watchMessage(entry: IssueSession, event: ImplementerEvent): stri
   const next = "start the next issue if one is left and a place is free";
   if (event.kind === "blocked")
     return `${who} is waiting for the user in its cell: a question or a permission prompt. Tell the user; do not answer it for them.`;
+  if (event.kind === "dropped") return `${who} was interrupted, and the user took it out of the queue, so it is not gone on with; ${next}.`;
   if (event.kind === "reopened")
     return `${who} was interrupted, and its session was opened again before MulmoTerminal went on with it. It is left to the user, and you are told no more about it. ${prStandingText(event.pr)} Tell the user, and ${next}.`;
   if (event.kind === "merged") return `${who}: ${prText(event.pr)} was merged; ${next}.`;
