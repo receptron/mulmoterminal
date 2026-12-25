@@ -2147,27 +2147,27 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/html-plugin/-/html-plugin-7.1.1.tgz#2b2c69f382d12836c024bb30636e79a7dc599df7"
   integrity sha512-zOrh9+FaDZ+DRfmZ/7jaD7lEjwdLdkN2AgcAglzwoXcFfqXxd50mmOlr3MIsu8Smcu2bhRxl4eu6hB2/J5ObxQ==
 
-"@mulmoclaude/markdown-plugin@^9.0.2":
-  version "9.0.2"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-9.0.2.tgz#e2e3150239d6b2dc8684bf5e9d3cf45d6573fb10"
-  integrity sha512-Ve4vDKCjFcHegP6lAz/0f0mU/oGTuj0Eanj5sC1GHbDwprAOI3XQPD5xlO0/CqGP+FCGKn/Uqwnmsg1/tOfbew==
+"@mulmoclaude/markdown-plugin@^9.0.3":
+  version "9.0.3"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-9.0.3.tgz#2d13a38969d0461f3cd8b12057467dff2abcc0bf"
+  integrity sha512-ib7eIsoEyPgYeyo5tNv0EpPgUOUQtzdCUFgBLvaDsrdCvH6y9CHmvu9+QVKp2uzivffctxUIMbJkptxxg7uSDg==
   dependencies:
     "@marp-team/marp-core" "^4.4.0"
-    "@mulmoclaude/markdown-utils" "^4.1.0"
+    "@mulmoclaude/markdown-utils" "^4.2.0"
     js-yaml "^5.5.1"
-    marked "^18.4.2"
+    marked "^18.4.4"
     mathjax-full "^3.2.2"
     mermaid "^13.0.0"
 
-"@mulmoclaude/markdown-utils@^4.0.2", "@mulmoclaude/markdown-utils@^4.1.0":
-  version "4.1.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-utils/-/markdown-utils-4.1.0.tgz#2f9cc49d04dfe23ed853cb01f80636c84b3d179a"
-  integrity sha512-b/M9Ek//DnHEPmBfp0ukluvDft9Ij5Q/Arn5JBqiLRnUTGqampVxaFfnqT96+B0OS0hYPFigvlrB5fZY0ZLyVw==
+"@mulmoclaude/markdown-utils@^4.0.2", "@mulmoclaude/markdown-utils@^4.2.0":
+  version "4.2.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-utils/-/markdown-utils-4.2.0.tgz#c122cb962bd1721b9748e8b5891354cfc86acf78"
+  integrity sha512-3O42/fAoppVfVCoN0Dpsw8NoHX+lAwUyILvy25IKSlc/1rrYJvg3thexUIiPbmyafrNtuly0skpIrWKtssXxUQ==
   dependencies:
     "@mulmoclaude/common" "^1.6.1"
     dompurify "^3.4.18"
     js-yaml "^5.5.1"
-    marked "^18.4.2"
+    marked "^18.4.4"
 
 "@mulmoclaude/mulmoscript-plugin@^8.1.0":
   version "8.1.0"
