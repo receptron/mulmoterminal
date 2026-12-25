@@ -367,3 +367,30 @@ describe("watchForMuseSession, its end", () => {
     expect(asked.mock.calls.length).toBeGreaterThan(3);
   });
 });
+
+describe("watchForMuseSession, how often it looks", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("looks twice a second at first, then every 3 seconds, and every 10 without a terminal", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    const looked = vi.spyOn(museSession, "museLogsIn").mockResolvedValue(new Map());
+    const looksIn = async (ms: number): Promise<number> => {
+      const before = looked.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(ms);
+      return looked.mock.calls.length - before;
+    };
+    let hasTerminal = true;
+    let isCancelled = false;
+    const look = watchForMuseSession(WS, new Set(), opts(new Set(), { hasTerminal: () => hasTerminal, isCancelled: () => isCancelled }));
+    // After the first, which is made at once.
+    expect(await looksIn(15_000)).toBe(30);
+    expect([await looksIn(2999), await looksIn(1), await looksIn(2999)]).toEqual([0, 1, 0]);
+    hasTerminal = false;
+    expect([await looksIn(1), await looksIn(9999), await looksIn(1)]).toEqual([1, 0, 1]);
+    isCancelled = true;
+    expect(await looksIn(20_000)).toBe(0);
+    expect(await look).toBeNull();
+  });
+});

@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { expect, it } from "vitest";
 import { museStartIn, readMuseStart } from "../../../../server/agents/muse/muse-start.js";
 
@@ -29,4 +32,18 @@ it.each([
 
 it("says that a log cannot be read", async () => {
   expect(await readMuseStart("/nowhere/session.jsonl")).toBeUndefined();
+});
+
+it("reads the head of a log and no more", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "mt-muse-start-"));
+  const startAfter = async (kb: number) => {
+    const log = path.join(dir, `${kb}.jsonl`);
+    writeFileSync(log, `${event("created", { text: "x".repeat(kb * 1024) })}\n${event("route_facts", { pid: 7 })}\n`);
+    return (await readMuseStart(log))?.pid;
+  };
+  try {
+    expect([await startAfter(60), await startAfter(70)]).toEqual([7, undefined]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
