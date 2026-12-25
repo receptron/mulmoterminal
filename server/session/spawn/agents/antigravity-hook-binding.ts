@@ -11,6 +11,7 @@ import {
   ptys,
   rememberAntigravityConversation,
 } from "../../registry.js";
+import { lostTerminalOf } from "../../pty/lost-terminals.js";
 
 /** Give back a claim `sessionId`'s timing watcher took, unless something else holds the conversation:
  *  a live session's hook confirmed it, or another session's recorded mapping names it (a reaped
@@ -25,7 +26,8 @@ export function releaseUnconfirmedAntigravityClaim(conversationId: string, sessi
 
 /** True when the session's persisted mapping changed, which is when its cell should re-read its badges. */
 export function bindAntigravityConversationFromHook(sessionId: string, payload: unknown): boolean {
-  const entry = ptys.get(sessionId);
+  // An agent that lost its terminal goes on, and its hook names its own conversation as before (#4329).
+  const entry = ptys.get(sessionId) ?? lostTerminalOf(sessionId);
   const conversationId = hookConversationIdOf(payload);
   // Only a session we started as agy: a shell cell running agy by hand carries our session id in
   // its environment too, and its conversation is not one this session can resume.
