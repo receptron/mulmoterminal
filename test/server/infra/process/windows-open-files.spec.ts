@@ -44,6 +44,14 @@ describe("what is asked of PowerShell", () => {
     expect(sentScript()).toMatch(/@'\nusing System;[\s\S]*\n'@\n/);
   });
 
+  it("goes to the PowerShell of the system, whatever PATH holds", async () => {
+    vi.stubEnv("SystemRoot", "D:\\Win");
+    answer("");
+    await windowsCodexesWithOpen("a");
+    expect(spawnCaptureAsync.mock.calls[0]?.[0]).toBe("D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    vi.unstubAllEnvs();
+  });
+
   it("stops at an error rather than answering with what it had", async () => {
     answer("");
     await windowsCodexesWithOpen("a");

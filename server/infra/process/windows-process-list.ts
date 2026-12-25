@@ -1,5 +1,6 @@
 // Every process with its parent and command line on Windows, which has no `ps`. Asked only when one question needs it: each
 // listing starts a PowerShell, too much for what polls `listProcessRows`.
+import path from "node:path";
 import { isRecord } from "../../../common/isRecord.js";
 import { runWindowsScript, UNIX_EPOCH_IN_FILETIME_MS } from "./windows-powershell.js";
 
@@ -66,9 +67,13 @@ export function parseWindowsProcesses(stdout: string): WindowsProcess[] | null {
   );
 }
 
-/** The same with nothing below a codex: what a codex starts, another codex included, is not that codex. */
-export function cutBelowCodex(rows: readonly WindowsProcess[]): WindowsProcess[] {
-  const codexes = new Set(rows.filter((row) => row.image.toLowerCase().startsWith(CODEX_IMAGE_PREFIX)).map((row) => row.pid));
+const programName = (file: string): string => path.win32.parse(file).name.toLowerCase();
+
+/** The same with nothing below a codex: what a codex starts, another codex included, is not that codex.
+ *  `binary` is what the user has codex started by, which can have another name. */
+export function cutBelowCodex(rows: readonly WindowsProcess[], binary: string): WindowsProcess[] {
+  const isCodex = (image: string): boolean => image.toLowerCase().startsWith(CODEX_IMAGE_PREFIX) || programName(image) === programName(binary);
+  const codexes = new Set(rows.filter((row) => isCodex(row.image)).map((row) => row.pid));
   return rows.map((row) => (codexes.has(row.ppid) ? { ...row, ppid: 0 } : row));
 }
 

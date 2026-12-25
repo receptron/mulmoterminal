@@ -70,6 +70,18 @@ describe("the rollout that a session's codex has open", () => {
     expect(asked.files.mock.calls[0]?.[0]).toEqual([PANE, NODE, OWN]);
   });
 
+  it.each([findOpenCodexRollout, findRolloutOfAgentPane])("is not asked of one started below a codex of another name (%o)", async (find) => {
+    vi.stubEnv("CODEX_BIN", "C:\\tools\\agent.exe");
+    asked.processes.mockResolvedValue([
+      { pid: PANE, ppid: 0, image: "cmd.exe", command: null, startedMs: 1 },
+      { pid: NODE, ppid: PANE, image: "agent.exe", command: null, startedMs: 1 },
+      { pid: OWN, ppid: NODE, image: "codex.exe", command: "codex exec hi", startedMs: 1 },
+    ]);
+    await find(SID, ROOT, NONE);
+    expect(asked.files.mock.calls[0]?.[0]).toEqual([PANE, NODE]);
+    vi.unstubAllEnvs();
+  });
+
   it("is refused when another cell has it", async () => {
     expect(await findOpenCodexRollout(SID, ROOT, new Set([LISTED]))).toBeNull();
   });

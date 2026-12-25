@@ -11,6 +11,7 @@ import { writableFilesOf } from "../../../infra/process/open-files.js";
 import { windowsFilesOpenInCodex } from "../../../infra/process/windows-open-files.js";
 import { cutBelowCodex, listWindowsProcesses } from "../../../infra/process/windows-process-list.js";
 import { childrenByParent, processTrees } from "../../list/session-cpu.js";
+import { codexAdapter } from "../../../agents/codex/codex.js";
 import { pickOpenRollout } from "../../../agents/codex/codex-open-rollout.js";
 
 export interface OpenRolloutProbe {
@@ -36,7 +37,7 @@ const WINDOWS_PROBE: OpenRolloutProbe = {
   listPanePids: () => psmuxFirstPanePidsAsync(),
   listProcesses: async (roots, knownAtMs) => {
     const rows = await listWindowsProcesses(roots, knownAtMs);
-    return rows && cutBelowCodex(rows);
+    return rows && cutBelowCodex(rows, codexAdapter.bin());
   },
   openFiles: (pids, knownAtMs, root) => windowsFilesOpenInCodex(pids, knownAtMs, canonicalPath(root), "rollout-*.jsonl"),
   paths: win32,

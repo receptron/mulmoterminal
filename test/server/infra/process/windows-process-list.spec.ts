@@ -79,7 +79,13 @@ describe("cutBelowCodex", () => {
       row(5, 4, "codex.exe"),
       row(6, 3, "codex.exe"),
     ];
-    expect(cutBelowCodex(rows).map((cut) => cut.ppid)).toEqual([0, 1, 2, 0, 4, 0]);
+    expect(cutBelowCodex(rows, "codex").map((cut) => cut.ppid)).toEqual([0, 1, 2, 0, 4, 0]);
+  });
+
+  it.each(["agent", "agent.exe", "C:\\tools\\AGENT.exe"])("knows a codex by the name the user has it started by (%s)", (binary) => {
+    const row = (pid: number, ppid: number, image: string) => ({ pid, ppid, image, command: null, startedMs: 1 });
+    const rows = [row(1, 0, "cmd.exe"), row(2, 1, "agent.exe"), row(3, 2, "powershell.exe"), row(4, 3, "agent-2.exe")];
+    expect(cutBelowCodex(rows, binary).map((cut) => cut.ppid)).toEqual([0, 1, 0, 3]);
   });
 });
 
