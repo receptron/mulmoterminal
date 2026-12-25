@@ -7,7 +7,7 @@ import { router } from "../../../src/router";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
 
-const connected = vi.hoisted(() => ({ now: (_isFirst: boolean): void => undefined }));
+const connected = vi.hoisted((): { now: (isFirst: boolean) => void } => ({ now: () => undefined }));
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({
     subscribe: () => () => {},
