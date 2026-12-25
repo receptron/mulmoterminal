@@ -10,7 +10,7 @@ import { syncAntigravityMcpConfig } from "../../../agents/antigravity/antigravit
 import { syncAntigravitySkillsConfig } from "../../../agents/antigravity/antigravity-skills.js";
 import { antigravityBrainRoot, snapshotAntigravitySessions, watchForAntigravitySession } from "../../../agents/antigravity/antigravity-session.js";
 import { startDirectoryMcpPty, syncDirectoryMcpForSpawn, type SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
-import { mayLookFor, mayRecordFor } from "../../conversation-look.js";
+import { lookAgainLater, mayGuessFor, mayLookFor, mayRecordFor } from "../../conversation-look.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
 import { leavesAttributionToHooks, survivorStaysUnchecked } from "../../../agents/antigravity/antigravity-attribution.js";
@@ -79,12 +79,13 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
   // (another server sharing this home recorded one, read in by a refresh) also stops it.
   function captureAntigravityConversation(sessionId: string, entry: PtyEntry, root: string, before: ReadonlySet<string>, cwd: string): void {
     const isNamed = () => antigravityConfirmedConversations.has(sessionId) || antigravityConversations.has(sessionId);
-    const isCancelled = () => isNamed() || !mayLookFor(sessionId, entry);
-    watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled })
+    const goesOn = () => !isNamed() && mayLookFor(sessionId, entry) && mayGuessFor(sessionId, entry, "every directory");
+    watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled: () => !goesOn() })
       .then((id) => {
         if (!id) return;
-        if (isNamed() || !mayRecordFor(sessionId, entry)) {
+        if (!goesOn() || !mayRecordFor(sessionId, entry)) {
           releaseUnconfirmedAntigravityClaim(id, sessionId);
+          lookAgainLater(goesOn, () => captureAntigravityConversation(sessionId, entry, root, before, cwd));
           return;
         }
         claimedAntigravityConversations.add(id);

@@ -1,5 +1,6 @@
 // The sessions whose terminal here died while tmux was seen to hold them (#4329). Never one that was closed, or whose
 // terminal was replaced.
+import { heldSessions } from "../agents-at-work.js";
 import type { PtyEntry } from "../types.js";
 
 type LostTerminal = Pick<PtyEntry, "agent" | "cwd">;
@@ -8,6 +9,7 @@ type LostTerminal = Pick<PtyEntry, "agent" | "cwd">;
 const lost = new Map<string, LostTerminal & { terminal: WeakRef<PtyEntry> }>();
 
 export function noteTerminalLost(session: string, terminal: PtyEntry): void {
+  [...lost.keys()].filter((id) => !heldSessions.has(id)).forEach(forgetTerminalLost);
   lost.set(session, { agent: terminal.agent, cwd: terminal.cwd, terminal: new WeakRef(terminal) });
 }
 

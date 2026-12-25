@@ -16,7 +16,7 @@ import { trackCodexActivity } from "../../activity/codex-activity-track.js";
 import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, refreshUserScheduledSessions, rememberCodexRollout } from "../../registry.js";
 import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
-import { mayLookFor, mayRecordFor } from "../../conversation-look.js";
+import { lookAgainLater, mayGuessFor, mayLookFor, mayRecordFor } from "../../conversation-look.js";
 import { spawnWithFullGuiClaim, type FullGuiClaimRequest } from "../spawn-with-full-gui-claim.js";
 import { codexSessionGuiRestriction } from "./session-gui-restriction.js";
 import { codexSessionGrants } from "./codex-session-grants.js";
@@ -57,11 +57,13 @@ interface RolloutSearch {
 // session asked for it: only the rollout whose first prompt is that seed (pickSeededSession).
 function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
   const { root, before, cwd, seed } = search;
-  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => !mayLookFor(sessionId, entry), seed })
+  const goesOn = () => mayLookFor(sessionId, entry) && (seed !== null || mayGuessFor(sessionId, entry, "its directory"));
+  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => !goesOn(), seed })
     .then((meta) => {
       if (!meta) return;
-      if (!mayRecordFor(sessionId, entry)) {
+      if (!goesOn() || !mayRecordFor(sessionId, entry)) {
         claimedCodexRollouts.delete(meta.file);
+        lookAgainLater(goesOn, () => captureCodexRollout(deps, sessionId, entry, search));
         return;
       }
       claimedCodexRollouts.add(meta.file);
@@ -81,12 +83,20 @@ function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry
 // new cannot be told from the snapshot (it lists two day folders, and codex fixes a rollout's folder
 // when the session starts), and reading an old one whole would announce days of finished turns.
 // With no single open rollout — no first turn yet, or ambiguous — the appear-watcher runs as before.
-async function adoptOpenRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, root: string, cwd: string): Promise<boolean> {
+async function adoptOpenRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): Promise<boolean> {
+  const { root, cwd } = search;
   const file = await findOpenCodexRollout(sessionId, root, claimedCodexRollouts);
   const meta = file === null ? null : await readSessionMeta(file);
   // Re-checked after the awaits: the pty may have ended, or a watcher claimed the file meanwhile.
   if (file === null || meta === null || claimedCodexRollouts.has(file) || mappedElsewhere(sessionId, meta.id)) return false;
-  if (!mayRecordFor(sessionId, entry)) return false;
+  if (!mayRecordFor(sessionId, entry)) {
+    // Not left to the appear-watcher, which cannot see this file.
+    lookAgainLater(
+      () => mayLookFor(sessionId, entry),
+      () => recoverUnmappedRollout(deps, sessionId, entry, search),
+    );
+    return true;
+  }
   claimedCodexRollouts.add(file);
   rememberCodexRollout(sessionId, meta.id, cwd);
   if (ptys.get(sessionId) !== entry) return true;
@@ -108,10 +118,10 @@ async function recoverUnlessScheduled(deps: SpawnDeps, sessionId: string, entry:
 }
 
 function recoverUnmappedRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
-  void adoptOpenRollout(deps, sessionId, entry, search.root, search.cwd)
+  void adoptOpenRollout(deps, sessionId, entry, search)
     .catch(() => false)
-    .then((adopted) => {
-      if (!adopted) captureCodexRollout(deps, sessionId, entry, search);
+    .then((isSettled) => {
+      if (!isSettled) captureCodexRollout(deps, sessionId, entry, search);
     });
 }
 

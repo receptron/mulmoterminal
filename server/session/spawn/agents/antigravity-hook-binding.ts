@@ -12,6 +12,7 @@ import {
   rememberAntigravityConversation,
 } from "../../registry.js";
 import { lostTerminalOf } from "../../pty/lost-terminals.js";
+import { tmuxHoldsAgentNow } from "../../../infra/process/tmux-agent-held.js";
 
 /** Give back a claim `sessionId`'s timing watcher took, unless something else holds the conversation:
  *  a live session's hook confirmed it, or another session's recorded mapping names it (a reaped
@@ -35,6 +36,8 @@ export function bindAntigravityConversationFromHook(sessionId: string, payload: 
   const scheduledOrUnchecked = isUserScheduledSession(sessionId) || antigravityUncheckedSurvivors.has(sessionId);
   const ownsTurn = turnIsOwn(registeredTurnOwnership(sessionId, antigravityTurnPromptOf(payload)), scheduledOrUnchecked);
   if (hookBindingFor(antigravityConfirmedConversations.get(sessionId), ownsTurn) === "ignore") return false;
+  // A hook can arrive after a close that found no terminal here to end.
+  if (!ptys.has(sessionId) && !tmuxHoldsAgentNow(sessionId)) return false;
   antigravityConfirmedConversations.set(sessionId, conversationId);
   claimedAntigravityConversations.add(conversationId);
   const known = antigravityConversations.get(sessionId)?.conversationId;
