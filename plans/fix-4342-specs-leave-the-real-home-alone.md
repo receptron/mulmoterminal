@@ -10,14 +10,17 @@ run on, on the directory the first had saved there. CI does not see it: every ru
 
 - `test/support/setup-scratch-home.ts`, the first of the `setupFiles`, gives every spec file an empty home folder before any
   module of the server is loaded. A spec that moves the home folder itself goes on as before, and puts back this one.
+  It also drops the variables that put an agent's folder, or ours, outside the home: a run started from a cell inherits them.
 - `test/support/spec-homes.ts` (`globalSetup`) makes the folder they are in, and removes it after the whole run. Removing each
   with its file left some behind: a write still on its way made the folder again.
+  The folders for dropped files, which are beside the home and named after it, go with them.
 - The home folder also decides the name of the tmux server, so a spec that reaches tmux no longer names the developer's live one.
   The spec that pinned the live name goes by the home folder it runs under; `home-scope-wiring.spec.ts` still pins the live one.
 
 ## Not changed
 
 - What earlier runs left in a developer's home folder.
+- Folders for dropped files that a spec leaves in the temp directory under a home it made itself.
 - Specs that move the home folder themselves could drop that now. Left as they are.
 
 ## Checks
