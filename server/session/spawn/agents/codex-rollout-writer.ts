@@ -5,12 +5,12 @@ import { writersOf } from "../../../infra/process/open-files.js";
 import { listProcessDetails, type ProcessDetail } from "../../../infra/process/process-list.js";
 import { tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
 import { childrenByParent, processTrees } from "../../list/session-cpu.js";
-import type { PtyEntry } from "../../types.js";
+import { agentRoots, type OwnTerminal, type PanePids } from "./agent-roots.js";
 
 export interface WriterProbe {
   writers: (file: string) => Promise<number[] | null>;
   listProcesses: () => Promise<ProcessDetail[] | null>;
-  panePids: (ofAgents: boolean) => Promise<Map<string, number[]> | null>;
+  panePids: PanePids;
 }
 
 const LIVE_PROBE: WriterProbe = { writers: writersOf, listProcesses: listProcessDetails, panePids: tmuxPanePidsBySessionAsync };
@@ -35,19 +35,11 @@ function maybeSharedServer(command: string): boolean {
   return !isOtherCommand && servesSeveral(words);
 }
 
-type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };
-
-// A session from before the exit recorder has no pane marked as its agent's.
-async function ownRoots(sessionId: string, terminal: OwnTerminal, probe: WriterProbe): Promise<number[] | undefined> {
-  if (!terminal.tmux) return [terminal.term.pid];
-  return (await probe.panePids(true))?.get(sessionId) ?? (await probe.panePids(false))?.get(sessionId);
-}
-
 /** True only when it is known: false where the writer cannot be named (no lsof, already closed) or serves several. */
 export async function isWrittenByAnother(sessionId: string, terminal: OwnTerminal, file: string, probe: WriterProbe = LIVE_PROBE): Promise<boolean> {
   const writers = new Set(await probe.writers(file));
   if (writers.size === 0) return false;
-  const [rows, roots] = await Promise.all([probe.listProcesses(), ownRoots(sessionId, terminal, probe)]);
+  const [rows, roots] = await Promise.all([probe.listProcesses(), agentRoots(sessionId, terminal, probe.panePids)]);
   if (rows === null || roots === undefined) return false;
   const writing = rows.filter((row) => writers.has(row.pid));
   // One that has gone since may have been the session's own.

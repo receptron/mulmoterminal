@@ -21,6 +21,9 @@ import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
 import { claimedMuseSessions, ptys, rememberMuseSession } from "../../registry.js";
+import { isLostTerminal } from "../../pty/lost-terminals.js";
+import type { PtyEntry } from "../../types.js";
+import { startedByOwn } from "./muse-starter.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 
@@ -30,11 +33,18 @@ import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
 export function createMuseSpawner(deps: SpawnDeps) {
-  function captureMuseSession(sessionId: string, cwd: string, before: ReadonlySet<string>): void {
-    watchForMuseSession(cwd, before, { claimed: claimedMuseSessions, isCancelled: () => !ptys.has(sessionId) })
+  // Goes on without its terminal while tmux holds the session (#4329), but then takes only what is known to be its own.
+  function captureMuseSession(sessionId: string, entry: PtyEntry, cwd: string, before: ReadonlySet<string>): void {
+    const hasTerminal = () => ptys.get(sessionId) === entry;
+    watchForMuseSession(cwd, before, {
+      claimed: claimedMuseSessions,
+      isCancelled: () => !hasTerminal() && !isLostTerminal(sessionId, entry),
+      startedByOwn: () => startedByOwn(sessionId, entry),
+      canTellStarter: process.platform !== "win32",
+      mayGuess: hasTerminal,
+    })
       .then((id) => {
         if (!id) return;
-        claimedMuseSessions.add(id);
         rememberMuseSession(sessionId, id, cwd);
         deps.publishActivity(sessionId);
         console.log(`[pty] captured muse session ${id} for mulmo session ${sessionId}`);
@@ -114,8 +124,7 @@ export function createMuseSpawner(deps: SpawnDeps) {
     } else if (beforePromise) {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
       beforePromise.then((realBefore) => {
-        if (!ptys.has(sessionId)) return;
-        captureMuseSession(sessionId, cwd, realBefore);
+        captureMuseSession(sessionId, entry, cwd, realBefore);
       });
     }
 
