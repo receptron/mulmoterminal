@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import type { Express } from "express";
-import { mountTmuxRoutes, type TmuxRouteDeps } from "../../../../server/infra/process/tmux-routes.js";
+import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../../../../server/infra/process/tmux-routes.js";
 import { rememberSessionEnded } from "../../../../server/session/closed-sessions.js";
 
 interface FakeRes {
@@ -60,7 +60,7 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     reapSession: vi.fn(),
     hasTmux: () => false,
     killTmux: vi.fn(),
-    requestCellClose: vi.fn(),
+    requestCellClose: vi.fn(() => () => undefined),
     markPlaced: vi.fn(),
     // The announcement asks whether the session is still closed.
     rememberClosed: vi.fn(rememberSessionEnded),
@@ -73,6 +73,15 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     ...over,
   };
 }
+
+it.each<[string, Partial<TmuxRouteDeps>, boolean, boolean]>([
+  ["its terminal here was ended", { reapSession: () => true }, true, true],
+  ["one that a server before this one left was ended", { hasTmux: vi.fn().mockReturnValueOnce(true).mockReturnValue(false), killTmux: () => true }, true, true],
+  ["tmux did not answer, so nothing was", {}, true, false],
+  ["the kill was refused", { hasTmux: () => true, killTmux: () => false }, false, false],
+])("tells an end from a session that is only not seen: %s", (_what, over, ended, wasKilled) => {
+  expect(endTmuxSession(baseDeps({ reapSession: () => false, ...over }), UUID, "stop")).toMatchObject({ ended, wasKilled });
+});
 
 describe("what the session has asked the user", () => {
   const asked = async (route: "terminate" | "close", body?: unknown, over: Partial<TmuxRouteDeps> = {}) => {
@@ -208,8 +217,11 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
   it("asks for the cell to close BEFORE it reaps, then marks the session placed", async () => {
     const order: string[] = [];
     const deps = baseDeps({
-      requestCellClose: vi.fn(() => void order.push("requestCellClose")),
-      reapSession: vi.fn(() => void order.push("reap")),
+      requestCellClose: vi.fn(() => {
+        order.push("requestCellClose");
+        return () => void order.push("withdrawn");
+      }),
+      reapSession: vi.fn(() => order.push("reap") > 0),
       markPlaced: vi.fn(() => void order.push("markPlaced")),
     });
     const { close } = mountAndCapture(deps);
@@ -218,6 +230,15 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(order).toEqual(["requestCellClose", "reap", "markPlaced"]);
     expect(deps.requestCellClose).toHaveBeenCalledWith(UUID);
     expect(res.payload).toEqual({ ok: true, ended: true });
+  });
+
+  it("leaves one that could not be ended its cell, or its wait for one", async () => {
+    const withdraw = vi.fn();
+    const deps = baseDeps({ hasTmux: () => true, requestCellClose: vi.fn(() => withdraw) });
+    const { close } = mountAndCapture(deps);
+    await close({ headers: {}, params: { id: UUID } }, makeRes());
+    expect(withdraw).toHaveBeenCalledTimes(1);
+    expect(deps.markPlaced).not.toHaveBeenCalled();
   });
 
   it("kills a leftover tmux orphan, and says so only when it is gone", async () => {
@@ -268,6 +289,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/terminate", () => {
     let alive = true; // the orphan is there until killTmux takes it
     const killTmux = vi.fn(() => {
       alive = false;
+      return true;
     });
     const { terminate } = mountAndCapture(baseDeps({ reapSession, killTmux, hasTmux: () => alive }));
     const res = makeRes();

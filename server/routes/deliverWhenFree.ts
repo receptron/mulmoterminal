@@ -29,6 +29,8 @@ export interface DeliveryDeps extends InputHoldDeps {
   /** Resolves once the Enter has gone out; rejects with InputBlockedError when `blocked` says no. */
   send: (sessionId: string, text: string, options: SendOptions) => Promise<unknown>;
   sleep: (ms: number) => Promise<void>;
+  /** It runs in tmux with no terminal of this server attached, as after a restart of the server. */
+  runsUnopened: (sessionId: string) => boolean;
 }
 
 /** Why a line is still worth typing. */
@@ -42,6 +44,12 @@ export interface DeliveryReason {
 /** For a reason that can be asked at any moment. */
 export const until = (gone: () => boolean): DeliveryReason => ({ ended: gone, movedSince: gone });
 
+/** Nothing can be typed into a session that runs with no terminal here until somebody opens it, however long that takes: it uses up no
+ *  attempt. */
+async function untilOpen({ runsUnopened, sleep }: DeliveryDeps, session: string, { ended }: DeliveryReason): Promise<void> {
+  while (runsUnopened(session) && !(await ended())) await sleep(DELIVERY_RETRY_MS);
+}
+
 /** Text left in the box ends by itself (left-in-box.ts), so waiting for that uses up no attempt; the user's own sends that fail
  *  one after the other could still go on for ever. */
 export const LEFT_TEXT_ATTEMPTS = 120;
@@ -50,6 +58,7 @@ export const LEFT_TEXT_ATTEMPTS = 120;
 export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, reason: DeliveryReason, label: string): Promise<void> {
   let waitedForText = 0;
   for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS + waitedForText; attempt += 1) {
+    await untilOpen(deps, session, reason);
     if (await reason.ended()) return;
     // Asked before the paste and again before the Enter. By then the line is in the box, so a reason that has gone since no longer stops it.
     let typed = false;

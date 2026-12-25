@@ -352,8 +352,10 @@ const placedSessions = new Set<string>();
  *  endpoint, and by the time this is read the running process may be gone. So is its directory (`cwd`),
  *  which a cell would otherwise be the first to record. */
 export function markUnplacedSession(id: string, agent: UnplacedKind = "claude", reveal = true, cwd?: string): void {
-  if (!isValidSessionId(id) || unplacedSessions.has(id)) return;
-  if (cwd) rememberSessionCwd(id, cwd);
+  if (!isValidSessionId(id)) return;
+  // Also for one that is marked already: the two are written apart, and a stop in between leaves the mark alone.
+  if (cwd && !sessionCwds.has(id)) rememberSessionCwd(id, cwd);
+  if (unplacedSessions.has(id)) return;
   const mark = { agent, reveal };
   unplacedSessions.set(id, mark);
   appendUnplacedSession(id, mark);

@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
-import { isSessionCreated, placeUnplacedRow, unplacedRows } from "./placeUnplacedRow";
+import { placeUnplacedRow, unplacedRows, whenOneIsToPlace, afterArrival } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
 import { reapSessionOnServer } from "../composables/restartSession";
@@ -49,7 +49,7 @@ import { useShownCells } from "../composables/useShownCells";
 import { terminalMove, type GridShortcut } from "../composables/gridShortcut";
 import { useGridKeys } from "../composables/useGridKeys";
 import { closeSettings, settingsOpen } from "../composables/settingsOpener";
-import { gridDeepLinkOf } from "./gridDeepLink";
+import { isGridLink } from "./gridDeepLink";
 import { useGridJumps } from "../composables/useGridJumps";
 import { usePaletteTerminals } from "../composables/usePaletteTerminals";
 import { usePaletteGridView } from "../composables/usePaletteGridView";
@@ -147,8 +147,12 @@ const orderUids = computed(() => orderedCells.value.map((c) => c.uid));
 // Links into the grid so far. What a sweep asked for before the last one is not placed: it would put other
 // cells in front of the linked one. Those sessions stay marked, for the next visit or the next push.
 let linksFollowed = 0;
+let cameByLink = false;
 const jumps = useGridJumps(state, cellsShown, () => orderUids.value, {
-  followed: () => (linksFollowed += 1),
+  followed: () => {
+    linksFollowed += 1;
+    cameByLink = true;
+  },
   place: (session, wanted) => nextTick(() => placeLinkedSession(session, wanted)),
 });
 const expandedUid = computed(() => zoomedUid(state.value));
@@ -757,12 +761,12 @@ async function placeLinkedSession(session: string, wanted: () => boolean): Promi
 // without a cell until they switched to Chat and back, or reloaded (Codex, PR #1193). This fires
 // on both: the first mount, and every return to /terminals from an overlay.
 watch(
-  onTerminalsRoute,
-  (onGrid) => {
+  // By name: from the office to the terminals is an arrival too, and the grid is in front all the while.
+  () => (onTerminalsRoute() ? router.currentRoute.value.name : null),
+  (screen) => {
     // A link brings its one cell to the front, so this arrival places no others.
-    const { name, query } = router.currentRoute.value;
-    const linked = name === "terminals" && gridDeepLinkOf(query) !== null;
-    if (onGrid && !linked) void adoptUnplacedSessions();
+    if (screen !== null) cameByLink = isGridLink(router.currentRoute.value);
+    if (screen !== null && !cameByLink) void adoptUnplacedSessions();
   },
   { immediate: true },
 );
@@ -776,15 +780,15 @@ watch(
 // of them would refetch many times a turn to learn nothing; the spawn is the one moment a session
 // can become unplaced. A create that arrives while the user is elsewhere in the app needs nothing
 // extra — the watcher adopts it on the way back.
-const { subscribe: subscribeSessions, onReconnect } = usePubSub();
-const unsubscribeSessions = subscribeSessions("sessions", (data) => {
-  if (isSessionCreated(data) && onTerminalsRoute()) void adoptUnplacedSessions();
-});
+const { subscribe: subscribeSessions, onConnect } = usePubSub();
+const adoptOnGrid = (): void => {
+  if (onTerminalsRoute()) void adoptUnplacedSessions();
+};
+const unsubscribeSessions = whenOneIsToPlace(subscribeSessions, adoptOnGrid);
 // pub/sub replays room membership on reconnect but not the events missed while disconnected, so a
 // spawn during a dropped socket would never be swept — the same re-sync useSessions does.
-const offReconnect = onReconnect(() => {
-  if (onTerminalsRoute()) void adoptUnplacedSessions();
-});
+// The first connection too, for what was announced between the sweep above and it: but an arrival by a link places no others.
+const offConnect = onConnect(afterArrival(() => cameByLink, adoptOnGrid));
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 const keepKeyboardInFront = useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn, jumps.pageTurnedByLink);
 useLateRemoteFocus(displayCells, expandedUid, () => listModeOn.value || officeMode.value, jumps.wentTo);
@@ -793,7 +797,7 @@ const closeNotice = useCellCloseNotice(
   (cell) => gridSaves.dropForClose(cell, dropCell),
   (session) => [sweepCloses, linkedCloses].forEach((closes) => closes?.add(session)),
 );
-onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
+onBeforeUnmount(() => [unsubscribeSessions, offConnect].forEach((stop) => stop()));
 
 // An agent drew something while NOTHING is enlarged: enlarge that cell and open its Canvas beside
 // it, the same reveal the unseen-canvas chip performs on click.

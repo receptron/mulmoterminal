@@ -26,6 +26,7 @@ import type { TerminalAgent } from "../../../common/sessionAgent.js";
 import { LAUNCH_TERMINAL_CHANNEL } from "../../../common/launchAgent.js";
 import { CLAUDE_CWD, SESSION_ID_RE } from "../../config/env.js";
 import { hostBotJobHandler, type SpawnBotJobPty } from "../botJobs/index.js";
+import { noteUserSession } from "../../session/user-sessions.js";
 
 export interface RemoteHostDeps {
   spawnClaudePty: SpawnClaudePty;
@@ -45,6 +46,7 @@ export interface RemoteHostDeps {
 const spawnChat = (spawnClaudePty: SpawnClaudePty, message: string) => {
   const sessionId = randomUUID();
   spawnClaudePty(sessionId, null, null, { initialPrompt: message });
+  noteUserSession(sessionId);
   markUnplacedSession(sessionId, "claude", true, ptys.get(sessionId)?.cwd);
   return { chatId: sessionId };
 };
@@ -57,6 +59,7 @@ const spawnChat = (spawnClaudePty: SpawnClaudePty, message: string) => {
 const spawnIssueSeed = async (spawnIssueSession: SpawnIssueSession, agent: TerminalAgent, cwd: string, seed: string, run: boolean): Promise<SpawnedSession> => {
   // The phone offers no account; its issue sessions run on the default login.
   const spawned = await spawnIssueSession(agent, cwd, seed, run, null);
+  noteUserSession(spawned.sessionId);
   markUnplacedSession(spawned.sessionId, spawned.agent, true, cwd);
   return spawned;
 };

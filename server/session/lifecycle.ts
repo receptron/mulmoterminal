@@ -55,13 +55,15 @@ import { cleanupSessionSettings } from "./session-settings.js";
 import { cleanupSessionDrops } from "./session-drops.js";
 import { runCompletionHook } from "./activity/completion-hooks.js";
 import { messageOf } from "../errors.js";
-import { tmuxKillSession } from "../infra/process/tmux.js";
+import { tmuxKill } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { noteBox } from "./left-in-box.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { isKeptForWork } from "./kept-for-work.js";
+import { noteClientLost } from "./agents-at-work.js";
+import { noteEnding } from "./pty/ending-ptys.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
 import type { OpenDialog } from "./activity/open-dialogs.js";
@@ -170,10 +172,11 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   scheduleReap(deps, id, decision.delayMs);
 }
 
-function reap(deps: SessionLifecycleDeps, id: string) {
+/** Whether what ran under it was told to end, and took it: false when it had no terminal here, or tmux did not end it. */
+function reap(deps: SessionLifecycleDeps, id: string): boolean {
   cancelReap(id);
   const entry = ptys.get(id);
-  if (!entry) return; // already reaped
+  if (!entry) return false; // already reaped
   ptys.delete(id);
   // An unpersisted new session vanishes with its pty; a persisted one stays
   // visible via its on-disk record.
@@ -228,6 +231,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
     activity.delete(id);
     hiddenSessions.delete(id); // the hidden flag rides with the record — see shouldForgetActivity
   }
+  let wasEnded = true;
   if (entry.tmux) {
     try {
       entry.term.kill();
@@ -238,10 +242,15 @@ function reap(deps: SessionLifecycleDeps, id: string) {
     // explicit close / idle reap actually stops the program (no orphan within a live
     // server). A server crash never runs this, so sessions survive that (the point).
     // One that may have survived still has its input box, and the text in it.
-    if (tmuxKillSession(id)) noteBox(id, false);
+    const kill = tmuxKill(id);
+    wasEnded = kill === "ended";
+    if (wasEnded) noteBox(id, false);
+    // It may work on where it was. tmux is not asked here, for it may not answer: the next look at the sessions tells.
+    else if (kill === "unknown") noteClientLost(id, entry);
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).
+    noteEnding(id, entry);
     killPty(entry.term, { label: `session ${id}` });
     noteBox(id, false);
   }
@@ -263,6 +272,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   // field. Publishing a second "worker-failed" message instead let the generic teardown
   // notification race ahead of the specific one, and beeped twice for one event (Codex, #1188).
   deps.publish(SESSIONS_CHANNEL, { id, working: false, event: "closed", failed: isFailedWorker(id) });
+  return wasEnded;
 }
 
 // Publish a session's current activity (working + waiting) to subscribers.

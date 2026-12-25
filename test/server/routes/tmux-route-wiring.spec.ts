@@ -23,8 +23,12 @@ describe("tmuxRouteDeps — the close route's production wiring (#3067)", () => 
     const entry: unknown = { tmux: true, ws: null, cwd: "/repo", agent: "claude" };
     if (!isEntry(entry)) throw new Error("fixture");
     ptys.set(ID, entry);
-    tmuxRouteDeps({ isAllowedOrigin: () => true, reap: vi.fn() }).requestCellClose(ID);
+    const withdraw = tmuxRouteDeps({ isAllowedOrigin: () => true, reap: vi.fn() }).requestCellClose(ID);
     expect(ptys.get(ID)?.closeRequested).toBe(true);
+    // The reap takes the entry out, and its exit reads the mark after that.
+    ptys.delete(ID);
+    withdraw();
+    expect(entry.closeRequested).toBe(false);
   });
 
   it("does nothing, and does not throw, for a session with no live entry", () => {

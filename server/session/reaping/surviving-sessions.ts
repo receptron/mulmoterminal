@@ -7,6 +7,7 @@
 import { byClearability, type SurvivingSession } from "../../../common/survivingSessions.js";
 import { isTerminalAgent, type TerminalAgent } from "../../../common/sessionAgent.js";
 import { tmuxAttachedCountsAsync, tmuxListSessionIdsAsync, tmuxSessionActivityAsync } from "../../infra/process/tmux.js";
+import { isKeptForWork } from "../kept-for-work.js";
 import { ptys, sessionCwd, devTerminalCwdsHydrated } from "../registry.js";
 import { sessionAttached } from "../dir-session.js";
 import { resumableSessionFacts } from "../list/resumable-sessions.js";
@@ -92,7 +93,7 @@ export async function survivingSessions(nowMs: number, idleReapDays: number): Pr
     reapable: (key, idleSeconds) =>
       reapableTmuxSession({
         attachedCount: tmuxCounts === null ? null : (tmuxCounts.get(key) ?? 0),
-        liveHere: ptys.has(key),
+        liveHere: ptys.has(key) || isKeptForWork(key),
         idleSeconds,
         idleThresholdSeconds,
         validId: SESSION_ID_RE.test(key),

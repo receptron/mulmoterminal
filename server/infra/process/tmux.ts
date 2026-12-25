@@ -578,9 +578,17 @@ export function tmuxReclaimUnansweringSession(id: string, cell: PsmuxReclaimCell
 // sweep cannot — it reports what it ended, and `server/index.ts` then deletes the settings file of
 // every session it was told about. A kill that failed silently would take a live session's file,
 // which can hold a provider's API token (CodeRabbit on #1486).
-export function tmuxKillSession(id: string): boolean {
-  return tmux(["kill-session", "-t", tmuxSessionTarget(id)]).status === 0;
+export const tmuxKillSession = (id: string): boolean => tmuxKill(id) === "ended";
+
+const NO_SUCH_SESSION = /^can't find session\b/im;
+
+/** "absent" when tmux said that it holds no such session, "unknown" when it did not end it and that is all there is to know. */
+export function tmuxKillFrom(result: { status: number | null; stderr: string }): "ended" | "absent" | "unknown" {
+  if (result.status === 0) return "ended";
+  return tmuxHoldsNothing(result) || (result.status === TMUX_USAGE_ERROR_STATUS && NO_SUCH_SESSION.test(result.stderr)) ? "absent" : "unknown";
 }
+
+export const tmuxKill = (id: string): ReturnType<typeof tmuxKillFrom> => tmuxKillFrom(tmux(["kill-session", "-t", tmuxSessionTarget(id)]));
 
 // The rendered contents of a session's pane — the visible screen plus `historyLines` of
 // scrollback above it — available even while the session is DETACHED and across a server
@@ -974,20 +982,25 @@ export async function tmuxPanePidsBySessionAsync(): Promise<Map<string, number[]
   return bySession;
 }
 
-/** Parse `#{session_name}<TAB>#{pane_current_path}` rows into the directories our panes stand in.
+/** Where one of our panes stands: null when the multiplexer names no directory for it. */
+export interface PaneCwd {
+  session: string;
+  cwd: string | null;
+}
+
+/** Parse `#{session_name}<TAB>#{pane_current_path}` rows into where our panes stand.
  *  The path is last and tab-separated because it may contain spaces. */
-export function parseTmuxPaneCwds(stdout: string): string[] {
+export function parseTmuxPaneCwds(stdout: string): PaneCwd[] {
   return stdout.split("\n").flatMap((line) => {
     const tab = line.indexOf("\t");
     if (tab === -1 || !line.slice(0, tab).startsWith(SESSION_PREFIX)) return [];
-    const cwd = line.slice(tab + 1).trim();
-    return cwd ? [cwd] : [];
+    return [{ session: line.slice(SESSION_PREFIX.length, tab), cwd: line.slice(tab + 1).trim() || null }];
   });
 }
 
 /** Where every pane of ours is standing now — a plain shell included, which no agent record knows
  *  about. Null when tmux could not answer; empty when it holds nothing. */
-export async function tmuxPaneCwdsAsync(): Promise<string[] | null> {
+export async function tmuxPaneCwdsAsync(): Promise<PaneCwd[] | null> {
   const r = await tmuxAsync(["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}"]);
   if (tmuxHoldsNothing(r)) return [];
   return r.status === 0 ? parseTmuxPaneCwds(r.stdout) : null;
@@ -1086,6 +1099,34 @@ const TMUX_NOT_INSTALLED = /^spawn tmux ENOENT/;
 export async function tmuxHeldIfInstalled(): Promise<string[] | null> {
   const result = await tmuxAsync(["list-sessions", "-F", "#{session_name}"]);
   return TMUX_NOT_INSTALLED.test(result.stderr) ? [] : tmuxSessionIdsFrom(result);
+}
+
+/** The sessions whose agent's own pane is still there: a shell the user has beside it keeps the session after the agent has
+ *  ended. Null and none as in `tmuxHeldIfInstalled`. */
+export async function tmuxAgentsHeld(): Promise<string[] | null> {
+  // Asked before anything else has looked for tmux, which one it is would not be known.
+  tmuxAvailable();
+  // psmux starts a pane without the recorder it is known by.
+  const command = tmuxIsPsmux() ? ["list-sessions", "-F", "#{session_name}"] : ["list-panes", "-a", "-F", `#{?${IS_AGENTS_PANE_FORMAT},#{session_name},}`];
+  const result = await tmuxAsync(command);
+  return TMUX_NOT_INSTALLED.test(result.stderr) ? [] : tmuxSessionIdsFrom(result);
+}
+
+// A session's own path moves with the client that attaches to it. An older tmux may not know the one the pane was started in.
+const AGENT_DIRS = ["pane_start_path", "pane_current_path", "session_path"];
+const AGENT_DIRS_FORMAT = AGENT_DIRS.map((name) => `#{${name}}`).join("\t");
+
+/** The directories each agent whose pane is still there is known to be in, by session. Null and none as in
+ *  `tmuxHeldIfInstalled`, and null as well when a directory is named so that the answer cannot be read. psmux does not say, so every session it holds is in here with no directory. */
+export async function tmuxAgentDirs(): Promise<Map<string, string[]> | null> {
+  tmuxAvailable();
+  if (tmuxIsPsmux()) return await tmuxHeldIfInstalled().then((held) => held && new Map(held.map((id) => [id, []])));
+  const result = await tmuxAsync(["list-panes", "-a", "-F", `#{?${IS_AGENTS_PANE_FORMAT},#{session_name}\t${AGENT_DIRS_FORMAT},}`]);
+  if (TMUX_NOT_INSTALLED.test(result.stderr)) return new Map();
+  const rows = tmuxSessionIdsFrom(result)?.map((row) => row.split("\t"));
+  // A name with a tab or a line break in it makes more fields, or fewer.
+  if (!rows?.every((fields) => fields.length === 1 + AGENT_DIRS.length)) return null;
+  return new Map(rows.map(([session = "", ...dirs]) => [session, dirs.filter((dir) => dir !== "")]));
 }
 
 // Ids of sessions that survived (e.g. across a crash), for startup visibility. An unreadable tmux

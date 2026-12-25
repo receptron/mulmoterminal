@@ -88,6 +88,7 @@ import { PROMPT_SUBMITTED_CHANNEL, type PromptSubmittedEvent } from "../common/p
 import { PTY_OPENED_CHANNEL, type PtyOpenedEvent } from "../common/ptyOpenedChannel.js";
 import { onPtyRegistered } from "./session/pty/pty-register.js";
 import { publishCellClosesOn } from "./session/cell-close-announce.js";
+import { publishUnplacedOn } from "./session/unplaced-announce.js";
 import { mountAppRoutes } from "./routes/app-routes.js";
 import { GUI_SERVER_ID } from "../common/toolGroups.js";
 import { onListening } from "./infra/http/on-listening.js";
@@ -433,7 +434,7 @@ const logMove = (sessionId: string, why: string, outcome: LimitRotationOutcome):
   if (outcome !== "not-rotated" && outcome !== "below-limit") console.log(`[token-rotation] ${sessionId} ${why}: ${outcome}`);
 };
 
-mountAppRoutes(app, {
+const startSavedWork = mountAppRoutes(app, {
   distDir: packagePath("dist"),
   outputBufferLimit: OUTPUT_BUFFER_LIMIT,
   isAllowedHost,
@@ -489,6 +490,7 @@ const listeners: readonly [http.Server, http.Server, http.Server] = [server, ...
 pubsub = createPubSub(listeners, isAllowedOrigin);
 onPtyRegistered((sessionId, entry) => pubsub?.publish(PTY_OPENED_CHANNEL, { sessionId, cwd: entry.cwd } satisfies PtyOpenedEvent));
 publishCellClosesOn((channel, data) => pubsub?.publish(channel, data));
+publishUnplacedOn((channel, data) => pubsub?.publish(channel, data));
 // The remote hosts' session rows onto this pub/sub (#3506), for the dots and sounds of remote cells.
 const remoteSessionsRelay = configuredRemoteSessionsRelay((channel, data) => pubsub?.publish(channel, data));
 followRemoteSessionChannels(pubsub, remoteSessionsRelay);
@@ -581,7 +583,7 @@ await publishedRowsHydrated;
 // Number(): PORT comes from the environment as a string, and the (port, host, cb) overload
 // takes a number — the (port, cb) form we used before accepted either.
 server.listen(Number(PORT), BIND_HOST, () => {
-  onListening({ server, loopbackServers, browserHostnames });
+  onListening({ server, loopbackServers, browserHostnames, startSavedWork });
   // A gateway's way in, when this server is someone's remote host (#3620).
   startTokenPort(APP_CONFIG_FILE, Number(PORT), BIND_HOST);
 });

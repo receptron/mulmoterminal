@@ -14,6 +14,8 @@ vi.mock("../../../../server/config/env.js", async (original) => {
   home.dir = mkdtempSync(path.join(tmpdir(), "asked-home-"));
   return { ...(await original<object>()), MULMOTERMINAL_HOME: home.dir, BIND_HOST: "::1", PORT: 34999 };
 });
+/** Written out: the questions of a server that listens there are in it already. */
+const ASKED_FILE = "asked-questions-34999-__1.json";
 const OPEN_ROUTE: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: process.pid, readonly: false, keyTable: "root" }] };
 const pane = vi.hoisted((): { route: KeyRoute; alone: boolean[]; startedHere: boolean[]; held: () => Promise<string[] | null> } => ({
   route: { pane: null, clients: null },
@@ -35,8 +37,8 @@ vi.mock("../../../../server/session/registry.js", async (original) => ({
 
 const { activity, ptys } = await import("../../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../../server/session/activity/dialog-record.js");
-const { askedQuestionsFileName, askedQuestionsFile, askedQuestions, forgetQuestionOf, forgetQuestionsOfClosed } =
-  await import("../../../../server/session/asked/asked-on-host.js");
+const { askedQuestionsFile, askedQuestions, forgetQuestionOf, forgetQuestionsOfClosed } = await import("../../../../server/session/asked/asked-on-host.js");
+const { perServerFile } = await import("../../../../server/infra/fs/saved-map.js");
 const { createAskedQuestions } = await import("../../../../server/session/asked/asked-questions.js");
 const { forgetClearedTranscript, markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
 const { rememberSessionClosed } = await import("../../../../server/session/closed-sessions.js");
@@ -75,10 +77,13 @@ describe("the file", () => {
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
   it("is one for each address, since servers can share a home, and one that any system can name", () => {
-    const names = ["127.0.0.1", "::1", "0.0.0.0"].flatMap((host) => [askedQuestionsFileName(host, 34567), askedQuestionsFileName(host, 34568)]);
+    const names = ["127.0.0.1", "::1", "0.0.0.0"].flatMap((host) =>
+      [34567, 34568].map((port) => path.basename(perServerFile("/home/me/.mulmoterminal", "asked-questions", host, port))),
+    );
     expect(names[0]).toBe("asked-questions-34567.json");
     expect(new Set(names).size).toBe(names.length);
     names.forEach((name) => expect(name).toMatch(/^[\w.-]+$/));
+    expect(path.basename(perServerFile("/h", "asked-questions", "::1", 34999))).toBe(ASKED_FILE);
   });
   it("is waited for when the server stops", async () => {
     const idle = vi.spyOn(askedQuestions, "idle");
@@ -453,7 +458,7 @@ it("drops at the start those of the sessions recorded as closed, one out of sigh
   await forgetQuestionsOfClosed();
   await whenSessionStatePersisted();
   expect(await askedQuestions.sessions()).toEqual([open]);
-  const saved: unknown = JSON.parse(await readFile(path.join(home.dir, askedQuestionsFileName("::1", 34999)), "utf8"));
+  const saved: unknown = JSON.parse(await readFile(path.join(home.dir, ASKED_FILE), "utf8"));
   expect(saved).toMatchObject([{ session: open }]);
   await askedQuestions.forget(open ?? "");
 });
@@ -475,7 +480,7 @@ it("drops the question of a session that tmux no longer holds, unless a terminal
   pane.held = () => new Promise((resolve) => setTimeout(() => resolve([]), 30));
   forgetQuestionOf(ID);
   await whenSessionStatePersisted();
-  expect(JSON.parse(await readFile(path.join(home.dir, askedQuestionsFileName("::1", 34999)), "utf8"))).toEqual([]);
+  expect(JSON.parse(await readFile(path.join(home.dir, ASKED_FILE), "utf8"))).toEqual([]);
   expect(await askedQuestions.of(ID)).toBeNull();
 });
 

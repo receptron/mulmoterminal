@@ -1,7 +1,7 @@
 // A link that brings a cell this browser already holds to the front: `/terminals?host=<id>&session=<id>`
 // (#4123). It shows one the grid has, exactly as paging to it or enlarging it would. The one cell it adds is for a
 // session of this machine that the server started and is still marked as waiting for one (useGridDeepLink).
-import type { LocationQuery, LocationQueryValue } from "vue-router";
+import type { LocationQuery, LocationQueryValue, RouteLocationNormalizedLoaded } from "vue-router";
 import { revealCell, zoomedUid, type Cell, type GridState } from "./gridTabs";
 import { isRemoteHost } from "./remoteCell";
 
@@ -68,3 +68,6 @@ export function followLinkedCell(follow: FollowedCell, state: GridState, order: 
   if (revealed.page === state.page) return { follow, state };
   return { follow: { ...follow, page: revealed.page }, state: revealed };
 }
+
+export const isGridLink = ({ name, query }: Pick<RouteLocationNormalizedLoaded, "name" | "query">): boolean =>
+  name === "terminals" && gridDeepLinkOf(query) !== null;

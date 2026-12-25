@@ -34,15 +34,7 @@ import { resetOfficeIntro } from "../office/officeSessions.js";
 import type { ToolResult } from "../session/types.js";
 import { GRID_LAYOUT_FILE } from "../config/grid-layout.js";
 import { armedReapIntervalHours } from "../session/reaping/reap-schedule.js";
-import {
-  getCwdPresets,
-  getMaxIssueSessions,
-  getRepoDirs,
-  getSessionIdleReapDays,
-  getQuestionPaneEnabled,
-  getTokenRotation,
-  getUsageGauge,
-} from "../config/config-routes.js";
+import { getCwdPresets, getRepoDirs, getSessionIdleReapDays, getQuestionPaneEnabled, getTokenRotation, getUsageGauge } from "../config/config-routes.js";
 import { loadDirConfig } from "../config/dir/dir-config.js";
 import { repoDirsFromPresets } from "../git/repo-dirs.js";
 import { sweepIdleSessionsAsync } from "../session/reaping/reap-idle-sessions.js";
@@ -59,26 +51,16 @@ import { mountRepoInsights, mountRepoRoutes } from "../routes/repo-routes.js";
 import { mountAgentAvailabilityRoutes } from "../routes/agent-availability-routes.js";
 import type { AgentAvailability } from "../../common/agentAvailability.js";
 import { mountIssueWorkRoutes } from "../routes/issue-work-routes.js";
-import { implementerSpawn, mountIssueSessionRoutes } from "./issue-session-routes.js";
-import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
-import type { IssueSession } from "./issueSessions.js";
-import { startIssueWork } from "../git/issue-work.js";
-import { forgeFromRepoEntry } from "../git/forge-host.js";
-import { startIssueSessionWatch } from "./issue-session-watch.js";
-import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDeps } from "./issue-session-close.js";
-import { closeSummary } from "./issueSessionClose.js";
-import { removeImplementerWorktree } from "../git/implementer-worktree.js";
-import { fetchBranchPr } from "../git/pr-of-branch.js";
-import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
-import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { IDLE_PROMPT_EVENT } from "../session/activity/activity-hook.js";
 import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
 import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
+import { mountIssueSessions } from "./issue-sessions-on-host.js";
+import { agentAtWorkOnHost, isAtWorkOnHost, isGoneOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
+import { requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
-import { keepIssueWork } from "./issue-work-kept.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
 import { defaultCloneOf } from "../../common/repoDirs.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
@@ -201,10 +183,11 @@ import { startEventLoopLag } from "../infra/process/event-loop-lag.js";
 import { workspaceForRoute } from "./routeParams.js";
 import { reviewWorkspaces } from "./review-workspaces.js";
 import { git } from "../git/worktrees.js";
-import { mulmoterminalHome } from "../infra/fs/mulmoterminal-home.js";
+import { reviewWorktreesRootDir } from "../config/worktree/worktree-task.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { mountDevUiRedirect } from "../infra/http/dev-ui-redirect.js";
 import { clientPort } from "../../common/client-port.js";
+import { cloneToWorkIn } from "../git/clone-to-work-in.js";
 
 export interface AppRouteDeps extends SessionActivityDeps {
   /** Which agents could be started, as checked once at server start (#2229). */
@@ -240,7 +223,7 @@ export interface AppRouteDeps extends SessionActivityDeps {
   spawnIssueSession: SpawnIssueSession;
   translateViaHiddenChat: ReturnType<typeof createTranslationWorker>["translateViaHiddenChat"];
   freshenRosterTitle: ReturnType<typeof createTitleManager>["freshenRosterTitle"];
-  reap: (id: string) => void;
+  reap: (id: string) => boolean;
   registerBackgroundSession: (id: string) => void;
 }
 
@@ -312,17 +295,16 @@ function mountMcpAndDevUi(app: Express, deps: AppRouteDeps): void {
 }
 
 /** A repository's declared review settings, or why there are none. */
-async function reviewSettingsOf(repo: string): Promise<ReviewSettings | string> {
-  const dir = await cloneOfRepo(repo);
-  const review = dir === null ? null : loadDirConfig(dir).review;
-  return review ?? reviewSettingsAnswer(repo, dir, null).message;
-}
+const reviewSettingsIn = (repo: string, dir: string | null): ReviewSettings | string =>
+  (dir === null ? null : loadDirConfig(dir).review) ?? reviewSettingsAnswer(repo, dir, null).message;
+
+const reviewSettingsOf = async (repo: string): Promise<ReviewSettings | string> => reviewSettingsIn(repo, await cloneOfRepo(repo));
 
 /** The worktrees MulmoTerminal starts reviewers in, on the PR's head. */
 function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
   return reviewWorkspaces({
     cloneOf: cloneOfRepo,
-    root: () => path.join(mulmoterminalHome(), "review-worktrees"),
+    root: reviewWorktreesRootDir,
     worktree: {
       git: (args, cwd) => git(args, cwd),
       exists: existsSync,
@@ -332,10 +314,12 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     spawn: deps.spawnIssueSession,
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
+    requireNoAgentIn,
   });
 }
 
-function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
+/** Answers what starts the work on the saved issues, for when the server has its address (issue-sessions-on-host.ts). */
+export function mountReviewRoutes(app: Express, deps: AppRouteDeps): () => void {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
   const ask = {
     spawned: spawnedSessions,
@@ -343,59 +327,31 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
     openQuestion: openQuestionIn(deps),
     ...holdOnHost(agentScreenText),
     turnReader: liveTurnReader,
+    runsUnopened: runsUnopenedOnHost,
     sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
-  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, "close").ended;
+  const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
     ...ask,
     loops,
     settingsOf: reviewSettingsOf,
     prState: fetchPrReviewState,
-    agentOf: (session) => ptys.get(session)?.agent,
-    close,
+    isRunning: isAtWorkOnHost,
+    agentOf: agentAtWorkOnHost,
+    close: async (session) => close(session).ended && (await isGoneOnHost(session)),
     workspaces,
   });
-  mountIssueSessions(app, deps, ask, { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) });
-}
-
-/** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
- *  review loops so an implementer's reviewers close with it. */
-function mountIssueSessions(
-  app: Express,
-  deps: AppRouteDeps,
-  ask: HoldNoticeDeps,
-  review: Pick<IssueSessionCloseDeps, "loops" | "close" | "dropWorkspace">,
-): void {
-  const issueSessions = new Map<string, IssueSession>();
-  const closeDeps = { sessions: issueSessions, ...review, removeWorktree: removeImplementerWorktree };
-  mountIssueSessionCloseRoute(app, closeDeps);
-  const isRunning = (session: string): boolean => ptys.has(session);
-  keepIssueWork({ sessions: issueSessions, loops: review.loops, isRunning });
-  mountIssueSessionRoutes(app, {
-    sessions: issueSessions,
-    isRunning,
-    isGitHub: (repo) => forgeFromRepoEntry(repo)?.kind === "github",
-    limit: getMaxIssueSessions,
-    cloneOf: cloneOfRepo,
-    startWork: (repo, issue, dir, spawnSeeded) => startIssueWork(repo, issue, dir, { spawnSeeded }),
-    spawn: implementerSpawn(deps.spawnIssueSession, worktreeGitRoots),
-    recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
-    markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
-    now: () => Date.now(),
-  });
-  startIssueSessionWatch({
-    sessions: issueSessions,
-    isRunning,
-    prOf: fetchBranchPr,
-    blocked: (session) => inputHeld(ask, session),
-    deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
-    tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
-    closeFinished: async (entry) => closeSummary(entry, await closeImplementer(closeDeps, entry)),
+  return mountIssueSessions(app, {
+    spawnIssueSession: deps.spawnIssueSession,
+    ask,
+    review: { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
+    cloneOf: cloneToWorkIn(cloneOfRepo),
+    reviewSettingsIn,
   });
 }
 
@@ -409,7 +365,8 @@ function mountRawBodyRoutes(app: Express): void {
   mountRemoteRawForwardRoutes(app, { remoteHosts: () => loadRemoteHosts(APP_CONFIG_FILE).hosts });
 }
 
-export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
+/** Answers what is to be called once the server listens. */
+export function mountAppRoutes(app: Express, deps: AppRouteDeps): () => void {
   // FIRST, before any route, parser or static file (request-gates.ts).
   mountRequestGates(app, deps);
   mountRawBodyRoutes(app);
@@ -443,7 +400,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
 
   // sendToSession / waitForSessionReply / reviewSettings / requestReview / endReview (#3404, #3407, #3409):
   // host tools, before the catch-all.
-  mountReviewRoutes(app, deps);
+  const startSavedWork = mountReviewRoutes(app, deps);
 
   mountPaneAndAskTools(app, deps);
 
@@ -477,10 +434,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // shared workspace, backing the @mulmoclaude/collection-plugin presentCollection
   // card and (later) the collections toolbar. The engine itself is configured below
   // once CLAUDE_CWD is the confirmed workspace.
-  mountCollectionRoutes(app);
-  mountCollectionActionIndex(app);
-  mountSelfContainmentRoutes(app);
-  mountSharedAppPreviewRoutes(app);
+  [mountCollectionRoutes, mountCollectionActionIndex, mountSelfContainmentRoutes, mountSharedAppPreviewRoutes].forEach((mount) => mount(app));
 
   // Read-only wiki routes (GET /api/wiki[?slug=] + /graph + /lint) over the shared
   // workspace, thin consumers of @mulmoclaude/core/wiki/server. Claude authors the wiki
@@ -594,6 +548,7 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   mountProcessesPageRoutes(app, deps);
   mountOverview(app, deps);
   mountGridLayoutRoutes(app, { file: GRID_LAYOUT_FILE, isAllowedOrigin: deps.isAllowedOrigin, attachedSessionIds });
+  return startSavedWork;
 }
 
 // The session-facing half: hooks, tool history, and everything the browser asks about a
@@ -858,9 +813,13 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
 }
 
 // The live entry's exit then tells its cell the session ended (#3067); nothing to mark without one.
-function markCloseRequested(id: string): void {
+function markCloseRequested(id: string): () => void {
   const entry = ptys.get(id);
-  if (entry) entry.closeRequested = true;
+  if (!entry) return () => undefined;
+  entry.closeRequested = true;
+  return () => {
+    entry.closeRequested = false;
+  };
 }
 
 // Moving a rotated session to the subscription a user picked on its cell's mark (#2950).

@@ -12,11 +12,13 @@ export interface TmuxRouteDeps {
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   isValidSessionId: (id: string) => boolean;
   // Reap a live session (kills its pty + tmux + cleanup); a no-op without a live entry.
-  reapSession: (id: string) => void;
+  /** Whether what ran in it was ended by this. */
+  reapSession: (id: string) => boolean;
   hasTmux: (id: string) => boolean;
-  killTmux: (id: string) => void;
+  killTmux: (id: string) => boolean;
   // Mark the live entry so its exit tells the cell the session ended (#3067); a no-op without one.
-  requestCellClose: (id: string) => void;
+  // What it answers takes the mark back, when the session could not be ended.
+  requestCellClose: (id: string) => () => void;
   // A deliberately ended session is never adopted later by a grid that did not have it open (#3055).
   markPlaced: (id: string) => void;
   // Remember the close, for a cell that connects without having heard of it (#4216).
@@ -48,20 +50,23 @@ type EndSessionDeps = Pick<
  *  a page that does not say, whose session may come back. */
 export type SessionEnd = "close" | "end" | "stop";
 
-/** End a session, and close its cell too on `close`; true once no tmux session is left.
+/** End a session, and close its cell too on `close`; `ended` is true once no tmux session is seen, which it is not either while
+ *  tmux does not answer. `wasKilled` says that this call is what ended it.
  *  `announced` settles once the close has been published, or it was decided not to publish it. */
-export function endTmuxSession(deps: EndSessionDeps, id: string, how: SessionEnd): { ended: boolean; announced: Promise<void> } {
+export function endTmuxSession(deps: EndSessionDeps, id: string, how: SessionEnd): { ended: boolean; wasKilled: boolean; announced: Promise<void> } {
   const closeCell = how === "close";
-  if (closeCell) deps.requestCellClose(id);
-  deps.reapSession(id); // live entry → kills pty + tmux + cleanup
-  if (deps.hasTmux(id)) deps.killTmux(id); // orphan (e.g. post-restart) → kill directly
-  deps.markPlaced(id);
+  const withdraw = closeCell ? deps.requestCellClose(id) : undefined;
+  const wasReaped = deps.reapSession(id); // live entry → kills pty + tmux + cleanup
+  const wasKilled = (deps.hasTmux(id) && deps.killTmux(id)) || wasReaped; // orphan (e.g. post-restart) → kill directly
   const ended = !deps.hasTmux(id);
+  // One that is still there goes on waiting for its cell, or keeps it: the user can end it nowhere else.
+  if (ended) deps.markPlaced(id);
+  else withdraw?.();
   // In this same turn: the reap has published the sessions, and a cell can connect before the announcement is out.
   if (closeCell && ended) deps.rememberClosed(id);
   if (how !== "stop" && ended) deps.forgetQuestion(id);
   // tmux still holding the id after the kill outranks any later answer, a failed list included.
-  return { ended, announced: closeCell && ended ? announceOnceTmuxLacks(id, deps.heldSessionIds, deps.announceCellClose) : Promise.resolve() };
+  return { ended, wasKilled, announced: closeCell && ended ? announceOnceTmuxLacks(id, deps.heldSessionIds, deps.announceCellClose) : Promise.resolve() };
 }
 
 export function mountTmuxRoutes(app: Express, deps: TmuxRouteDeps): void {

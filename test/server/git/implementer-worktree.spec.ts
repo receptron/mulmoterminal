@@ -29,6 +29,13 @@ function commit(dir: string, file: string): void {
   run(dir, "commit", "-m", file);
 }
 
+const removed = (worktree: string, branch: string, isInUse = false, repo: string | null = "o/r"): Promise<unknown> =>
+  removeImplementerWorktree(
+    { worktree, branch, repo: "O/r" },
+    // Of any other directory they say what would leave it.
+    { isInUse: async (dir) => dir !== worktree || isInUse, repoOf: async (dir) => ({ repo: dir === worktree ? repo : "not/it" }) },
+  );
+
 describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
   let home: string;
   let repo: string;
@@ -65,8 +72,10 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
     "removes a pushed worktree and its local branch, and leaves the remote branch",
     async () => {
       const wt = await worktreeWithPushedCommit();
+      // Git tells the two apart by a longer name of the branch.
+      run(repo, "tag", wt.branch);
       expect(await worktreeFacts(wt.path)).toEqual({ exists: true, dirty: false, unpushed: 0 });
-      expect(await removeImplementerWorktree(wt.path)).toEqual({ removed: true });
+      expect(await removed(wt.path, wt.branch)).toEqual({ removed: true });
       expect(existsSync(wt.path)).toBe(false);
       expect((await git(["branch", "--list", wt.branch], repo)).stdout.trim()).toBe("");
       expect((await git(["branch", "--list", wt.branch], remote)).stdout.trim()).not.toBe("");
@@ -79,7 +88,7 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
     async () => {
       const wt = await worktreeWithPushedCommit();
       commit(wt.path, "later.txt");
-      expect(await removeImplementerWorktree(wt.path)).toEqual({ removed: false, reason: "it has commits no remote has (1)" });
+      expect(await removed(wt.path, wt.branch)).toEqual({ removed: false, reason: "it has commits no remote has (1)" });
       expect(existsSync(wt.path)).toBe(true);
     },
     GIT_TEST_TIMEOUT_MS,
@@ -91,7 +100,7 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
       const wt = await createWorktree(repo, "thing", 8);
       if (!wt) throw new Error("expected a worktree");
       commit(wt.path, "work.txt");
-      expect(await removeImplementerWorktree(wt.path)).toEqual({ removed: false, reason: "it has commits no remote has (1)" });
+      expect(await removed(wt.path, wt.branch)).toEqual({ removed: false, reason: "it has commits no remote has (1)" });
       expect(existsSync(wt.path)).toBe(true);
     },
     GIT_TEST_TIMEOUT_MS,
@@ -102,20 +111,35 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
     async () => {
       const wt = await worktreeWithPushedCommit();
       writeFileSync(path.join(wt.path, "scratch.txt"), "x");
-      expect(await removeImplementerWorktree(wt.path)).toEqual({ removed: false, reason: "it has uncommitted changes" });
+      expect(await removed(wt.path, wt.branch)).toEqual({ removed: false, reason: "it has uncommitted changes" });
       expect(existsSync(wt.path)).toBe(true);
     },
     GIT_TEST_TIMEOUT_MS,
   );
 
+  it(
+    "keeps a worktree somebody works in now, or that another branch was checked out in",
+    async () => {
+      const wt = await worktreeWithPushedCommit();
+      expect(await removed(wt.path, wt.branch, true)).toMatchObject({ removed: false, reason: expect.stringContaining("a terminal is open in it") });
+      expect(await removed(wt.path, wt.branch, false, "o/other")).toMatchObject({ removed: false, reason: expect.stringContaining("checkout of O/r") });
+      expect(await removed(wt.path, wt.branch, false, null)).toMatchObject({ removed: false });
+      run(wt.path, "checkout", "-b", "the-users-own");
+      expect(await removed(wt.path, wt.branch)).toMatchObject({ removed: false, reason: expect.stringContaining("another branch") });
+      expect(existsSync(wt.path)).toBe(true);
+      expect((await git(["branch", "--list", "the-users-own"], repo)).stdout).toContain("the-users-own");
+    },
+    GIT_TEST_TIMEOUT_MS,
+  );
+
   it("does nothing for a worktree that is already gone", async () => {
-    expect(await removeImplementerWorktree(path.join(home, "nowhere"))).toEqual({ removed: false, reason: "it is already gone" });
+    expect(await removed(path.join(home, "nowhere"), "issue/7")).toEqual({ removed: false, reason: "it is already gone" });
   });
 
   it("keeps a directory git cannot read", async () => {
     const plain = makeTempDir("mt-iw-plain-");
     try {
-      expect(await removeImplementerWorktree(plain)).toEqual({ removed: false, reason: "git could not say whether it holds unpushed work" });
+      expect(await removed(plain, "issue/7")).toEqual({ removed: false, reason: "git could not say whether it holds unpushed work" });
       expect(existsSync(plain)).toBe(true);
     } finally {
       rmDirRetrying(plain);

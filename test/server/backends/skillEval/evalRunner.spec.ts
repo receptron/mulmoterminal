@@ -2,7 +2,7 @@
 // A whole skill evaluation against a fake `claude` (#3438): what each attempt's folder holds, the
 // isolation flags, grading by command and by rubric, the record on disk, one run at a time, stopping,
 // and the routes that drive it.
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import express from "express";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +17,9 @@ import type { LibraryCaller } from "../../../../server/backends/library/library-
 import { jsonPost, routeCall } from "../../../helpers/routeCall";
 import { finishedSkillEvalRun } from "../../../helpers/finishedSkillEvalRun";
 import { authorWriteRules } from "../../../../server/backends/skillEval/evalWriteRulesOnDisk.js";
+
+const noteUserSession = vi.hoisted(() => vi.fn());
+vi.mock("../../../../server/session/user-sessions.js", () => ({ noteUserSession }));
 
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -367,6 +370,7 @@ describe("/api/skill-evals", () => {
     });
     const answer = await routeCall(server)("/api/skill-evals/author", jsonPost({ slug: "weekly", dir: projectDir }));
     expect(answer.body).toEqual({ chatId: "s1", agent: "claude" });
+    expect(noteUserSession.mock.calls).toEqual([["s1"]]);
     const file = path.join(projectDir, ".claude", "skills", "weekly", "SKILL.md");
     expect(spawned).toEqual([
       [

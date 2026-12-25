@@ -22,6 +22,8 @@ const order: string[] = [];
 const outcome = { tmux: true, reattached: false, pid: 1, throws: false, psmux: false };
 
 vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
+  ptyWouldReattach: () => outcome.reattached,
+  SpawnRefusedError: class extends Error {},
   ptySpawn: (sessionId: string, file: string, args: string[], cwd: string, persistent: boolean, options?: PtySpawnEnv) => {
     order.push("ptySpawn");
     spawnCalls.push({ sessionId, file, args, cwd, persistent, options });
@@ -60,6 +62,8 @@ vi.mock("../../../../server/session/registry.js", () => ({
 }));
 
 const { startAgentPty } = await import("../../../../server/session/pty/agent-pty-start.js");
+const { startAlone } = await import("../../../../server/session/alone-in-dir.js");
+const { heldSessions } = await import("../../../../server/session/agents-at-work.js");
 const { activity, permissionAsks, ptys } = await import("../../../../server/session/registry.js");
 const { otherWriteCount, noteOtherWrite, watchedDialog, watchOtherWrites } = await import("../../../../server/session/write-to-session.js");
 
@@ -81,7 +85,7 @@ const generateStart = (index: number) => {
   return {
     sessionId: `11111111-2222-4333-8444-${String(index).padStart(12, "0")}`,
     ws: null,
-    cwd: pick(["/w", "/home/me/project", "/tmp/with space"]),
+    cwd: pick(["/w", "/w/me/project", "/tmp/with space"]),
     agent: pick(TERMINAL_AGENTS),
     file: pick(["claude", "ollama", "/usr/local/bin/cursor-agent"]),
     args: pick([[], ["--resume", "abc"], ["launch", "claude", "--", "--session-id", `s${index}`]]),
@@ -114,6 +118,27 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("startAgentPty", () => {
+  it("starts nothing for one that is to be alone where another has come", async () => {
+    const start = { ...generateStart(0), cwd: "/wt/another came" };
+    ptys.set("another", { cwd: start.cwd, agent: "claude" } as never);
+    await expect(startAlone(start.sessionId, start.cwd, async () => startAgentPty(start))).rejects.toThrow("already works in");
+    expect(spawnCalls).toEqual([]);
+    expect(ptys.has(start.sessionId)).toBe(false);
+  });
+
+  // It can lose this terminal before anything has looked, and a shell left beside it must not count as the agent for ever.
+  it.each([
+    ["started under the recorder", { reattached: false, psmux: false }, true],
+    ["attached to, which may be of a version before the recorder", { reattached: true, psmux: false }, false],
+    ["started in psmux, which has none", { reattached: false, psmux: true }, false],
+  ])("notes at once that an agent's end can be told by its pane, for one %s", (_what, how, isNoted) => {
+    const noteRecorded = vi.spyOn(heldSessions, "noteRecorded").mockImplementation(() => undefined);
+    Object.assign(outcome, { tmux: true, throws: false, ...how });
+    const start = generateStart(0);
+    startAgentPty(start);
+    expect(noteRecorded.mock.calls).toEqual(isNoted ? [[start.sessionId]] : []);
+  });
+
   it("hands every spawner's choices to the pty and the registry unchanged", () => {
     const agents = new Set<string>();
     for (let index = 1; index <= GENERATED_STARTS; index += 1) {
@@ -271,5 +296,31 @@ describe("a dialog open under this id", () => {
     // Not that it is idle by its record alone: tmux may not have answered in time, and it is the old process after all.
     expect(activity.get("left")).toEqual({ working: true, presumedIdle: true });
     expect([permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, undefined, 0]);
+  });
+});
+
+// Last: what was started alone is known for good, and the directories above would be compared with it.
+describe("startAgentPty beside one that the server started alone", () => {
+  it.each([
+    ["with no tmux", { tmux: false, psmux: false }],
+    ["in tmux", { tmux: true, psmux: false }],
+    ["in psmux", { tmux: true, psmux: true }],
+  ])("starts no agent there %s, but connects to one, and starts a shell", async (what, how) => {
+    Object.assign(outcome, { reattached: false, throws: false, ...how });
+    vi.spyOn(heldSessions, "isKnown").mockReturnValue(true);
+    const start = { ...generateStart(0), cwd: `/wt/lone ${what}`, agent: "cursor" as const };
+    const own = { ...start, sessionId: `own ${what}` };
+    await startAlone(own.sessionId, own.cwd, async () => startAgentPty(own));
+    expect(() => startAgentPty(start)).toThrow(`session ${own.sessionId} already works in ${start.cwd}`);
+    expect(spawnCalls).toHaveLength(1);
+    startAgentPty({ ...start, agent: "shell" });
+    outcome.reattached = true;
+    startAgentPty(start);
+    outcome.reattached = false;
+    // tmux would start what it is handed if the session went just now, so that is not the agent.
+    expect(spawnCalls.slice(1).map(({ file, args }) => [file, args])).toEqual([
+      [start.file, start.args],
+      [process.execPath, ["-e", ""]],
+    ]);
   });
 });

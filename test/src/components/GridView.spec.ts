@@ -42,7 +42,8 @@ vi.mock("../../../src/composables/usePubSub", () => ({
       pubsub.handlers.set(channel, set);
       return () => set.delete(cb);
     },
-    onReconnect: (cb: () => void) => {
+    onReconnect: () => () => {},
+    onConnect: (cb: () => void) => {
       pubsub.reconnects.add(cb);
       return () => pubsub.reconnects.delete(cb);
     },
@@ -1577,7 +1578,10 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
   // while the host is SITTING on the grid. The route never changes, so the sweep above never runs
   // and the live agent has no cell until something else forces a route change or a reload. The
   // spawn publishes `event: "created"` on the sessions channel — sweep on that.
-  it("adopts a session spawned while the user is already on the grid", async () => {
+  it.each([
+    ["is started", (id: string) => pubsub.push("sessions", { id, working: false, event: "created" })],
+    ["is to get a cell, whatever its agent told of its start", (id: string) => pubsub.push("session-unplaced", { sessionId: id })],
+  ])("adopts a session that %s while the user is already on the grid", async (_when, tell) => {
     const LIVE = "66666666-6666-6666-6666-666666666666";
     let rows: Array<{ id: string; agent: string; cwd: string }> = [];
     const realFetch = globalThis.fetch;
@@ -1593,7 +1597,7 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
 
     // The phone starts a chat: the server marks it unplaced and publishes the spawn.
     rows = [{ id: LIVE, agent: "claude", cwd: "/proj" }];
-    pubsub.push("sessions", { id: LIVE, working: false, event: "created" });
+    tell(LIVE);
     await flushPromises();
 
     const cells = w.findComponent(CellsStub).props("cells") as Array<{ session: string | null; cwd?: string | null }>;
@@ -1639,7 +1643,7 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
 
   // CodeRabbit, on this PR. pub/sub replays room membership on reconnect but not the events missed
   // while the socket was down, so a spawn during the outage raises no "created" anyone still hears.
-  it("sweeps on pub/sub reconnect", async () => {
+  it("sweeps on every pub/sub connection, the first included", async () => {
     const MISSED = "88888888-8888-8888-8888-888888888888";
     let rows: Array<{ id: string; agent: string; cwd: string }> = [];
     const realFetch = globalThis.fetch;

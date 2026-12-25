@@ -58,6 +58,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/agent/toolResult",
     "POST /api/apps/call",
     "POST /api/hook",
+    "POST /api/plugin/manageIssueQueue",
     "POST /api/hook/context",
     "POST /api/mcp-resolve",
     "POST /api/mcp/:group/:sessionId",

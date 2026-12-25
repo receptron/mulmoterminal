@@ -1,7 +1,7 @@
 // @vitest-environment node
 // closeIssueSession's pure half (#3428): who may close whom, and when a worktree may go.
 import { describe, it, expect } from "vitest";
-import { closeRefusal, closeSummary, parseCloseRequest, worktreeVerdict, type CloseResult } from "../../../server/routes/issueSessionClose.js";
+import { closeRefusal, closeSummary, isLeft, parseCloseRequest, worktreeVerdict, type CloseResult } from "../../../server/routes/issueSessionClose.js";
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
 
 const PARENT = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -53,6 +53,10 @@ describe("closeRefusal", () => {
     expect(closeRefusal(entry(), { ...request, force: true }, "someone-else")).toContain("another session");
   });
 
+  it("leaves one the issue queue started to the user", () => {
+    expect(closeRefusal(entry({ parent: null }), { ...request, force: true }, PARENT)).toContain("started by the issue queue");
+  });
+
   it("refuses one still at work unless forced", () => {
     expect(closeRefusal(entry({ finished: null }), request, PARENT)).toContain("still working on owner/repo#7");
     expect(closeRefusal(entry({ finished: null }), { ...request, force: true }, PARENT)).toBeNull();
@@ -80,12 +84,19 @@ describe("worktreeVerdict", () => {
 });
 
 describe("closeSummary", () => {
-  const closed: CloseResult = { reviewersClosed: [], reviewersLeft: [], implementerClosed: true, worktree: { removed: true } };
+  const closed: CloseResult = { reviewersClosed: [], reviewersLeft: [], implementerClosed: true, kept: null, worktree: { removed: true } };
 
   it("names the worktree and local branch removed, and says the remote branch stays", () => {
     expect(closeSummary(entry(), closed)).toBe(
       `Closed implementer session ${IMPLEMENTER}. Removed its worktree /wt/7 and local branch issue/7-thing (the remote branch stays).`,
     );
+  });
+
+  it("sends nobody to closeIssueSession for one that no session started", () => {
+    const left: CloseResult = { ...closed, implementerClosed: false, worktree: null };
+    expect(closeSummary(entry(), left)).toContain("call closeIssueSession again");
+    expect(closeSummary(entry({ parent: null }), left)).not.toContain("closeIssueSession");
+    expect(closeSummary(entry({ parent: null }), left)).toContain("the user can close its cell");
   });
 
   it("says why a worktree was kept", () => {
@@ -105,8 +116,26 @@ describe("closeSummary", () => {
     expect(text).toContain(`Could not close implementer session ${IMPLEMENTER}: call closeIssueSession again, or close its cell by hand.`);
     expect(text).toContain("Left its worktree /wt/7, since its cell is still open.");
   });
+});
 
-  it("leaves the branch out when there is none", () => {
-    expect(closeSummary(entry({ branch: null }), closed)).toContain("Removed its worktree /wt/7.");
+describe("isLeft", () => {
+  const gone = worktreeVerdict({ exists: false, dirty: null, unpushed: null });
+  const goneReason = gone.remove ? "" : gone.reason;
+  const whole = { reviewersClosed: ["r"], reviewersLeft: [], implementerClosed: true, kept: null, worktree: { removed: true as const } };
+
+  it.each<[string, Partial<CloseResult>, boolean]>([
+    ["everything is gone", {}, false],
+    ["a reviewer is still there", { reviewersLeft: ["r"] }, true],
+    ["its worktree is still there", { worktree: { removed: false, reason: "it has uncommitted changes" } }, true],
+    ["its cell is still open", { implementerClosed: false, worktree: null }, true],
+    ["its worktree was removed before", { worktree: { removed: false, reason: goneReason } }, false],
+    ["the user has opened it again", { implementerClosed: false, worktree: null, kept: "it is theirs" }, false],
+    [
+      "the user has opened it again, and a reviewer is still there",
+      { reviewersLeft: ["r"], implementerClosed: false, worktree: null, kept: "it is theirs" },
+      true,
+    ],
+  ])("is asked when %s", (_what, over, expected) => {
+    expect(isLeft({ ...whole, ...over })).toBe(expected);
   });
 });

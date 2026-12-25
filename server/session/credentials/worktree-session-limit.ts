@@ -11,7 +11,11 @@
 
 import { isManagedWorktree, repoRoot } from "../../git/worktrees.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
-import { tmuxAttachedCountsAsync } from "../../infra/process/tmux.js";
+import { certainCopilotSessionsForCwd } from "../../agents/copilot/copilot-sessions.js";
+import { tmuxAgentDirs, tmuxAttachedCountsAsync, tmuxHeldIfInstalled } from "../../infra/process/tmux.js";
+import { devTerminalCwdsHydrated, ptys, refreshAgentConversations, sessionCwd } from "../registry.js";
+import { isIn, agentHereIn, worksAlready } from "../alone-in-dir.js";
+import { heldSessions } from "../agents-at-work.js";
 import { dirSession, survivorSnapshot, type DirSession } from "../dir-session.js";
 
 export interface WorktreeOccupancy {
@@ -35,6 +39,35 @@ export async function worktreeOccupancy(cwd: string): Promise<WorktreeOccupancy>
   if (!repo || !isManagedWorktree(repo, cwd)) return NOT_A_WORKTREE;
   const [tmuxCounts, running] = await Promise.all([tmuxAttachedCountsAsync(), survivorSnapshot()]);
   return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), running) };
+}
+
+/** The same for an issue's own worktree and a start that no user watches: rejects when it cannot be told, rather than take the
+ *  worktree for free. */
+export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> {
+  // Before what runs is asked, as in survivorSnapshot.
+  await refreshAgentConversations();
+  const [held, tmuxCounts] = await Promise.all([tmuxHeldIfInstalled(), tmuxAttachedCountsAsync()]);
+  if (held === null) throw new Error("tmux did not say which sessions run");
+  return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), new Set([...held, ...ptys.keys()]), certainCopilotSessionsForCwd) };
+}
+
+/** Rejects unless it is certain that no agent works in `dir`, for a start that no user watches. By where each is, so that one
+ *  counts too that no list of conversations shows. */
+export async function requireNoAgentIn(dir: string): Promise<void> {
+  // Looked at anew: one that was just closed may still be known as running.
+  const [inTmux] = await Promise.all([tmuxAgentDirs(), heldSessions.look(), devTerminalCwdsHydrated]);
+  if (inTmux === null) throw new Error("tmux did not say where its agents work");
+  const worker = agentHereIn(dir) ?? [...inTmux].find(([id, dirs]) => (dirs.length > 0 ? dirs : rememberedDir(id)).some((cwd) => isIn(dir, cwd)))?.[0];
+  if (worker !== undefined) throw worksAlready(worker, dir);
+}
+
+/** Where a session is that the terminal multiplexer names no directory for; nowhere when its terminal here has been asked. One
+ *  that nothing is known of could be anywhere, so nobody can be said to be alone while it is there. */
+function rememberedDir(id: string): string[] {
+  if (ptys.has(id)) return [];
+  const known = sessionCwd(id);
+  if (known === null) throw new Error(`it is not known where session ${id} works; it has to end first`);
+  return [known];
 }
 
 // Launches on their way into a directory but not yet visible as a pty, counted by canonical path.

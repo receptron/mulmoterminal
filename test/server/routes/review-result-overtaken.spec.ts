@@ -25,7 +25,10 @@ let toAuthor: string[];
 let reviewerHeld: boolean;
 let lookAtPr: () => Promise<void>;
 let startReviewer: ReviewLoopRouteDeps["workspaces"]["start"];
+let close: ReviewLoopRouteDeps["close"];
 let reviewerGone: boolean;
+/** The author runs in tmux with no terminal here, as after a restart of the server. */
+let authorUnopened: boolean;
 let unreadable: boolean;
 let rememberSent: ReturnType<typeof vi.spyOn>;
 /** While set, the look at the reviewer's reply does not come round again. */
@@ -58,9 +61,10 @@ beforeEach(async () => {
   toReviewer = async () => {};
   reply = lgtm();
   reviewerHeld = false;
-  [reviewerGone, unreadable, nextLook] = [false, false, null];
+  [reviewerGone, unreadable, nextLook, authorUnopened] = [false, false, null, false];
   lookAtPr = async () => {};
   startReviewer = vi.fn();
+  close = async () => true;
   const spawned = createSpawnedSessions();
   spawned.recordSpawn(REVIEWER, AUTHOR);
   rememberSent = vi.spyOn(spawned, "rememberSent");
@@ -81,8 +85,13 @@ beforeEach(async () => {
       await lookAtPr();
       return { open: true, head, ci: "passing" };
     },
-    agentOf: (session) => (reviewerGone && session === REVIEWER ? undefined : "codex"),
-    close: () => true,
+    isRunning: () => true,
+    runsUnopened: (session) => session === AUTHOR && authorUnopened,
+    agentOf: (session) => {
+      const hasNoTerminal = session === REVIEWER ? reviewerGone : authorUnopened;
+      return hasNoTerminal ? undefined : "codex";
+    },
+    close: (session) => close(session),
     workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
   const app = { post: (path: string, handler: Handler) => (routes[path] = handler) } as unknown as Express;
@@ -117,6 +126,20 @@ it("holds a result while the next round is being asked for, and types it when th
   refuse();
   expect(await next).toMatch(/nothing was sent/);
   await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/round 1\/3/)]));
+});
+
+it("keeps the review of an author that runs with no terminal here, and types its result once somebody opens it", async () => {
+  await firstRoundOver();
+  const loop = loops.get("owner/repo#7");
+  [authorUnopened, authorAway] = [true, false];
+  head = "b".repeat(40);
+  expect(await request()).toMatch(/Round 2 of/);
+  await vi.waitFor(() => expect(loop?.rounds).toHaveLength(2));
+  expect(loops.get("owner/repo#7")).toBe(loop);
+  await aWhile();
+  expect(toAuthor).toEqual([]);
+  authorUnopened = false;
+  await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/round 2\/3/)]));
 });
 
 it("types no request once the review is ended while the reviewer's screen is looked at", async () => {
@@ -218,4 +241,65 @@ it("does not say that the reviewer waits for the user once it has stopped, befor
   nextLook = null;
   look();
   await vi.waitFor(() => expect(toAuthor).toEqual([expect.stringMatching(/is no longer running/)]));
+});
+
+it("ends a reviewer that no review waits for any more before the next one is started", async () => {
+  await firstRoundOver();
+  await call("/api/plugin/endReview");
+  const order: string[] = [];
+  let started = (): void => {};
+  startReviewer = async () => {
+    order.push("start");
+    if (order.length > 1) return "no more";
+    await new Promise<void>((resolve) => (started = resolve));
+    return { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w" };
+  };
+  close = async () => {
+    await aWhile();
+    order.push("closed");
+    return true;
+  };
+  const ask = async () => routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: () => undefined });
+  const first = ask();
+  await vi.waitFor(() => expect(order).toEqual(["start"]));
+  await call("/api/plugin/endReview");
+  const next = ask();
+  await aWhile();
+  started();
+  await Promise.all([first, next]);
+  expect(order).toEqual(["start", "closed", "start"]);
+});
+
+it("starts no reviewer for a review that ended while it waited for the one before to be closed", async () => {
+  await firstRoundOver();
+  let closed = (): void => {};
+  close = () => new Promise((resolve) => (closed = () => resolve(true)));
+  const ending = call("/api/plugin/endReview");
+  const start = vi.fn<ReviewLoopRouteDeps["workspaces"]["start"]>(async () => "no worktree");
+  startReviewer = start;
+  let message = "";
+  const next = routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: (body) => (message = body.message) });
+  await vi.waitFor(() => expect(loops.size).toBe(1));
+  const endingToo = call("/api/plugin/endReview");
+  closed();
+  await Promise.all([ending, endingToo, next]);
+  expect(message).toContain("ended before its reviewer was started");
+  expect(start).not.toHaveBeenCalled();
+});
+
+it("starts the reviewer of another pull request while one waits for the reviewer before it to be closed", async () => {
+  await firstRoundOver();
+  let closed = (): void => {};
+  close = () => new Promise((resolve) => (closed = () => resolve(true)));
+  const ending = call("/api/plugin/endReview");
+  const next = routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: () => undefined });
+  await vi.waitFor(() => expect(loops.size).toBe(1));
+  const start = vi.fn<ReviewLoopRouteDeps["workspaces"]["start"]>(async () => "no worktree");
+  startReviewer = start;
+  let message = "";
+  await routes["/api/plugin/requestReview"]?.({ body: { ...TARGET, pr: TARGET.pr + 1 }, get: () => AUTHOR }, { json: (body) => (message = body.message) });
+  expect(message).toContain("no worktree");
+  expect(start).toHaveBeenCalledTimes(1);
+  closed();
+  await Promise.all([ending, next]);
 });

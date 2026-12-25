@@ -5,6 +5,8 @@
 // GUI-started chat gets, which is why spawnSeededSession is not reused as it stands. What each
 // agent needs to get there differs (codex and copilot take a flag, cursor's file has to be written
 // and approved first), so each has its own entry, kept in step with its cell in ws-routes.ts.
+import { startAlone } from "../alone-in-dir.js";
+import { giveNoCellBeside } from "../replaced-in-dir.js";
 import { randomUUID } from "node:crypto";
 import { isTerminalAgent, type TerminalAgent } from "../../../common/sessionAgent.js";
 import { accountsForAgent, isAccountAgent, type AccountAgent, type AgentAccount } from "../../../common/agentAccounts.js";
@@ -13,6 +15,7 @@ import { spawnModeFor } from "../scheduled/background-chat.js";
 import { issueSpawnOptions } from "./issue-spawn-options.js";
 import { syncDirectoryMcpForSpawnAsync } from "./setup/spawn-directory-mcp.js";
 import type { SpawnedSession } from "../../git/issue-work.js";
+import type { PtyEntry } from "../types.js";
 import type { SpawnAntigravityPty, SpawnClaudePty, SpawnCodexPty, SpawnCopilotPty, SpawnCursorPty, SpawnGrokPty, SpawnMusePty } from "./spawners.js";
 
 export interface IssueSessionSpawnDeps {
@@ -39,6 +42,10 @@ export interface IssueSessionSpawnDeps {
 /** `claudePermissionMode` starts a Claude session in that `--permission-mode` instead of the
  *  server's; the other agents have no such mode to start in, and start as they always do. */
 export interface IssueSessionOptions {
+  /** The new session's id, for a caller that has to write it down before the session is there. */
+  sessionId?: string;
+  /** Told once the seed was submitted, which for claude and codex is a while after the start. */
+  onSeedSent?: () => void;
   claudePermissionMode?: string;
   /** More `--allowedTools` entries for a Claude session (permission rules such as `Write(//dir/**)`).
    *  The other agents ignore it. */
@@ -54,6 +61,8 @@ export interface IssueSessionOptions {
   /** More paths codex's sandbox may write (the worktree's git metadata, for an implementer). The
    *  other agents ignore it. */
   writableRoots?: readonly string[];
+  /** Fail rather than start beside another agent in the directory. */
+  alone?: boolean;
 }
 
 /** `account` is an id `requestedIssueAccount` accepted for this agent, or null for the default login. */
@@ -79,7 +88,8 @@ interface SpawnRequest {
   writableRoots: readonly string[];
 }
 
-type AgentSpawn = (request: SpawnRequest, deps: IssueSessionSpawnDeps) => Promise<void>;
+/** Answers the terminal the seed is still to be typed into, if it is: the other agents get it as an argument. */
+type AgentSpawn = (request: SpawnRequest, deps: IssueSessionSpawnDeps) => Promise<PtyEntry | null>;
 
 /** The agent an issue-start request asked for. Absent means Claude, which is what every issue
  *  session was before the field existed; anything that is not an agent is refused (null) rather
@@ -117,29 +127,29 @@ const directoryGroupsSpawn =
   (pick: (deps: IssueSessionSpawnDeps) => SpawnAntigravityPty | SpawnGrokPty | SpawnMusePty): AgentSpawn =>
   async ({ sessionId, cwd, seed }, deps) => {
     pick(deps)(sessionId, null, null, cwd, { mcpGroups: await deps.groupsFor(cwd), initialPrompt: seed });
+    return null;
   };
 
 // A Record over the agents, so hosting a new one is a type error here rather than an issue start
 // that silently spawns Claude under its name.
 const AGENT_SPAWN: Record<TerminalAgent, AgentSpawn> = {
-  claude: async ({ sessionId, cwd, seed, run, claudePermissionMode, claudeAllowedTools, allTools }, deps) => {
+  claude: async ({ sessionId, cwd, seed, run, claudePermissionMode, claudeAllowedTools, allTools }, deps) =>
     deps.spawnClaudePty(
       sessionId,
       null,
       null,
       issueSpawnOptions(cwd, seed, run, { permissionMode: claudePermissionMode, allTools, allowedTools: claudeAllowedTools }),
-    );
-  },
-  codex: async ({ sessionId, cwd, seed, allTools, networkAccess, neverAsk, writableRoots }, deps) => {
+    ),
+  codex: async ({ sessionId, cwd, seed, allTools, networkAccess, neverAsk, writableRoots }, deps) =>
     deps.spawnCodexPty(sessionId, null, null, cwd, allTools, {
       ...(await perSpawnMcp(deps, cwd, seed, allTools)),
       ...(networkAccess ? { networkAccess } : {}),
       ...(neverAsk ? { neverAsk } : {}),
       ...(writableRoots.length > 0 ? { writableRoots } : {}),
-    });
-  },
+    }),
   copilot: async ({ sessionId, cwd, seed, allTools }, deps) => {
     deps.spawnCopilotPty(sessionId, null, null, cwd, allTools, await perSpawnMcp(deps, cwd, seed, allTools));
+    return null;
   },
   // Cursor loads only servers it has APPROVED, and an unapproved one is silently absent, so the file
   // is written and approved before the spawn — as its cell does (ws-routes.ts).
@@ -147,6 +157,7 @@ const AGENT_SPAWN: Record<TerminalAgent, AgentSpawn> = {
     const mcpGroups = await deps.groupsFor(cwd);
     await syncDirectoryMcpForSpawnAsync(sessionId, cwd, mcpGroups, deps.syncCursorMcp);
     deps.spawnCursorPty(sessionId, null, null, cwd, { mcpGroups, initialPrompt: seed });
+    return null;
   },
   antigravity: directoryGroupsSpawn((deps) => deps.spawnAntigravityPty),
   grok: directoryGroupsSpawn((deps) => deps.spawnGrokPty),
@@ -156,26 +167,30 @@ const AGENT_SPAWN: Record<TerminalAgent, AgentSpawn> = {
 export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIssueSession {
   const newSessionId = deps.newSessionId ?? randomUUID;
   return async (agent, cwd, seed, run, account, options = {}) => {
-    const sessionId = newSessionId();
+    const sessionId = options.sessionId ?? newSessionId();
     // Always a fresh session (a new id), so never the reattach a cell skips this for.
     await deps.reserveWorktreeEnv(cwd);
     // Bound BEFORE the spawn: the spawn reads the binding to choose the login it runs under.
     if (account !== null && isAccountAgent(agent)) await deps.bindAccount(agent, sessionId, account);
-    await AGENT_SPAWN[agent](
-      {
-        sessionId,
-        cwd,
-        seed,
-        run,
-        claudePermissionMode: options.claudePermissionMode,
-        claudeAllowedTools: options.claudeAllowedTools ?? [],
-        allTools: options.allTools === true,
-        networkAccess: options.networkAccess === true,
-        neverAsk: options.neverAsk === true,
-        writableRoots: options.writableRoots ?? [],
-      },
-      deps,
-    );
+    const request: SpawnRequest = {
+      sessionId,
+      cwd,
+      seed,
+      run,
+      claudePermissionMode: options.claudePermissionMode,
+      claudeAllowedTools: options.claudeAllowedTools ?? [],
+      allTools: options.allTools === true,
+      networkAccess: options.networkAccess === true,
+      neverAsk: options.neverAsk === true,
+      writableRoots: options.writableRoots ?? [],
+    };
+    const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
+    const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());
+    // With nothing awaited since the start: the prompt is typed as soon as the agent is ready.
+    const { onSeedSent } = options;
+    if (typedInto === null) onSeedSent?.();
+    else if (onSeedSent) typedInto.onPromptSent = onSeedSent;
+    if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
     // Only Claude can leave the seed as a draft; the rule is spawnModeFor's, not a second copy.
     return { sessionId, agent, seedRuns: spawnModeFor(agent, !run) !== "claude-draft" };
   };

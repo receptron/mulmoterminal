@@ -18,6 +18,7 @@ import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js"
 import { requestOriginAllowed } from "./same-origin-guard.js";
 import { requestBody } from "./requestBody.js";
 import { answer } from "./library-routes.js";
+import { noteUserSession } from "../session/user-sessions.js";
 
 export interface LibraryPromoteDeps {
   spawnSession: SpawnIssueSession;
@@ -32,6 +33,7 @@ export const isDirectory = async (dir: string): Promise<boolean> => (await stat(
 export async function startPromoteSession(res: Response, deps: LibraryPromoteDeps, cwd: string, turn: string): Promise<void> {
   try {
     const spawned = await deps.spawnSession("claude", cwd, turn, true, null, { claudePermissionMode: PROMOTE_PERMISSION_MODE });
+    noteUserSession(spawned.sessionId);
     res.json({ chatId: spawned.sessionId, agent: spawned.agent });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : "the session could not be started" });

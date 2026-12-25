@@ -1,6 +1,7 @@
 import { insertFor, unplacedCell, type GridState } from "./gridTabs";
 import { cellSlotKey } from "./cellSlotKey";
 import { isRecord } from "../../common/isRecord";
+import { SESSION_UNPLACED_CHANNEL } from "../../common/sessionUnplacedChannel";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { holdFocusOnNextAttach } from "../composables/useTerminalConnections";
 
@@ -12,8 +13,23 @@ const isUnplacedRow = (row: unknown): row is UnplacedRow => isRecord(row) && typ
 /** The row's cell is not to be shown, nor take the keyboard. */
 export const isQuiet = (row: UnplacedRow): boolean => row.reveal === false;
 
-/** The push for a session just started, the one moment it can come to be without a cell. */
-export const isSessionCreated = (data: unknown): boolean => isRecord(data) && data.event === "created";
+const isSessionCreated = (data: unknown): boolean => isRecord(data) && data.event === "created";
+
+type Subscribe = (channel: string, onMessage: (data: unknown) => void) => () => void;
+
+/** Calls `place` when a session may have come to be without a cell. Not every agent's start is announced as "created", and the
+ *  server can write down that it is to get a cell after that. */
+export function whenOneIsToPlace(subscribe: Subscribe, place: () => void): () => void {
+  const stops = [subscribe("sessions", (data) => isSessionCreated(data) && place()), subscribe(SESSION_UNPLACED_CHANNEL, place)];
+  return () => stops.forEach((stop) => stop());
+}
+
+/** `place` for each connection, but the first when the user has come to the grid by a link. */
+export function afterArrival(cameByLink: () => boolean, place: () => void): (isFirst: boolean) => void {
+  return (isFirst) => {
+    if (!isFirst || !cameByLink()) place();
+  };
+}
 
 export async function unplacedRows(): Promise<UnplacedRow[]> {
   const res = await fetchWithTimeout("/api/sessions/unplaced");
