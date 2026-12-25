@@ -5,6 +5,7 @@ import { readFirstJsonlRecord } from "../../infra/fs/jsonl-file.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { agentHome } from "../agent-homes.js";
 import { rolloutDayDirs } from "./codex-rollout-days.js";
+import { canBeginInTerminal } from "./codex-thread-origin.js";
 import { readFirstCodexPrompt } from "./codex-run-seed.js";
 import { startsWithSeed } from "../../session/scheduled/scheduled-run-seed.js";
 
@@ -15,6 +16,8 @@ const WATCH_POLL_MS = 1000;
 export interface CodexSessionMeta {
   id: string;
   cwd: string | null;
+  /** False for one that no session here can have begun, like a `codex exec`'s (codex-thread-origin.ts). */
+  canBeSessions: boolean;
 }
 
 // codex writes rollout transcripts under $CODEX_HOME/sessions/YYYY/MM/DD/. CODEX_HOME mirrors
@@ -31,7 +34,7 @@ function sessionMetaOf(doc: Record<string, unknown>): CodexSessionMeta | null {
   if (doc.type !== "session_meta" || !isRecord(doc.payload)) return null;
   const { id, cwd } = doc.payload;
   if (typeof id !== "string" || !UUID_RE.test(id)) return null;
-  return { id, cwd: typeof cwd === "string" ? cwd : null };
+  return { id, cwd: typeof cwd === "string" ? cwd : null, canBeSessions: canBeginInTerminal(doc.payload) };
 }
 
 export function parseSessionMetaLine(line: string): CodexSessionMeta | null {
@@ -137,7 +140,7 @@ export async function pickFreshSession(root: string, before: Set<string>, cwd: s
   // the same tick would otherwise both pass the filter above, both pick the same rollout, and both
   // map it to a different session — the duplicate attribution #1533 exists to prevent (Codex on
   // #1555).
-  const found = read.filter((x): x is { file: string; meta: CodexSessionMeta } => x.meta !== null && !claimed?.has(x.file));
+  const found = read.filter((x): x is { file: string; meta: CodexSessionMeta } => x.meta?.canBeSessions === true && !claimed?.has(x.file));
   const picked = soleFresh(found, cwd);
   if (!picked) return null;
   claimed?.add(picked.file);
@@ -161,7 +164,7 @@ export async function pickSeededSession(
   const read = await Promise.all(unknown.map(async (file) => ({ file, meta: await cachedMeta(file, scan), first: await readFirstCodexPrompt(file) })));
   read.filter((x) => x.first !== null && !startsWithSeed(seed, x.first)).forEach((x) => scan?.foreign.add(x.file));
   // Selected and claimed in one synchronous block, with the claim re-checked after the awaits (see pickFreshSession).
-  const mine = read.find((x) => x.meta !== null && !claimed?.has(x.file) && sameDir(x.meta.cwd, cwd) && startsWithSeed(seed, x.first));
+  const mine = read.find((x) => x.meta?.canBeSessions === true && !claimed?.has(x.file) && sameDir(x.meta.cwd, cwd) && startsWithSeed(seed, x.first));
   if (!mine?.meta) return null;
   claimed?.add(mine.file);
   return { ...mine.meta, file: mine.file };
