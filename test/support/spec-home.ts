@@ -4,14 +4,18 @@ import path from "node:path";
 import { TERMINAL_AGENTS } from "../../common/sessionAgent.js";
 import { agentHomeEnvVar } from "../../server/agents/agent-homes.js";
 
-/** Name a folder that would be used instead of one in the home. A run started from a cell inherits them. */
-export const FOLDER_OVERRIDES = [
+const PATH_OVERRIDES = [
   "MULMOTERMINAL_HOME",
   "CLAUDE_CWD",
   "MULMOCLAUDE_WORKSPACE_PATH",
   "XDG_DATA_HOME",
-  ...TERMINAL_AGENTS.map(agentHomeEnvVar),
-].filter((name) => name !== null);
+  "XDG_CONFIG_HOME",
+  "PSMUX_DATA_DIR",
+  "GIT_CONFIG_GLOBAL",
+];
+
+/** Each names a place to use instead of one in the home. A run started from a cell inherits them. */
+const FOLDER_OVERRIDES = [...PATH_OVERRIDES, ...TERMINAL_AGENTS.map(agentHomeEnvVar)].filter((name) => name !== null);
 
 /** What `os.homedir()` and `os.tmpdir()` read: the first names on Windows, the others everywhere else. */
 const HOME_NAMES = ["USERPROFILE", "HOME"];

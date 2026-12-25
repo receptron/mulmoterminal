@@ -2,8 +2,10 @@
 import { describe, it, expect, inject } from "vitest";
 import os from "node:os";
 import path from "node:path";
+import { TERMINAL_AGENTS } from "../../common/sessionAgent.js";
+import { agentHomeEnvVar } from "../../server/agents/agent-homes.js";
 import { DROPS_ROOT } from "../../server/session/session-drops.js";
-import { FOLDER_OVERRIDES, useSpecHome } from "./spec-home.js";
+import { useSpecHome } from "./spec-home.js";
 import { makeTempDir } from "./tempDir.js";
 
 describe("useSpecHome", () => {
@@ -16,8 +18,11 @@ describe("useSpecHome", () => {
   });
 
   it("drops every variable that names a folder outside the home, and no other", () => {
-    expect(FOLDER_OVERRIDES).toEqual(expect.arrayContaining(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CWD"]));
-    const env: NodeJS.ProcessEnv = Object.fromEntries([...FOLDER_OVERRIDES, "PATH"].map((name) => [name, "/elsewhere"]));
+    // Written out, so that one taken off the list is missed here.
+    const ours = ["MULMOTERMINAL_HOME", "CLAUDE_CWD", "MULMOCLAUDE_WORKSPACE_PATH", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "PSMUX_DATA_DIR", "GIT_CONFIG_GLOBAL"];
+    const agents = TERMINAL_AGENTS.map(agentHomeEnvVar).filter((name) => name !== null);
+    expect(agents).toContain("CLAUDE_CONFIG_DIR");
+    const env: NodeJS.ProcessEnv = Object.fromEntries([...ours, ...agents, "PATH"].map((name) => [name, "/elsewhere"]));
     const { home, temp } = useSpecHome(env, makeTempDir("mt-run-"));
     expect(env).toEqual({ PATH: "/elsewhere", HOME: home, USERPROFILE: home, TEMP: temp, TMP: temp, TMPDIR: temp });
   });
