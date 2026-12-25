@@ -165,6 +165,8 @@ describe("tmuxNewSessionArgs", () => {
     const dashdash = recording.indexOf("--");
     expect(recording[dashdash + 1]).toBe("/bin/sh");
     expect(recording.slice(-4)).toEqual(["mt-id1", "/bin/zsh", "-lc", "exec codex"]);
+    // What the user opens beside the program is told so by the session's own environment.
+    expect(recording.slice(0, dashdash).slice(-2)).toEqual(["-e", "MULMOTERMINAL_PROCESS=other"]);
   });
 
   it("passes no -e when there is no per-session environment", () => {

@@ -6,7 +6,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { antigravityHookBody, antigravityHookCommand, ANTIGRAVITY_HOOK_EVENTS } from "../../../../server/agents/antigravity/antigravity-hook.js";
+import {
+  antigravityHookBody,
+  antigravityHookCommand,
+  ANTIGRAVITY_HOOK_EVENTS,
+  isOfOtherAntigravity,
+} from "../../../../server/agents/antigravity/antigravity-hook.js";
 
 const AGY_OWN_ID = "11723809-6245-4649-a089-d243228ab19b";
 const base = { conversationId: AGY_OWN_ID, workspacePaths: ["/w", "/other"], modelName: "gemini-3.8-flash-high" };
@@ -47,6 +52,17 @@ describe("antigravityHookBody", () => {
 
   it("translates every event it registers", () => {
     ANTIGRAVITY_HOOK_EVENTS.forEach((event) => expect(antigravityHookBody(event, { ...base, invocationNum: 0 })).not.toBeNull());
+  });
+});
+
+describe("isOfOtherAntigravity", () => {
+  it.each([
+    { said: "other", other: true },
+    { said: "agent", other: false },
+    { said: "", other: false },
+    { said: undefined, other: false },
+  ])("answers $other for $said", ({ said, other }) => {
+    expect(isOfOtherAntigravity(said)).toBe(other);
   });
 });
 
@@ -91,6 +107,17 @@ describe.skipIf(process.platform === "win32")("antigravityHookCommand under sh",
   it("keeps an environment value with spaces as one argument", () => {
     run("Stop", { MULMOTERMINAL_SESSION_ID: "a b -X DELETE", MULMOTERMINAL_PORT: "4321" });
     expect(fs.readFileSync(record(), "utf8").split("\n")).toContain("x-mt-session:a b -X DELETE");
+  });
+
+  it("says which of the session's processes it runs in", () => {
+    const headerOf = (env: Record<string, string>): string | undefined => {
+      run("Stop", { MULMOTERMINAL_SESSION_ID: "sid-1", MULMOTERMINAL_PORT: "4321", ...env });
+      const sent = fs.readFileSync(record(), "utf8").split("\n");
+      return sent.find((line) => line.startsWith("x-mt-process:"));
+    };
+    expect(headerOf({ MULMOTERMINAL_PROCESS: "agent" })).toBe("x-mt-process:agent");
+    expect(headerOf({ MULMOTERMINAL_PROCESS: "other" })).toBe("x-mt-process:other");
+    expect(headerOf({})).toBe("x-mt-process:");
   });
 
   it("answers PreInvocation with an empty object", () => {
