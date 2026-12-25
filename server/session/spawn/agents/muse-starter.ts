@@ -7,12 +7,13 @@ import type { StarterAnswer } from "../../../agents/muse/muse-watch.js";
 import type { PtyEntry } from "../../types.js";
 
 export interface StarterProbe {
+  /** With `startedAt` in UTC: a local time comes twice when the clocks go back. */
   listProcesses: () => Promise<ProcessDetail[] | null>;
   /** Of the agents alone: a muse that the user runs in a shell beside one is not that session's. */
   agentPanes: () => Promise<Map<string, number[]> | null>;
 }
 
-const LIVE_PROBE: StarterProbe = { listProcesses: () => listProcessDetails(), agentPanes: () => tmuxPanePidsBySessionAsync(true) };
+const LIVE_PROBE: StarterProbe = { listProcesses: () => listProcessDetails({ TZ: "UTC0" }), agentPanes: () => tmuxPanePidsBySessionAsync(true) };
 
 type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };
 
@@ -33,7 +34,7 @@ export async function startedByOwn(sessionId: string, terminal: OwnTerminal, pro
   if (isAgent === null || isAgent === "over") return isAgent;
   const rows = await probe.listProcesses();
   if (rows === null) return null;
-  const startedAtMs = new Map(rows.filter(isAgent).map((row) => [row.pid, Date.parse(row.startedAt)]));
+  const startedAtMs = new Map(rows.filter(isAgent).map((row) => [row.pid, Date.parse(`${row.startedAt} UTC`)]));
   return ({ pid, recordedAtMs }) => {
     const startedAt = startedAtMs.get(pid);
     return startedAt !== undefined && recordedAtMs >= startedAt - START_SLACK_MS;

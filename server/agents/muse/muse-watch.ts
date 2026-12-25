@@ -11,8 +11,9 @@ import { readMuseStart, type MuseStart } from "./muse-start.js";
 export type StarterAnswer = ((start: MuseStart) => boolean) | "over" | null;
 
 export interface MuseWatch {
-  /** The ids that already belong to a session. */
-  claimed: Set<string>;
+  /** Whether it belongs to a session already, asked anew each time: a resume can take it while the look goes on. */
+  isTaken: (id: string) => boolean;
+  claim: (id: string) => void;
   isCancelled: () => boolean;
   /** Without one, the session goes on in tmux: nothing is guessed for it. */
   hasTerminal: () => boolean;
@@ -61,14 +62,14 @@ class MuseLook {
   async find(): Promise<Found | "over" | "taken" | undefined> {
     if (!this.watch.canTellStarter) return this.guessAmong([...(await snapshotMuseSessions(this.cwd))], () => true);
     const logs = await museLogsIn(this.cwd);
-    // The claimed ones too: when the first of ours is another's by now, a later one is not taken in its place.
+    // The taken ones too: when the first of ours is another's by now, a later one is not taken in its place.
     const open = [...logs.keys()].filter((id) => !this.anothers.has(id));
     await mapConcurrent(open, LOGS_AT_ONCE, (id) => this.read(id, logs.get(id) ?? null));
     const own = await this.ownAmong(open);
     if (own === "over") return own;
     if (own === null || !open.every((id) => this.isSettled(id))) return undefined;
     if (own === undefined) return this.guessAmong([...logs.keys()], (id) => this.reads.get(id)?.start === null);
-    return this.watch.claimed.has(own) ? "taken" : { id: own, isGuess: false };
+    return this.watch.isTaken(own) ? "taken" : { id: own, isGuess: false };
   }
 
   // Until then it may be the first of ours. muse itself drops a session whose log is gone when it starts.
@@ -99,7 +100,7 @@ class MuseLook {
   }
 
   private guessAmong(ids: readonly string[], isNameless: (id: string) => boolean): Found | undefined {
-    const fresh = ids.filter((id) => !this.before.has(id) && !this.watch.claimed.has(id));
+    const fresh = ids.filter((id) => !this.before.has(id) && !this.watch.isTaken(id));
     const [sole] = fresh;
     return sole !== undefined && fresh.length === 1 && isNameless(sole) ? { id: sole, isGuess: true } : undefined;
   }
@@ -126,9 +127,9 @@ export async function watchForMuseSession(
     // A pane is known as the agent's only a moment after the start.
     if (found === "taken" || (found === "over" && !isEarly())) return null;
     // From here to the claim nothing may be awaited: another look, or the end of this one, could come between.
-    const isStillGood = (it: Found) => !watch.claimed.has(it.id) && (!it.isGuess || (isEarly() && watch.hasTerminal()));
+    const isStillGood = (it: Found) => !watch.isTaken(it.id) && (!it.isGuess || (isEarly() && watch.hasTerminal()));
     if (typeof found === "object" && !watch.isCancelled() && isStillGood(found)) {
-      watch.claimed.add(found.id);
+      watch.claim(found.id);
       return found.id;
     }
     await pause(waitOf(timing, isEarly(), watch.hasTerminal()));

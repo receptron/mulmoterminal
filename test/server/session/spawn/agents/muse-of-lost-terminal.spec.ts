@@ -113,3 +113,14 @@ it("does not look again for a session whose conversation was found since the cal
   expect(remembered).toEqual([[id, FOUND, DIR]]);
   expect(argvs.at(-1)).toContain(FOUND);
 });
+
+it("knows a conversation as taken once any session is mapped to it, by a resume or by another server", async () => {
+  const { look } = await start(randomUUID());
+  const mapped = vi.spyOn(museConversations, "values");
+  expect(look.watch.isTaken(FOUND)).toBe(false);
+  mapped.mockImplementation(() => new Map([["other", { sessionId: "other", conversationId: FOUND, cwd: DIR, startedAt: 1 }]]).values());
+  expect(look.watch.isTaken(FOUND)).toBe(true);
+  mapped.mockRestore();
+  look.watch.claim(FOUND);
+  expect(look.watch.isTaken(FOUND)).toBe(true);
+});

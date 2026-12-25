@@ -34,12 +34,17 @@ import type { SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 // builder then places no seed at all.
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
+// The claims alone do not have one that was resumed by its own id, or that another server recorded.
+const isTakenMuseSession = (id: string): boolean =>
+  claimedMuseSessions.has(id) || [...museConversations.values()].some(({ conversationId }) => conversationId === id);
+
 export function createMuseSpawner(deps: SpawnDeps) {
   // Goes on without its terminal while tmux holds the session (#4329), but then takes only what is known to be its own.
   function captureMuseSession(sessionId: string, entry: PtyEntry, cwd: string, before: ReadonlySet<string>): void {
     const hasTerminal = () => isCurrentPty(sessionId, entry);
     watchForMuseSession(cwd, before, {
-      claimed: claimedMuseSessions,
+      isTaken: isTakenMuseSession,
+      claim: (id) => claimedMuseSessions.add(id),
       hasTerminal,
       isCancelled: () => !hasTerminal() && !isLostTerminal(sessionId, entry),
       startedByOwn: () => startedByOwn(sessionId, entry),

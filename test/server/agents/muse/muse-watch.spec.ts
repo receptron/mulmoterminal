@@ -55,7 +55,8 @@ const startedByOwn = async () => (start: MuseStart) => start.pid === OWN;
 /** Cancelled by itself after a while, as a look has no end of its own. */
 const opts = (claimed: Set<string>, over: Partial<MuseWatch> = {}): MuseWatch => {
   const end = Date.now() + 400;
-  return { claimed, isCancelled: () => Date.now() > end, startedByOwn, canTellStarter: true, hasTerminal: () => true, ...over };
+  const taking = { isTaken: (id: string) => claimed.has(id), claim: (id: string) => claimed.add(id) };
+  return { ...taking, isCancelled: () => Date.now() > end, startedByOwn, canTellStarter: true, hasTerminal: () => true, ...over };
 };
 const QUICK = { guessForMs: 200, intervalMs: 5, laterIntervalMs: 10, lostIntervalMs: 10 };
 /** For what is found in the end, however slow the machine is. */
