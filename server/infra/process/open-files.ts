@@ -17,6 +17,24 @@ export function parseLsofWritableNames(stdout: string): string[] {
   return names;
 }
 
+/** The pids that `lsof -F pa` lists with a descriptor open for writing. */
+export function parseLsofWriters(stdout: string): number[] {
+  const writers = new Set<number>();
+  let pid = 0;
+  stdout.split("\n").forEach((line) => {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("a") && WRITABLE.has(line.slice(1)) && Number.isInteger(pid) && pid > 0) writers.add(pid);
+  });
+  return [...writers];
+}
+
+/** The processes that have the file open for writing, or null when lsof named none: it exits non-zero alike for a file nobody
+ *  has open, one that is gone, and a listing it could not take. */
+export async function writersOf(file: string): Promise<number[] | null> {
+  const r = await spawnCaptureAsync("lsof", ["-n", "-P", "-w", "-F", "pa", "--", file], { timeoutMs: LSOF_TIMEOUT_MS });
+  return r.status === 0 ? parseLsofWriters(r.stdout) : null;
+}
+
 /** Every path the pids hold open for writing, or null when lsof could not give a whole answer: not
  *  installed (Windows), timed out, or cut short. A pid that exited before the call also makes lsof
  *  exit non-zero; reading that as "cannot tell" errs toward attributing nothing. */

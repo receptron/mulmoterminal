@@ -90,6 +90,9 @@ vi.mock("../../../../../server/session/spawn/agents/codex-open-rollout-recovery.
   findOpenCodexRollout: vi.fn(() => (mocks.probe ? mocks.probe() : Promise.resolve(mocks.openRollout))),
 }));
 
+const isWrittenByAnother = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("../../../../../server/session/spawn/agents/codex-rollout-writer.js", () => ({ isWrittenByAnother }));
+
 vi.mock("../../../../../server/agents/codex/codex-sessions.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../server/agents/codex/codex-sessions.js")>()),
   codexRolloutPath: (_root: string, id: string) => `/codex-root/rollout-${id}.jsonl`,
@@ -175,6 +178,13 @@ describe("createCodexSpawner", () => {
     expect(mocks.watcherRuns).toBe(1);
     expect(mocks.tracked).toEqual([]);
     expect(ptys.get(SID)?.agent).toBe("codex");
+  });
+
+  it("has the watch ask who writes a rollout, for this session and its own terminal", async () => {
+    const { watchForCodexSession } = await import("../../../../../server/agents/codex/codex-session.js");
+    const entry = spawn()(SID, null, null, "/w", false);
+    expect(await vi.mocked(watchForCodexSession).mock.calls.at(-1)?.[2]?.isAnothers?.(OPEN_ROLLOUT)).toBe(true);
+    expect(isWrittenByAnother).toHaveBeenLastCalledWith(SID, entry, OPEN_ROLLOUT);
   });
 
   // #3464: a cold resume reconnects with nothing but the session id, so the grants a server-started

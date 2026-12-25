@@ -216,6 +216,60 @@ describe("watchForCodexSession", () => {
   });
 });
 
+// A session that was never prompted has no rollout, so the only new one can be of a codex started outside (#4345).
+describe("watchForCodexSession and another codex's rollout", () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "mt-codex-"));
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    { how: "by timing", seed: null, prompts: [] },
+    { how: "by its seed", seed: "do it", prompts: [JSON.stringify({ type: "event_msg", payload: { type: "user_message", message: "do it" } })] },
+  ])("passes it over and takes its own that comes later, found $how", async ({ seed, prompts }) => {
+    const before = snapshotSessions(root);
+    const outside = writeRollout(root, UUID_A, "/work", prompts);
+    const claimed = new Set<string>();
+    const isAnothers = vi.fn(async (file: string) => {
+      if (file !== outside) return false;
+      writeRollout(root, UUID_B, "/work", prompts);
+      return true;
+    });
+    const found = await watchForCodexSession(root, before, { pollMs: 10, maxWaitMs: 5000, cwd: "/work", claimed, seed, isAnothers });
+    expect(found?.id).toBe(UUID_B);
+    expect([...claimed]).toEqual([found?.file]);
+    expect(isAnothers.mock.calls.filter(([file]) => file === outside)).toHaveLength(1);
+  });
+
+  it("leaves it to the session it belongs to while it asks", async () => {
+    const before = snapshotSessions(root);
+    const file = writeRollout(root, UUID_A, "/work");
+    const claimed = new Set<string>();
+    const opts = { pollMs: 10, cwd: "/work", claimed };
+    const asking = watchForCodexSession(root, before, {
+      ...opts,
+      maxWaitMs: 50,
+      isAnothers: async () => {
+        expect((await watchForCodexSession(root, before, { ...opts, maxWaitMs: 0 }))?.file).toBe(file);
+        return false;
+      },
+    });
+    expect(await asking).toBeNull();
+    expect(claimed.has(file)).toBe(true);
+  });
+
+  it("gives one rollout to only one of two watchers that ask at the same time", async () => {
+    const before = snapshotSessions(root);
+    writeRollout(root, UUID_A, "/work");
+    const opts = { pollMs: 10, maxWaitMs: 50, cwd: "/work", claimed: new Set<string>(), isAnothers: async () => false };
+    const found = await Promise.all([watchForCodexSession(root, before, opts), watchForCodexSession(root, before, opts)]);
+    expect(found.filter((one) => one !== null)).toHaveLength(1);
+  });
+});
+
 describe("watchForCodexSession over a long wait", () => {
   const ONE_SECOND_MS = 1000;
   const ONE_MINUTE_MS = 60 * ONE_SECOND_MS;

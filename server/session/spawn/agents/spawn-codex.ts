@@ -10,6 +10,7 @@ import { codexGuiMcpServers, guiMcpEnv } from "../setup/mcp-config.js";
 import { wantsCodexPermissionHook } from "../../../agents/codex/codex-hook.js";
 import { readSessionMeta, snapshotSessions, watchForCodexSession } from "../../../agents/codex/codex-session.js";
 import { findOpenCodexRollout } from "./codex-open-rollout-recovery.js";
+import { isWrittenByAnother } from "./codex-rollout-writer.js";
 import { mappedElsewhere, recordRolloutOfLost } from "./codex-lost-rollout.js";
 import { accountSpawnEnv, codexSessionRoot, codexSessionSkillsDir } from "../../session-home.js";
 import { codexRolloutPath } from "../../../agents/codex/codex-sessions.js";
@@ -54,10 +55,13 @@ interface RolloutSearch {
 // (stop once ITS pty is gone — the watch has no deadline, so a respawn under the same id must not
 // keep it alive) and capture the minted id so a later cold reconnect can
 // `codex resume <id>`. Attribution is unambiguous-only (see pickFreshSession), or by `seed` when the
-// session asked for it: only the rollout whose first prompt is that seed (pickSeededSession).
+// session asked for it: only the rollout whose first prompt is that seed (pickSeededSession). Either way
+// one that another codex is writing is passed over: a codex started outside can be the only one to appear.
 function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
   const { root, before, cwd, seed } = search;
-  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => ptys.get(sessionId) !== entry, seed })
+  const isCancelled = () => ptys.get(sessionId) !== entry;
+  const isAnothers = (file: string) => isWrittenByAnother(sessionId, entry, file);
+  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled, seed, isAnothers })
     .then((meta) => {
       if (!meta) return recordRolloutOfLost(sessionId, entry, search);
       claimedCodexRollouts.add(meta.file);

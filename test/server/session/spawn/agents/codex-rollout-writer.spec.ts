@@ -1,0 +1,75 @@
+// @vitest-environment node
+// Whose a new rollout is, from the process that writes it (#4345). True only when it is known to be another's.
+import { describe, it, expect, vi } from "vitest";
+import { isWrittenByAnother, type WriterProbe } from "../../../../../server/session/spawn/agents/codex-rollout-writer.js";
+
+vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: vi.fn() }));
+
+const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01";
+const FILE = "/home/.codex/sessions/2026/12/25/rollout-a.jsonl";
+const AGENT_PANE = 100;
+const OWN_CODEX = 102;
+const OTHER_PANE = 150;
+const BESIDE_CODEX = 151;
+const OUTSIDE_CODEX = 200;
+const SHARED_SERVER = 300;
+const EDITORS_SERVER = 400;
+
+const row = (pid: number, ppid: number, command: string) => ({ pid, ppid, command, cpuSeconds: 0, rssKb: 0, elapsedSeconds: 0, startedAt: "" });
+const ROWS = [
+  row(AGENT_PANE, 1, "/bin/sh -c recorder"),
+  row(OWN_CODEX, AGENT_PANE, "codex"),
+  row(OTHER_PANE, 1, "-zsh"),
+  row(BESIDE_CODEX, OTHER_PANE, "codex"),
+  row(OUTSIDE_CODEX, 1, "codex exec review"),
+  row(SHARED_SERVER, 1, "/opt/codex/bin/codex app-server --listen unix://"),
+  row(EDITORS_SERVER, 1, "/ext/bin/codex app-server"),
+];
+
+const probeWith = (writers: number[] | null, overrides: Partial<WriterProbe> = {}): WriterProbe => ({
+  writers: async () => writers,
+  listProcesses: async () => ROWS,
+  panePids: async (ofAgents) => new Map([[SID, ofAgents ? [AGENT_PANE] : [AGENT_PANE, OTHER_PANE]]]),
+  ...overrides,
+});
+const inTmux = { tmux: true, term: { pid: 9 } };
+const ask = (probe: WriterProbe, terminal = inTmux) => isWrittenByAnother(SID, terminal, FILE, probe);
+
+describe("isWrittenByAnother", () => {
+  it.each([
+    { whose: "the session's own agent", writers: [OWN_CODEX], another: false },
+    { whose: "a codex started outside", writers: [OUTSIDE_CODEX], another: true },
+    { whose: "a codex in another pane of the session", writers: [BESIDE_CODEX], another: true },
+    { whose: "the session's own and another", writers: [OUTSIDE_CODEX, OWN_CODEX], another: false },
+    { whose: "the server that every codex shares", writers: [SHARED_SERVER], another: false },
+    { whose: "the shared server and another", writers: [SHARED_SERVER, OUTSIDE_CODEX], another: false },
+    { whose: "a server that an editor started for itself", writers: [EDITORS_SERVER], another: true },
+    { whose: "nobody that lsof could name", writers: null, another: false },
+    { whose: "nobody", writers: [], another: false },
+    { whose: "a process that has ended since", writers: [999], another: false },
+  ])("answers $another for a rollout written by $whose", async ({ writers, another }) => {
+    expect(await ask(probeWith(writers))).toBe(another);
+  });
+
+  it("goes by every pane of a session whose agent has none marked as its own", async () => {
+    const panePids: WriterProbe["panePids"] = async (ofAgents) => (ofAgents ? new Map() : new Map([[SID, [OTHER_PANE]]]));
+    expect(await ask(probeWith([BESIDE_CODEX], { panePids }))).toBe(false);
+    expect(await ask(probeWith([OUTSIDE_CODEX], { panePids }))).toBe(true);
+  });
+
+  it.each([
+    { what: "tmux does not answer", overrides: { panePids: async () => null } },
+    { what: "tmux does not list the session", overrides: { panePids: async () => new Map() } },
+    { what: "the processes cannot be listed", overrides: { listProcesses: async () => null } },
+  ])("does not say it is another's when $what", async ({ overrides }) => {
+    expect(await ask(probeWith([OUTSIDE_CODEX], overrides))).toBe(false);
+  });
+
+  it("goes by the terminal's own process where there is no tmux", async () => {
+    const panePids = vi.fn(async () => null);
+    const direct = { tmux: false, term: { pid: AGENT_PANE } };
+    expect(await ask(probeWith([OWN_CODEX], { panePids }), direct)).toBe(false);
+    expect(await ask(probeWith([OUTSIDE_CODEX], { panePids }), direct)).toBe(true);
+    expect(panePids).not.toHaveBeenCalled();
+  });
+});
