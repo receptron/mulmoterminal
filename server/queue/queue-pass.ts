@@ -132,6 +132,14 @@ async function leaveToUser(deps: QueuePassDeps, item: QueuedIssue, pr: BranchPr 
   if (entry !== null) deps.ends().tell(entry, { kind: "reopened", pr }, "");
 }
 
+/** Trying to go on with it failed for the last time: it is left as it is, and its starter waits to be told. */
+async function tellWhenHeld(deps: QueuePassDeps, item: QueuedIssue, pr: number | null): Promise<void> {
+  const now = (await deps.saved.current()).get(issueKey(item));
+  const isHeld = now?.held === "session-ended" && now.run?.session === item.run?.session;
+  const entry = isHeld && !isAskedAgain(item) ? followed(now, "ended") : null;
+  if (entry !== null) deps.ends().tell(entry, { kind: "ended", pr }, "");
+}
+
 const UNREADABLE_FOR_MS = 30 * 60_000;
 /** Since when GitHub has not said what became of the pull request. */
 const unreadableSince = new WeakMap<QueuedIssue, number>();
@@ -162,7 +170,9 @@ async function goOnWith(deps: QueuePassDeps, seen: QueuedIssue): Promise<void> {
   if (isTooOften(item)) return giveUp(deps, item, TOO_OFTEN, { pr: pr?.number ?? null });
   if (deps.isStopping() || !deps.starter().hasPlace()) return;
   const said = await deps.starter().goOn(item, sinceMs);
-  if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (now) => notStarted(now, said));
+  if (typeof said !== "string") return;
+  if (deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (now) => notStarted(now, said));
+  await tellWhenHeld(deps, item, pr?.number ?? null);
 }
 
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {

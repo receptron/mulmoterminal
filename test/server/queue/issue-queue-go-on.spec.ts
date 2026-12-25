@@ -110,10 +110,17 @@ it("asks the user once it was interrupted again and again, whose word starts the
 it("is held with its worktree and branch when it cannot go on, and offers it again", async () => {
   goOn.mockRejectedValue(new Error("/wt/7 is not a worktree of /clone"));
   interrupted();
-  for (let time = 0; time < MAX_FAILED_STARTS; time += 1) await looked();
+  for (let time = 1; time < MAX_FAILED_STARTS; time += 1) await looked();
+  expect(told).not.toHaveBeenCalled();
+  for (let time = 0; time < 3; time += 1) await looked();
+  // Its starter may wait for nothing else.
+  expect(told.mock.calls).toEqual([["dispatcher", expect.stringMatching(/ended before[^]*start the next issue/)]]);
   expect(saved()).toMatchObject([
     { held: "session-ended", detail: expect.stringContaining("not a worktree"), run: { session: "s-7", worktree: "/wt/7", branch: "issue/7" } },
   ]);
+  expect(await world.queue.startHeld(onPage(7))).toBe(true);
+  for (let time = 0; time < MAX_FAILED_STARTS; time += 1) await looked();
+  expect([heldAs(7), told.mock.calls.length]).toEqual(["session-ended", 1]);
   goOn.mockReset().mockResolvedValue(undefined);
   expect(await world.queue.startHeld(onPage(7))).toBe(true);
   await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
