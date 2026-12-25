@@ -108,18 +108,24 @@ export function isAtWorkOnHost(session: string): boolean {
 /** It runs in tmux with no terminal here to type into. */
 export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(session) && heldSessions.has(session);
 
-type AgentHere = Pick<PtyEntry, "cwd"> & { agent: SessionAgent };
+type AgentHere = Pick<PtyEntry, "cwd" | "reattached"> & { agent: SessionAgent };
 const agentsWithoutClient = new Map<string, AgentHere>();
 
 /** Its terminal here is gone, and tmux still holds it. The terminal has to be given once it is forgotten. */
 export function noteClientLost(session: string, client: AgentHere | undefined = ptys.get(session)): void {
-  if (client !== undefined) agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd });
+  if (client !== undefined) agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd, ...(client.reattached === true && { reattached: true }) });
   heldSessions.note(session);
 }
 
 /** For one that runs on from before a restart of the server, which has had no terminal here. */
 export function noteAgentKept(session: string, agent: AgentHere): void {
-  if (runsUnopenedOnHost(session)) agentsWithoutClient.set(session, agent);
+  if (runsUnopenedOnHost(session)) agentsWithoutClient.set(session, { ...agent, reattached: true });
+}
+
+/** This server has opened the session again after it had ended, also when it has lost its terminal since. */
+export function isOpenedAnew(session: string): boolean {
+  const client = ptys.get(session) ?? agentsWithoutClient.get(session);
+  return client !== undefined && client.reattached !== true;
 }
 
 /** Where it works, while it runs with no terminal here. */

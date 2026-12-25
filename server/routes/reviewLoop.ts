@@ -29,6 +29,8 @@ export interface ReviewRound {
 /** A round that is with the reviewer, as much as it takes to wait for its answer again. */
 export interface AwaitedRound {
   head: string;
+  /** Whose replies hold the answer, also once it is no reviewer of the loop any more. */
+  askedOf: string;
   /** What the reviewer was sent, by which its answer is known. */
   sent: string;
   settings: ReviewSettings;
@@ -115,6 +117,8 @@ export function reviewerRefusal(loops: Iterable<ReviewLoop>, target: ReviewTarge
 }
 
 const hasReviewer = ({ reviewer }: ReviewLoop): boolean => reviewer !== "";
+
+export const readReply = (reviewer: string): string => `Read the review with waitForSessionReply {"session":"${reviewer}"} (it answers at once).`;
 
 /** Where the review of a reviewer that has ended is read. */
 export const readInComments = ({ repo, pr }: ReviewTarget): string =>
@@ -253,7 +257,7 @@ export function roundEndMessage(end: RoundEnd): string {
   const { loop, settings, now, timedOut } = end;
   const round = loop.rounds.at(-1);
   if (round === undefined) return "";
-  const readIt = hasReviewer(loop) ? `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).` : readInComments(loop);
+  const readIt = hasReviewer(loop) ? readReply(loop.reviewer) : readInComments(loop);
   const parts = [
     `[requestReview] ${loop.repo}#${loop.pr} round ${loop.rounds.length}/${settings.maxRounds}, reviewer ${settings.reviewer} (${hasReviewer(loop) ? "session " + loop.reviewer : "ended"}):`,
     `${verdictPhrase(round, timedOut)} on head ${short(round.head)}.`,

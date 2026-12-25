@@ -46,7 +46,8 @@ const isSettings = (value: unknown): value is ReviewSettings =>
   isText(value.skill) &&
   isReviewSkillName(value.skill);
 
-const isAwaited = (value: unknown): value is AwaitedRound => isRecord(value) && isText(value.head) && isText(value.sent) && isSettings(value.settings);
+const isAwaited = (value: unknown): value is AwaitedRound =>
+  isRecord(value) && isText(value.head) && isSession(value.askedOf) && isText(value.sent) && isSettings(value.settings);
 
 const isTarget = (value: Record<string, unknown>): boolean =>
   isText(value.repo) && isCount(value.pr) && isSession(value.author) && (value.reviewer === "" || isSession(value.reviewer));

@@ -31,6 +31,7 @@ import {
   reviewerRefusal,
   verdictFor,
   readInComments,
+  readReply,
   type ReviewLoop,
   type ReviewTarget,
 } from "./reviewLoop.js";
@@ -62,7 +63,7 @@ export interface ReviewWorkspaces {
   drop: (loop: ReviewLoop) => Promise<void>;
 }
 
-export interface ReviewLoopRouteDeps extends SessionAskRouteDeps, HoldNoticeDeps {
+export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettling">, HoldNoticeDeps {
   loops: Map<string, ReviewLoop>;
   /** After a loop was changed: it is to be there after a restart of the server. */
   saveLoops: () => void;
@@ -275,7 +276,11 @@ function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, s
   const round = loop.rounds.length + 1;
   loop.launches += 1;
   const dir = deps.dirOf(loop.reviewer);
-  Object.assign(loop, { agent: checked.settings.reviewer, awaited: { head: checked.head, sent, settings: checked.settings } }, dir === null ? {} : { dir });
+  Object.assign(
+    loop,
+    { agent: checked.settings.reviewer, lastSent: sent, awaited: { head: checked.head, askedOf: loop.reviewer, sent, settings: checked.settings } },
+    dir === null ? {} : { dir },
+  );
   deps.saveLoops();
   deps.spawned.rememberSent(loop.reviewer, sent);
   runRound(deps, { loop, settings: checked.settings, head: checked.head, sent, readTurn }).catch((err: unknown) =>
@@ -374,8 +379,8 @@ const NOT_SETTLED = "MulmoTerminal has just started and is still taking up the r
 function detachReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   // The server before had done so already.
   if (loop.reviewer === "") return;
+  if (loop.untold !== undefined) loop.untold = loop.untold.replace(readReply(loop.reviewer), readInComments(loop));
   Object.assign(loop, { reviewer: "", workspace: null });
-  if (loop.untold !== undefined) loop.untold = `${loop.untold} ${readInComments(loop)}`;
   deps.saveLoops();
 }
 
@@ -389,14 +394,14 @@ function adoptReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
 
 /** Goes on with one the server before left: waits for the answer to its round again, or tells what it had not told yet. */
 function resumeLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
-  const { reviewer, awaited } = loop;
-  if (deps.runsOn(reviewer)) adoptReviewer(deps, loop);
+  const { awaited } = loop;
+  if (deps.runsOn(loop.reviewer)) adoptReviewer(deps, loop);
   else detachReviewer(deps, loop);
   // Its author is gone: ended here, with its reviewer and worktree.
   if (liveLoop(deps, loopKey(loop)) !== loop) return;
   if (awaited !== undefined) {
     // It may have answered before it ended.
-    const readTurn = deps.savedTurnReader(reviewer, awaited.settings.reviewer, loop.dir);
+    const readTurn = deps.savedTurnReader(awaited.askedOf, awaited.settings.reviewer, loop.dir);
     runRound(deps, { loop, ...awaited, readTurn }).catch((err: unknown) =>
       console.error(`[requestReview] ${loopKey(loop)} could not go on: ${messageOf(err)}`),
     );
@@ -444,7 +449,8 @@ function mountEnd(app: Express, deps: ReviewLoopRouteDeps, settling: Settling): 
     if (loop === undefined) return res.json({ message: `No review of ${request.repo}#${request.pr} is running.` });
     if (loop.author !== caller) return res.json({ message: `Another session is running the review of ${loop.repo}#${loop.pr}.` });
     deps.loops.delete(key);
-    if (loop.reviewer === "" && !loop.running)
+    // The answer of one that has ended may still be looked for.
+    if (loop.reviewer === "" && (!loop.running || loop.awaited !== undefined))
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds. Its reviewer had ended already.` });
     if (loop.reviewer === "")
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} while its reviewer was starting; it is closed as it starts.` });

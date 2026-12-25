@@ -35,6 +35,10 @@ let reopened: Set<string>;
 /** A dialog is open in the author's terminal all the time. */
 let authorHeld: boolean;
 let unreadable: boolean;
+/** The replies of before take their time to be read. */
+let isReadSlow: boolean;
+/** Every state of the file. */
+let writes: string[];
 let readFrom: (string | undefined)[];
 let servers: Server[];
 
@@ -57,7 +61,9 @@ function server(): Server {
   const kept = keepReviewLoops({
     read: async () => (saved === null ? null : (JSON.parse(saved) as unknown)),
     write: async (records) => {
-      if (isUp) saved = JSON.stringify(records);
+      if (!isUp) return;
+      saved = JSON.stringify(records);
+      writes.push(saved);
     },
   });
   const sessions = createSpawnedSessions();
@@ -83,9 +89,12 @@ function server(): Server {
     holdMark: () => "",
     textLeft: () => false,
     turnReader: () => (unreadable ? "Cannot be read." : turn),
-    savedTurnReader: (_session, _agent, dir) => {
+    savedTurnReader: (session, _agent, dir) => {
       readFrom.push(dir);
-      return turn;
+      return async () => {
+        if (await whileUp(isReadSlow)) return new Promise(() => undefined);
+        return session === REVIEWER ? turn() : { prompt: null, reply: null };
+      };
     },
     runsOn: (session) => running.has(session) && !reopened.has(session),
     dirOf: (session) => `/dir/of/${session}`,
@@ -160,7 +169,7 @@ async function stoppedInRound1(): Promise<void> {
 
 beforeEach(() => {
   [saved, seed, reply, head, authorAway, isSettled, authorHeld] = [null, "", null, HEAD, false, true, false];
-  unreadable = false;
+  [unreadable, isReadSlow, writes] = [false, false, []];
   [reopened, readFrom] = [new Set(), []];
   [toAuthor, dropped, closed, servers] = [[], [], [], []];
   running = new Set([AUTHOR]);
@@ -198,6 +207,36 @@ describe("a round that was under way when the server stopped", () => {
     await server().resume();
     await told(1);
     expect(toAuthor[0]).toMatch(/Merge condition met/);
+  });
+
+  it("takes that answer also when one more server stopped while it was looking for it", async () => {
+    await stoppedInRound1();
+    running.delete(REVIEWER);
+    [reply, isReadSlow] = [LGTM, true];
+    const second = server();
+    await second.resume();
+    expect(await second.ask("requestReview")).toMatch(/still running/);
+    await second.stop();
+    isReadSlow = false;
+    await server().resume();
+    await told(1);
+    expect(toAuthor[0]).toMatch(/Merge condition met/);
+  });
+
+  it("can be ended while that answer is looked for", async () => {
+    await stoppedInRound1();
+    running.delete(REVIEWER);
+    isReadSlow = true;
+    const next = server();
+    await next.resume();
+    expect(await next.ask("endReview")).toMatch(/Its reviewer had ended already/);
+  });
+
+  it("is saved together with what the author sent for it", async () => {
+    await stoppedInRound1();
+    const states = writes.map((state) => JSON.parse(state) as ReviewLoop[]).filter((loops) => loops.some(({ awaited }) => awaited));
+    expect(states.length).toBeGreaterThan(0);
+    states.flat().forEach((loop) => expect(loop.lastSent).toBe(loop.awaited?.sent));
   });
 
   it("does not send the author to a reviewer that has ended for its review", async () => {
@@ -318,9 +357,8 @@ describe("a round that was under way when the server stopped", () => {
 });
 
 describe("a round that had ended", () => {
-  async function endedUntold(): Promise<void> {
-    authorAway = true;
-    reply = LGTM;
+  async function endedUntold(answer = LGTM): Promise<void> {
+    [authorAway, reply] = [true, answer];
     const first = server();
     await first.ask("requestReview");
     await vi.waitFor(() => expect(first.loops.get("owner/repo#7")).toMatchObject({ running: false, rounds: [{ head: HEAD }] }));
@@ -346,7 +384,7 @@ describe("a round that had ended", () => {
   });
 
   it("is read on the pull request when the reviewer has ended since, said once", async () => {
-    await endedUntold();
+    await endedUntold(`REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`);
     running.delete(REVIEWER);
     const second = server();
     await second.resume();
@@ -355,6 +393,7 @@ describe("a round that had ended", () => {
     await server().resume();
     await told(1);
     expect(toAuthor[0]?.match(/--comments/g)).toHaveLength(1);
+    expect(toAuthor[0]).not.toMatch(/waitForSessionReply/);
   });
 
   it("is told by the next server when a dialog kept it from the author all the time", async () => {

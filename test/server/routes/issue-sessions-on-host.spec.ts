@@ -502,6 +502,17 @@ it("starts the session of one that was interrupted again, where it was, and tell
   expect(world.worktreeOf.at(-1)).toEqual([{ clone: "/clone", repo: "o/r", branch: "issue/7" }, "/wt/7"]);
 });
 
+it("ends the reviews that the last agent of the session had asked for before it starts the next", async () => {
+  const session = await interrupted();
+  const dropped = vi.fn(async () => expect(world.spawned).toEqual([]));
+  const made = await server({ dropWorkspace: dropped });
+  made.loops.set("o/r#3", { ...loopOf(session), workspace: "/wt/review" });
+  made.loops.set("o/r#4", { ...loopOf(USER), pr: 4 });
+  await passed(() => expect(world.spawned).toHaveLength(1));
+  expect(dropped).toHaveBeenCalledTimes(1);
+  expect([...made.loops.keys()]).toEqual(["o/r#4"]);
+});
+
 it("leaves the session to the user when they have opened it again first, and types nothing into it", async () => {
   const session = await interrupted();
   leaveSaved({ state: "queued" });

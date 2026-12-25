@@ -11,7 +11,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ..
 
 const scratch = takeScratchHome("mt-review-kept-");
 const { reviewLoopsOnHost } = await import("../../../server/routes/review-loops-on-host.js");
-const { agentAtWorkOnHost, dirOfUnopened, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
+const { agentAtWorkOnHost, dirOfUnopened, noteClientLost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
 const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
 const { ptys } = await import("../../../server/session/registry.js");
@@ -70,6 +70,12 @@ it("takes one for running on only when no page has opened its session anew", () 
   expect(dirOf(loop.reviewer)).toBe("/review/7");
   ptys.set(loop.reviewer, { agent: "codex", cwd: "/review/7" } as never);
   expect(runsOn(loop.reviewer)).toBe(false);
+  // Its terminal here is lost since: it is still the one that was opened anew.
+  noteClientLost(loop.reviewer);
+  ptys.delete(loop.reviewer);
+  expect([runsUnopenedOnHost(loop.reviewer), runsOn(loop.reviewer)]).toEqual([true, false]);
+  noteClientLost(loop.reviewer, { agent: "codex", cwd: "/review/7", reattached: true });
+  expect(runsOn(loop.reviewer)).toBe(true);
 });
 
 it("writes what is under way to a file of this server's own by the time it exits, and finds it there again", async () => {

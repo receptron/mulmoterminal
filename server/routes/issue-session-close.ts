@@ -59,14 +59,16 @@ async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<{
  *  have opened it again, and nothing tells that from one that never ended: so it is closed only when nothing of it is left. */
 const maybeTheUsers = new WeakSet<IssueSession>();
 
+type WhoseReviews = Pick<IssueSession, "session">;
+
 /** The reviewers a close could not end. */
-const stillOpen = new WeakMap<IssueSession, ReviewLoop[]>();
+const stillOpen = new WeakMap<WhoseReviews, ReviewLoop[]>();
 
 /** The review loops the implementer ran, ended, and their reviewers closed with their worktrees. A
  *  loop whose reviewer is still starting names none yet (""); that start ends its reviewer itself
  *  once it sees the loop gone. A reviewer that could not be closed is tried again with the
  *  implementer, whose loop is over all the same. */
-async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSession, isForced: boolean): Promise<{ closed: string[]; left: string[] }> {
+async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseReviews, isForced: boolean): Promise<{ closed: string[]; left: string[] }> {
   const authored = [...deps.loops].filter(([, loop]) => loop.author === implementer.session);
   authored.forEach(([key]) => deps.loops.delete(key));
   const triedBefore = stillOpen.get(implementer) ?? [];
@@ -86,6 +88,12 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSes
   await Promise.all(closed.filter(isEmpty).map((loop) => deps.dropWorkspace(loop)));
   stillOpen.set(implementer, left);
   return { closed: closedSessions, left: reviewers.filter((reviewer) => !closedSessions.includes(reviewer)) };
+}
+
+/** For work that goes on in that session: its next agent knows nothing of the reviews the last one asked for. */
+export async function endReviewsOf(deps: IssueSessionCloseDeps, session: string): Promise<void> {
+  const { left } = await closeReviewers(deps, { session }, false);
+  if (left.length > 0) console.error(`[issue-queue] reviewers of session ${session} were not closed: ${left.join(", ")}`);
 }
 
 async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<WorktreeOutcome> {

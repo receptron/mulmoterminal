@@ -340,7 +340,6 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     now: () => Date.now(),
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
   };
-  mountSessionAskRoutes(app, ask);
   const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
   const workspaces = reviewerWorkspaces(deps);
   const reviews = mountReviewLoopRoutes(app, {
@@ -353,6 +352,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     close: async (session) => close(session).ended && (await isGoneOnHost(session)),
     workspaces,
   });
+  mountSessionAskRoutes(app, { ...ask, isSettling: reviews.isSettling });
   const work = mountIssueSessions(app, {
     spawnIssueSession: deps.spawnIssueSession,
     ask,

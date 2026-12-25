@@ -18,7 +18,7 @@ import type { ReviewSettings } from "../../common/reviewSettings.js";
 import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
 import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { mountIssueQueueTool } from "./issue-queue-routes.js";
-import { closeImplementer, mountIssueSessionCloseRoute, type CloseHow, type IssueSessionCloseDeps } from "./issue-session-close.js";
+import { closeImplementer, endReviewsOf, mountIssueSessionCloseRoute, type CloseHow, type IssueSessionCloseDeps } from "./issue-session-close.js";
 import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps } from "./issue-session-routes.js";
 import { closeFinished, startIssueSessionWatch, tellStarter, type IssueSessionWatchDeps } from "./issue-session-watch.js";
 import { keepIssueWork } from "./issue-work-kept.js";
@@ -80,7 +80,7 @@ const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsk
 
 /** Only once nothing of the session is left: a shell beside its agent would be given the prompt instead of a new agent. */
 const goOnOnHost =
-  ({ spawnIssueSession }: Pick<IssueSessionsHost, "spawnIssueSession">): IssueSessionRouteDeps["goOn"] =>
+  ({ spawnIssueSession }: Pick<IssueSessionsHost, "spawnIssueSession">, endReviews: (session: string) => Promise<void>): IssueSessionRouteDeps["goOn"] =>
   async ({ repo, agent, run, clone }, seed, onSeedSent, typeSeedUntilMs) => {
     const { session, worktree, branch } = run;
     const claim = claimLaunch(worktree);
@@ -90,6 +90,7 @@ const goOnOnHost =
         throw new Error(`something of session ${session} may still be there, such as a shell in its cell.${CLOSE_CELL_FIRST}`);
       await requireWorktreeOf({ clone, repo, branch }, worktree);
       await requireNoAgentIn(worktree);
+      await endReviews(session);
       await implementerSpawn(spawnIssueSession, worktreeGitRoots, true)(agent, worktree, seed, session, onSeedSent, typeSeedUntilMs);
       // Its cell may have been closed: an open grid gives it one again.
       await placedSessionsHydrated;
@@ -150,7 +151,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     newSessionId: randomUUID,
     startWork: startWorkOnHost,
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
-    goOn: goOnOnHost(host),
+    goOn: goOnOnHost(host, (session) => endReviewsOf(closeDeps, session)),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible,
     records: queue,

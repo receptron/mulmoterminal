@@ -26,20 +26,25 @@ export interface SessionAskRouteDeps {
   turnReader: (sessionId: string) => (() => Promise<TurnSnapshot>) | string;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
+  /** After a start of the server: it is still being found out whose the sessions of before are. */
+  isSettling: () => boolean;
   /** A fresh tag per send (askTag). */
   nonce: () => string;
 }
 
+const NOT_SETTLED = "MulmoTerminal has just started and is still finding out which sessions run; nothing was done. Call this again in a minute.";
+
 /** The calling session and the target it may address, or null once the refusal has been answered. */
-function addressed(req: Request, res: Response, tool: string, target: string, spawned: SpawnedSessions): string | null {
+function addressed(req: Request, res: Response, tool: string, target: string, deps: SessionAskRouteDeps): string | null {
   const caller = sessionIdFromHeader(req.get(SESSION_HEADER));
   if (!caller) {
     res.json({ message: `${tool} works only from a MulmoTerminal terminal.` });
     return null;
   }
-  const refusal = addressRefusal(caller, target, spawned.parentOf);
+  const refusal = addressRefusal(caller, target, deps.spawned.parentOf);
   if (refusal !== null) {
-    res.json({ message: refusal });
+    const isUnknown = target !== caller && deps.spawned.parentOf(target) === undefined;
+    res.json({ message: isUnknown && deps.isSettling() ? NOT_SETTLED : refusal });
     return null;
   }
   return caller;
@@ -58,7 +63,7 @@ function mountSend(app: Express, deps: SessionAskRouteDeps): void {
   app.post("/api/plugin/sendToSession", async (req, res) => {
     const request = parseSendRequest(req.body);
     if (!request.ok) return res.json({ message: `sendToSession: ${request.error}` });
-    if (addressed(req, res, "sendToSession", request.session, deps.spawned) === null) return;
+    if (addressed(req, res, "sendToSession", request.session, deps) === null) return;
     // Asked inside the sender's chain, before the paste and again before the Enter: a dialog can
     // open while this send waits its turn.
     const blocked = async (): Promise<boolean> => inputHeld(deps, request.session);
@@ -80,7 +85,7 @@ function mountWait(app: Express, deps: SessionAskRouteDeps): void {
   app.post("/api/plugin/waitForSessionReply", async (req, res) => {
     const request = parseWaitRequest(req.body);
     if (!request.ok) return res.json({ message: `waitForSessionReply: ${request.error}` });
-    if (addressed(req, res, "waitForSessionReply", request.session, deps.spawned) === null) return;
+    if (addressed(req, res, "waitForSessionReply", request.session, deps) === null) return;
     const sent = deps.spawned.lastSentTo(request.session);
     if (sent === undefined) return res.json({ message: `Nothing has been sent to session ${request.session} yet; call sendToSession first.` });
     const readTurn = deps.turnReader(request.session);
