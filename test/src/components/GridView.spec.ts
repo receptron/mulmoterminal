@@ -460,7 +460,7 @@ const ShortcutGridStub = {
   props: ["cells", "listRows", "expandedUid", "reorderable"],
   emits: ["focus-cell", "cell-shortcut"],
   setup: (_props: unknown, { expose }: { expose: (e: Record<string, unknown>) => void }) => {
-    expose({ runCellAction: (action: string, uid: number) => cellActions.push([action, uid]) > 0 });
+    expose({ runCellAction: (action: string, uid: number) => cellActions.push([action, uid]) > 0, requestClose: () => false });
     return {};
   },
   template: '<div class="shortcut-stub" />',
@@ -660,6 +660,23 @@ describe("GridView keyboard shortcuts (#829)", () => {
       }
       dialog.remove();
       await press("PageDown");
+      expect(gridOf(w).props("expandedUid")).toBe(1);
+      await press("F7");
+      expect(cellOrder(w)).toEqual([0, 2]);
+      w.unmount();
+    });
+
+    it("refuses a palette pick, and tells the palette so", async () => {
+      const w = await mountShortcutGrid(3, { expanded: 0 });
+      const { dialog } = openDialog();
+      expect(paletteHost.value?.available()).toBe(false);
+      paletteHost.value?.run("zoom-next");
+      await flushPromises();
+      expect(gridOf(w).props("expandedUid")).toBe(0);
+      dialog.remove();
+      expect(paletteHost.value?.available()).toBe(true);
+      paletteHost.value?.run("zoom-next");
+      await flushPromises();
       expect(gridOf(w).props("expandedUid")).toBe(1);
       w.unmount();
     });
