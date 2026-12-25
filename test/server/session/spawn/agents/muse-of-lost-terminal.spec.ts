@@ -15,6 +15,9 @@ const looks = vi.hoisted(() => [] as Look[]);
 const snapshot = vi.hoisted(() => ({ answered: Promise.resolve(), ids: [] as string[] }));
 /** What was done, in order: the snapshot of a directory, and the start. */
 const done = vi.hoisted(() => [] as string[]);
+/** Whether tmux still holds the session, as after a restart of the server. */
+const pane = vi.hoisted(() => ({ isThere: false }));
+const published = vi.hoisted(() => [] as string[]);
 const argvs = vi.hoisted(() => [] as string[][]);
 const exits = vi.hoisted(() => [] as (() => void)[]);
 const remembered = vi.hoisted(() => [] as unknown[][]);
@@ -28,9 +31,9 @@ vi.mock("../../../../../server/session/pty/pty-spawn.js", () => ({
     argvs.push(args);
     done.push("start");
     const onExit = (heard: (exit: object) => void) => exits.push(() => heard({ exitCode: 0, signal: 9 }));
-    return { term: { pid: 1, onData: () => ({ dispose: () => {} }), onExit, write: () => {} }, tmux: true, reattached: false };
+    return { term: { pid: 1, onData: () => ({ dispose: () => {} }), onExit, write: () => {} }, tmux: true, reattached: pane.isThere };
   },
-  ptyWouldReattach: () => false,
+  ptyWouldReattach: () => pane.isThere,
 }));
 vi.mock("../../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -65,7 +68,13 @@ const { createMuseSpawner } = await import("../../../../../server/session/spawn/
 
 const DIR = "/w";
 const FOUND = "11723809-6245-4649-a089-d243228ab19b";
-const deps = { museBin: "muse", museModel: null, outputBufferLimit: 10, reap: (id: string) => ptys.delete(id), publishActivity: () => {} } as never;
+const deps = {
+  museBin: "muse",
+  museModel: null,
+  outputBufferLimit: 10,
+  reap: (id: string) => ptys.delete(id),
+  publishActivity: (id: string) => published.push(id),
+} as never;
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 const start = async (id: string, resume: string | null = null) => {
   const entry = createMuseSpawner(deps).spawnMusePty(id, null, resume, DIR, { mcpGroups: [] });
@@ -76,7 +85,9 @@ const start = async (id: string, resume: string | null = null) => {
 beforeEach(() => {
   vi.restoreAllMocks();
   ptys.clear();
-  [looks, exits, remembered, asked, done].forEach((list) => (list.length = 0));
+  pane.isThere = false;
+  snapshot.ids = [];
+  [looks, exits, remembered, asked, done, published].forEach((list) => (list.length = 0));
 });
 
 it("asks of its own terminal, and says that it is open", async () => {
@@ -159,4 +170,42 @@ it("looks in its own directory, with what was there before the start", async () 
   const { look } = await start(randomUUID());
   expect(done).toEqual([DIR, "start"]);
   expect([look.cwd, [...look.before]]).toEqual([DIR, ["old-1"]]);
+});
+
+it("looks for the conversation of a muse that ran on through a restart of the server, and records it", async () => {
+  pane.isThere = true;
+  snapshot.ids = [FOUND];
+  const id = randomUUID();
+  const { look } = await start(id);
+  expect([look.watch.hasTerminal(), [...look.before]]).toEqual([true, [FOUND]]);
+  look.answer(FOUND);
+  await settle();
+  expect(remembered).toEqual([[id, FOUND, DIR]]);
+  expect(published).toEqual([id]);
+});
+
+it("records nothing when nothing was found", async () => {
+  const { look } = await start(randomUUID());
+  look.answer(null);
+  await settle();
+  expect([remembered, published]).toEqual([[], []]);
+});
+
+it("tells another session's look of a claim before it is recorded", async () => {
+  const first = await start(randomUUID());
+  const second = await start(randomUUID());
+  const id = randomUUID();
+  first.look.watch.claim(id);
+  expect(remembered).toEqual([]);
+  expect(second.look.watch.taken().has(id)).toBe(true);
+});
+
+it("does not ask who began one where the processes cannot be told", async () => {
+  const real = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+  Object.defineProperty(process, "platform", { ...real, value: "win32" });
+  try {
+    expect((await start(randomUUID())).look.watch.canTellStarter).toBe(false);
+  } finally {
+    Object.defineProperty(process, "platform", real);
+  }
 });

@@ -214,6 +214,12 @@ describe("watchForMuseSession, where a log names no process", () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it("does not guess one that was there before on such a machine", async () => {
+    addSession("old-1", WS);
+    addSession("new-1", WS);
+    expect(await watchForMuseSession(WS, new Set(["old-1"]), unending({ canTellStarter: false }), PATIENT)).toBe("new-1");
+  });
+
   it("reads no log on such a machine, and asks once a look what is taken", async () => {
     Array.from({ length: 30 }, (_, at) => addSession(`new-${at}`, WS));
     const looked = vi.spyOn(museSession, "snapshotMuseSessions");
@@ -428,4 +434,14 @@ describe("watchForMuseSession, how often it looks", () => {
     expect(await looksIn(20_000)).toBe(0);
     expect(await look).toBeNull();
   });
+});
+
+it("lists the sessions of a workspace alone, with a log that is not known as null", async () => {
+  addSession("a", WS);
+  addSession("b", OTHER_WS);
+  withDb((db) => db.prepare("INSERT INTO sessions (session_id, workspace_root) VALUES (?, ?)").run("c", WS));
+  expect([...(await museSession.museLogsIn(WS))]).toEqual([
+    ["a", path.join(home, "a.jsonl")],
+    ["c", null],
+  ]);
 });
