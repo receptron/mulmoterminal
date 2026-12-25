@@ -453,14 +453,17 @@ or `terminal-overrides` capability. The isolation test: write the sequence **dir
   receives only the visible screen and the scrollback lives in tmux's copy-mode. Hence nothing for
   the scrollbar to show, and selection reaching only what is on screen. Measured: with tmux off the
   same xterm keeps 305 lines and the scrollbar tracks; with the canvas addon off, nothing changes.
-  A fix is a design decision about handing the wheel to tmux copy-mode (see #782), which collides
-  with the #729/#737 mouse swallow. **Do not reach for a renderer swap** — that hypothesis is dead,
+  The scrolled-off output is reached another way: a shell cell's **Open the whole output as text**
+  button reads the pane's history from tmux into a dialog, where a selection has no such limit. The
+  missing scrollbar and the drag that does not auto-scroll stay: fixing those means handing the drag
+  to tmux copy-mode, which collides with the #729/#737 mouse swallow. **Do not reach for a renderer swap** — that hypothesis is dead,
   and this entry said otherwise until it was corrected.
 - **Selection & copy/paste** — several sharp edges:
   - macOS: selection is **Option+drag** (`macOptionClickForcesSelection`), not plain drag.
   - You can only select what's on screen: an agent TUI runs in the **alternate buffer**,
     which has no xterm scrollback, and the normal-buffer selection **auto-scroll is broken** (#782)
-    — so copying more than the visible screen isn't possible today.
+    — so copying more than the visible screen is done from the whole-output dialog (shell cells) or
+    the conversation pane (agents), not by dragging.
   - Copy (auto): Claude's OSC 52 auto-copy works only via the tmux `Ms` override + `set-clipboard
     on` (#206). Paste uses the browser's native Cmd+V into xterm (there is no app paste button).
 - **Phone submit** — the submit byte is env-dependent (`terminalSubmit`, #445/#772); the sanitizer

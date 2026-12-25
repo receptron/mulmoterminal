@@ -8,7 +8,6 @@
 // user's own tmux sessions, keybindings, or status bar.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 // The bind port, to tell OUR leaked PORT from the user's own (see isOwnPort). config/ is
@@ -51,6 +50,8 @@ import { psmuxDataDir, psmuxPidFile } from "./psmuxUnanswering.js";
 import { reclaimUnansweringPsmuxSession, type PsmuxReclaimCell, type PsmuxReclaimDeps, type PsmuxReclaimOutcome } from "./psmuxReclaim.js";
 import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "../../../common/tmuxPrefix.js";
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
+import { readTextOrNull } from "./readTextOrNull.js";
+import { captureHistory, HISTORY_LIMIT_LINES } from "./tmux-history.js";
 import { PANE_MODE_FORMAT, parsePaneModeState, type PaneModeState } from "./tmux-pane-mode.js";
 import { PANE_EXIT_DIR_SEGMENTS, SESSION_AGENT_ENV, paneExitWrapped } from "./tmux-pane-exit.js";
 
@@ -162,7 +163,7 @@ const TERMINAL_FEATURES_LINE = "set -as terminal-features '*:hyperlinks'";
 export const TMUX_CONF_LINES: readonly string[] = [
   "set -g status off",
   "set -g escape-time 0",
-  "set -g history-limit 20000",
+  `set -g history-limit ${HISTORY_LIMIT_LINES}`,
   "set -g window-size latest",
   "set -g destroy-unattached off",
   "set -g mouse on",
@@ -524,14 +525,6 @@ const PSMUX_PROBE_TIMEOUT_MS = 10_000;
 // By absolute path, so nothing on PATH can stand in for a tool that ends processes.
 const windowsSystemTool = (...segments: string[]): string => path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...segments);
 
-async function readTextOrNull(file: string): Promise<string | null> {
-  try {
-    return await readFile(file, "utf8");
-  } catch {
-    return null;
-  }
-}
-
 function psmuxSessionPidFile(id: string): string | null {
   return psmuxPidFile(path, psmuxDataDir(path, process.env, os.homedir()), SERVER_SOCKET, tmuxSessionName(id));
 }
@@ -826,6 +819,8 @@ export const tmuxCaptureVisiblePaneAsync = async (id: string, timeoutMs?: number
   const r = await tmuxAsync(["capture-pane", "-p", "-e", "-t", tmuxPaneTarget(id)], timeoutMs);
   return r.status === 0 ? r.stdout : null;
 };
+
+export const tmuxCaptureHistoryAsync = (id: string): Promise<string | null> => captureHistory(["-L", SERVER_SOCKET], tmuxPaneTarget(id));
 
 const AGENT_SCREEN_TIMEOUT_MS = 1000;
 

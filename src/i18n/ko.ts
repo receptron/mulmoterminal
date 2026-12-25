@@ -36,6 +36,7 @@ import { settingsTabLabelsKo } from "./settingsTabLabels/ko";
 import { shortcutsKo } from "./shortcuts/ko";
 import { filesTreeKo } from "./filesTree/ko";
 import { previewCodeCopyKo } from "./previewCodeCopy/ko";
+import { terminalHistoryKo } from "./terminalHistory/ko";
 import { fileLinksKo } from "./fileLinks/ko";
 import { skillsViewKo } from "./skillsView/ko";
 import { libraryViewKo } from "./libraryView/ko";
@@ -641,6 +642,7 @@ export const ko: Messages = {
   settingsControls: settingsControlsKo,
   ...filesTreeKo,
   ...previewCodeCopyKo,
+  ...terminalHistoryKo,
   ...fileLinksKo,
   ...skillsViewKo,
   ...libraryViewKo,
