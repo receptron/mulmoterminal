@@ -9,6 +9,7 @@ import type { IssueSession } from "./issueSessions.js";
 import { closeRefusal, closeSummary, isLeft, parseCloseRequest, type CloseResult, type WorktreeOutcome } from "./issueSessionClose.js";
 import type { CloseIf } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
+import { noteEndedUnasked } from "./reviewEnds.js";
 
 export interface IssueSessionCloseDeps {
   sessions: Map<string, IssueSession>;
@@ -100,6 +101,7 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseRev
 export async function endReviewsOf(deps: IssueSessionCloseDeps, session: string): Promise<void> {
   // Whoever opened a reviewer's session again since works there, in its folder.
   [...deps.loops].filter(([, loop]) => loop.author === session && loop.openedAnew?.includes(loop.reviewer)).forEach(([key]) => deps.loops.delete(key));
+  [...deps.loops.values()].filter((loop) => loop.author === session).forEach(noteEndedUnasked);
   const { left } = await closeReviewers(deps, { session }, deps.closeIfAlone);
   if (left.length > 0) console.error(`[issue-queue] reviewers of session ${session} were not closed: ${left.join(", ")}`);
 }

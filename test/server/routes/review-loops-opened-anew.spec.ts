@@ -18,6 +18,8 @@ import {
   type Server,
 } from "../../support/restartedReviews.js";
 
+import { endReviewsOf, type IssueSessionCloseDeps } from "../../../server/routes/issue-session-close.js";
+
 const SECOND = "3e0a5f41-4444-4555-8666-c77788889999";
 const THIRD = "4f1b6052-5555-4666-8777-d8889999aaaa";
 
@@ -385,6 +387,19 @@ it("needs no answer of tmux about a reviewer that has a terminal here", async ()
   world.reply = LGTM;
   await told(1);
   expect(world.toAuthor[0]).toMatch(/Merge condition met/);
+});
+
+it("leaves alone what the user has beside a reviewer that starts while its author's issue is gone on with", async () => {
+  const only = server();
+  await only.resume();
+  world.beside.add(REVIEWER);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const ends: Promise<void>[] = [];
+  world.asStarting = () => ends.push(endReviewsOf({ loops: only.loops } as unknown as IssueSessionCloseDeps, AUTHOR));
+  expect(await only.ask("requestReview")).toMatch(/could not be closed/);
+  await Promise.all(ends);
+  logged.mockRestore();
+  expect([ends.length, only.loops.size, world.closed, world.dropped]).toEqual([1, 0, [], []]);
 });
 
 it("ends the review of an author that is gone only for a request that is not refused", async () => {

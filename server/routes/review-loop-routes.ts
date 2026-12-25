@@ -11,6 +11,7 @@ import type { Express, Request, Response } from "express";
 import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
 import { GivenUpError, InputBlockedError, mayBeTyped } from "../backends/remoteHost/terminalInput.js";
 import { DELIVERY_RETRY_MS, deliverWhenFree, inputHeld } from "./deliverWhenFree.js";
+import { isEndedUnasked, noteEndedUnasked } from "./reviewEnds.js";
 import { noticingHold } from "./reviewerHold.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { PrReviewState } from "../git/pr-review-state.js";
@@ -240,9 +241,7 @@ function endLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   void endReviewer(deps, loop);
 }
 
-/** Those that ended because somebody opened their author's session again. Nobody asked for their reviewer to be closed. */
-const endedUnasked = new WeakSet<ReviewLoop>();
-const closeIfOf = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): CloseIf => (endedUnasked.has(loop) ? deps.closeIfAlone : deps.closeIfOurs);
+const closeIfOf = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): CloseIf => (isEndedUnasked(loop) ? deps.closeIfAlone : deps.closeIfOurs);
 
 // The next reviewer of a pull request is started only once the last one is gone, or known to stay.
 const inTurn = createKeySerializer();
@@ -534,7 +533,7 @@ function openedAnew(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, session: 
     if (loop.reviewer === session) detachReviewer(deps, fromBefore, loop);
     if (loop.author !== session) return;
     forgetReviewer(deps, fromBefore, loop.reviewer);
-    endedUnasked.add(loop);
+    noteEndedUnasked(loop);
     if (deps.loops.get(loopKey(loop)) === loop) endLoop(deps, loop);
   });
 }

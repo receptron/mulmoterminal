@@ -4,6 +4,7 @@
 // removed while its cell is still open.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Express } from "express";
+import { isEndedUnasked } from "../../../server/routes/reviewEnds.js";
 import { endReviewsOf, closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDeps } from "../../../server/routes/issue-session-close.js";
 import type { IssueSession } from "../../../server/routes/issueSessions.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
@@ -118,7 +119,9 @@ beforeEach(() => {
 
 it("ends the reviews of a session that is gone on with, but no reviewer somebody has opened again since", async () => {
   loops.set("owner/repo#11", { ...loop(11, IMPLEMENTER, "r-theirs"), openedAnew: ["r-theirs"] });
+  const before = [...loops.values()];
   await endReviewsOf(deps(), IMPLEMENTER);
+  expect(before.filter(isEndedUnasked).map(({ reviewer }) => reviewer)).toEqual(["r-mine"]);
   expect(calls).toEqual(["close r-mine", "drop r-mine"]);
   expect([...loops.keys()]).toEqual(["owner/repo#10"]);
 });
