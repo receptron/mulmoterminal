@@ -53,6 +53,16 @@ export const overviewZhCN = {
         "session-ended": "负责的代理在合并之前停止了。可以从停下的地方继续。",
       },
     },
+    request: {
+      title: "想要做什么？",
+      placeholder: "像说话一样写下来就行。可以写多件事，也可以是任何项目的事。",
+      send: "发送",
+      sending: "正在发送…",
+      note: "会拆分成 issue 依次处理。需要您决定的事会在这个页面上询问。",
+      sent: "已收到。稍后 issue 会出现在下面的列表中。",
+      refused: "未能开始。您写的内容还在。",
+      unsure: "不确定是否已送达。再次发送之前，请先看看下面的列表中是否出现了 issue。",
+    },
     asked: {
       recommended: "推荐",
       why: "理由",

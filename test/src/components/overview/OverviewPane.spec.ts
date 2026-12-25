@@ -61,6 +61,12 @@ describe("OverviewPane", () => {
     expect(wrapper.find("[data-testid=overview-waiting]").exists()).toBe(false);
   });
 
+  it("takes what the user wants done, below what waits for them", async () => {
+    served = { waiting: [asking("a")], projects: [] };
+    const html = (await shown()).html();
+    expect(html.indexOf("request-box")).toBeGreaterThan(html.indexOf("overview-waiting"));
+  });
+
   it("answers a question by its option, for the session that asked", async () => {
     served = { waiting: [asking("a"), asking("b")], projects: [] };
     const wrapper = await shown();

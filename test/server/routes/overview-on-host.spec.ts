@@ -81,6 +81,7 @@ function serve() {
   const deps = {
     publish: (channel: string, data: unknown) => void published.push([channel, data]),
     isAllowedOrigin: (origin?: string) => origin !== "https://elsewhere.example",
+    spawnIssueSession: async () => ({ sessionId: "spawned", agent: "claude" as const, seedRuns: true }),
     toolStores: { toolCallsStore: { get: async (session: string) => (session === S ? calls : []) } },
   };
   mountPaneAndAskTools(app, deps);
@@ -108,6 +109,10 @@ function serve() {
   ptys.set(S, fakePtyEntry({ agent: "claude" }));
   return routeCall(app);
 }
+
+it("takes what the user wants done there too", async () => {
+  expect((await serve()("/api/work-request", jsonPost({ text: "Make it dark" }))).status).toBe(200);
+});
 
 it("shows the questions also when the issue queue cannot be read, and says that of the queue alone", async () => {
   const call = serve();

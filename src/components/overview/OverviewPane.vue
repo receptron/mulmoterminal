@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import AskedCard from "./AskedCard.vue";
 import HeldIssueCard from "./HeldIssueCard.vue";
 import OverviewIssues from "./OverviewIssues.vue";
+import RequestBox from "./RequestBox.vue";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
@@ -72,6 +73,7 @@ whileOverlayVisible(() => void refreshOverview());
           </template>
           <HeldIssueCard v-for="item in issuesForUser" :key="askedAs(item)" :item="item" />
         </section>
+        <RequestBox />
         <OverviewIssues :issues="overview.issues ?? []" :is-unread="issuesUnread" />
         <section class="flex flex-col gap-1">
           <h2 class="m-0 mb-1 text-[16px] font-[650] text-fg">{{ t("overview.projectsTitle") }}</h2>

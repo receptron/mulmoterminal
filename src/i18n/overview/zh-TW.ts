@@ -53,6 +53,16 @@ export const overviewZhTW = {
         "session-ended": "負責的代理在合併之前停止了。可以從停下的地方繼續。",
       },
     },
+    request: {
+      title: "想要做什麼？",
+      placeholder: "像說話一樣寫下來就行。可以寫多件事，也可以是任何專案的事。",
+      send: "傳送",
+      sending: "正在傳送…",
+      note: "會拆分成 issue 依序處理。需要您決定的事會在這個畫面上詢問。",
+      sent: "已收到。稍後 issue 會出現在下面的清單中。",
+      refused: "無法開始。您寫的內容還在。",
+      unsure: "不確定是否已送達。再次傳送之前，請先看看下面的清單中是否出現了 issue。",
+    },
     asked: {
       recommended: "推薦",
       why: "理由",
