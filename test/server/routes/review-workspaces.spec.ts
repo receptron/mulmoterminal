@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The reviewer MulmoTerminal starts (#3425): on the PR's head in a worktree of the repository's
 // clone, as the author's own session, visible, and with codex's sandbox allowed the network.
+import { worksAlready } from "../../../server/session/alone-in-dir.js";
 import { describe, it, expect, vi } from "vitest";
 import path from "node:path";
 import { reviewWorkspaces, type ReviewWorkspaceDeps } from "../../../server/routes/review-workspaces.js";
@@ -68,9 +69,9 @@ describe("reviewWorkspaces.start", () => {
   });
 
   it("touches nothing where somebody works, or may work", async () => {
-    const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockRejectedValue(new Error("session s already works in it"));
+    const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockRejectedValue(worksAlready("s", "it"));
     const { workspaces, gitCalls, spawn } = setup({ requireNoAgentIn });
-    expect(await workspaces.start(SPEC)).toMatch(/session s already works in it.*ask the user to close its cell/);
+    expect(await workspaces.start(SPEC)).toMatch(/session s already works in it.*ask the user whether its cell can be closed/);
     expect(requireNoAgentIn).toHaveBeenCalledWith(WORKSPACE);
     expect(gitCalls).toEqual([]);
     expect(spawn).not.toHaveBeenCalled();
@@ -121,11 +122,15 @@ describe("reviewWorkspaces.move / drop", () => {
     expect(gitCalls.some(([, args]) => args.startsWith("checkout"))).toBe(false);
   });
 
+  it("asks for no cell to be closed when it only is not known who works there", async () => {
+    const { workspaces } = setup({ requireNoAgentIn: async () => Promise.reject(new Error("tmux did not say where its agents work")) });
+    const refused = await workspaces.start(SPEC);
+    expect(refused).toMatch(/did not say.*again in a minute/);
+    expect(refused).not.toMatch(/close/);
+  });
+
   it("overwrites nothing for a new reviewer when somebody came to work there meanwhile", async () => {
-    const requireNoAgentIn = vi
-      .fn<(dir: string) => Promise<void>>()
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValue(new Error("session s already works in it"));
+    const requireNoAgentIn = vi.fn<(dir: string) => Promise<void>>().mockResolvedValueOnce(undefined).mockRejectedValue(worksAlready("s", "it"));
     const { workspaces, gitCalls, present, spawn } = setup({ requireNoAgentIn });
     present.add(WORKSPACE);
     expect(await workspaces.start(SPEC)).toMatch(/already works in it/);
@@ -195,7 +200,7 @@ describe("the worktree of a pull request that gets another reviewer", () => {
     await workspaces.start(SPEC);
     requireNoAgentIn.mockImplementationOnce(async (dir) => {
       // The clone is free: it is not the one to ask about.
-      if (dir === WORKSPACE) throw new Error("session s already works in it");
+      if (dir === WORKSPACE) throw worksAlready("s", "it");
     });
     await workspaces.drop(by("rev-1"));
     expect(present.has(WORKSPACE)).toBe(true);
@@ -208,10 +213,10 @@ describe("the worktree of a pull request that gets another reviewer", () => {
     const { workspaces, present } = setup({
       spawn: async () => {
         isTaken = true;
-        throw new Error("session s already works in it");
+        throw worksAlready("s", "it");
       },
       requireNoAgentIn: async (dir) => {
-        if (isTaken && dir === WORKSPACE) throw new Error("session s already works in it");
+        if (isTaken && dir === WORKSPACE) throw worksAlready("s", "it");
       },
     });
     expect(await workspaces.start(SPEC)).toMatch(/could not start the reviewer: session s already works/);

@@ -11,7 +11,9 @@ export const isIn = (dir: string, cwd: string): boolean => isWithin(canonicalPat
 /** A session at work in `dir` that has, or had, a terminal here. */
 export const agentHereIn = (dir: string): string | undefined => agentsHere().find(([, { agent, cwd }]) => isTerminalAgent(agent) && isIn(dir, cwd))?.[0];
 
-export const worksAlready = (session: string, dir: string): Error => new Error(`session ${session} already works in ${dir}`);
+/** Certain that somebody is there, unlike the other reasons not to start. */
+export class WorksAlreadyError extends Error {}
+export const worksAlready = (session: string, dir: string): Error => new WorksAlreadyError(`session ${session} already works in ${dir}`);
 
 const startingAlone = new Map<string, string>();
 

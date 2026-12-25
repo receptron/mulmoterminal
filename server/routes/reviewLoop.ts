@@ -53,8 +53,9 @@ export interface ReviewLoop {
   running: boolean;
   /** Its last round is over, and the pull request is being read for the author's line about it. Not for a later server. */
   describing?: true;
-  /** Its author's session was opened anew before it was known whose the reviewer is: the review is over. */
-  authorGone?: true;
+  /** Its author or reviewer, once another agent was started in that session. This server goes on with it; one after it is not to take that
+   *  agent for the one that was asked. */
+  openedAnew?: string[];
   /** Rounds that went to a reviewer, those that ended with no verdict to record too. */
   launches: number;
   /** The clone `workspace` was made from. */

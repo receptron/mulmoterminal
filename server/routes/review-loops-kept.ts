@@ -70,7 +70,7 @@ const isLoop = (value: unknown): value is ReviewLoop =>
   isOptional(value.dir, isText) &&
   isOptional(value.lastSent, isText) &&
   isOptional(value.awaited, isAwaited) &&
-  isOptional(value.authorGone, (given) => given === true) &&
+  isOptional(value.openedAnew, (given) => Array.isArray(given) && given.every(isSession)) &&
   isOptional(value.seedDue, (given) => given === true) &&
   isOptional(value.untold, isOutcome);
 

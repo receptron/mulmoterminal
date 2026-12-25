@@ -71,6 +71,73 @@ describe("a session of before that is opened anew once the review goes on", () =
     expect(only.loops.get("owner/repo#7")?.reviewer).toBe(REVIEWER);
   });
 
+  it.each([
+    ["the reviewer's", REVIEWER, [1, []]],
+    ["the author's", AUTHOR, [0, [REVIEWER]]],
+  ])("is a new one to the next server when it was opened on the one that was asked for the review: %s", async (_whose, session, left) => {
+    const first = server();
+    await first.ask("requestReview");
+    first.openedAnew(session);
+    await first.stop();
+    const next = server();
+    await next.resume();
+    await aWhile();
+    expect([next.loops.size, world.closed]).toEqual(left);
+    expect(next.spawned.parentOf(REVIEWER)).toBeUndefined();
+  });
+
+  it("is the one that is asked from the next round on", async () => {
+    world.reply = LGTM;
+    const first = server();
+    await first.ask("requestReview");
+    await told(1);
+    first.openedAnew(REVIEWER);
+    world.head = NEXT;
+    world.reply = null;
+    expect(await first.ask("requestReview")).toMatch(/Round 2 of/);
+    await first.stop();
+    const next = server();
+    await next.resume();
+    expect(next.spawned.parentOf(REVIEWER)).toBe(AUTHOR);
+  });
+
+  it.each([
+    ["a new reviewer", {}],
+    ["the one it names", { reviewer: REVIEWER }],
+  ])("starts no review of its own for a request its last agent made of %s", async (_label, more) => {
+    world.reply = LGTM;
+    const next = await goesOn();
+    await told(1);
+    if (!("reviewer" in more)) next.openedAnew(REVIEWER);
+    world.head = NEXT;
+    world.asPrRead = () => next.openedAnew(AUTHOR);
+    expect(await next.ask("requestReview", more)).toMatch(/ended meanwhile|did not start|not start/);
+    expect(next.loops.size).toBe(0);
+  });
+
+  it("gets no first round either that was asked for while it was the old one", async () => {
+    const next = await goesOn();
+    await next.ask("endReview");
+    world.asPrRead = () => next.openedAnew(REVIEWER);
+    expect(await next.ask("requestReview", { reviewer: REVIEWER })).not.toMatch(/was sent/);
+    expect(next.loops.size).toBe(0);
+  });
+
+  it("gets no cell of its own when it ended before anybody opened it", async () => {
+    const next = await goesOn();
+    world.running.delete(REVIEWER);
+    await told(1);
+    expect(world.retired).toEqual([REVIEWER]);
+    world.reviewers = [SECOND];
+    world.reply = LGTM;
+    expect(await next.ask("requestReview")).toMatch(/Round 1 of/);
+    await told(2);
+    world.running.delete(SECOND);
+    world.head = NEXT;
+    expect(await next.ask("requestReview")).toMatch(/Round 2 of/);
+    expect(world.retired).toContain(SECOND);
+  });
+
   it("is no reviewer any more either when it was started for the review here", async () => {
     const next = await goesOn();
     next.openedAnew(REVIEWER);
@@ -145,7 +212,7 @@ describe("a session of before that is opened anew once the review goes on", () =
     world.isSettled = false;
     const second = server();
     void second.resume();
-    await vi.waitFor(() => expect(JSON.parse(world.saved ?? "[]")).toMatchObject([{ authorGone: true }]));
+    await vi.waitFor(() => expect(JSON.parse(world.saved ?? "[]")).toMatchObject([{ openedAnew: [AUTHOR] }]));
   });
 });
 

@@ -6,8 +6,17 @@ import { heldSessions, isOpenedAnew, noteAgentKept } from "../session/agents-at-
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
-import { devTerminalCwdsHydrated, markSessionPlaced, ptys, sessionCwd, unplacedSessionRows, withholdUnplaced } from "../session/registry.js";
+import {
+  devTerminalCwdsHydrated,
+  markSessionPlaced,
+  placedSessionsSaved,
+  ptys,
+  sessionCwd,
+  unplacedSessionRows,
+  withholdUnplaced,
+} from "../session/registry.js";
 import { announceUnplaced } from "../session/unplaced-announce.js";
+import type { ReviewLoop } from "./reviewLoop.js";
 import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
 import { keepReviewLoops, reviewersIn, type KeptLoops } from "./review-loops-kept.js";
 
@@ -31,7 +40,15 @@ type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & P
 
 export function reviewLoopsOnHost(): KeptDeps {
   const file = perServerFile(MULMOTERMINAL_HOME, "review-loops", BIND_HOST, PORT);
-  const kept = keepReviewLoops(savedJsonFile(file, "[requestReview] the saved reviews"));
+  const saved = savedJsonFile<ReviewLoop>(file, "[requestReview] the saved reviews");
+  const kept = keepReviewLoops({
+    ...saved,
+    // Once no review names a reviewer that has ended, only its mark keeps the next server from offering it to a page.
+    write: async (records) => {
+      await placedSessionsSaved();
+      await saved.write(records);
+    },
+  });
   trackPersistQueue(kept.idle);
   let isTakenUp = false;
   const isSaved = savedReviewers(file);

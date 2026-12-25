@@ -2,6 +2,7 @@
 // PR's head, a session of the declared agent there with the round's request as its first message,
 // and — for codex — a sandbox that may reach the network, since the reviewer reads and comments on
 // its PR with gh. A cell the user opens by hand keeps the user's own sandbox.
+import { WorksAlreadyError } from "../session/alone-in-dir.js";
 import { messageOf } from "../errors.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { checkoutReviewHead, removeReviewWorktree, reviewWorktreeDir, type ReviewWorktreeDeps } from "../git/review-worktree.js";
@@ -28,7 +29,8 @@ async function whyTaken(deps: ReviewWorkspaceDeps, workspace: string): Promise<s
     await deps.requireNoAgentIn(workspace);
     return null;
   } catch (err) {
-    return `${messageOf(err)} (a session of an earlier review may have been opened again: ask the user to close its cell, then request the review again)`;
+    if (!(err instanceof WorksAlreadyError)) return `${messageOf(err)}. Request the review again in a minute.`;
+    return `${messageOf(err)}. It may be one of an earlier review that was opened again: ask the user whether its cell can be closed, then request the review again.`;
   }
 }
 

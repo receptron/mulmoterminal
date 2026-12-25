@@ -3,8 +3,8 @@
 // is the broker's header, an assertion rather than a credential (routes/session-ask-routes.ts).
 //
 // Process lifetime on purpose: a restart forgets it, and a session started before then can no
-// longer be sent to. The refusal says so (routes/sessionAsk.ts). Only reviewers of a review that
-// goes on are recorded again (routes/review-loop-routes.ts).
+// longer be sent to. The refusal says so (routes/sessionAsk.ts). What goes on over a restart is recorded
+// again by whoever takes it up: the reviews and the issue queue.
 export interface SpawnedSessions {
   recordSpawn: (child: string, parent: string) => void;
   parentOf: (child: string) => string | undefined;

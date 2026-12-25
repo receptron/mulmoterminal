@@ -1,6 +1,7 @@
 // @vitest-environment node
 // What a restarted server knows of the reviews of the one before (#4308), from its own files and from tmux.
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
@@ -68,6 +69,26 @@ it("takes one for running on only by its own pane, not by a terminal that was lo
   expect(runsOn(loop.author)).toBe(false);
   tmux.held = [loop.reviewer, NOWHERE];
   await isSettled();
+});
+
+it("names a reviewer that has ended for as long as it is not on disk that no page is to open it", async () => {
+  let written = (): void => undefined;
+  const append = vi.spyOn(fs, "appendFile").mockImplementationOnce(() => new Promise<void>((resolve) => (written = resolve)));
+  const { loops, saveLoops, retireReviewer } = reviewLoopsOnHost();
+  const savedReviews = (): string[] =>
+    (existsSync(MULMOTERMINAL_HOME) ? readdirSync(MULMOTERMINAL_HOME) : []).filter((name) => name.startsWith("review-loops"));
+  const before = savedReviews();
+  retireReviewer("3e0a5f41-4444-4555-8666-c77788889999");
+  loops.set("owner/repo#9", { ...loop, pr: 9, reviewer: "", workspace: null });
+  saveLoops();
+  await vi.waitFor(() => expect(append).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(savedReviews()).toEqual(before);
+  written();
+  await vi.waitFor(() => expect(savedReviews()).not.toEqual(before));
+  loops.clear();
+  append.mockRestore();
+  await whenSessionStatePersisted();
 });
 
 it("has no page open an ended reviewer by itself", () => {

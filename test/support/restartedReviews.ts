@@ -54,6 +54,8 @@ interface World {
   clockMs: number;
   /** Runs once a reviewer's worktree was prepared for the next head. */
   asMoved: () => void;
+  /** Runs while the pull request is read. */
+  asPrRead: () => void;
   /** Runs while the author's line waits for its turn. */
   asOffered: () => void;
   /** The sessions reviewers are started in, one after the other; the last again and again. */
@@ -75,6 +77,7 @@ const fresh = (): World => ({
   asTyped: () => undefined,
   asMoved: () => undefined,
   asOffered: () => undefined,
+  asPrRead: () => undefined,
   isPrSlow: false,
   reopened: new Set(),
   authorHeld: false,
@@ -155,7 +158,10 @@ const host = (whileUp: WhileUp) =>
     nonce: () => "nonce000",
     isSettled: async () => world.isSettled,
     settingsOf: async () => ({ reviewer: "codex", maxRounds: 3, requiredLgtm: 1, skill: "s" }),
-    prState: async () => (world.isPrSlow ? new Promise(() => undefined) : { open: true, head: world.head, ci: "passing" }),
+    prState: async () => {
+      world.asPrRead();
+      return world.isPrSlow ? new Promise(() => undefined) : { open: true, head: world.head, ci: "passing" };
+    },
     isRunning: (session) => world.running.has(session),
     runsUnopened: (session) => session === AUTHOR && world.authorAway,
     agentOf: (session) => (world.running.has(session) ? "codex" : undefined),
