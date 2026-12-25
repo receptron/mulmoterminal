@@ -64,6 +64,8 @@ describe("isWrittenByAnother", () => {
     { command: "codex app-server --stdio", shared: false },
     { command: "codex app-server --listen", shared: false },
     { command: "codex -- app-server --listen unix://", shared: false },
+    { command: "/opt/codex-aarch64-apple-darwin exec explain app-server --listen unix://", shared: false },
+    { command: "/opt/other-name --listen unix://", shared: false },
     { command: "codex", shared: false },
     { command: "codex --listen=unix://", shared: false },
     { command: "codex app-server daemon pid-update-loop", shared: false },
@@ -76,6 +78,7 @@ describe("isWrittenByAnother", () => {
     { command: "codex -c developer_instructions=a -- b app-server --listen unix://", shared: true },
     { command: "/opt/codex-aarch64-apple-darwin -c x=Use codex for reviews app-server --listen unix://", shared: true },
     { command: "/opt/codex test app-server builds/codex app-server --listen unix://", shared: true },
+    { command: "/opt/other-name -c x=Use codex for reviews app-server --listen unix://", shared: true },
     { command: "/opt/other-name app-server --listen unix://", shared: true },
     { command: "/opt/codex-aarch64-apple-darwin app-server --listen unix://", shared: true },
     // Not that server, but not clearly another command either.
@@ -85,6 +88,14 @@ describe("isWrittenByAnother", () => {
   ])("takes `$command` for a shared server: $shared", async ({ command, shared }) => {
     const listProcesses = async () => [row(OUTSIDE_CODEX, 1, command)];
     expect(await ask(probeWith([OUTSIDE_CODEX], { listProcesses }))).toBe(!shared);
+  });
+
+  it.each([{ writers: null }, { writers: [] }])("lists no processes and no panes when there is no writer to look for ($writers)", async ({ writers }) => {
+    const listProcesses = vi.fn(async () => ROWS);
+    const panePids = vi.fn(async () => new Map([[SID, [AGENT_PANE]]]));
+    await ask(probeWith(writers, { listProcesses, panePids }));
+    expect(listProcesses).not.toHaveBeenCalled();
+    expect(panePids).not.toHaveBeenCalled();
   });
 
   it("goes by every pane of a session whose agent has none marked as its own", async () => {

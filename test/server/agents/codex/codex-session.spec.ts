@@ -244,6 +244,17 @@ describe("watchForCodexSession and another codex's rollout", () => {
     expect(isAnothers.mock.calls.filter(([file]) => file === outside)).toHaveLength(1);
   });
 
+  it("asks nothing while there is no rollout it would take: none at all, or two it cannot tell apart", async () => {
+    const before = snapshotSessions(root);
+    const isAnothers = vi.fn(async () => false);
+    const opts = { pollMs: 10, maxWaitMs: 40, cwd: "/work", isAnothers };
+    expect(await watchForCodexSession(root, before, opts)).toBeNull();
+    writeRollout(root, UUID_A, "/work");
+    writeRollout(root, UUID_B, "/work");
+    expect(await watchForCodexSession(root, before, opts)).toBeNull();
+    expect(isAnothers).not.toHaveBeenCalled();
+  });
+
   it("leaves it to the session it belongs to while it asks", async () => {
     const before = snapshotSessions(root);
     const file = writeRollout(root, UUID_A, "/work");

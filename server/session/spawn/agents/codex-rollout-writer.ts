@@ -29,8 +29,9 @@ function maybeSharedServer(command: string): boolean {
   const words = command.split(/\s+/);
   const at = words.lastIndexOf("app-server");
   if (at < 0) return false;
-  const afterEachCodex = words.slice(1, at + 1).filter((_word, i) => path.basename(words[i] ?? "").startsWith("codex"));
-  const isOtherCommand = afterEachCodex.length > 0 && afterEachCodex.every((word) => word !== "app-server" && !isOption(word));
+  const isCodex = (word = ""): boolean => path.basename(word).startsWith("codex");
+  const afterEachCodex = words.slice(1, at + 1).filter((_word, i) => isCodex(words[i]));
+  const isOtherCommand = isCodex(words[0]) && afterEachCodex.every((word) => word !== "app-server" && !isOption(word));
   return !isOtherCommand && servesSeveral(words);
 }
 
