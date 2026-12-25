@@ -44,7 +44,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   PR: merged is done and its cells and worktree go, closed is held, none or an open one is gone on with (part 3), and an answer that cannot be read is asked for again.
 - **An issue is at work until its implementer was closed.** A merge is written down only when the cells and the worktree were seen to, with what is
   left of them. Until then the issue cannot be started, taken out or forgotten, and a server that stops in between leaves it as one at work: the next one
-  finds the merge and does the clean-up again. Reviewers of such an implementer are not known to it: review loops are in memory.
+  finds the merge and does the clean-up again. Reviewers of such an implementer are not known to it: review loops are in memory until part 4.
 - **An implementer that stopped is not followed again.** Its issue is held, and whoever opens the conversation again does so as the user: it takes no
   place and nobody closes it, until the user has the queue go on with it (part 3). A session that comes and goes has no moment at which it is certainly one or the other.
 - **An end is saved before anybody is told of it**, so a server that stops in between tells it once, not twice, unless the disk refuses the write.
