@@ -95,9 +95,31 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **One server for one saved queue.** Servers on other addresses that share the home each keep their own and count their own implementers.
 - **An implementer the queue started has no parent.** Nobody is told about it, and no session may close it. A merge closes its cells as before.
 
+## Part 2: the Overview
+
+- `GET /api/overview` carries the issues beside the questions; null when the queue cannot be read, and the questions are shown all the same.
+- A held issue is a card among what needs the user, and counts in the toolbar's number. The rest is a list to look at, with nothing to press.
+- **A decision is on the issue as it was shown** (`revisionOf`): each of the page's requests names what its card showed, and one made on an older state changes nothing
+  and answers 409. The page then reads the list again, where the issue is a card of its own.
+- **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts. An issue from
+  outside that is called something else by then is held again, with the new title. A change to its text alone is not noticed: the implementer reads the issue when it
+  starts, and it can be edited after that too. The approval is for the queue alone: another session that asks to start such an issue directly is told that the queue will. An
+  approved issue that GitHub shows in another repository by then is held as moved, with no start on its card.
+- **It is offered only where certainly nobody has worked on the issue** (`isStartOffered`): for the reasons that come up before an implementer is started, not by what
+  a record that was cut short still says. Where an implementer had begun, the card names the branch and worktree it had last, which
+  may be gone by now, and the user opens the conversation again. Going on with such work by a new implementer is part 3: which checkout, which branch and which pull request it goes on from have to be
+  kept through every failure in between, for every way in.
+- **The run is dropped the moment the next start begins**, so the earlier session, which the user may have opened again, is never taken for the new implementer.
+- **A card says when it is not certain that a decision was saved**: a refusal is told apart from an answer that never came. It is offered again
+  only once the list could be read after the decision. That is kept apart from the card (`issueDecisions.ts`), which goes and comes back with the page.
+- **When the issues alone cannot be read, those of the last time stay shown**, with that said.
+- **One at work is a card too when something about it has to be looked at** (`needsUser`): its first prompt may not have been sent, or its cell could
+  not be closed. It cannot be taken off the list; the user opens its terminal, or says that all is well, which is saved. That settles the first prompt only when the card
+  asked about it.
+- `POST /api/issue-queue/start`, `/drop` and `/seen` are the page's own, with the check of the origin that the other writing routes have.
+
 ## Left for the next parts
 
-- The Overview's part, with a held issue's start and drop.
-- Starting a stopped implementer again, and waking one whose review round was lost with the old server.
+- `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
+- Going on with work that an implementer left: at the press of a button, and by itself where a stop of the server cut it off. And waking one whose review round was lost with the old server.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.
-- An issue's title and the user's approval of an outsider's issue are saved already; the Overview shows and sets them.

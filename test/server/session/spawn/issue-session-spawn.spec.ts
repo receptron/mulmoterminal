@@ -29,7 +29,7 @@ const SEED = "GitHub issue #7: The thing";
 
 function setup() {
   const calls: Array<{ spawner: string; args: unknown[] }> = [];
-  const terminals: Array<{ onPromptSent?: () => void }> = [];
+  const terminals: Array<{ onPromptSent?: () => void; typePromptUntilMs?: number }> = [];
   const order: string[] = [];
   const record =
     (spawner: string) =>
@@ -94,6 +94,12 @@ describe("createIssueSessionSpawner", () => {
     expect(onSeedSent).toHaveBeenCalledTimes(isTyped ? 0 : 1);
     terminals[0]?.onPromptSent?.();
     expect(onSeedSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands on until when the seed may be typed", async () => {
+    const { spawn, terminals } = setup();
+    await spawn("claude", CWD, SEED, true, null, { onSeedSent: vi.fn(), typeSeedUntilMs: 7 });
+    expect(terminals[0]?.typePromptUntilMs).toBe(7);
   });
 
   it("hears that the seed was typed while the start is still being finished", async () => {

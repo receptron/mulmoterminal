@@ -10,14 +10,16 @@ const answer = (over: object): string =>
   JSON.stringify({ number: 7, title: "Fix it", state: "open", created_at: "2026-12-01T00:00:00Z", author_association: "OWNER", ...over });
 
 it("reads who wrote an issue, when, and whether it is open", () => {
-  expect(parseIssueFacts(answer({}), 7)).toEqual({
+  expect(parseIssueFacts(answer({}), 7, "o/r")).toEqual({
     title: "Fix it",
     isOpen: true,
     isPullRequest: false,
     isFromInside: true,
     createdAtMs: Date.UTC(2026, 11, 1),
+    movedTo: null,
+    isRenumbered: false,
   });
-  expect(parseIssueFacts(answer({ state: "closed", pull_request: { url: "x" } }), 7)).toMatchObject({ isOpen: false, isPullRequest: true });
+  expect(parseIssueFacts(answer({ state: "closed", pull_request: { url: "x" } }), 7, "o/r")).toMatchObject({ isOpen: false, isPullRequest: true });
 });
 
 it.each([
@@ -29,15 +31,24 @@ it.each([
   ["NONE", false],
   [undefined, false],
 ])("takes an author who is %s as from inside: %s", (association, isFromInside) => {
-  expect(parseIssueFacts(answer({ author_association: association }), 7)).toMatchObject({ isFromInside });
+  expect(parseIssueFacts(answer({ author_association: association }), 7, "o/r")).toMatchObject({ isFromInside });
 });
 
 it.each(["", "[]", "null", answer({ state: "gone" }), answer({ created_at: "soon" }), answer({ created_at: undefined })])("says nothing from %s", (stdout) => {
-  expect(parseIssueFacts(stdout, 7)).toBeNull();
+  expect(parseIssueFacts(stdout, 7, "o/r")).toBeNull();
 });
 
-it("does not take another issue for the one asked for, which GitHub answers for one that was moved", () => {
-  expect(parseIssueFacts(answer({ number: 70 }), 7)).toBe(NO_SUCH_ISSUE);
+it.each([
+  ["https://api.github.com/repos/O/R", 7, null],
+  ["https://api.github.com/repos/o/other", 7, "o/other#7"],
+  ["https://api.github.com/repos/o/other", 70, "o/other#70"],
+  [undefined, 7, null],
+])("says where an issue is by now: %s, %s", (repository_url, number, movedTo) => {
+  expect(parseIssueFacts(answer({ repository_url, number }), 7, "o/r")).toMatchObject({ movedTo, isRenumbered: number !== 7 });
+});
+
+it("does not take another issue of the repository for the one asked for", () => {
+  expect(parseIssueFacts(answer({ number: 70 }), 7, "o/r")).toBe(NO_SUCH_ISSUE);
 });
 
 it("asks for the very issue, and says nothing when gh cannot", async () => {

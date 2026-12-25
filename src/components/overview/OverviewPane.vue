@@ -3,16 +3,23 @@
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import AskedCard from "./AskedCard.vue";
+import HeldIssueCard from "./HeldIssueCard.vue";
+import OverviewIssues from "./OverviewIssues.vue";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
-import { overview, overviewFailed, refreshOverview } from "../../composables/overviewStore";
+import { issuesForUser, issuesUnread, overview, overviewFailed, refreshOverview, waitingCount } from "../../composables/overviewStore";
+import { askedAs } from "../../composables/issueDecisions";
 import { useSettledClicks } from "../../composables/useSettledClicks";
 import type { OverviewProject } from "../../../common/overview";
 
 const { t } = useI18n();
 
 const waiting = computed(() => withDistinctTitles(overview.value?.waiting ?? []));
+const listHeading = computed(() => {
+  if (waitingCount.value > 0) return t("overview.waitingTitle", { count: waitingCount.value });
+  return t(issuesUnread.value ? "overview.issues.onlyQuestionsRead" : "overview.nothingWaiting");
+});
 const projects = computed(() => overview.value?.projects ?? []);
 
 function projectText(project: OverviewProject): string {
@@ -23,13 +30,14 @@ function projectText(project: OverviewProject): string {
   return parts.length > 0 ? parts.join(t("overview.separator")) : t("overview.projectIdle");
 }
 
-// A card that goes takes the focus with it, which would send the keyboard back to the top of the page.
+// What goes from the page, or from one list to the other, takes the focus with it, which would send the keyboard back to the top.
+const page = useTemplateRef("page");
 const list = useTemplateRef("list");
 const listTitle = useTemplateRef("listTitle");
 watch(
-  waiting,
+  overview,
   async () => {
-    if (!list.value?.contains(document.activeElement)) return;
+    if (!page.value?.contains(document.activeElement)) return;
     await nextTick();
     if (document.activeElement === document.body) listTitle.value?.focus();
   },
@@ -44,7 +52,7 @@ whileOverlayVisible(() => void refreshOverview());
 
 <template>
   <div class="min-h-0 flex-1 overflow-y-auto font-sans" data-testid="overview-pane">
-    <div class="mx-auto flex max-w-[760px] flex-col gap-8 px-5 py-6">
+    <div ref="page" class="mx-auto flex max-w-[760px] flex-col gap-8 px-5 py-6">
       <p v-if="overviewFailed" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-failed">{{ t("overview.loadFailed") }}</p>
       <p v-if="!overview && !overviewFailed" class="m-0 text-[13px] text-dim">{{ t("overview.loading") }}</p>
       <template v-if="overview">
@@ -56,13 +64,15 @@ whileOverlayVisible(() => void refreshOverview());
           @click.capture="settled.onClick"
         >
           <h2 ref="listTitle" tabindex="-1" class="m-0 text-[16px] font-[650] text-fg">
-            {{ waiting.length > 0 ? t("overview.waitingTitle", { count: waiting.length }) : t("overview.nothingWaiting") }}
+            {{ listHeading }}
           </h2>
           <template v-for="item in waiting" :key="item.asked?.id ?? `${item.session}-${item.question?.toolUseId ?? ''}`">
             <AskedCard v-if="item.asked" :item="item" :asked="item.asked" />
             <OverviewWaitingCard v-else :item="item" />
           </template>
+          <HeldIssueCard v-for="item in issuesForUser" :key="askedAs(item)" :item="item" />
         </section>
+        <OverviewIssues :issues="overview.issues ?? []" :is-unread="issuesUnread" />
         <section class="flex flex-col gap-1">
           <h2 class="m-0 mb-1 text-[16px] font-[650] text-fg">{{ t("overview.projectsTitle") }}</h2>
           <p v-if="projects.length === 0" class="m-0 text-[13px] text-dim">{{ t("overview.noProjects") }}</p>

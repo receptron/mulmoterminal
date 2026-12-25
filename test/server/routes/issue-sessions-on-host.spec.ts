@@ -69,7 +69,7 @@ vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
     world.occupancyOf = occupancyOf;
     return {
       ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
-      ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`)),
+      ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`, "")),
     };
   },
 }));
@@ -123,7 +123,7 @@ async function server({
   const { drainPersistQueues } = await import("../../../server/session/reaping/persist-drain.js");
   const handlers = new Map<string, Handler>();
   const app = { post: (route: string, handler: Handler) => handlers.set(route, handler) } as unknown as Express;
-  const startSavedWork = mountIssueSessions(app, {
+  const { start: startSavedWork } = mountIssueSessions(app, {
     spawnIssueSession: async (...args) => {
       spawned.push(args);
       savedAtSpawn.push(saved()[0]);

@@ -1,6 +1,7 @@
 // @vitest-environment node
 // startIssueSession (#3413): what must not happen is an implementer past the limit, two for one issue,
 // one in a clone the server did not resolve, or one the caller cannot address afterwards.
+import { PROMPT_DUE_MS } from "../../../server/session/spawn/prompt-due.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Express } from "express";
 import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
@@ -82,7 +83,7 @@ async function call(handler: Handler, request: Req): Promise<{ message: string; 
 
 /** A fresh worktree per issue, seeded through the spawn the route hands over. */
 const freshWorktree = async (spawnSeeded: SpawnSeeded) => {
-  const spawned = await spawnSeeded("/wt/7", "the issue text", "issue/7-thing");
+  const spawned = await spawnSeeded("/wt/7", "the issue text", "issue/7-thing", "Title 7");
   return { ok: true, outcome: "created" as const, worktree: "/wt/7", branch: "issue/7-thing", ...spawned };
 };
 
@@ -228,7 +229,8 @@ describe("startIssueSession", () => {
     starting.mockImplementationOnce(async () => expect(spawn).not.toHaveBeenCalled());
     await call(route(), req(BODY));
     const run = { session: "s-1", parent: PARENT, worktree: "/wt/7", branch: "issue/7-thing", startedAtMs: STARTED_AT_MS, isAssigned: false };
-    expect(starting).toHaveBeenCalledWith(run);
+    expect(starting).toHaveBeenCalledWith(run, "Title 7");
+    expect(spawn.mock.calls[0]?.[5]).toBeLessThan(STARTED_AT_MS + PROMPT_DUE_MS);
     starting.mockRejectedValueOnce(new Error("no space"));
     expect((await call(route(), req({ ...BODY, issue: 8 }))).message).toContain("no space");
     expect(spawn).toHaveBeenCalledTimes(1);
@@ -313,10 +315,11 @@ describe("implementerSpawn", () => {
     const spawnIssueSession = vi.fn(async () => ({ sessionId: "s-1", agent: "codex" as const, seedRuns: true }));
     const gitRootsOf = vi.fn(async (cwd: string) => [`${cwd}.git`]);
     const onSeedSent = (): void => undefined;
-    await implementerSpawn(spawnIssueSession, gitRootsOf)("codex", "/wt/7", "the seed", "s-1", onSeedSent);
+    await implementerSpawn(spawnIssueSession, gitRootsOf)("codex", "/wt/7", "the seed", "s-1", onSeedSent, 7);
     expect(spawnIssueSession).toHaveBeenCalledWith("codex", "/wt/7", "the seed", true, null, {
       sessionId: "s-1",
       onSeedSent,
+      typeSeedUntilMs: 7,
       allTools: true,
       networkAccess: true,
       neverAsk: true,

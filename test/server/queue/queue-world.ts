@@ -1,6 +1,6 @@
 // A server with an issue queue (#4308) whose disk, GitHub, terminals and agents the specs set.
 import { afterEach, expect, vi } from "vitest";
-import type { QueuedIssue } from "../../../common/issueQueue.js";
+import { issueKey, revisionOf, type QueuedIssue, type SaidOfIssue } from "../../../common/issueQueue.js";
 import type { IssueFacts, NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
@@ -13,7 +13,15 @@ import type { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js"
 
 export const USER = "user-cell";
 export const NOW = 1_790_000_000_000;
-export const INSIDE: IssueFacts = { title: "Fix it", isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: NOW - 1000 };
+export const INSIDE: IssueFacts = {
+  title: "Fix it",
+  isOpen: true,
+  isPullRequest: false,
+  isFromInside: true,
+  createdAtMs: NOW - 1000,
+  movedTo: null,
+  isRenumbered: false,
+};
 export const OTHER: IssueSession = {
   ...{ session: "other", parent: USER, repo: "o/r", issue: 99, agent: "claude", worktree: "/wt/99", branch: "issue/99" },
   ...{ startedAtMs: NOW, finished: null, blockedTold: false, prUnreadable: 0 },
@@ -72,6 +80,21 @@ export const prOf = vi.fn<IssueQueueDeps["prOf"]>();
 const unreadable: unknown[] = [];
 afterEach(() => expect(unreadable.splice(0)).toEqual([]));
 
+const startWork: IssueSessionRouteDeps["startWork"] = async (_repo, issue, _dir, spawnSeeded) => {
+  await world.workDelay;
+  if (world.failure !== null) return { ok: false, reason: "worktree-failed", detail: world.failure };
+  const worktree = `/wt/${issue}`;
+  world.nextId = [`s-${issue}`, `s-${issue}-again`].find((id) => !world.running.has(id) && !usedIds.has(id)) ?? "";
+  return {
+    ok: true,
+    outcome: "created",
+    worktree,
+    branch: `issue/${issue}`,
+    issue: { number: issue, title: `Title ${issue}`, body: "" },
+    ...(await spawnSeeded(worktree, "", `issue/${issue}`, `Title ${issue}`)),
+  };
+};
+
 /** The queue of a server that starts now, on what the disk holds, with the starter it has there. */
 export function server(): IssueQueueOnHost {
   const made: IssueQueueOnHost = createIssueQueue({
@@ -111,13 +134,7 @@ export function server(): IssueQueueOnHost {
     isGitHub: () => true,
     limit: () => world.limit,
     cloneOf: async () => "/clone",
-    startWork: async (_repo, issue, _dir, spawnSeeded) => {
-      await world.workDelay;
-      if (world.failure !== null) return { ok: false, reason: "worktree-failed", detail: world.failure };
-      const worktree = `/wt/${issue}`;
-      world.nextId = [`s-${issue}`, `s-${issue}-again`].find((id) => !world.running.has(id) && !usedIds.has(id)) ?? "";
-      return { ok: true, outcome: "created", worktree, branch: `issue/${issue}`, ...(await spawnSeeded(worktree, "", `issue/${issue}`)) };
-    },
+    startWork,
     spawn,
     recordSpawn: () => undefined,
     reviewRefusal: () => world.refusal,
@@ -176,6 +193,11 @@ export async function startedBy(request: StartRequest, parent: string | null): P
 }
 
 export const saved = (): QueuedIssue[] => world.disk as QueuedIssue[];
+/** The user's word on an issue as the page shows it now. */
+export const onPage = (issue: number, repo = "o/r"): SaidOfIssue => {
+  const item = saved().find((one) => issueKey(one) === issueKey({ repo, issue }));
+  return { repo, issue, revision: item ? revisionOf(item) : "" };
+};
 export const stateOf = (issue: number): string | undefined => saved().find((item) => item.issue === issue)?.state;
 export const heldAs = (issue: number): string | null | undefined => saved().find((item) => item.issue === issue)?.held;
 export const startedIssues = (): number[] => spawn.mock.calls.map(([, cwd]) => Number(cwd.split("/").at(-1)));

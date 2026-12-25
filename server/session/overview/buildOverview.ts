@@ -87,7 +87,7 @@ function waitsOf(seen: ObservedSession, project: string): Wait[] {
 const longestWaitFirst = (a: Wait, b: Wait): number =>
   (a.sinceMs ?? Number.MAX_SAFE_INTEGER) - (b.sinceMs ?? Number.MAX_SAFE_INTEGER) || byCodeUnit(a.row.session, b.row.session);
 
-export function buildOverview(sessions: readonly ObservedSession[]): Overview {
+export function buildOverview(sessions: readonly ObservedSession[]): Omit<Overview, "issues"> {
   const projectFor = projectsOf(sessions);
   const waits = sessions.flatMap((seen) => waitsOf(seen, projectFor(seen).name)).sort(longestWaitFirst);
   return { waiting: waits.map(({ row }) => row), projects: projectRows(sessions, projectFor) };

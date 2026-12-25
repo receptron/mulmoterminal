@@ -38,6 +38,7 @@ describe("isQueuedIssue", () => {
     ["an implementer while it waits", { ...ITEM, state: "queued" }],
     ["no issue number", { ...ITEM, issue: 0 }],
     ["an agent that takes no such work", { ...ITEM, agent: "grok" }],
+    ["a title that is no text", { ...ITEM, title: 3 }],
     ["an unknown state", { ...ITEM, state: "paused" }],
     ["at work with no implementer", { ...ITEM, run: null }],
     ["an implementer with no session", { ...ITEM, run: { ...ITEM.run, session: 3 } }],

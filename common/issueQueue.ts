@@ -8,7 +8,7 @@ const STATES = ["queued", "starting", "running", "held", "done"] as const;
 export type QueuedIssueState = (typeof STATES)[number];
 
 /** Why an issue waits for the user to say what becomes of it. */
-const HELD_REASONS = ["outsider", "start-failed", "server-stopped", "closed-unmerged", "session-ended"] as const;
+const HELD_REASONS = ["outsider", "start-failed", "moved", "server-stopped", "closed-unmerged", "session-ended"] as const;
 export type HeldReason = (typeof HELD_REASONS)[number];
 
 /** The implementer at work on it, or the last one that was. */
@@ -45,6 +45,38 @@ export interface QueuedIssue {
   /** What was reported with the last failure, for a reader. */
   detail: string | null;
 }
+
+/** What the user can say of one that needs them, on the page. */
+export type IssueDecision = "start" | "drop" | "seen";
+
+/** Which state of the issue the user decided on, so that a decision made on an old one changes nothing: all that its card shows,
+ *  and which stay in the queue and which run that was. */
+export const revisionOf = ({ queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run }: QueuedIssue): string =>
+  JSON.stringify([queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run?.session ?? null]);
+
+export interface SaidOfIssue {
+  repo: string;
+  issue: number;
+  revision: string;
+}
+
+/** Only the user moves it on: it is held, or something about the one at work has to be looked at. */
+export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail">): boolean => state === "held" || (state === "running" && detail !== null);
+
+/** The page offers its start only for a reason that comes up before any implementer is started: what one began has to be gone on with,
+ *  and after any other reason nobody can say for certain that none did. */
+export const isStartOffered = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
+  state === "held" && (held === "outsider" || held === "start-failed");
+
+/** An implementer may have begun on it before it was held. */
+export const mayHaveBegun = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
+  state === "held" && (held === "server-stopped" || held === "closed-unmerged" || held === "session-ended");
+
+/** The last of the detail of one at work whose first prompt may not have been sent. */
+export const PROMPT_UNSURE = "It is not certain that the implementer had its first prompt. Look at its cell.";
+export const isPromptUnsure = ({ detail }: Pick<QueuedIssue, "detail">): boolean => detail?.endsWith(PROMPT_UNSURE) === true;
+/** What else there is to say of it. */
+export const withoutPromptUnsure = ({ detail }: Pick<QueuedIssue, "detail">): string | null => detail?.replace(PROMPT_UNSURE, "").trim() || null;
 
 /** By `owner/repo`, which GitHub takes in any case. */
 export const issueKey = ({ repo, issue }: { repo: string; issue: number }): string => `${repo.toLowerCase()}#${issue}`;
