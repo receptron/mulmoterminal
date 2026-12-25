@@ -231,7 +231,8 @@ describe("a round that was under way when the server stopped", () => {
     const next = server();
     await next.resume();
     await aWhile();
-    expect([next.loops.size, dropped, closed]).toEqual([0, [], []]);
+    // Asked to drop no worktree at all.
+    expect([next.loops.size, dropped.map(({ workspace }) => workspace), closed]).toEqual([0, [null], []]);
   });
 
   it("still leaves it alone after one more restart, with nothing left to tell", async () => {
