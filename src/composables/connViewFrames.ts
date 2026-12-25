@@ -40,7 +40,8 @@ export const initialConnView = (serverCwd: string | null): ConnViewState => ({
 /** For every frame that ends the connection. A session the server ended, or one that failed to start (`error`), marks the slot; a lost client does not.
  *  On a command's slot any exit or failed start (`isCommand`) also marks the command ended. */
 export function applySessionExit(view: ConnViewState | undefined, msg: Record<string, unknown>, isCommand = false): void {
-  if (view) view.isElsewhere = msg.type === "superseded";
+  if (view && msg.type === "superseded") view.isElsewhere = true;
+  else delete view?.isElsewhere;
   if (view && (msg.type === "error" || sessionExitOf(msg).sessionEnded)) view.sessionEnded = true;
   if (view && isCommand) view.commandExited = true;
 }
