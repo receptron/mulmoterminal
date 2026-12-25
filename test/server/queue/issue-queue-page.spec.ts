@@ -128,6 +128,7 @@ describe("an implementer that could not be closed", () => {
     if (isTold) expect(await doubted()).toBe(true);
     await world.queue.noteClosed(entry, left);
     expect(await world.queue.list()).toContain(left);
+    expect((await world.queue.list()).includes("Look at its cell")).toBe(isTold);
     if (!isTold) expect(await world.queue.markSeen(onPage(7))).toBe(true);
     expect(await doubted()).toBe(true);
   });

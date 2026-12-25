@@ -67,7 +67,7 @@ it("says what the implementer of a run left, and of no other session", async () 
   expect((await call(`${CONVERSATION}s-7`)).status).toBe(500);
 });
 
-const NO_REPOS = ["", " ", "o", "o/r/extra", "o/r ", "github.com/o/r", "gitlab.com/o/r"].map((repo) => ({ ...ISSUE, repo }));
+const NO_REPOS = ["", " ", "o", "o/r/extra", "o/-r x", "o/r ", "github.com/o/r", "gitlab.com/o/r"].map((repo) => ({ ...ISSUE, repo }));
 it.each([{}, { repo: "o/r", issue: 7 }, { ...ISSUE, issue: "7" }, { ...ISSUE, repo: 1 }, { ...ISSUE, revision: 1 }, ...NO_REPOS])(
   "refuses %o",
   async (body) => {
