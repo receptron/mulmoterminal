@@ -27,7 +27,8 @@ export const overviewJa = {
       loadFailed: "issue の一覧を読めませんでした。少し後にもう一度読みます。",
       foundIn: "{from} の作業から出てきたもの",
       start: "作業を始める",
-      workLeft: "残っている作業：ブランチ {branch}（{worktree}）",
+      workLeft: "最後に作業していた場所：ブランチ {branch}（{worktree}）。もう片付けられていることもあります。",
+      workBegun: "以前にエージェントが作業を始めていました。続けるには、自分で開いたターミナルで頼んでください。",
       takeOut: "一覧から外す",
       seen: "作業は進んでいる",
       untold:
@@ -46,7 +47,7 @@ export const overviewJa = {
         "start-failed": "作業を始められませんでした。",
         "server-stopped": "作業を始めている途中で MulmoTerminal が止まりました。",
         "closed-unmerged": "プルリクエストがマージされずに閉じられました。",
-        "session-ended": "担当のエージェントが、マージの前に止まりました。続けるには、その会話をもう一度開いてください。",
+        "session-ended": "担当のエージェントが、マージの前に止まりました。その会話がまだ残っていれば、もう一度開いて続けられます。",
       },
     },
     asked: {

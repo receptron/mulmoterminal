@@ -99,6 +99,9 @@ describe("one whose implementer stopped", () => {
     restart();
     await looked();
     expect([heldAs(7), saved()[0]?.run]).toEqual(["server-stopped", null]);
+    world.limit = 0;
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
+    expect(isSavedQueue(world.disk)).toBe(true);
   });
 });
 

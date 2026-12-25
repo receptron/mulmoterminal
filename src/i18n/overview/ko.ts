@@ -26,7 +26,8 @@ export const overviewKo = {
       loadFailed: "이슈 목록을 읽지 못했습니다. 잠시 후 다시 읽습니다.",
       foundIn: "{from} 작업에서 나온 이슈",
       start: "작업 시작",
-      workLeft: "남은 작업: 브랜치 {branch} ({worktree})",
+      workLeft: "마지막으로 작업한 곳: 브랜치 {branch} ({worktree}). 이미 정리되었을 수도 있습니다.",
+      workBegun: "이전에 에이전트가 작업을 시작했습니다. 이어서 하려면 직접 연 터미널에서 요청하세요.",
       takeOut: "목록에서 빼기",
       seen: "작업이 진행 중임",
       untold:
@@ -45,7 +46,7 @@ export const overviewKo = {
         "start-failed": "작업을 시작하지 못했습니다.",
         "server-stopped": "작업을 시작하던 중에 MulmoTerminal이 멈췄습니다.",
         "closed-unmerged": "풀 리퀘스트가 병합되지 않고 닫혔습니다.",
-        "session-ended": "담당 에이전트가 병합 전에 멈췄습니다. 이어서 하려면 그 대화를 다시 여세요.",
+        "session-ended": "담당 에이전트가 병합 전에 멈췄습니다. 그 대화가 아직 남아 있으면 다시 열어 이어서 할 수 있습니다.",
       },
     },
     asked: {

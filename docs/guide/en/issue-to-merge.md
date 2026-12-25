@@ -193,8 +193,8 @@ The start puts it back in the queue with your approval, and it begins once a pla
 You can also ask an agent in a terminal you opened to start it with `startIssueSession`: that is tried at once, and refused when no place is free.
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
-without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. When work was
-left behind, it names the branch and the worktree instead of offering a start.
+without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. When an
+implementer had worked on it, it names the branch and the worktree it had last, instead of offering a start.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in

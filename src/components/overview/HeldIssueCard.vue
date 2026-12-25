@@ -30,8 +30,8 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
       <span v-if="item.from" class="text-[12px] text-dim">{{ t("overview.issues.foundIn", { from: item.from }) }}</span>
     </header>
     <p v-if="item.held" class="m-0 text-[14px] text-fg">{{ t(`overview.issues.held.${item.held}`) }}</p>
-    <p v-if="item.held && item.run" class="m-0 text-[13px] break-words text-dim" data-testid="overview-issue-work-left">
-      {{ t("overview.issues.workLeft", { branch: item.run.branch, worktree: item.run.worktree }) }}
+    <p v-if="item.held && !isStartOffered(item)" class="m-0 text-[13px] break-words text-dim" data-testid="overview-issue-work-left">
+      {{ item.run ? t("overview.issues.workLeft", { branch: item.run.branch, worktree: item.run.worktree }) : t("overview.issues.workBegun") }}
     </p>
     <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t("overview.issues.untold") }}</p>
     <p v-if="detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ detail }}</p>

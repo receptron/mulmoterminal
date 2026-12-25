@@ -51,6 +51,7 @@ const START = "[data-testid=overview-issue-start]";
 const DROP = "[data-testid=overview-issue-drop]";
 const TERMINAL = "[data-testid=overview-issue-terminal]";
 const SEEN = "[data-testid=overview-issue-seen]";
+const NOT_SAVED = "[data-testid=overview-issue-not-saved]";
 const CARD = "[data-testid=overview-held-issue]";
 
 it("asks about what is held, counts it as waiting, and lists the rest: at work, next, and done last, newest first", async () => {
@@ -81,6 +82,25 @@ it.each<[HeldReason, boolean]>([
   expect(wrapper.find(TERMINAL).exists()).toBe(false);
   expect(wrapper.find(DROP).exists()).toBe(true);
   expect(wrapper.get(CARD).text()).toContain("no space left");
+});
+
+it("offers no start of one that was begun before and whose place is not known any more", async () => {
+  const wrapper = await shown([heldFor("server-stopped", { beganAtMs: 1 })]);
+  expect(wrapper.find(START).exists()).toBe(false);
+  expect(wrapper.get(CARD).text()).toContain("had begun on it before");
+});
+
+it("does not say of one that comes back what went wrong before it left the list", async () => {
+  const wrapper = await shown([heldFor("outsider")]);
+  status = 409;
+  await wrapper.get(START).trigger("click");
+  await flushPromises();
+  await shown(null);
+  expect(wrapper.find(NOT_SAVED).exists()).toBe(true);
+  await shown([]);
+  await shown([heldFor("outsider")]);
+  expect(wrapper.find(CARD).exists()).toBe(true);
+  expect(wrapper.find(NOT_SAVED).exists()).toBe(false);
 });
 
 it("goes to the terminal of one at work", async () => {
@@ -123,8 +143,6 @@ it.each([
   expect(posts).toEqual([{ url: `/api/issue-queue/${act}`, body: { repo: "me/app", issue: 7, revision: revisionOf(item) } }]);
   expect(wrapper.find(CARD).exists()).toBe(false);
 });
-
-const NOT_SAVED = "[data-testid=overview-issue-not-saved]";
 
 it.each([
   ["was refused", 409, true, "did not go through"],
