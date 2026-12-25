@@ -55,7 +55,7 @@ const startedByOwn = async () => (start: MuseStart) => start.pid === OWN;
 /** Cancelled by itself after a while, as a look has no end of its own. */
 const opts = (claimed: Set<string>, over: Partial<MuseWatch> = {}): MuseWatch => {
   const end = Date.now() + 400;
-  const taking = { isTaken: (id: string) => claimed.has(id), claim: (id: string) => claimed.add(id) };
+  const taking = { taken: () => claimed, claim: (id: string) => claimed.add(id) };
   return { ...taking, isCancelled: () => Date.now() > end, startedByOwn, canTellStarter: true, hasTerminal: () => true, ...over };
 };
 const QUICK = { guessForMs: 200, intervalMs: 5, laterIntervalMs: 10, lostIntervalMs: 10 };
@@ -180,6 +180,14 @@ describe("watchForMuseSession, where a log names no process", () => {
     expect(await watchForMuseSession(WS, new Set(), opts(new Set()), QUICK)).toBeNull();
   });
 
+  it("does not go through the candidates once it cannot guess any more", async () => {
+    addSession("theirs", WS, ANOTHERS);
+    addSession("new-1", WS);
+    const taken = vi.fn(() => new Set<string>());
+    expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { taken }), { ...QUICK, guessForMs: 0 })).toBeNull();
+    expect(taken).not.toHaveBeenCalled();
+  });
+
   it("does not guess one that was there before", async () => {
     addSession("old-1", WS);
     expect(await watchForMuseSession(WS, new Set(["old-1"]), opts(new Set()), QUICK)).toBeNull();
@@ -290,8 +298,10 @@ describe("watchForMuseSession, in doubt", () => {
   it("drops a guess when the terminal was lost while it was made", async () => {
     addSession("new-1", WS);
     const claimed = new Set<string>();
-    // Here the terminal is asked about right before the claim alone.
-    expect(await watchForMuseSession(WS, new Set(), opts(claimed, { canTellStarter: false, hasTerminal: () => false }), QUICK)).toBeNull();
+    // Asked about as the look begins, and again right before the claim.
+    let asked = 0;
+    const isLostMeanwhile = () => ++asked === 1;
+    expect(await watchForMuseSession(WS, new Set(), opts(claimed, { canTellStarter: false, hasTerminal: isLostMeanwhile }), QUICK)).toBeNull();
     expect(claimed.size).toBe(0);
   });
 
@@ -312,16 +322,17 @@ describe("watchForMuseSession, in doubt", () => {
 });
 
 describe("watchForMuseSession, its end", () => {
-  it("opens no more logs, and asks about nothing, once it is cancelled", async () => {
+  it("opens a few logs at once, no more of them, and asks about nothing, once it is cancelled", async () => {
     Array.from({ length: 30 }, (_, at) => addSession(`new-${at}`, WS, OWN));
     let isCancelled = false;
     const opened = vi.spyOn(museStart, "readMuseStart").mockImplementation(async () => {
+      await Promise.resolve();
       isCancelled = true;
       return { pid: OWN, recordedAtMs: 1 };
     });
     const asked = vi.fn(startedByOwn);
     expect(await watchForMuseSession(WS, new Set(), opts(new Set(), { isCancelled: () => isCancelled, startedByOwn: asked }), QUICK)).toBeNull();
-    expect(opened.mock.calls.length).toBeLessThanOrEqual(8);
+    expect(opened).toHaveBeenCalledTimes(8);
     expect(asked).not.toHaveBeenCalled();
   });
 
