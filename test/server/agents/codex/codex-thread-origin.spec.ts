@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { sessionSourceKind, isResumableThread } from "../../../../server/agents/codex/codex-thread-origin.js";
+import { canBeginInTerminal, sessionSourceKind, isResumableThread } from "../../../../server/agents/codex/codex-thread-origin.js";
 import type { SessionSourceKind, ThreadOrigin } from "../../../../server/agents/codex/codex-thread-origin.js";
 
 describe("sessionSourceKind", () => {
@@ -79,5 +79,27 @@ describe("isResumableThread", () => {
     ["internal", "user"],
   ])("suppresses a %s thread whose thread_source is %j", (sourceKind, threadSource) => {
     expect(isResumableThread(origin(sourceKind, threadSource))).toBe(false);
+  });
+});
+
+describe("canBeginInTerminal", () => {
+  it.each([
+    ["the interactive codex", { source: "cli", thread_source: "user" }],
+    ["one that goes through the shared server", { source: "vscode", thread_source: "user" }],
+    ["an older codex without a thread source", { source: "cli" }],
+    ["a record without a source", {}],
+    ["a source that is no text", { source: 7, thread_source: 7 }],
+  ])("is true for %s", (_label, payload) => {
+    expect(canBeginInTerminal(payload)).toBe(true);
+  });
+
+  it.each([
+    ["codex exec", { source: "exec", thread_source: "user" }],
+    ["an older codex exec without a thread source", { source: "exec" }],
+    ["a subagent", { source: { subagent: "review" }, thread_source: "subagent" }],
+    ["codex's own work", { source: { internal: "guardian" } }],
+    ["an automation of the Codex app", { source: "vscode", thread_source: "automation" }],
+  ])("is false for %s", (_label, payload) => {
+    expect(canBeginInTerminal(payload)).toBe(false);
   });
 });

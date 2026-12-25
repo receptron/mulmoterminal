@@ -18,19 +18,19 @@ const UUID_B = "019db01d-aaa3-7ba2-b597-b29a7fca488f";
 const pad = (n: number): string => String(n).padStart(2, "0");
 const dayDirOf = (root: string, d: Date): string => path.join(root, String(d.getFullYear()), pad(d.getMonth() + 1), pad(d.getDate()));
 const todayDir = (root: string): string => dayDirOf(root, new Date());
-const metaLine = (id: string, cwd: string | null): string =>
-  JSON.stringify({ timestamp: "t", type: "session_meta", payload: { id, cwd, originator: "codex-tui", source: "cli" } });
+const metaLine = (id: string, cwd: string | null, source: unknown = "cli"): string =>
+  JSON.stringify({ timestamp: "t", type: "session_meta", payload: { id, cwd, originator: "codex-tui", source } });
 
-function writeRollout(root: string, id: string, cwd: string | null, extraLines: string[] = [], dir = todayDir(root)): string {
+function writeRollout(root: string, id: string, cwd: string | null, extraLines: string[] = [], dir = todayDir(root), source: unknown = "cli"): string {
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `rollout-x-${id}.jsonl`);
-  writeFileSync(file, [metaLine(id, cwd), ...extraLines].join("\n") + "\n");
+  writeFileSync(file, [metaLine(id, cwd, source), ...extraLines].join("\n") + "\n");
   return file;
 }
 
 describe("parseSessionMetaLine", () => {
   it("extracts id + cwd from a session_meta line", () => {
-    expect(parseSessionMetaLine(metaLine(UUID_A, "/work"))).toEqual({ id: UUID_A, cwd: "/work" });
+    expect(parseSessionMetaLine(metaLine(UUID_A, "/work"))).toEqual({ id: UUID_A, cwd: "/work", canBeSessions: true });
   });
   it("returns null for a non-session_meta record", () => {
     expect(parseSessionMetaLine(JSON.stringify({ type: "message", payload: { id: UUID_A } }))).toBeNull();
@@ -42,7 +42,7 @@ describe("parseSessionMetaLine", () => {
     expect(parseSessionMetaLine(metaLine("nope", "/work"))).toBeNull();
   });
   it("keeps cwd null when absent", () => {
-    expect(parseSessionMetaLine(JSON.stringify({ type: "session_meta", payload: { id: UUID_A } }))).toEqual({ id: UUID_A, cwd: null });
+    expect(parseSessionMetaLine(JSON.stringify({ type: "session_meta", payload: { id: UUID_A } }))).toEqual({ id: UUID_A, cwd: null, canBeSessions: true });
   });
 });
 
@@ -57,7 +57,7 @@ describe("codex-session fs helpers", () => {
 
   it("reads the meta from the first line of a multi-line rollout", async () => {
     const file = writeRollout(root, UUID_A, "/work", ['{"type":"message"}', '{"type":"message"}']);
-    expect(await readSessionMeta(file)).toEqual({ id: UUID_A, cwd: "/work" });
+    expect(await readSessionMeta(file)).toEqual({ id: UUID_A, cwd: "/work", canBeSessions: true });
   });
   it("returns null reading a missing file", async () => {
     expect(await readSessionMeta(path.join(root, "nope.jsonl"))).toBeNull();
@@ -216,6 +216,33 @@ describe("watchForCodexSession", () => {
   });
 });
 
+// Told from the rollout alone, so also where the process that writes it cannot be named (Windows).
+describe("a rollout that no terminal can have begun", () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "mt-codex-"));
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  const seeded = [JSON.stringify({ type: "event_msg", payload: { type: "user_message", message: "do it" } })];
+
+  it.each([
+    { what: "codex exec's", source: "exec", seed: null },
+    { what: "codex exec's with the same prompt", source: "exec", seed: "do it" },
+    { what: "a subagent's", source: { subagent: "review" }, seed: null },
+  ])("is not taken when it is the only new one, and does not hide the session's own: $what", async ({ source, seed }) => {
+    const before = snapshotSessions(root);
+    writeRollout(root, UUID_A, "/work", seeded, todayDir(root), source);
+    const claimed = new Set<string>();
+    const opts = { pollMs: 10, cwd: "/work", claimed, seed };
+    expect(await watchForCodexSession(root, before, { ...opts, maxWaitMs: 30 })).toBeNull();
+    expect(claimed.size).toBe(0);
+    const own = writeRollout(root, UUID_B, "/work", seeded);
+    expect((await watchForCodexSession(root, before, { ...opts, maxWaitMs: 500 }))?.file).toBe(own);
+  });
+});
+
 // A session that was never prompted has no rollout, so the only new one can be of a codex started outside (#4345).
 describe("watchForCodexSession and another codex's rollout", () => {
   let root: string;
@@ -367,7 +394,7 @@ describe("pickFreshSession with a scan", () => {
     const foreign = writeRollout(root, UUID_A, "/other");
     const scan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set<string>() };
     expect(await pickFreshSession(root, before, "/work", undefined, scan)).toBeNull();
-    expect(scan.metaCache.get(foreign)).toEqual({ id: UUID_A, cwd: "/other" });
+    expect(scan.metaCache.get(foreign)).toEqual({ id: UUID_A, cwd: "/other", canBeSessions: true });
   });
 
   it("decides from the kept meta on a later poll", async () => {
