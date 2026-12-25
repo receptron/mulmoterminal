@@ -13,11 +13,12 @@ const given = vi.hoisted(() => ({
   settling: false,
   resume: vi.fn(async () => undefined),
   start: vi.fn(),
+  openedAnew: vi.fn(),
 }));
 vi.mock("../../../server/routes/review-loop-routes.js", () => ({
   mountReviewLoopRoutes: (_app: unknown, deps: object) => {
     given.loops = deps;
-    return { resume: given.resume, isSettling: () => given.settling };
+    return { resume: given.resume, isSettling: () => given.settling, openedAnew: given.openedAnew };
   },
 }));
 vi.mock("../../../server/routes/issue-sessions-on-host.js", () => ({
@@ -42,6 +43,7 @@ const scratch = takeScratchHome("mt-review-host-");
 const { mountReviewRoutes } = await import("../../../server/routes/app-routes.js");
 const { noteClientLost } = await import("../../../server/session/agents-at-work.js");
 const { requireNoAgentIn } = await import("../../../server/session/credentials/worktree-session-limit.js");
+const { registerPty } = await import("../../../server/session/pty/pty-register.js");
 const { ptys } = await import("../../../server/session/registry.js");
 scratch.release();
 
@@ -63,6 +65,12 @@ it("goes by what tmux holds too, for authors, reviewers and those a line is type
   expect(asked(loops.runsUnopened)).toEqual([true, false, false]);
   expect(asked(issues.ask?.runsUnopened)).toEqual([true, false, false]);
   expect(asked(loops.agentOf)).toEqual(["claude", "codex", undefined]);
+});
+
+it("tells the reviews which sessions are opened anew", () => {
+  registerPty("attached", { agent: "codex", reattached: true } as never);
+  registerPty("anew", { agent: "codex", reattached: false } as never);
+  expect(given.openedAnew.mock.calls).toEqual([["anew"]]);
 });
 
 it("tells the issue queue while the reviews of before are being taken up", () => {

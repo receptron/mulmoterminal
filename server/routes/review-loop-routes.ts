@@ -25,13 +25,13 @@ import {
   REVIEW_WAIT_MINUTES,
   REVIEW_WAIT_MS,
   reviewPrompt,
-  roundEndMessage,
+  outcomeMessage,
   roundRefusal,
-  reviewerGoneMessage,
   reviewerRefusal,
   verdictFor,
   type ReviewLoop,
-  type Untold,
+  type PrNow,
+  type RoundOutcome,
   type ReviewTarget,
 } from "./reviewLoop.js";
 
@@ -74,6 +74,8 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   isSettled: () => Promise<boolean>;
   /** It has run since before this server, rather than been opened again. */
   runsOn: (session: string) => boolean;
+  /** One that has ended is no session that still waits for a cell of its own. */
+  retireReviewer: (session: string) => void;
   /** Where a session works that runs here. */
   dirOf: (session: string) => string | null;
   /** Makes `agentOf` know a reviewer that runs on from before. */
@@ -115,17 +117,22 @@ async function reviewerAnswer(deps: ReviewLoopRouteDeps, run: RoundRun, ended: (
   }
 }
 
-/** What the author is told about the round, recorded first. The loop stays claimed meanwhile, so a
- *  next round cannot append before this one is described. */
-async function roundResult(deps: ReviewLoopRouteDeps, run: RoundRun, wait: ReplyWait | string): Promise<Untold> {
-  const { loop, settings, head } = run;
-  if (typeof wait === "string") return { text: `[requestReview] ${loop.repo}#${loop.pr}: could not read the reviewer's reply: ${wait}` };
-  if (wait.status === "aborted") return { text: reviewerGoneMessage(loop) };
-  const pr = await deps.prState(loop.repo, loop.pr);
-  // With no wait after it: saved in between, the round would be counted, and awaited again.
-  loop.rounds.push({ head, verdict: wait.status === "answered" ? verdictFor(wait.reply, head) : null });
-  const end = { settings, now: typeof pr === "string" ? null : pr, timedOut: wait.status === "waiting" };
-  return { text: roundEndMessage({ loop, ...end }), end };
+function outcomeOf(settings: ReviewSettings, wait: ReplyWait | string): RoundOutcome {
+  if (typeof wait === "string") return { kind: "unread", reason: wait };
+  if (wait.status === "aborted") return { kind: "gone" };
+  return { kind: wait.status === "answered" ? "answered" : "unanswered", settings };
+}
+
+/** From awaited to untold in one step, with no wait in it: what is saved never counts a round that it also awaits. */
+function recordRound(deps: ReviewLoopRouteDeps, { loop, settings, head }: RoundRun, wait: ReplyWait | string): RoundOutcome {
+  const outcome = outcomeOf(settings, wait);
+  if (typeof wait !== "string" && wait.status !== "aborted")
+    loop.rounds.push({ head, verdict: wait.status === "answered" ? verdictFor(wait.reply, head) : null });
+  delete loop.awaited;
+  delete loop.seedDue;
+  loop.untold = outcome;
+  deps.saveLoops();
+  return outcome;
 }
 
 /** Waits for the reviewer in the background, records the round and tells the author — unless the
@@ -141,21 +148,25 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const wait = await reviewerAnswer(deps, watched, nobodyReviews);
   answered = true;
   if (ended()) return;
-  const untold = await roundResult(deps, run, wait);
-  if (ended()) return;
-  loop.running = false;
-  delete loop.awaited;
-  delete loop.seedDue;
-  loop.untold = untold;
-  deps.saveLoops();
-  await tellAuthor(deps, loop, untold);
+  await describeRound(deps, loop, recordRound(deps, run, wait));
 }
 
-async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, { text }: Untold): Promise<void> {
+/** The loop stays claimed until the PR was read, so a next round cannot append before this one is described. */
+async function describeRound(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcome: RoundOutcome): Promise<void> {
+  loop.running = true;
+  const isCounted = outcome.kind === "answered" || outcome.kind === "unanswered";
+  const pr = isCounted ? await deps.prState(loop.repo, loop.pr) : "";
+  if (deps.loops.get(loopKey(loop)) !== loop) return;
+  loop.running = false;
+  await tellAuthor(deps, loop, outcome, typeof pr === "string" ? null : pr);
+}
+
+async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcome: RoundOutcome, now: PrNow | null): Promise<void> {
   const ended = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
   const { launches } = loop;
   // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
   const superseded = (): boolean => ended() || loop.launches !== launches;
+  const text = (): string => outcomeMessage(loop, outcome, now, deps.agentOf(loop.reviewer) !== undefined);
   const isOver = await deliverWhenFree(deps, loop.author, text, { ended: superseded, movedSince: () => superseded() || loop.running }, "requestReview");
   // One that never got through is kept for the next server.
   if (!isOver || superseded()) return;
@@ -312,22 +323,28 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
     loop.running = false;
     return `Could not move reviewer session ${loop.reviewer} to ${checked.head}: ${moved}`;
   }
-  const dropped = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
+  // Its reviewer may also have ended meanwhile, and somebody else opened that session.
+  const dropped = (): boolean => deps.loops.get(loopKey(loop)) !== loop || loop.reviewer !== request.reviewer;
   const droppedText = `The review of ${loop.repo}#${loop.pr} ended before its request was typed; nothing was sent.`;
-  if (dropped()) return droppedText;
+  const giveUp = (why: string): string => {
+    loop.running = false;
+    return why;
+  };
+  if (dropped()) return giveUp(droppedText);
   const sent = roundText(deps, loop, checked);
   // Ended since the paste: nobody waits for a result any more, though the reviewer may have been asked for one.
   const awaited = (isWith?: string, note = ""): string =>
     dropped()
-      ? `The review of ${loop.repo}#${loop.pr} ended while its request was being typed, so no result will come. The reviewer may still have received it.`
+      ? giveUp(
+          `The review of ${loop.repo}#${loop.pr} ended while its request was being typed, so no result will come. The reviewer may still have received it.`,
+        )
       : `${launch(deps, loop, checked, sent, readTurn, isWith)}${note}`;
   try {
     await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer), isGivenUp: dropped });
   } catch (err) {
     // The reviewer may be at work on it, or will be once the user presses Enter: a second request would go in beside it.
     if (mayBeTyped(err)) return awaited("is awaited from", ` ${unsubmittedNote(err)}`);
-    loop.running = false;
-    return err instanceof GivenUpError ? droppedText : sendFailure(loop.reviewer, err);
+    return giveUp(err instanceof GivenUpError ? droppedText : sendFailure(request.reviewer, err));
   }
   return awaited();
 }
@@ -389,10 +406,11 @@ interface Settling {
 const NOT_SETTLED = "MulmoTerminal has just started and is still taking up the reviews of before; nothing was done. Call this again in a minute.";
 
 /** Its reviewer did not live to see this server, and whoever is in its session now is the user's: nothing here names it any more. The
- *  worktree is left for the next reviewer of the pull request. */
+ *  worktree is left for the next reviewer of the pull request, so no page is to open the old one there by itself. */
 function detachReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
+  deps.spawned.forget(loop.reviewer);
+  if (loop.workspace !== null) deps.retireReviewer(loop.reviewer);
   Object.assign(loop, { reviewer: "", workspace: null });
-  if (loop.untold?.end !== undefined) loop.untold.text = roundEndMessage({ loop, ...loop.untold.end });
   deps.saveLoops();
 }
 
@@ -403,25 +421,44 @@ function endUnasked(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   delete loop.awaited;
   delete loop.seedDue;
   Object.assign(loop, { reviewer: "", workspace: null });
-  loop.untold = { text: reviewerGoneMessage(loop) };
+  loop.untold = { kind: "gone" };
   deps.saveLoops();
 }
 
-/** This server's own again: to be addressed by its author, moved to the next head, and closed. */
-function adoptReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
-  deps.workspaces.adopt(loop);
-  deps.adoptReviewer(loop);
+/** The author and the reviewer of each loop that a server before this one left. */
+type FromBefore = WeakMap<ReviewLoop, readonly string[]>;
+
+/** The agent that was in the session is gone, and whoever is in it now is not the one a loop of before names. One that was made here
+ *  goes by its session alone. */
+function openedAnew(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, session: string): void {
+  [...deps.loops.values()]
+    .filter((loop) => fromBefore.get(loop)?.includes(session))
+    .forEach((loop) => {
+      if (loop.author === session) {
+        deps.spawned.forget(loop.reviewer);
+        endLoop(deps, loop);
+      } else if (loop.reviewer === session) detachReviewer(deps, loop);
+    });
+}
+
+/** To be addressed by its author again. */
+function recallReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   deps.spawned.recordSpawn(loop.reviewer, loop.author);
   if (loop.lastSent !== undefined) deps.spawned.rememberSent(loop.reviewer, loop.lastSent);
 }
 
 /** Goes on with one the server before left: waits for the answer to its round again, or tells what it had not told yet. */
-function resumeLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
-  if (deps.runsOn(loop.reviewer)) adoptReviewer(deps, loop);
-  else if (loop.reviewer !== "") detachReviewer(deps, loop);
+function resumeLoop(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, loop: ReviewLoop): void {
+  if (deps.runsOn(loop.reviewer)) {
+    // This server's own again: to be moved to the next head, and closed.
+    deps.workspaces.adopt(loop);
+    deps.adoptReviewer(loop);
+  } else if (loop.reviewer !== "") detachReviewer(deps, loop);
   // Its author is gone, and with it whom the review was for: whoever opened that session again did not ask for one.
   if (!deps.runsOn(loop.author)) return endLoop(deps, loop);
   if (loop.seedDue && loop.reviewer !== "") endUnasked(deps, loop);
+  if (loop.reviewer !== "") recallReviewer(deps, loop);
+  fromBefore.set(loop, [loop.author, loop.reviewer]);
   const { awaited } = loop;
   if (awaited !== undefined) {
     // It may have answered before it ended.
@@ -430,17 +467,17 @@ function resumeLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
       console.error(`[requestReview] ${loopKey(loop)} could not go on: ${messageOf(err)}`),
     );
   } else if (loop.untold !== undefined) {
-    tellAuthor(deps, loop, loop.untold).catch((err: unknown) => console.error(`[requestReview] ${loopKey(loop)} could not be told of: ${messageOf(err)}`));
+    describeRound(deps, loop, loop.untold).catch((err: unknown) => console.error(`[requestReview] ${loopKey(loop)} could not be told of: ${messageOf(err)}`));
   }
 }
 
 /** Once at the start of the server. Resolves when every loop is taken up or ended; `settling` is on until then. */
-async function resumeLoops(deps: ReviewLoopRouteDeps, settling: Settling): Promise<void> {
+async function resumeLoops(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, settling: Settling): Promise<void> {
   settling.isOn = true;
   try {
     const left = await deps.restoreLoops();
     while (left.length > 0 && !(await deps.isSettled())) await deps.sleep(DELIVERY_RETRY_MS);
-    left.forEach((loop) => resumeLoop(deps, loop));
+    left.forEach((loop) => resumeLoop(deps, fromBefore, loop));
   } finally {
     settling.isOn = false;
   }
@@ -474,7 +511,7 @@ function mountEnd(app: Express, deps: ReviewLoopRouteDeps, settling: Settling): 
     if (loop.author !== caller) return res.json({ message: `Another session is running the review of ${loop.repo}#${loop.pr}.` });
     deps.loops.delete(key);
     // The answer of one that has ended may still be looked for.
-    if (loop.reviewer === "" && (!loop.running || loop.awaited !== undefined))
+    if (loop.reviewer === "" && (!loop.running || loop.awaited !== undefined || (loop.untold !== undefined && !loop.seedDue)))
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds. Its reviewer had ended already.` });
     if (loop.reviewer === "")
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} while its reviewer was starting; it is closed as it starts.` });
@@ -492,6 +529,8 @@ export interface SavedReviews {
   resume: () => Promise<void>;
   /** They are still being taken up. Whoever starts, ends or closes a session one of them may name has to wait. */
   isSettling: () => boolean;
+  /** The session was started, rather than attached to. */
+  openedAnew: (session: string) => void;
 }
 
 export function mountReviewLoopRoutes(app: Express, deps: ReviewLoopRouteDeps): SavedReviews {
@@ -499,5 +538,10 @@ export function mountReviewLoopRoutes(app: Express, deps: ReviewLoopRouteDeps): 
   const settling: Settling = { isOn: false };
   mountRequest(app, deps, settling);
   mountEnd(app, deps, settling);
-  return { resume: () => resumeLoops(deps, settling), isSettling: () => settling.isOn };
+  const fromBefore: FromBefore = new WeakMap();
+  return {
+    resume: () => resumeLoops(deps, fromBefore, settling),
+    isSettling: () => settling.isOn,
+    openedAnew: (session) => openedAnew(deps, fromBefore, session),
+  };
 }

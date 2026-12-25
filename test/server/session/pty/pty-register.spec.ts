@@ -12,13 +12,14 @@ vi.mock("../../../../server/session/registry.js", () => ({ ptys: new Map() }));
 const reopened = vi.hoisted(() => ({ ids: [] as string[] }));
 vi.mock("../../../../server/session/closed-sessions.js", () => ({ forgetSessionClosed: (id: string) => reopened.ids.push(id) }));
 
-const { registerPty, onPtyRegistered } = await import("../../../../server/session/pty/pty-register.js");
+const { registerPty, onPtyRegistered, onSessionOpenedAnew } = await import("../../../../server/session/pty/pty-register.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 
 const entry = (cwd: string): PtyEntry => fakePtyEntry({ cwd });
 
 afterEach(() => {
   onPtyRegistered(null);
+  onSessionOpenedAnew(null);
   ptys.clear();
 });
 
@@ -45,6 +46,14 @@ describe("registerPty", () => {
   it("still records the entry with no listener set", () => {
     registerPty("s1", entry("/w/a"));
     expect(ptys.has("s1")).toBe(true);
+  });
+
+  it("tells of a session whose program was started now, and not of one it attached to", () => {
+    const anew: string[] = [];
+    onSessionOpenedAnew((sessionId) => anew.push(sessionId));
+    registerPty("s1", { ...entry("/w/a"), reattached: true });
+    registerPty("s2", { ...entry("/w/b"), reattached: false });
+    expect(anew).toEqual(["s2"]);
   });
 
   it("stops telling a listener once it is cleared", () => {

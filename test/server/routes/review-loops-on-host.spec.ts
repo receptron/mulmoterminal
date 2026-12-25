@@ -14,7 +14,7 @@ const { reviewLoopsOnHost } = await import("../../../server/routes/review-loops-
 const { agentAtWorkOnHost, dirOfUnopened, noteClientLost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
 const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
-const { ptys } = await import("../../../server/session/registry.js");
+const { markUnplacedSession, ptys, unplacedSessionRows } = await import("../../../server/session/registry.js");
 const { MULMOTERMINAL_HOME } = await import("../../../server/config/env.js");
 scratch.release();
 
@@ -39,9 +39,28 @@ it("is not settled before tmux has answered", async () => {
   expect(await isSettled()).toBe(false);
   tmux.held = [loop.reviewer, NOWHERE];
   expect(await isSettled()).toBe(true);
-  // Known once, it is not asked for again at each request.
+  // What it said once says nothing of now.
   tmux.held = null;
-  expect(await isSettled()).toBe(true);
+  expect(await isSettled()).toBe(false);
+});
+
+it("takes no shell that is left of an agent for that agent", async () => {
+  const { isSettled, runsOn } = reviewLoopsOnHost();
+  tmux.held = [NOWHERE];
+  await isSettled();
+  // A page has connected to what is left of it.
+  ptys.set(loop.reviewer, { agent: "codex", cwd: "/review/7", reattached: true, recordsExit: true } as never);
+  expect(runsOn(loop.reviewer)).toBe(false);
+  ptys.delete(loop.reviewer);
+  tmux.held = [loop.reviewer, NOWHERE];
+  await isSettled();
+});
+
+it("has no page open an ended reviewer by itself", () => {
+  markUnplacedSession(NOWHERE, "codex");
+  expect(unplacedSessionRows().map(({ id }) => id)).toEqual([NOWHERE]);
+  reviewLoopsOnHost().retireReviewer(NOWHERE);
+  expect(unplacedSessionRows()).toEqual([]);
 });
 
 it("knows the agent of a reviewer that runs on with no terminal here, and of none that ended", () => {
@@ -99,6 +118,7 @@ it("writes what is under way to a file of this server's own by the time it exits
   expect([loop.reviewer, loop.author].map(isKeptForWork)).toEqual([true, false]);
   expect(await next.restoreLoops()).toEqual([loop]);
   expect(isKeptForWork(loop.reviewer)).toBe(true);
+  tmux.held = [];
   expect(await next.isSettled()).toBe(true);
   expect(isKeptForWork(loop.reviewer)).toBe(false);
 });

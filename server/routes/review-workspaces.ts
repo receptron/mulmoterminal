@@ -44,7 +44,11 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
   };
   const startIn = async (workspace: string, clone: string, spec: Parameters<ReviewWorkspaces["start"]>[0]): ReturnType<ReviewWorkspaces["start"]> => {
     // The checkout below throws away what is there. One could not be closed, was left by a server before, or is the user's.
-    await deps.requireNoAgentIn(workspace);
+    await deps.requireNoAgentIn(workspace).catch((err: unknown) => {
+      throw new Error(
+        `${messageOf(err)} (a session of an earlier review may have been opened again: ask the user to close its cell, then request the review again)`,
+      );
+    });
     const placed = await checkoutReviewHead(deps.worktree, clone, workspace, spec.pr, spec.head);
     if (placed !== null) return placed;
     cloneOfWorkspace.set(workspace, clone);

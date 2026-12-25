@@ -10,6 +10,8 @@ export interface SpawnedSessions {
   parentOf: (child: string) => string | undefined;
   rememberSent: (child: string, text: string) => void;
   lastSentTo: (child: string) => string | undefined;
+  /** Another agent is in its session now, or none. */
+  forget: (child: string) => void;
 }
 
 export function createSpawnedSessions(): SpawnedSessions {
@@ -24,6 +26,10 @@ export function createSpawnedSessions(): SpawnedSessions {
       lastSent.set(child, text);
     },
     lastSentTo: (child) => lastSent.get(child),
+    forget: (child) => {
+      parents.delete(child);
+      lastSent.delete(child);
+    },
   };
 }
 

@@ -2,11 +2,11 @@
 import { homedir } from "node:os";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.js";
-import { heldSessions, isAtWorkOnHost, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
+import { heldSessions, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
-import { devTerminalCwdsHydrated, ptys, sessionCwd } from "../session/registry.js";
+import { devTerminalCwdsHydrated, markSessionPlaced, ptys, sessionCwd } from "../session/registry.js";
 import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
 import { keepReviewLoops, reviewersIn, type KeptLoops } from "./review-loops-kept.js";
 
@@ -24,7 +24,7 @@ function savedReviewers(file: string): (session: string) => boolean {
 }
 
 type KeptDeps = Pick<KeptLoops, "noteSent"> &
-  Pick<ReviewLoopRouteDeps, "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "dirOf" | "adoptReviewer" | "savedTurnReader">;
+  Pick<ReviewLoopRouteDeps, "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "retireReviewer" | "dirOf" | "adoptReviewer" | "savedTurnReader">;
 
 export function reviewLoopsOnHost(): KeptDeps {
   const file = perServerFile(MULMOTERMINAL_HOME, "review-loops", BIND_HOST, PORT);
@@ -45,10 +45,12 @@ export function reviewLoopsOnHost(): KeptDeps {
     },
     isSettled: async () => {
       await devTerminalCwdsHydrated;
-      isTakenUp = heldSessions.isKnown() || (await heldSessions.look());
+      // Now, whatever is known already: an agent can have ended since, and left its session to a shell beside it.
+      isTakenUp = await heldSessions.look();
       return isTakenUp;
     },
-    runsOn: (session) => isAtWorkOnHost(session) && !isOpenedAnew(session),
+    runsOn: (session) => heldSessions.has(session) && !isOpenedAnew(session),
+    retireReviewer: markSessionPlaced,
     dirOf: (session) => ptys.get(session)?.cwd ?? sessionCwd(session),
     adoptReviewer: ({ reviewer, agent, dir }) => {
       // Not knowing where it works does not make it one that has ended.

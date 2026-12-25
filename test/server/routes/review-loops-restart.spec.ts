@@ -30,6 +30,12 @@ let authorAway: boolean;
 let isSettled: boolean;
 let dropped: ReviewLoop[];
 let closed: string[];
+/** What is no longer to be given a cell by itself. */
+let retired: string[];
+/** Runs while the reviewer is being typed to. */
+let asTyped: () => void;
+/** GitHub takes its time. */
+let isPrSlow: boolean;
 /** Sessions somebody opened again after the first server stopped. */
 let reopened: Set<string>;
 /** A dialog is open in the author's terminal all the time. */
@@ -52,6 +58,7 @@ interface Server {
   ask: (tool: string, more?: object) => Promise<string>;
   resume: () => Promise<void>;
   isSettling: () => boolean;
+  openedAnew: (session: string) => void;
   stop: () => Promise<void>;
   loops: Map<string, ReviewLoop>;
   spawned: SpawnedSessions;
@@ -88,7 +95,10 @@ function server(): Server {
       await whileUp(null);
       if (await options.blocked?.()) throw new InputBlockedError();
       if (session === AUTHOR) toAuthor.push(text);
-      else seed = text;
+      else {
+        asTyped();
+        seed = text;
+      }
     },
     openQuestion: async () => whileUp(null),
     permissionPending: (session) => session === AUTHOR && authorHeld,
@@ -103,6 +113,7 @@ function server(): Server {
       };
     },
     runsOn: (session) => running.has(session) && !reopened.has(session),
+    retireReviewer: (session) => retired.push(session),
     dirOf: (session) => `/dir/of/${session}`,
     sleep: async (ms) => {
       await new Promise((resolve) => setTimeout(resolve, Math.min(ms, RETRY_MS)));
@@ -119,7 +130,7 @@ function server(): Server {
     isSettled: async () => isSettled,
     adoptReviewer: ({ reviewer }) => adopted.push(reviewer),
     settingsOf: async () => ({ reviewer: "codex", maxRounds: 3, requiredLgtm: 1, skill: "s" }),
-    prState: async () => ({ open: true, head, ci: "passing" }),
+    prState: async () => (isPrSlow ? new Promise(() => undefined) : { open: true, head, ci: "passing" }),
     isRunning: (session) => running.has(session),
     runsUnopened: (session) => session === AUTHOR && authorAway,
     agentOf: (session) => (running.has(session) ? "codex" : undefined),
@@ -144,13 +155,14 @@ function server(): Server {
     },
   };
   const app = { post: (path: string, handler: Handler) => (routes[path] = handler) } as unknown as Express;
-  const { resume, isSettling } = mountReviewLoopRoutes(app, deps);
+  const { resume, isSettling, openedAnew } = mountReviewLoopRoutes(app, deps);
   const started: Server = {
     loops: kept.loops,
     spawned,
     adopted,
     resume,
     isSettling,
+    openedAnew,
     ask: async (tool, more = {}) => {
       let message = "";
       await routes[`/api/plugin/${tool}`]?.(
@@ -182,6 +194,7 @@ beforeEach(() => {
   [saved, seed, reply, head, authorAway, isSettled, authorHeld] = [null, "", null, HEAD, false, true, false];
   clockMs = 0;
   [unreadable, isReadSlow, isSeedLate, isLate, writes] = [false, false, false, false, []];
+  [retired, asTyped, isPrSlow] = [[], () => undefined, false];
   [reopened, readFrom] = [new Set(), []];
   [toAuthor, dropped, closed, servers] = [[], [], [], []];
   running = new Set([AUTHOR]);
@@ -270,6 +283,7 @@ describe("a round that was under way when the server stopped", () => {
     expect(next.spawned.parentOf(REVIEWER)).toBeUndefined();
     expect(await next.ask("requestReview", { reviewer: REVIEWER })).not.toMatch(/Round 1 of .* was sent/);
     expect(await next.ask("endReview")).toMatch(/Its reviewer had ended already/);
+    expect(retired).toEqual([REVIEWER]);
     // The worktree is what they work in now.
     expect([dropped, closed]).toEqual([[], []]);
     expect(await next.ask("requestReview")).toMatch(/Round 1 of/);
@@ -405,6 +419,72 @@ describe("a round that was under way when the server stopped", () => {
   });
 });
 
+describe("a session of before that is opened anew once the review goes on", () => {
+  async function goesOn(): Promise<Server> {
+    await stoppedInRound1();
+    const next = server();
+    await next.resume();
+    return next;
+  }
+
+  it("ends the review when it is the author's", async () => {
+    const next = await goesOn();
+    next.openedAnew(AUTHOR);
+    reply = LGTM;
+    await vi.waitFor(() => expect(closed).toEqual([REVIEWER]));
+    await aWhile();
+    expect([next.loops.size, toAuthor, next.spawned.parentOf(REVIEWER)]).toEqual([0, [], undefined]);
+  });
+
+  it("is no reviewer any more when it was one: not addressed, not closed, and given no cell", async () => {
+    const next = await goesOn();
+    next.openedAnew(REVIEWER);
+    await told(1);
+    expect(toAuthor[0]).toMatch(/Call requestReview again without `reviewer`/);
+    expect([next.spawned.parentOf(REVIEWER), next.spawned.lastSentTo(REVIEWER), retired]).toEqual([undefined, undefined, [REVIEWER]]);
+    expect(await next.ask("requestReview", { reviewer: REVIEWER })).not.toMatch(/was sent/);
+    expect(await next.ask("endReview")).toMatch(/Its reviewer had ended already/);
+    expect([closed, dropped]).toEqual([[], []]);
+  });
+
+  it("gets no round that was being typed as it was opened", async () => {
+    reply = LGTM;
+    const next = await goesOn();
+    await told(1);
+    head = NEXT;
+    asTyped = () => next.openedAnew(REVIEWER);
+    expect(await next.ask("requestReview")).toMatch(/no result will come/);
+    expect(next.loops.get("owner/repo#7")).toMatchObject({ running: false, reviewer: "", launches: 1 });
+  });
+
+  it("changes nothing for a review that was asked for here", async () => {
+    const only = server();
+    await only.ask("requestReview");
+    only.openedAnew(REVIEWER);
+    only.openedAnew(AUTHOR);
+    reply = LGTM;
+    await told(1);
+    expect(only.loops.get("owner/repo#7")?.reviewer).toBe(REVIEWER);
+  });
+});
+
+it("tells an author who named its reviewer to go on without one when that ended before a restart", async () => {
+  authorAway = true;
+  running.add(REVIEWER);
+  const first = server();
+  first.spawned.recordSpawn(REVIEWER, AUTHOR);
+  await first.ask("requestReview", { reviewer: REVIEWER });
+  running.delete(REVIEWER);
+  await vi.waitFor(() => expect(first.loops.get("owner/repo#7")?.untold).toEqual({ kind: "gone" }));
+  await first.stop();
+  authorAway = false;
+  await server().resume();
+  await told(1);
+  expect(toAuthor[0]).toMatch(/Call requestReview again without `reviewer`/);
+  // Its session was one the author started, with a cell of its own.
+  expect(retired).toEqual([]);
+});
+
 describe("a round that had ended", () => {
   async function endedUntold(answer = LGTM): Promise<void> {
     [authorAway, reply] = [true, answer];
@@ -445,11 +525,57 @@ describe("a round that had ended", () => {
     expect(toAuthor[0]).not.toMatch(/waitForSessionReply/);
   });
 
+  it("is counted, and awaited no more, before the pull request is looked at", async () => {
+    const first = server();
+    await first.ask("requestReview");
+    [reply, isPrSlow] = [LGTM, true];
+    await vi.waitFor(() => expect(JSON.parse(saved ?? "[]")).toMatchObject([{ rounds: [{ verdict: "lgtm" }], untold: { kind: "answered" } }]));
+    // Claimed still, for the line about it is to be written.
+    expect(first.loops.get("owner/repo#7")?.running).toBe(true);
+    await first.stop();
+    writes.map((state) => JSON.parse(state) as ReviewLoop[]).forEach(([loop]) => expect(loop?.awaited !== undefined && loop.rounds.length > 0).toBe(false));
+    // The reviewer has answered something else since.
+    [reply, isPrSlow] = ["Because.", false];
+    const next = server();
+    await next.resume();
+    await told(1);
+    expect(toAuthor[0]).toMatch(/round 1\/3.*Merge condition met/);
+    expect(next.loops.get("owner/repo#7")?.rounds).toHaveLength(1);
+  });
+
+  it("is in the count when the review is ended while the pull request is looked at", async () => {
+    const first = server();
+    await first.ask("requestReview");
+    [reply, isPrSlow] = [LGTM, true];
+    await vi.waitFor(() => expect(first.loops.get("owner/repo#7")?.rounds).toHaveLength(1));
+    expect(await first.ask("endReview")).toMatch(/after 1 rounds/);
+  });
+
+  it("has had its reviewer end already when the review is ended while the pull request is looked at", async () => {
+    await endedUntold();
+    running.delete(REVIEWER);
+    isPrSlow = true;
+    const next = server();
+    await next.resume();
+    expect(await next.ask("endReview")).toMatch(/after 1 rounds\. Its reviewer had ended already/);
+  });
+
+  it("is told as things are when the author's terminal is opened, not as they were when the server started", async () => {
+    await endedUntold(`REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`);
+    await server().resume();
+    await aWhile();
+    running.delete(REVIEWER);
+    authorAway = false;
+    await told(1);
+    expect(toAuthor[0]).toMatch(/--comments/);
+    expect(toAuthor[0]).not.toMatch(/waitForSessionReply/);
+  });
+
   it("names no cell to look at when the reviewer that did not answer has ended since", async () => {
     [authorAway, isLate] = [true, true];
     const first = server();
     await first.ask("requestReview");
-    await vi.waitFor(() => expect(first.loops.get("owner/repo#7")?.untold?.text).toMatch(/Look at its cell/));
+    await vi.waitFor(() => expect(first.loops.get("owner/repo#7")?.untold).toMatchObject({ kind: "unanswered" }));
     await first.stop();
     running.delete(REVIEWER);
     authorAway = false;
@@ -501,56 +627,4 @@ describe("a round that had ended", () => {
     expect(toAuthor).toEqual([]);
     expect(third.loops.get("owner/repo#7")).toMatchObject({ running: true, rounds: [{ head: HEAD, verdict: "lgtm" }], launches: 2 });
   });
-});
-
-it("leaves the file alone when it cannot be read", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
-  const write = vi.fn(async () => undefined);
-  const kept = keepReviewLoops({ read: () => Promise.reject(new Error("disk")), write });
-  expect(await kept.restore()).toEqual([]);
-  kept.loops.set("a", { ...TARGET, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 });
-  kept.save();
-  await kept.idle();
-  expect(write).not.toHaveBeenCalled();
-});
-
-it("starts with none when what was saved cannot be read, and leaves out what is no review", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
-  const unreadable = keepReviewLoops({ read: () => Promise.reject(new Error("disk")), write: async () => undefined });
-  expect(await unreadable.restore()).toEqual([]);
-  const good = { ...TARGET, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 };
-  const bad = [
-    null,
-    "x",
-    {},
-    { ...good, author: "../x" },
-    { ...good, rounds: [{ head: HEAD, verdict: "yes" }] },
-    { ...good, awaited: { head: HEAD } },
-    { ...good, agent: "vim" },
-    { ...good, launches: -1 },
-    { ...good, untold: "text" },
-    { ...good, untold: { text: "t", end: { settings: null, now: null, timedOut: false } } },
-    { ...good, seedDue: false },
-  ];
-  const some = keepReviewLoops({ read: async () => [...bad, good], write: async () => undefined });
-  // Nothing awaited it: the call that was starting its round went with the server.
-  expect(await some.restore()).toEqual([{ ...good, running: false }]);
-  expect([...some.loops.keys()]).toEqual(["owner/repo#7"]);
-});
-
-it("saves no review whose first round has not gone out, and goes on after a write that failed", async () => {
-  const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  const write = vi.fn<(records: readonly ReviewLoop[]) => Promise<void>>().mockRejectedValueOnce(new Error("full")).mockResolvedValue(undefined);
-  const kept = keepReviewLoops({ read: async () => null, write });
-  const loop: ReviewLoop = { ...TARGET, author: AUTHOR, reviewer: "", workspace: null, rounds: [], running: true, launches: 0 };
-  kept.loops.set("a", loop);
-  kept.save();
-  kept.loops.set("named", { ...loop, reviewer: REVIEWER });
-  kept.loops.set("b", { ...loop, reviewer: REVIEWER, launches: 1 });
-  kept.save();
-  // Changed after that: this is for the next save.
-  kept.loops.set("b", Object.assign(kept.loops.get("b") ?? loop, { launches: 9 }));
-  await kept.idle();
-  expect(warned).toHaveBeenCalledTimes(1);
-  expect(write.mock.calls.map(([records]) => records.map(({ launches }) => launches))).toEqual([[], [1]]);
 });

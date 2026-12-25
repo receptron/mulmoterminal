@@ -69,6 +69,7 @@ import { spawnedSessions } from "../session/spawned-sessions.js";
 import { liveTurnReader } from "../session/live-last-turn.js";
 import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
+import { onSessionOpenedAnew } from "../session/pty/pty-register.js";
 import { captureTerminalHistory } from "../session/pty/terminal-history-on-host.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { agentScreenText } from "../session/permissionPane.js";
@@ -362,6 +363,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     reviewSettingsIn,
     areReviewsSettling: reviews.isSettling,
   });
+  onSessionOpenedAnew(reviews.openedAnew);
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
     reviews

@@ -36,11 +36,9 @@ export interface AwaitedRound {
   settings: ReviewSettings;
 }
 
-/** `end` is what the text was written from, for when its reviewer has ended by the time it is told. */
-export interface Untold {
-  text: string;
-  end?: Omit<RoundEnd, "loop">;
-}
+/** How a round ended. Kept rather than the author's line about it, which is written as it is typed: by then the reviewer may have ended
+ *  too. Only the first two are counted as rounds. */
+export type RoundOutcome = { kind: "answered" | "unanswered"; settings: ReviewSettings } | { kind: "gone" } | { kind: "unread"; reason: string };
 
 export interface ReviewLoop {
   repo: string;
@@ -66,7 +64,7 @@ export interface ReviewLoop {
   /** The first request to a reviewer started for it is typed once that is ready, which has not happened yet. */
   seedDue?: true;
   /** How the last round ended, until the author was told. */
-  untold?: Untold;
+  untold?: RoundOutcome;
 }
 
 /** One MulmoTerminal started that still runs, whose author is there to ask for the next round. */
@@ -273,4 +271,12 @@ export function roundEndMessage(end: RoundEnd): string {
   if (now !== null && now.head !== round.head) parts.push(`The PR has moved to ${short(now.head)} since; that head is not reviewed yet.`);
   parts.push(nextStep(end, round, readIt));
   return parts.join(" ");
+}
+
+/** The author's line about a round, as things are now. `now` is null when the PR could not be read. */
+export function outcomeMessage(loop: ReviewLoop, outcome: RoundOutcome, now: PrNow | null, isReviewerThere: boolean): string {
+  if (outcome.kind === "unread") return `[requestReview] ${loop.repo}#${loop.pr}: could not read the reviewer's reply: ${outcome.reason}`;
+  if (outcome.kind === "gone") return reviewerGoneMessage(loop);
+  const seen = isReviewerThere ? loop : { ...loop, reviewer: "" };
+  return roundEndMessage({ loop: seen, settings: outcome.settings, now, timedOut: outcome.kind === "unanswered" });
 }

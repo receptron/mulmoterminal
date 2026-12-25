@@ -54,9 +54,15 @@ async function untilOpen({ runsUnopened, sleep }: DeliveryDeps, session: string,
  *  one after the other could still go on for ever. */
 export const LEFT_TEXT_ATTEMPTS = 120;
 
-/** `label` names the sender in the log when what holds the line back outlasts every attempt. False only then: nothing of it was typed,
+/** A `text` that depends on how things are is asked for at each attempt. `label` names the sender in the log when what holds the line back outlasts every attempt. False only then: nothing of it was typed,
  *  and it is still to be told. */
-export async function deliverWhenFree(deps: DeliveryDeps, session: string, text: string, reason: DeliveryReason, label: string): Promise<boolean> {
+export async function deliverWhenFree(
+  deps: DeliveryDeps,
+  session: string,
+  text: string | (() => string),
+  reason: DeliveryReason,
+  label: string,
+): Promise<boolean> {
   let waitedForText = 0;
   for (let attempt = 1; attempt <= DELIVERY_ATTEMPTS + waitedForText; attempt += 1) {
     await untilOpen(deps, session, reason);
@@ -74,7 +80,7 @@ export async function deliverWhenFree(deps: DeliveryDeps, session: string, text:
       return inputHeld(deps, session);
     };
     try {
-      await deps.send(session, sanitizeTerminalInput(text), { blocked, isGivenUp: reason.movedSince });
+      await deps.send(session, sanitizeTerminalInput(typeof text === "string" ? text : text()), { blocked, isGivenUp: reason.movedSince });
       return true;
     } catch (err) {
       // After the paste the text is already in the input box, where the user can see and submit it.

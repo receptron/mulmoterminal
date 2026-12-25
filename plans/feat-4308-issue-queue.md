@@ -154,7 +154,9 @@ An implementer waits for its review with its turn ended. The loop was in memory 
 - **Two moments are as they are for every session**: a dialog that opened while no server ran is not on record, and an agent that names its conversation itself (Codex) and was started a second before the stop has no name on record. The round then ends with its time limit, or as one whose reviewer is gone.
 - **The author may be told twice** when the server stops while the line is on its way, or of a reviewer held on the user, once by each server. The line says what to check first, so a second one does no harm; one that is lost would leave the work standing still.
 - **A request that was not typed yet is no round**: a reviewer started for it gets it only once it is ready. When the server stops before that, the next one closes that reviewer and has its author ask again.
-- **A session that was opened again is a new agent**, the author too: its review ends, for the one that asked for it is gone.
+- **A round ends in one step**: it is counted, awaited no more and to be told, all in one save. The author's line is written only as it is typed, so it names no reviewer that has ended by then.
+- **Only an agent whose own pane tmux holds has run on.** A shell that is left of it has not.
+- **A session that was opened again is a new agent**, the author too, whether that was before the reviews were taken up or later: its review ends, for the one that asked for it is gone.
 - **A file that cannot be read is left as it is**: nothing is saved until the next start.
 - **Nothing is decided before tmux has said which sessions run**: until then both would look gone. A request is refused for that moment.
 - A reviewer still being started when the server stops is not known afterwards, as before.
