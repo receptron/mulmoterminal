@@ -57,7 +57,7 @@ const loopOn = (workspace: string | null): ReviewLoop => ({
 describe("reviewWorkspaces.start", () => {
   it("checks the head out, then starts the agent there on the request, the author's and visible, with the network", async () => {
     const { workspaces, gitCalls, spawn, recordSpawn, markVisible } = setup();
-    expect(await workspaces.start(SPEC)).toEqual({ session: "rev-1", workspace: WORKSPACE });
+    expect(await workspaces.start(SPEC)).toEqual({ session: "rev-1", workspace: WORKSPACE, clone: "/src/repo" });
     expect(gitCalls.map(([, args]) => args)).toEqual(["fetch --quiet origin pull/7/head", `worktree add --quiet --detach ${WORKSPACE} ${HEAD}`]);
     expect(spawn).toHaveBeenCalledWith("codex", WORKSPACE, SPEC.seed, true, null, { networkAccess: true, neverAsk: true, alone: true });
     expect(recordSpawn).toHaveBeenCalledWith("rev-1", AUTHOR);
@@ -117,6 +117,15 @@ describe("reviewWorkspaces.move / drop", () => {
     await workspaces.drop(loopOn("/elsewhere"));
     await workspaces.drop(loopOn(null));
     expect(gitCalls).toEqual([]);
+  });
+
+  it("takes over one that the server before it made", async () => {
+    const { workspaces, gitCalls, present } = setup();
+    present.add(WORKSPACE);
+    workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/of-before" });
+    expect(await workspaces.move(loopOn(WORKSPACE), NEXT)).toBeNull();
+    await workspaces.drop(loopOn(WORKSPACE));
+    expect(gitCalls.at(-1)).toEqual(["/src/of-before", `worktree remove --force ${WORKSPACE}`]);
   });
 
   it("removes the worktree it made through the clone, once", async () => {

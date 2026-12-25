@@ -141,8 +141,19 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **No other start on such an issue**: `startIssueSession` is told that the queue goes on with it.
 - Not offered for a pull request that was closed without merging: somebody decided that.
 
+## Part 4: reviews go on after a restart of the server
+
+An implementer waits for its review with its turn ended. The loop was in memory only, so after a restart nobody waited for the reviewer's answer, and a new request was refused, for the old reviewer was still at work in the review worktree.
+
+- **The loops are saved** (`review-loops-kept.ts`), one file for each address like the queue, whenever a round goes to the reviewer, ends, is told of, or a loop is over. Written after the fact: what cannot be saved is lost at a restart, as all of it was before.
+- **A round is awaited again by what was sent**, which is how its answer is known anyway. An answer given while no server ran is found the same way, also when the reviewer has ended since.
+- **How a round ended is kept until the author was told**, for that can take as long as the author is busy or has no terminal here.
+- **An author that ended takes its loop along**, with its reviewer and worktree: the rule of a running server. An implementer the queue goes on with is told to ask again (`goOnSeed`).
+- **Nothing is decided before tmux has said which sessions run**: until then both would look gone. A request is refused for that moment.
+- A reviewer still being started when the server stops is not known afterwards, as before.
+
 ## Left for the next parts
 
 - `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
-- Waking an implementer that still runs after a stop of the server, but whose review round was lost with it, or that was opened again by a page before the server had looked for the first time.
+- Keeping a page from opening an interrupted session before the queue has looked for the first time.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.

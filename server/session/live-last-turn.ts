@@ -15,8 +15,11 @@ export function liveTurnReader(sessionId: string): (() => Promise<LastTurn>) | s
   const agent = ptys.get(sessionId)?.agent ?? agentAtWorkOnHost(sessionId);
   if (agent === undefined) return `Session ${sessionId} is not running in this MulmoTerminal.`;
   if (!isTerminalAgent(agent)) return `Replies from a ${agent} session cannot be read yet.`;
-  return () => lastTurnOf(sessionId, agent);
+  return turnReaderOf(sessionId, agent);
 }
+
+/** The same for a session whose agent is known from before, also when it has ended since. */
+export const turnReaderOf = (sessionId: string, agent: TerminalAgent) => (): Promise<LastTurn> => lastTurnOf(sessionId, agent);
 
 async function lastTurnOf(sessionId: string, agent: TerminalAgent): Promise<LastTurn> {
   const transcriptId = transcriptIdOf(sessionId);

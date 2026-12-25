@@ -117,6 +117,11 @@ export function noteClientLost(session: string, client: AgentHere | undefined = 
   heldSessions.note(session);
 }
 
+/** For one that runs on from before a restart of the server, which has had no terminal here. */
+export function noteAgentKept(session: string, agent: AgentHere): void {
+  if (runsUnopenedOnHost(session)) agentsWithoutClient.set(session, agent);
+}
+
 /** The agent at work in the session, also while it has lost its terminal here. */
 export const agentAtWorkOnHost = (session: string): SessionAgent | undefined =>
   isAtWorkOnHost(session) ? (ptys.get(session) ?? agentsWithoutClient.get(session))?.agent : undefined;

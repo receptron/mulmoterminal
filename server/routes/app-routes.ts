@@ -60,8 +60,9 @@ import { mountIssueSessions, type SavedIssueWork } from "./issue-sessions-on-hos
 import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
 import { agentAtWorkOnHost, isAtWorkOnHost, isGoneOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
 import { requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
+import { reviewLoopsOnHost } from "./review-loops-on-host.js";
+import { messageOf } from "../errors.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
-import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
 import { defaultCloneOf } from "../../common/repoDirs.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
@@ -335,12 +336,12 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
   };
   mountSessionAskRoutes(app, ask);
-  const loops = new Map<string, ReviewLoop>();
+  const kept = reviewLoopsOnHost();
   const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
   const workspaces = reviewerWorkspaces(deps);
-  mountReviewLoopRoutes(app, {
+  const resumeReviews = mountReviewLoopRoutes(app, {
     ...ask,
-    loops,
+    ...kept,
     settingsOf: reviewSettingsOf,
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
@@ -348,13 +349,18 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     close: async (session) => close(session).ended && (await isGoneOnHost(session)),
     workspaces,
   });
-  return mountIssueSessions(app, {
+  const work = mountIssueSessions(app, {
     spawnIssueSession: deps.spawnIssueSession,
     ask,
-    review: { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
+    review: { loops: kept.loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
     cloneOf: cloneToWorkIn(cloneOfRepo),
     reviewSettingsIn,
   });
+  const start = (): void => {
+    resumeReviews().catch((err: unknown) => console.error(`[requestReview] the reviews of before could not go on: ${messageOf(err)}`));
+    work.start();
+  };
+  return { queue: work.queue, start };
 }
 
 // Ahead of express.json, each carrying its own raw parser: an uploaded file is bytes under its own

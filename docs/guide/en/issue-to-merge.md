@@ -274,8 +274,10 @@ view](github.html#start-from-issue) or on its board — keeps your own sandbox a
 
 An implementer that the dispatcher or the queue started, and a reviewer MulmoTerminal started, go on with no browser
 open, also while one of them waits for the other, for CI or for your answer. A reviewer goes on for as long as its
-implementer does. After the server restarts, the implementers are followed again; a review that was under way is not,
-and its implementer has to ask for it again. A reviewer you named yourself is an ordinary cell.
+implementer does. After the server restarts, the implementers are followed again, and so are their reviews: the round under
+way goes on, and its result reaches the implementer as if nothing had happened. When the reviewer ended meanwhile, the
+implementer is told, and asks for a new one. An implementer or a reviewer that has no cell open here after the restart
+gets its next line once a page shows its cell. A reviewer you named yourself is an ordinary cell.
 
 The cell you type in is an ordinary one: with no browser open it is ended some time after its turn ends. For the
 dispatcher that means nothing starts the next issue. If you run a single issue from it, that cell is the
@@ -310,7 +312,7 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | A start is refused: the last implementer is being settled | It has just ended and is being looked at or closed. Try again in a moment. |
 | Nothing starts, and the answer names a file called `issue-queue-…` | If it says that the saved queue could not be read, or is not as MulmoTerminal writes it: stop MulmoTerminal, repair the file, or move it away to start with an empty queue, and start it again. If it could not be written, leave the file where it is, and see to the free space and the permissions of its folder. Then ask for the queue: what waits goes on by itself, one that is held after three failed starts has to be started by you, and anything that was refused has to be asked for again. |
 | A start is refused, and the answer names a file called `lone-agents-…` | MulmoTerminal keeps in it which agents it started, so that no two work in one worktree. Repair it. If you cannot, close every implementer and reviewer that still runs first, and only then move the file away: without it, a stopped agent could be started again beside one that works. |
-| The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
+| The round count reset | The count is kept over a restart of the server for as long as the implementer goes on running. After a restart of the computer, or when the implementer had ended, it starts again. |
 | A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers that the dispatcher or the queue starts get the permissions described [above](#codex). |
 
 ## Tools, for the curious {#tools}

@@ -52,13 +52,16 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
       const { sessionId } = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true, alone: true });
       deps.recordSpawn(sessionId, spec.author);
       deps.markVisible(sessionId, spec.agent);
-      return { session: sessionId, workspace };
+      return { session: sessionId, workspace, clone };
     } catch (err) {
       await removeIfEmpty(workspace);
       return `could not start the reviewer: ${messageOf(err)}`;
     }
   };
   return {
+    adopt: ({ workspace, clone }) => {
+      if (workspace !== null && clone !== undefined) cloneOfWorkspace.set(workspace, clone);
+    },
     start: async (spec) => {
       const clone = await deps.cloneOf(spec.repo);
       if (clone === null) return `no local clone of ${spec.repo} is known to MulmoTerminal`;

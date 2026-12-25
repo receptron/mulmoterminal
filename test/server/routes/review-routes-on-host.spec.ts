@@ -6,9 +6,19 @@ import { takeScratchHome } from "../../support/scratchHome.js";
 
 type Given = Record<string, (session: string) => unknown> & { ask?: Given };
 const held = vi.hoisted(() => ({ now: null as string[] | null }));
-const given = vi.hoisted(() => ({ loops: {} as object, issues: {} as object, workspaces: {} as object }));
-vi.mock("../../../server/routes/review-loop-routes.js", () => ({ mountReviewLoopRoutes: (_app: unknown, deps: object) => (given.loops = deps) }));
-vi.mock("../../../server/routes/issue-sessions-on-host.js", () => ({ mountIssueSessions: (_app: unknown, deps: object) => (given.issues = deps) }));
+const given = vi.hoisted(() => ({ loops: {} as object, issues: {} as object, workspaces: {} as object, resume: vi.fn(async () => undefined), start: vi.fn() }));
+vi.mock("../../../server/routes/review-loop-routes.js", () => ({
+  mountReviewLoopRoutes: (_app: unknown, deps: object) => {
+    given.loops = deps;
+    return given.resume;
+  },
+}));
+vi.mock("../../../server/routes/issue-sessions-on-host.js", () => ({
+  mountIssueSessions: (_app: unknown, deps: object) => {
+    given.issues = deps;
+    return { start: given.start };
+  },
+}));
 vi.mock("../../../server/routes/review-workspaces.js", () => ({ reviewWorkspaces: (deps: object) => (given.workspaces = deps) }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -46,6 +56,17 @@ it("goes by what tmux holds too, for authors, reviewers and those a line is type
   expect(asked(loops.runsUnopened)).toEqual([true, false, false]);
   expect(asked(issues.ask?.runsUnopened)).toEqual([true, false, false]);
   expect(asked(loops.agentOf)).toEqual(["claude", "codex", undefined]);
+});
+
+it("goes on with the reviews of before only once the server has its address, and with the issues whatever comes of that", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  given.resume.mockRejectedValueOnce(new Error("no"));
+  const { start } = mountReviewRoutes(app, {} as never);
+  expect(given.resume).not.toHaveBeenCalled();
+  start();
+  expect(given.resume).toHaveBeenCalledTimes(1);
+  expect(given.start).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
 });
 
 it("takes a reviewer for closed only when it is certain to be gone", async () => {

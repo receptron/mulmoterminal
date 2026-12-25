@@ -10,7 +10,7 @@ import type { HoldNoticeDeps } from "./holdNotice.js";
 import type { Express, Request, Response } from "express";
 import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
 import { GivenUpError, InputBlockedError, mayBeTyped } from "../backends/remoteHost/terminalInput.js";
-import { deliverWhenFree, inputHeld } from "./deliverWhenFree.js";
+import { DELIVERY_RETRY_MS, deliverWhenFree, inputHeld } from "./deliverWhenFree.js";
 import { noticingHold } from "./reviewerHold.js";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { PrReviewState } from "../git/pr-review-state.js";
@@ -43,9 +43,18 @@ export interface ReviewerStart extends ReviewTarget {
   seed: string;
 }
 
+export interface StartedReviewer {
+  session: string;
+  workspace: string;
+  /** What the worktree was made from. */
+  clone: string;
+}
+
 /** The worktrees reviewers MulmoTerminal starts work in. Only a loop with a `workspace` has one. */
 export interface ReviewWorkspaces {
-  start: (spec: ReviewerStart) => Promise<{ session: string; workspace: string } | string>;
+  start: (spec: ReviewerStart) => Promise<StartedReviewer | string>;
+  /** Takes the loop's worktree for one of this server's: the server before it made it. */
+  adopt: (loop: ReviewLoop) => void;
   /** Puts the loop's worktree on `head` before a later round; why not, or null. */
   move: (loop: ReviewLoop, head: string) => Promise<string | null>;
   /** Removes the loop's worktree, if it has one. Never throws. */
@@ -54,6 +63,16 @@ export interface ReviewWorkspaces {
 
 export interface ReviewLoopRouteDeps extends SessionAskRouteDeps, HoldNoticeDeps {
   loops: Map<string, ReviewLoop>;
+  /** After a loop was changed: it is to be there after a restart of the server. */
+  saveLoops: () => void;
+  /** The loops the server before this one left. */
+  restoreLoops: () => Promise<ReviewLoop[]>;
+  /** Whether it is known which sessions run; asks when it is not. */
+  isSettled: () => Promise<boolean>;
+  /** Makes `agentOf` know a reviewer that runs on from before. */
+  adoptReviewer: (loop: ReviewLoop) => void;
+  /** As `turnReader`, for one that may have ended since. */
+  savedTurnReader: (session: string, agent: ReviewerAgent) => RoundRun["readTurn"];
   /** The repository's declared review settings, or why there are none to run a loop with. */
   settingsOf: (repo: string) => Promise<ReviewSettings | string>;
   prState: (repo: string, pr: number) => Promise<PrReviewState | string>;
@@ -95,8 +114,9 @@ async function roundResult(deps: ReviewLoopRouteDeps, run: RoundRun, wait: Reply
   const { loop, settings, head } = run;
   if (typeof wait === "string") return `[requestReview] ${loop.repo}#${loop.pr}: could not read the reviewer's reply: ${wait}`;
   if (wait.status === "aborted") return reviewerGoneMessage(loop);
-  loop.rounds.push({ head, verdict: wait.status === "answered" ? verdictFor(wait.reply, head) : null });
   const pr = await deps.prState(loop.repo, loop.pr);
+  // With no wait after it: saved in between, the round would be counted, and awaited again.
+  loop.rounds.push({ head, verdict: wait.status === "answered" ? verdictFor(wait.reply, head) : null });
   return roundEndMessage({ loop, settings, now: typeof pr === "string" ? null : pr, timedOut: wait.status === "waiting" });
 }
 
@@ -116,10 +136,21 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const text = await roundResult(deps, run, wait);
   if (ended()) return;
   loop.running = false;
+  delete loop.awaited;
+  loop.untold = text;
+  deps.saveLoops();
+  await tellAuthor(deps, loop, text);
+}
+
+async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, text: string): Promise<void> {
+  const ended = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
   const { launches } = loop;
   // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
   const superseded = (): boolean => ended() || loop.launches !== launches;
   await deliverWhenFree(deps, loop.author, text, { ended: superseded, movedSince: () => superseded() || loop.running }, "requestReview");
+  if (superseded()) return;
+  delete loop.untold;
+  deps.saveLoops();
 }
 
 /** The PR's loop, unless the session that ran it is no longer running here — a closed or crashed
@@ -219,7 +250,7 @@ function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedReq
 }
 
 /** A reviewer started for a round that will not run: closed, and its worktree removed. Says what became of it. */
-async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, started: { session: string; workspace: string }): Promise<string> {
+async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, started: StartedReviewer): Promise<string> {
   const left = await endNow(deps, { ...loop, reviewer: started.session, workspace: started.workspace });
   return left === null ? "The reviewer was closed." : `Reviewer session ${started.session} could not be closed: ${left}`;
 }
@@ -237,6 +268,8 @@ const roundText = (deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked
 function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, sent: string, readTurn: RoundRun["readTurn"], isWith = "was sent to"): string {
   const round = loop.rounds.length + 1;
   loop.launches += 1;
+  Object.assign(loop, { agent: checked.settings.reviewer, awaited: { head: checked.head, sent, settings: checked.settings } });
+  deps.saveLoops();
   deps.spawned.rememberSent(loop.reviewer, sent);
   runRound(deps, { loop, settings: checked.settings, head: checked.head, sent, readTurn }).catch((err: unknown) =>
     console.error(`[requestReview] round ${round} of ${loopKey(loop)} failed: ${messageOf(err)}`),
@@ -294,7 +327,7 @@ async function startReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, spec: 
   if (!isWanted()) return `The review of ${name} ended while its reviewer was starting. ${await abandonReviewer(deps, loop, started)}`;
   const readTurn = deps.turnReader(started.session);
   if (typeof readTurn === "string") return `${readTurn} ${await abandonReviewer(deps, loop, started)}`;
-  Object.assign(loop, { reviewer: started.session, workspace: started.workspace });
+  Object.assign(loop, { reviewer: started.session, workspace: started.workspace, clone: started.clone });
   return { readTurn };
 }
 
@@ -323,12 +356,44 @@ function currentReviewer(deps: ReviewLoopRouteDeps, request: ReviewTarget): { re
   return loop !== undefined && deps.agentOf(loop.reviewer) !== undefined ? { reviewer: loop.reviewer } : { stale: loop };
 }
 
+const NOT_SETTLED = "MulmoTerminal has just started and could not tell yet which sessions run; nothing was sent. Call requestReview again in a minute.";
+
+/** Goes on with one the server before left: waits for the answer to its round again, or tells what it had not told yet. */
+function resumeLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
+  deps.workspaces.adopt(loop);
+  deps.adoptReviewer(loop);
+  deps.spawned.recordSpawn(loop.reviewer, loop.author);
+  // Its author is gone: ended here, with its reviewer and worktree.
+  if (liveLoop(deps, loopKey(loop)) !== loop) return;
+  const { awaited, untold } = loop;
+  if (awaited !== undefined) {
+    deps.spawned.rememberSent(loop.reviewer, awaited.sent);
+    const readTurn = deps.savedTurnReader(loop.reviewer, awaited.settings.reviewer);
+    runRound(deps, { loop, ...awaited, readTurn }).catch((err: unknown) =>
+      console.error(`[requestReview] ${loopKey(loop)} could not go on: ${messageOf(err)}`),
+    );
+  } else if (untold !== undefined) {
+    tellAuthor(deps, loop, untold).catch((err: unknown) => console.error(`[requestReview] ${loopKey(loop)} could not be told of: ${messageOf(err)}`));
+  }
+}
+
+/** Once at the start of the server, when it is known which sessions run. */
+async function resumeLoops(deps: ReviewLoopRouteDeps): Promise<void> {
+  const left = (await deps.restoreLoops()).map((loop) => ({ loop, launches: loop.launches }));
+  if (left.length === 0) return;
+  while (!(await deps.isSettled())) await deps.sleep(DELIVERY_RETRY_MS);
+  // Not one that was ended, or had its next round, meanwhile.
+  left.filter(({ loop, launches }) => deps.loops.get(loopKey(loop)) === loop && loop.launches === launches).forEach(({ loop }) => resumeLoop(deps, loop));
+}
+
 function mountRequest(app: Express, deps: ReviewLoopRouteDeps): void {
   app.post("/api/plugin/requestReview", async (req, res) => {
     const request = parseReviewRequest(req.body);
     if (!request.ok) return res.json({ message: `requestReview: ${request.error}` });
     const caller = callerOf(req, res, "requestReview");
     if (caller === null) return;
+    // Before that, an author and a reviewer that run on from before would be taken for gone.
+    if (!(await deps.isSettled())) return res.json({ message: NOT_SETTLED });
     const target = { repo: request.repo, pr: request.pr };
     if (request.reviewer !== null) return res.json({ message: await sendRound(deps, caller, { ...target, reviewer: request.reviewer }) });
     const current = currentReviewer(deps, target);
@@ -359,7 +424,9 @@ function mountEnd(app: Express, deps: ReviewLoopRouteDeps): void {
   });
 }
 
-export function mountReviewLoopRoutes(app: Express, deps: ReviewLoopRouteDeps): void {
+/** Answers what goes on with the loops of the server before, for when this one has its address. */
+export function mountReviewLoopRoutes(app: Express, deps: ReviewLoopRouteDeps): () => Promise<void> {
   mountRequest(app, deps);
   mountEnd(app, deps);
+  return () => resumeLoops(deps);
 }

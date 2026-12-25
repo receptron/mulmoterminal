@@ -5,7 +5,7 @@ import type { CiState } from "../../common/ghItems.js";
 import type { CodexVerdict } from "../../common/githubBoard.js";
 import { isRecord } from "../../common/isRecord.js";
 import { GITHUB_HOST, githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
-import type { ReviewSettings } from "../../common/reviewSettings.js";
+import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { parseVerdictLine } from "../git/codexVerdict.js";
 import type { Parsed } from "./sessionAsk.js";
@@ -26,6 +26,14 @@ export interface ReviewRound {
   verdict: CodexVerdict | null;
 }
 
+/** A round that is with the reviewer, as much as it takes to wait for its answer again. */
+export interface AwaitedRound {
+  head: string;
+  /** What the reviewer was sent, by which its answer is known. */
+  sent: string;
+  settings: ReviewSettings;
+}
+
 export interface ReviewLoop {
   repo: string;
   pr: number;
@@ -38,6 +46,13 @@ export interface ReviewLoop {
   running: boolean;
   /** Rounds that went to a reviewer, those that ended with no verdict to record too. */
   launches: number;
+  /** The clone `workspace` was made from. */
+  clone?: string;
+  /** The reviewer's agent. */
+  agent?: ReviewerAgent;
+  awaited?: AwaitedRound;
+  /** How the last round ended, until the author was told. */
+  untold?: string;
 }
 
 /** One MulmoTerminal started that still runs, whose author is there to ask for the next round. */

@@ -8,7 +8,8 @@ import type { Express } from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import type { TurnSnapshot } from "../../../common/turnCorrelation.js";
 import type { ReviewSettings } from "../../../common/reviewSettings.js";
-import { mountReviewLoopRoutes, type ReviewerStart } from "../../../server/routes/review-loop-routes.js";
+import { noLoopsKept } from "../../support/noLoopsKept.js";
+import { mountReviewLoopRoutes, type ReviewWorkspaces } from "../../../server/routes/review-loop-routes.js";
 import { DELIVERY_ATTEMPTS } from "../../../server/routes/deliverWhenFree.js";
 import { REVIEW_WAIT_MS, type ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import type { PrReviewState } from "../../../server/git/pr-review-state.js";
@@ -37,7 +38,7 @@ const openQuestion = vi.fn<(sessionId: string) => Promise<AskQuestionEvent | nul
 const close = vi.fn<(session: string) => boolean>(() => true);
 const WORKSPACE = "/review/owner-repo-pr7";
 /** The reviewer MulmoTerminal starts when a request names none. */
-const startReviewer = vi.fn<(spec: ReviewerStart) => Promise<{ session: string; workspace: string } | string>>();
+const startReviewer = vi.fn<ReviewWorkspaces["start"]>();
 const moveReviewer = vi.fn<(loop: ReviewLoop, head: string) => Promise<string | null>>();
 const dropWorkspace = vi.fn<(loop: ReviewLoop) => Promise<void>>();
 /** Sessions whose agent reported a permission prompt it is still waiting on. */
@@ -81,13 +82,12 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
     send,
     openQuestion,
     permissionPending: (session) => permissionPending.has(session),
-    textLeft: () => false,
-    holdMark: () => "",
     turnReader: (session) => (unreadable.has(session) ? `Replies from session ${session} cannot be read yet.` : readTurn),
     sleep: (ms) => sleep(ms),
     now: () => (clock_ms += TICK_MS),
     nonce: () => "nonce000",
     loops,
+    ...noLoopsKept,
     settingsOf: async () => settings,
     prState: async () => {
       await prGate?.();
@@ -97,7 +97,7 @@ function routes(): { requestRoute: Handler; endRoute: Handler } {
     runsUnopened: (session) => unopened.has(session),
     agentOf,
     close: async (session) => close(session),
-    workspaces: { start: startReviewer, move: moveReviewer, drop: dropWorkspace },
+    workspaces: { adopt: () => undefined, start: startReviewer, move: moveReviewer, drop: dropWorkspace },
   });
   const requestRoute = map["/api/plugin/requestReview"];
   const endRoute = map["/api/plugin/endReview"];
@@ -133,7 +133,7 @@ beforeEach(() => {
   startReviewer.mockReset();
   startReviewer.mockImplementation(async () => {
     spawned.recordSpawn(REVIEWER2, AUTHOR);
-    return { session: REVIEWER2, workspace: WORKSPACE };
+    return { session: REVIEWER2, workspace: WORKSPACE, clone: "/src/repo" };
   });
   moveReviewer.mockReset();
   moveReviewer.mockImplementation(async () => null);
@@ -484,7 +484,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     startReviewer.mockImplementation(async () => {
       agent = "codex";
       spawned.recordSpawn(REVIEWER, AUTHOR);
-      return { session: REVIEWER, workspace: WORKSPACE };
+      return { session: REVIEWER, workspace: WORKSPACE, clone: "/src/repo" };
     });
     pr = { open: true, head: NEXT, ci: "passing" };
     expect(await call(routes().requestRoute, req(UNNAMED))).toMatch(new RegExp(`Round 2 of owner/repo#7 was sent to reviewer session ${REVIEWER}`));
@@ -537,7 +537,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     startReviewer.mockImplementation(async () => {
       await new Promise<void>((resolve) => (finish = resolve));
       spawned.recordSpawn(REVIEWER2, AUTHOR);
-      return { session: REVIEWER2, workspace: WORKSPACE };
+      return { session: REVIEWER2, workspace: WORKSPACE, clone: "/src/repo" };
     });
     const { requestRoute, endRoute } = routes();
     const starting = call(requestRoute, req(UNNAMED));
@@ -575,7 +575,7 @@ describe("a reviewer MulmoTerminal starts (requestReview without `reviewer`)", (
     const { requestRoute } = routes();
     startReviewer.mockImplementation(async () => {
       spawned.recordSpawn(OTHER, AUTHOR);
-      return { session: OTHER, workspace: WORKSPACE };
+      return { session: OTHER, workspace: WORKSPACE, clone: "/src/repo" };
     });
     unreadable.add(OTHER);
     close.mockImplementationOnce(() => false);
