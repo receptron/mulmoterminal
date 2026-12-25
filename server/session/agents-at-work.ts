@@ -128,5 +128,6 @@ export const agentsHere = (): [string, AgentHere][] => [...[...agentsWithoutClie
 export async function isGoneOnHost(session: string): Promise<boolean> {
   if (!(await hasEnded(session))) return false;
   const left = await tmuxHeldIfInstalled();
-  return left !== null && !left.includes(session) && !ptys.has(session);
+  // Asked again: it may have been told to end while tmux answered.
+  return left !== null && !left.includes(session) && !ptys.has(session) && !isEnding(session);
 }

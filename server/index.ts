@@ -90,8 +90,7 @@ import { PTY_OPENED_CHANNEL, type PtyOpenedEvent } from "../common/ptyOpenedChan
 import { onPtyRegistered } from "./session/pty/pty-register.js";
 import { publishCellClosesOn } from "./session/cell-close-announce.js";
 import { publishUnplacedOn } from "./session/unplaced-announce.js";
-import { mountAppRoutes, tmuxRouteDeps } from "./routes/app-routes.js";
-import { endTmuxSession } from "./infra/process/tmux-routes.js";
+import { closeSessionAndCell, mountAppRoutes } from "./routes/app-routes.js";
 import { GUI_SERVER_ID } from "../common/toolGroups.js";
 import { onListening } from "./infra/http/on-listening.js";
 import { startTokenPort } from "./backends/hostGateway/configuredTokenPort.js";
@@ -517,7 +516,7 @@ initRemoteHost({
   outputBufferLimit: OUTPUT_BUFFER_LIMIT,
   publishToOne: (channel, data) => pubsub?.publishToOne(channel, data) ?? false,
   subscriberCount: (channel) => pubsub?.subscriberCount(channel) ?? 0,
-  endAndCloseCell: (sessionId) => endTmuxSession(tmuxRouteDeps({ isAllowedOrigin, reap }), sessionId, "close").ended,
+  endAndCloseCell: (sessionId) => closeSessionAndCell({ isAllowedOrigin, reap }, sessionId),
 });
 
 // Mount per-collection fs.watchers → completion bells via the notifier. After the

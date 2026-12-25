@@ -504,16 +504,19 @@ that SPAWNS can mark its session unplaced and let a grid adopt it later, which i
 
 ## `closeTerminalSession` ends the session (#4360)
 
-It does what `POST /api/session/:id/close` does: the agent is ended, busy or not, and every grid drops its
-cell, now or before it next shows it. No tab has to be open.
+It does what `POST /api/session/:id/close` does: the agent is ended, busy or not, and its cell goes from the
+grid, now or when it next connects. No tab has to be open. A tab that shows the session as open elsewhere
+keeps that notice until then.
 
 - **The phone confirms first.** The host does not refuse a session that is still working, as the grid's own
   close button does not.
 - **A worktree is kept**, as with **Keep worktree** on the desktop. Removing one can discard work, and that
   question is asked only there.
 - **A second call for the same session answers `ok`**, so a tap whose answer was lost can be repeated.
-- Offer it only when `capabilities` has it, and never queue it for an offline host: by the time it ran, the
-  session could be at work on something else.
+- **The command must carry a short `expiresAt`** (milliseconds). The channel throws away one that is past it.
+  Without it, a close the host had not yet read is done whenever the two are next connected, and by then the
+  session could be at work on something else. The host cannot tell: an expiry is not among the parameters.
+- Offer it only when `capabilities` has it, and never queue it for an offline host, for the same reason.
 
 ## Where the pieces are
 
