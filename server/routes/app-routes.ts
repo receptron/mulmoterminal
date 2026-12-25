@@ -68,6 +68,7 @@ import { spawnedSessions } from "../session/spawned-sessions.js";
 import { liveTurnReader } from "../session/live-last-turn.js";
 import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
+import { captureTerminalHistory } from "../session/pty/terminal-history-on-host.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { agentScreenText } from "../session/permissionPane.js";
 import { holdOnHost } from "../session/overview/waitsOnDialog.js";
@@ -260,6 +261,7 @@ function mountTerminalTyping(app: Express, deps: AppRouteDeps): void {
   mountTerminalReplyRoutes(app, {
     sessionExists: sessionExistsHere,
     captureScreen: (sessionId) => captureTerminalScreen(sessionId, deps.outputBufferLimit),
+    captureHistory: captureTerminalHistory,
     openQuestion: openQuestionIn(deps),
     sendReply: (sessionId, text, options) => sendToSession(sessionId, text, options),
     isAllowedOrigin: deps.isAllowedOrigin,

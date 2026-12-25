@@ -61,17 +61,20 @@ const sessionExists = vi.fn<(sessionId: string) => Promise<boolean>>(async () =>
 const captureScreen = vi.fn<(sessionId: string) => Promise<{ screen: string }>>(async () => ({ screen: "Do you want to continue?\n> " }));
 const sendReply = vi.fn<(sessionId: string, text: string, options: SendOptions) => Promise<{ sent: boolean }>>(async () => ({ sent: true }));
 
-function routes(allowOrigin = true): { get: Handler; post: Handler } {
+const captureHistory = vi.fn<(sessionId: string) => Promise<string | null>>(async () => "$ seq 3\n1\n2\n3");
+
+function routes(allowOrigin = true): { get: Handler; history: Handler; post: Handler } {
   const map: Record<string, Handler> = {};
   const app = {
     get: (path: string, handler: Handler) => (map[`GET ${path}`] = handler),
     post: (path: string, handler: Handler) => (map[`POST ${path}`] = handler),
   } as unknown as Express;
-  mountTerminalReplyRoutes(app, { sessionExists, captureScreen, openQuestion, sendReply, isAllowedOrigin: () => allowOrigin });
+  mountTerminalReplyRoutes(app, { sessionExists, captureScreen, captureHistory, openQuestion, sendReply, isAllowedOrigin: () => allowOrigin });
   const get = map["GET /api/terminal/:sessionId/screen"];
   const post = map["POST /api/terminal/:sessionId/reply"];
-  if (!get || !post) throw new Error("routes not mounted");
-  return { get, post };
+  const history = map["GET /api/terminal/:sessionId/history"];
+  if (!get || !history || !post) throw new Error("routes not mounted");
+  return { get, history, post };
 }
 
 const request = (sessionId: string, body?: unknown): Req => ({
@@ -89,8 +92,38 @@ beforeEach(() => {
   sessionExists.mockReset();
   sessionExists.mockResolvedValue(true);
   captureScreen.mockClear();
+  captureHistory.mockClear();
   sendReply.mockReset();
   sendReply.mockResolvedValue({ sent: true });
+});
+
+describe("GET /api/terminal/:sessionId/history", () => {
+  it("answers the whole output, and null for a session whose scrollback only the browser has", async () => {
+    const held = makeRes();
+    await routes().history(request(SESSION), held);
+    expect(held.payload).toEqual({ text: "$ seq 3\n1\n2\n3" });
+    captureHistory.mockResolvedValueOnce(null);
+    const inBrowser = makeRes();
+    await routes().history(request(SESSION), inBrowser);
+    expect(inBrowser.payload).toEqual({ text: null });
+  });
+
+  it("refuses a malformed id and a session this host does not hold, without reading", async () => {
+    const malformed = makeRes();
+    await routes().history(request("mt-*"), malformed);
+    sessionExists.mockResolvedValue(false);
+    const unknown = makeRes();
+    await routes().history(request(SESSION), unknown);
+    expect([malformed.statusCode, unknown.statusCode]).toEqual([400, 404]);
+    expect(captureHistory).not.toHaveBeenCalled();
+  });
+
+  it("says that the read failed", async () => {
+    captureHistory.mockRejectedValueOnce(new Error("no answer"));
+    const res = makeRes();
+    await routes().history(request(SESSION), res);
+    expect(res.statusCode).toBe(500);
+  });
 });
 
 describe("GET /api/terminal/:sessionId/screen", () => {

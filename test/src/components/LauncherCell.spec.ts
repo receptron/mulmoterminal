@@ -6,6 +6,7 @@ import { setRemoteServer } from "../../../src/composables/remoteServer";
 // Stub the terminal so no xterm/WebSocket is needed; it just forwards the props the
 // cell passes and can emit session/exit.
 const pick = vi.hoisted(() => vi.fn(async () => {}));
+const readOutput = vi.hoisted(() => vi.fn(() => "all of the output"));
 vi.mock("../../../src/composables/useHeaderAction", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../src/composables/useHeaderAction")>()),
   pickFileInto: pick,
@@ -16,7 +17,8 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
     name: "TerminalView",
     props: ["persistKey", "sessionId", "opened", "connectKey", "cwd", "launcher", "hideHeader", "pathMenuPicker", "outputsMenu"],
     emits: ["session", "exit"],
-    template: '<div class="stub-term" />',
+    template: '<div class="stub-term"><slot name="header-actions" /></div>',
+    methods: { readOutput },
   },
 }));
 
@@ -96,6 +98,33 @@ describe("LauncherCell header zoom", () => {
   // A shell's render script writes where an agent's would, so its header offers the results too (#4052).
   it("asks the terminal for the Outputs menu", () => {
     expect(mountCell().findComponent({ name: "TerminalView" }).props("outputsMenu")).toBe(true);
+  });
+
+  // The output is read from this server, which does not hold a remote cell's session.
+  it("offers the whole output while its shell runs on this machine (#782)", async () => {
+    const offered = (w: ReturnType<typeof mountCell>) => w.find('[data-testid="terminal-history-open"]').exists();
+    const running = mountCell({ session: "s1" });
+    expect([offered(running), offered(mountCell()), offered(mountCell({ session: "s1", remoteHost: "studio" }))]).toEqual([true, false, false]);
+    running.findComponent({ name: "TerminalView" }).vm.$emit("exit", 0);
+    await flushPromises();
+    expect(offered(running)).toBe(false);
+  });
+
+  it("shows its own terminal's text, wrapped lines joined, when the session has no tmux, and keeps it open past the exit (#782)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ text: null }))),
+    );
+    const w = mountCell({ session: "s1" });
+    await w.find('[data-testid="terminal-history-open"]').trigger("click");
+    await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>('[data-testid="terminal-history-text"]')?.value).toBe("all of the output"));
+    expect(readOutput).toHaveBeenCalledWith({ joinWrapped: true });
+    w.findComponent({ name: "TerminalView" }).vm.$emit("exit", 0);
+    await flushPromises();
+    expect(w.find('[data-testid="terminal-history-open"]').exists()).toBe(false);
+    expect(document.querySelector<HTMLTextAreaElement>('[data-testid="terminal-history-text"]')?.value).toBe("all of the output");
+    w.unmount();
+    vi.unstubAllGlobals();
   });
 
   it("tells the terminal it has a path-menu picker unless it is a thumbnail", () => {
