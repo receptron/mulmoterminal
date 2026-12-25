@@ -45,6 +45,18 @@ describe("trapTabKey", () => {
       expect(e.defaultPrevented).toBe(true);
     });
 
+    it("Shift+Tab from the container itself wraps to the last, and Tab from it proceeds", () => {
+      container.tabIndex = -1;
+      container.focus();
+      const forward = tab(false);
+      trapTabKey(forward, container);
+      expect(forward.defaultPrevented).toBe(false);
+      const back = tab(true);
+      trapTabKey(back, container);
+      expect(document.activeElement).toBe(el(container, "#c"));
+      expect(back.defaultPrevented).toBe(true);
+    });
+
     it("does nothing when focus is on a middle element (native Tab proceeds)", () => {
       el(container, "#b").focus();
       const e = tab(false);

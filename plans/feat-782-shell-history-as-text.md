@@ -2,8 +2,8 @@
 
 ## Problem
 
-Every session runs in tmux, which keeps the scrollback; the browser's terminal holds only the screen.
-A drag therefore selects only what is on screen, and there is nothing for a scrollbar to show. An
+A shell runs in tmux where it is installed. tmux keeps the scrollback, and the browser's terminal
+holds only the screen. A drag therefore selects only what is on screen, and there is nothing for a scrollbar to show. An
 agent's earlier output is read in the conversation pane; a shell has no such place.
 
 ## Change

@@ -113,7 +113,11 @@ function relaunch() {
         @exit="onExit"
       >
         <template #header-actions>
-          <TerminalHistoryButton v-if="localSession && !finished" :session-id="localSession" :read-browser-buffer="() => termRef?.readOutput() ?? ''" />
+          <TerminalHistoryButton
+            v-if="localSession && !finished"
+            :session-id="localSession"
+            :read-browser-buffer="() => termRef?.readOutput({ joinWrapped: true }) ?? ''"
+          />
         </template>
       </TerminalView>
     </RemoteHostGate>

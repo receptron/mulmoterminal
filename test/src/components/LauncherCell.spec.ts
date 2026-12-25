@@ -6,6 +6,7 @@ import { setRemoteServer } from "../../../src/composables/remoteServer";
 // Stub the terminal so no xterm/WebSocket is needed; it just forwards the props the
 // cell passes and can emit session/exit.
 const pick = vi.hoisted(() => vi.fn(async () => {}));
+const readOutput = vi.hoisted(() => vi.fn(() => "all of the output"));
 vi.mock("../../../src/composables/useHeaderAction", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../src/composables/useHeaderAction")>()),
   pickFileInto: pick,
@@ -17,6 +18,7 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
     props: ["persistKey", "sessionId", "opened", "connectKey", "cwd", "launcher", "hideHeader", "pathMenuPicker", "outputsMenu"],
     emits: ["session", "exit"],
     template: '<div class="stub-term"><slot name="header-actions" /></div>',
+    methods: { readOutput },
   },
 }));
 
@@ -106,6 +108,19 @@ describe("LauncherCell header zoom", () => {
     running.findComponent({ name: "TerminalView" }).vm.$emit("exit", 0);
     await flushPromises();
     expect(offered(running)).toBe(false);
+  });
+
+  it("shows its own terminal's text, wrapped lines joined, when the session has no tmux (#782)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ text: null }))),
+    );
+    const w = mountCell({ session: "s1" });
+    await w.find('[data-testid="terminal-history-open"]').trigger("click");
+    await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>('[data-testid="terminal-history-text"]')?.value).toBe("all of the output"));
+    expect(readOutput).toHaveBeenCalledWith({ joinWrapped: true });
+    w.unmount();
+    vi.unstubAllGlobals();
   });
 
   it("tells the terminal it has a path-menu picker unless it is a thumbnail", () => {

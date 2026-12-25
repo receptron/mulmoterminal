@@ -43,6 +43,7 @@ import { applyCellWidths, reapplyCellWidths } from "./terminalCellWidths";
 import { scrollsToBottomOnSubmit } from "./useScrollToBottomOnSubmit";
 import { isTypedInput } from "./terminalUserInput";
 import { bufferIsShort, readBufferShape } from "./terminalBufferHealth";
+import { bufferText } from "./terminalText";
 import { disposeTerminal, loadCanvasRenderer } from "./terminalRenderer";
 import { initialFitGate, reportOnScreen, requestFit, type FitGate } from "./terminalFitGate";
 import { createPtySizeSender, type PtySizeSender } from "./ptyWidthSettle";
@@ -921,13 +922,10 @@ export function exitCopyMode(key: string) {
   if (c?.ws?.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify({ type: "exitCopyMode" }));
 }
 
-// Read a slot's xterm buffer (scrollback + viewport) as plain text — used to hand a
-// command cell's captured output to the AI summariser. Each line is trailing-trimmed
-// by translateToString; trailing blank lines are dropped. "" for an unknown slot.
-export function readBuffer(key: string): string {
-  const buf = conns.get(key)?.term.buffer.active;
-  const lines = Array.from({ length: buf?.length ?? 0 }, (_, i) => buf?.getLine(i)?.translateToString(true) ?? "");
-  return lines.join("\n").trimEnd();
+/** A slot's xterm buffer as plain text (see bufferText); "" for an unknown slot. */
+export function readBuffer(key: string, options?: { joinWrapped: boolean }): string {
+  const buffer = conns.get(key)?.term.buffer.active;
+  return buffer ? bufferText(buffer, options) : "";
 }
 /** A slot's xterm, for the one reader that measures what is on its screen (dialogPeek.ts). */
 export const termOf = (key: string): Terminal | undefined => conns.get(key)?.term;
