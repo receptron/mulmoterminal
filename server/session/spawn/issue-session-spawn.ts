@@ -177,7 +177,7 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
   const newSessionId = deps.newSessionId ?? randomUUID;
   return async (agent, cwd, seed, run, account, options = {}) => {
     const sessionId = options.sessionId ?? newSessionId();
-    // Always a fresh session (a new id), so never the reattach a cell skips this for.
+    // A new session, or one that is known to be gone: never the reattach a cell skips this for.
     await deps.reserveWorktreeEnv(cwd);
     // Bound BEFORE the spawn: the spawn reads the binding to choose the login it runs under.
     if (account !== null && isAccountAgent(agent)) await deps.bindAccount(agent, sessionId, account);

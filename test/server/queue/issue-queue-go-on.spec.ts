@@ -155,19 +155,40 @@ it("leaves one whose session was opened again before its turn to the user, also 
   interrupted();
   prOf.mockImplementationOnce(async () => {
     world.running.add("s-7");
-    return { number: 3, state: "MERGED" };
+    return { number: 3, state: "OPEN" };
   });
   await settled();
   expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("opened again") });
   expect([goOn.mock.calls.length, world.sessions.size]).toEqual([0, 0]);
   // Its starter may wait for nothing else.
-  expect(told.mock.calls).toEqual([["dispatcher", expect.stringMatching(/opened again[^]*PR #3 was merged[^]*start the next issue/)]]);
+  expect(told.mock.calls).toEqual([["dispatcher", expect.stringMatching(/opened again[^]*PR #3 is open[^]*start the next issue/)]]);
   await world.queue.startHeld(onPage(7));
   await settled();
   expect([heldAs(7), goOn.mock.calls.length, told.mock.calls.length]).toEqual(["session-ended", 0, 1]);
   world.running.delete("s-7");
   await world.queue.startHeld(onPage(7));
   await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
+});
+
+it.each([
+  ["MERGED", { state: "done", held: null }],
+  ["CLOSED", { state: "held", held: "closed-unmerged" }],
+] as const)("offers no going on with one that was opened again when its pull request was %s, known then or later", async (state, left) => {
+  for (const isKnownThen of [true, false]) {
+    interrupted();
+    world.pr = isKnownThen ? PR_UNREADABLE : { number: 3, state };
+    prOf.mockImplementationOnce(async () => {
+      world.running.add("s-7");
+      return isKnownThen ? { number: 3, state } : PR_UNREADABLE;
+    });
+    const before = world.disk;
+    await settled();
+    await settled();
+    expect(saved()[0]).toMatchObject({ ...left, detail: expect.not.stringContaining("close that cell") });
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
+    expect([world.running.has("s-7"), removeWorktree.mock.calls.length]).toEqual([true, 0]);
+    world.disk = before;
+  }
 });
 
 it("waits for GitHub to say what became of its pull request, but not for ever, and tells its starter then", async () => {

@@ -119,7 +119,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 ## Part 3: going on with interrupted work
 
 - **The same session goes on**, not a new implementer: its conversation is resumed in the worktree and on the branch it had, so its pull request, the session that
-  started it and what it had decided stay as they are, and nothing has to be handed over. Where its conversation is gone, a new one under the same session gets the same words.
+  started it and what it had decided stay as they are, and nothing has to be handed over. Where its conversation is gone, a new one under the same session gets the same words. But Claude refuses an id whose conversation was cleared: that is held, with the reason.
 - **It is told the whole task again** (`goOnSeed`), with the word to look at what is there first: it may never have had its first prompt.
 - **An issue that is queued with a run is one to go on with** (`isToGoOn`). That is the only new state: the run is kept through every failure, and a server that stops in the middle finds the same again.
 - **By itself after a stop of the server**: one that ran, or was being started, when the last server stopped and does not run when this one first looks. One that ends while the
@@ -129,6 +129,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **Its pull request is looked at first.** One that ended meanwhile is settled by the queue itself: what is left is closed, its starter is told, and the issue is noted last, so that a server that stops in the middle does it again. The watch never gets one that is not there: that would take a place, and take a session the user opens then for the implementer. The time from which one is followed is from before that look.
 - **Never beside another**: its worktree has to be that branch's still, and nobody else at work in it. Nothing of its own old session may be left either: a shell beside the agent would get the prompt.
 - **What was interrupted by itself is told of when it is not gone on with**, also when the user opened its session first: its starter may have nothing else left that would wake it.
+- **What GitHub said of its pull request counts all the same**: merged is done and closed is held as closed, with the cell left open, so there is no button that would start the work again.
 - **A session that was opened again before its turn came is the user's** (`openedAgain`), as one that is opened while its issue is held: neither followed nor typed into. It may be on another branch, lack the
   review tools, or have the user typing in it. The issue is held with that reason. The first pass comes at once after the start, so that a page seldom comes first.
 - **A pull request that GitHub does not answer for** keeps the work waiting, for a computer that has just started may not be connected. After a long while it is given up like one that was interrupted too often.

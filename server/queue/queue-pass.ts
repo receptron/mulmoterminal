@@ -126,7 +126,7 @@ async function giveUp(deps: QueuePassDeps, item: QueuedIssue, why: string, pr: P
 /** Its starter waits to be told, and nothing follows a session of the user's. Of one that the user had held it was told before. */
 async function leaveToUser(deps: QueuePassDeps, item: QueuedIssue, pr: BranchPr | null | typeof PR_UNREADABLE): Promise<void> {
   const entry = await endAbsent(deps, item, (items) => {
-    put(items, openedAgain(item));
+    put(items, openedAgain(item, pr === PR_UNREADABLE ? null : (pr?.state ?? null)));
     return isAskedAgain(item) ? null : followed(item, "ended");
   });
   if (entry !== null) deps.ends().tell(entry, { kind: "reopened", pr }, "");
