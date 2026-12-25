@@ -1,6 +1,8 @@
 // @vitest-environment node
 // Whose a new rollout is, from the process that writes it (#4345). True only when it is known to be another's.
 import { describe, it, expect, vi } from "vitest";
+import * as openFiles from "../../../../../server/infra/process/open-files.js";
+import * as processList from "../../../../../server/infra/process/process-list.js";
 import { isWrittenByAnother, type WriterProbe } from "../../../../../server/session/spawn/agents/codex-rollout-writer.js";
 
 vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: vi.fn() }));
@@ -118,5 +120,14 @@ describe("isWrittenByAnother", () => {
     expect(await ask(probeWith([OWN_CODEX], { panePids }), direct)).toBe(false);
     expect(await ask(probeWith([OUTSIDE_CODEX], { panePids }), direct)).toBe(true);
     expect(panePids).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(process.platform === "win32")("asks lsof and ps on macOS and Linux", async () => {
+    const writers = vi.spyOn(openFiles, "writersOf").mockResolvedValue([OUTSIDE_CODEX]);
+    const listed = vi.spyOn(processList, "listProcessDetails").mockResolvedValue(ROWS);
+    expect(await isWrittenByAnother(SID, { tmux: false, term: { pid: AGENT_PANE } }, FILE)).toBe(true);
+    expect(writers).toHaveBeenCalledWith(FILE);
+    expect(listed).toHaveBeenCalledWith();
+    vi.restoreAllMocks();
   });
 });
