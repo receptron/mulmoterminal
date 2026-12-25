@@ -8,7 +8,7 @@ import { runToolOffLoop } from "../git/run-tool-off-loop.js";
 import type { ToolRun } from "../git/run-tool.js";
 import { canonicalDir } from "../infra/fs/path-within.js";
 import { requestBody } from "../routes/requestBody.js";
-import { messageOf } from "../errors.js";
+import { hasErrnoCode, messageOf } from "../errors.js";
 import { expandTilde } from "./pathContainment.js";
 import { CREATE_DIR_ROUTE, type CreateDirFailure, type CreateDirRefusal } from "../../common/missingDir.js";
 
@@ -20,19 +20,37 @@ const refused = (reason: CreateDirFailure, detail: string): CreateDirResult => (
 
 const gitInitProblem = (run: ToolRun): string | null => (run.end === "exit" && run.code === 0 ? null : run.stderr.trim() || run.end);
 
-// `mkdir` answers undefined for a folder that was already there: somebody made it since the form
-// looked, so it is opened as it is and never turned into a repository.
+// Where a server started from a git hook was told its repository is. Kept, `git init` would make the
+// repository there instead of in the new folder.
+const GIT_PLACE_VARIABLES = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_INDEX_FILE"]);
+const envWithoutGitPlace = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_PLACE_VARIABLES.has(name)));
+
+/** Whether this call made the folder itself, and not only its parents: somebody else may have since the form looked. */
+async function makeFolder(dir: string): Promise<boolean> {
+  await fs.mkdir(path.dirname(dir), { recursive: true });
+  try {
+    await fs.mkdir(dir);
+    return true;
+  } catch (err) {
+    if (!hasErrnoCode(err) || err.code !== "EEXIST") throw err;
+    // Passes for a folder and throws for a file.
+    await fs.mkdir(dir, { recursive: true });
+    return false;
+  }
+}
+
+// A folder that was already there is opened as it is and never turned into a repository.
 export async function createDir(typed: string, gitInit: boolean, homeDir: string): Promise<CreateDirResult> {
   const expanded = expandTilde(typed.trim(), homeDir);
   if (!path.isAbsolute(expanded)) return refused("not-absolute", typed);
   const cwd = canonicalDir(expanded);
   try {
-    const made = await fs.mkdir(cwd, { recursive: true });
-    if (made === undefined || !gitInit) return { ok: true, cwd };
+    const made = await makeFolder(cwd);
+    if (!made || !gitInit) return { ok: true, cwd };
   } catch (err) {
     return refused("mkdir", messageOf(err));
   }
-  const problem = gitInitProblem(await runToolOffLoop("git", ["init"], { cwd, timeoutMs: GIT_INIT_TIMEOUT_MS }));
+  const problem = gitInitProblem(await runToolOffLoop("git", ["init"], { cwd, env: envWithoutGitPlace(), timeoutMs: GIT_INIT_TIMEOUT_MS }));
   return problem === null ? { ok: true, cwd } : refused("git-init", problem);
 }
 

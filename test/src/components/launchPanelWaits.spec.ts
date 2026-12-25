@@ -5,6 +5,7 @@ import { defineComponent, h } from "vue";
 import { router } from "../../../src/router";
 import { DIR_SUGGEST_ROUTE } from "../../../common/dirSuggest";
 import { CREATE_DIR_ROUTE } from "../../../common/missingDir";
+import { setMissingDirMode } from "../../../src/composables/missingDirMode";
 import GridView from "../../../src/components/GridView.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
@@ -77,6 +78,7 @@ beforeEach(async () => {
   await flushPromises();
 });
 afterEach(() => {
+  setMissingDirMode(undefined);
   wrapper.unmount();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -117,6 +119,13 @@ const makeDirForCommand = async (): Promise<void> => {
   await flushPromises();
   await makeTypedDir();
 };
+const makeDirUnasked = async (): Promise<void> => {
+  typedDirExists = false;
+  setMissingDirMode("create");
+  held = (url) => url.startsWith(DIR_SUGGEST_ROUTE);
+  await at("cell-dir-input").setValue("/made");
+  await at("cell-dir-input").trigger("keydown", { key: "Enter" });
+};
 const createTree = async (): Promise<void> => {
   held = (url) => url.includes("/worktrees/create");
   await at("wt-task").setValue("new");
@@ -148,6 +157,7 @@ const WAITS = [
   { wait: "a typed folder being checked", ask: typeAndEnter, made: { cwd: "/typed", autoStart: true } },
   { wait: "a missing folder being made", ask: makeDirForAgent, made: { cwd: "/made", autoStart: true } },
   { wait: "a missing folder being made for a launch command", ask: makeDirForCommand, made: { cwd: "/made" } },
+  { wait: "a missing folder looked for and made without asking", ask: makeDirUnasked, made: { cwd: "/made", autoStart: true } },
   { wait: "a new worktree", ask: createTree, made: { cwd: NEW_TREE, autoStart: true } },
   { wait: "a worktree's tools", ask: openTree, made: { cwd: OLD_TREE, autoStart: true } },
   { wait: "the tools of a worktree with a session", ask: openTreeWithSession, made: { cwd: OLD_TREE, session: RESUMED } },

@@ -7,6 +7,14 @@ import { onScreenNow, type OnScreen } from "./onScreen";
 /** What to start once the folder is there, told the screen it was asked for on. */
 export type StartInDir = (asked: OnScreen) => void;
 
+/** A start that found its folder missing: the screen it was pressed on, and whether the keyboard is still where it was. */
+export interface MissingStart {
+  path: string;
+  start: StartInDir;
+  asked: OnScreen;
+  keyboardStayed: boolean;
+}
+
 export interface MissingDirProblem {
   reason: CreateDirFailure | "request";
   detail: string;
@@ -28,52 +36,64 @@ async function requestDir(request: CreateDirRequest): Promise<MissingDirProblem 
 }
 
 // A start in a folder that does not exist: asks what to do, or does what the setting says. Everything
-// here is about the text the field held, so it goes the moment the text changes.
+// here is about the text the field held, so it goes the moment the text changes, or the form.
 export function useMissingDir(typed: () => string, recheck: (path: string) => Promise<unknown>) {
-  const waiting = shallowRef<{ path: string; start: StartInDir } | null>(null);
+  const waiting = shallowRef<MissingStart | null>(null);
   const creating = ref(false);
   const problem = shallowRef<MissingDirProblem | null>(null);
-  let disposed = false;
-  onScopeDispose(() => (disposed = true));
+  // Counted rather than compared: text changed and typed back is not the start that was pressed.
+  let edits = 0;
+  onScopeDispose(() => edits++);
+  watch(
+    typed,
+    () => {
+      edits++;
+      waiting.value = null;
+      problem.value = null;
+    },
+    { flush: "sync" },
+  );
+  // Settings answered it in the meantime.
+  watch(missingDirMode, () => (waiting.value = null));
 
-  watch(typed, () => {
-    waiting.value = null;
-    problem.value = null;
-  });
+  /** Says, whenever asked later, whether the field and the form are still as they are now. */
+  const sinceNow = (): (() => boolean) => {
+    const before = edits;
+    return () => edits === before;
+  };
 
-  const stillWanted = (path: string): boolean => !disposed && typed() === path;
-
-  async function create(path: string, choice: MissingDirChoice, start: StartInDir): Promise<boolean> {
-    const asked = onScreenNow();
+  async function create({ path, start, asked }: MissingStart, choice: MissingDirChoice): Promise<boolean> {
+    const stillWanted = sinceNow();
     problem.value = null;
     creating.value = true;
     const failed = await requestDir({ path, gitInit: choice === "create-git" });
     creating.value = false;
-    if (!stillWanted(path)) return failed === null;
+    if (!stillWanted()) return failed === null;
     waiting.value = null;
     problem.value = failed;
-    // A failure can leave the folder made, and the form must not go on calling it missing.
-    if (failed) await recheck(path);
-    else start(asked);
+    if (!failed) start(asked);
+    // Whether it failed or not the folder can be there now, and the form must not go on calling it missing.
+    await recheck(path);
     return failed === null;
   }
 
-  async function open(path: string, start: StartInDir): Promise<void> {
+  async function open(missing: MissingStart): Promise<void> {
     const mode = missingDirMode.value;
     if (creating.value || mode === "refuse") return;
     if (mode === "ask") {
       problem.value = null;
-      waiting.value = { path, start };
-    } else await create(path, mode, start);
+      waiting.value = missing;
+    } else await create(missing, mode);
   }
 
   async function choose(choice: MissingDirChoice, remember: boolean): Promise<void> {
-    const asked = waiting.value;
-    if (!asked || creating.value) return;
+    const missing = waiting.value;
+    if (!missing || creating.value) return;
     if (choice === "refuse") waiting.value = null;
-    else if (!(await create(asked.path, choice, asked.start))) return;
-    if (remember) await saveMissingDirMode(choice, { explain: false });
+    else if (!(await create({ ...missing, asked: onScreenNow() }, choice))) return;
+    // Another answer given in Settings while the folder was made is the newer one.
+    if (remember && missingDirMode.value === "ask") await saveMissingDirMode(choice, { explain: false });
   }
 
-  return { waiting: readonly(waiting), creating: readonly(creating), problem: readonly(problem), open, choose };
+  return { waiting: readonly(waiting), creating: readonly(creating), problem: readonly(problem), open, choose, sinceNow };
 }

@@ -4,13 +4,15 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MissingDirChoice } from "../../common/missingDir";
 
-defineProps<{ path: string; creating: boolean }>();
+const props = defineProps<{ path: string; creating: boolean; takeKeyboard: boolean }>();
 const emit = defineEmits<{ (e: "choose", choice: MissingDirChoice, remember: boolean): void }>();
 
 const { t } = useI18n();
 const remember = ref(false);
 const firstChoice = ref<HTMLButtonElement | null>(null);
-onMounted(() => firstChoice.value?.focus());
+onMounted(() => {
+  if (props.takeKeyboard) firstChoice.value?.focus();
+});
 
 // The Enter that opened this can still be held down, and a button answers each repeat with a click.
 const ignoreHeldKey = (event: KeyboardEvent): void => {

@@ -834,6 +834,13 @@ describe("#741 corrupt config is not silently wiped by a partial update", () => 
 });
 
 describe("mergeConfigUpdate", () => {
+  it("changes missingDir, keeps it through another field's update, and hands it to the page (#4354)", () => {
+    const next = mergeConfigUpdate(emptyConfig(), { missingDir: "create-git" });
+    expect(next.missingDir).toBe("create-git");
+    expect(mergeConfigUpdate(next, { pushEnabled: true }).missingDir).toBe("create-git");
+    expect(toPublicAppConfig(next).missingDir).toBe("create-git");
+  });
+
   // #2540. A POST replaces the palette's aliases and favorites like any list, sanitized on the way in.
   it("replaces the palette's aliases and favorites, sanitized, and keeps them when absent", () => {
     const next = mergeConfigUpdate(emptyConfig(), { paletteAliases: { " wk ": "screen:wiki", bad: 3 }, paletteFavorites: ["screen:wiki", 5, "screen:wiki"] });

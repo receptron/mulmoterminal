@@ -57,6 +57,19 @@ describe("POST /api/create-dir", () => {
     expect(await post({ path: typed, gitInit: false })).toMatchObject({ status: 400, answer: { reason: "not-absolute" } });
   });
 
+  it("makes the repository in the folder even when the server was told of another one", async () => {
+    const dir = path.join(home, "hooked");
+    const elsewhere = path.join(home, "elsewhere");
+    process.env.GIT_DIR = elsewhere;
+    try {
+      expect((await post({ path: dir, gitInit: true })).status).toBe(200);
+    } finally {
+      delete process.env.GIT_DIR;
+    }
+    expect(existsSync(path.join(dir, ".git", "HEAD"))).toBe(true);
+    expect(existsSync(elsewhere)).toBe(false);
+  });
+
   it("refuses a request with no path", async () => {
     expect((await post({ gitInit: true })).status).toBe(400);
   });

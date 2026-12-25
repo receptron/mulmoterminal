@@ -257,13 +257,17 @@ const { waiting: missingDirWaiting, creating: creatingDir, problem: missingDirPr
 const startInTargetDir = async (start: StartInDir): Promise<void> => {
   if (launchCheckPending.value) return;
   const typed = props.dir;
+  const stillWanted = missingDir.sinceNow();
+  const keyboardAt = document.activeElement;
   launchCheckPending.value = true;
   const asked = onScreenNow();
   try {
     const launchable = !typed.trim() || (await dirSuggest.confirmLaunchable(typed));
-    if (props.dir !== typed) return;
+    if (!stillWanted()) return;
+    // The body has it when the pressed button was disabled for the check.
+    const keyboardStayed = [keyboardAt, document.body].includes(document.activeElement);
     if (launchable) start(asked);
-    else await missingDir.open(typed, start);
+    else await missingDir.open({ path: typed, start, asked, keyboardStayed });
   } finally {
     launchCheckPending.value = false;
   }
@@ -1014,7 +1018,14 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
       <span v-if="pickError" data-testid="cell-dir-pick-error" role="alert" class="font-sans text-[11px] leading-snug text-amber">{{ pickError }}</span>
     </label>
     <!-- Outside the label, which would hand a click on its text to the field. -->
-    <MissingDirChoice v-if="missingDirWaiting" :class="LAUNCH_ROW" :path="missingDirWaiting.path" :creating="creatingDir" @choose="answerMissingDir" />
+    <MissingDirChoice
+      v-if="missingDirWaiting"
+      :class="LAUNCH_ROW"
+      :path="missingDirWaiting.path"
+      :creating="creatingDir"
+      :take-keyboard="missingDirWaiting.keyboardStayed"
+      @choose="answerMissingDir"
+    />
     <!-- Codex has its own model configuration and doesn't read this one. Keyed on the AGENT
          PICKER, not on the agent the cell will run: that reads "claude" while Shell is picked (a
          shell has no agent), and a model picker over a shell would offer a choice nothing acts

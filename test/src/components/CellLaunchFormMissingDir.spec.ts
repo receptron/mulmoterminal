@@ -9,12 +9,14 @@ import CellLaunchForm from "../../../src/components/CellLaunchForm.vue";
 const NEW_DIR = "/srv/new";
 const existing = new Set<string>();
 const sent: { route: string; body: unknown }[] = [];
+let lookGate: Promise<void> | null;
 let createAnswer: () => Promise<{ ok: boolean; status: number; body: unknown }>;
 
 beforeEach(() => {
   existing.clear();
   existing.add("/repo");
   sent.length = 0;
+  lookGate = null;
   createAnswer = async () => ({ ok: true, status: 200, body: { cwd: NEW_DIR } });
   vi.stubGlobal(
     "fetch",
@@ -22,6 +24,7 @@ beforeEach(() => {
       const { pathname, searchParams } = new URL(String(url), "http://localhost");
       const body: unknown = init?.body ? JSON.parse(init.body) : null;
       if (init?.method === "POST") sent.push({ route: pathname, body });
+      if (pathname === DIR_SUGGEST_ROUTE && lookGate) await lookGate;
       if (pathname === DIR_SUGGEST_ROUTE) return { ok: true, json: async () => ({ exists: existing.has(searchParams.get("path") ?? ""), suggestions: [] }) };
       if (pathname === "/api/config") return { ok: true, status: 200, json: async () => body };
       if (pathname !== CREATE_DIR_ROUTE) return { ok: true, json: async () => ({}) };
@@ -181,6 +184,88 @@ describe("a start in a folder that does not exist, by default", () => {
     await press(w, "cell-dir-go");
     expect(by(w, "missing-dir").exists()).toBe(false);
     expect(started(w)).toEqual(["/repo"]);
+  });
+});
+
+describe("what changed while the folder was looked for", () => {
+  const holdLook = () => {
+    let release = () => {};
+    lookGate = new Promise((resolve) => (release = () => resolve()));
+    return async () => {
+      release();
+      await flushPromises();
+    };
+  };
+
+  it("makes nothing once the form is gone", async () => {
+    setMissingDirMode("create");
+    const w = await mountForm();
+    const release = holdLook();
+    await press(w, "cell-dir-go");
+    w.unmount();
+    await release();
+    expect(created()).toEqual([]);
+  });
+
+  it("makes nothing once the field was changed, even back to the same text", async () => {
+    setMissingDirMode("create");
+    const w = await mountForm();
+    const release = holdLook();
+    await press(w, "cell-dir-go");
+    await w.setProps({ dir: "/repo" });
+    await w.setProps({ dir: NEW_DIR });
+    await release();
+    expect(created()).toEqual([]);
+    expect(started(w)).toBeUndefined();
+  });
+
+  it("asks without taking the keyboard from where the user went", async () => {
+    const elsewhere = document.body.appendChild(document.createElement("textarea"));
+    const w = await mountForm();
+    const release = holdLook();
+    await press(w, "cell-dir-go");
+    elsewhere.focus();
+    await release();
+    expect(by(w, "missing-dir").exists()).toBe(true);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+});
+
+it("does not call the folder missing once it was made, when nothing could be opened for it", async () => {
+  createAnswer = async () => {
+    existing.add(NEW_DIR);
+    return { ok: true, status: 200, body: { cwd: NEW_DIR } };
+  };
+  const w = await mountForm();
+  await press(w, "cell-dir-go");
+  await press(w, "missing-dir-create");
+  expect(by(w, "cell-dir-missing").exists()).toBe(false);
+  await press(w, "cell-dir-go");
+  expect(created()).toHaveLength(1);
+});
+
+describe("an answer given in Settings meanwhile", () => {
+  it("is not undone by the remembered one of a folder still being made", async () => {
+    let release = () => {};
+    createAnswer = () => new Promise((resolve) => (release = () => resolve({ ok: true, status: 200, body: {} })));
+    const w = await mountForm();
+    await press(w, "cell-dir-go");
+    await by(w, "missing-dir-remember").setValue(true);
+    await press(w, "missing-dir-create-git");
+    w.unmount();
+    setMissingDirMode("refuse");
+    release();
+    await flushPromises();
+    expect(saved()).toEqual([]);
+    expect(missingDirMode.value).toBe("refuse");
+  });
+
+  it("takes away a question still open", async () => {
+    const w = await mountForm();
+    await press(w, "cell-dir-go");
+    setMissingDirMode("refuse");
+    await flushPromises();
+    expect(by(w, "missing-dir").exists()).toBe(false);
   });
 });
 
