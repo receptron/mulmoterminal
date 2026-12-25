@@ -60,11 +60,11 @@ const FIXED: [What, string][] = [
 describe("a direct start that is not the user's", () => {
   // What is said in each of STATES; null starts it.
   const rows: [Who, What, (string | null)[]][] = [
-    ["helper", "new from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
-    ["helper", "old from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
+    ["helper", "new from inside", [YES, YES, QUEUE, YES, "is held for the user", "is being settled"]],
+    ["helper", "old from inside", [YES, YES, QUEUE, YES, "is held for the user", "is being settled"]],
     ["helper", "new from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
     ["helper", "old from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
-    ["implementer", "new from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
+    ["implementer", "new from inside", [YES, YES, QUEUE, YES, "is held for the user", "is being settled"]],
     ["implementer", "old from inside", [OLD, OLD, OLD, OLD, "is held for the user", "is being settled"]],
     ["implementer", "new from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
     ["implementer", "old from outside", [OLD, OLD, OLD, OLD, "is held for the user", "is being settled"]],

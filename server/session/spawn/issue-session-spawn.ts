@@ -12,7 +12,6 @@ import { isTerminalAgent, type TerminalAgent } from "../../../common/sessionAgen
 import { accountsForAgent, isAccountAgent, type AccountAgent, type AgentAccount } from "../../../common/agentAccounts.js";
 import type { ToolGroup } from "../../../common/toolGroups.js";
 import { spawnModeFor } from "../scheduled/background-chat.js";
-import { PROMPT_TYPED_WITHIN_MS } from "./prompt-due.js";
 import { issueSpawnOptions } from "./issue-spawn-options.js";
 import { syncDirectoryMcpForSpawnAsync } from "./setup/spawn-directory-mcp.js";
 import type { SpawnedSession } from "../../git/issue-work.js";
@@ -47,6 +46,8 @@ export interface IssueSessionOptions {
   sessionId?: string;
   /** Told once the seed was submitted, which for claude and codex is a while after the start. */
   onSeedSent?: () => void;
+  /** After this it is not typed any more. */
+  typeSeedUntilMs?: number;
   claudePermissionMode?: string;
   /** More `--allowedTools` entries for a Claude session (permission rules such as `Write(//dir/**)`).
    *  The other agents ignore it. */
@@ -169,7 +170,6 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
   const newSessionId = deps.newSessionId ?? randomUUID;
   return async (agent, cwd, seed, run, account, options = {}) => {
     const sessionId = options.sessionId ?? newSessionId();
-    const typePromptUntilMs = Date.now() + PROMPT_TYPED_WITHIN_MS;
     // Always a fresh session (a new id), so never the reattach a cell skips this for.
     await deps.reserveWorktreeEnv(cwd);
     // Bound BEFORE the spawn: the spawn reads the binding to choose the login it runs under.
@@ -189,9 +189,9 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
     const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
     const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());
     // With nothing awaited since the start: the prompt is typed as soon as the agent is ready.
-    const { onSeedSent } = options;
+    const { onSeedSent, typeSeedUntilMs } = options;
     if (typedInto === null) onSeedSent?.();
-    else if (onSeedSent) Object.assign(typedInto, { onPromptSent: onSeedSent, typePromptUntilMs });
+    else if (onSeedSent) Object.assign(typedInto, { onPromptSent: onSeedSent, typePromptUntilMs: typeSeedUntilMs });
     if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
     // Only Claude can leave the seed as a draft; the rule is spawnModeFor's, not a second copy.
     return { sessionId, agent, seedRuns: spawnModeFor(agent, !run) !== "claude-draft" };

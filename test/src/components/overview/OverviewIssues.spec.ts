@@ -71,13 +71,14 @@ it("asks about what is held, counts it as waiting, and lists the rest: at work, 
 it.each<[HeldReason, boolean, string | null]>([
   ["outsider", false, null],
   ["start-failed", false, null],
+  ["moved", false, null],
   ["server-stopped", false, "may have begun"],
   ["server-stopped", true, "issue/7, in /wt/7"],
   ["closed-unmerged", true, "issue/7, in /wt/7"],
   ["session-ended", true, "issue/7, in /wt/7"],
 ])("offers to start one held as %s (with a run: %s) only when nobody can have worked on it, and to take it off the list", async (held, isRun, place) => {
   const wrapper = await shown([heldFor(held, { run: isRun ? RUN : null, detail: "no space left" })]);
-  expect(wrapper.find(START).exists()).toBe(place === null);
+  expect(wrapper.find(START).exists()).toBe(held === "outsider" || held === "start-failed");
   const left = wrapper.find("[data-testid=overview-issue-work-left]");
   expect(left.exists()).toBe(place !== null);
   if (place !== null) expect(left.text()).toContain(place);

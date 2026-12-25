@@ -20,6 +20,7 @@ const isTooLate = (entry: DraftTarget): boolean => entry.typePromptUntilMs !== u
 /** The Enter after the paste. The prompt is sent only where the terminal could take both: one that has closed takes a write
  *  without a word, and the agent in tmux gets nothing. */
 function submit(entry: DraftTarget, sequence: string, isPasted: boolean): void {
+  if (isTooLate(entry)) return;
   const isSent = isPasted && isTerminalOpen(entry.term);
   entry.term.write(sequence);
   if (isSent) entry.onPromptSent?.();

@@ -2,7 +2,7 @@
 // An issue of the queue that waits for the user (#4308): to say what becomes of it, or to look at the one at work on it.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { isPromptUnsure, isStartOffered, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
+import { isPromptUnsure, isStartOffered, mayHaveBegun, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
 import { implementerSeed } from "../../../common/implementerSeed";
 import { decide, decisionOn } from "../../composables/issueDecisions";
 import { openSessionInGrid } from "../../composables/gridSessionJump";
@@ -31,7 +31,7 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
       <span v-if="item.from" class="text-[12px] wrap-anywhere text-dim">{{ t("overview.issues.foundIn", { from: item.from }) }}</span>
     </header>
     <p v-if="item.held" class="m-0 text-[14px] text-fg">{{ t(`overview.issues.held.${item.held}`) }}</p>
-    <p v-if="item.held && !isStartOffered(item)" class="m-0 text-[13px] break-words text-dim" data-testid="overview-issue-work-left">
+    <p v-if="mayHaveBegun(item)" class="m-0 text-[13px] break-words text-dim" data-testid="overview-issue-work-left">
       {{ item.run ? t("overview.issues.workLeft", { branch: item.run.branch, worktree: item.run.worktree }) : t("overview.issues.workBegun") }}
     </p>
     <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t("overview.issues.untold") }}</p>

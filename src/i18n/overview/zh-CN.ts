@@ -44,6 +44,7 @@ export const overviewZhCN = {
       held: {
         outsider: "这是项目之外的人写的议题。要开始处理吗？",
         "start-failed": "未能开始处理。",
+        moved: "它被移到了另一个仓库，或者仓库改了名。如需处理，请将它从此列表移除，并在新的位置重新提出。",
         "server-stopped": "正要开始处理时 MulmoTerminal 停止了。",
         "closed-unmerged": "它的拉取请求未合并就被关闭了。",
         "session-ended": "负责的代理在合并之前停止了。如果它的对话还在，可以重新打开继续。",

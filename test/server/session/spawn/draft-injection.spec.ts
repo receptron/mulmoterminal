@@ -57,7 +57,7 @@ afterEach(() => {
 
 describe("a first prompt that somebody has been asked to give by now", () => {
   it.each([
-    ["on time", 1, 2],
+    ["on time", SUBMIT_MS + 1, 2],
     ["too late", 0, 0],
   ])("is typed by claude's scanner only while there is time: %s", (_when, spareMs, writes) => {
     const { writes: written, entry } = target();
@@ -69,6 +69,15 @@ describe("a first prompt that somebody has been asked to give by now", () => {
     });
     typeAndSubmit(scan);
     expect(written).toHaveLength(writes);
+  });
+
+  it("is not typed by codex's scanner either, nor sent once it is too late for the Enter", () => {
+    const late = target("codex");
+    attachCodexAutoRun(Object.assign(late.entry as never, { typePromptUntilMs: Date.now() + 1 }), "run me")("booted");
+    const pasted = target();
+    attachDraftInjection({ ...pasted.entry, typePromptUntilMs: Date.now() + SETTLE_MS + 1 }, "run me", undefined, () => CR)(READY);
+    vi.advanceTimersByTime(TRUST_QUIET_MS);
+    expect([late.writes.length, pasted.writes.length]).toEqual([0, 1]);
   });
 });
 

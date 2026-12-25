@@ -4,6 +4,7 @@
 // The worktree comes from startIssueWork — the board's start button — so the branch, the reuse of an
 // issue's existing worktree and the one-session-per-worktree check are that function's, not a copy.
 // The caller is the broker's header, an assertion rather than a credential (session-ask-routes.ts).
+import { PROMPT_TYPED_WITHIN_MS } from "../session/spawn/prompt-due.js";
 import type { Express } from "express";
 import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPathRoot.js";
 import type { SpawnedSession, SpawnSeeded, StartIssueWorkResult } from "../git/issue-work.js";
@@ -34,7 +35,7 @@ export interface IssueSessionRouteDeps {
   reviewRefusal: (repo: string, dir: string) => string | null;
   newSessionId: () => string;
   /** Start the agent as `session` in the worktree, running `seed`, with every GUI tool. */
-  spawn: (agent: FullGuiMcpAgent, cwd: string, seed: string, session: string, onSeedSent: () => void) => Promise<SpawnedSession>;
+  spawn: (agent: FullGuiMcpAgent, cwd: string, seed: string, session: string, onSeedSent: () => void, typeSeedUntilMs: number) => Promise<SpawnedSession>;
   /** The parent may now sendToSession to the implementer. */
   recordSpawn: (child: string, parent: string) => void;
   /** Give the implementer a cell, as a visible spawnBackgroundChat session gets one. */
@@ -51,10 +52,11 @@ export interface IssueSessionRouteDeps {
  *  and opens the PR, and that never stops on an approval prompt nobody is there to answer. */
 export const implementerSpawn =
   (spawnIssueSession: SpawnIssueSession, gitRootsOf: (cwd: string) => Promise<string[]>): IssueSessionRouteDeps["spawn"] =>
-  async (agent, cwd, seed, sessionId, onSeedSent) =>
+  async (agent, cwd, seed, sessionId, onSeedSent, typeSeedUntilMs) =>
     spawnIssueSession(agent, cwd, seed, true, null, {
       sessionId,
       onSeedSent,
+      typeSeedUntilMs,
       allTools: true,
       networkAccess: true,
       neverAsk: true,
@@ -93,7 +95,7 @@ async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, 
     const noteSent = (): void => {
       claim.assigned(session).catch((err: unknown) => console.error(`[startIssueSession] could not note the first prompt of ${session}: ${messageOf(err)}`));
     };
-    return deps.spawn(request.agent, cwd, implementerSeed(request, parent), session, noteSent);
+    return deps.spawn(request.agent, cwd, implementerSeed(request, parent), session, noteSent, spawned.atMs + PROMPT_TYPED_WITHIN_MS);
   };
   const work = await deps.startWork(request.repo, request.issue, dir, spawnSeeded, { title });
   if (!work.ok || work.outcome === "resumed" || work.sessionId === undefined || work.worktree === undefined) return workFailure(deps, request, work);

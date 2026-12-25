@@ -8,7 +8,7 @@ const STATES = ["queued", "starting", "running", "held", "done"] as const;
 export type QueuedIssueState = (typeof STATES)[number];
 
 /** Why an issue waits for the user to say what becomes of it. */
-const HELD_REASONS = ["outsider", "start-failed", "server-stopped", "closed-unmerged", "session-ended"] as const;
+const HELD_REASONS = ["outsider", "start-failed", "moved", "server-stopped", "closed-unmerged", "session-ended"] as const;
 export type HeldReason = (typeof HELD_REASONS)[number];
 
 /** The implementer at work on it, or the last one that was. */
@@ -67,6 +67,10 @@ export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail
  *  and after any other reason nobody can say for certain that none did. */
 export const isStartOffered = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
   state === "held" && (held === "outsider" || held === "start-failed");
+
+/** An implementer may have begun on it before it was held. */
+export const mayHaveBegun = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
+  state === "held" && (held === "server-stopped" || held === "closed-unmerged" || held === "session-ended");
 
 /** The last of the detail of one at work whose first prompt may not have been sent. */
 export const PROMPT_UNSURE = "It is not certain that the implementer had its first prompt. Look at its cell.";

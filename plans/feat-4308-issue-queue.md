@@ -103,7 +103,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   and answers 409. The page then reads the list again, where the issue is a card of its own.
 - **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts. An issue from
   outside that is called something else by then is held again, with the new title. A change to its text alone is not noticed: the implementer reads the issue when it
-  starts, and it can be edited after that too. The approval is for the queue alone: another session that asks to start such an issue directly is told that the queue will.
+  starts, and it can be edited after that too. The approval is for the queue alone: another session that asks to start such an issue directly is told that the queue will. An
+  approved issue that GitHub shows in another repository by then is held as moved, with no start on its card.
 - **It is offered only where certainly nobody has worked on the issue** (`isStartOffered`): for the reasons that come up before an implementer is started, not by what
   a record that was cut short still says. Where an implementer had begun, the card names the branch and worktree it had last, which
   may be gone by now, and the user opens the conversation again. Going on with such work by a new implementer is part 3: which checkout, which branch and which pull request it goes on from have to be

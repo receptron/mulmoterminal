@@ -21,7 +21,6 @@ vi.mock("../../../../server/session/replaced-in-dir.js", () => ({
 }));
 
 const { createIssueSessionSpawner, requestedIssueAccount, requestedIssueAgent } = await import("../../../../server/session/spawn/issue-session-spawn.js");
-import { PROMPT_DUE_MS } from "../../../../server/session/spawn/prompt-due.js";
 import type { AgentAccount } from "../../../../common/agentAccounts";
 
 const GROUPS: readonly ToolGroup[] = ["render"];
@@ -97,11 +96,10 @@ describe("createIssueSessionSpawner", () => {
     expect(onSeedSent).toHaveBeenCalledTimes(1);
   });
 
-  it("stops typing the seed before the user is asked to give it", async () => {
+  it("hands on until when the seed may be typed", async () => {
     const { spawn, terminals } = setup();
-    const askedAtMs = Date.now() + PROMPT_DUE_MS;
-    await spawn("claude", CWD, SEED, true, null, { onSeedSent: vi.fn() });
-    expect(terminals[0]?.typePromptUntilMs).toBeLessThan(askedAtMs);
+    await spawn("claude", CWD, SEED, true, null, { onSeedSent: vi.fn(), typeSeedUntilMs: 7 });
+    expect(terminals[0]?.typePromptUntilMs).toBe(7);
   });
 
   it("hears that the seed was typed while the start is still being finished", async () => {

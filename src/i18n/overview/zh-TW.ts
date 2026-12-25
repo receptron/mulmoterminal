@@ -44,6 +44,7 @@ export const overviewZhTW = {
       held: {
         outsider: "這是專案以外的人寫的議題。要開始處理嗎？",
         "start-failed": "未能開始處理。",
+        moved: "它被移到了另一個儲存庫，或者儲存庫改了名。如需處理，請將它從此列表移除，並在新的位置重新提出。",
         "server-stopped": "正要開始處理時 MulmoTerminal 停止了。",
         "closed-unmerged": "它的拉取請求未合併就被關閉了。",
         "session-ended": "負責的代理在合併之前停止了。如果它的對話還在，可以重新開啟繼續。",

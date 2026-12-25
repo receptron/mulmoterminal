@@ -106,9 +106,10 @@ export function directRefusal(request: StartRequest, asker: Asker, { facts: look
   // Its implementer has stopped or is being closed, or this would not be asked.
   if (existing?.state === "running") return settlingText(existing);
   const refused = factsRefusal(request, looked) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
-  if (refused !== null || facts?.isFromInside) return refused;
-  // An approval is for the queue alone, which asks what the issue is called right before it starts it.
+  if (refused !== null) return refused;
+  // An approval is for the queue alone, which asks where the issue is and what it is called right before it starts it.
   if (existing?.state === "queued" && existing.isApproved) return `${nameOf(existing)} was approved by the user: the queue starts it once a place is free.`;
+  if (facts?.isFromInside) return null;
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
 }
 
@@ -119,8 +120,7 @@ const retitled = (item: QueuedIssue, title: string): QueuedIssue =>
   hold({ ...item, title: title || null, isApproved: false }, "outsider", "Its title was changed after the user let it start.");
 
 /** GitHub answers for an issue that was moved as it is where it went: the user let another one start. */
-const moved = (item: QueuedIssue, movedTo: string): QueuedIssue =>
-  hold({ ...item, isApproved: false }, "outsider", `It is in ${movedTo} now. To have it worked on, put it in the queue from there.`);
+const moved = (item: QueuedIssue, movedTo: string): QueuedIssue => hold({ ...item, isApproved: false }, "moved", `It is in ${movedTo} now.`);
 
 /** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again when
  *  its turn has come: it can have changed since it was put in. */
@@ -267,6 +267,7 @@ export function restoredQueue(saved: unknown): IssueQueue {
 const HELD_TEXT: Record<HeldReason, string> = {
   outsider: "somebody outside the repository wrote it, so the user decides whether it is worked on.",
   "start-failed": "it could not be started.",
+  moved: "it was moved to another repository, or its repository was renamed. To have it worked on, take it out and put it in the queue from there.",
   "server-stopped": "MulmoTerminal stopped while it was being started. Look at its worktree first.",
   "closed-unmerged": "its pull request was closed without merging.",
   "session-ended": "its implementer's session ended before the pull request was merged.",

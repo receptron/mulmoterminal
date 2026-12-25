@@ -45,6 +45,7 @@ export const overviewEn = {
       held: {
         outsider: "Someone outside the project wrote this. Should it be worked on?",
         "start-failed": "Work on it could not be started.",
+        moved: "It was moved to another repository, or its repository was renamed. To have it worked on, take it off this list and ask for it there.",
         "server-stopped": "MulmoTerminal stopped just as work on it was starting.",
         "closed-unmerged": "Its pull request was closed without being merged.",
         "session-ended": "The agent working on it stopped before the work was merged. If its conversation is still there, open it again to go on.",

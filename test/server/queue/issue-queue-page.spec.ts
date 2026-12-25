@@ -183,7 +183,8 @@ describe("the user's word on an issue that is not as they saw it", () => {
     world.limit = 1;
     await settled();
     expect(startedIssues()).toEqual([]);
-    expect(saved()).toMatchObject([{ held: "outsider", isApproved: false, detail: expect.stringContaining("o/other") }]);
+    expect(saved()).toMatchObject([{ held: "moved", isApproved: false, detail: expect.stringContaining("o/other") }]);
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
   });
 
   it("does not stand for what the issue is called later, and asks with the new title", async () => {
