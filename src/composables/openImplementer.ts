@@ -1,28 +1,36 @@
 // Opens the session at work on an issue, or the conversation of one that has stopped, from the Overview (#4308).
-import type { IssueRun, QueuedIssue } from "../../common/issueQueue";
-import { cellForPanelResume } from "../components/launchCell";
+import { isImplementerConversation, type ImplementerConversation, type IssueRun, type QueuedIssue } from "../../common/issueQueue";
+import { jsonBody } from "../jsonBody";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { gridSessionJump, openSessionInGrid } from "./gridSessionJump";
-import { readResumableList, readSessionOccupancy, type ResumableList } from "./useDirLists";
-import { openCellAt } from "./useNewTerminal";
+import { onScreenNow, stillOnScreen } from "./onScreen";
+import { placeStartedChat } from "./placeStartedChat";
 
-export type OpenedImplementer = "opened" | "missing" | "unchecked";
+/** Why it was not opened. */
+export type NotOpenedImplementer = "elsewhere" | "missing" | "gone" | "unchecked";
 
-/** A codex conversation is listed under an id of its own, so there only its directory can tell. */
-const isListed = (list: ResumableList, agent: QueuedIssue["agent"], session: string): boolean =>
-  agent === "codex" ? list.sessions.length > 0 : list.sessions.some(({ id }) => id === session);
-
-/** Attaching to a conversation that is not there would start an empty one in its place, so that is asked first. */
-export async function openImplementer(agent: QueuedIssue["agent"], { session, worktree }: IssueRun): Promise<OpenedImplementer> {
-  const isInGrid = (): boolean => gridSessionJump.value?.has(session) === true;
-  const occupancy = isInGrid() ? null : await readSessionOccupancy(session);
-  if (isInGrid() || occupancy?.attached || typeof occupancy?.runningKey === "string") {
-    openSessionInGrid(session);
-    return "opened";
+async function readConversation(session: string): Promise<ImplementerConversation | null> {
+  try {
+    const res = await fetchWithTimeout(`/api/issue-queue/conversation?session=${encodeURIComponent(session)}`);
+    const body: unknown = res.ok ? await jsonBody(res) : null;
+    return isImplementerConversation(body) ? body : null;
+  } catch {
+    return null;
   }
-  const list = occupancy === null ? null : await readResumableList(worktree, agent);
-  if (list === null) return "unchecked";
-  if (!isListed(list, agent, session)) return "missing";
-  if (isInGrid()) openSessionInGrid(session);
-  else openCellAt(cellForPanelResume({ id: session, cwd: worktree, agent }), null);
-  return "opened";
+}
+
+const isConnectedHere = (session: string): boolean => gridSessionJump.value?.holds(session) === true;
+
+/** Null once it is opened. The user may have gone elsewhere while the server was asked: then their screen stays. */
+export async function openImplementer(agent: QueuedIssue["agent"], { session, worktree }: IssueRun): Promise<NotOpenedImplementer | null> {
+  const screen = onScreenNow();
+  const found: ImplementerConversation | null = isConnectedHere(session) ? { state: "open", id: session, isAttached: true } : await readConversation(session);
+  if (found?.state !== "open") return found?.state ?? "unchecked";
+  if (isConnectedHere(found.id)) {
+    if (stillOnScreen(screen)) openSessionInGrid(found.id);
+    return null;
+  }
+  if (found.isAttached) return "elsewhere";
+  placeStartedChat({ id: found.id, agent, draft: false, resumedIn: worktree }, screen);
+  return null;
 }

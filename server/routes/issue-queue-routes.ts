@@ -6,8 +6,9 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import { isRecord } from "../../common/isRecord.js";
 import { messageOf } from "../errors.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
-import type { IssueDecision } from "../../common/issueQueue.js";
+import type { ImplementerConversation, IssueDecision, IssueRun, QueuedIssue, SaidOfIssue } from "../../common/issueQueue.js";
 import { isIssueNumber } from "../../common/prPhase.js";
+import { githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
 import { parseStartRequest } from "./issueSessions.js";
 
@@ -42,24 +43,44 @@ export type IssueQueuePage = Pick<IssueQueueOnHost, "items" | "startHeld" | "tak
 
 export interface IssueQueuePageDeps {
   queue: IssueQueuePage;
+  /** What the implementer of that run left to go on with. */
+  conversationOf: (agent: QueuedIssue["agent"], run: IssueRun) => Promise<ImplementerConversation>;
   isAllowedOrigin: Parameters<typeof requestOriginAllowed>[1];
 }
 
-const HTTP = { badRequest: 400, forbidden: 403, conflict: 409, failed: 500 } as const;
+const HTTP = { badRequest: 400, forbidden: 403, notFound: 404, conflict: 409, failed: 500 } as const;
 
-const readIssue = ({ body }: Request): { repo: string; issue: number } | null =>
-  isRecord(body) && typeof body.repo === "string" && isIssueNumber(body.issue) ? { repo: body.repo, issue: body.issue } : null;
+const isRepoName = (repo: unknown): repo is string => typeof repo === "string" && isRepoEntry(repo) && githubRepoName(repo) === repo;
 
-export function mountIssueQueuePage(app: Express, { queue, isAllowedOrigin }: IssueQueuePageDeps): void {
+const readSaid = ({ body }: Request): SaidOfIssue | null =>
+  isRecord(body) && isRepoName(body.repo) && isIssueNumber(body.issue) && typeof body.revision === "string"
+    ? { repo: body.repo, issue: body.issue, revision: body.revision }
+    : null;
+
+function mountConversation(app: Express, { queue, conversationOf }: Pick<IssueQueuePageDeps, "queue" | "conversationOf">): void {
+  app.get("/api/issue-queue/conversation", async (req, res) => {
+    try {
+      const item = (await queue.items()).find(({ run }) => run?.session === req.query.session);
+      if (!item?.run) return res.status(HTTP.notFound).json({ error: "no issue of the queue has that session" });
+      return res.json(await conversationOf(item.agent, item.run));
+    } catch (err) {
+      console.warn(`[issue-queue] could not look for a conversation: ${messageOf(err)}`);
+      return res.status(HTTP.failed).json({ error: "the conversation could not be looked for" });
+    }
+  });
+}
+
+export function mountIssueQueuePage(app: Express, { queue, conversationOf, isAllowedOrigin }: IssueQueuePageDeps): void {
+  mountConversation(app, { queue, conversationOf });
   const mount = (act: IssueDecision, apply: IssueQueuePage["startHeld"]): void => {
     app.post(`/api/issue-queue/${act}`, async (req, res) => {
       if (!requestOriginAllowed(req, isAllowedOrigin)) return res.status(HTTP.forbidden).end();
-      const issue = readIssue(req);
-      if (!issue) return res.status(HTTP.badRequest).json({ error: "a repository and an issue number are required" });
+      const said = readSaid(req);
+      if (!said) return res.status(HTTP.badRequest).json({ error: "a repository, an issue number and the revision it was seen at are required" });
       try {
-        return (await apply(issue)) ? res.json({ ok: true }) : res.status(HTTP.conflict).json({ error: "the issue is not in that state any more" });
+        return (await apply(said)) ? res.json({ ok: true }) : res.status(HTTP.conflict).json({ error: "the issue is not in that state any more" });
       } catch (err) {
-        console.warn(`[issue-queue] could not ${act} ${issue.repo}#${issue.issue}: ${messageOf(err)}`);
+        console.warn(`[issue-queue] could not ${act} ${said.repo}#${said.issue}: ${messageOf(err)}`);
         return res.status(HTTP.failed).json({ error: "the queue could not be read or saved" });
       }
     });

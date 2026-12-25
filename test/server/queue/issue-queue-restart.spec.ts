@@ -29,6 +29,7 @@ import {
   looked,
   restart,
   newWorld,
+  onPage,
 } from "./queue-world.js";
 
 beforeEach(newWorld);
@@ -147,13 +148,25 @@ describe("after a restart of the server", () => {
     ["still runs", true, "s-7", "running"],
     ["does not run", false, undefined, "held"],
   ])("takes up one that was being started when its session %s", async (_what, runs, followed, state) => {
-    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null }));
+    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null, run: item.run && { ...item.run, isAssigned: false } }));
     if (!runs) world.running.delete("s-7");
     restart();
     await settled();
     expect(world.sessions.get("s-7")?.session).toBe(followed);
     expect(saved()[0]).toMatchObject({ state, held: runs ? null : "server-stopped" });
     expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["its first prompt was sent", { isAssigned: true }, null],
+    ["it had been worked on before", { isAssigned: false }, NOW - 5],
+  ])("offers the work of one that was being started, when %s", async (_what, run, beganAtMs) => {
+    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs, run: item.run && { ...item.run, ...run } }));
+    world.running.delete("s-7");
+    restart();
+    await settled();
+    expect(saved()[0]).toMatchObject({ held: "session-ended", run: { session: "s-7" }, beganAtMs: beganAtMs ?? NOW });
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
   });
 
   it("leaves one to the user that was being started, since an agent may be in its worktree", async () => {

@@ -189,7 +189,8 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
 **What starts by itself is only what you asked for, and what came out of it.** An implementer may queue an issue
 it filed itself during its work, as long as MulmoTerminal started it; one that is older than that work is refused. An issue written by somebody outside
 the repository is **held** until you decide, whoever queues it. Its card on the Overview says so: press **Start work on it** or **Take it off the list**.
-Asking an agent in a terminal you opened to start it with `startIssueSession` does the same.
+The start puts it back in the queue with your approval, and it begins once a place is free. When its title is changed before that, you are asked again.
+You can also ask an agent in a terminal you opened to start it with `startIssueSession`: that is tried at once, and refused when no place is free.
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
 without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. Where the work has a conversation already, it has **Open

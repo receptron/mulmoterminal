@@ -105,16 +105,23 @@ export function directRefusal(request: StartRequest, asker: Asker, { facts: look
   // Its implementer has stopped or is being closed, or this would not be asked.
   if (existing?.state === "running") return settlingText(existing);
   const refused = factsRefusal(request, looked) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
-  if (refused !== null || facts?.isFromInside || (existing?.state === "queued" && existing.isApproved)) return refused;
+  if (refused !== null || facts?.isFromInside || (facts !== null && existing?.state === "queued" && isAsApproved(existing, facts))) return refused;
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
 }
+
+/** The user let it start, and it is still what they read then. */
+const isAsApproved = (item: QueuedIssue, facts: IssueFacts): boolean => item.isApproved && facts.title === (item.title ?? "");
+
+const retitled = (item: QueuedIssue, title: string): QueuedIssue =>
+  hold({ ...item, title: title || null, isApproved: false }, "outsider", `Its title was "${item.title ?? ""}" when you let it start.`);
 
 /** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again when
  *  its turn has come: it can have changed since it was put in. */
 export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | null {
   if (!facts.isOpen) return done(item, "it was closed before it was started.");
   if (facts.isPullRequest) return hold(item, "start-failed", "It is a pull request, not an issue.");
-  return facts.isFromInside || item.isApproved ? null : hold(item, "outsider");
+  if (facts.isFromInside || isAsApproved(item, facts)) return null;
+  return item.isApproved ? retitled(item, facts.title) : hold({ ...item, title: facts.title || null }, "outsider");
 }
 
 export function dropRefusal(issue: { repo: string; issue: number }, asker: Asker, existing: QueuedIssue | undefined): string | null {
@@ -141,11 +148,12 @@ export const notStarted = (item: QueuedIssue, why: string): QueuedIssue => (item
 /** Its turn has come and nobody can say what it is. The same item when that is told already. */
 export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
 
-/** As it is saved before anything is started on it. One that was done is worked on anew. `from` is the issue whose
+/** As it is saved before anything is started on it. One that was done is worked on anew; another keeps the run it had until the
+ *  next one is there, for a server that stops in between. `from` is the issue whose
  *  implementer starts it. */
 export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", held: null, detail: null };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
@@ -164,11 +172,19 @@ const PROMPT_DUE_MS = 300_000;
 export const takenUp = (item: QueuedIssue): QueuedIssue =>
   item.run?.isAssigned === false && !isPromptUnsure(item) ? { ...item, detail: [item.detail, PROMPT_UNSURE].filter(Boolean).join(" ") } : item;
 
+/** The start had come as far as the work, or there was work before it: the user goes on with that. */
+function stoppedDuringStart(item: QueuedIssue): QueuedIssue {
+  const { run, beganAtMs } = item;
+  const isWorkedOn = run !== null && (run.isAssigned || beganAtMs !== null);
+  return isWorkedOn ? hold({ ...item, beganAtMs: beganAtMs ?? run.startedAtMs }, "session-ended") : hold(item, "server-stopped");
+}
+
 /** What a server finds an issue to be that an earlier one saved. One it was starting was started when its session runs. */
 export function restored(item: QueuedIssue, isRunning: (session: string) => boolean): QueuedIssue {
   const { state, run } = item;
   const runs = run !== null && isRunning(run.session);
-  if (state === "starting") return runs ? takenUp(started(item, run, null)) : hold(item, "server-stopped");
+  if (state === "starting" && runs) return takenUp(started(item, run, null));
+  if (state === "starting") return stoppedDuringStart(item);
   return state === "running" && runs ? takenUp(item) : item;
 }
 
@@ -180,8 +196,8 @@ export const assigned = (item: QueuedIssue): QueuedIssue =>
 export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
   item.state === "running" && !isPromptUnsure(item) && item.run?.isAssigned === false && nowMs - item.run.startedAtMs >= PROMPT_DUE_MS;
 
-/** The user has seen what was to be looked at while it is worked on. */
-export const seen = (item: QueuedIssue): QueuedIssue => ({ ...assigned(item), detail: null });
+/** The user has seen what was to be looked at while it is worked on: its prompt only when that was asked about. */
+export const seen = (item: QueuedIssue): QueuedIssue => ({ ...(isPromptUnsure(item) ? assigned(item) : item), detail: null });
 
 /** The user said on the page that it is to be worked on after all: from the start, whatever came of it before. */
 export const letGo = (item: QueuedIssue): QueuedIssue => ({
@@ -197,7 +213,8 @@ export const ended = (item: QueuedIssue, end: IssueSessionEnd, detail: string | 
 
 /** Its implementer was closed after that `end`, but for what `left` says; null when it could not be, and is still at work. */
 export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: string | null): QueuedIssue {
-  if (end === null || item.state !== "running") return { ...item, detail: left };
+  const noted = { ...item, detail: left };
+  if (end === null || item.state !== "running") return isPromptUnsure(item) ? takenUp(noted) : noted;
   return ended(item, end, left);
 }
 
@@ -271,7 +288,11 @@ function lineOf(item: QueuedIssue): string {
   return `- ${nameOf(item)} ${item.state}${at}${from}${why}`;
 }
 
-export const inOrder = (items: ReadonlyMap<string, QueuedIssue>): QueuedIssue[] => [...items.values()].sort(byAge);
+/** The oldest first, and then those that are done, the last one last. */
+export const inOrder = (items: ReadonlyMap<string, QueuedIssue>): QueuedIssue[] => {
+  const all = [...items.values()];
+  return [...all.filter(({ state }) => state !== "done").sort(byAge), ...all.filter(({ state }) => state === "done")];
+};
 
 const isEachOnce = (names: readonly string[]): boolean => new Set(names).size === names.length;
 

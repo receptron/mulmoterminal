@@ -99,15 +99,22 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 
 - `GET /api/overview` carries the issues beside the questions; null when the queue cannot be read, and the questions are shown all the same.
 - A held issue is a card among what needs the user, and counts in the toolbar's number. The rest is a list to look at, with nothing to press.
-- **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts.
+- **A decision is on the issue as it was shown** (`revisionOf`): each of the page's requests names what its card showed, and one made on an older state changes nothing
+  and answers 409. The page then reads the list again, where the issue is a card of its own.
+- **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts. An issue from
+  outside that is called something else by then is held again, with the new title. A change to its text alone is not noticed: the implementer reads the issue when it
+  starts, and it can be edited after that too.
 - **It is offered only where nothing was worked on yet** (`canStartHeld`): an outsider's, one that could not be started, one whose start was
-  interrupted. The others have a session with their work in it, which the user opens.
-- **Its terminal opens also when the session has ended**: a new cell goes on with the conversation in the worktree, once its directory lists it. Nothing is
-  started when that is not so or cannot be told, since attaching to a conversation that is not there starts an empty one.
+  interrupted before its first prompt was sent. One that was interrupted later, or had been worked on before, is held as one whose session ended. The user opens that session.
+- **The server says what the terminal button opens** (`implementer-conversation.ts`): the session that runs the conversation now, whichever it is, else the conversation under its own
+  id, which is what the launch panel resumes too. Nothing is started when there is none, when the worktree is gone, when another window has it, or when it
+  cannot be told: attaching to a conversation that is not there starts an empty one. Two windows that open it in the same moment take it from each other, as everywhere.
+- **It takes the screen only while the user is still there** (`placeStartedChat`), and a full grid says so in its own bar.
 - **One at work is a card too when something about it has to be looked at** (`needsUser`): its first prompt may not have been sent, or its cell could
-  not be closed. It cannot be taken off the list; the user opens its terminal, or says that all is well, which is saved.
-- `POST /api/issue-queue/start`, `/drop` and `/seen` are the page's own, with the check of the origin that the other writing routes have. An issue that
-  has moved on meanwhile answers 409, and the page reads the list again.
+  not be closed. It cannot be taken off the list; the user opens its terminal, or says that all is well, which is saved. That settles the first prompt only when the card
+  asked about it.
+- `POST /api/issue-queue/start`, `/drop` and `/seen` are the page's own, with the check of the origin that the other writing routes have.
+  `GET /api/issue-queue/conversation` answers for the sessions of the queue alone.
 
 ## Left for the next parts
 

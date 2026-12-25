@@ -1,6 +1,6 @@
 // A server with an issue queue (#4308) whose disk, GitHub, terminals and agents the specs set.
 import { afterEach, expect, vi } from "vitest";
-import type { QueuedIssue } from "../../../common/issueQueue.js";
+import { issueKey, revisionOf, type QueuedIssue, type SaidOfIssue } from "../../../common/issueQueue.js";
 import type { IssueFacts, NO_SUCH_ISSUE } from "../../../server/git/issue-facts.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
@@ -185,6 +185,11 @@ export async function startedBy(request: StartRequest, parent: string | null): P
 }
 
 export const saved = (): QueuedIssue[] => world.disk as QueuedIssue[];
+/** The user's word on an issue as the page shows it now. */
+export const onPage = (issue: number, repo = "o/r"): SaidOfIssue => {
+  const item = saved().find((one) => issueKey(one) === issueKey({ repo, issue }));
+  return { repo, issue, revision: item ? revisionOf(item) : "" };
+};
 export const stateOf = (issue: number): string | undefined => saved().find((item) => item.issue === issue)?.state;
 export const heldAs = (issue: number): string | null | undefined => saved().find((item) => item.issue === issue)?.held;
 export const startedIssues = (): number[] => spawn.mock.calls.map(([, cwd]) => Number(cwd.split("/").at(-1)));

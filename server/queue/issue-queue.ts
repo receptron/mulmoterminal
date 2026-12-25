@@ -1,5 +1,5 @@
 // The issue queue (#4308): what is asked of it, and its passes one after another.
-import { canStartHeld, needsUser, issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
+import { canStartHeld, needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
@@ -45,10 +45,10 @@ export interface IssueQueueOnHost extends StartRecords {
   list: () => Promise<string>;
   /** The issues themselves, for the page. */
   items: () => Promise<QueuedIssue[]>;
-  /** The user's own, from the page. False when it is not there to be started or taken out any more. */
-  startHeld: (issue: IssueName) => Promise<boolean>;
-  takeOut: (issue: IssueName) => Promise<boolean>;
-  markSeen: (issue: IssueName) => Promise<boolean>;
+  /** The user's own, from the page. False when it is not as they saw it any more. */
+  startHeld: (said: SaidOfIssue) => Promise<boolean>;
+  takeOut: (said: SaidOfIssue) => Promise<boolean>;
+  markSeen: (said: SaidOfIssue) => Promise<boolean>;
   /** The session of an implementer ended before its pull request did: it is the user's from then on. False when this server
    *  stops: the next one looks what became of it, and tells of it. */
   noteEnded: (entry: IssueSession) => Promise<boolean>;
@@ -124,33 +124,34 @@ function pageActions(
   recovered: { notReady: () => Promise<string | null>; isStopping: () => boolean },
   startNext: () => void,
 ): Pick<IssueQueueOnHost, "items" | "startHeld" | "takeOut" | "markSeen"> {
+  /** Only on the issue as the user saw it. `next` is null when it leaves the queue. */
+  const decide = (said: SaidOfIssue, isOffered: (item: QueuedIssue) => boolean, next: (item: QueuedIssue) => QueuedIssue | null): Promise<boolean> =>
+    saved.change((items) => {
+      const key = issueKey(said);
+      const item = items.get(key);
+      if (recovered.isStopping() || !item || revisionOf(item) !== said.revision || !isOffered(item)) return false;
+      const after = next(item);
+      if (after === null) items.delete(key);
+      else items.set(key, after);
+      return true;
+    });
   return {
     items: async () => inOrder(await saved.current()),
-    async startHeld(issue) {
+    async startHeld(said) {
       await recovered.notReady();
-      const isLetGo = await saved.change((items) => {
-        const item = items.get(issueKey(issue));
-        if (recovered.isStopping() || !item || !canStartHeld(item)) return false;
-        items.set(issueKey(issue), letGo(item));
-        return true;
-      });
+      const isLetGo = await decide(said, canStartHeld, letGo);
       if (isLetGo) startNext();
       return isLetGo;
     },
-    async takeOut(issue) {
+    async takeOut(said) {
       await recovered.notReady();
-      return saved.change((items) => {
-        if (recovered.isStopping() || dropRefusal(issue, { kind: "user" }, items.get(issueKey(issue))) !== null) return false;
-        return items.delete(issueKey(issue));
-      });
+      return decide(
+        said,
+        ({ state }) => state === "held",
+        () => null,
+      );
     },
-    markSeen: (issue) =>
-      saved.change((items) => {
-        const item = items.get(issueKey(issue));
-        if (recovered.isStopping() || item?.state !== "running" || !needsUser(item)) return false;
-        items.set(issueKey(issue), seen(item));
-        return true;
-      }),
+    markSeen: (said) => decide(said, (item) => item.state === "running" && needsUser(item), seen),
   };
 }
 

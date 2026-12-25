@@ -54,6 +54,23 @@ export type IssueDecision = "start" | "drop" | "seen";
 const CAN_START: readonly (HeldReason | null)[] = ["outsider", "start-failed", "server-stopped"];
 export const canStartHeld = ({ held }: Pick<QueuedIssue, "held">): boolean => CAN_START.includes(held);
 
+/** Which state of the issue the user decided on, so that a decision made on an old one changes nothing: all that its card shows,
+ *  and which stay in the queue and which run that was. */
+export const revisionOf = ({ queuedAtMs, state, held, title, agent, from, detail, run }: QueuedIssue): string =>
+  JSON.stringify([queuedAtMs, state, held, title, agent, from, detail, run?.session ?? null]);
+
+export interface SaidOfIssue {
+  repo: string;
+  issue: number;
+  revision: string;
+}
+
+/** What an implementer left to go on with. `open` names the session that runs it, or the one that it goes on as. */
+export type ImplementerConversation = { state: "open"; id: string; isAttached: boolean } | { state: "missing" } | { state: "gone" };
+export const isImplementerConversation = (value: unknown): value is ImplementerConversation =>
+  isRecord(value) &&
+  (value.state === "missing" || value.state === "gone" || (value.state === "open" && typeof value.id === "string" && typeof value.isAttached === "boolean"));
+
 /** Only the user moves it on: it is held, or something about the one at work has to be looked at. */
 export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail">): boolean => state === "held" || (state === "running" && detail !== null);
 

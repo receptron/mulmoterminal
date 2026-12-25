@@ -31,7 +31,7 @@ const facts = {
   "not answered for": null,
 } as const;
 
-const queued: QueuedIssue = { ...waiting, issue: 7, state: "queued" };
+const queued: QueuedIssue = { ...waiting, issue: 7, title: "Fix it", state: "queued" };
 const states = {
   "not in the queue": undefined,
   queued,
@@ -55,6 +55,11 @@ const FIXED: [What, string][] = [
   ["not to be found", "GitHub shows no"],
   ["not answered for", "GitHub did not say"],
 ];
+
+it("is not started on an approval of what was called something else", () => {
+  const renamed = { facts: { ...facts["new from outside"], title: "Do something else" }, existing: states["queued and approved"] };
+  expect(directRefusal(ask(7), askers.helper, renamed)).toContain(OUT);
+});
 
 describe("a direct start that is not the user's", () => {
   // What is said in each of STATES; null starts it.

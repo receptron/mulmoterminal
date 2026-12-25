@@ -374,9 +374,9 @@ describe("AppToolbar overview door (#4225)", () => {
     globalThis.fetch = realFetch;
   });
   const waitingRow = (session: string) => ({ session, project: "me/app", title: "", question: null, answerable: true, asked: null });
-  const serve = (waiting: unknown[]): void => {
+  const serve = (waiting: unknown[], issues: unknown = []): void => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-      String(url) === "/api/overview" ? new Response(JSON.stringify({ waiting, projects: [] })) : new Response("{}", { status: 404 }),
+      String(url) === "/api/overview" ? new Response(JSON.stringify({ waiting, projects: [], issues })) : new Response("{}", { status: 404 }),
     );
   };
 
@@ -390,6 +390,16 @@ describe("AppToolbar overview door (#4225)", () => {
     const quiet = await mountAt("/terminals");
     expect(quiet.find("[data-testid=overview-badge]").exists()).toBe(false);
     quiet.unmount();
+  });
+
+  it("says in its name that the issues could not be read, so the count may leave some out", async () => {
+    serve([waitingRow("a")], null);
+    const partly = await mountAt("/terminals");
+    expect(labelsOf(partly)).toContain("Overview (Waiting for you: 1, The list of issues could not be read. Trying again shortly.)");
+    partly.unmount();
+    // What was read is kept for the page, so for the next test too.
+    serve([]);
+    (await mountAt("/terminals")).unmount();
   });
 });
 

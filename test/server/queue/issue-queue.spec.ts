@@ -10,6 +10,7 @@ import {
   INSIDE,
   OTHER,
   ask,
+  onPage,
   world,
   spawn,
   watched,
@@ -328,8 +329,8 @@ describe("a start", () => {
     world.facts.set(7, { ...INSIDE, isFromInside: false });
     world.limit = 0;
     await world.queue.add(ask(7), USER);
-    expect(await world.queue.startHeld(ask(7, "O/R"))).toBe(true);
-    expect(await world.queue.startHeld(ask(7))).toBe(false);
+    expect(await world.queue.startHeld(onPage(7, "O/R"))).toBe(true);
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
     await settled();
     world.limit = 1;
     restart();
@@ -570,10 +571,10 @@ describe("taking one out", () => {
     world.limit = 1;
     await startedBy(ask(8), USER);
     expect(await world.queue.drop(ask(8), USER)).toContain("being worked on");
-    expect([await world.queue.startHeld(ask(8)), await world.queue.takeOut(ask(8)), await world.queue.takeOut(ask(9))]).toEqual([false, false, false]);
+    expect([await world.queue.startHeld(onPage(8)), await world.queue.takeOut(onPage(8)), await world.queue.takeOut(onPage(9))]).toEqual([false, false, false]);
     world.facts.set(7, { ...INSIDE, isFromInside: false });
     await world.queue.add(ask(7), USER);
-    expect(await world.queue.takeOut(ask(7))).toBe(true);
+    expect(await world.queue.takeOut(onPage(7))).toBe(true);
     expect((await world.queue.items()).map(({ issue }) => issue)).toEqual([8]);
   });
 

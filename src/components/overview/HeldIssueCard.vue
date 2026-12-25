@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // An issue of the queue that waits for the user (#4308): to say what becomes of it, or to look at the one at work on it.
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { canStartHeld, isPromptUnsure, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
 import { decideIssue } from "../../composables/issueQueueApi";
-import { openImplementer, type OpenedImplementer } from "../../composables/openImplementer";
-import { overviewFailed, refreshOverview } from "../../composables/overviewStore";
+import { openImplementer, type NotOpenedImplementer } from "../../composables/openImplementer";
+import { refreshOverview } from "../../composables/overviewStore";
 import IssueName from "./IssueName.vue";
 
 const props = defineProps<{ item: QueuedIssue }>();
@@ -27,18 +27,29 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
 async function decide(act: IssueDecision): Promise<void> {
   if (phase.value !== "asking") return;
   phase.value = "sending";
-  isRefused.value = !(await decideIssue(act, props.item));
-  phase.value = isRefused.value ? "asking" : "sent";
+  isRefused.value = false;
+  const isDone = await decideIssue(act, props.item);
+  if (isDone) phase.value = "sent";
   await refreshOverview();
-  // Still here once the list was read again: it is held anew. Only when it could not be read is this the old card.
-  if (!overviewFailed.value) phase.value = "asking";
+  if (isDone) return;
+  isRefused.value = true;
+  phase.value = "asking";
 }
+// Still here once the list was read again: it is held anew, as it was before.
+watch(
+  () => props.item,
+  () => {
+    if (phase.value === "sent") phase.value = "asking";
+  },
+);
 
-const opened = ref<OpenedImplementer | null>(null);
+const isOpening = ref(false);
+const notOpened = ref<NotOpenedImplementer | null>(null);
 async function openTerminal(): Promise<void> {
-  if (!props.item.run) return;
-  opened.value = null;
-  opened.value = await openImplementer(props.item.agent, props.item.run);
+  if (!props.item.run || isOpening.value) return;
+  [isOpening.value, notOpened.value] = [true, null];
+  notOpened.value = await openImplementer(props.item.agent, props.item.run);
+  isOpening.value = false;
 }
 </script>
 
@@ -56,8 +67,8 @@ async function openTerminal(): Promise<void> {
     <p v-if="isRefused && phase === 'asking'" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-refused">
       {{ t("overview.issues.refused") }}
     </p>
-    <p v-if="opened === 'missing' || opened === 'unchecked'" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-not-opened">
-      {{ t(`overview.issues.${opened}`, { place: item.run?.worktree ?? "" }) }}
+    <p v-if="notOpened" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-not-opened">
+      {{ t(`overview.issues.${notOpened}`, { place: item.run?.worktree ?? "", branch: item.run?.branch ?? "" }) }}
     </p>
     <div class="flex flex-wrap gap-2">
       <button
@@ -76,6 +87,7 @@ async function openTerminal(): Promise<void> {
         type="button"
         data-testid="overview-issue-terminal"
         :aria-label="labelOf(t('overview.openTerminal'))"
+        :aria-disabled="isOpening"
         class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover"
         @click="openTerminal"
       >

@@ -8,14 +8,18 @@ import OverviewIssues from "./OverviewIssues.vue";
 import OverviewWaitingCard from "./OverviewWaitingCard.vue";
 import { withDistinctTitles } from "./waitingTitles";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
-import { issuesForUser, overview, overviewFailed, refreshOverview, waitingCount } from "../../composables/overviewStore";
+import { issuesForUser, issuesUnread, overview, overviewFailed, refreshOverview, waitingCount } from "../../composables/overviewStore";
 import { useSettledClicks } from "../../composables/useSettledClicks";
-import { issueKey } from "../../../common/issueQueue";
+import { issueKey, revisionOf } from "../../../common/issueQueue";
 import type { OverviewProject } from "../../../common/overview";
 
 const { t } = useI18n();
 
 const waiting = computed(() => withDistinctTitles(overview.value?.waiting ?? []));
+const listHeading = computed(() => {
+  if (waitingCount.value > 0) return t("overview.waitingTitle", { count: waitingCount.value });
+  return t(issuesUnread.value ? "overview.issues.onlyQuestionsRead" : "overview.nothingWaiting");
+});
 const projects = computed(() => overview.value?.projects ?? []);
 
 function projectText(project: OverviewProject): string {
@@ -59,13 +63,13 @@ whileOverlayVisible(() => void refreshOverview());
           @click.capture="settled.onClick"
         >
           <h2 ref="listTitle" tabindex="-1" class="m-0 text-[16px] font-[650] text-fg">
-            {{ waitingCount > 0 ? t("overview.waitingTitle", { count: waitingCount }) : t("overview.nothingWaiting") }}
+            {{ listHeading }}
           </h2>
           <template v-for="item in waiting" :key="item.asked?.id ?? `${item.session}-${item.question?.toolUseId ?? ''}`">
             <AskedCard v-if="item.asked" :item="item" :asked="item.asked" />
             <OverviewWaitingCard v-else :item="item" />
           </template>
-          <HeldIssueCard v-for="item in issuesForUser" :key="issueKey(item)" :item="item" />
+          <HeldIssueCard v-for="item in issuesForUser" :key="`${issueKey(item)} ${revisionOf(item)}`" :item="item" />
         </section>
         <OverviewIssues :issues="overview.issues" />
         <section class="flex flex-col gap-1">

@@ -2,10 +2,11 @@
 // What the user presses on the queue's page (#4308), after a restart of the server and while it stops.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
-import { USER, ask, world, startedBy, saved, stateOf, heldAs, startedIssues, settled, looked, restart, newWorld } from "./queue-world.js";
+import { INSIDE, USER, ask, onPage, world, startedBy, saved, stateOf, heldAs, startedIssues, settled, looked, restart, newWorld } from "./queue-world.js";
 
 beforeEach(newWorld);
 
+const PROMPT_DUE_MS = 300_000;
 /** One more than it takes to be held. */
 const STARTS_TRIED = 4;
 
@@ -16,7 +17,7 @@ describe("a start the user asks for again", () => {
     for (let pass = 0; pass < STARTS_TRIED; pass += 1) await settled();
     expect(heldAs(7)).toBe("start-failed");
     world.failure = null;
-    await world.queue.startHeld(ask(7));
+    await world.queue.startHeld(onPage(7));
     await vi.waitFor(() => expect(startedIssues()).toEqual([7]));
     await world.queue.idle();
     expect(saved()).toMatchObject([{ state: "running", held: null, detail: null, failedStarts: 0 }]);
@@ -27,7 +28,7 @@ describe("a start the user asks for again", () => {
     await world.queue.add(ask(7), USER);
     for (let pass = 0; pass < STARTS_TRIED; pass += 1) await settled();
     world.limit = 0;
-    await world.queue.startHeld(ask(7));
+    await world.queue.startHeld(onPage(7));
     await settled();
     world.limit = 1;
     await settled();
@@ -44,31 +45,108 @@ describe("an implementer whose first prompt may not have been sent", () => {
   const doubt = "Look at its cell";
 
   it("is not shown again once the user has looked, nor after another restart", async () => {
-    expect(await world.queue.markSeen(ask(7))).toBe(false); // nothing to look at yet
+    expect(await world.queue.markSeen(onPage(7))).toBe(false); // nothing to look at yet
     restart();
     await looked();
-    expect(await world.queue.markSeen(ask(7, "O/R"))).toBe(true);
-    expect([await world.queue.markSeen(ask(7)), await world.queue.markSeen(ask(9))]).toEqual([false, false]);
+    expect(await world.queue.markSeen(onPage(7, "O/R"))).toBe(true);
+    expect([await world.queue.markSeen(onPage(7)), await world.queue.markSeen(onPage(9))]).toEqual([false, false]);
     restart();
     await looked();
     expect(await world.queue.list()).not.toContain(doubt);
     await world.queue.stop();
-    expect(await world.queue.markSeen(ask(7))).toBe(false);
+    expect(await world.queue.markSeen(onPage(7))).toBe(false);
   });
 
   it("is started anew when the user says so, as an issue nobody has worked on", async () => {
     world.running.clear();
-    world.disk = saved().map((item) => ({ ...item, state: "starting" }));
+    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null }));
     restart();
     await looked();
     expect(heldAs(7)).toBe("server-stopped");
     // For the user to start it, and not to be told that they have seen it.
-    expect(await world.queue.markSeen(ask(7))).toBe(false);
+    expect(await world.queue.markSeen(onPage(7))).toBe(false);
     world.limit = 0;
-    expect(await world.queue.startHeld(ask(7))).toBe(true);
+    expect(await world.queue.startHeld(onPage(7))).toBe(true);
     expect(isSavedQueue(world.disk)).toBe(true);
     expect(stateOf(7)).toBe("queued");
   });
+});
+
+describe("the user's word on an issue that is not as they saw it", () => {
+  const byAnOutsider = async (title = "Fix it"): Promise<void> => {
+    world.facts.set(7, { ...INSIDE, isFromInside: false, title });
+    await world.queue.add(ask(7), USER);
+  };
+
+  it("changes nothing once another tab has let it start", async () => {
+    world.limit = 0;
+    await byAnOutsider();
+    const seen = onPage(7);
+    expect(await world.queue.startHeld(seen)).toBe(true);
+    expect([await world.queue.takeOut(seen), await world.queue.takeOut(onPage(7))]).toEqual([false, false]);
+    expect(stateOf(7)).toBe("queued");
+  });
+
+  it("changes nothing on another issue put in under that number since", async () => {
+    await byAnOutsider();
+    const seen = onPage(7);
+    await world.queue.drop(ask(7), USER);
+    world.now += 1;
+    await byAnOutsider("Something else");
+    expect([await world.queue.startHeld(seen), await world.queue.takeOut(seen)]).toEqual([false, false]);
+    expect(heldAs(7)).toBe("outsider");
+  });
+
+  it("does not stand for what the issue is called later, and asks with the new title", async () => {
+    world.limit = 0;
+    await byAnOutsider();
+    await world.queue.startHeld(onPage(7));
+    world.facts.set(7, { ...INSIDE, isFromInside: false, title: "Something else" });
+    world.limit = 1;
+    await settled();
+    expect(startedIssues()).toEqual([]);
+    expect(saved()[0]).toMatchObject({ held: "outsider", title: "Something else", isApproved: false });
+    expect(saved()[0]?.detail).toContain("Fix it");
+    await world.queue.startHeld(onPage(7));
+    await vi.waitFor(() => expect(startedIssues()).toEqual([7]));
+  });
+});
+
+describe("an implementer that could not be closed", () => {
+  const left = "its cell would not close";
+  it.each([
+    ["keeps the doubt about its first prompt", true],
+    ["is still asked about its first prompt after the user has seen that", false],
+  ])("%s", async (_what, isTold) => {
+    world.sendsSeed = false;
+    const entry = await startedBy(ask(7), USER);
+    const doubted = async (): Promise<boolean> => {
+      world.now += PROMPT_DUE_MS;
+      await settled();
+      return (await world.queue.list()).includes("Look at its cell");
+    };
+    if (isTold) expect(await doubted()).toBe(true);
+    await world.queue.noteClosed(entry, left);
+    expect(await world.queue.list()).toContain(left);
+    if (!isTold) expect(await world.queue.markSeen(onPage(7))).toBe(true);
+    expect(await doubted()).toBe(true);
+  });
+});
+
+it("lists what was done in the order it was done, after the rest", async () => {
+  world.limit = 0;
+  for (const issue of [7, 8, 9]) {
+    world.now += 1;
+    await world.queue.add(ask(issue), USER);
+  }
+  world.limit = 1;
+  world.facts.set(8, { ...INSIDE, isOpen: false });
+  world.running.add("s-7");
+  world.failure = "disk full";
+  await settled();
+  world.facts.set(7, { ...INSIDE, isOpen: false });
+  await settled();
+  expect((await world.queue.items()).map(({ issue }) => issue)).toEqual([9, 8, 7]);
 });
 
 it("changes nothing for what the user presses on the page then", async () => {
@@ -82,7 +160,7 @@ it("changes nothing for what the user presses on the page then", async () => {
   expect(saved()).toHaveLength(3);
   await world.queue.stop();
   const before = structuredClone(world.disk);
-  const pressed = [world.queue.startHeld(ask(8)), world.queue.takeOut(ask(9)), world.queue.markSeen(ask(7))];
+  const pressed = [world.queue.startHeld(onPage(8)), world.queue.takeOut(onPage(9)), world.queue.markSeen(onPage(7))];
   expect(await Promise.all(pressed)).toEqual([false, false, false]);
   expect(world.disk).toEqual(before);
 });

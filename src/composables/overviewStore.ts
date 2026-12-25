@@ -23,6 +23,8 @@ export const overview = computed(() => current.value);
 export const issuesForUser = computed(() => (current.value?.issues ?? []).filter(needsUser));
 /** Everything that needs the user: the sessions stopped on them, and the issues that wait for their word. */
 export const waitingCount = computed(() => (current.value?.waiting.length ?? 0) + issuesForUser.value.length);
+/** The questions were read and the issues were not, so the count may leave some out. */
+export const issuesUnread = computed(() => current.value?.issues === null);
 export const overviewFailed = computed(() => failed.value);
 
 async function fetchOverview(): Promise<Overview | null> {

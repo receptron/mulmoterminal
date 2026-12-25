@@ -1,9 +1,10 @@
 // The issue queue on the Overview (#4308): what is held asks the user, the rest is a list to look at.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { PROMPT_UNSURE, type HeldReason, type QueuedIssue } from "../../../../common/issueQueue";
+import { PROMPT_UNSURE, revisionOf, type HeldReason, type ImplementerConversation, type QueuedIssue } from "../../../../common/issueQueue";
 import { refreshOverview, waitingCount } from "../../../../src/composables/overviewStore";
-import { registerNewTerminalHandler } from "../../../../src/composables/useNewTerminal";
+import { gridSessionJump } from "../../../../src/composables/gridSessionJump";
+import { registerSpawnedChatHandler, resetSpawnedChatQueue, type SpawnedChatRequest } from "../../../../src/composables/useSpawnedChat";
 import { router } from "../../../../src/router";
 
 const OverviewPane = (await import("../../../../src/components/overview/OverviewPane.vue")).default;
@@ -20,19 +21,20 @@ let served: QueuedIssue[] | null;
 let isRead: boolean;
 let status: number;
 let posts: { url: string; body: unknown }[];
-let occupancy: { attached: boolean; runningKey: string | null } | null;
-let listed: string[] | null;
+let conversation: ImplementerConversation | null;
+let answers: (() => void)[] | null;
 
 beforeEach(() => {
   [served, isRead, status, posts] = [[], true, 200, []];
-  [occupancy, listed] = [{ attached: false, runningKey: RUN.session }, []];
+  [conversation, answers] = [{ state: "open", id: RUN.session, isAttached: false }, null];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/overview") return new Response(JSON.stringify({ waiting: [], projects: [], issues: served }), { status: isRead ? 200 : 500 });
-      if (url.startsWith("/api/sessions/occupancy")) return new Response(JSON.stringify({ id: RUN.session, ...occupancy }), { status: occupancy ? 200 : 500 });
-      if (init?.method !== "POST")
-        return new Response(JSON.stringify({ sessions: listed?.map((id) => ({ id, title: "t", mtime: 1 })) }), { status: listed ? 200 : 500 });
+      if (url === `/api/issue-queue/conversation?session=${RUN.session}`) {
+        await new Promise<void>((resolve) => (answers ? answers.push(resolve) : resolve()));
+        return new Response(JSON.stringify(conversation), { status: conversation ? 200 : 500 });
+      }
       posts.push({ url, body: JSON.parse(String(init?.body)) });
       return new Response("{}", { status });
     }),
@@ -78,60 +80,70 @@ it.each<[HeldReason, boolean]>([
   expect(wrapper.find(TERMINAL).exists()).toBe(!canStart);
   expect(wrapper.find(DROP).exists()).toBe(true);
   expect(wrapper.get(CARD).text()).toContain("no space left");
-  if (canStart) return;
-  await wrapper.get(TERMINAL).trigger("click");
-  await flushPromises();
-  expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: RUN.session } });
 });
 
-describe("the terminal of an implementer that has stopped", () => {
+describe("the terminal of an implementer", () => {
   const NOT_OPENED = "[data-testid=overview-issue-not-opened]";
-  const cells: unknown[] = [];
+  const placed: SpawnedChatRequest[] = [];
   let unregister: () => void;
-  beforeEach(() => {
-    cells.length = 0;
-    unregister = registerNewTerminalHandler(({ cell }) => void cells.push(cell));
-    occupancy = { attached: false, runningKey: null };
-    listed = [RUN.session];
+  beforeEach(async () => {
+    placed.length = 0;
+    resetSpawnedChatQueue();
+    unregister = registerSpawnedChatHandler((chat) => placed.push(chat) > 0);
+    await router.push("/overview");
   });
-  afterEach(() => unregister());
-  const opened = async (over: Partial<QueuedIssue> = {}) => {
-    const wrapper = await shown([heldFor("session-ended", { run: RUN, ...over })]);
+  afterEach(() => {
+    unregister();
+    gridSessionJump.value = null;
+  });
+  const press = async () => {
+    const wrapper = await shown([heldFor("session-ended", { agent: "codex", run: RUN })]);
     await wrapper.get(TERMINAL).trigger("click");
     await flushPromises();
     return wrapper;
   };
+  const RESUMED = "99999999-2222-4333-8444-555555555555";
 
-  it("goes on with its conversation in its worktree", async () => {
-    const wrapper = await opened();
-    expect(cells).toEqual([expect.objectContaining({ session: RUN.session, cwd: "/wt/7" })]);
+  it("goes on with what the server found, in its worktree", async () => {
+    conversation = { state: "open", id: RESUMED, isAttached: false };
+    const wrapper = await press();
+    expect(placed).toEqual([{ id: RESUMED, agent: "codex", draft: false, resumedIn: "/wt/7" }]);
+    expect(router.currentRoute.value.name).toBe("terminals");
     expect(wrapper.find(NOT_OPENED).exists()).toBe(false);
   });
 
-  it("goes on with a codex one, whose conversation is listed under another id", async () => {
-    listed = ["99999999-2222-4333-8444-555555555555"];
-    await opened({ agent: "codex" });
-    expect(cells).toEqual([expect.objectContaining({ session: RUN.session, cwd: "/wt/7", agent: "codex" })]);
+  it.each([RUN.session, RESUMED])("goes to the cell here that is connected to it (%s)", async (id) => {
+    gridSessionJump.value = { has: () => true, holds: (session) => session === id, goTo: vi.fn(), goToSlot: vi.fn() };
+    conversation = { state: "open", id, isAttached: true };
+    await press();
+    expect(placed).toEqual([]);
+    expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: id } });
   });
 
-  it.each<[string, () => void, string, Partial<QueuedIssue>]>([
-    ["there is no conversation left", () => (listed = []), "no conversation left to go on with in /wt/7", {}],
-    ["there is none of codex left", () => (listed = []), "no conversation left", { agent: "codex" }],
-    ["only another one is there", () => (listed = ["99999999-2222-4333-8444-555555555555"]), "no conversation left", {}],
-    ["the conversations cannot be read", () => (listed = null), "Could not check", {}],
-    ["nothing says who holds it", () => (occupancy = null), "Could not check", {}],
-  ])("starts nothing in its place when %s, and says so", async (_what, given, said, over) => {
-    given();
-    const wrapper = await opened(over);
-    expect(cells).toEqual([]);
+  it.each<[string, ImplementerConversation | null, string]>([
+    ["there is no conversation left", { state: "missing" }, "no conversation left to go on with in /wt/7"],
+    ["its worktree was removed", { state: "gone" }, "on the branch issue/7"],
+    ["another window has it", { state: "open", id: RUN.session, isAttached: true }, "another window"],
+    ["the server cannot tell", null, "Could not check"],
+  ])("opens nothing when %s, and says so", async (_what, given, said) => {
+    conversation = given;
+    const wrapper = await press();
+    expect(placed).toEqual([]);
     expect(wrapper.get(NOT_OPENED).text()).toContain(said);
+    expect(router.currentRoute.value.name).not.toBe("terminals");
   });
 
-  it("goes to it in the grid when somebody has it open", async () => {
-    occupancy = { attached: true, runningKey: null };
-    await opened();
-    expect(cells).toEqual([]);
-    expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: RUN.session } });
+  it("is asked for once, and leaves the screen to the user who has gone elsewhere since", async () => {
+    answers = [];
+    const wrapper = await press();
+    await wrapper.get(TERMINAL).trigger("click");
+    expect(answers).toHaveLength(1);
+    window.dispatchEvent(new Event("pointerdown"));
+    await router.push("/files");
+    answers.forEach((answer) => answer());
+    await flushPromises();
+    expect(placed).toEqual([expect.objectContaining({ id: RUN.session, aside: true })]);
+    expect(router.currentRoute.value.path).toBe("/files");
   });
 });
 
@@ -152,7 +164,7 @@ it.each([
   served = [issue(7, { state: "running", run: RUN })];
   await wrapper.get(SEEN).trigger("click");
   await flushPromises();
-  expect(posts).toEqual([{ url: "/api/issue-queue/seen", body: { repo: "me/app", issue: 7 } }]);
+  expect(posts).toEqual([{ url: "/api/issue-queue/seen", body: { repo: "me/app", issue: 7, revision: revisionOf(asked) } }]);
   expect(wrapper.find(CARD).exists()).toBe(false);
 });
 
@@ -160,11 +172,12 @@ it.each([
   [START, "start"],
   [DROP, "drop"],
 ])("sends the user's word once, for that issue, and goes when the list no longer holds it (%s)", async (button, act) => {
-  const wrapper = await shown([heldFor("outsider")]);
+  const item = heldFor("outsider");
+  const wrapper = await shown([item]);
   served = [];
   await Promise.all([wrapper.get(button).trigger("click"), wrapper.get(button).trigger("click")]);
   await flushPromises();
-  expect(posts).toEqual([{ url: `/api/issue-queue/${act}`, body: { repo: "me/app", issue: 7 } }]);
+  expect(posts).toEqual([{ url: `/api/issue-queue/${act}`, body: { repo: "me/app", issue: 7, revision: revisionOf(item) } }]);
   expect(wrapper.find(CARD).exists()).toBe(false);
 });
 
@@ -193,7 +206,7 @@ it("asks again about one that is held anew after it was let go", async () => {
 });
 
 it("offers to start one that the server stopped during, though a session was made for it", async () => {
-  const wrapper = await shown([heldFor("server-stopped", { run: RUN })]);
+  const wrapper = await shown([heldFor("server-stopped", { run: { ...RUN, isAssigned: false } })]);
   expect([START, TERMINAL].map((button) => wrapper.find(button).exists())).toEqual([true, false]);
 });
 
@@ -206,9 +219,27 @@ it("does not offer an issue again from an old list, when it was not read since",
   await flushPromises();
   expect(posts).toHaveLength(1);
   expect(wrapper.get(CARD).text()).toContain("Saved.");
+  isRead = true;
+  await refreshOverview();
+  await flushPromises();
+  await wrapper.get(DROP).trigger("click");
+  await flushPromises();
+  expect(posts).toHaveLength(2);
+});
+
+it("shows what is left to know of one that waits, and of one that is done", async () => {
+  const wrapper = await shown([issue(1, { detail: "disk full" }), issue(2, { state: "done", detail: "it was closed before it was started." }), issue(3)]);
+  expect(wrapper.findAll("[data-testid=overview-issue-detail]").map((line) => line.text())).toEqual(["disk full", "it was closed before it was started."]);
+});
+
+it("names the project of an issue in its link", async () => {
+  const wrapper = await shown([issue(7), issue(7, { repo: "me/other" })]);
+  expect(wrapper.findAll("[data-testid=overview-issue-link]").map((link) => link.attributes("aria-label"))).toEqual(["me/app#7", "me/other#7"]);
 });
 
 it("says that the queue could not be read, and nothing of it when it is empty", async () => {
-  expect((await shown(null)).get("[data-testid=overview-issues]").text()).toContain("could not be read");
+  const unread = await shown(null);
+  expect(unread.get("[data-testid=overview-issues]").text()).toContain("could not be read");
+  expect(unread.text()).not.toContain("Nothing needs you");
   expect((await shown([])).find("[data-testid=overview-issues]").exists()).toBe(false);
 });

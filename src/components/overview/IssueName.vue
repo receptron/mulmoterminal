@@ -14,6 +14,7 @@ const { t } = useI18n();
       target="_blank"
       rel="noopener noreferrer"
       :title="t('overview.issues.openIssue')"
+      :aria-label="`${item.repo}#${item.issue}`"
       class="text-accent hover:underline"
       data-testid="overview-issue-link"
       >#{{ item.issue }}</a

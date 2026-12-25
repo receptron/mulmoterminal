@@ -111,7 +111,7 @@ describe("OverviewPane", () => {
 
   it("names the terminal by what is known of it, and says when no cell shows it", async () => {
     served = { waiting: [asking("a"), { ...asking("b"), title: "" }], projects: [] };
-    gridSessionJump.value = { has: (session) => session === "a", goTo: vi.fn(), goToSlot: vi.fn() };
+    gridSessionJump.value = { has: (session) => session === "a", goTo: vi.fn(), holds: () => true, goToSlot: vi.fn() };
     const cards = (await shown()).findAll("[data-testid=overview-waiting]");
     expect(cards.map((card) => card.text().includes("not in the grid yet"))).toEqual([false, true]);
     expect(cards[1]?.attributes("aria-label")).toBe("me/app, b");
@@ -182,7 +182,7 @@ describe("OverviewPane", () => {
   });
 
   it("offers only the terminal for a permission prompt, and for a session it cannot type into", async () => {
-    gridSessionJump.value = { has: (session) => session === "a", goTo: vi.fn(), goToSlot: vi.fn() };
+    gridSessionJump.value = { has: (session) => session === "a", goTo: vi.fn(), holds: () => true, goToSlot: vi.fn() };
     served = {
       waiting: [
         { ...asking("a"), question: null },

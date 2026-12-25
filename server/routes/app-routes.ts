@@ -57,6 +57,7 @@ import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
 import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-settings-route.js";
 import { mountIssueSessions, type SavedIssueWork } from "./issue-sessions-on-host.js";
+import { conversationOnHost } from "../session/list/implementer-conversation.js";
 import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
 import { agentAtWorkOnHost, isAtWorkOnHost, isGoneOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
 import { requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
@@ -865,6 +866,6 @@ interface OverviewDeps extends Pick<AppRouteDeps, "publish" | "isAllowedOrigin">
 }
 export function mountOverview(app: Express, deps: OverviewDeps): void {
   mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session), deps.issueQueue.items);
-  mountIssueQueuePage(app, { queue: deps.issueQueue, isAllowedOrigin: deps.isAllowedOrigin });
+  mountIssueQueuePage(app, { queue: deps.issueQueue, conversationOf: conversationOnHost, isAllowedOrigin: deps.isAllowedOrigin });
   mountAskAnswerRoutes(app, askUserDeps(deps));
 }
