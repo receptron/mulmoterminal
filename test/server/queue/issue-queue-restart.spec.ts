@@ -161,13 +161,27 @@ describe("after a restart of the server", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("starts one again whose start had not come to an agent", async () => {
+  it("starts one again whose start by the queue had not come to an agent, and counts on what failed before", async () => {
     world.running.delete("s-7");
-    world.disk = saved().map((item) => ({ ...item, state: "starting", run: null }));
+    world.disk = saved().map((item) => ({ ...item, state: "starting", run: null, failedStarts: 2, isByQueue: true }));
+    world.failure = "no space";
     restart();
     await settled();
-    expect([startedIssues(), goOn.mock.calls]).toEqual([[7], []]);
-    expect(saved()[0]).toMatchObject({ state: "running", run: { session: "s-7-again" } });
+    expect(saved()[0]).toMatchObject({ held: "start-failed", failedStarts: 3 });
+    expect(goOn).not.toHaveBeenCalled();
+  });
+
+  it("holds one that a session had asked for and that had not come to an agent", async () => {
+    world.running.clear();
+    world.disk = null;
+    restart();
+    world.workDelay = new Promise(() => undefined);
+    void world.starter.start(ask(7), USER);
+    await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null }));
+    restart();
+    await settled();
+    expect(saved()[0]).toMatchObject({ held: "server-stopped", run: null });
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("goes on with what waited", async () => {

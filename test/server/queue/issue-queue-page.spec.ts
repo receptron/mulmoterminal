@@ -97,7 +97,7 @@ describe("one whose implementer stopped", () => {
     world.limit = 0;
     restart();
     await looked();
-    expect([stateOf(7), saved()[0]?.run, world.sessions.size]).toEqual(["queued", null, 0]);
+    expect([stateOf(7), saved()[0]?.run, world.sessions.size]).toEqual(["held", null, 0]);
     expect(isSavedQueue(world.disk)).toBe(true);
   });
 });

@@ -11,6 +11,6 @@ export function implementerSeed(request: { repo: string; issue: number }, parent
 /** What it is told when it goes on after its session stopped. Whole, since its conversation may be gone, or never have had the first prompt. */
 export const goOnSeed = (request: { repo: string; issue: number }, parent: string | null): string =>
   [
-    `The work on ${request.repo}#${request.issue} in this directory was interrupted. Go on from where it stopped: first look at what is there already, in your conversation, in the uncommitted changes and commits of this branch here and on GitHub, and in its pull request if it has one. Keep all of it. A review round that was under way is lost: ask for it again. This is the task:`,
+    `The work on ${request.repo}#${request.issue} in this directory was interrupted. Go on from where it stopped: first look at what is there already, in your conversation, in the uncommitted changes and commits of this branch here and on GitHub, and in its pull request if it has one. Keep all of it. A review round that was under way may be lost: when no result of it comes and none is under way, ask for it again. This is the task:`,
     implementerSeed(request, parent),
   ].join("\n\n");

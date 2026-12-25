@@ -13,6 +13,7 @@ import {
   newWorld,
   onPage,
   prOf,
+  removeWorktree,
   restart,
   saved,
   settled,
@@ -20,6 +21,7 @@ import {
   startedIssues,
   stateOf,
   told,
+  watched,
   world,
 } from "./queue-world.js";
 
@@ -92,6 +94,9 @@ it("asks the user once it was interrupted again and again, whose word starts the
   expect([stateOf(7), goOn.mock.calls.length]).toEqual(["running", MAX_TIMES_GONE_ON]);
   interrupted();
   await looked();
+  await looked();
+  expect(told).toHaveBeenLastCalledWith("dispatcher", expect.stringContaining("ended"));
+  expect(saved()[0]?.detail).toContain("interrupted again");
   expect([heldAs(7), goOn.mock.calls.length]).toEqual(["session-ended", MAX_TIMES_GONE_ON]);
   await world.queue.startHeld(onPage(7));
   await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "running", run: { timesGoneOn: 1 } }));
@@ -126,4 +131,73 @@ it("is shown to the user when it may not have been told to go on", async () => {
   world.now += 300_000;
   await settled();
   expect(await world.queue.list()).toContain("Look at its cell");
+});
+
+it.each(["MERGED", "CLOSED"] as const)("settles one whose pull request is %s without a place, and after it was gone on with too often", async (state) => {
+  world.limit = 0;
+  interrupted();
+  world.disk = saved().map((item) => ({ ...item, run: item.run && { ...item.run, timesGoneOn: MAX_TIMES_GONE_ON } }));
+  restart();
+  world.pr = { number: 3, state };
+  await looked();
+  await looked();
+  expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining(state === "MERGED" ? "was merged" : "closed"));
+  expect(removeWorktree).toHaveBeenCalledWith("/wt/7");
+  expect(goOn).not.toHaveBeenCalled();
+});
+
+it("follows one whose session was opened again before its turn, and asks the user to see to it", async () => {
+  world.limit = 0;
+  interrupted();
+  await settled();
+  world.running.add("s-7");
+  await settled();
+  expect(saved()[0]).toMatchObject({ state: "running", run: { session: "s-7", isAssigned: false, timesGoneOn: 0 } });
+  expect(await world.queue.list()).toContain("Look at its cell");
+  expect(goOn).not.toHaveBeenCalled();
+  world.running.delete("s-7");
+  await looked();
+  expect(heldAs(7)).toBe("session-ended");
+  world.limit = 1;
+  await settled();
+  expect(goOn).not.toHaveBeenCalled();
+});
+
+it("waits until the close of its last implementer is over", async () => {
+  interrupted();
+  world.closing.set("o/r#7", Promise.resolve());
+  await settled();
+  expect([stateOf(7), goOn.mock.calls.length]).toEqual(["queued", 0]);
+  world.closing.clear();
+  await settled();
+  expect(stateOf(7)).toBe("running");
+});
+
+it("knows the session in which it is about to go on, until it has", async () => {
+  world.limit = 0;
+  expect(await world.queue.goesOnIn("s-7")).toBe(false);
+  interrupted();
+  await settled();
+  expect(await world.queue.goesOnIn("s-7")).toBe(true);
+  world.limit = 1;
+  goOn.mockImplementationOnce(() => new Promise(() => undefined));
+  void world.queue.pass();
+  await vi.waitFor(() => expect(stateOf(7)).toBe("starting"));
+  expect(await world.queue.goesOnIn("s-7")).toBe(true);
+});
+
+it("is another card each time it stopped", async () => {
+  const stopped = async (): Promise<void> => {
+    world.running.delete("s-7");
+    await watched();
+    await world.queue.idle();
+  };
+  await stopped();
+  const first = onPage(7);
+  world.now += 1000;
+  await world.queue.startHeld(first);
+  await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
+  await stopped();
+  expect(heldAs(7)).toBe("session-ended");
+  expect(await world.queue.takeOut(first)).toBe(false);
 });

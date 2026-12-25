@@ -492,13 +492,23 @@ it("starts the session of one that was interrupted again, where it was, and tell
   expect(world.worktreeOf.at(-1)).toEqual([{ clone: "/clone", repo: "o/r", branch: "issue/7" }, "/wt/7"]);
 });
 
-it("only tells the session to go on when the user has opened it again first", async () => {
+it("only follows the session when the user has opened it again first, and types nothing into it", async () => {
   const session = await interrupted();
   leaveSaved({ state: "queued" });
   world.held?.push(session);
   await server();
-  await passed(() => expect(saved()[0]).toMatchObject({ state: "running", run: { session, isAssigned: true } }));
-  expect(world.typed).toMatchObject([[session, expect.stringContaining("was interrupted"), expect.anything()]]);
+  await passed(() =>
+    expect(saved()[0]).toMatchObject({ state: "running", run: { session, isAssigned: false }, detail: expect.stringContaining("Look at its cell") }),
+  );
+  expect([world.typed, world.spawned]).toEqual([[], []]);
+});
+
+it("starts no agent in the terminal of its session while a shell is left there", async () => {
+  const session = await interrupted();
+  world.held?.push(session);
+  world.shells = [session];
+  await server();
+  await passed(() => expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("Close that cell first") }));
   expect(world.spawned).toEqual([]);
 });
 

@@ -23,6 +23,8 @@ export interface IssueSessionCloseDeps {
   lookAtSessions: () => Promise<boolean>;
   /** It was closed as `finished` says, or is still at work when that says nothing, but for what `left` says. */
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
+  /** The queue is about to go on in it: nothing of it is closed then. */
+  goesOnIn: (session: string) => Promise<boolean>;
   /** Takes up the implementers of the server before this one, or says why that cannot be done now. */
   takeStock: () => Promise<string | null>;
   /** The issues, by key, whose implementer is being closed: none is started on them meanwhile. */
@@ -188,6 +190,10 @@ export function mountIssueSessionCloseRoute(app: Express, deps: IssueSessionClos
     if (!caller) return res.json({ message: "closeIssueSession works only from a MulmoTerminal terminal." });
     const unknown = await deps.takeStock().catch((err: unknown) => messageOf(err));
     if (unknown !== null) return res.json({ message: `Session ${request.session} was not closed: ${unknown}` });
+    if (await deps.goesOnIn(request.session))
+      return res.json({
+        message: `Session ${request.session} was not closed: its work was interrupted, and the queue goes on with it. Wait for its pull request.`,
+      });
     const entry = deps.sessions.get(request.session);
     const refusal = closeRefusal(entry, request, caller);
     if (refusal !== null || entry === undefined) return res.json({ message: refusal });

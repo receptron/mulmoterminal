@@ -12,10 +12,13 @@ import {
   followed,
   isToGoOn,
   forgetOldDone,
+  givenUp,
+  isGivenUp,
   isPromptOverdue,
   noSuchText,
   notStarted,
   put,
+  reopened,
   settledMeanwhile,
   standing,
   startFailed,
@@ -69,21 +72,25 @@ async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<vo
   if (pr !== PR_UNREADABLE) await record(deps, item, (seen) => standing(seen, pr?.state ?? null));
 }
 
-/** Its pull request may have ended while nobody looked. */
+const followAs =
+  (deps: QueuePassDeps, change: Change): Change =>
+  (item) => {
+    const next = change(item);
+    follow(deps, next);
+    return next;
+  };
+
+/** Its pull request may have ended while nobody looked: that is settled without a place, too. */
 async function goOnWith(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { run } = item;
   if (run === null) return;
+  if (deps.isRunning(run.session)) return record(deps, item, followAs(deps, reopened));
   const sinceMs = deps.now();
   const pr = await deps.prOf(item.repo, run.branch, run.startedAtMs);
   if (pr === PR_UNREADABLE) return record(deps, item, unanswered);
-  if (pr !== null && pr.state !== "OPEN") {
-    return record(deps, item, (seen) => {
-      const settled = settledMeanwhile(seen);
-      follow(deps, settled);
-      return settled;
-    });
-  }
-  if (deps.isStopping()) return;
+  if (pr !== null && pr.state !== "OPEN") return record(deps, item, followAs(deps, settledMeanwhile));
+  if (isGivenUp(item)) return record(deps, item, followAs(deps, givenUp));
+  if (deps.isStopping() || !deps.starter().hasPlace()) return;
   const said = await deps.starter().goOn(item, sinceMs);
   if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));
 }
@@ -102,8 +109,9 @@ async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
 
 async function startWaiting(deps: QueuePassDeps): Promise<void> {
   for (const item of waiting(await deps.saved.current())) {
-    if (deps.isStopping() || !deps.starter().hasPlace()) return;
-    if (!deps.starter().atWorkOn(item)) await (isToGoOn(item) ? goOnWith(deps, item) : startOne(deps, item));
+    if (deps.isStopping()) return;
+    if (isToGoOn(item)) await goOnWith(deps, item);
+    else if (deps.starter().hasPlace() && !deps.starter().atWorkOn(item)) await startOne(deps, item);
   }
 }
 

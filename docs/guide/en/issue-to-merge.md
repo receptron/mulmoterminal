@@ -179,11 +179,12 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
   the next issue in its own cell. Nothing is typed into the cell you asked from, and you can close it.
 - After a restart of MulmoTerminal or of the computer it goes on: an implementer that still runs is followed again, one whose
   PR was merged meanwhile counts as done, and one that went down with it is started again in its own conversation, worktree and branch, and told to go
-  on from where it stopped. It waits for a place like any other. After three times you are asked first.
+  on from where it stopped. It waits for a place like any other. After three times you are asked first. When its cell was opened again before that, which an open page does by itself,
+  MulmoTerminal follows it but does not type into it: a card asks you to look, and shows the text to give it.
 - The **Overview** lists what is worked on, what is next and what was done last, for every project together. An issue that
   needs your word is a card at the top, with your questions.
 - When it is not certain that an implementer had its first prompt, such a card says so: MulmoTerminal stopped or lost the cell before it was typed, or the agent took too long to be ready for it.
-  Look at its cell: when the prompt sits unsent in the input box, send it; when it is nowhere in the conversation, give it the whole text that the card shows, which names its branch and how its PR is followed; when the agent has it, leave it at that.
+  Look at its cell: when the prompt sits unsent in the input box, send it; when it is nowhere in the conversation, give it the whole text that the card shows, which names its branch and how its PR is followed; when the agent has it, leave it at that. For work that was interrupted, what counts is the prompt to go on, not the one from before.
 - Or ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
   of the queue* for one that is not being worked on.
 

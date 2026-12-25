@@ -159,6 +159,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
       const refusal = await saved.change((items) => {
         if (isStopping()) return STOPPING;
         if (items.get(key) !== seen) return `${nameOf(seen)} is not waiting in the queue any more.`;
+        if (deps.closing.has(key)) return settlingText(seen);
         items.set(key, item);
         return null;
       });
@@ -174,7 +175,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
         const { refusal: refusedToThem, from } = standing(items);
         const refusal = isStopping() ? STOPPING : (claimRefusal(deps, request, by, known) ?? refusedToThem);
         if (refusal !== null) return refusal;
-        const item = claimed(request, known, { nowMs: deps.now(), from });
+        const item = claimed(request, known, { nowMs: deps.now(), from, isByQueue: by.seen !== undefined });
         items.set(key, item);
         return { item, known };
       });

@@ -11,7 +11,7 @@ import {
   type IssueDecision,
   type QueuedIssue,
 } from "../../../common/issueQueue";
-import { implementerSeed } from "../../../common/implementerSeed";
+import { goOnSeed, implementerSeed } from "../../../common/implementerSeed";
 import { decide, decisionOn } from "../../composables/issueDecisions";
 import { openSessionInGrid } from "../../composables/gridSessionJump";
 import IssueName from "./IssueName.vue";
@@ -22,6 +22,9 @@ const { t } = useI18n();
 const decision = computed(() => decisionOn(props.item));
 const name = computed(() => `${props.item.repo}#${props.item.issue}`);
 const isUntold = computed(() => props.item.state === "running" && isPromptUnsure(props.item));
+// The last thing it was to be told.
+const isInterrupted = computed(() => props.item.run?.timesGoneOn !== undefined);
+const seed = computed(() => (isInterrupted.value ? goOnSeed : implementerSeed)(props.item, props.item.run?.parent ?? null));
 const detail = computed(() => withoutPromptUnsure(props.item));
 const startWord = computed(() => {
   if (isStartOffered(props.item)) return t("overview.issues.start");
@@ -46,13 +49,13 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
     <p v-if="mayHaveBegun(item)" class="m-0 text-[13px] break-words text-dim" data-testid="overview-issue-work-left">
       {{ item.run ? t("overview.issues.workLeft", { branch: item.run.branch, worktree: item.run.worktree }) : t("overview.issues.workBegun") }}
     </p>
-    <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t("overview.issues.untold") }}</p>
+    <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t(isInterrupted ? "overview.issues.untoldToGoOn" : "overview.issues.untold") }}</p>
     <p
       v-if="isUntold && item.run"
       class="m-0 rounded border border-border bg-base p-2 text-[13px] wrap-anywhere whitespace-pre-wrap text-secondary select-all"
       data-testid="overview-issue-seed"
     >
-      {{ implementerSeed(item, item.run.parent) }}
+      {{ seed }}
     </p>
     <p v-if="detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ detail }}</p>
     <p v-if="decision.phase === 'sending' || decision.phase === 'sent'" class="m-0 text-[14px] text-secondary" role="status">

@@ -14,6 +14,7 @@ import {
   ended,
   closed,
   inOrder,
+  isToGoOn,
   letGo,
   seen,
   listText,
@@ -54,6 +55,8 @@ export interface IssueQueueOnHost extends StartRecords {
   noteEnded: (entry: IssueSession) => Promise<boolean>;
   /** An implementer was closed, but for what `left` says, which the user reads in the list: only then its issue is settled. */
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
+  /** Its work is about to go on in that session. */
+  goesOnIn: (session: string) => Promise<boolean>;
   /** Starts what is next, and looks at what stopped. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
@@ -185,6 +188,8 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     isRecovered: recovered.isRecovered,
     ...{ claim: claims.claim, claimGoOn: claims.claimGoOn, workOf: claims.workOf, ...notes(saved, () => isStopping) },
     idle: saved.idle,
+    goesOnIn: async (session) =>
+      [...(await saved.current()).values()].some((item) => item.run?.session === session && (isToGoOn(item) || item.state === "starting")),
     async stop() {
       isStopping = true;
       // At once as well: the server does not wait for as long as what is under way may take GitHub to answer.

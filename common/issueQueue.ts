@@ -22,7 +22,7 @@ export interface IssueRun {
   /** Its first prompt was sent. The server sends it a while after the start, and one that stops before leaves an agent that
    *  waits at an empty prompt. */
   isAssigned: boolean;
-  /** How often the queue went on with it by itself since the user last said so. */
+  /** How often the queue went on with it by itself since the user last said so. Only one that was interrupted has it. */
   timesGoneOn?: number;
 }
 
@@ -46,6 +46,8 @@ export interface QueuedIssue {
   held: HeldReason | null;
   /** What was reported with the last failure, for a reader. */
   detail: string | null;
+  /** The queue itself made the last start, and may make it again. */
+  isByQueue?: boolean;
 }
 
 /** What the user can say of one that needs them, on the page. */
@@ -54,7 +56,7 @@ export type IssueDecision = "start" | "drop" | "seen";
 /** Which state of the issue the user decided on, so that a decision made on an old one changes nothing: all that its card shows,
  *  and which stay in the queue and which run that was. */
 export const revisionOf = ({ queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run }: QueuedIssue): string =>
-  JSON.stringify([queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run?.session ?? null]);
+  JSON.stringify([queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run?.session ?? null, run?.startedAtMs ?? null]);
 
 export interface SaidOfIssue {
   repo: string;
@@ -90,6 +92,7 @@ export const issueKey = ({ repo, issue }: { repo: string; issue: number }): stri
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => values.some((one) => one === value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+const isFlagOrAbsent = (value: unknown): value is boolean | undefined => value === undefined || typeof value === "boolean";
 /** Of failed starts, or of milliseconds. */
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
@@ -138,4 +141,5 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   (value.run === null || isIssueRun(value.run)) &&
   (value.held === null || isOneOf(HELD_REASONS, value.held)) &&
   isTextOrNull(value.detail) &&
+  isFlagOrAbsent(value.isByQueue) &&
   isWhole(value);

@@ -170,9 +170,13 @@ export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === U
 
 /** As it is saved before anything is started on it. One that was done is worked on anew. `from` is the issue whose
  *  implementer starts it. */
-export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
+export function claimed(
+  request: StartRequest,
+  known: QueuedIssue | undefined,
+  { nowMs, from, isByQueue }: { nowMs: number; from: string | null; isByQueue: boolean },
+): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null, isByQueue };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
@@ -198,24 +202,38 @@ export function restored(item: QueuedIssue, isRunning: (session: string) => bool
 /** An agent that takes the computer down would do so for ever. */
 export const MAX_TIMES_GONE_ON = 3;
 
-/** Back into the queue: its implementer went down with the server. The run is saved before any agent is started, so without one nobody has begun. */
+/** Back into the queue: its implementer went down with the server. The run is saved before any agent is started, so without one nobody
+ *  has begun. A start that a session had asked for is not made again then: nothing says any more who is to be told of it. */
 function cutOff(item: QueuedIssue): QueuedIssue {
   const { run } = item;
-  const back: QueuedIssue = { ...item, state: "queued", failedStarts: 0, held: null };
-  if (run === null) return { ...back, beganAtMs: null, detail: null };
-  const begun = { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, detail: withoutPromptUnsure(item) };
-  if ((run.timesGoneOn ?? 0) < MAX_TIMES_GONE_ON) return begun;
-  return hold(begun, "session-ended", `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`);
+  const back: QueuedIssue = { ...item, state: "queued", held: null };
+  if (run !== null) return { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, detail: withoutPromptUnsure(item) };
+  return item.isByQueue === true ? { ...back, beganAtMs: null, detail: null } : hold(item, "server-stopped");
 }
 
-/** The run it goes on with. `sinceMs` is from before its pull request was looked at, so that no end of that falls in between. */
+/** The run it goes on with. `sinceMs` is from before its pull request was looked at, so that no end of that falls in between:
+ *  GitHub says the time of one to the second. */
 export const nextRun = (run: IssueRun, sinceMs: number): IssueRun => ({
   ...run,
-  ...{ startedAtMs: sinceMs, isAssigned: false, timesGoneOn: (run.timesGoneOn ?? 0) + 1 },
+  ...{ startedAtMs: Math.floor(sinceMs / SECOND_MS) * SECOND_MS, isAssigned: false, timesGoneOn: (run.timesGoneOn ?? 0) + 1 },
 });
 
-/** Its pull request ended while it was interrupted: the watch sees to the rest, as for one that runs. */
+/** The watch sees to the rest, as for one that runs: its pull request ended while it was interrupted. */
 export const settledMeanwhile = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running" });
+
+/** It has been gone on with too often. The watch finds that nobody works on it, tells its starter and leaves it to the user. */
+export const givenUp = (item: QueuedIssue): QueuedIssue => ({
+  ...item,
+  state: "running",
+  detail: `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`,
+});
+export const isGivenUp = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
+
+/** The user, or a page by itself, opened its session again before its turn came: it is followed, and the user sees to it that it goes on. */
+export const reopened = (item: QueuedIssue): QueuedIssue => {
+  const { run } = item;
+  return run === null ? item : takenUp({ ...item, state: "running", detail: null, run: { ...run, isAssigned: false, timesGoneOn: run.timesGoneOn ?? 0 } });
+};
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>

@@ -116,6 +116,17 @@ describe("watchIssueSessions", () => {
     expect(prOf.mock.calls.map(([, branch]) => branch)).toEqual(["issue/8"]);
   });
 
+  it("says no more that one ended once its work goes on in the same session", async () => {
+    running.delete("s-1");
+    await watchIssueSessions(deps());
+    const isOver = deliver.mock.calls[0]?.[2];
+    expect(isOver?.()).toBe(false);
+    sessions.delete("s-1");
+    expect(isOver?.()).toBe(false);
+    sessions.set("s-1", entry("s-1", 7));
+    expect(isOver?.()).toBe(true);
+  });
+
   it("notes that a session ended before its pull request did, and nothing for one that it closes", async () => {
     prs.set("issue/7", { number: 9, state: "CLOSED" });
     running.delete("s-2");

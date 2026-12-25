@@ -23,3 +23,13 @@ it("is claude's own transcript of that directory, once there is one", async () =
   expect(await conversationOf("codex", ID, dir)).toBeNull();
   expect(await conversationOf("copilot", ID, dir)).toBeNull();
 });
+
+it("is none when claude's was cleared and nothing came after it, nor a new one under an id that claude has on disk", async () => {
+  const { conversationOf } = await import("../../../../server/session/spawn/conversation-of.js");
+  const { markTranscriptCleared } = await import("../../../../server/session/transcript/cleared-transcripts.js");
+  const file = claudeTranscriptFile(dir, ID);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, '{"type":"user"}\n');
+  await markTranscriptCleared(ID, dir, undefined, dir);
+  await expect(conversationOf("claude", ID, dir)).rejects.toThrow("was cleared");
+});

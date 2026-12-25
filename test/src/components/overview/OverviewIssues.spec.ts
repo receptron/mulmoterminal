@@ -1,7 +1,7 @@
 // The issue queue on the Overview (#4308): what is held asks the user, the rest is a list to look at.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { implementerSeed } from "../../../../common/implementerSeed";
+import { goOnSeed, implementerSeed } from "../../../../common/implementerSeed";
 import { PROMPT_UNSURE, revisionOf, type HeldReason, type QueuedIssue } from "../../../../common/issueQueue";
 import { refreshOverview, waitingCount } from "../../../../src/composables/overviewStore";
 import { router } from "../../../../src/router";
@@ -121,6 +121,13 @@ it("goes to the terminal of one at work", async () => {
   await wrapper.get(TERMINAL).trigger("click");
   await flushPromises();
   expect(router.currentRoute.value).toMatchObject({ name: "terminals", query: { session: RUN.session } });
+});
+
+it("gives the text to go on with for one that was interrupted, not that of before", async () => {
+  const asked = issue(7, { state: "running", run: { ...RUN, isAssigned: false, timesGoneOn: 0 }, detail: PROMPT_UNSURE });
+  const wrapper = await shown([asked]);
+  expect(wrapper.get("[data-testid=overview-issue-seed]").text()).toBe(goOnSeed(asked, null));
+  expect(wrapper.get(CARD).text()).toContain("may not have been told to go on");
 });
 
 it.each([

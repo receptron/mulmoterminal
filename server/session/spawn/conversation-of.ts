@@ -10,7 +10,10 @@ import { transcriptIdOf } from "../transcript/cleared-transcripts.js";
 export async function conversationOf(agent: TerminalAgent, sessionId: string, cwd: string): Promise<string | null> {
   if (agent === "claude") {
     const transcript = transcriptIdOf(sessionId);
-    return transcript !== null && sessionExistsOnDisk(transcript, cwd) ? transcript : null;
+    if (transcript !== null && sessionExistsOnDisk(transcript, cwd)) return transcript;
+    // Claude takes the id of a conversation on disk for no new one, and the old one was cleared.
+    if (sessionExistsOnDisk(sessionId, cwd)) throw new Error(`the conversation of session ${sessionId} was cleared, so it cannot be gone on with`);
+    return null;
   }
   if (agent !== "codex") return null;
   await codexRolloutsHydrated;

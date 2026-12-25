@@ -52,6 +52,8 @@ let closing: Map<string, Promise<void>>;
 let leaving: Map<symbol, string>;
 let isTakenOver: boolean;
 let canLook: boolean;
+/** The queue is about to go on in it. */
+let goesOnIn: string | null;
 /** Something runs in its terminal, be it a shell beside the agent. */
 let running: Set<string>;
 const noteClosed = vi.fn<IssueSessionCloseDeps["noteClosed"]>();
@@ -79,6 +81,7 @@ function deps(): IssueSessionCloseDeps {
     isTakenOver: () => isTakenOver,
     lookAtSessions: async () => canLook,
     noteClosed,
+    goesOnIn: async (session) => session === goesOnIn,
     dropWorkspace,
     removeWorktree,
   };
@@ -93,6 +96,7 @@ beforeEach(() => {
   calls = [];
   [stillOpen, leftOver, closing, leaving, isTakenOver] = [new Set(), new Set(), new Map(), new Map(), false];
   [canLook, running, unanswered, slow] = [true, new Set(), new Set(), new Set()];
+  goesOnIn = null;
   noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
   dropWorkspace.mockReset();
@@ -287,6 +291,13 @@ describe("closeImplementer", () => {
     expect(seen.length).toBeGreaterThan(1);
     expect(seen).toEqual(seen.map(() => ["owner/repo#7"]));
     expect([working.finished, leaving.size]).toEqual([null, 0]);
+  });
+
+  it("closes nothing of one whose work is about to go on, by force neither", async () => {
+    goesOnIn = IMPLEMENTER;
+    sessions.set(IMPLEMENTER, entry({ finished: "ended" }));
+    expect(await call({ session: IMPLEMENTER, force: true })).toContain("the queue goes on with it");
+    expect([calls, sessions.has(IMPLEMENTER)]).toEqual([[], true]);
   });
 
   it("holds the place of one that was at work until its close is over, and takes none for one that had ended", async () => {

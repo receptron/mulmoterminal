@@ -84,7 +84,9 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   const { parent } = entry;
   if (parent === null) return;
   const text = `${watchMessage(entry, step.event)}${closed}`;
-  const parentGone = (): boolean => !deps.isRunning(parent);
+  // Work that goes on in the same session makes what is said here untrue.
+  const isSuperseded = (): boolean => (deps.sessions.get(entry.session) ?? entry) !== entry;
+  const parentGone = (): boolean => !deps.isRunning(parent) || isSuperseded();
   // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
   const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
   telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));

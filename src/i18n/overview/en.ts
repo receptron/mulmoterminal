@@ -32,6 +32,8 @@ export const overviewEn = {
       workBegun: "An agent may have begun on it. To go on, ask for it in a terminal you opened.",
       takeOut: "Take it off the list",
       seen: "It is working, all is well",
+      untoldToGoOn:
+        "This work was interrupted, and the agent may not have been told to go on. Look at its terminal. If it is at work again, leave it at that. If the instructions to go on sit unsent in the input box, send them. Otherwise give it the text below, all of it; what it was told before the interruption does not count.",
       untold:
         "The agent may not have been told what to do: MulmoTerminal stopped, or lost its terminal, at that moment. Look at its terminal. If the instructions sit unsent in the input box, send them. If they are nowhere in the conversation, give it the text below, all of it. If it has them already, leave it at that.",
       sending: "Saving…",
