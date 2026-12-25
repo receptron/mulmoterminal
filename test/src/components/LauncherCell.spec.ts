@@ -110,7 +110,7 @@ describe("LauncherCell header zoom", () => {
     expect(offered(running)).toBe(false);
   });
 
-  it("shows its own terminal's text, wrapped lines joined, when the session has no tmux (#782)", async () => {
+  it("shows its own terminal's text, wrapped lines joined, when the session has no tmux, and keeps it open past the exit (#782)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(JSON.stringify({ text: null }))),
@@ -119,6 +119,10 @@ describe("LauncherCell header zoom", () => {
     await w.find('[data-testid="terminal-history-open"]').trigger("click");
     await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>('[data-testid="terminal-history-text"]')?.value).toBe("all of the output"));
     expect(readOutput).toHaveBeenCalledWith({ joinWrapped: true });
+    w.findComponent({ name: "TerminalView" }).vm.$emit("exit", 0);
+    await flushPromises();
+    expect(w.find('[data-testid="terminal-history-open"]').exists()).toBe(false);
+    expect(document.querySelector<HTMLTextAreaElement>('[data-testid="terminal-history-text"]')?.value).toBe("all of the output");
     w.unmount();
     vi.unstubAllGlobals();
   });

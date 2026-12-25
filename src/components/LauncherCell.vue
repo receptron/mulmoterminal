@@ -114,8 +114,9 @@ function relaunch() {
       >
         <template #header-actions>
           <TerminalHistoryButton
-            v-if="localSession && !finished"
+            v-if="localSession"
             :session-id="localSession"
+            :running="!finished"
             :read-browser-buffer="() => termRef?.readOutput({ joinWrapped: true }) ?? ''"
           />
         </template>

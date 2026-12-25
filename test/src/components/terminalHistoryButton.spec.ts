@@ -14,7 +14,7 @@ const answer = (body: unknown, status = 200) => fetchMock.mockResolvedValue(new 
 
 let wrapper: VueWrapper | null = null;
 async function press(readBrowserBuffer = () => "browser buffer") {
-  wrapper = mount(TerminalHistoryButton, { props: { sessionId: "s1", readBrowserBuffer }, attachTo: document.body });
+  wrapper = mount(TerminalHistoryButton, { props: { sessionId: "s1", running: true, readBrowserBuffer }, attachTo: document.body });
   const button = wrapper.get<HTMLElement>('[data-testid="terminal-history-open"]');
   button.element.focus();
   await button.trigger("click");

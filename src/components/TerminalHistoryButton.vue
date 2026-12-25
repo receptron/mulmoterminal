@@ -6,7 +6,8 @@ import TerminalHistoryDialog from "./TerminalHistoryDialog.vue";
 import { readTerminalHistory } from "./terminalHistory";
 
 // tmux keeps a shell's scrollback, so a drag in the terminal reaches only the lines on screen (#782).
-const props = defineProps<{ sessionId: string; readBrowserBuffer: () => string }>();
+/** `running` offers the button. Output already open stays open when the shell ends, since it cannot be read again. */
+const props = defineProps<{ sessionId: string; running: boolean; readBrowserBuffer: () => string }>();
 const { t } = useI18n();
 
 const reading = ref(false);
@@ -24,6 +25,7 @@ async function open(): Promise<void> {
 
 <template>
   <button
+    v-if="running"
     type="button"
     data-testid="terminal-history-open"
     :class="HEADER_BUTTON_CLASS"
