@@ -27,7 +27,9 @@ const gitInitProblem = (run: ToolRun): string | null => {
 // Where a server started from a git hook was told its repository is. Kept, `git init` would make the
 // repository there instead of in the new folder.
 const GIT_PLACE_VARIABLES = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_INDEX_FILE"]);
-const envWithoutGitPlace = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_PLACE_VARIABLES.has(name)));
+// In any case, as Windows reads the names in any.
+export const envWithoutGitPlace = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !GIT_PLACE_VARIABLES.has(name.toUpperCase())));
 
 async function makeLeaf(dir: string): Promise<boolean> {
   try {
@@ -64,7 +66,7 @@ export async function createDir(typed: string, gitInit: boolean, homeDir: string
   } catch (err) {
     return refused("mkdir", messageOf(err));
   }
-  const problem = gitInitProblem(await runToolOffLoop("git", ["init"], { cwd, env: envWithoutGitPlace(), timeoutMs: GIT_INIT_TIMEOUT_MS }));
+  const problem = gitInitProblem(await runToolOffLoop("git", ["init"], { cwd, env: envWithoutGitPlace(process.env), timeoutMs: GIT_INIT_TIMEOUT_MS }));
   return problem === null ? { ok: true, cwd } : refused("git-init", problem);
 }
 

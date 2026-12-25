@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { appRequest } from "../../helpers/appRequest.js";
 import { makeTempDir } from "../../support/tempDir";
-import { mountCreateDirRoute } from "../../../server/files/create-dir-route.js";
+import { envWithoutGitPlace, mountCreateDirRoute } from "../../../server/files/create-dir-route.js";
 import { CREATE_DIR_ROUTE } from "../../../common/missingDir.js";
 
 let home: string;
@@ -27,6 +27,12 @@ const post = async (body: unknown) => {
   const answer: unknown = await response.json();
   return { status: response.status, answer };
 };
+
+it("drops where git was told its repository is, however the name is cased, and nothing else", () => {
+  const kept = { PATH: "/bin", GIT_AUTHOR_NAME: "a", GIT_DIRECTORY: "b" };
+  const place = { GIT_DIR: "1", Git_Work_Tree: "2", git_common_dir: "3", GIT_OBJECT_DIRECTORY: "4", Git_Index_File: "5" };
+  expect(envWithoutGitPlace({ ...kept, ...place })).toEqual(kept);
+});
 
 describe("POST /api/create-dir", () => {
   it("makes the folder and its missing parents, and no repository unless asked", async () => {
