@@ -54,6 +54,8 @@ interface World {
   clockMs: number;
   /** Runs once a reviewer's worktree was prepared for the next head. */
   asMoved: () => void;
+  /** Ended with no terminal here, which only a look at tmux shows. */
+  endedUnseen: Set<string>;
   /** Runs while the pull request is read. */
   asPrRead: () => void;
   /** Runs while the author's line waits for its turn. */
@@ -78,6 +80,7 @@ const fresh = (): World => ({
   asMoved: () => undefined,
   asOffered: () => undefined,
   asPrRead: () => undefined,
+  endedUnseen: new Set(),
   isPrSlow: false,
   reopened: new Set(),
   authorHeld: false,
@@ -163,7 +166,11 @@ const host = (whileUp: WhileUp) =>
       return world.isPrSlow ? new Promise(() => undefined) : { open: true, head: world.head, ci: "passing" };
     },
     isRunning: (session) => world.running.has(session),
-    runsUnopened: (session) => session === AUTHOR && world.authorAway,
+    runsUnopened: (session) => (session === AUTHOR && world.authorAway) || world.endedUnseen.has(session),
+    lookAgain: async () => {
+      world.endedUnseen.forEach((session) => world.running.delete(session));
+      world.endedUnseen.clear();
+    },
     agentOf: (session) => (world.running.has(session) ? "codex" : undefined),
     close: async (session) => {
       world.closed.push(session);
@@ -207,6 +214,7 @@ export function server(): Server {
   // One that has stopped does nothing more, whatever it was waiting for.
   const whileUp = async <T>(value: T): Promise<T> => (isUp ? value : new Promise<T>(() => undefined));
   const kept = keepReviewLoops({
+    setAside: async () => "aside",
     read: async () => (world.saved === null ? null : (JSON.parse(world.saved) as unknown)),
     write: async (records) => {
       if (!isUp) return;

@@ -1,4 +1,5 @@
 // What the review loops need of this server to go on after a restart (#4308).
+import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.js";
@@ -35,7 +36,17 @@ function savedReviewers(file: string): (session: string) => boolean {
 
 type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & Pick<
     ReviewLoopRouteDeps,
-    "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "isOpenedAnew" | "retireReviewer" | "dirOf" | "adoptReviewer" | "savedTurnReader"
+    | "loops"
+    | "saveLoops"
+    | "restoreLoops"
+    | "isSettled"
+    | "lookAgain"
+    | "runsOn"
+    | "isOpenedAnew"
+    | "retireReviewer"
+    | "dirOf"
+    | "adoptReviewer"
+    | "savedTurnReader"
   >;
 
 export function reviewLoopsOnHost(): KeptDeps {
@@ -47,6 +58,11 @@ export function reviewLoopsOnHost(): KeptDeps {
     write: async (records) => {
       await placedSessionsSaved();
       await saved.write(records);
+    },
+    setAside: async () => {
+      const aside = `${file}.unreadable-${Date.now()}`;
+      await rename(file, aside);
+      return aside;
     },
   });
   trackPersistQueue(kept.idle);
@@ -82,6 +98,7 @@ export function reviewLoopsOnHost(): KeptDeps {
       isTakenUp = await heldSessions.look();
       return isTakenUp;
     },
+    lookAgain: () => heldSessions.look(),
     runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),
     isOpenedAnew,
     retireReviewer: markSessionPlaced,

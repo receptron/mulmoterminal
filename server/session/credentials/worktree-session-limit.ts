@@ -51,13 +51,15 @@ export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> 
   return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), new Set([...held, ...ptys.keys()]), certainCopilotSessionsForCwd) };
 }
 
-/** Rejects unless it is certain that no agent works in `dir`, for a start that no user watches. By where each is, so that one
+/** Rejects unless it is certain that no agent, or none but `except`, works in `dir`, for a start that no user watches. By where each is, so that one
  *  counts too that no list of conversations shows. */
-export async function requireNoAgentIn(dir: string): Promise<void> {
+export async function requireNoAgentIn(dir: string, except?: string): Promise<void> {
   // Looked at anew: one that was just closed may still be known as running.
   const [inTmux] = await Promise.all([tmuxAgentDirs(), heldSessions.look(), devTerminalCwdsHydrated]);
   if (inTmux === null) throw new Error("tmux did not say where its agents work");
-  const worker = agentHereIn(dir) ?? [...inTmux].find(([id, dirs]) => (dirs.length > 0 ? dirs : rememberedDir(id)).some((cwd) => isIn(dir, cwd)))?.[0];
+  const worker =
+    agentHereIn(dir, except) ??
+    [...inTmux].find(([id, dirs]) => id !== except && (dirs.length > 0 ? dirs : rememberedDir(id)).some((cwd) => isIn(dir, cwd)))?.[0];
   if (worker !== undefined) throw worksAlready(worker, dir);
 }
 

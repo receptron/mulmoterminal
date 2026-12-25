@@ -37,6 +37,7 @@ vi.mock("node:fs", async (importOriginal) => {
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
 const { runCompletionHook } = await import("../../../server/session/activity/completion-hooks.js");
 const { isFailedWorker, sessionCwd, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { heldSessions } = await import("../../../server/session/agents-at-work.js");
 const { mountSessionRoutes } = await import("../../../server/routes/session-routes.js");
 
 const app = express();
@@ -87,6 +88,13 @@ describe("what a spawn leaves waiting for a cell", () => {
     expect(rowOf(unrevealedId)?.reveal).toBe(false);
     expect(rowOf(ordinaryId)?.reveal).toBe(true);
   });
+});
+
+it("asks what runs before it says who waits for a cell", async () => {
+  const look = vi.spyOn(heldSessions, "look").mockResolvedValue(true);
+  await call("/api/sessions/unplaced");
+  expect(look).toHaveBeenCalled();
+  look.mockRestore();
 });
 
 describe("a hidden worker that ends badly", () => {

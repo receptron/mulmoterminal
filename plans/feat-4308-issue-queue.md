@@ -156,9 +156,9 @@ An implementer waits for its review with its turn ended. The loop was in memory 
 - **A request that was not typed yet is no round**: a reviewer started for it gets it only once it is ready. When the server stops before that, the next one closes that reviewer and has its author ask again.
 - **A round ends in one step**: it is counted, awaited no more and to be told, all in one save. The author's line is written only as it is typed, so it names no reviewer that has ended by then.
 - **Only an agent whose own pane tmux holds has run on.** A shell that is left of it has not.
-- **An ended reviewer is offered to no page.** That it is not to be is written before the review stops naming it; when that write fails, the page may open it, as with every mark of that kind. Until it is known who runs on, the grid is not told of the reviewers that were saved.
+- **An ended reviewer is offered to no page.** For a review that goes on without it, that it is not to be is written before the review stops naming it; when that write fails, the page may open it, as with every mark of that kind. Until it is known who runs on, the grid is not told of the reviewers that were saved.
 - **A session that was opened again is a new agent**, the author too, whether that was before the reviews were taken up or later: its review ends, for the one that asked for it is gone. A server goes on with the reviews it was asked for itself, as before, but saves which of their sessions were opened again, for the next one.
-- **A file that cannot be read is left as it is**: nothing is saved until the next start.
+- **A file that cannot be read is moved aside**, for the sessions in it can change hands before a server reads it. When it cannot be moved either, it is left as it is, and nothing is saved until the next start.
 - **Nothing is decided before tmux has said which sessions run**: until then both would look gone. A request is refused for that moment.
 - A reviewer still being started when the server stops is not known afterwards, as before.
 

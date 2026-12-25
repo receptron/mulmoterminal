@@ -9,10 +9,12 @@ const REVIEWER = "1c8e3d2f-2222-4333-8444-a55566667777";
 const HEAD = "a".repeat(40);
 const TARGET = { repo: "owner/repo", pr: 7 };
 
-it("leaves the file alone when it cannot be read", async () => {
+const NOT_MOVED = (): Promise<string> => Promise.reject(new Error("read-only"));
+
+it("leaves the file alone when it can be neither read nor moved", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   const write = vi.fn(async () => undefined);
-  const kept = keepReviewLoops({ read: () => Promise.reject(new Error("disk")), write });
+  const kept = keepReviewLoops({ setAside: NOT_MOVED, read: () => Promise.reject(new Error("disk")), write });
   expect(await kept.restore()).toEqual([]);
   kept.loops.set("a", { ...TARGET, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 });
   kept.save();
@@ -20,9 +22,20 @@ it("leaves the file alone when it cannot be read", async () => {
   expect(write).not.toHaveBeenCalled();
 });
 
+it("goes on saving once what it cannot read is out of the way", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const write = vi.fn(async () => undefined);
+  const setAside = vi.fn(async () => "elsewhere");
+  const kept = keepReviewLoops({ read: () => Promise.reject(new Error("disk")), write, setAside });
+  expect(await kept.restore()).toEqual([]);
+  kept.save();
+  await kept.idle();
+  expect([setAside.mock.calls.length, write.mock.calls.length]).toEqual([1, 1]);
+});
+
 it("starts with none when what was saved cannot be read, and leaves out what is no review", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
-  const unreadable = keepReviewLoops({ read: () => Promise.reject(new Error("disk")), write: async () => undefined });
+  const unreadable = keepReviewLoops({ setAside: NOT_MOVED, read: () => Promise.reject(new Error("disk")), write: async () => undefined });
   expect(await unreadable.restore()).toEqual([]);
   const good = { ...TARGET, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 };
   const bad = [
@@ -41,7 +54,7 @@ it("starts with none when what was saved cannot be read, and leaves out what is 
     { ...good, seedDue: false },
     { ...good, openedAnew: ["yes"] },
   ];
-  const some = keepReviewLoops({ read: async () => [...bad, { ...good, describing: true }], write: async () => undefined });
+  const some = keepReviewLoops({ setAside: NOT_MOVED, read: async () => [...bad, { ...good, describing: true }], write: async () => undefined });
   // Nothing awaited it: the call that was starting its round went with the server.
   expect(await some.restore()).toEqual([{ ...good, running: false }]);
   expect([...some.loops.keys()]).toEqual(["owner/repo#7"]);
@@ -50,7 +63,7 @@ it("starts with none when what was saved cannot be read, and leaves out what is 
 it("saves no review whose first round has not gone out, and goes on after a write that failed", async () => {
   const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   const write = vi.fn<(records: readonly ReviewLoop[]) => Promise<void>>().mockRejectedValueOnce(new Error("full")).mockResolvedValue(undefined);
-  const kept = keepReviewLoops({ read: async () => null, write });
+  const kept = keepReviewLoops({ setAside: NOT_MOVED, read: async () => null, write });
   const loop: ReviewLoop = { ...TARGET, author: AUTHOR, reviewer: "", workspace: null, rounds: [], running: true, launches: 0 };
   kept.loops.set("a", loop);
   kept.save();

@@ -125,6 +125,26 @@ describe("a session of before that is opened anew once the review goes on", () =
     expect([next.loops.size, world.closed, world.toAuthor.length]).toEqual([0, [REVIEWER], 1]);
   });
 
+  it("keeps an author that asked itself when the reviewer is opened anew meanwhile", async () => {
+    world.reply = LGTM;
+    const first = server();
+    await first.ask("requestReview");
+    await told(1);
+    first.openedAnew(AUTHOR);
+    world.reply = null;
+    world.head = NEXT;
+    world.asPrRead = () => {
+      world.asPrRead = () => undefined;
+      first.openedAnew(REVIEWER);
+    };
+    expect(await first.ask("requestReview")).toMatch(/Round 2 of/);
+    await first.stop();
+    const next = server();
+    await next.resume();
+    await aWhile();
+    expect([next.loops.size, next.spawned.parentOf(REVIEWER), world.closed]).toEqual([1, undefined, []]);
+  });
+
   it("is not addressed when it was started for the review here and another took its place", async () => {
     const next = await goesOn();
     next.openedAnew(REVIEWER);
@@ -278,6 +298,31 @@ it("writes the author's line anew when the reviewer ends while it waits for its 
   await told(1);
   expect(world.toAuthor[0]).toMatch(/--comments/);
   expect(world.toAuthor[0]).not.toMatch(/waitForSessionReply/);
+});
+
+it("looks whether a reviewer with no terminal here still runs before it speaks of it, or sends to it", async () => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  world.asPrRead = () => world.endedUnseen.add(REVIEWER);
+  world.reply = `REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`;
+  await told(1);
+  expect(world.toAuthor[0]).toMatch(/--comments/);
+  world.asPrRead = () => undefined;
+  world.running.add(REVIEWER);
+  world.endedUnseen.add(REVIEWER);
+  world.reviewers = [SECOND];
+  world.head = NEXT;
+  expect(await next.ask("requestReview")).toMatch(new RegExp(`Round 2 of .*${SECOND}`));
+});
+
+it("speaks of no start that the server before was making", async () => {
+  world.reply = LGTM;
+  await stoppedInRound1();
+  world.saved = JSON.stringify([{ ...JSON.parse(world.saved ?? "[]")[0], awaited: undefined, reviewer: "", workspace: null, seedDue: true }]);
+  const next = server();
+  await next.resume();
+  expect(await next.ask("endReview")).toMatch(/Its reviewer had ended already/);
 });
 
 it("refuses the next round, while the last is being described, with that one's number", async () => {

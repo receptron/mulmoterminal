@@ -87,9 +87,11 @@ const loopsIn = (saved: unknown): ReviewLoop[] => (Array.isArray(saved) ? saved 
 export const reviewersIn = (saved: unknown): string[] =>
   loopsIn(saved).flatMap(({ reviewer, workspace }) => (workspace === null || reviewer === "" ? [] : [reviewer]));
 
-export function keepReviewLoops(file: SavedFile<ReviewLoop>): KeptLoops {
+/** `setAside` moves what could not be read out of the way: a server after this one that can read it would take whoever is in those
+ *  sessions by then for the agents of now. */
+export function keepReviewLoops(file: SavedFile<ReviewLoop> & { setAside: () => Promise<string> }): KeptLoops {
   let last: Promise<void> = Promise.resolve();
-  // What could not be read is still there, and is left alone for as long as this server runs.
+  // What could be neither read nor moved is still there, and is left alone for as long as this server runs.
   let isUnread = false;
   const loops: Map<string, ReviewLoop> = new LoopMap(() => save());
   const write = async (records: readonly ReviewLoop[]): Promise<void> => {
@@ -120,8 +122,14 @@ export function keepReviewLoops(file: SavedFile<ReviewLoop>): KeptLoops {
         left.forEach((loop) => loops.set(loopKey(loop), loop));
         return left;
       } catch (err) {
-        isUnread = true;
-        console.error(`[requestReview] the reviews of before could not be read, so they do not go on, and new ones are not saved: ${messageOf(err)}`);
+        console.error(`[requestReview] the reviews of before could not be read, so they do not go on: ${messageOf(err)}`);
+        await file
+          .setAside()
+          .then((aside) => console.error(`[requestReview] they were moved to ${aside}`))
+          .catch((failed: unknown) => {
+            isUnread = true;
+            console.error(`[requestReview] they could not be moved away either, so new ones are not saved: ${messageOf(failed)}`);
+          });
         return [];
       }
     },

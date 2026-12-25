@@ -72,6 +72,8 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   restoreLoops: () => Promise<ReviewLoop[]>;
   /** Whether it is known which sessions run; asks when it is not. */
   isSettled: () => Promise<boolean>;
+  /** Asks tmux anew which sessions run: one with no terminal here ends without telling. */
+  lookAgain: () => Promise<unknown>;
   /** It has run since before this server, rather than been opened again. */
   runsOn: (session: string) => boolean;
   /** This server has opened it, or seen it opened, after its agent had ended. */
@@ -175,12 +177,16 @@ async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcome: 
   const { launches } = loop;
   // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
   const superseded = (): boolean => ended() || loop.launches !== launches;
+  const isOff = async (): Promise<boolean> => {
+    if (deps.runsUnopened(loop.reviewer)) await deps.lookAgain();
+    return superseded();
+  };
   const text = (): string => outcomeMessage(loop, outcome, now, deps.agentOf(loop.reviewer) !== undefined);
   let offered = "";
   const offer = (): string => (offered = text());
   // It may wait for its turn at the terminal, and its reviewer end meanwhile: it is written anew then.
   const movedSince = (): boolean => superseded() || loop.running || text() !== offered;
-  const isOver = await deliverWhenFree(deps, loop.author, offer, { ended: superseded, movedSince }, "requestReview");
+  const isOver = await deliverWhenFree(deps, loop.author, offer, { ended: isOff, movedSince }, "requestReview");
   // One that never got through is kept for the next server.
   if (!isOver || superseded()) return;
   delete loop.untold;
@@ -226,13 +232,13 @@ async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promis
 }
 
 type Checked = { settings: ReviewSettings; head: string };
-/** The loop a request found. `openedAnew` as it was then: whoever was in those sessions asked for the round, which nobody that came
+/** The loop a request found. `openedAnew`: how many it had noted by then, for whoever was in those sessions asked for the round, which nobody that came
  *  later did. */
 interface Asked {
   loop: ReviewLoop | undefined;
-  openedAnew: string[] | undefined;
+  openedAnew: number;
 }
-const askedOf = (loop: ReviewLoop | undefined): Asked => ({ loop, openedAnew: loop?.openedAnew });
+const askedOf = (loop: ReviewLoop | undefined): Asked => ({ loop, openedAnew: loop?.openedAnew?.length ?? 0 });
 type NamedRequest = ReviewTarget & { reviewer: string };
 
 /** The settings and the open PR's head, unless the loop already on it refuses this round. `reviewer`
@@ -322,7 +328,9 @@ function launch(
 ): string {
   const round = loop.rounds.length + 1;
   loop.launches += 1;
-  if (loop.openedAnew === checked.asked.openedAnew) delete loop.openedAnew;
+  const since = loop.openedAnew?.slice(checked.asked.openedAnew) ?? [];
+  delete loop.openedAnew;
+  if (since.length > 0) loop.openedAnew = since;
   const dir = deps.dirOf(loop.reviewer);
   Object.assign(
     loop,
@@ -404,10 +412,10 @@ function noteSeedSent(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
 }
 
 /** A round for a reviewer MulmoTerminal starts now, on the PR's head in a worktree of its own, with
- *  the request as its first message. `stale` is the PR's loop whose reviewer stopped, kept for its
+ *  the request as its first message. A loop whose reviewer stopped is kept for its
  *  rounds. */
-async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: ReviewTarget, stale: ReviewLoop | undefined): Promise<string> {
-  const asked = askedOf(stale);
+async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: ReviewTarget, asked: Asked): Promise<string> {
+  const stale = asked.loop;
   const settings = await deps.settingsOf(request.repo);
   if (typeof settings === "string") return settings;
   const named = { ...request, reviewer: stale?.reviewer ?? "" };
@@ -426,10 +434,11 @@ async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: Re
   return started;
 }
 
-/** The reviewer the PR's loop already has and that is still running, or the loop whose reviewer is gone. */
-function currentReviewer(deps: ReviewLoopRouteDeps, request: ReviewTarget): { reviewer: string; loop: ReviewLoop } | { stale: ReviewLoop | undefined } {
-  const loop = liveLoop(deps, loopKey(request));
-  return loop !== undefined && deps.agentOf(loop.reviewer) !== undefined ? { reviewer: loop.reviewer, loop } : { stale: loop };
+/** The reviewer the PR's loop already has and that is still running. */
+async function currentReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop | undefined): Promise<string | null> {
+  if (loop === undefined) return null;
+  if (deps.runsUnopened(loop.reviewer)) await deps.lookAgain();
+  return deps.agentOf(loop.reviewer) === undefined ? null : loop.reviewer;
 }
 
 interface Settling {
@@ -538,18 +547,12 @@ function mountRequest(app: Express, deps: ReviewLoopRouteDeps, fromBefore: FromB
     if (caller === null) return;
     if (settling.isOn) return res.json({ message: NOT_SETTLED });
     const target = { repo: request.repo, pr: request.pr };
-    if (request.reviewer !== null) {
-      const found = deps.loops.get(loopKey(target));
-      const asked = found !== undefined && deps.isRunning(found.author) ? found : undefined;
-      return res.json({ message: await sendRound(deps, caller, { ...target, reviewer: request.reviewer }, askedOf(asked)) });
-    }
-    const current = currentReviewer(deps, target);
+    const asked = askedOf(liveLoop(deps, loopKey(target)));
+    const reviewer = request.reviewer ?? (await currentReviewer(deps, asked.loop));
+    if (reviewer !== null) return res.json({ message: await sendRound(deps, caller, { ...target, reviewer }, asked) });
     // Another takes its place, after which no loop names it any more.
-    if ("stale" in current && current.stale !== undefined && fromBefore.loops.has(current.stale)) fromBefore.reviewers.add(current.stale.reviewer);
-    const message =
-      "reviewer" in current
-        ? await sendRound(deps, caller, { ...target, reviewer: current.reviewer }, askedOf(current.loop))
-        : await startRound(deps, caller, target, current.stale);
+    if (asked.loop !== undefined && fromBefore.loops.has(asked.loop)) fromBefore.reviewers.add(asked.loop.reviewer);
+    const message = await startRound(deps, caller, target, asked);
     return res.json({ message });
   });
 }
@@ -566,7 +569,7 @@ function mountEnd(app: Express, deps: ReviewLoopRouteDeps, settling: Settling): 
     if (loop === undefined) return res.json({ message: `No review of ${request.repo}#${request.pr} is running.` });
     if (loop.author !== caller) return res.json({ message: `Another session is running the review of ${loop.repo}#${loop.pr}.` });
     deps.loops.delete(key);
-    const isStarting = loop.seedDue && loop.awaited === undefined;
+    const isStarting = loop.running && loop.seedDue && loop.awaited === undefined;
     // The answer of one that has ended may still be looked for, or a round be on its way to it.
     if (loop.reviewer === "" && !isStarting)
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds. Its reviewer had ended already.` });

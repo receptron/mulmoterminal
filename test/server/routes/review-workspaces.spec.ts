@@ -39,7 +39,6 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
     recordSpawn,
     markVisible,
     requireNoAgentIn: async () => undefined,
-    agentHereIn: () => undefined,
     ...overrides,
   };
   return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, markVisible };
@@ -124,14 +123,21 @@ describe("reviewWorkspaces.move / drop", () => {
   });
 
   it("overwrites nothing for a next round when somebody else came to work there meanwhile", async () => {
-    const agentHereIn = vi.fn((_dir: string, except: string): string | undefined => (except === "" ? undefined : "other"));
-    const { workspaces, gitCalls, present } = setup({ agentHereIn });
+    const requireNoAgentIn = vi.fn<(dir: string, except?: string) => Promise<void>>().mockRejectedValue(worksAlready("other", "it"));
+    const { workspaces, gitCalls, present } = setup({ requireNoAgentIn });
     present.add(WORKSPACE);
     workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/repo" });
     const given = { ...loopOn(WORKSPACE), reviewer: "rev-1" };
     expect(await workspaces.move(given, NEXT, () => true)).toMatch(/session other already works in.*ask the user whether/);
-    expect(agentHereIn).toHaveBeenCalledWith(WORKSPACE, "rev-1");
+    expect(requireNoAgentIn).toHaveBeenCalledWith(WORKSPACE, "rev-1");
     expect(gitCalls.some(([, args]) => args.startsWith("checkout"))).toBe(false);
+  });
+
+  it("holds up no next round when it cannot be told who works there", async () => {
+    const { workspaces, present } = setup({ requireNoAgentIn: async () => Promise.reject(new Error("tmux did not say where its agents work")) });
+    present.add(WORKSPACE);
+    workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/repo" });
+    expect(await workspaces.move(loopOn(WORKSPACE), NEXT, () => true)).toBeNull();
   });
 
   it("asks for no cell to be closed when it only is not known who works there", async () => {

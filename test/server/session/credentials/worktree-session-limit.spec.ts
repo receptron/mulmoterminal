@@ -115,6 +115,7 @@ describe.skipIf(!hasGit)("requireNoAgentIn", () => {
     await expect(requireNoAgentIn(worktree)).resolves.toBeUndefined();
     known.dirs = new Map([[SESSION, ["/elsewhere", worktree]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow(`${SESSION} already works in`);
+    await expect(requireNoAgentIn(worktree, SESSION)).resolves.toBeUndefined();
     known.dirs = new Map([[SESSION, [path.join(worktree, "server")]]]);
     await expect(requireNoAgentIn(worktree)).rejects.toThrow("already works in");
     known.dirs = new Map([[SESSION, [`${worktree}-2`]]]);

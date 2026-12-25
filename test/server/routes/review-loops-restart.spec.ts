@@ -73,7 +73,7 @@ describe("a round that was under way when the server stopped", () => {
   it("does not send the author to a reviewer that has ended for its review", async () => {
     await stoppedInRound1();
     world.running.delete(REVIEWER);
-    world.reply = `REVIEW VERDICT: CHANGES REQUESTED (world.head ${HEAD})`;
+    world.reply = `REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`;
     await server().resume();
     await told(1);
     expect(world.toAuthor[0]).toMatch(/gh pr view 7 .*--comments/);
@@ -270,7 +270,7 @@ describe("a round that had ended", () => {
   });
 
   it("is read on the pull request when the reviewer has ended since, said once", async () => {
-    await endedUntold(`REVIEW VERDICT: CHANGES REQUESTED (world.head ${HEAD})`);
+    await endedUntold(`REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`);
     world.running.delete(REVIEWER);
     const second = server();
     await second.resume();
@@ -320,7 +320,7 @@ describe("a round that had ended", () => {
   });
 
   it("is told as things are when the author's terminal is opened, not as they were when the server started", async () => {
-    await endedUntold(`REVIEW VERDICT: CHANGES REQUESTED (world.head ${HEAD})`);
+    await endedUntold(`REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`);
     await server().resume();
     await aWhile();
     world.running.delete(REVIEWER);
