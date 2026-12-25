@@ -261,6 +261,31 @@ describe("watchForCodexSession and another codex's rollout", () => {
     expect(claimed.has(file)).toBe(true);
   });
 
+  it.each([{ seed: null }, { seed: "do it" }])("takes nothing that was claimed while it asked (seed: $seed)", async ({ seed }) => {
+    const before = snapshotSessions(root);
+    const file = writeRollout(root, UUID_A, "/work", [JSON.stringify({ type: "event_msg", payload: { type: "user_message", message: "do it" } })]);
+    const claimed = new Set<string>();
+    const isAnothers = async () => {
+      claimed.add(file);
+      return false;
+    };
+    expect(await watchForCodexSession(root, before, { pollMs: 10, maxWaitMs: 50, cwd: "/work", claimed, seed, isAnothers })).toBeNull();
+    expect([...claimed]).toEqual([file]);
+  });
+
+  it("keeps no claim when its session goes while it asks", async () => {
+    const before = snapshotSessions(root);
+    writeRollout(root, UUID_A, "/work");
+    const claimed = new Set<string>();
+    let gone = false;
+    const isAnothers = async () => {
+      gone = true;
+      return false;
+    };
+    expect(await watchForCodexSession(root, before, { pollMs: 10, cwd: "/work", claimed, isCancelled: () => gone, isAnothers })).toBeNull();
+    expect(claimed.size).toBe(0);
+  });
+
   it("gives one rollout to only one of two watchers that ask at the same time", async () => {
     const before = snapshotSessions(root);
     writeRollout(root, UUID_A, "/work");

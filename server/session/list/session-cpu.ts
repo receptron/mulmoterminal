@@ -26,6 +26,10 @@ export function processTree(rootPid: number, children: ReadonlyMap<number, reado
   return [...seen];
 }
 
+/** The processes of several roots and everything below them, each once. */
+export const processTrees = (roots: readonly number[], children: ReadonlyMap<number, readonly number[]>): Set<number> =>
+  new Set(roots.flatMap((root) => processTree(root, children)));
+
 /**
  * CPU used per session between two listings, in percent of one core. A pid missing from the
  * earlier listing, or whose time went DOWN (the pid was reused), counts from zero rather than
@@ -55,7 +59,7 @@ export function sessionCpuPercent(
   };
   // A session split into several panes has a tree per pane; a pid reached from two is counted once.
   panePids.forEach((roots, sessionId) => {
-    const tree = new Set(roots.flatMap((root) => processTree(root, children)));
+    const tree = processTrees(roots, children);
     const spent = [...tree].reduce((total, pid) => total + spentBy(pid), 0);
     usage.set(sessionId, (spent / elapsedSeconds) * 100);
   });

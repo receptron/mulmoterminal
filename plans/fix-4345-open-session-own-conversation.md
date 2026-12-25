@@ -15,7 +15,7 @@ take it meanwhile.
 
 It is passed over only when that is known. The file is taken by time, as before, when:
 
-- no process can be named: no `lsof` (Windows), or the other codex has already ended;
+- a process that writes it cannot be named: no `lsof` (Windows), or one of them has already ended;
 - codex's shared background server writes it, which does so for the session's own codex too;
 - tmux or the process list does not answer.
 

@@ -1,9 +1,10 @@
 // Whether a rollout that has just appeared is written by a codex other than a session's own (#4345). codex keeps its rollout
 // open for as long as it runs, so the process that has it open for writing says whose it is.
+import path from "node:path";
 import { writersOf } from "../../../infra/process/open-files.js";
 import { listProcessDetails, type ProcessDetail } from "../../../infra/process/process-list.js";
 import { tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
-import { childrenByParent, processTree } from "../../list/session-cpu.js";
+import { childrenByParent, processTrees } from "../../list/session-cpu.js";
 import type { PtyEntry } from "../../types.js";
 
 export interface WriterProbe {
@@ -14,9 +15,17 @@ export interface WriterProbe {
 
 const LIVE_PROBE: WriterProbe = { writers: writersOf, listProcesses: listProcessDetails, panePids: tmuxPanePidsBySessionAsync };
 
+const TAKES_A_VALUE = new Set(["-c", "--config"]);
+
 /** codex's background server writes for every codex that is connected to it, a session's own included. One started without
- *  `--listen` serves only the program that started it. */
-const isSharedServer = (command: string): boolean => /\bapp-server\b.*\s--listen\b/.test(command);
+ *  `--listen` serves only the program that started it. Read as the subcommand, the first word that is no option: a prompt is
+ *  in the command line too, and can say the same words. */
+function isSharedServer(command: string): boolean {
+  const words = command.split(/\s+/);
+  const args = words.slice(words.findIndex((word) => path.basename(word) === "codex") + 1);
+  const subcommand = args.findIndex((word, i) => !word.startsWith("-") && !TAKES_A_VALUE.has(args[i - 1] ?? ""));
+  return args[subcommand] === "app-server" && args.slice(subcommand).some((word) => word === "--listen" || word.startsWith("--listen="));
+}
 
 type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };
 
@@ -31,9 +40,10 @@ export async function isWrittenByAnother(sessionId: string, terminal: OwnTermina
   const writers = new Set(await probe.writers(file));
   if (writers.size === 0) return false;
   const [rows, roots] = await Promise.all([probe.listProcesses(), ownRoots(sessionId, terminal, probe)]);
-  const writing = rows?.filter((row) => writers.has(row.pid)) ?? [];
-  if (rows === null || roots === undefined || writing.length === 0) return false;
-  const children = childrenByParent(rows);
-  const own = new Set(roots.flatMap((root) => processTree(root, children)));
+  if (rows === null || roots === undefined) return false;
+  const writing = rows.filter((row) => writers.has(row.pid));
+  // One that has gone since may have been the session's own.
+  if (writing.length < writers.size) return false;
+  const own = processTrees(roots, childrenByParent(rows));
   return writing.every((row) => !own.has(row.pid) && !isSharedServer(row.command));
 }

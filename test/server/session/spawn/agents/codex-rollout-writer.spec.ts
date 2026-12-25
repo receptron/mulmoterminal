@@ -47,8 +47,23 @@ describe("isWrittenByAnother", () => {
     { whose: "nobody that lsof could name", writers: null, another: false },
     { whose: "nobody", writers: [], another: false },
     { whose: "a process that has ended since", writers: [999], another: false },
+    { whose: "another and a process that has ended since", writers: [OUTSIDE_CODEX, 999], another: false },
   ])("answers $another for a rollout written by $whose", async ({ writers, another }) => {
     expect(await ask(probeWith(writers))).toBe(another);
+  });
+
+  it.each([
+    { command: "/opt/my tools/codex app-server --listen unix:// --managed-daemon", shared: true },
+    { command: "codex app-server --analytics --listen=unix://", shared: true },
+    { command: "codex -c model=x --no-color app-server --listen unix://", shared: true },
+    { command: "codex app-server daemon pid-update-loop", shared: false },
+    { command: "codex app-server --listener x", shared: false },
+    { command: "codex exec explain app-server --listen unix://", shared: false },
+    { command: "codex exec run codex app-server --listen unix://", shared: false },
+    { command: "codex explain app-server --listen unix://", shared: false },
+  ])("takes `$command` for a shared server: $shared", async ({ command, shared }) => {
+    const listProcesses = async () => [row(OUTSIDE_CODEX, 1, command)];
+    expect(await ask(probeWith([OUTSIDE_CODEX], { listProcesses }))).toBe(!shared);
   });
 
   it("goes by every pane of a session whose agent has none marked as its own", async () => {

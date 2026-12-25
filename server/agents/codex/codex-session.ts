@@ -93,8 +93,14 @@ interface RolloutMeta extends CodexSessionMeta {
 const sameDir = (recorded: string | null | undefined, cwd: string | null): boolean =>
   cwd === null || (!!recorded && canonicalPath(recorded) === canonicalPath(cwd));
 
-/** What one watcher carries between polls: the day it started, every meta it has already read, and
- *  for a seeded watcher the rollouts already known to start with another prompt. */
+/** The rollouts that sessions hold, as a selector sees them. */
+export interface Claims {
+  has: (file: string) => boolean;
+  add: (file: string) => unknown;
+}
+
+/** What one watcher carries between polls: the day it started, every meta it has already read, and the
+ *  rollouts already known to be another's: written by another codex, or for a seeded watcher started with another prompt. */
 export interface FreshScan {
   startedAt: Date;
   metaCache: Map<string, CodexSessionMeta>;
@@ -120,16 +126,11 @@ function forgetUnlisted(scan: FreshScan, candidates: readonly string[]): void {
   [...scan.foreign].filter((file) => !listed.has(file)).forEach((file) => scan.foreign.delete(file));
 }
 
-export async function pickFreshSession(
-  root: string,
-  before: Set<string>,
-  cwd: string | null,
-  claimed?: Set<string>,
-  scan?: FreshScan,
-): Promise<RolloutMeta | null> {
+export async function pickFreshSession(root: string, before: Set<string>, cwd: string | null, claimed?: Claims, scan?: FreshScan): Promise<RolloutMeta | null> {
   const candidates = listRecentRollouts(root, new Date(), scan?.startedAt).filter((file) => !before.has(file) && !claimed?.has(file));
   if (scan) forgetUnlisted(scan, candidates);
-  const read = await Promise.all(candidates.map(async (file) => ({ file, meta: await cachedMeta(file, scan) })));
+  const unknown = candidates.filter((file) => !scan?.foreign.has(file));
+  const read = await Promise.all(unknown.map(async (file) => ({ file, meta: await cachedMeta(file, scan) })));
   // Everything from here to the claim runs in ONE synchronous block, and the `claimed` filter is
   // re-applied rather than trusted from before the await. Reading the meta used to be synchronous,
   // so selecting and claiming could not be interleaved; with the read awaited, two watchers polling
@@ -151,7 +152,7 @@ export async function pickSeededSession(
   before: Set<string>,
   cwd: string | null,
   seed: string,
-  claimed?: Set<string>,
+  claimed?: Claims,
   scan?: FreshScan,
 ): Promise<RolloutMeta | null> {
   const candidates = listRecentRollouts(root, new Date(), scan?.startedAt).filter((file) => !before.has(file) && !claimed?.has(file));
@@ -199,14 +200,13 @@ export async function watchForCodexSession(root: string, before: Set<string>, op
   const cwd = opts.cwd ?? null;
   const seed = opts.seed ?? null;
   const scan: FreshScan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set() };
-  const anothers = new Set<string>();
+  // Selecting claims nothing: while it is not known whose a rollout is, the session it belongs to must still find it free.
+  const claims: Claims = { has: (file) => opts.claimed?.has(file) ?? false, add: () => undefined };
   const pick = async (): Promise<RolloutMeta | null> => {
-    // A copy: nothing is claimed while it is not known whose it is, or the session it belongs to would pass it over.
-    const taken = new Set([...(opts.claimed ?? []), ...anothers]);
-    const found = await (seed === null ? pickFreshSession(root, before, cwd, taken, scan) : pickSeededSession(root, before, cwd, seed, taken, scan));
+    const found = await (seed === null ? pickFreshSession(root, before, cwd, claims, scan) : pickSeededSession(root, before, cwd, seed, claims, scan));
     if (!found) return null;
     if (await opts.isAnothers?.(found.file)) {
-      anothers.add(found.file);
+      scan.foreign.add(found.file);
       return null;
     }
     // Checked and claimed in one synchronous step: two watchers can have chosen the same one.
