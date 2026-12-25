@@ -131,6 +131,13 @@ describe("watchForMuseSession, by the process that a log names", () => {
     expect(await watchForMuseSession(WS, await museSession.snapshotMuseSessions(WS), unending(), PATIENT)).toBe("mine");
   });
 
+  it("takes its own without a terminal too, within the first seconds and after", async () => {
+    const lost = { hasTerminal: () => false };
+    later(60, () => addSession("mine", WS, OWN));
+    expect(await watchForMuseSession(WS, new Set(), unending(lost), PATIENT)).toBe("mine");
+    expect(await watchForMuseSession(WS, new Set(), unending(lost), { ...QUICK, guessForMs: 0 })).toBe("mine");
+  });
+
   it("takes the first that its muse began, not one that came of it", async () => {
     addSession("second", WS, OWN, 2000);
     addSession("first", WS, OWN, 1000);

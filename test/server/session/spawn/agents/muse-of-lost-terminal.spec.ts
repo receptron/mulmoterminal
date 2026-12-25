@@ -10,6 +10,7 @@ interface Look {
   answer: (id: string | null) => void;
 }
 const looks = vi.hoisted(() => [] as Look[]);
+const snapshot = vi.hoisted(() => ({ answered: Promise.resolve() }));
 const argvs = vi.hoisted(() => [] as string[][]);
 const exits = vi.hoisted(() => [] as (() => void)[]);
 const remembered = vi.hoisted(() => [] as unknown[][]);
@@ -34,7 +35,10 @@ vi.mock("../../../../../server/infra/process/tmux.js", async (importOriginal) =>
 vi.mock("../../../../../server/agents/muse/muse-mcp.js", () => ({ syncMuseMcpPlugin: () => {}, musePluginEnv: () => ({}) }));
 vi.mock("../../../../../server/agents/muse/muse-session.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  snapshotMuseSessions: async () => new Set(),
+  snapshotMuseSessions: async () => {
+    await snapshot.answered;
+    return new Set();
+  },
 }));
 vi.mock("../../../../../server/agents/muse/muse-watch.js", () => ({
   watchForMuseSession: (_cwd: string, _before: unknown, watch: MuseWatch) => new Promise((answer) => looks.push({ watch, answer })),
@@ -75,6 +79,17 @@ it("asks of its own terminal, and says that it is open", async () => {
   expect([look.watch.isCancelled(), look.watch.hasTerminal(), look.watch.canTellStarter]).toEqual([false, true, process.platform !== "win32"]);
   await look.watch.startedByOwn();
   expect(asked).toEqual([[id, entry]]);
+});
+
+it("looks for a session whose terminal was lost before the snapshot was there", async () => {
+  let release: () => void = () => {};
+  snapshot.answered = new Promise((resolve) => (release = resolve));
+  const { exit } = await start(randomUUID());
+  exit();
+  expect(looks).toEqual([]);
+  release();
+  await settle();
+  expect(looks.map(({ watch }) => [watch.isCancelled(), watch.hasTerminal()])).toEqual([[false, false]]);
 });
 
 it("goes on for a terminal that is lost, without guessing, and records what it finds", async () => {
