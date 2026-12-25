@@ -48,6 +48,7 @@ const STATES: State[] = ["not in the queue", "queued", "queued and approved", "d
 
 const OLD = "older than your work";
 const OUT = "somebody outside";
+const QUEUE = "the queue starts it";
 const YES = null;
 const FIXED: [What, string][] = [
   ["closed", "is closed"],
@@ -56,21 +57,16 @@ const FIXED: [What, string][] = [
   ["not answered for", "GitHub did not say"],
 ];
 
-it("is not started on an approval of what was called something else", () => {
-  const renamed = { facts: { ...facts["new from outside"], title: "Do something else" }, existing: states["queued and approved"] };
-  expect(directRefusal(ask(7), askers.helper, renamed)).toContain(OUT);
-});
-
 describe("a direct start that is not the user's", () => {
   // What is said in each of STATES; null starts it.
   const rows: [Who, What, (string | null)[]][] = [
     ["helper", "new from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
     ["helper", "old from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
-    ["helper", "new from outside", [OUT, OUT, YES, OUT, "is held for the user", "is being settled"]],
-    ["helper", "old from outside", [OUT, OUT, YES, OUT, "is held for the user", "is being settled"]],
+    ["helper", "new from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
+    ["helper", "old from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
     ["implementer", "new from inside", [YES, YES, YES, YES, "is held for the user", "is being settled"]],
     ["implementer", "old from inside", [OLD, OLD, OLD, OLD, "is held for the user", "is being settled"]],
-    ["implementer", "new from outside", [OUT, OUT, YES, OUT, "is held for the user", "is being settled"]],
+    ["implementer", "new from outside", [OUT, OUT, QUEUE, OUT, "is held for the user", "is being settled"]],
     ["implementer", "old from outside", [OLD, OLD, OLD, OLD, "is held for the user", "is being settled"]],
     ...(["helper", "implementer"] as const).flatMap((who) =>
       FIXED.map(([what, said]): [Who, What, string[]] => [who, what, [said, said, said, said, "is held for the user", "is being settled"]]),

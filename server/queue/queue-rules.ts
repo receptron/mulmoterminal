@@ -105,7 +105,9 @@ export function directRefusal(request: StartRequest, asker: Asker, { facts: look
   // Its implementer has stopped or is being closed, or this would not be asked.
   if (existing?.state === "running") return settlingText(existing);
   const refused = factsRefusal(request, looked) ?? (facts && asker.kind === "implementer" ? askerRefusal(request, asker, facts) : null);
-  if (refused !== null || facts?.isFromInside || (facts !== null && existing?.state === "queued" && isAsApproved(existing, facts))) return refused;
+  if (refused !== null || facts?.isFromInside) return refused;
+  // An approval is for the queue alone, which asks what the issue is called right before it starts it.
+  if (existing?.state === "queued" && existing.isApproved) return `${nameOf(existing)} was approved by the user: the queue starts it once a place is free.`;
   return `${nameOf(request)}: ${HELD_TEXT.outsider}`;
 }
 
