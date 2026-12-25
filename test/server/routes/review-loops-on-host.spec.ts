@@ -148,6 +148,17 @@ it.each<[string, { held: string[] | null; left: boolean; terminal?: object; open
   await isSettled();
 });
 
+it("asks nothing more once it has seen the reviewer, for it could end meanwhile", async () => {
+  const reviewer = "ad71c6b8-bbbb-4ccc-8ddd-deeeffff0000";
+  const { adoptReviewer, closeIfOurs, isSettled } = reviewLoopsOnHost();
+  adoptReviewer({ ...loop, reviewer, workspace: null });
+  [tmux.held, tmux.sessions, tmux.asListed] = [[reviewer, NOWHERE], [reviewer], vi.fn()];
+  expect(await closeIfOurs(reviewer, () => "closed")).toBe("closed");
+  expect(tmux.asListed).not.toHaveBeenCalled();
+  [tmux.held, tmux.sessions, tmux.asListed] = [[loop.reviewer, NOWHERE], [], () => {}];
+  await isSettled();
+});
+
 it("closes one that was started here as it is told", async () => {
   const reviewer = "7c4e9385-8888-4999-8aaa-abbbccccdddd";
   [tmux.held, tmux.sessions] = [null, [reviewer]];

@@ -59,12 +59,18 @@ interface World {
   /** Ended with no terminal here, which only a look at tmux shows. */
   endedUnseen: Set<string>;
   isTmuxSilent: boolean;
+  /** The reviewer runs with no terminal here. */
+  isUnopened: boolean;
   /** Their agent has ended, and the user's shell goes on. */
   shells: Set<string>;
   /** Runs while the pull request is read. */
   asPrRead: () => void;
   /** Runs while the author's line waits for its turn. */
   asOffered: () => void;
+  /** Runs once nothing was found to hold that line back. */
+  asCleared: () => void;
+  /** Runs as a reviewer is about to be closed. */
+  asClosing: () => void;
   /** The sessions reviewers are started in, one after the other; the last again and again. */
   reviewers: string[];
 }
@@ -84,9 +90,12 @@ const fresh = (): World => ({
   asTyped: () => undefined,
   asMoved: () => undefined,
   asOffered: () => undefined,
+  asCleared: () => undefined,
+  asClosing: () => undefined,
   asPrRead: () => undefined,
   endedUnseen: new Set(),
   isTmuxSilent: false,
+  isUnopened: false,
   shells: new Set(),
   isPrSlow: false,
   reopened: new Set(),
@@ -131,6 +140,7 @@ const terminals = (
     await whileUp(null);
     if (session === AUTHOR) world.asOffered();
     if (await options.blocked?.()) throw new InputBlockedError();
+    if (session === AUTHOR) world.asCleared();
     if (options.isGivenUp?.()) throw new GivenUpError(session);
     if (session === AUTHOR) world.toAuthor.push(text);
     else {
@@ -174,8 +184,12 @@ const host = (whileUp: WhileUp) =>
       return world.isPrSlow ? new Promise(() => undefined) : { open: true, head: world.head, ci: "passing" };
     },
     isRunning: (session) => world.running.has(session),
-    runsUnopened: (session) => (session === AUTHOR && world.authorAway) || world.endedUnseen.has(session),
-    closeIfOurs: async (session, close) => (world.shells.has(session) ? null : close()),
+    runsUnopened: (session) => (session === AUTHOR && world.authorAway) || world.endedUnseen.has(session) || (session === REVIEWER && world.isUnopened),
+    closeIfOurs: async (session, close) => {
+      world.asClosing();
+      return world.shells.has(session) ? null : close();
+    },
+    isTold: () => !world.isTmuxSilent,
     lookAgain: async () => {
       if (world.isTmuxSilent) return false;
       world.endedUnseen.forEach((session) => world.running.delete(session));

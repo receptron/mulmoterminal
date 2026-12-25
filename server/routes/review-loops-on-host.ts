@@ -92,6 +92,7 @@ type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & P
     | "restoreLoops"
     | "isSettled"
     | "lookAgain"
+    | "isTold"
     | "closeIfOurs"
     | "runsOn"
     | "isOpenedAnew"
@@ -141,13 +142,12 @@ export function reviewLoopsOnHost(): KeptDeps {
       return isTakenUp;
     },
     lookAgain: () => heldSessions.look(),
+    isTold: heldSessions.isCurrent,
     closeIfOurs: async (session, close) => {
       if (!fromBefore.has(session)) return close();
-      const isTold = await heldSessions.look();
-      const isGone = await isGoneOnHost(session);
-      // Nothing is waited for from here to the close: the user may open the session at any moment.
-      const isReviewer = isTold && heldSessions.hasPane(session) && !isOpenedAnew(session);
-      return isReviewer || (isGone && !ptys.has(session)) ? close() : null;
+      // Nothing is waited for between what allows a close and the close: the reviewer may end, and the user open its session, at any moment.
+      if ((await heldSessions.look()) && heldSessions.hasPane(session) && !isOpenedAnew(session)) return close();
+      return (await isGoneOnHost(session)) && !ptys.has(session) ? close() : null;
     },
     runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),
     isOpenedAnew,

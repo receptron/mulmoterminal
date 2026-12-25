@@ -65,10 +65,7 @@ const reader = (): (() => Promise<string>) =>
     loop,
     async () => "turn",
     () => isOver,
-    async () => {
-      asAsked();
-      return isKnown;
-    },
+    { refresh: async () => asAsked(), isKnown: () => isKnown },
   );
 
 beforeEach(() => {
@@ -196,6 +193,16 @@ describe("while it cannot be told whether the reviewer still runs", () => {
     isKnown = true;
     await retry();
     expect([typed, sleepers]).toEqual([[], []]);
+  });
+
+  it("tells nothing when that is so only since the reviewer was looked for", async () => {
+    isKnown = true;
+    whileLooking = () => (isKnown = false);
+    await poll(reader());
+    expect(typed).toEqual([]);
+    whileLooking = () => (isKnown = true);
+    await retry();
+    expect(submitted).toEqual([HELD]);
   });
 
   it("tells it later when that took longer than a line is offered for", async () => {

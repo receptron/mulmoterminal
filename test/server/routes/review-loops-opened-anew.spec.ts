@@ -343,6 +343,52 @@ it("says and does nothing about a reviewer while it cannot be told whether it ru
   expect(world.toAuthor[0]).toMatch(/\(ended\)/);
 });
 
+it("needs no answer of tmux about a reviewer that has a terminal here", async () => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  world.isTmuxSilent = true;
+  world.reply = LGTM;
+  await told(1);
+  expect(world.toAuthor[0]).toMatch(/Merge condition met/);
+});
+
+it("says nothing about a reviewer when tmux falls silent after it was looked for", async () => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  // It runs with no terminal here, and is seen to.
+  world.isUnopened = true;
+  world.asCleared = () => (world.isTmuxSilent = true);
+  world.reply = LGTM;
+  await aWhile();
+  expect(world.toAuthor).toEqual([]);
+  world.asCleared = () => (world.isTmuxSilent = false);
+  await told(1);
+});
+
+it.each([
+  ["while it is being closed", true, /could not be closed: it may have ended.*Ask the user/],
+  ["before its turn to be closed", false, /Its reviewer had ended already/],
+])("names a reviewer whose session is opened %s, and does not say it was closed", async (_when, isClosing, says) => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  const open = (): void => {
+    world.shells.add(REVIEWER);
+    next.openedAnew(REVIEWER);
+  };
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  if (isClosing) world.asClosing = open;
+  const ending = next.ask("endReview");
+  if (!isClosing) open();
+  const message = await ending;
+  expect(message).toMatch(says);
+  expect(message.includes(REVIEWER)).toBe(isClosing);
+  expect([world.closed, world.dropped.filter(({ workspace }) => workspace !== null)]).toEqual([[], []]);
+  logged.mockRestore();
+});
+
 it("sends the author to no dialog of a reviewer while it cannot be told whether it runs", async () => {
   world.reviewerHeld = true;
   await stoppedInRound1();

@@ -36,8 +36,8 @@ vi.mock("node:fs", async (importOriginal) => {
 
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
 const { runCompletionHook } = await import("../../../server/session/activity/completion-hooks.js");
-const { isFailedWorker, sessionCwd, unplacedSessionRows } = await import("../../../server/session/registry.js");
-const { heldSessions } = await import("../../../server/session/agents-at-work.js");
+const { isFailedWorker, markSessionPlaced, markUnplacedSession, sessionCwd, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { heldSessions, noteClientLost } = await import("../../../server/session/agents-at-work.js");
 const { mountSessionRoutes } = await import("../../../server/routes/session-routes.js");
 
 const app = express();
@@ -91,10 +91,17 @@ describe("what a spawn leaves waiting for a cell", () => {
   });
 });
 
-it("asks what runs before it says who waits for a cell", async () => {
+it("asks what runs before it says who waits for a cell only when one runs with no terminal here", async () => {
+  await spawn(false);
   look.mockClear();
   await call("/api/sessions/unplaced");
-  expect(look).toHaveBeenCalled();
+  expect(look).not.toHaveBeenCalled();
+  const unopened = "bf82d7c9-cccc-4ddd-8eee-efff00001111";
+  markUnplacedSession(unopened, "codex");
+  noteClientLost(unopened, { agent: "codex", cwd: "/review/7" });
+  await call("/api/sessions/unplaced");
+  expect(look).toHaveBeenCalledOnce();
+  markSessionPlaced(unopened);
 });
 
 describe("a hidden worker that ends badly", () => {

@@ -74,6 +74,8 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   isSettled: () => Promise<boolean>;
   /** Asks tmux anew which sessions run, for one with no terminal here ends without telling; false when it did not answer. */
   lookAgain: () => Promise<boolean>;
+  /** Tmux answered when it was last asked, by whomever. */
+  isTold: () => boolean;
   /** Runs `close` when the reviewer itself is still in its session, or nothing is; null, with nothing closed, when what is there may be the user's.
    *  Only one from before this server is asked about. */
   closeIfOurs: <T>(session: string, close: () => T | Promise<T>) => Promise<T | null>;
@@ -159,13 +161,10 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const nobodyReviews = (): boolean => ended() || deps.agentOf(loop.reviewer) === undefined;
   const watched = {
     ...run,
-    readTurn: noticingHold(
-      deps,
-      loop,
-      run.readTurn,
-      () => answered || nobodyReviews(),
-      () => isKnownOf(deps, loop.reviewer),
-    ),
+    readTurn: noticingHold(deps, loop, run.readTurn, () => answered || nobodyReviews(), {
+      refresh: () => isKnownOf(deps, loop.reviewer),
+      isKnown: () => isKnownNow(deps, loop.reviewer),
+    }),
   };
   const wait = await reviewerAnswer(deps, watched, nobodyReviews);
   answered = true;
@@ -184,25 +183,30 @@ async function describeRound(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcom
   await tellAuthor(deps, loop, outcome, typeof pr === "string" ? null : pr);
 }
 
-/** Whether it can be told now if the session runs: one with no terminal here is looked for anew. */
-const isKnownOf = async (deps: ReviewLoopRouteDeps, session: string): Promise<boolean> => !deps.runsUnopened(session) || (await deps.lookAgain());
+/** Whether it can be told if the session runs: of one with no terminal here only tmux says so. */
+const isKnownNow = (deps: ReviewLoopRouteDeps, session: string): boolean => !deps.runsUnopened(session) || deps.isTold();
+
+/** As `isKnownNow`, after tmux was asked anew. */
+async function isKnownOf(deps: ReviewLoopRouteDeps, session: string): Promise<boolean> {
+  if (deps.runsUnopened(session)) await deps.lookAgain();
+  return isKnownNow(deps, session);
+}
 
 async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcome: RoundOutcome, now: PrNow | null): Promise<void> {
   const ended = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
   const { launches } = loop;
   // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
   const superseded = (): boolean => ended() || loop.launches !== launches;
-  // Nothing is said of a reviewer while it cannot be told whether it runs.
-  let isSure = true;
   const isOff = async (): Promise<boolean> => {
-    isSure = await isKnownOf(deps, loop.reviewer);
+    await isKnownOf(deps, loop.reviewer);
     return superseded();
   };
   const text = (): string => outcomeMessage(loop, outcome, now, deps.agentOf(loop.reviewer) !== undefined);
   let offered = "";
   const offer = (): string => (offered = text());
   // It may wait for its turn at the terminal, and its reviewer end meanwhile: it is written anew then.
-  const movedSince = (): boolean => superseded() || !isSure || loop.running || text() !== offered;
+  // Nor is anything said of a reviewer while it cannot be told whether it runs.
+  const movedSince = (): boolean => superseded() || !isKnownNow(deps, loop.reviewer) || loop.running || text() !== offered;
   const isOver = await deliverWhenFree(deps, loop.author, offer, { ended: isOff, movedSince }, "requestReview");
   // One that never got through is kept for the next server.
   if (!isOver || superseded()) return;
@@ -234,16 +238,18 @@ const inTurn = createKeySerializer();
 const endReviewer = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> => inTurn(loopKey(loop), () => endNow(deps, loop));
 
 async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> {
-  const left = loop.reviewer === "" ? null : await whyNotClosed(deps, loop.reviewer);
+  // The loop may name it no more once that is done.
+  const { reviewer } = loop;
+  const left = reviewer === "" ? null : await whyNotClosed(deps, reviewer);
   if (left === null) await deps.workspaces.drop(loop);
-  else console.error(`[requestReview] reviewer session ${loop.reviewer} of ${loopKey(loop)} was not closed: ${left}`);
+  else console.error(`[requestReview] reviewer session ${reviewer} of ${loopKey(loop)} was not closed: ${left}`);
   return left;
 }
 
 async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promise<string | null> {
   try {
     const isClosed = await deps.closeIfOurs(reviewer, () => deps.close(reviewer));
-    if (isClosed === null) return "it may have ended, and what runs in its session may be the user's. Close its cell by hand.";
+    if (isClosed === null) return "it may have ended, and the user may be at work in its session. Ask the user whether its cell can be closed.";
     return isClosed ? null : "it may still be running. Close its cell by hand.";
   } catch (err) {
     return messageOf(err);
@@ -592,16 +598,17 @@ function mountEnd(app: Express, deps: ReviewLoopRouteDeps, settling: Settling): 
     deps.loops.delete(key);
     const isStarting = loop.running && loop.seedDue && loop.awaited === undefined;
     // The answer of one that has ended may still be looked for, or a round be on its way to it.
-    if (loop.reviewer === "" && !isStarting)
-      return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds. Its reviewer had ended already.` });
+    const hadEnded = `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds. Its reviewer had ended already.`;
+    if (loop.reviewer === "" && !isStarting) return res.json({ message: hadEnded });
     if (loop.reviewer === "")
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} while its reviewer was starting; it is closed as it starts.` });
+    const { reviewer } = loop;
     const left = await endReviewer(deps, loop);
     if (left !== null)
-      return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr}, but reviewer session ${loop.reviewer} could not be closed: ${left}` });
-    return res.json({
-      message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds and closed reviewer session ${loop.reviewer}.`,
-    });
+      return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr}, but reviewer session ${reviewer} could not be closed: ${left}` });
+    // Somebody else came to be in its session before its turn to be closed.
+    if (loop.reviewer !== reviewer) return res.json({ message: hadEnded });
+    return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds and closed reviewer session ${reviewer}.` });
   });
 }
 

@@ -1,6 +1,6 @@
 // Tells a review's author that its reviewer is held on the user (#3409), while the reply is waited for.
 import { inputHeld } from "./deliverWhenFree.js";
-import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
+import { tellOfHold, type HoldNotice, type HoldNoticeDeps } from "./holdNotice.js";
 import { reviewerHeldMessage, type ReviewLoop } from "./reviewLoop.js";
 import { messageOf } from "../errors.js";
 
@@ -11,7 +11,7 @@ export function noticingHold<Turn>(
   loop: ReviewLoop,
   readTurn: () => Promise<Turn>,
   ended: () => boolean,
-  isKnown: () => Promise<boolean>,
+  liveness: Pick<HoldNotice, "refresh" | "isKnown">,
 ): () => Promise<Turn> {
   const { launches } = loop;
   let told = false;
@@ -21,7 +21,7 @@ export function noticingHold<Turn>(
   };
   const tellAuthor = (): Promise<void> => {
     told = true;
-    return tellOfHold(deps, { to: loop.author, about: loop.reviewer, text: reviewerHeldMessage(loop), over, isKnown, answered }, "requestReview");
+    return tellOfHold(deps, { to: loop.author, about: loop.reviewer, text: reviewerHeldMessage(loop), over, ...liveness, answered }, "requestReview");
   };
   return async () => {
     if (!told && (await inputHeld(deps, loop.reviewer))) {
