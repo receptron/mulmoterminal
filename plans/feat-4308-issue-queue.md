@@ -149,6 +149,10 @@ An implementer waits for its review with its turn ended. The loop was in memory 
 - **A round is awaited again by what was sent**, which is how its answer is known anyway. An answer given while no server ran is found the same way, also when the reviewer has ended since.
 - **How a round ended is kept until the author was told**, for that can take as long as the author is busy or has no terminal here.
 - **An author that ended takes its loop along**, with its reviewer and worktree: the rule of a running server. An implementer the queue goes on with is told to ask again (`goOnSeed`).
+- **The reviews are taken up before the queue starts**: they go by which implementers have ended, and the queue starts those again under the same session.
+- **A reviewer that did not run on is not closed** (`reviewerEnded`): its session may have been opened again by the user.
+- **The author may be told twice** when the server stops while the line is on its way, or of a reviewer held on the user, once by each server. The line says what to check first, so a second one does no harm; one that is lost would leave the work standing still.
+- **A file that cannot be read is left as it is**: nothing is saved until the next start.
 - **Nothing is decided before tmux has said which sessions run**: until then both would look gone. A request is refused for that moment.
 - A reviewer still being started when the server stops is not known afterwards, as before.
 

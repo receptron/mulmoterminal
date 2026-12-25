@@ -19,10 +19,10 @@ export function liveTurnReader(sessionId: string): (() => Promise<LastTurn>) | s
 }
 
 /** The same for a session whose agent is known from before, also when it has ended since. */
-export const turnReaderOf = (sessionId: string, agent: TerminalAgent) => (): Promise<LastTurn> => lastTurnOf(sessionId, agent);
+export const turnReaderOf = (sessionId: string, agent: TerminalAgent, dir?: string) => (): Promise<LastTurn> => lastTurnOf(sessionId, agent, dir);
 
-async function lastTurnOf(sessionId: string, agent: TerminalAgent): Promise<LastTurn> {
+async function lastTurnOf(sessionId: string, agent: TerminalAgent, dir?: string): Promise<LastTurn> {
   const transcriptId = transcriptIdOf(sessionId);
   if (transcriptId === null) return EMPTY_TURN;
-  return sessionLastTurn(await cwdForSessionHydrated(sessionId), transcriptId, agent);
+  return sessionLastTurn(dir ?? (await cwdForSessionHydrated(sessionId)), transcriptId, agent);
 }

@@ -58,15 +58,19 @@ it("goes by what tmux holds too, for authors, reviewers and those a line is type
   expect(asked(loops.agentOf)).toEqual(["claude", "codex", undefined]);
 });
 
-it("goes on with the reviews of before only once the server has its address, and with the issues whatever comes of that", async () => {
+it("goes on with the reviews of before once the server has its address, and with the issues after them, whatever came of that", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  given.resume.mockRejectedValueOnce(new Error("no"));
+  const resumed: { fail?: (reason: Error) => void } = {};
+  given.resume.mockReturnValueOnce(new Promise((_resolve, reject) => (resumed.fail = reject)));
   const { start } = mountReviewRoutes(app, {} as never);
   expect(given.resume).not.toHaveBeenCalled();
   start();
   expect(given.resume).toHaveBeenCalledTimes(1);
-  expect(given.start).toHaveBeenCalledTimes(1);
-  await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(given.start).not.toHaveBeenCalled();
+  resumed.fail?.(new Error("no"));
+  await vi.waitFor(() => expect(given.start).toHaveBeenCalledTimes(1));
+  expect(error).toHaveBeenCalledTimes(1);
 });
 
 it("takes a reviewer for closed only when it is certain to be gone", async () => {

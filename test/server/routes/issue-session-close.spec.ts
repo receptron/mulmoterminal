@@ -143,6 +143,13 @@ describe("closeImplementer", () => {
     expect(result.implementerClosed).toBe(true);
   });
 
+  it("leaves the session of a reviewer that ended before this server alone, and removes its worktree", async () => {
+    loops.set("owner/repo#9", { ...loop(9, IMPLEMENTER, "r-mine"), reviewerEnded: true });
+    const result = await closeImplementer(deps(), entry(), { holdsPlace: true });
+    expect(calls).toEqual(["drop r-mine", `close ${IMPLEMENTER}`, "remove /wt/7"]);
+    expect([result.reviewersClosed, result.reviewersLeft]).toEqual([[], []]);
+  });
+
   it("ends a loop whose reviewer is still starting without closing anything for it", async () => {
     loops.set("owner/repo#9", loop(9, IMPLEMENTER, ""));
     const result = await closeImplementer(deps(), entry(), { holdsPlace: true });

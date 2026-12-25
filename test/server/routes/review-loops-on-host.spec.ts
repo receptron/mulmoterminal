@@ -13,6 +13,7 @@ const scratch = takeScratchHome("mt-review-kept-");
 const { reviewLoopsOnHost } = await import("../../../server/routes/review-loops-on-host.js");
 const { agentAtWorkOnHost, runsUnopenedOnHost } = await import("../../../server/session/agents-at-work.js");
 const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
+const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
 const { ptys } = await import("../../../server/session/registry.js");
 const { MULMOTERMINAL_HOME } = await import("../../../server/config/env.js");
 scratch.release();
@@ -30,12 +31,13 @@ const loop: ReviewLoop = {
   launches: 1,
 };
 
+const NOWHERE = "2d9f4e30-3333-4444-8555-b66677778888";
 beforeEach(() => ptys.clear());
 
 it("is not settled before tmux has answered", async () => {
   const { isSettled } = reviewLoopsOnHost();
   expect(await isSettled()).toBe(false);
-  tmux.held = [loop.reviewer];
+  tmux.held = [loop.reviewer, NOWHERE];
   expect(await isSettled()).toBe(true);
   // Known once, it is not asked for again at each request.
   tmux.held = null;
@@ -48,8 +50,22 @@ it("knows the agent of a reviewer that runs on with no terminal here, and of non
   expect(agentAtWorkOnHost(loop.reviewer)).toBeUndefined();
   adoptReviewer(loop);
   expect(agentAtWorkOnHost(loop.reviewer)).toBe("codex");
+  // Also one of which it is not known where it works.
+  adoptReviewer({ ...loop, reviewer: NOWHERE });
+  expect(agentAtWorkOnHost(NOWHERE)).toBe("codex");
   adoptReviewer({ ...loop, reviewer: loop.author });
   expect(agentAtWorkOnHost(loop.author)).toBeUndefined();
+});
+
+it("takes one for running on only when no page has opened its session anew", () => {
+  const { runsOn, dirOf } = reviewLoopsOnHost();
+  expect(runsOn(loop.reviewer)).toBe(true);
+  expect(runsOn(loop.author)).toBe(false);
+  ptys.set(loop.reviewer, { agent: "codex", cwd: "/review/7", reattached: true } as never);
+  expect(runsOn(loop.reviewer)).toBe(true);
+  expect(dirOf(loop.reviewer)).toBe("/review/7");
+  ptys.set(loop.reviewer, { agent: "codex", cwd: "/review/7" } as never);
+  expect(runsOn(loop.reviewer)).toBe(false);
 });
 
 it("writes what is under way to a file of this server's own by the time it exits, and finds it there again", async () => {
@@ -59,5 +75,11 @@ it("writes what is under way to a file of this server's own by the time it exits
   await whenSessionStatePersisted();
   const [name = ""] = readdirSync(MULMOTERMINAL_HOME).filter((file) => file.startsWith("review-loops-"));
   expect(JSON.parse(readFileSync(path.join(MULMOTERMINAL_HOME, name), "utf8"))).toEqual([loop]);
-  expect(await reviewLoopsOnHost().restoreLoops()).toEqual([loop]);
+  const next = reviewLoopsOnHost();
+  // Asked by the sweep of idle sessions, which comes before anything is taken up.
+  expect([loop.reviewer, loop.author].map(isKeptForWork)).toEqual([true, false]);
+  expect(await next.restoreLoops()).toEqual([loop]);
+  expect(isKeptForWork(loop.reviewer)).toBe(true);
+  expect(await next.isSettled()).toBe(true);
+  expect(isKeptForWork(loop.reviewer)).toBe(false);
 });

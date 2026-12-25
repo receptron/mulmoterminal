@@ -275,9 +275,9 @@ view](github.html#start-from-issue) or on its board — keeps your own sandbox a
 An implementer that the dispatcher or the queue started, and a reviewer MulmoTerminal started, go on with no browser
 open, also while one of them waits for the other, for CI or for your answer. A reviewer goes on for as long as its
 implementer does. After the server restarts, the implementers are followed again, and so are their reviews: the round under
-way goes on, and its result reaches the implementer as if nothing had happened. When the reviewer ended meanwhile, the
-implementer is told, and asks for a new one. An implementer or a reviewer that has no cell open here after the restart
-gets its next line once a page shows its cell. A reviewer you named yourself is an ordinary cell.
+way goes on, and its result reaches the implementer as if nothing had happened. When the reviewer ended without an answer,
+the implementer is told, and asks for a new one. An implementer that has no cell open here after the restart gets its line
+once a page shows its cell; for a reviewer without one, the next round is refused until its cell was opened. A reviewer you named yourself is an ordinary cell.
 
 The cell you type in is an ordinary one: with no browser open it is ended some time after its turn ends. For the
 dispatcher that means nothing starts the next issue. If you run a single issue from it, that cell is the

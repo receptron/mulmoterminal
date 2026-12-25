@@ -357,8 +357,10 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     reviewSettingsIn,
   });
   const start = (): void => {
-    resumeReviews().catch((err: unknown) => console.error(`[requestReview] the reviews of before could not go on: ${messageOf(err)}`));
-    work.start();
+    // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
+    resumeReviews()
+      .catch((err: unknown) => console.error(`[requestReview] the reviews of before could not go on: ${messageOf(err)}`))
+      .finally(work.start);
   };
   return { queue: work.queue, start };
 }

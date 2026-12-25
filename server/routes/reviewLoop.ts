@@ -29,8 +29,6 @@ export interface ReviewRound {
 /** A round that is with the reviewer, as much as it takes to wait for its answer again. */
 export interface AwaitedRound {
   head: string;
-  /** What the reviewer was sent, by which its answer is known. */
-  sent: string;
   settings: ReviewSettings;
 }
 
@@ -48,8 +46,13 @@ export interface ReviewLoop {
   launches: number;
   /** The clone `workspace` was made from. */
   clone?: string;
-  /** The reviewer's agent. */
+  /** The reviewer's agent, and where it works. */
   agent?: ReviewerAgent;
+  dir?: string;
+  /** What the reviewer was sent last, by which its answer is known. */
+  sent?: string;
+  /** The reviewer did not live to see this server. Whoever is in its session now is the user's. */
+  reviewerEnded?: true;
   awaited?: AwaitedRound;
   /** How the last round ended, until the author was told. */
   untold?: string;
@@ -192,6 +195,8 @@ export interface RoundEnd {
   /** The PR as it is when the round ends, or null when it could not be read. */
   now: PrNow | null;
   timedOut: boolean;
+  /** Its replies can still be read with waitForSessionReply. */
+  reviewerRuns: boolean;
 }
 
 function ciPhrase(ci: CiState): string {
@@ -241,7 +246,9 @@ export function roundEndMessage(end: RoundEnd): string {
   const { loop, settings, now, timedOut } = end;
   const round = loop.rounds.at(-1);
   if (round === undefined) return "";
-  const readIt = `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).`;
+  const readIt = end.reviewerRuns
+    ? `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).`
+    : `Its session has ended: read the review in its comment on the PR (gh pr view ${loop.pr} -R ${ghRepo(loop.repo)} --comments).`;
   const parts = [
     `[requestReview] ${loop.repo}#${loop.pr} round ${loop.rounds.length}/${settings.maxRounds}, reviewer ${settings.reviewer} (session ${loop.reviewer}):`,
     `${verdictPhrase(round, timedOut)} on head ${short(round.head)}.`,

@@ -18,7 +18,7 @@ export interface HoldNotice {
   answered: () => void;
 }
 
-export function tellOfHold(deps: HoldNoticeDeps, notice: HoldNotice, label: string): Promise<void> {
+export async function tellOfHold(deps: HoldNoticeDeps, notice: HoldNotice, label: string): Promise<void> {
   const { about, over } = notice;
   let answered = false;
   let markWhenHeld = "";
@@ -30,5 +30,5 @@ export function tellOfHold(deps: HoldNoticeDeps, notice: HoldNotice, label: stri
     notice.answered();
     return true;
   };
-  return deliverWhenFree(deps, notice.to, notice.text, { ended, movedSince: () => over() || deps.holdMark(about) !== markWhenHeld }, label);
+  await deliverWhenFree(deps, notice.to, notice.text, { ended, movedSince: () => over() || deps.holdMark(about) !== markWhenHeld }, label);
 }

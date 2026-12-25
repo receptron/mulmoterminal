@@ -8,6 +8,7 @@ import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.j
 import { mountReviewLoopRoutes, type ReviewLoopRouteDeps } from "../../../server/routes/review-loop-routes.js";
 import { keepReviewLoops } from "../../../server/routes/review-loops-kept.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
+import { InputBlockedError } from "../../../server/backends/remoteHost/terminalInput.js";
 import { createSpawnedSessions, type SpawnedSessions } from "../../../server/session/spawned-sessions.js";
 
 const AUTHOR = "0b7d2c1e-1111-4222-8333-944455556666";
@@ -29,6 +30,12 @@ let authorAway: boolean;
 let isSettled: boolean;
 let dropped: ReviewLoop[];
 let closed: string[];
+/** Sessions somebody opened again after the first server stopped. */
+let reopened: Set<string>;
+/** A dialog is open in the author's terminal all the time. */
+let authorHeld: boolean;
+let unreadable: boolean;
+let readFrom: (string | undefined)[];
 let servers: Server[];
 
 interface Server {
@@ -57,17 +64,23 @@ function server(): Server {
   const routes: Record<string, Handler> = {};
   const deps: ReviewLoopRouteDeps = {
     spawned,
-    send: async (session, text) => {
+    send: async (session, text, options) => {
       await whileUp(null);
+      if (await options.blocked?.()) throw new InputBlockedError();
       if (session === AUTHOR) toAuthor.push(text);
       else seed = text;
     },
     openQuestion: async () => whileUp(null),
-    permissionPending: () => false,
+    permissionPending: (session) => session === AUTHOR && authorHeld,
     holdMark: () => "",
     textLeft: () => false,
-    turnReader: () => turn,
-    savedTurnReader: () => turn,
+    turnReader: () => (unreadable ? "Cannot be read." : turn),
+    savedTurnReader: (_session, _agent, dir) => {
+      readFrom.push(dir);
+      return turn;
+    },
+    runsOn: (session) => running.has(session) && !reopened.has(session),
+    dirOf: (session) => `/dir/of/${session}`,
     sleep: async (ms) => {
       await new Promise((resolve) => setTimeout(resolve, Math.min(ms, RETRY_MS)));
       await whileUp(null);
@@ -137,7 +150,9 @@ async function stoppedInRound1(): Promise<void> {
 }
 
 beforeEach(() => {
-  [saved, seed, reply, head, authorAway, isSettled] = [null, "", null, HEAD, false, true];
+  [saved, seed, reply, head, authorAway, isSettled, authorHeld] = [null, "", null, HEAD, false, true, false];
+  unreadable = false;
+  [reopened, readFrom] = [new Set(), []];
   [toAuthor, dropped, closed, servers] = [[], [], [], []];
   running = new Set([AUTHOR]);
 });
@@ -157,6 +172,7 @@ describe("a round that was under way when the server stopped", () => {
     expect(next.adopted).toEqual(["/src/repo", REVIEWER]);
     expect(next.spawned.parentOf(REVIEWER)).toBe(AUTHOR);
     expect(next.spawned.lastSentTo(REVIEWER)).toBe(seed);
+    expect(readFrom).toEqual([`/dir/of/${REVIEWER}`]);
   });
 
   it("cannot be asked for beside itself", async () => {
@@ -173,6 +189,50 @@ describe("a round that was under way when the server stopped", () => {
     await server().resume();
     await told(1);
     expect(toAuthor[0]).toMatch(/Merge condition met/);
+  });
+
+  it("does not send the author to a reviewer that has ended for its review", async () => {
+    await stoppedInRound1();
+    running.delete(REVIEWER);
+    reply = `REVIEW VERDICT: CHANGES REQUESTED (head ${HEAD})`;
+    await server().resume();
+    await told(1);
+    expect(toAuthor[0]).toMatch(/gh pr view 7 .*--comments/);
+  });
+
+  it("leaves alone whoever opened the reviewer's session again, and has another one started", async () => {
+    await stoppedInRound1();
+    reopened.add(REVIEWER);
+    const next = server();
+    await next.resume();
+    await told(1);
+    expect(toAuthor[0]).toMatch(/no longer running/);
+    expect(await next.ask("endReview")).toMatch(/Ended the review/);
+    expect(dropped).toHaveLength(1);
+    expect(closed).toEqual([]);
+    expect(await next.ask("requestReview")).toMatch(/Round 1 of/);
+  });
+
+  it("closes one started in the place of an ended one also when no round comes of it", async () => {
+    await stoppedInRound1();
+    running.delete(REVIEWER);
+    const next = server();
+    await next.resume();
+    await told(1);
+    unreadable = true;
+    expect(await next.ask("requestReview")).toMatch(/Cannot be read\. The reviewer was closed/);
+    expect(closed).toEqual([REVIEWER]);
+  });
+
+  it("closes the one that is started in the place of an ended one", async () => {
+    await stoppedInRound1();
+    running.delete(REVIEWER);
+    const next = server();
+    await next.resume();
+    await told(1);
+    await next.ask("requestReview");
+    expect(await next.ask("endReview")).toMatch(/Ended the review/);
+    expect(closed).toEqual([REVIEWER]);
   });
 
   it("says so when its reviewer ended without one, and has another started at the next request", async () => {
@@ -204,6 +264,9 @@ describe("a round that was under way when the server stopped", () => {
     const resumed = next.resume();
     await aWhile();
     expect(await next.ask("requestReview")).toMatch(/has just started/);
+    expect(await next.ask("endReview")).toMatch(/has just started/);
+    // Whoever ends it now finds whose the worktree is.
+    expect(next.adopted).toEqual(["/src/repo"]);
     expect(next.loops.size).toBe(1);
     expect(closed).toEqual([]);
     isSettled = true;
@@ -218,13 +281,14 @@ describe("a round that was under way when the server stopped", () => {
     const next = server();
     const resumed = next.resume();
     await aWhile();
-    expect(await next.ask("endReview")).toMatch(/Ended the review/);
+    // As the close of its implementer does.
+    next.loops.delete("owner/repo#7");
     isSettled = true;
     await resumed;
     reply = LGTM;
     await aWhile();
     expect(toAuthor).toEqual([]);
-    expect(next.adopted).toEqual([]);
+    expect(next.adopted).toEqual(["/src/repo"]);
   });
 });
 
@@ -237,6 +301,25 @@ describe("a round that had ended", () => {
     await vi.waitFor(() => expect(first.loops.get("owner/repo#7")).toMatchObject({ running: false, rounds: [{ head: HEAD }] }));
     await first.stop();
   }
+
+  it("can still be read by the author, whose terminal may have been told of it before", async () => {
+    await endedUntold();
+    const next = server();
+    await next.resume();
+    expect(next.spawned.lastSentTo(REVIEWER)).toBe(seed);
+  });
+
+  it("is told by the next server when a dialog kept it from the author all the time", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    [authorHeld, reply] = [true, LGTM];
+    const first = server();
+    await first.ask("requestReview");
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalledTimes(1), { timeout: 20_000 });
+    await first.stop();
+    authorHeld = false;
+    await server().resume();
+    await told(1);
+  });
 
   it("is told once, when the author could not be told before the server stopped", async () => {
     await endedUntold();
@@ -270,6 +353,17 @@ describe("a round that had ended", () => {
   });
 });
 
+it("leaves the file alone when it cannot be read", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const write = vi.fn(async () => undefined);
+  const kept = keepReviewLoops({ read: () => Promise.reject(new Error("disk")), write });
+  expect(await kept.restore()).toEqual([]);
+  kept.loops.set("a", { ...TARGET, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 });
+  kept.save();
+  await kept.idle();
+  expect(write).not.toHaveBeenCalled();
+});
+
 it("starts with none when what was saved cannot be read, and leaves out what is no review", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   const unreadable = keepReviewLoops({ read: () => Promise.reject(new Error("disk")), write: async () => undefined });
@@ -291,18 +385,19 @@ it("starts with none when what was saved cannot be read, and leaves out what is 
   expect([...some.loops.keys()]).toEqual(["owner/repo#7"]);
 });
 
-it("saves no review whose reviewer is still to be started, and goes on after a write that failed", async () => {
+it("saves no review whose first round has not gone out, and goes on after a write that failed", async () => {
   const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   const write = vi.fn<(records: readonly ReviewLoop[]) => Promise<void>>().mockRejectedValueOnce(new Error("full")).mockResolvedValue(undefined);
   const kept = keepReviewLoops({ read: async () => null, write });
   const loop: ReviewLoop = { ...TARGET, author: AUTHOR, reviewer: "", workspace: null, rounds: [], running: true, launches: 0 };
   kept.loops.set("a", loop);
   kept.save();
-  kept.loops.set("b", { ...loop, reviewer: REVIEWER });
+  kept.loops.set("named", { ...loop, reviewer: REVIEWER });
+  kept.loops.set("b", { ...loop, reviewer: REVIEWER, launches: 1 });
   kept.save();
   // Changed after that: this is for the next save.
   kept.loops.set("b", Object.assign(kept.loops.get("b") ?? loop, { launches: 9 }));
   await kept.idle();
   expect(warned).toHaveBeenCalledTimes(1);
-  expect(write.mock.calls.map(([records]) => records.map(({ launches }) => launches))).toEqual([[], [0]]);
+  expect(write.mock.calls.map(([records]) => records.map(({ launches }) => launches))).toEqual([[], [1]]);
 });

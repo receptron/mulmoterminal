@@ -161,7 +161,9 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     lookAtSessions: heldSessions.look,
     prOf: fetchBranchPr,
     blocked: (session) => inputHeld(ask, session),
-    deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
+    deliver: async (parent, text, ended) => {
+      await deliverWhenFree(ask, parent, text, until(ended), "startIssueSession");
+    },
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     noteEnded: queue.noteEnded,
     closeFinished: (entry) => closedAs(closeDeps, entry, { holdsPlace: true }),

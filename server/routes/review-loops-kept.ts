@@ -44,7 +44,7 @@ const isSettings = (value: unknown): value is ReviewSettings =>
   isText(value.skill) &&
   isReviewSkillName(value.skill);
 
-const isAwaited = (value: unknown): value is AwaitedRound => isRecord(value) && isText(value.head) && isText(value.sent) && isSettings(value.settings);
+const isAwaited = (value: unknown): value is AwaitedRound => isRecord(value) && isText(value.head) && isSettings(value.settings);
 
 const isTarget = (value: Record<string, unknown>): boolean => isText(value.repo) && isCount(value.pr) && isSession(value.author) && isSession(value.reviewer);
 
@@ -57,14 +57,24 @@ const isLoop = (value: unknown): value is ReviewLoop =>
   isCount(value.launches) &&
   isOptional(value.clone, isText) &&
   isOptional(value.agent, isAgent) &&
+  isOptional(value.dir, isText) &&
+  isOptional(value.sent, isText) &&
+  isOptional(value.reviewerEnded, (given) => given === true) &&
   isOptional(value.awaited, isAwaited) &&
   isOptional(value.untold, isText);
 
 /** A round is under way after a restart only when it was with the reviewer: the call that was making one is gone. */
-const restored = (loop: ReviewLoop): ReviewLoop => ({ ...loop, running: loop.awaited !== undefined });
+const restored = (loop: ReviewLoop): ReviewLoop => ({ ...loop, running: loop.awaited !== undefined && loop.sent !== undefined });
+
+const loopsIn = (saved: unknown): ReviewLoop[] => (Array.isArray(saved) ? saved : []).filter(isLoop).map(restored);
+
+/** The reviewers a server started that are in what it saved: they are to run on until it is known who still waits for them. */
+export const reviewersIn = (saved: unknown): string[] => loopsIn(saved).flatMap(({ reviewer, workspace }) => (workspace === null ? [] : [reviewer]));
 
 export function keepReviewLoops(file: SavedFile<ReviewLoop>): KeptLoops {
   let last: Promise<void> = Promise.resolve();
+  // What could not be read is still there, and is left alone for as long as this server runs.
+  let isUnread = false;
   const loops: Map<string, ReviewLoop> = new LoopMap(() => save());
   const write = async (records: readonly ReviewLoop[]): Promise<void> => {
     try {
@@ -73,9 +83,10 @@ export function keepReviewLoops(file: SavedFile<ReviewLoop>): KeptLoops {
       console.warn(`[requestReview] the reviews under way could not be saved: ${messageOf(err)}`);
     }
   };
-  // As they are now: a loop is changed in place. One whose reviewer is still to be started has nobody to go on with.
+  // As they are now: a loop is changed in place. One whose first round has not gone out is no more than a claim of the call that makes it.
   const save = (): void => {
-    const now = structuredClone([...loops.values()].filter(({ reviewer }) => reviewer !== ""));
+    if (isUnread) return;
+    const now = structuredClone([...loops.values()].filter(({ launches }) => launches > 0));
     last = last.then(() => write(now));
   };
   return {
@@ -84,12 +95,12 @@ export function keepReviewLoops(file: SavedFile<ReviewLoop>): KeptLoops {
     idle: () => last,
     async restore() {
       try {
-        const saved = await file.read();
-        const left = (Array.isArray(saved) ? saved : []).filter(isLoop).map(restored);
+        const left = loopsIn(await file.read());
         left.forEach((loop) => loops.set(loopKey(loop), loop));
         return left;
       } catch (err) {
-        console.error(`[requestReview] the reviews of before could not be read: ${messageOf(err)}`);
+        isUnread = true;
+        console.error(`[requestReview] the reviews of before could not be read, so they do not go on, and new ones are not saved: ${messageOf(err)}`);
         return [];
       }
     },

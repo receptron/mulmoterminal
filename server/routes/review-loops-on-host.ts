@@ -1,29 +1,59 @@
 // What the review loops need of this server to go on after a restart (#4308).
+import { homedir } from "node:os";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
-import { perServerFile, savedJsonFile } from "../infra/fs/saved-map.js";
+import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.js";
 import { heldSessions, noteAgentKept } from "../session/agents-at-work.js";
 import { turnReaderOf } from "../session/live-last-turn.js";
+import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
-import { devTerminalCwdsHydrated, sessionCwd } from "../session/registry.js";
+import { devTerminalCwdsHydrated, ptys, sessionCwd } from "../session/registry.js";
 import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
-import { keepReviewLoops } from "./review-loops-kept.js";
+import { keepReviewLoops, reviewersIn } from "./review-loops-kept.js";
 
-type KeptDeps = Pick<ReviewLoopRouteDeps, "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "adoptReviewer" | "savedTurnReader">;
+/** Every session, when the file cannot be read. */
+function savedReviewers(file: string): (session: string) => boolean {
+  let known: ReadonlySet<string> | null = null;
+  return (session) => {
+    try {
+      known ??= new Set(reviewersIn(readWhole(file, () => true)));
+      return known.has(session);
+    } catch {
+      return true;
+    }
+  };
+}
+
+type KeptDeps = Pick<ReviewLoopRouteDeps, "loops" | "saveLoops" | "restoreLoops" | "isSettled" | "runsOn" | "dirOf" | "adoptReviewer" | "savedTurnReader">;
 
 export function reviewLoopsOnHost(): KeptDeps {
-  const kept = keepReviewLoops(savedJsonFile(perServerFile(MULMOTERMINAL_HOME, "review-loops", BIND_HOST, PORT), "[requestReview] the saved reviews"));
+  const file = perServerFile(MULMOTERMINAL_HOME, "review-loops", BIND_HOST, PORT);
+  const kept = keepReviewLoops(savedJsonFile(file, "[requestReview] the saved reviews"));
   trackPersistQueue(kept.idle);
+  let isTakenUp = false;
+  const isSaved = savedReviewers(file);
+  // For the sweep of idle sessions at boot, which comes before anything is taken up.
+  keepForWork("saved-reviews", (session) => !isTakenUp && isSaved(session));
   return {
     loops: kept.loops,
     saveLoops: kept.save,
-    restoreLoops: kept.restore,
+    restoreLoops: async () => {
+      const left = await kept.restore();
+      isTakenUp = left.length === 0;
+      return left;
+    },
     isSettled: async () => {
       await devTerminalCwdsHydrated;
-      return heldSessions.isKnown() || heldSessions.look();
+      isTakenUp = heldSessions.isKnown() || (await heldSessions.look());
+      return isTakenUp;
     },
-    adoptReviewer: ({ reviewer, agent, workspace }) => {
-      const cwd = workspace ?? sessionCwd(reviewer);
-      if (agent !== undefined && cwd !== null) noteAgentKept(reviewer, { agent, cwd });
+    runsOn: (session) => {
+      const client = ptys.get(session);
+      return heldSessions.has(session) && (client === undefined || client.reattached === true);
+    },
+    dirOf: (session) => ptys.get(session)?.cwd ?? sessionCwd(session),
+    adoptReviewer: ({ reviewer, agent, dir }) => {
+      // Not knowing where it works does not make it one that has ended.
+      if (agent !== undefined) noteAgentKept(reviewer, { agent, cwd: dir ?? homedir() });
     },
     savedTurnReader: turnReaderOf,
   };

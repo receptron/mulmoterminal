@@ -227,7 +227,17 @@ describe("roundEndMessage", () => {
     now: { open?: boolean; head: string; ci: "passing" | "pending" | "failing" | "none" } | null,
     timedOut = false,
     settings = SETTINGS,
-  ) => roundEndMessage({ loop: loopWith(rounds), settings, now: now && { open: true, ...now }, timedOut });
+    reviewerRuns = true,
+  ) => roundEndMessage({ loop: loopWith(rounds), settings, now: now && { open: true, ...now }, timedOut, reviewerRuns });
+
+  it("sends the author to the PR's comments for the review of a reviewer that has ended", () => {
+    const now = { head: HEAD, ci: "passing" } as const;
+    const rounds: ReviewRound[] = [{ head: HEAD, verdict: "changes" }];
+    expect(ended(rounds, now)).toMatch(/waitForSessionReply/);
+    const message = ended(rounds, now, false, SETTINGS, false);
+    expect(message).toContain(`gh pr view ${loopWith([]).pr} -R github.com/${loopWith([]).repo} --comments`);
+    expect(message).not.toMatch(/waitForSessionReply/);
+  });
 
   it("never invites a merge of a PR that closed or merged during the round", () => {
     const message = ended([{ head: HEAD, verdict: "lgtm" }], { open: false, head: HEAD, ci: "passing" });

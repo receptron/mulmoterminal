@@ -40,7 +40,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-const deliver = (): Promise<void> =>
+const deliver = (): Promise<boolean> =>
   deliverWhenFree(
     deps,
     ID,
