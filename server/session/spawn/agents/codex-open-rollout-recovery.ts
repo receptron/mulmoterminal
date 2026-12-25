@@ -9,7 +9,7 @@ import { psmuxFirstPanePidsAsync, tmuxPanePidsBySessionAsync } from "../../../in
 import { listProcessRows, type ProcessRow } from "../../../infra/process/process-list.js";
 import { writableFilesOf } from "../../../infra/process/open-files.js";
 import { windowsFilesOpenInCodex } from "../../../infra/process/windows-open-files.js";
-import { listWindowsProcesses } from "../../../infra/process/windows-process-list.js";
+import { cutBelowCodex, listWindowsProcesses } from "../../../infra/process/windows-process-list.js";
 import { childrenByParent, processTrees } from "../../list/session-cpu.js";
 import { pickOpenRollout } from "../../../agents/codex/codex-open-rollout.js";
 
@@ -34,7 +34,10 @@ const POSIX_PROBE: OpenRolloutProbe = {
 
 const WINDOWS_PROBE: OpenRolloutProbe = {
   listPanePids: () => psmuxFirstPanePidsAsync(),
-  listProcesses: listWindowsProcesses,
+  listProcesses: async (roots, knownAtMs) => {
+    const rows = await listWindowsProcesses(roots, knownAtMs);
+    return rows && cutBelowCodex(rows);
+  },
   openFiles: (pids, knownAtMs, root) => windowsFilesOpenInCodex(pids, knownAtMs, canonicalPath(root), "rollout-*.jsonl"),
   paths: win32,
   canonical: canonicalPath,

@@ -130,4 +130,15 @@ describe("isWrittenByAnother", () => {
     expect(listed).toHaveBeenCalledWith();
     vi.restoreAllMocks();
   });
+
+  it("lists the processes without waiting for the panes, as a writer that ends meanwhile would be missing", async () => {
+    let writerRuns = true;
+    const listProcesses = async () => (writerRuns ? ROWS : ROWS.filter((row) => row.pid !== OUTSIDE_CODEX));
+    const panePids = async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      writerRuns = false;
+      return new Map([[SID, [AGENT_PANE]]]);
+    };
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, FILE, probeWith([OUTSIDE_CODEX], { listProcesses, panePids }))).toBe(true);
+  });
 });

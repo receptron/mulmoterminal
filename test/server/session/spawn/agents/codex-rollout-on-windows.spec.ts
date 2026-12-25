@@ -11,7 +11,10 @@ const { platform, asked } = vi.hoisted(() => {
       panes: vi.fn<() => Promise<Map<string, number[]> | null>>(),
       processes:
         vi.fn<
-          (roots: readonly number[], knownAtMs: number) => Promise<{ pid: number; ppid: number; command: string | null; startedMs: number | null }[] | null>
+          (
+            roots: readonly number[],
+            knownAtMs: number,
+          ) => Promise<{ pid: number; ppid: number; image: string; command: string | null; startedMs: number }[] | null>
         >(),
       codexes: vi.fn<(file: string) => Promise<number[] | null>>(),
       files: vi.fn<(pids: readonly number[], startedByMs: number, dir: string, filter: string) => Promise<string[] | null>>(),
@@ -19,7 +22,10 @@ const { platform, asked } = vi.hoisted(() => {
   };
 });
 vi.mock("../../../../../server/infra/process/tmux.js", () => ({ psmuxFirstPanePidsAsync: asked.panes, tmuxPanePidsBySessionAsync: vi.fn() }));
-vi.mock("../../../../../server/infra/process/windows-process-list.js", () => ({ listWindowsProcesses: asked.processes }));
+vi.mock("../../../../../server/infra/process/windows-process-list.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  listWindowsProcesses: asked.processes,
+}));
 vi.mock("../../../../../server/infra/process/windows-open-files.js", () => ({ windowsCodexesWithOpen: asked.codexes, windowsFilesOpenInCodex: asked.files }));
 vi.mock("../../../../../server/infra/fs/canonical-path.js", () => ({ canonicalPath: (dir: string) => dir.replace("C:\\link", "D:\\real") }));
 const { findOpenCodexRollout, findRolloutOfAgentPane } = await import("../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js");
@@ -40,7 +46,7 @@ const ROWS = [
   { pid: OWN, ppid: NODE, command: '"C:\\npm\\codex.exe"' },
   { pid: OUTSIDE, ppid: 1, command: '"C:\\npm\\codex.exe"' },
   { pid: HIDDEN, ppid: 1, command: null },
-].map((row) => ({ ...row, startedMs: 1 }));
+].map((row) => ({ ...row, image: row.pid === OWN || row.pid === OUTSIDE ? "codex.exe" : "other.exe", startedMs: 1 }));
 
 beforeEach(() => {
   asked.panes.mockReset().mockResolvedValue(new Map([[SID, [PANE]]]));
@@ -56,6 +62,12 @@ describe("the rollout that a session's codex has open", () => {
   it("is asked for under the resolved root, of the pane's processes, and spelled as the root is listed", async () => {
     expect(await findOpenCodexRollout(SID, ROOT, NONE)).toBe(LISTED);
     expect(asked.files).toHaveBeenCalledWith([PANE, NODE, OWN], expect.any(Number), "D:\\real\\sessions", "rollout-*.jsonl");
+  });
+
+  it("is not asked of a codex that the session's own has started", async () => {
+    asked.processes.mockResolvedValue([...ROWS, { pid: 500, ppid: OWN, image: "codex.exe", command: "codex exec hi", startedMs: 1 }]);
+    await findOpenCodexRollout(SID, ROOT, NONE);
+    expect(asked.files.mock.calls[0]?.[0]).toEqual([PANE, NODE, OWN]);
   });
 
   it("is refused when another cell has it", async () => {

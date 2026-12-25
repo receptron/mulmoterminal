@@ -31,7 +31,11 @@ and without a terminal: a codex that the user runs beside the cell's own is anot
 The two questions are asked one after the other, and Windows soon gives a number again. A process counts only when it started
 before the first of them, so one that got the number of a process seen earlier does not.
 The pane's own process has to be there still, and a parent that is not listed is none: without that, a process of an earlier
-owner of the number would pass for the pane's child.
+owner of the number would pass for the pane's child. A process whose start is unknown is
+left out with all below it, so only those are listed whose descent is certain.
+
+For a session that is opened again or has lost its terminal, nothing below its codex counts: a `codex exec` that the agent
+itself starts writes a conversation of its own.
 
 When a codex outside the session has the file open too, nothing is answered: which of the two only reads is not known.
 

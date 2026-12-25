@@ -76,6 +76,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   let first = 0;
   let second = 0;
   let sharing: number[] = [];
+  let betweenSharingMs = 0;
   let reader = 0;
 
   beforeAll(async () => {
@@ -98,7 +99,9 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
       await holding("Codex-x64.exe", [files.b]),
       await holding("editor.exe", [files.a, files.closed]),
     ];
-    sharing = [await holding("codex.exe", [files.shared]), await holding("codex-indexer.exe", [files.shared])];
+    const early = await holding("codex.exe", [files.shared]);
+    betweenSharingMs = Date.now();
+    sharing = [early, await holding("codex-indexer.exe", [files.shared])];
   }, LIVE_TIMEOUT_MS);
 
   beforeEach(async () => {
@@ -136,9 +139,10 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   it(
     "answers null when a codex that is not given has the file open too, as either may only read it",
     async () => {
-      const open = (pids: number[]) => windowsFilesOpenInCodex(pids, Date.now(), dir, "rollout-*.jsonl");
+      const open = (pids: number[], startedBy = Date.now()) => windowsFilesOpenInCodex(pids, startedBy, dir, "rollout-*.jsonl");
       expect(await open(sharing)).toEqual([files.shared]);
       expect(await open([...sharing.slice(0, 1), first])).toBeNull();
+      expect(await open(sharing, betweenSharingMs)).toBeNull();
     },
     LIVE_TIMEOUT_MS,
   );
