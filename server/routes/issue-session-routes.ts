@@ -148,7 +148,8 @@ async function goOnAsClaimed(
 ): Promise<IssueSession | string> {
   const clone = await deps.cloneOf(repo);
   if (clone === null) return noCloneText(repo);
-  const refusal = deps.reviewRefusal(repo, clone);
+  // As at its start: one that a session started may go without a reviewer, at the user's word.
+  const refusal = run.parent === null ? deps.reviewRefusal(repo, clone) : null;
   if (refusal !== null) return refusal;
   const { session, parent, worktree, branch, startedAtMs } = run;
   await deps.goOn({ repo, agent, run, clone }, goOnSeed({ repo, issue }, parent), noteSentTo(claim, session), startedAtMs + PROMPT_TYPED_WITHIN_MS);

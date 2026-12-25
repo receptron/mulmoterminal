@@ -180,6 +180,21 @@ it("is not tried once more when the server stopped right after its last try", as
   expect(saved()[0]?.detail).toContain("no reviewer");
 });
 
+it("needs a declared reviewer only when the queue itself had started it", async () => {
+  [world.limit, world.refusal] = [2, "o/r declares no reviewer"];
+  interrupted();
+  world.disk = [
+    ...saved(),
+    ...saved().map((item) => ({ ...item, issue: 8, run: item.run && { ...item.run, session: "s-8", worktree: "/wt/8", parent: null } })),
+  ];
+  restart();
+  await looked();
+  expect(saved()).toMatchObject([
+    { issue: 7, state: "running" },
+    { issue: 8, state: "queued", detail: expect.stringContaining("declares no reviewer") },
+  ]);
+});
+
 it("does not tell its starter what that took out itself", async () => {
   world.limit = 0;
   world.users.add("dispatcher");
