@@ -1,6 +1,6 @@
 // Which sessions' agents run, with or without a terminal here (#4308). A session goes on in tmux over a restart of the
 // server, and when its client is lost.
-import { tmuxAgentsHeld, tmuxHeldIfInstalled } from "../infra/process/tmux.js";
+import { tmuxAgentsHeld, tmuxHeldIfInstalled, tmuxIsPsmux } from "../infra/process/tmux.js";
 import type { SessionAgent } from "../../common/sessionAgent.js";
 import { endingAgents, hasEnded, isEnding } from "./pty/ending-ptys.js";
 import { ptys } from "./registry.js";
@@ -38,6 +38,8 @@ export interface HeldSessions {
 export interface HeldSessionsDeps {
   /** The sessions whose agent's pane tmux holds; null when it did not answer. */
   list: () => Promise<readonly string[] | null>;
+  /** What `list` names is an agent's own pane, and not only its session, which a shell beside it keeps as well. */
+  tellsAgents: () => boolean;
   /** The terminals here, by session. */
   clients: () => Iterable<readonly [string, Client]>;
   now: () => number;
@@ -106,7 +108,7 @@ export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
   const isSeen = async (session: string, attempts = SIGHT_ATTEMPTS): Promise<boolean> => {
     const isNewest = await lookOnce();
     if (isNewest === false && attempts > 1) return isSeen(session, attempts - 1);
-    return isNewest === true && held.has(session);
+    return isNewest === true && deps.tellsAgents() && held.has(session);
   };
   return {
     isSeen: (session) => isSeen(session),
@@ -124,7 +126,7 @@ export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
   };
 }
 
-export const heldSessions = createHeldSessions({ list: () => tmuxAgentsHeld(), clients: () => ptys, now: () => Date.now() });
+export const heldSessions = createHeldSessions({ list: () => tmuxAgentsHeld(), tellsAgents: () => !tmuxIsPsmux(), clients: () => ptys, now: () => Date.now() });
 
 export function isAtWorkOnHost(session: string): boolean {
   const client = ptys.get(session);

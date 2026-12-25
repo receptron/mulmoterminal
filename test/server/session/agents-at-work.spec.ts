@@ -9,9 +9,11 @@ const asked = (): Promise<Answer> => new Promise((resolve) => answers.push(resol
 type Client = { recordsExit?: boolean; reattached?: boolean };
 let clients: Map<string, Client>;
 let clock_ms: number;
-const heldNow = (): HeldSessions => createHeldSessions({ list: asked, clients: () => clients, now: () => clock_ms });
+let tellsAgents = true;
+const heldNow = (): HeldSessions => createHeldSessions({ list: asked, tellsAgents: () => tellsAgents, clients: () => clients, now: () => clock_ms });
 
 beforeEach(() => {
+  tellsAgents = true;
   answers = [];
   [clients, clock_ms] = [new Map(), 0];
 });
@@ -75,6 +77,14 @@ it.each<[string, Answer, Answer, boolean]>([
   const seeing = held.isSeen("s");
   answers[1]?.(own);
   expect(await seeing).toBe(isSeen);
+});
+
+it("sees no agent where only its session is named", async () => {
+  tellsAgents = false;
+  const held = heldNow();
+  const seeing = held.isSeen("s");
+  answers[0]?.(["s"]);
+  expect([await seeing, held.hasPane("s")]).toEqual([false, true]);
 });
 
 it.each<[string, Answer, Answer, boolean]>([

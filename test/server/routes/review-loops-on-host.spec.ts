@@ -7,10 +7,17 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
-const tmux = vi.hoisted(() => ({ held: null as string[] | null, slow: [] as Promise<string[] | null>[], sessions: [] as string[], asListed: () => {} }));
+const tmux = vi.hoisted(() => ({
+  held: null as string[] | null,
+  slow: [] as Promise<string[] | null>[],
+  sessions: [] as string[],
+  isPsmux: false,
+  asListed: () => {},
+}));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxAgentsHeld: async () => tmux.slow.shift() ?? tmux.held,
+  tmuxIsPsmux: () => tmux.isPsmux,
   tmuxHeldIfInstalled: async () => {
     tmux.asListed();
     return tmux.sessions;
@@ -176,6 +183,20 @@ it("closes no session of a reviewer of before by what another look at tmux found
   expect(close).not.toHaveBeenCalled();
   [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
   await lookAgain();
+});
+
+it("closes no reviewer of before under psmux, which names a session also when only a shell is left in it", async () => {
+  const reviewer = "df04f9eb-eeee-4fff-8000-011122223333";
+  const { adoptReviewer, closeIfOurs, runsOn } = reviewLoopsOnHost();
+  adoptReviewer({ ...loop, reviewer, workspace: null });
+  [tmux.isPsmux, tmux.held, tmux.sessions] = [true, [reviewer, NOWHERE], [reviewer]];
+  const close = vi.fn(() => "closed");
+  expect(await closeIfOurs(reviewer, close)).toBeNull();
+  // Its review goes on all the same.
+  expect([runsOn(reviewer), close.mock.calls]).toEqual([true, []]);
+  [tmux.held, tmux.sessions] = [[NOWHERE], []];
+  expect(await closeIfOurs(reviewer, close)).toBe("closed");
+  tmux.isPsmux = false;
 });
 
 it("closes one that was started here as it is told", async () => {

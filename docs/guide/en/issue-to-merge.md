@@ -287,7 +287,7 @@ implementer: keep the browser open, or hand the issue to a dispatcher.
 
 When an implementer's PR is **merged or closed**, MulmoTerminal closes, in order: its reviewer (cell and
 review worktree), its own cell, then its local worktree and local branch. The **remote branch stays**,
-so the PR still leads to it. A reviewer that had ended before a restart of the server is left alone, with its review worktree. A worktree with uncommitted changes or commits no remote has is **kept**,
+so the PR still leads to it. A reviewer that had ended before a restart of the server is left alone, with its review worktree. On Windows (psmux) that goes for every reviewer from before a restart, for MulmoTerminal cannot tell there whether it still runs or only your shell is left: close its cell yourself. A worktree with uncommitted changes or commits no remote has is **kept**,
 and the line says so.
 
 An implementer whose session **ended on its own** is left as it is, since its work can go on. The session that started it closes it when you
