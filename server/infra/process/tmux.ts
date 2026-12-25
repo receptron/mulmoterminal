@@ -53,6 +53,7 @@ import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
 import { readTextOrNull } from "./readTextOrNull.js";
 import { captureHistory, HISTORY_LIMIT_LINES } from "./tmux-history.js";
 import { PANE_MODE_FORMAT, parsePaneModeState, type PaneModeState } from "./tmux-pane-mode.js";
+import { WINDOWS_POWERSHELL_SEGMENTS, windowsSystemTool } from "./windows-powershell.js";
 import { PANE_EXIT_DIR_SEGMENTS, SESSION_AGENT_ENV, paneExitWrapped } from "./tmux-pane-exit.js";
 
 // Per HOME, so a server started on another one never sweeps or reconfigures this one's sessions (#3039).
@@ -522,15 +523,12 @@ export const tmuxHasSessionAsync = async (id: string): Promise<boolean> => (awai
 
 const PSMUX_PROBE_TIMEOUT_MS = 10_000;
 
-// By absolute path, so nothing on PATH can stand in for a tool that ends processes.
-const windowsSystemTool = (...segments: string[]): string => path.win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", ...segments);
-
 function psmuxSessionPidFile(id: string): string | null {
   return psmuxPidFile(path, psmuxDataDir(path, process.env, os.homedir()), SERVER_SOCKET, tmuxSessionName(id));
 }
 
 async function windowsProcessCreationTime(pid: number): Promise<string | null> {
-  const powershell = windowsSystemTool("WindowsPowerShell", "v1.0", "powershell.exe");
+  const powershell = windowsSystemTool(...WINDOWS_POWERSHELL_SEGMENTS);
   const command = `(Get-Process -Id ${pid}).StartTime.ToFileTimeUtc()`;
   const read = await spawnCaptureAsync(powershell, ["-NoProfile", "-NonInteractive", "-Command", command], { timeoutMs: PSMUX_PROBE_TIMEOUT_MS });
   return read.status === 0 ? read.stdout : null;

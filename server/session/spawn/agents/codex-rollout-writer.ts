@@ -2,18 +2,30 @@
 // open for as long as it runs, so the process that has it open for writing says whose it is.
 import path from "node:path";
 import { writersOf } from "../../../infra/process/open-files.js";
-import { listProcessDetails, type ProcessDetail } from "../../../infra/process/process-list.js";
+import { listProcessDetails } from "../../../infra/process/process-list.js";
+import { windowsCodexesWithOpen } from "../../../infra/process/windows-open-files.js";
+import { listWindowsProcesses } from "../../../infra/process/windows-process-list.js";
 import { tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
 import { childrenByParent, processTrees } from "../../list/session-cpu.js";
 import type { PtyEntry } from "../../types.js";
 
+interface RunningProcess {
+  pid: number;
+  ppid: number;
+  /** Null when it may not be read (Windows). */
+  command: string | null;
+}
+
 export interface WriterProbe {
   writers: (file: string) => Promise<number[] | null>;
-  listProcesses: () => Promise<ProcessDetail[] | null>;
+  listProcesses: () => Promise<RunningProcess[] | null>;
   panePids: (ofAgents: boolean) => Promise<Map<string, number[]> | null>;
 }
 
-const LIVE_PROBE: WriterProbe = { writers: writersOf, listProcesses: listProcessDetails, panePids: tmuxPanePidsBySessionAsync };
+const LIVE_PROBE: WriterProbe =
+  process.platform === "win32"
+    ? { writers: windowsCodexesWithOpen, listProcesses: listWindowsProcesses, panePids: tmuxPanePidsBySessionAsync }
+    : { writers: writersOf, listProcesses: () => listProcessDetails(), panePids: tmuxPanePidsBySessionAsync };
 
 /** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
  *  stdio serves only the program that started it. */
@@ -25,7 +37,8 @@ const isOption = (word: string): boolean => word.startsWith("-") && word !== "--
  *  subcommand follows its `codex`. The words come without the borders of the arguments, so an option's value or the
  *  program's path can be several words and hold a `codex` too: each one has to say so. In doubt it is the server, on
  *  purpose: that leaves the choice to timing, where the opposite would lose the session its own rollout. */
-function maybeSharedServer(command: string): boolean {
+function maybeSharedServer(command: string | null): boolean {
+  if (command === null) return true;
   const words = command.split(/\s+/);
   const at = words.lastIndexOf("app-server");
   if (at < 0) return false;
@@ -43,7 +56,7 @@ async function ownRoots(sessionId: string, terminal: OwnTerminal, probe: WriterP
   return (await probe.panePids(true))?.get(sessionId) ?? (await probe.panePids(false))?.get(sessionId);
 }
 
-/** True only when it is known: false where the writer cannot be named (no lsof, already closed) or serves several. */
+/** True only when it is known: false where the writer cannot be named (it cannot be asked, or has closed it) or serves several. */
 export async function isWrittenByAnother(sessionId: string, terminal: OwnTerminal, file: string, probe: WriterProbe = LIVE_PROBE): Promise<boolean> {
   const writers = new Set(await probe.writers(file));
   if (writers.size === 0) return false;

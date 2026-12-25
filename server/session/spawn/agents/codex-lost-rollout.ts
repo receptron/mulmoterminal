@@ -9,7 +9,8 @@ import type { PtyEntry } from "../../types.js";
 import { findRolloutOfAgentPane } from "./codex-open-rollout-recovery.js";
 
 // codex opens it with its first turn, which can be hours away.
-const LOOK_EVERY_MS = 10_000;
+// On Windows each look starts PowerShell twice.
+const LOOK_EVERY_MS = process.platform === "win32" ? 60_000 : 10_000;
 const untilNextLook = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS).unref());
 
 // Paths are claimed only by this process; the log also knows conversations other cells resumed.

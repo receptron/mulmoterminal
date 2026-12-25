@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The walk from a session to the rollout its processes hold open (#3283), with the three listings
 // injected: which pids are asked about, and that a listing nobody could take attributes nothing.
+import { posix } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { findOpenCodexRollout, findRolloutOfAgentPane, type OpenRolloutProbe } from "../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js";
 
@@ -22,6 +23,7 @@ const probeWith = (overrides: Partial<OpenRolloutProbe> = {}): OpenRolloutProbe 
   listPanePids: async () => new Map([[SID, [100]]]),
   listProcesses: async () => ROWS,
   openFiles: async () => ["/dev/ttys004", ROLLOUT],
+  paths: posix,
   canonical: (dir) => dir,
   ...overrides,
 });
