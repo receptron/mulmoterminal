@@ -2,6 +2,7 @@
 // one place rather than at each spawner.
 import { forgetSessionClosed } from "../closed-sessions.js";
 import { ptys } from "../registry.js";
+import { forgetTerminalLost } from "./lost-terminals.js";
 import type { PtyEntry } from "../types.js";
 import { messageOf } from "../../errors.js";
 
@@ -19,6 +20,7 @@ export function onPtyRegistered(next: PtyRegisteredListener | null): void {
 export function registerPty(sessionId: string, entry: PtyEntry): void {
   ptys.set(sessionId, entry);
   forgetSessionClosed(sessionId);
+  forgetTerminalLost(sessionId);
   try {
     listener?.(sessionId, entry);
   } catch (err) {

@@ -16,7 +16,7 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
 // The settings of a tmux that is found are written to the home.
 const scratch = takeScratchHome("mt-tmux-held-");
 afterAll(() => scratch.release());
-const { tmuxAgentDirs, tmuxAgentsHeld, tmuxHeldIfInstalled } = await import("../../../../server/infra/process/tmux.js");
+const { tmuxAgentDirs, tmuxAgentsHeld, tmuxHeldIfInstalled, tmuxPanePidsBySessionAsync } = await import("../../../../server/infra/process/tmux.js");
 const { spawnCaptureAsync } = await vi.importActual<typeof import("../../../../server/infra/process/spawnCapture.js")>(
   "../../../../server/infra/process/spawnCapture.js",
 );
@@ -48,6 +48,14 @@ it("counts a session's agent by its own pane, and not a shell left beside where 
   expect(reply.args.at(-1)).toBe(`#{?${LIVE_AND_RECORDED},#{session_name},}`);
   reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
   expect(await tmuxAgentsHeld()).toBeNull();
+});
+
+it("names the process of an agent's own pane, and not of a shell beside it", async () => {
+  reply.now = { status: 0, stdout: `\n41 mt-${ID}\n\n`, stderr: "" };
+  expect(await tmuxPanePidsBySessionAsync(true)).toEqual(new Map([[ID, [41]]]));
+  expect(reply.args.at(-1)).toBe(`#{?${LIVE_AND_RECORDED},#{pane_pid} #{session_name},}`);
+  reply.now = { status: 1, stdout: "", stderr: "protocol version mismatch" };
+  expect(await tmuxPanePidsBySessionAsync(true)).toBeNull();
 });
 
 it("says where each agent is known to be, and nothing for a tmux that did not answer", async () => {

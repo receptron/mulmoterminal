@@ -7,11 +7,13 @@ import {
   claimedAntigravityConversations,
   ptys,
 } from "../../../../../server/session/registry.js";
+import { forgetTerminalLost, noteTerminalLost } from "../../../../../server/session/pty/lost-terminals.js";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../../../server/session/activity/completion-hooks.js";
 
 // `remember` appends to the real ~/.mulmoterminal log; this records the calls instead. The reads go
 // through the same stub, so a second hook sees what the first one recorded.
-const mocks = vi.hoisted(() => ({ known: new Map<string, { conversationId: string; cwd: string }>(), calls: 0, scheduled: false }));
+const mocks = vi.hoisted(() => ({ known: new Map<string, { conversationId: string; cwd: string }>(), calls: 0, scheduled: false, held: new Set<string>() }));
+vi.mock("../../../../../server/session/agents-at-work.js", () => ({ heldSessions: mocks.held }));
 vi.mock("../../../../../server/session/registry.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../server/session/registry.js")>()),
   antigravityConversations: mocks.known,
@@ -33,10 +35,12 @@ beforeEach(() => {
   mocks.known.clear();
   mocks.calls = 0;
   mocks.scheduled = false;
+  mocks.held.clear();
   antigravityUncheckedSurvivors.clear();
   antigravityConfirmedConversations.clear();
   claimedAntigravityConversations.clear();
   unregisterCompletionHook(ID);
+  forgetTerminalLost(ID);
 });
 
 describe("bindAntigravityConversationFromHook", () => {
@@ -46,6 +50,22 @@ describe("bindAntigravityConversationFromHook", () => {
     expect(mocks.known.get(ID)).toEqual({ conversationId: CONV, cwd: "/w" });
     expect(claimedAntigravityConversations.has(CONV)).toBe(true);
     expect(antigravityConfirmedConversations.get(ID)).toBe(CONV);
+  });
+
+  it.each([
+    { agent: "antigravity", maps: true },
+    { agent: "shell", maps: false },
+  ])("maps a session that lost its terminal as a live one, by the agent it runs: $agent", ({ agent, maps }) => {
+    mocks.held.add(ID);
+    noteTerminalLost(ID, { cwd: "/w", agent } as never);
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(maps);
+    expect(mocks.known.get(ID)).toEqual(maps ? { conversationId: CONV, cwd: "/w" } : undefined);
+  });
+
+  it("takes nothing for a session that was closed after it lost its terminal", () => {
+    noteTerminalLost(ID, { cwd: "/w", agent: "antigravity" } as never);
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(false);
+    expect([mocks.calls, antigravityConfirmedConversations.has(ID), claimedAntigravityConversations.has(CONV)]).toEqual([0, false, false]);
   });
 
   // An agy started from inside the session inherits its id; its hooks come after the session's own.
