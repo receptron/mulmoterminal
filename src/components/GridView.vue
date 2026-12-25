@@ -761,11 +761,12 @@ async function placeLinkedSession(session: string, wanted: () => boolean): Promi
 // without a cell until they switched to Chat and back, or reloaded (Codex, PR #1193). This fires
 // on both: the first mount, and every return to /terminals from an overlay.
 watch(
-  onTerminalsRoute,
-  (onGrid) => {
+  // By name: from the office to the terminals is an arrival too, and the grid is in front all the while.
+  () => (onTerminalsRoute() ? router.currentRoute.value.name : null),
+  (screen) => {
     // A link brings its one cell to the front, so this arrival places no others.
-    if (onGrid) cameByLink = isGridLink(router.currentRoute.value);
-    if (onGrid && !cameByLink) void adoptUnplacedSessions();
+    if (screen !== null) cameByLink = isGridLink(router.currentRoute.value);
+    if (screen !== null && !cameByLink) void adoptUnplacedSessions();
   },
   { immediate: true },
 );

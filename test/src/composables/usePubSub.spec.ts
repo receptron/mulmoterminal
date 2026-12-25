@@ -45,6 +45,7 @@ describe("usePubSub connect callbacks", () => {
   });
 
   it("does not take a later subscriber's first connect for the socket's", () => {
+    usePubSub().subscribe("sessions", () => {})();
     connect();
     const told: boolean[] = [];
     const stop = usePubSub().onConnect((isFirst) => told.push(isFirst));

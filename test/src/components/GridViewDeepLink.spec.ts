@@ -197,6 +197,16 @@ describe("a link to a session the server started, which no cell holds", () => {
     expect(askedForUnplaced()).toBe(asked + 1);
   });
 
+  it("takes going to the office and back, by no link, for an arrival of its own", async () => {
+    await open(`/terminals?session=${sessionOf(3)}`, 0);
+    serve([started(1, true)]);
+    expect(askedForUnplaced()).toBe(0);
+    await router.push("/office");
+    await router.push("/terminals");
+    await flushPromises();
+    expect(shownCells()).toHaveLength(COUNT + 1);
+  });
+
   it("drops what an ordinary visit had asked for before the link, and what waited behind it", async () => {
     await open("/terminals", 0);
     await router.push("/overview");
