@@ -45,6 +45,7 @@ import { onScreenNow, type OnScreen } from "../composables/onScreen";
 import { useDirSuggest } from "../composables/useDirSuggest";
 import { useMissingDir, type StartInDir } from "../composables/useMissingDir";
 import { missingDirMode } from "../composables/missingDirMode";
+import { isImeConfirming } from "../composables/imeComposition";
 import type { MissingDirChoice as MissingDirAnswer } from "../../common/missingDir";
 import MissingDirChoice from "./MissingDirChoice.vue";
 import { dirSuggestKeyAction, type DirSuggestKey } from "./dirSuggestKeys";
@@ -280,11 +281,10 @@ const startHere = async (): Promise<void> => {
 };
 
 // One press is one action. Held, an Enter would answer the question it had just opened, or start again
-// in the folder a failed `git init` had left behind.
-function ignoreHeldEnter(event: KeyboardEvent): void {
-  if (!event.repeat) return;
-  event.preventDefault();
-  event.stopPropagation();
+// in the folder a failed `git init` had left behind. One that accepts an IME candidate is part of the typing.
+function ignoreUnmeantEnter(event: KeyboardEvent): void {
+  if (event.repeat) event.preventDefault();
+  if (event.repeat || isImeConfirming(event)) event.stopPropagation();
 }
 
 const missingDirNotice = computed(() => t(`missingDir.notice.${missingDirMode.value}`));
@@ -783,7 +783,7 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
   <div
     data-testid="cell-launch"
     class="flex min-h-0 flex-1 flex-col items-center justify-start gap-2 overflow-y-auto p-4"
-    @keydown.enter.capture="ignoreHeldEnter"
+    @keydown.enter.capture="ignoreUnmeantEnter"
   >
     <button
       v-if="cancellable"

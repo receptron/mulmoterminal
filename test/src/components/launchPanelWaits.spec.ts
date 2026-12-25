@@ -156,7 +156,7 @@ const createRemoteTree = async (): Promise<void> => {
 const WAITS = [
   { wait: "a typed folder being checked", ask: typeAndEnter, made: { cwd: "/typed", autoStart: true } },
   { wait: "a missing folder being made", ask: makeDirForAgent, made: { cwd: "/made", autoStart: true } },
-  { wait: "a missing folder being made for a launch command", ask: makeDirForCommand, made: { cwd: "/made" } },
+  { wait: "a missing folder being made for a launch command", ask: makeDirForCommand, made: { cwd: "/made", launcher: { index: 0, label: "Dev" } } },
   { wait: "a missing folder looked for and made without asking", ask: makeDirUnasked, made: { cwd: "/made", autoStart: true } },
   { wait: "a new worktree", ask: createTree, made: { cwd: NEW_TREE, autoStart: true } },
   { wait: "a worktree's tools", ask: openTree, made: { cwd: OLD_TREE, autoStart: true } },

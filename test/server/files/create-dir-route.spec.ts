@@ -96,7 +96,10 @@ describe("POST /api/create-dir", () => {
     const searchPath = process.env.PATH;
     process.env.PATH = path.join(home, "nothing-here");
     try {
-      expect(await post({ path: dir, gitInit: true })).toMatchObject({ status: 500, answer: { reason: "git-init" } });
+      expect(await post({ path: dir, gitInit: true })).toMatchObject({
+        status: 500,
+        answer: { reason: "git-init", detail: expect.stringContaining("installed") },
+      });
     } finally {
       process.env.PATH = searchPath;
     }

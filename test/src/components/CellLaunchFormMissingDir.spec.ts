@@ -4,6 +4,9 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { DIR_SUGGEST_ROUTE } from "../../../common/dirSuggest";
 import { CREATE_DIR_ROUTE } from "../../../common/missingDir";
 import { missingDirMode, saveMissingDirMode, setMissingDirMode } from "../../../src/composables/missingDirMode";
+import { SAFARI_IME_RACE_WINDOW_MS } from "../../../src/composables/useImeAwareEnter";
+import { resetImeComposition } from "../../../src/composables/imeComposition";
+import { holdClock } from "../../support/heldClock";
 import CellLaunchForm from "../../../src/components/CellLaunchForm.vue";
 
 const NEW_DIR = "/srv/new";
@@ -27,6 +30,7 @@ beforeEach(() => {
       if (pathname === DIR_SUGGEST_ROUTE && lookGate) await lookGate;
       if (pathname === DIR_SUGGEST_ROUTE) return { ok: true, json: async () => ({ exists: existing.has(searchParams.get("path") ?? ""), suggestions: [] }) };
       if (pathname === "/api/config") return { ok: true, status: 200, json: async () => body };
+      if (pathname === "/api/worktrees") return { ok: true, json: async () => ({ isGit: true, base: "main", worktrees: [] }) };
       if (pathname !== CREATE_DIR_ROUTE) return { ok: true, json: async () => ({}) };
       const answer = await createAnswer();
       return { ok: answer.ok, status: answer.status, json: async () => answer.body };
@@ -35,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetImeComposition();
   setMissingDirMode(undefined);
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
@@ -322,6 +327,27 @@ describe("a remembered answer", () => {
     expect(by(w, "missing-dir").exists()).toBe(false);
     expect(created()).toEqual([{ path: NEW_DIR, gitInit }]);
     expect(started(w)).toEqual([NEW_DIR]);
+  });
+
+  // Safari ends the composition first, so the Enter that accepted the candidate looks like any other.
+  it.each([
+    ["cell-dir-input", CREATE_DIR_ROUTE],
+    ["wt-task", "/api/worktrees/create"],
+  ])("does not take the Enter that accepts an IME candidate in %s as a start", async (field, route) => {
+    const clock = holdClock();
+    setMissingDirMode("create-git");
+    const w = await mountForm(field === "wt-task" ? { dir: "/repo" } : {});
+    if (field === "wt-task") await by(w, field).setValue("fix");
+    const requests = () => sent.filter((request) => request.route === route);
+    window.dispatchEvent(new Event("compositionstart"));
+    window.dispatchEvent(new Event("compositionend"));
+    await by(w, field).trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(requests()).toEqual([]);
+    clock.advance(SAFARI_IME_RACE_WINDOW_MS);
+    await by(w, field).trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(requests()).toHaveLength(1);
   });
 
   it("refuse makes nothing and says the folder is missing", async () => {

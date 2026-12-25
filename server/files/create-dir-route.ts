@@ -18,7 +18,11 @@ type CreateDirResult = { ok: true; cwd: string } | ({ ok: false } & CreateDirRef
 
 const refused = (reason: CreateDirFailure, detail: string): CreateDirResult => ({ ok: false, reason, detail });
 
-const gitInitProblem = (run: ToolRun): string | null => (run.end === "exit" && run.code === 0 ? null : run.stderr.trim() || run.end);
+const gitInitProblem = (run: ToolRun): string | null => {
+  if (run.end === "exit" && run.code === 0) return null;
+  if (run.end === "spawn-error") return "git could not be started; is it installed and on the server's PATH?";
+  return run.stderr.trim() || run.end;
+};
 
 // Where a server started from a git hook was told its repository is. Kept, `git init` would make the
 // repository there instead of in the new folder.

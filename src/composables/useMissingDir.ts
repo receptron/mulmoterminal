@@ -73,7 +73,7 @@ export function useMissingDir(typed: () => string, recheck: (path: string) => Pr
     problem.value = failed;
     if (!failed) start(asked);
     // Whether it failed or not the folder can be there now, and the form must not go on calling it missing.
-    await recheck(path);
+    void recheck(path);
     return failed === null;
   }
 
