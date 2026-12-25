@@ -23,7 +23,8 @@ export function noteEntered(where: Element): void {
 export const enteredIn = (screen: Element): boolean => entered.has(screen);
 
 // A form goes when it is saved or cancelled, so one still there was not. In a dialog without a form, a question written there
-// counts until it is sent or erased. A screen whose forms go with its page is marked.
+// counts until it is sent or erased. A screen whose forms go with its page is marked. A reload of a collection can put a new
+// form around the same draft: that one is not known here until something is typed in it.
 const FORM_LOST_BY_LEAVING = "[data-asks-before-leaving]";
 const writtenIn = new Set<Element>();
 const isUnsaved = (form: Element): boolean => form.isConnected && !(form instanceof HTMLTextAreaElement && form.value === "");

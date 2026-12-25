@@ -29,6 +29,8 @@ beside a terminal would take them over while it is hidden.
 - Going elsewhere in the app with a form open, for example from the palette: it leaves as before.
 - A row only added or taken out with its button, and a feed's address being typed.
 - What is typed in a view of a collection's own (an embedded page), which cannot be seen from outside.
+- A form that a reload of its collection takes down and puts back with what was typed: it does not ask until something more is
+  typed. The plugin would have to put off the reload while a form is open, as it does for live updates.
 - Reloading or closing the tab.
 - Opening another screen in the moment before the address is put right: that entry of the history is then
   replaced, and closing the other screen can go to the terminals instead of the office.
