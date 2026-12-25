@@ -161,10 +161,20 @@ describe("tmuxNewSessionArgs", () => {
   // #3272: agents only. A shell's status is its last command's, so it must not be recorded.
   it("starts the program under the exit recorder only when asked, its argv intact", () => {
     expect(args).not.toContain("/bin/sh");
-    const recording = tmuxNewSessionArgs("id1", "/bin/zsh", ["-lc", "exec codex"], "/proj", {}, { recordExit: true });
+    const recording = tmuxNewSessionArgs(
+      "id1",
+      "/bin/zsh",
+      ["-lc", "exec codex"],
+      "/proj",
+      { MULMOTERMINAL_PORT: "34567", MULMOTERMINAL_SESSION_ID: "abc" },
+      { recordExit: true },
+    );
     const dashdash = recording.indexOf("--");
     expect(recording[dashdash + 1]).toBe("/bin/sh");
     expect(recording.slice(-4)).toEqual(["mt-id1", "/bin/zsh", "-lc", "exec codex"]);
+    // What the user opens beside the program is told so by the session's own environment.
+    const given = ["-e", "MULMOTERMINAL_PORT=34567", "-e", "MULMOTERMINAL_SESSION_ID=abc", "-e", "MULMOTERMINAL_PROCESS=other"];
+    expect(recording.slice(0, dashdash).slice(-given.length)).toEqual(given);
   });
 
   it("passes no -e when there is no per-session environment", () => {

@@ -16,6 +16,12 @@ export const PANE_EXIT_DIR_SEGMENTS: readonly string[] = [".mulmoterminal", "pan
  *  its pane's running command is now the wrapper's `sh`, not the agent. */
 export const SESSION_AGENT_ENV = "MULMOTERMINAL_SESSION_AGENT";
 
+/** Tells the agent a session was started for from one that the user starts beside it: every pane of the session inherits the
+ *  session's variables, its id included. The session carries OTHER, and the agent alone is given AGENT. */
+export const PROCESS_ENV = "MULMOTERMINAL_PROCESS";
+export const PROCESS_OTHER = "other";
+const PROCESS_AGENT = "agent";
+
 /** The shell the wrapper runs under. Absolute, so a pane PATH that lost `/bin` still starts it. */
 const WRAPPER_SHELL = "/bin/sh";
 
@@ -33,16 +39,23 @@ export const EXIT_RECORDER_NAME = "mulmoterminal-exit-recorder";
 const WRAPPER_SCRIPT = [
   "n=$1; shift",
   "trap : INT QUIT",
-  '"$@"',
+  `${PROCESS_ENV}=${PROCESS_AGENT} "$@"`,
   "s=$?",
   `d="$HOME/${PANE_EXIT_DIR_SEGMENTS.join("/")}"`,
   'mkdir -p "$d" && printf %s "$s" > "$d/$n"',
   'exit "$s"',
 ].join("; ");
 
+/** What a session is created with. `env` is the session's, so every pane in it gets that. */
+interface PaneStart {
+  file: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
 /** The pane's program and argv with the recorder around them. */
-export function paneExitWrapped(sessionName: string, file: string, args: readonly string[]): { file: string; args: string[] } {
-  return { file: WRAPPER_SHELL, args: ["-c", WRAPPER_SCRIPT, EXIT_RECORDER_NAME, sessionName, file, ...args] };
+export function paneExitWrapped(sessionName: string, file: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): PaneStart {
+  return { file: WRAPPER_SHELL, args: ["-c", WRAPPER_SCRIPT, EXIT_RECORDER_NAME, sessionName, file, ...args], env: { ...env, [PROCESS_ENV]: PROCESS_OTHER } };
 }
 
 /** The recorded status, or null when the record says nothing usable. */

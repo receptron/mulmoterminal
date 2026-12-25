@@ -139,6 +139,24 @@ describe("spawnPty — the port a terminal can find this server on", () => {
   });
 });
 
+describe("spawnPty — which process of a cell this server itself is", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("does not hand it on", () => {
+    vi.stubEnv("MULMOTERMINAL_PROCESS", "other");
+    spawnPty("agy", [], EXISTING_CWD);
+    expect(envOf()).not.toHaveProperty("MULMOTERMINAL_PROCESS");
+  });
+
+  it("does not take one that the folder reserved", () => {
+    reserved = { MULMOTERMINAL_PROCESS: "other", ITS_OWN: "1" };
+    spawnPty("agy", [], EXISTING_CWD);
+    reserved = {};
+    expect(envOf()).toMatchObject({ ITS_OWN: "1" });
+    expect(envOf()).not.toHaveProperty("MULMOTERMINAL_PROCESS");
+  });
+});
+
 // psmux starts the pane's program with CreateProcessW itself, so a bare name whose only install is
 // a batch shim died at once and took the session with it (#3201). The resolution is resolve-bin's;
 // this pins that the tmux branch ASKS it, against the pane's environment, and hands every part of

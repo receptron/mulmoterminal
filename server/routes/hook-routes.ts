@@ -5,7 +5,7 @@
 import type { Express, Request, Response } from "express";
 import { SESSION_ID_RE } from "../config/env.js";
 import { isRecord } from "../../common/isRecord.js";
-import { antigravityHookBody, antigravityTurnPromptOf } from "../agents/antigravity/antigravity-hook.js";
+import { ANTIGRAVITY_PROCESS_HEADER, antigravityHookBody, antigravityTurnPromptOf, isOfOtherAntigravity } from "../agents/antigravity/antigravity-hook.js";
 import { bindAntigravityConversationFromHook } from "../session/spawn/agents/antigravity-hook-binding.js";
 import { copilotHookBody } from "../agents/copilot/copilot-hook.js";
 import { cursorHookBody } from "../agents/cursor/cursor-hook.js";
@@ -355,12 +355,18 @@ function handleTurnEnd(deps: HookDeps, sessionId: string, live: boolean, fields:
   if (live && fields.event === "StopFailure" && fields.errorType === "rate_limit") deps.onRateLimited?.(sessionId);
 }
 
+/** Which agent's hook it is, and whether that agent is one the user started beside the session's own. */
+interface HookSender {
+  agent: string;
+  isOther: boolean;
+}
+
 // Everything a hook from a session with a well-formed id sets off, in the order the comments below
 // depend on.
 async function handleSessionHook(
   deps: HookDeps,
   sessionId: string,
-  agent: string,
+  { agent, isOther }: HookSender,
   raw: Record<string, unknown>,
   body: Record<string, unknown>,
   fields: HookFields,
@@ -418,7 +424,7 @@ async function handleSessionHook(
   // Before the activity publish below for the same reason: a turn's first hook can be the moment its
   // conversation is known, and the cell's badges are read from it. Published here as well, since a
   // Stop on a cell already idle moves no flag and so publishes nothing below.
-  if (agent === "antigravity" && bindAntigravityConversationFromHook(sessionId, raw)) deps.publishActivity(sessionId);
+  if (agent === "antigravity" && !isOther && bindAntigravityConversationFromHook(sessionId, raw)) deps.publishActivity(sessionId);
   const turn: HookTurn = { source: hookTurnEndSource(agent), turnPrompt: agent === "antigravity" ? antigravityTurnPromptOf(raw) : undefined };
   handleActivityHook(deps, sessionId, turn, active, fields);
   await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);
@@ -456,7 +462,8 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
     // precondition for using it as a Firestore doc id and as push routing.
     console.warn(`[hook] ignoring ${event} — session id is not a canonical uuid`);
   }
-  if (sessionId) await handleSessionHook(deps, sessionId, agent, raw, body, fields);
+  const sender = { agent, isOther: isOfOtherAntigravity(readHeader(req.headers[ANTIGRAVITY_PROCESS_HEADER])) };
+  if (sessionId) await handleSessionHook(deps, sessionId, sender, raw, body, fields);
   res.json({ ok: true });
 }
 

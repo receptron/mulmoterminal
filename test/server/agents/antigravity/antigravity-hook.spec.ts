@@ -6,7 +6,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { antigravityHookBody, antigravityHookCommand, ANTIGRAVITY_HOOK_EVENTS } from "../../../../server/agents/antigravity/antigravity-hook.js";
+import {
+  antigravityHookBody,
+  antigravityHookCommand,
+  ANTIGRAVITY_HOOK_EVENTS,
+  isOfOtherAntigravity,
+} from "../../../../server/agents/antigravity/antigravity-hook.js";
 
 const AGY_OWN_ID = "11723809-6245-4649-a089-d243228ab19b";
 const base = { conversationId: AGY_OWN_ID, workspacePaths: ["/w", "/other"], modelName: "gemini-3.8-flash-high" };
@@ -50,6 +55,17 @@ describe("antigravityHookBody", () => {
   });
 });
 
+describe("isOfOtherAntigravity", () => {
+  it.each([
+    { said: "other", other: true },
+    { said: "agent", other: false },
+    { said: "", other: false },
+    { said: undefined, other: false },
+  ])("answers $other for $said", ({ said, other }) => {
+    expect(isOfOtherAntigravity(said)).toBe(other);
+  });
+});
+
 describe.skipIf(process.platform === "win32")("antigravityHookCommand under sh", () => {
   let dir = "";
   const record = (): string => path.join(dir, "curl.log");
@@ -77,12 +93,16 @@ describe.skipIf(process.platform === "win32")("antigravityHookCommand under sh",
     }).toString();
   };
 
+  /** What curl takes for headers: the arguments that follow a `-H`. */
+  const sentHeaders = (): string[] => {
+    const args = fs.readFileSync(record(), "utf8").split("\n");
+    return args.filter((_arg, i) => args[i - 1] === "-H");
+  };
+
   it("posts the payload with the session and port from the environment, and answers agy on stdout", () => {
     const stdout = run("Stop", { MULMOTERMINAL_SESSION_ID: "sid-1", MULMOTERMINAL_PORT: "4321" });
     const sent = fs.readFileSync(record(), "utf8");
-    expect(sent).toContain("x-mt-agent:antigravity");
-    expect(sent).toContain("x-mt-hook:Stop");
-    expect(sent).toContain("x-mt-session:sid-1");
+    expect(sentHeaders()).toEqual(expect.arrayContaining(["x-mt-agent:antigravity", "x-mt-hook:Stop", "x-mt-session:sid-1"]));
     expect(sent).toContain("http://127.0.0.1:4321/api/hook");
     expect(sent).toContain('{"conversationId":"x"}');
     expect(JSON.parse(stdout)).toEqual({ decision: "" });
@@ -90,7 +110,17 @@ describe.skipIf(process.platform === "win32")("antigravityHookCommand under sh",
 
   it("keeps an environment value with spaces as one argument", () => {
     run("Stop", { MULMOTERMINAL_SESSION_ID: "a b -X DELETE", MULMOTERMINAL_PORT: "4321" });
-    expect(fs.readFileSync(record(), "utf8").split("\n")).toContain("x-mt-session:a b -X DELETE");
+    expect(sentHeaders()).toContain("x-mt-session:a b -X DELETE");
+  });
+
+  it.each(ANTIGRAVITY_HOOK_EVENTS)("says on %s which of the session's processes it runs in", (event) => {
+    const headerOf = (env: Record<string, string>): string | undefined => {
+      run(event, { MULMOTERMINAL_SESSION_ID: "sid-1", MULMOTERMINAL_PORT: "4321", ...env });
+      return sentHeaders().find((header) => header.startsWith("x-mt-process:"));
+    };
+    expect(headerOf({ MULMOTERMINAL_PROCESS: "agent" })).toBe("x-mt-process:agent");
+    expect(headerOf({ MULMOTERMINAL_PROCESS: "other" })).toBe("x-mt-process:other");
+    expect(headerOf({})).toBe("x-mt-process:");
   });
 
   it("answers PreInvocation with an empty object", () => {

@@ -17,7 +17,7 @@ import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../../common/isRecord.js";
 import { symlinkFreeWriteTarget } from "../../infra/fs/symlink-guard.js";
 import { readAntigravityConfig, writeAntigravityConfig } from "./antigravity-config-file.js";
-import { ANTIGRAVITY_HOOK_EVENTS, antigravityHookCommand } from "./antigravity-hook.js";
+import { ANTIGRAVITY_HOOK_EVENTS, antigravityHookCommand, antigravityHookCommandWithoutProcess } from "./antigravity-hook.js";
 
 const CUSTOMIZATION_DIR = ".agents";
 
@@ -33,13 +33,19 @@ interface HookHandler {
   timeout: number;
 }
 
-export function ourAntigravityHook(): Record<string, unknown> {
+function hookOf(commandOf: typeof antigravityHookCommand): Record<string, unknown> {
   const handlers = ANTIGRAVITY_HOOK_EVENTS.map((event): [string, HookHandler[]] => [
     event,
-    [{ type: "command", command: antigravityHookCommand(event), timeout: HOOK_TIMEOUT_S }],
+    [{ type: "command", command: commandOf(event), timeout: HOOK_TIMEOUT_S }],
   ]);
   return { enabled: true, ...Object.fromEntries(handlers) };
 }
+
+export const ourAntigravityHook = (): Record<string, unknown> => hookOf(antigravityHookCommand);
+
+/** Whether an entry reports our turns: the one written now, or the one that a folder which cannot be written still has. */
+export const isWorkingAntigravityHook = (entry: unknown): boolean =>
+  [antigravityHookCommand, antigravityHookCommandWithoutProcess].some((commandOf) => isDeepStrictEqual(entry, hookOf(commandOf)));
 
 /** The merged file, or null for "do not write": not a JSON object (not ours to rewrite), or ours is
  *  already current (rewriting anyway would churn the file on every spawn). */
