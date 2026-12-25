@@ -89,6 +89,7 @@ import { mountDropRoutes } from "../routes/drop-routes.js";
 import { mountAttachmentRoutes } from "../routes/attachment-routes.js";
 import { mountOpenDirRoute } from "../files/open-dir.js";
 import { mountDirSuggestRoute } from "../files/dir-suggest-route.js";
+import { mountCreateDirRoute } from "../files/create-dir-route.js";
 import { mountRevealRoute } from "../files/reveal.js";
 import { mountOpenFileRoute } from "../files/open-file.js";
 import { mountGitRemoteRoute } from "../git/gitRemote.js";
@@ -669,6 +670,12 @@ function mountCellPathRoutes(app: Express, isAllowedOrigin: AppRouteDeps["isAllo
   mountNpmPackageRoute(app, { isAllowedOrigin });
 }
 
+// The launch form's Working directory field: is it there, which subdirectories complete it, and making it.
+function mountLaunchDirRoutes(app: Express): void {
+  mountDirSuggestRoute(app);
+  mountCreateDirRoute(app);
+}
+
 function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
   mountHookRoute(app, {
     setWorking: deps.setWorking,
@@ -725,8 +732,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
   // Directory-scoped reads for a terminal cell: scripts, skills, dir config, git status,
   // PR phase, resolved header, custom sound. All keyed by ?cwd= (see routes/dir-routes.ts).
   mountDirRoutes(app);
-  // The launch form's Working directory field: is it there, and which subdirectories complete it.
-  mountDirSuggestRoute(app);
+  mountLaunchDirRoutes(app);
   mountPlayfulMediaRoutes(app);
   mountSkillCatalogRoutes(app, { evals: { spawnSession: deps.spawnIssueSession } });
   mountLibraryRoutes(app, { promote: { spawnSession: deps.spawnIssueSession, isAllowedOrigin: deps.isAllowedOrigin } });

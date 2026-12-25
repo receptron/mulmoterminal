@@ -1,3 +1,4 @@
+import { missingDirJa } from "./missingDir/ja";
 import { launchMcpGroupsJa } from "./launchMcpGroups/ja";
 import type { Messages } from "./messages";
 import { usageViewJa } from "./usageView/ja";
@@ -561,8 +562,9 @@ export const ja: Messages = {
       "{agent} は起動するとすぐ Issue の本文を実行し、ツールの使用も自動で承認します。Issue を書ける人なら誰でも、その動きを左右できます。",
   },
 
+  missingDir: missingDirJa,
+
   launch: {
-    dirMissing: "このフォルダはありません。ここでは起動できません。",
     dirSuggestions: "一致するフォルダ",
     resumeFilterAria: "会話を絞り込む",
     resumeFilterPlaceholder: "題名で絞り込む",

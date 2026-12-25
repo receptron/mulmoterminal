@@ -57,7 +57,7 @@ async function flipEach(controls: DOMWrapper<HTMLInputElement>[], expectChecked:
 const SECTIONS: [string, Component, number, number][] = [
   ["TerminalKeysSection", TerminalKeysSection, 4, 2],
   ["GitHubSection", GitHubSection, 2, 0],
-  ["SessionSection", SessionSection, 7, 0],
+  ["SessionSection", SessionSection, 7, 1],
 ];
 
 describe.each(SECTIONS)("%s, when the save is refused", (_name, section, boxCount, selectCount) => {

@@ -1,11 +1,12 @@
 // The Working directory field's suggestions and its "this folder is not there" refusal: asked
 // for only once typing has paused, accepted from the keyboard, and never shown for text the
 // user has already typed past.
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import type { AgentPick } from "../../../common/customAgents";
 import { DIR_SUGGEST_ROUTE, type DirSuggestResponse } from "../../../common/dirSuggest";
 import { DIR_SUGGEST_IDLE_MS } from "../../../src/composables/useDirSuggest";
+import { setMissingDirMode } from "../../../src/composables/missingDirMode";
 
 const CellLaunchForm = (await import("../../../src/components/CellLaunchForm.vue")).default;
 
@@ -159,7 +160,21 @@ describe("the Working directory suggestions", () => {
   });
 });
 
-describe("a Working directory that does not exist", () => {
+it.each(["ask", "create", "create-git"])("a missing Working directory keeps the play button once typing pauses, with the setting on %s", async (mode) => {
+  setMissingDirMode(mode);
+  onTestFinished(() => setMissingDirMode(undefined));
+  const w = await mountForm();
+  await typeInto(w, "/srv/nope");
+  await idle();
+  expect(w.find('[data-testid="cell-dir-missing"]').exists()).toBe(true);
+  expect(w.get('[data-testid="cell-dir-go"]').attributes("disabled")).toBeUndefined();
+});
+
+// What the other modes do is CellLaunchFormMissingDir.spec.ts.
+describe("a Working directory that does not exist, with the setting on refuse", () => {
+  beforeEach(() => setMissingDirMode("refuse"));
+  afterEach(() => setMissingDirMode(undefined));
+
   it("says so and disables the play button once typing pauses", async () => {
     const w = await mountForm();
     await typeInto(w, "/srv/nope");

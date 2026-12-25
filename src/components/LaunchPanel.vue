@@ -50,7 +50,7 @@ const emit = defineEmits<{
   (e: "start", value: { dir: string | null; pick: AgentPick; choice: LaunchChoice | null; account: string | null }, asked?: OnScreen): void;
   (e: "resume", value: ResumeRequest, asked?: OnScreen): void;
   (e: "run", value: RunCommand): void;
-  (e: "launch", value: LaunchPick): void;
+  (e: "launch", value: LaunchPick, asked?: OnScreen): void;
   (e: "start-remote", value: RemoteStart, asked?: OnScreen): void;
   (e: "resume-remote", value: RemoteResume): void;
   (e: "remove-preset", value: string): void;
@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
       @start="(value, asked) => emit('start', { dir: value, pick: pickedAgent, choice: launchChoice, account }, asked)"
       @resume="(value, asked) => emit('resume', value, asked)"
       @run="(value) => emit('run', value)"
-      @launch="(value) => emit('launch', value)"
+      @launch="(value, asked) => emit('launch', value, asked)"
       @remove-preset="(value) => emit('remove-preset', value)"
       @retry-config="emit('retry-config')"
       @close="emit('close')"
