@@ -17,19 +17,21 @@ const LIVE_PROBE: WriterProbe = { writers: writersOf, listProcesses: listProcess
 
 /** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
  *  stdio serves only the program that started it. */
-const servesSeveral = (args: readonly string[]): boolean => /(?:^| )--listen[ =](?!stdio)\S/.test(args.join(" "));
+const servesSeveral = (words: readonly string[]): boolean => /(?:^| )--listen[ =](?!stdio)\S/.test(words.join(" "));
 
-/** Whether a command can be that server. A prompt is in the command line too and can say the same words, so nothing but
- *  options may come before the subcommand. Any option may have a value: one that is not known to must not make a shared
- *  server another's, which would lose the session its own rollout, where the opposite only leaves the choice to timing. */
+const isOption = (word: string): boolean => word.startsWith("-") && word !== "--";
+
+/** Whether a command can be that server: false only when it is clearly another one, that is when a prompt or another
+ *  subcommand follows its `codex`. The words come without the borders of the arguments, so an option's value or the
+ *  program's path can be several words and hold a `codex` too: each one has to say so. In doubt it is the server, on
+ *  purpose: that leaves the choice to timing, where the opposite would lose the session its own rollout. */
 function maybeSharedServer(command: string): boolean {
   const words = command.split(/\s+/);
-  const args = words.slice(words.findIndex((word) => path.basename(word) === "codex") + 1);
-  const at = args.indexOf("app-server");
+  const at = words.lastIndexOf("app-server");
   if (at < 0) return false;
-  const before = args.slice(0, at);
-  const onlyOptions = !before.includes("--") && before.every((word, i) => word.startsWith("-") || before[i - 1]?.startsWith("-"));
-  return onlyOptions && servesSeveral(args.slice(at));
+  const afterEachCodex = words.slice(1, at + 1).filter((_word, i) => path.basename(words[i] ?? "").startsWith("codex"));
+  const isOtherCommand = afterEachCodex.length > 0 && afterEachCodex.every((word) => word !== "app-server" && !isOption(word));
+  return !isOtherCommand && servesSeveral(words);
 }
 
 type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };

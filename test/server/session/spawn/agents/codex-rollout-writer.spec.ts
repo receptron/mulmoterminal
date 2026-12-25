@@ -40,6 +40,7 @@ describe("isWrittenByAnother", () => {
     { whose: "the session's own agent", writers: [OWN_CODEX], another: false },
     { whose: "a codex started outside", writers: [OUTSIDE_CODEX], another: true },
     { whose: "a codex in another pane of the session", writers: [BESIDE_CODEX], another: true },
+    { whose: "two others", writers: [OUTSIDE_CODEX, BESIDE_CODEX], another: true },
     { whose: "the session's own and another", writers: [OUTSIDE_CODEX, OWN_CODEX], another: false },
     { whose: "the server that every codex shares", writers: [SHARED_SERVER], another: false },
     { whose: "the shared server and another", writers: [SHARED_SERVER, OUTSIDE_CODEX], another: false },
@@ -68,7 +69,18 @@ describe("isWrittenByAnother", () => {
     { command: "codex app-server daemon pid-update-loop", shared: false },
     { command: "codex app-server --listener x", shared: false },
     { command: "codex exec explain app-server --listen unix://", shared: false },
-    { command: "codex exec run codex app-server --listen unix://", shared: false },
+    { command: "codex review app-server --listen unix://", shared: false },
+    { command: 'codex -c model = "gpt-5" app-server --listen unix://', shared: true },
+    { command: "/opt/my codex files/codex app-server --listen unix://", shared: true },
+    { command: "codex -c developer_instructions=Use codex for reviews app-server --listen ws://127.0.0.1:1", shared: true },
+    { command: "codex -c developer_instructions=a -- b app-server --listen unix://", shared: true },
+    { command: "/opt/codex-aarch64-apple-darwin -c x=Use codex for reviews app-server --listen unix://", shared: true },
+    { command: "/opt/codex test app-server builds/codex app-server --listen unix://", shared: true },
+    { command: "/opt/other-name app-server --listen unix://", shared: true },
+    { command: "/opt/codex-aarch64-apple-darwin app-server --listen unix://", shared: true },
+    // Not that server, but not clearly another command either.
+    { command: "codex exec run codex app-server --listen unix://", shared: true },
+    { command: "codex --search exec explain app-server --listen unix://", shared: true },
     { command: "codex explain app-server --listen unix://", shared: false },
   ])("takes `$command` for a shared server: $shared", async ({ command, shared }) => {
     const listProcesses = async () => [row(OUTSIDE_CODEX, 1, command)];
