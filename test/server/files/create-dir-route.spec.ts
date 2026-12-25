@@ -1,7 +1,8 @@
 // @vitest-environment node
 //
 // POST /api/create-dir against a real directory tree and a real git (#4354).
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import fs from "node:fs/promises";
 import express from "express";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -68,6 +69,15 @@ describe("POST /api/create-dir", () => {
     }
     expect(existsSync(path.join(dir, ".git", "HEAD"))).toBe(true);
     expect(existsSync(elsewhere)).toBe(false);
+  });
+
+  // Windows refuses a mkdir of a drive's root, so a folder right under one must not ask for it.
+  it("does not ask for the parent of a folder whose parent is there", async () => {
+    const mkdir = vi.spyOn(fs, "mkdir");
+    const dir = path.join(home, "alone");
+    await post({ path: dir, gitInit: false });
+    expect(mkdir.mock.calls.map(([made]) => made)).toEqual([dir]);
+    mkdir.mockRestore();
   });
 
   it("refuses a request with no path", async () => {

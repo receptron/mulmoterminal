@@ -25,9 +25,7 @@ const gitInitProblem = (run: ToolRun): string | null => (run.end === "exit" && r
 const GIT_PLACE_VARIABLES = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_INDEX_FILE"]);
 const envWithoutGitPlace = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_PLACE_VARIABLES.has(name)));
 
-/** Whether this call made the folder itself, and not only its parents: somebody else may have since the form looked. */
-async function makeFolder(dir: string): Promise<boolean> {
-  await fs.mkdir(path.dirname(dir), { recursive: true });
+async function makeLeaf(dir: string): Promise<boolean> {
   try {
     await fs.mkdir(dir);
     return true;
@@ -37,6 +35,18 @@ async function makeFolder(dir: string): Promise<boolean> {
     await fs.mkdir(dir, { recursive: true });
     return false;
   }
+}
+
+/** Whether this call made the folder itself, and not only its parents: somebody else may have since the form looked.
+ *  The parents only when one is missing: Windows refuses even a recursive mkdir of a drive's root. */
+async function makeFolder(dir: string): Promise<boolean> {
+  try {
+    return await makeLeaf(dir);
+  } catch (err) {
+    if (!hasErrnoCode(err) || err.code !== "ENOENT") throw err;
+  }
+  await fs.mkdir(path.dirname(dir), { recursive: true });
+  return makeLeaf(dir);
 }
 
 // A folder that was already there is opened as it is and never turned into a repository.

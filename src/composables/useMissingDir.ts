@@ -1,7 +1,7 @@
 import { onScopeDispose, readonly, ref, shallowRef, watch } from "vue";
 import { CREATE_DIR_ROUTE, isCreateDirRefusal, type CreateDirFailure, type CreateDirRequest, type MissingDirChoice } from "../../common/missingDir";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
-import { missingDirMode, saveMissingDirMode } from "./missingDirMode";
+import { missingDirMode, saveMissingDirMode, sinceThisPick } from "./missingDirMode";
 import { onScreenNow, type OnScreen } from "./onScreen";
 
 /** What to start once the folder is there, told the screen it was asked for on. */
@@ -89,10 +89,11 @@ export function useMissingDir(typed: () => string, recheck: (path: string) => Pr
   async function choose(choice: MissingDirChoice, remember: boolean): Promise<void> {
     const missing = waiting.value;
     if (!missing || creating.value) return;
+    const newestPick = sinceThisPick();
     if (choice === "refuse") waiting.value = null;
     else if (!(await create({ ...missing, asked: onScreenNow() }, choice))) return;
     // Another answer given in Settings while the folder was made is the newer one.
-    if (remember && missingDirMode.value === "ask") await saveMissingDirMode(choice, { explain: false });
+    if (remember && newestPick()) await saveMissingDirMode(choice, { explain: false });
   }
 
   return { waiting: readonly(waiting), creating: readonly(creating), problem: readonly(problem), open, choose, sinceNow };

@@ -279,6 +279,14 @@ const startHere = async (): Promise<void> => {
   await startInTargetDir((asked) => startAt(path, asked));
 };
 
+// One press is one action. Held, an Enter would answer the question it had just opened, or start again
+// in the folder a failed `git init` had left behind.
+function ignoreHeldEnter(event: KeyboardEvent): void {
+  if (!event.repeat) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 const missingDirNotice = computed(() => t(`missingDir.notice.${missingDirMode.value}`));
 const dirInput = ref<HTMLInputElement | null>(null);
 // The answered buttons are gone, and the keyboard with them, when the form is still here afterwards.
@@ -772,7 +780,11 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
 </script>
 
 <template>
-  <div data-testid="cell-launch" class="flex min-h-0 flex-1 flex-col items-center justify-start gap-2 overflow-y-auto p-4">
+  <div
+    data-testid="cell-launch"
+    class="flex min-h-0 flex-1 flex-col items-center justify-start gap-2 overflow-y-auto p-4"
+    @keydown.enter.capture="ignoreHeldEnter"
+  >
     <button
       v-if="cancellable"
       type="button"

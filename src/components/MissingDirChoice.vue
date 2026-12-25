@@ -14,11 +14,6 @@ onMounted(() => {
   if (props.takeKeyboard) firstChoice.value?.focus();
 });
 
-// The Enter that opened this can still be held down, and a button answers each repeat with a click.
-const ignoreHeldKey = (event: KeyboardEvent): void => {
-  if (event.repeat) event.preventDefault();
-};
-
 const BUTTON =
   "inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-elevated px-2.5 py-1 font-sans text-[12px] text-fg enabled:hover:border-accent enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40";
 </script>
@@ -30,7 +25,6 @@ const BUTTON =
     :aria-label="t('missingDir.question', { path })"
     class="flex flex-col items-center gap-2 rounded-md border border-border bg-deep px-3 py-2.5"
     @keydown.esc.prevent.stop="emit('choose', 'refuse', false)"
-    @keydown.enter="ignoreHeldKey"
   >
     <span class="max-w-full break-all text-center font-sans text-[12px] text-fg">{{ t("missingDir.question", { path }) }}</span>
     <span class="flex flex-wrap justify-center gap-1.5">

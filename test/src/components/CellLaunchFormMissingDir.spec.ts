@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { DIR_SUGGEST_ROUTE } from "../../../common/dirSuggest";
 import { CREATE_DIR_ROUTE } from "../../../common/missingDir";
-import { missingDirMode, setMissingDirMode } from "../../../src/composables/missingDirMode";
+import { missingDirMode, saveMissingDirMode, setMissingDirMode } from "../../../src/composables/missingDirMode";
 import CellLaunchForm from "../../../src/components/CellLaunchForm.vue";
 
 const NEW_DIR = "/srv/new";
@@ -260,6 +260,22 @@ describe("an answer given in Settings meanwhile", () => {
     expect(missingDirMode.value).toBe("refuse");
   });
 
+  it("is not undone when it went back to asking either", async () => {
+    let release = () => {};
+    createAnswer = () => new Promise((resolve) => (release = () => resolve({ ok: true, status: 200, body: {} })));
+    const w = await mountForm();
+    await press(w, "cell-dir-go");
+    await by(w, "missing-dir-remember").setValue(true);
+    await press(w, "missing-dir-create");
+    w.unmount();
+    await saveMissingDirMode("refuse");
+    await saveMissingDirMode("ask");
+    release();
+    await flushPromises();
+    expect(saved()).toEqual([{ missingDir: "refuse" }, { missingDir: "ask" }]);
+    expect(missingDirMode.value).toBe("ask");
+  });
+
   it("takes away a question still open", async () => {
     const w = await mountForm();
     await press(w, "cell-dir-go");
@@ -327,7 +343,13 @@ describe("a remembered answer", () => {
     await press(w, "cell-dir-go");
     expect(by(w, "missing-dir-problem").text()).toContain("no git");
     expect(by(w, "cell-dir-missing").exists()).toBe(false);
-    await press(w, "cell-dir-go");
+    // An Enter still held from the first start is not another one.
+    const field = by(w, "cell-dir-input");
+    field.element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(started(w)).toBeUndefined();
+    await field.trigger("keydown", { key: "Enter" });
+    await flushPromises();
     expect(created()).toHaveLength(1);
     expect(started(w)).toEqual([NEW_DIR]);
   });
