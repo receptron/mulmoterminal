@@ -506,7 +506,9 @@ it("starts no agent in the terminal of its session while a shell is left there",
   world.held?.push(session);
   world.shells = [session];
   await server();
-  await passed(() => expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("Close that cell first") }));
+  await passed(() =>
+    expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringMatching(/a shell in its cell[^]*close that cell first/) }),
+  );
   expect(world.spawned).toEqual([]);
 });
 

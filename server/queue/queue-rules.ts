@@ -231,10 +231,11 @@ export const isTooOften = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?
 export const isAskedAgain = ({ run }: QueuedIssue): boolean => run?.timesGoneOn === 0;
 
 const LEFT_OPEN = "Its session was opened again before MulmoTerminal went on with it, so it is left to you.";
-const MAY_GO_ON = `${LEFT_OPEN} To have it gone on with, close that cell first.`;
+/** Ends what is said of one that can be gone on with. It goes once that is over. */
+export const CLOSE_CELL_FIRST = " To have it gone on with, close that cell first.";
 
 /** The user, or a page by itself, opened its session again before its turn came: it is theirs, as one opened while it is held. */
-export const openedAgain = (item: QueuedIssue, pr: PrState | null): QueuedIssue => standing(hold(item, "session-ended", MAY_GO_ON), pr);
+export const openedAgain = (item: QueuedIssue, pr: PrState | null): QueuedIssue => standing(hold(item, "session-ended", LEFT_OPEN + CLOSE_CELL_FIRST), pr);
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>
@@ -270,15 +271,16 @@ export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: str
 
 /** What became of the pull request of one that nobody follows any more, since its implementer had stopped. */
 export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
-  if (pr !== null && pr !== "OPEN" && item.detail === MAY_GO_ON) return ended(item, pr === "MERGED" ? "merged" : "closed", LEFT_OPEN);
+  const detail = item.detail?.replace(CLOSE_CELL_FIRST, "") ?? null;
+  if (pr === "MERGED" && detail === LEFT_OPEN) return done(item, detail);
   if (pr === "MERGED")
     return done(
       item,
-      item.detail === null
+      detail === null
         ? `It was merged after its implementer had stopped, so nothing was closed. See whether ${item.run?.worktree ?? ""} is still there.`
-        : `It was merged after its implementer had stopped. What was left before: ${item.detail}`,
+        : `It was merged after its implementer had stopped. What was left before: ${detail}`,
     );
-  return pr === "CLOSED" && item.held !== "closed-unmerged" ? hold(item, "closed-unmerged", item.detail) : item;
+  return pr === "CLOSED" && item.held !== "closed-unmerged" ? hold(item, "closed-unmerged", detail) : item;
 }
 
 /** The implementer as the watch follows it, from what was saved of it; one whose end is known is not looked at any more. */

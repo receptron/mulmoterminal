@@ -10,6 +10,7 @@ import { repoForDir } from "../git/forge-support.js";
 import { requireWorktreeOf } from "../git/worktree-identity.js";
 import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
 import { issueQueueOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
+import { CLOSE_CELL_FIRST } from "../queue/queue-rules.js";
 import { isSameRealPath } from "../infra/fs/canonical-path.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
 import type { AbsentEnds } from "../queue/queue-pass.js";
@@ -83,7 +84,8 @@ const goOnOnHost =
     const claim = claimLaunch(worktree);
     try {
       if (claim.contended) throw new Error(`something is being started in ${worktree}`);
-      if (!(await isGoneOnHost(session))) throw new Error(`something of session ${session} is still there, such as a shell in its cell. Close that cell first`);
+      if (!(await isGoneOnHost(session)))
+        throw new Error(`something of session ${session} may still be there, such as a shell in its cell.${CLOSE_CELL_FIRST}`);
       await requireWorktreeOf({ clone, repo, branch }, worktree);
       await requireNoAgentIn(worktree);
       await implementerSpawn(spawnIssueSession, worktreeGitRoots, true)(agent, worktree, seed, session, onSeedSent, typeSeedUntilMs);

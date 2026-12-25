@@ -119,6 +119,12 @@ describe("a slot whose session may have been closed", () => {
     expect(conn.reconnectsOf(S)).toEqual([]);
   });
 
+  it("does not take a session back that another page took over", () => {
+    const ws = attach();
+    ws.onmessage?.(frame({ type: "superseded" }));
+    expect(conn.reconnectsOf(S)).toEqual([]);
+  });
+
   it("goes on with a session that began here", () => {
     const ws = attach({ sessionId: null });
     expect(goesOn()).toBe(false);

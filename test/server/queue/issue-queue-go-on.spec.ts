@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
-import { isSavedQueue, MAX_TIMES_GONE_ON } from "../../../server/queue/queue-rules.js";
+import { CLOSE_CELL_FIRST, isSavedQueue, MAX_TIMES_GONE_ON } from "../../../server/queue/queue-rules.js";
 import { MAX_FAILED_STARTS } from "../../../common/issueQueue.js";
 import { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 import {
@@ -189,6 +189,17 @@ it.each([
     expect([world.running.has("s-7"), removeWorktree.mock.calls.length]).toEqual([true, 0]);
     world.disk = before;
   }
+});
+
+it.each(["MERGED", "CLOSED"] as const)("does not go on saying how to have it gone on with once its pull request was %s", async (state) => {
+  goOn.mockRejectedValue(new Error(`a shell is left.${CLOSE_CELL_FIRST}`));
+  interrupted();
+  for (let time = 0; time < MAX_FAILED_STARTS; time += 1) await settled();
+  expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining(CLOSE_CELL_FIRST) });
+  world.pr = { number: 3, state };
+  world.now += 60 * 60_000;
+  await settled();
+  expect(saved()[0]).toMatchObject({ held: state === "CLOSED" ? "closed-unmerged" : null, detail: expect.stringMatching(/a shell is left\.$/) });
 });
 
 it("waits for GitHub to say what became of its pull request, but not for ever, and tells its starter then", async () => {
