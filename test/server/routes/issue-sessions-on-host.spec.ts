@@ -492,14 +492,12 @@ it("starts the session of one that was interrupted again, where it was, and tell
   expect(world.worktreeOf.at(-1)).toEqual([{ clone: "/clone", repo: "o/r", branch: "issue/7" }, "/wt/7"]);
 });
 
-it("only follows the session when the user has opened it again first, and types nothing into it", async () => {
+it("leaves the session to the user when they have opened it again first, and types nothing into it", async () => {
   const session = await interrupted();
   leaveSaved({ state: "queued" });
   world.held?.push(session);
   await server();
-  await passed(() =>
-    expect(saved()[0]).toMatchObject({ state: "running", run: { session, isAssigned: false }, detail: expect.stringContaining("Look at its cell") }),
-  );
+  await passed(() => expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("opened again") }));
   expect([world.typed, world.spawned]).toEqual([[], []]);
 });
 

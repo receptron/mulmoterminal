@@ -86,3 +86,14 @@ export function runningFor(
 export function startedMessage(entry: IssueSession, running: number, limit: number): string {
   return `Started ${entry.agent} session ${entry.session} on ${entry.repo}#${entry.issue} in ${entry.worktree}. It runs the issue to merge and asks the user its own questions in its cell. ${running} of ${limit} implementers are running.`;
 }
+
+const superseded = new WeakSet<IssueSession>();
+/** What is still to be said of it is no longer so: work went on in the same session. */
+export const isSuperseded = (entry: IssueSession): boolean => superseded.has(entry);
+
+/** Follows an implementer in the place of the one that had its session before. */
+export function followInstead(sessions: Map<string, IssueSession>, entry: IssueSession): void {
+  const before = sessions.get(entry.session);
+  if (before !== undefined && before !== entry) superseded.add(before);
+  sessions.set(entry.session, entry);
+}

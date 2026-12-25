@@ -128,8 +128,10 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   is held as before (`isByQueue`): what was saved does not say who is to be told of it.
 - **Its pull request is looked at first.** One that ended meanwhile is handed to the watch, which closes what is left and tells the starter. The time from which it is followed is from before that look. That needs no place.
 - **Never beside another**: its worktree has to be that branch's still, and nobody else at work in it. Nothing of its own old session may be left either: a shell beside the agent would get the prompt.
-- **A session that was opened again before its turn came is followed and not typed into** (`reopened`), whether the user did that or a page by itself. It may be on another branch, lack the review tools, or have
-  the user typing in it. The card says that it may not have been told, with the text to give it.
+- **A session that was opened again before its turn came is the user's** (`openedAgain`), as one that is opened while its issue is held: neither followed nor typed into. It may be on another branch, lack the
+  review tools, or have the user typing in it. The issue is held with that reason. The first pass comes at once after the start, so that a page seldom comes first.
+- **A pull request that GitHub does not answer for** keeps the work waiting, for a computer that has just started may not be connected. After a long while it is given up like one that was interrupted too often.
+- **A session that ended is not closed by the one that started it** unless the user says so: its worktree is what the work goes on in.
 - **Nothing of it is closed while it is about to go on**: `closeIssueSession` is refused then, going on waits for a close under way, and a notice of the earlier end that was not delivered yet is dropped.
 - **Only so many times by itself** (`MAX_TIMES_GONE_ON`): work that takes the computer down would do so for ever. Then it is handed to the watch like one whose session ended, which tells the starter and leaves it to the user, whose press starts the count again.
 - **No other start on such an issue**: `startIssueSession` is told that the queue goes on with it.

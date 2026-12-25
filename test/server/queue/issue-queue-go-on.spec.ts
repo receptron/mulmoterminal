@@ -1,8 +1,9 @@
 // @vitest-environment node
 // The issue queue goes on with work that a stop of the server interrupted (#4308).
 import { beforeEach, expect, it, vi } from "vitest";
-import { MAX_TIMES_GONE_ON } from "../../../server/queue/queue-rules.js";
+import { isSavedQueue, MAX_TIMES_GONE_ON } from "../../../server/queue/queue-rules.js";
 import { MAX_FAILED_STARTS } from "../../../common/issueQueue.js";
+import { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 import {
   USER,
   INSIDE,
@@ -146,21 +147,54 @@ it.each(["MERGED", "CLOSED"] as const)("settles one whose pull request is %s wit
   expect(goOn).not.toHaveBeenCalled();
 });
 
-it("follows one whose session was opened again before its turn, and asks the user to see to it", async () => {
-  world.limit = 0;
+it("leaves one whose session was opened again before its turn to the user, also while GitHub was asked", async () => {
   interrupted();
+  prOf.mockImplementationOnce(async () => {
+    world.running.add("s-7");
+    return { number: 3, state: "MERGED" };
+  });
   await settled();
-  world.running.add("s-7");
+  expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("opened again") });
+  expect([goOn.mock.calls.length, world.sessions.size]).toEqual([0, 0]);
+  await world.queue.startHeld(onPage(7));
   await settled();
-  expect(saved()[0]).toMatchObject({ state: "running", run: { session: "s-7", isAssigned: false, timesGoneOn: 0 } });
-  expect(await world.queue.list()).toContain("Look at its cell");
-  expect(goOn).not.toHaveBeenCalled();
+  expect([heldAs(7), goOn.mock.calls.length]).toEqual(["session-ended", 0]);
   world.running.delete("s-7");
-  await looked();
-  expect(heldAs(7)).toBe("session-ended");
-  world.limit = 1;
+  await world.queue.startHeld(onPage(7));
+  await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
+});
+
+it("waits for GitHub to say what became of its pull request, but not for ever, and tells its starter then", async () => {
+  interrupted();
+  world.pr = PR_UNREADABLE;
   await settled();
-  expect(goOn).not.toHaveBeenCalled();
+  world.now += 29 * 60_000;
+  await settled();
+  expect(stateOf(7)).toBe("queued");
+  world.now += 60_000;
+  await settled();
+  for (let time = 0; time < 20; time += 1) await looked();
+  expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("for a long time") });
+  expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("ended"));
+});
+
+it("does not settle a merged one while its last implementer is being closed", async () => {
+  interrupted();
+  world.pr = { number: 3, state: "MERGED" };
+  world.closing.set("o/r#7", Promise.resolve());
+  await settled();
+  expect([stateOf(7), world.sessions.size]).toEqual(["queued", 0]);
+});
+
+it("can still be read after a direct start of one that had failed too often is cut short", async () => {
+  await world.queue.idle();
+  world.running.delete("s-7");
+  world.disk = saved().map((item) => ({ ...item, state: "starting", failedStarts: MAX_FAILED_STARTS }));
+  world.limit = 0;
+  restart();
+  await settled();
+  expect(isSavedQueue(world.disk)).toBe(true);
+  expect(stateOf(7)).toBe("queued");
 });
 
 it("waits until the close of its last implementer is over", async () => {

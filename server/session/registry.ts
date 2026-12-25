@@ -379,6 +379,8 @@ export function markSessionPlaced(id: string): void {
 /** Its agent was started anew, so a cell it had before says nothing any more. */
 export function unmarkPlaced(id: string): void {
   placedSessions.delete(id);
+  // How it was to be shown then says nothing either.
+  unplacedSessions.delete(id);
 }
 const PLACED_SESSIONS_FILE = path.join(MULMOTERMINAL_HOME, "placed-sessions.json");
 export const placedSessionsHydrated = hydrateIdLog(PLACED_SESSIONS_FILE, placedSessions);

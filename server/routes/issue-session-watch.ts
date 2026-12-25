@@ -3,7 +3,7 @@
 // the user — and types what changed into the session that started it. That session never polls; the
 // progress lives here, not in its context (#3403, decision 1).
 import { messageOf } from "../errors.js";
-import type { IssueSession } from "./issueSessions.js";
+import { isSuperseded, type IssueSession } from "./issueSessions.js";
 import { PR_UNREADABLE, watchMessage, watchStep, type ImplementerObservation } from "./issueSessionWatch.js";
 import { closeAgainText } from "./issueSessionClose.js";
 import type { HoldNotice } from "./holdNotice.js";
@@ -84,9 +84,7 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   const { parent } = entry;
   if (parent === null) return;
   const text = `${watchMessage(entry, step.event)}${closed}`;
-  // Work that goes on in the same session makes what is said here untrue.
-  const isSuperseded = (): boolean => (deps.sessions.get(entry.session) ?? entry) !== entry;
-  const parentGone = (): boolean => !deps.isRunning(parent) || isSuperseded();
+  const parentGone = (): boolean => !deps.isRunning(parent) || isSuperseded(entry);
   // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
   const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
   telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));

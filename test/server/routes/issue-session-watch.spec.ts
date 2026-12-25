@@ -4,7 +4,7 @@
 // implementer's failure stopping the look at the others.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { startIssueSessionWatch, watchIssueSessions, type IssueSessionWatchDeps } from "../../../server/routes/issue-session-watch.js";
-import type { IssueSession } from "../../../server/routes/issueSessions.js";
+import { followInstead, type IssueSession } from "../../../server/routes/issueSessions.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 
 const entry = (session: string, issue: number, parent: string | null = "parent"): IssueSession => ({
@@ -118,12 +118,16 @@ describe("watchIssueSessions", () => {
 
   it("says no more that one ended once its work goes on in the same session", async () => {
     running.delete("s-1");
+    const first = entry("s-1", 7);
+    sessions.set("s-1", first);
     await watchIssueSessions(deps());
     const isOver = deliver.mock.calls[0]?.[2];
     expect(isOver?.()).toBe(false);
     sessions.delete("s-1");
     expect(isOver?.()).toBe(false);
-    sessions.set("s-1", entry("s-1", 7));
+    sessions.set("s-1", first);
+    followInstead(sessions, entry("s-1", 7));
+    sessions.delete("s-1");
     expect(isOver?.()).toBe(true);
   });
 

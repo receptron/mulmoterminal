@@ -15,7 +15,16 @@ import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQue
 import { askedDuring, type StartClaim, type StartedBy, type StartRecords } from "../queue/start-claims.js";
 import { messageOf } from "../errors.js";
 import { nameOf, nextRun } from "../queue/queue-rules.js";
-import { limitRefusal, parseStartRequest, runningCount, runningFor, startedMessage, type IssueSession, type StartRequest } from "./issueSessions.js";
+import {
+  followInstead,
+  limitRefusal,
+  parseStartRequest,
+  runningCount,
+  runningFor,
+  startedMessage,
+  type IssueSession,
+  type StartRequest,
+} from "./issueSessions.js";
 
 type StartedWork = StartIssueWorkResult & Partial<SpawnedSession>;
 
@@ -147,7 +156,7 @@ async function goOnAsClaimed(
     ...{ session, parent, repo, issue, agent, worktree, branch, startedAtMs },
     ...{ finished: null, blockedTold: false, prUnreadable: 0 },
   };
-  deps.sessions.set(session, entry);
+  followInstead(deps.sessions, entry);
   if (parent !== null) deps.recordSpawn(session, parent);
   deps.markVisible(session, agent, false);
   return entry;

@@ -101,6 +101,18 @@ describe("a slot whose session may have been closed", () => {
     expect([goesOn(), opening()]).toEqual([true, null]);
   });
 
+  it("shows the session again once its agent was started anew, but only where the earlier one was seen to end", () => {
+    const ws = attach();
+    conn.reconnectEnded(S);
+    expect(lastSocket()).toBe(ws);
+    ws.onmessage?.(frame({ type: "exit", exitCode: 0 }));
+    conn.reconnectEnded(OTHER);
+    expect(lastSocket()).toBe(ws);
+    conn.reconnectEnded(S);
+    expect(lastSocket()).not.toBe(ws);
+    expect(new URL(lastSocket().url).searchParams.get("session")).toBe(S);
+  });
+
   it("goes on with a session that began here", () => {
     const ws = attach({ sessionId: null });
     expect(goesOn()).toBe(false);

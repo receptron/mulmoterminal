@@ -156,7 +156,7 @@ That session becomes the **dispatcher**:
 |---|---|
 | its PR was **merged** | Starts the next queued issue. MulmoTerminal has already closed that implementer and its reviewer, and removed its worktree unless it held uncommitted or unpushed work. |
 | its PR was **closed** without merging | Tells you, and anything kept (a worktree with uncommitted or unpushed work). Starts the next one, but does not retry that issue unless you ask. |
-| its **session ended** | Tells you, closes that implementer, starts the next one. |
+| its **session ended** | Tells you, and starts the next one. You go on with it from its card on the [Overview](#queue), or say that it is to be closed. |
 | it is **waiting for the user** | Tells you which issue and which cell. It never answers for you. |
 
 The agent is `claude` unless you name another — "use codex for the implementers" in the same message
@@ -180,7 +180,7 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
 - After a restart of MulmoTerminal or of the computer it goes on: an implementer that still runs is followed again, one whose
   PR was merged meanwhile counts as done, and one that went down with it is started again in its own conversation, worktree and branch, and told to go
   on from where it stopped. It waits for a place like any other. After three times you are asked first. When its cell was opened again before that, which an open page does by itself,
-  MulmoTerminal follows it but does not type into it: a card asks you to look, and shows the text to give it.
+  it is left to you: a card says so. Go on there yourself, or close that cell and press **Go on with the work**.
 - The **Overview** lists what is worked on, what is next and what was done last, for every project together. An issue that
   needs your word is a card at the top, with your questions.
 - When it is not certain that an implementer had its first prompt, such a card says so: MulmoTerminal stopped or lost the cell before it was typed, or the agent took too long to be ready for it.
@@ -288,8 +288,8 @@ review worktree), its own cell, then its local worktree and local branch. The **
 so the PR still leads to it. A worktree with uncommitted changes or commits no remote has is **kept**,
 and the line says so.
 
-An implementer whose session **ended on its own** is left for the session that started it, which closes
-it — no other session may. One you have opened again meanwhile is yours, and stays open. It will not close an implementer that is still at work unless forced, and a
+An implementer whose session **ended on its own** is left as it is, since its work can go on. The session that started it closes it when you
+say so — no other session may. One you have opened again meanwhile is yours, and stays open. It will not close an implementer that is still at work unless forced, and a
 dispatcher forces it only when you say so.
 
 The dispatcher's own cell stays open when it is done; close it like any other.

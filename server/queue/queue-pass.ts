@@ -6,25 +6,27 @@ import type { SavedMap } from "../infra/fs/saved-map.js";
 import { NO_SUCH_ISSUE, type IssueFacts } from "../git/issue-facts.js";
 import type { BranchPr } from "../git/pr-of-branch.js";
 import type { IssueStarter } from "../routes/issue-session-routes.js";
-import type { IssueSession } from "../routes/issueSessions.js";
+import { followInstead, type IssueSession } from "../routes/issueSessions.js";
 import { PR_UNREADABLE } from "../routes/issueSessionWatch.js";
 import {
   followed,
   isToGoOn,
   forgetOldDone,
   givenUp,
-  isGivenUp,
+  isTooOften,
   isPromptOverdue,
   noSuchText,
   notStarted,
   put,
-  reopened,
+  openedAgain,
   settledMeanwhile,
   standing,
   startFailed,
   stopped,
   takenUp,
+  TOO_OFTEN,
   unanswered,
+  UNREADABLE_TOO_LONG,
   waiting,
 } from "./queue-rules.js";
 import type { StoppedLooks } from "./stopped-looks.js";
@@ -43,6 +45,8 @@ export interface QueuePassDeps {
   isRunning: (session: string) => boolean;
   /** Its starter may send to it again. */
   recordSpawn: (child: string, parent: string) => void;
+  /** The issues, by key, whose last implementer is being closed. */
+  closing: ReadonlyMap<string, unknown>;
   now: () => number;
   /** The server is going down: nothing more is started. */
   isStopping: () => boolean;
@@ -60,7 +64,7 @@ const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change): Pr
 export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, item: QueuedIssue): void {
   const entry = followed(item);
   if (entry === null) return;
-  deps.sessions.set(entry.session, entry);
+  followInstead(deps.sessions, entry);
   if (entry.parent !== null) deps.recordSpawn(entry.session, entry.parent);
 }
 
@@ -72,24 +76,51 @@ async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<vo
   if (pr !== PR_UNREADABLE) await record(deps, item, (seen) => standing(seen, pr?.state ?? null));
 }
 
+/** Not while its last implementer is being closed, which would put that one back. */
 const followAs =
   (deps: QueuePassDeps, change: Change): Change =>
   (item) => {
+    if (deps.closing.has(issueKey(item))) return item;
     const next = change(item);
     follow(deps, next);
     return next;
   };
 
+const UNREADABLE_FOR_MS = 30 * 60_000;
+/** Since when GitHub has not said what became of the pull request. */
+const unreadableSince = new WeakMap<QueuedIssue, number>();
+
+/** A computer that has just started may not be connected yet. One that GitHub never answers for is the user's. */
+function notRead(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
+  const since = unreadableSince.get(item) ?? deps.now();
+  if (deps.now() - since >= UNREADABLE_FOR_MS)
+    return record(
+      deps,
+      item,
+      followAs(deps, (seen) => givenUp(seen, UNREADABLE_TOO_LONG)),
+    );
+  return record(deps, item, (seen) => {
+    const told = unanswered(seen);
+    unreadableSince.set(told, since);
+    return told;
+  });
+}
+
 /** Its pull request may have ended while nobody looked: that is settled without a place, too. */
 async function goOnWith(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const { run } = item;
   if (run === null) return;
-  if (deps.isRunning(run.session)) return record(deps, item, followAs(deps, reopened));
   const sinceMs = deps.now();
   const pr = await deps.prOf(item.repo, run.branch, run.startedAtMs);
-  if (pr === PR_UNREADABLE) return record(deps, item, unanswered);
+  if (deps.isRunning(run.session)) return record(deps, item, openedAgain);
+  if (pr === PR_UNREADABLE) return notRead(deps, item);
   if (pr !== null && pr.state !== "OPEN") return record(deps, item, followAs(deps, settledMeanwhile));
-  if (isGivenUp(item)) return record(deps, item, followAs(deps, givenUp));
+  if (isTooOften(item))
+    return record(
+      deps,
+      item,
+      followAs(deps, (seen) => givenUp(seen, TOO_OFTEN)),
+    );
   if (deps.isStopping() || !deps.starter().hasPlace()) return;
   const said = await deps.starter().goOn(item, sinceMs);
   if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));

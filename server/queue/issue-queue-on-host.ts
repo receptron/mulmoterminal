@@ -9,9 +9,8 @@ import type { IssueStarter } from "../routes/issue-session-routes.js";
 import type { IssueSession } from "../routes/issueSessions.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import { heldSessions, isAtWorkOnHost } from "../session/agents-at-work.js";
-import { messageOf } from "../errors.js";
 import { keepForWork } from "../session/kept-for-work.js";
-import { devTerminalCwdsHydrated, placedSessionsHydrated, unplacedSessionsHydrated } from "../session/registry.js";
+import { devTerminalCwdsHydrated, placedSessionsHydrated, unmarkPlaced, unplacedSessionsHydrated } from "../session/registry.js";
 import { showQuietly } from "../session/unplaced-announce.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { keepLoneAgents, readLoneAgentsAgain } from "../session/lone-agents.js";
@@ -47,8 +46,10 @@ function savedImplementers(file: string): (session: string) => boolean {
 }
 
 /** For a server that stopped before it had written down that the session is still to get its cell. One that had one stays as it is. */
-async function showAgain({ session, worktree }: IssueRun, agent: TerminalAgent): Promise<void> {
+async function showAgain({ session, worktree, timesGoneOn }: IssueRun, agent: TerminalAgent): Promise<void> {
   await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated, devTerminalCwdsHydrated]);
+  // The cell on record may be the one it had before it was interrupted. A page that shows it already gives it no other.
+  if (timesGoneOn !== undefined) unmarkPlaced(session);
   showQuietly(session, agent, worktree);
 }
 
@@ -75,12 +76,11 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
 }
 
 /** Looks again a while after each pass ends, so a slow gh never runs two at once. */
-export function startIssueQueue(queue: Pick<IssueQueueOnHost, "pass" | "notReady">): void {
+export function startIssueQueue(queue: Pick<IssueQueueOnHost, "pass">): void {
   readLoneAgentsAgain();
-  // At once, since nothing can be started before it. A pass does it again when it fails.
-  queue.notReady().catch((err: unknown) => console.error(`[issue-queue] ${messageOf(err)}`));
   const pass = (): void => {
     void queue.pass().finally(() => setTimeout(pass, PASS_INTERVAL_MS).unref());
   };
-  setTimeout(pass, PASS_INTERVAL_MS).unref();
+  // At once: a page that opens would start the interrupted sessions itself, and nobody would tell them to go on.
+  pass();
 }

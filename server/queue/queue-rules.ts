@@ -176,7 +176,7 @@ export function claimed(
   { nowMs, from, isByQueue }: { nowMs: number; from: string | null; isByQueue: boolean },
 ): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null, isByQueue };
+  return { ...item, agent: request.agent, state: "starting", failedStarts: isByQueue ? item.failedStarts : 0, run: null, held: null, detail: null, isByQueue };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
@@ -206,7 +206,7 @@ export const MAX_TIMES_GONE_ON = 3;
  *  has begun. A start that a session had asked for is not made again then: nothing says any more who is to be told of it. */
 function cutOff(item: QueuedIssue): QueuedIssue {
   const { run } = item;
-  const back: QueuedIssue = { ...item, state: "queued", held: null };
+  const back: QueuedIssue = { ...item, state: "queued", failedStarts: Math.min(item.failedStarts, MAX_FAILED_STARTS - 1), held: null };
   if (run !== null) return { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, detail: withoutPromptUnsure(item) };
   return item.isByQueue === true ? { ...back, beganAtMs: null, detail: null } : hold(item, "server-stopped");
 }
@@ -221,19 +221,19 @@ export const nextRun = (run: IssueRun, sinceMs: number): IssueRun => ({
 /** The watch sees to the rest, as for one that runs: its pull request ended while it was interrupted. */
 export const settledMeanwhile = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running" });
 
-/** It has been gone on with too often. The watch finds that nobody works on it, tells its starter and leaves it to the user. */
-export const givenUp = (item: QueuedIssue): QueuedIssue => ({
-  ...item,
-  state: "running",
-  detail: `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`,
-});
-export const isGivenUp = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
+export const TOO_OFTEN = `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`;
+export const UNREADABLE_TOO_LONG = "GitHub did not say for a long time what became of its pull request, so it was not gone on with.";
+/** It is not gone on with by itself. The watch finds that nobody works on it, tells its starter and leaves it to the user. */
+export const givenUp = (item: QueuedIssue, why: string): QueuedIssue => ({ ...item, state: "running", detail: why });
+export const isTooOften = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
 
-/** The user, or a page by itself, opened its session again before its turn came: it is followed, and the user sees to it that it goes on. */
-export const reopened = (item: QueuedIssue): QueuedIssue => {
-  const { run } = item;
-  return run === null ? item : takenUp({ ...item, state: "running", detail: null, run: { ...run, isAssigned: false, timesGoneOn: run.timesGoneOn ?? 0 } });
-};
+/** The user, or a page by itself, opened its session again before its turn came: it is theirs, as one opened while it is held. */
+export const openedAgain = (item: QueuedIssue): QueuedIssue =>
+  hold(
+    item,
+    "session-ended",
+    "Its session was opened again before MulmoTerminal went on with it, so it is left to you. To have it gone on with, close that cell first.",
+  );
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>
