@@ -1,4 +1,5 @@
-import type { ConnStatus } from "./useTerminalConnections";
+import { isRemoteHost } from "../components/remoteCell";
+import type { ConnStatus, ConnTarget } from "./useTerminalConnections";
 import { sessionExitOf } from "./serverMessage";
 import { paneModeOf } from "../../common/paneModeFrame";
 import { heatFrameOf, type HeatLevel } from "../../common/playfulEffects";
@@ -19,6 +20,8 @@ export interface ConnViewState {
   sessionEnded: boolean;
   /** A command slot's command ended (or failed to start). Kept on the slot so a remounted cell offers "Run again". */
   commandExited: boolean;
+  /** Another page took the session over, where it goes on: this slot must not take it back by itself. */
+  isElsewhere?: boolean;
 }
 
 /** A slot that has not heard from its socket yet. */
@@ -34,11 +37,23 @@ export const initialConnView = (serverCwd: string | null): ConnViewState => ({
   commandExited: false,
 });
 
-/** A session the server ended, or one that failed to start (`error`), marks the slot; a lost client does not.
- *  On a command's slot any exit or failed start also marks the command ended. */
+/** For every frame that ends the connection. A session the server ended, or one that failed to start (`error`), marks the slot; a lost client does not.
+ *  On a command's slot any exit or failed start (`isCommand`) also marks the command ended. */
 export function applySessionExit(view: ConnViewState | undefined, msg: Record<string, unknown>, isCommand = false): void {
+  if (view && msg.type === "superseded") view.isElsewhere = true;
+  else delete view?.isElsewhere;
   if (view && (msg.type === "error" || sessionExitOf(msg).sessionEnded)) view.sessionEnded = true;
   if (view && isCommand) view.commandExited = true;
+}
+
+/** The slot saw an agent of this session of this server's end. One that another page took over goes on there. */
+export function endedHere(
+  slot: { sawExit: boolean; knownSessionId: string | null; target: Pick<ConnTarget, "command" | "remoteHost" | "sessionId"> },
+  view: ConnViewState | undefined,
+  session: string,
+): boolean {
+  const { sawExit, knownSessionId, target } = slot;
+  return sawExit && !view?.isElsewhere && !target.command && !isRemoteHost(target.remoteHost) && (knownSessionId ?? target.sessionId) === session;
 }
 
 /** Output is what clears it: the server sends `session` before it spawns, so that frame proves nothing runs. */

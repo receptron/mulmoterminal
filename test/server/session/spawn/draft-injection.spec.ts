@@ -87,10 +87,11 @@ describe("the word that the first prompt was sent", () => {
     ["codex", (entry) => attachCodexAutoRun(entry as never, "run me"), 1000],
   ])("comes for %s with the submit, not with the paste", (_agent, attach, beforePaste_ms) => {
     const t = target();
-    const onPromptSent = vi.fn();
-    attach(Object.assign(t.entry, { onPromptSent }))(READY);
+    const [onPromptPasted, onPromptSent] = [vi.fn(), vi.fn()];
+    attach(Object.assign(t.entry, { onPromptPasted, onPromptSent }))(READY);
+    expect(onPromptPasted).not.toHaveBeenCalled();
     vi.advanceTimersByTime(beforePaste_ms);
-    expect([t.writes.length, onPromptSent.mock.calls.length]).toEqual([1, 0]);
+    expect([t.writes.length, onPromptPasted.mock.calls.length, onPromptSent.mock.calls.length]).toEqual([1, 1, 0]);
     vi.advanceTimersByTime(SUBMIT_MS);
     expect([t.writes.length, onPromptSent.mock.calls.length]).toEqual([2, 1]);
   });

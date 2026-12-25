@@ -5,6 +5,7 @@
 // GUI-started chat gets, which is why spawnSeededSession is not reused as it stands. What each
 // agent needs to get there differs (codex and copilot take a flag, cursor's file has to be written
 // and approved first), so each has its own entry, kept in step with its cell in ws-routes.ts.
+import { awaitFirstPrompt } from "../own-text.js";
 import { startAlone } from "../alone-in-dir.js";
 import { giveNoCellBeside } from "../replaced-in-dir.js";
 import { randomUUID } from "node:crypto";
@@ -36,6 +37,8 @@ export interface IssueSessionSpawnDeps {
   reserveWorktreeEnv: (cwd: string) => Promise<void>;
   /** Bind a new session to an account before it spawns, so its spawn runs on that login (#2215). */
   bindAccount: (agent: AccountAgent, sessionId: string, accountId: string) => Promise<void>;
+  /** The conversation to resume of a session that was started here before, or null when there is none. */
+  conversationOf: (agent: TerminalAgent, sessionId: string, cwd: string) => Promise<string | null>;
   newSessionId?: () => string;
 }
 
@@ -63,6 +66,8 @@ export interface IssueSessionOptions {
   /** More paths codex's sandbox may write (the worktree's git metadata, for an implementer). The
    *  other agents ignore it. */
   writableRoots?: readonly string[];
+  /** In the conversation `sessionId` had, where that is still there (claude, codex, copilot). */
+  goesOn?: boolean;
   /** Fail rather than start beside another agent in the directory. */
   alone?: boolean;
 }
@@ -88,6 +93,8 @@ interface SpawnRequest {
   networkAccess: boolean;
   neverAsk: boolean;
   writableRoots: readonly string[];
+  /** The conversation it goes on with; null for a new one. */
+  resume: string | null;
 }
 
 /** Answers the terminal the seed is still to be typed into, if it is: the other agents get it as an argument. */
@@ -135,15 +142,15 @@ const directoryGroupsSpawn =
 // A Record over the agents, so hosting a new one is a type error here rather than an issue start
 // that silently spawns Claude under its name.
 const AGENT_SPAWN: Record<TerminalAgent, AgentSpawn> = {
-  claude: async ({ sessionId, cwd, seed, run, claudePermissionMode, claudeAllowedTools, allTools }, deps) =>
+  claude: async ({ sessionId, cwd, seed, run, claudePermissionMode, claudeAllowedTools, allTools, resume }, deps) =>
     deps.spawnClaudePty(
       sessionId,
-      null,
+      resume,
       null,
       issueSpawnOptions(cwd, seed, run, { permissionMode: claudePermissionMode, allTools, allowedTools: claudeAllowedTools }),
     ),
-  codex: async ({ sessionId, cwd, seed, allTools, networkAccess, neverAsk, writableRoots }, deps) =>
-    deps.spawnCodexPty(sessionId, null, null, cwd, allTools, {
+  codex: async ({ sessionId, cwd, seed, allTools, networkAccess, neverAsk, writableRoots, resume }, deps) =>
+    deps.spawnCodexPty(sessionId, null, resume, cwd, allTools, {
       ...(await perSpawnMcp(deps, cwd, seed, allTools)),
       ...(networkAccess ? { networkAccess } : {}),
       ...(neverAsk ? { neverAsk } : {}),
@@ -170,7 +177,7 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
   const newSessionId = deps.newSessionId ?? randomUUID;
   return async (agent, cwd, seed, run, account, options = {}) => {
     const sessionId = options.sessionId ?? newSessionId();
-    // Always a fresh session (a new id), so never the reattach a cell skips this for.
+    // A new session, or one that is known to be gone: never the reattach a cell skips this for.
     await deps.reserveWorktreeEnv(cwd);
     // Bound BEFORE the spawn: the spawn reads the binding to choose the login it runs under.
     if (account !== null && isAccountAgent(agent)) await deps.bindAccount(agent, sessionId, account);
@@ -185,13 +192,14 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
       networkAccess: options.networkAccess === true,
       neverAsk: options.neverAsk === true,
       writableRoots: options.writableRoots ?? [],
+      resume: options.goesOn === true ? await deps.conversationOf(agent, sessionId, cwd) : null,
     };
     const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
     const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());
     // With nothing awaited since the start: the prompt is typed as soon as the agent is ready.
     const { onSeedSent, typeSeedUntilMs } = options;
     if (typedInto === null) onSeedSent?.();
-    else if (onSeedSent) Object.assign(typedInto, { onPromptSent: onSeedSent, typePromptUntilMs: typeSeedUntilMs });
+    else if (onSeedSent) Object.assign(typedInto, { ...awaitFirstPrompt(sessionId, typeSeedUntilMs, onSeedSent), typePromptUntilMs: typeSeedUntilMs });
     if (options.alone === true) await giveNoCellBeside(sessionId, cwd);
     // Only Claude can leave the seed as a draft; the rule is spawnModeFor's, not a second copy.
     return { sessionId, agent, seedRuns: spawnModeFor(agent, !run) !== "claude-draft" };

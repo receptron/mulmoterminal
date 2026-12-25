@@ -5,9 +5,9 @@ import type { IssueFacts, NO_SUCH_ISSUE } from "../../../server/git/issue-facts.
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
 import { createIssueQueue, type IssueQueueDeps, type IssueQueueOnHost } from "../../../server/queue/issue-queue.js";
-import { closeImplementer, type IssueSessionCloseDeps } from "../../../server/routes/issue-session-close.js";
+import { closeImplementer, type CloseHow, type IssueSessionCloseDeps } from "../../../server/routes/issue-session-close.js";
 import { createIssueStarter, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
-import { watchIssueSessions } from "../../../server/routes/issue-session-watch.js";
+import { tellStarter, watchIssueSessions, type IssueSessionWatchDeps } from "../../../server/routes/issue-session-watch.js";
 import type { IssueSession, StartRequest } from "../../../server/routes/issueSessions.js";
 import type { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 
@@ -67,10 +67,13 @@ const usedIds = new Set<string>();
 /** What the server under test stands on, and the server itself. */
 export const world: QueueWorld = {} as QueueWorld;
 export const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
+export const goOn = vi.fn<IssueSessionRouteDeps["goOn"]>();
 export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
 export const noteRecorded = vi.fn<IssueQueueDeps["noteRecorded"]>();
 export const showAgain = vi.fn<IssueQueueDeps["showAgain"]>();
 export const told = vi.fn<(parent: string, text: string) => void>();
+/** Whether each of these, when its starter is not free yet, needs no saying any more. */
+export const noLongerSo: (() => boolean)[] = [];
 export const removeWorktree = vi.fn<(worktree: string) => Promise<void>>();
 
 export const isRunning = (session: string): boolean => world.running.has(session);
@@ -121,6 +124,10 @@ export function server(): IssueQueueOnHost {
     isRunning,
     isUsers: async (session) => world.users.has(session),
     closing: world.closing,
+    ends: () => ({
+      close: (entry) => closedAs(entry, { isAbsent: true }),
+      tell: (entry, event, closed) => tellStarter(watchDeps(), entry, event, closed),
+    }),
     recordSpawn,
     noteRecorded,
     showAgain,
@@ -136,6 +143,7 @@ export function server(): IssueQueueOnHost {
     cloneOf: async () => "/clone",
     startWork,
     spawn,
+    goOn,
     recordSpawn: () => undefined,
     reviewRefusal: () => world.refusal,
     newSessionId: () => world.nextId,
@@ -146,45 +154,46 @@ export function server(): IssueQueueOnHost {
   return made;
 }
 
-/** One look of the watch over the implementers. */
-export const watched = (): Promise<void> =>
-  watchIssueSessions({
-    sessions: world.sessions,
-    isRunning,
-    lookAtSessions: async () => world.canLook,
-    prOf,
-    blocked: async () => false,
-    deliver: async (parent, text) => told(parent, text),
-    tellHeld: async () => undefined,
-    noteEnded: world.queue.noteEnded,
-    closeFinished: async (entry) => {
-      const close = (session: string): ReturnType<IssueSessionCloseDeps["close"]> => {
-        world.running.delete(session);
-        return { ended: true, wasKilled: true };
-      };
-      const result = await closeImplementer(
-        {
-          ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
-          ...{
-            closing: world.closing,
-            leaving: world.leaving,
-            isGone: async () => true,
-            isEnding: () => false,
-            takeStock: async () => null,
-            isTakenOver: () => false,
-          },
-          ...{ lookAtSessions: async () => world.canLook, noteClosed: world.queue.noteClosed },
-          removeWorktree: async ({ worktree }) => {
-            await removeWorktree(worktree);
-            return { removed: true };
-          },
-        },
-        entry,
-        { holdsPlace: true },
-      );
-      return JSON.stringify(result);
+async function closedAs(entry: IssueSession, how: CloseHow): Promise<string> {
+  const close = (session: string): ReturnType<IssueSessionCloseDeps["close"]> => {
+    world.running.delete(session);
+    return { ended: true, wasKilled: true };
+  };
+  const deps: IssueSessionCloseDeps = {
+    ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
+    ...{ closing: world.closing, leaving: world.leaving, isGone: async (session) => !isRunning(session), isEnding: () => false },
+    ...{ takeStock: async () => null, isTakenOver: () => false, isWorktreeNeeded: world.queue.isWorktreeNeeded },
+    ...{ lookAtSessions: async () => world.canLook, noteClosed: world.queue.noteClosed, goesOnIn: world.queue.goesOnIn },
+    removeWorktree: async ({ worktree }) => {
+      await removeWorktree(worktree);
+      return { removed: true };
     },
-  });
+  };
+  return JSON.stringify(await closeImplementer(deps, entry, how));
+}
+
+const watchDeps = (): IssueSessionWatchDeps => ({
+  sessions: world.sessions,
+  isRunning,
+  lookAtSessions: async () => world.canLook,
+  prOf,
+  blocked: async () => false,
+  // Its starter is not free yet.
+  deliver: (parent, text, isOver) => {
+    noLongerSo.push(isOver);
+    told(parent, text);
+    return new Promise(() => undefined);
+  },
+  tellHeld: async () => undefined,
+  noteEnded: world.queue.noteEnded,
+  closeFinished: (entry) => closedAs(entry, { holdsPlace: true }),
+});
+
+/** One look of the watch over the implementers. */
+export const watched = (): Promise<void> => watchIssueSessions(watchDeps());
+
+/** Its starter closes one that ended. */
+export const closedByStarter = (entry: IssueSession): Promise<string> => closedAs(entry, {});
 
 export async function startedBy(request: StartRequest, parent: string | null): Promise<IssueSession> {
   const entry = await world.starter.start(request, parent);
@@ -234,6 +243,11 @@ export function newWorld(): void {
     if (world.sendsSeed) onSeedSent();
     return { sessionId, agent, seedRuns: true };
   });
+  goOn.mockReset().mockImplementation(async ({ run }, _seed, onSeedSent) => {
+    world.running.add(run.session);
+    if (world.sendsSeed) onSeedSent();
+  });
+  noLongerSo.length = 0;
   [recordSpawn, noteRecorded, told, removeWorktree].forEach((fn) => fn.mockReset());
   prOf.mockReset().mockImplementation(async () => {
     await world.prDelay;

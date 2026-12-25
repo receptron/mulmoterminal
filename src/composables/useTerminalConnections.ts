@@ -58,7 +58,7 @@ import { slotMismatch } from "./slotMismatch";
 import { readableSlot, type SlotCandidate, type SlotInfo } from "./readableSlot";
 import { makeEnterHandler, makeSendHandler } from "./terminalKeyHandlers";
 import { exitCodeOf, frameEffect, parseServerFrame, sessionExitOf } from "./serverMessage";
-import { applyScrolledUpInApp, applySessionExit, initialConnView, applySessionOutput, applyViewFrame, type ConnViewState } from "./connViewFrames";
+import { applyScrolledUpInApp, applySessionExit, endedHere, initialConnView, applySessionOutput, applyViewFrame, type ConnViewState } from "./connViewFrames";
 import { enterSubmits, submitSequence, submittableLine, DEFAULT_TERMINAL_SUBMIT_MODE, type TerminalSubmitMode } from "../../common/terminalSubmit";
 import { TERMINAL_FONT_SIZE_DEFAULT } from "../../common/terminalFontSize";
 import { TERMINAL_FONT_FAMILY_DEFAULT } from "../../common/terminalFontFamily";
@@ -617,7 +617,7 @@ function applyTerminalFrame(c: Conn, msg: Record<string, unknown>): void {
   c.sawExit = true;
   if (effect.banner) c.term.write(effect.banner);
   setStatus(c, "disconnected");
-  if (effect.callsOnExit) applySessionExit(connView.get(c.key), msg, !!c.target.command);
+  applySessionExit(connView.get(c.key), msg, effect.callsOnExit && !!c.target.command);
   if (effect.callsOnExit) c.handlers.onExit?.(exitCodeOf(msg), sessionExitOf(msg));
 }
 
@@ -655,6 +655,9 @@ export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.de
 
 /** Point the slot at a session, forgetting what the server said of the one it held. */
 const pointAt = (c: Conn, sessionId: string | null, opened: boolean): Conn => Object.assign(c, pointedAt(sessionId, opened));
+
+/** What connects each slot again that saw an agent of this session of this server's end, for when it was started anew. */
+export const reconnectsOf = (id: string) => [...conns.values()].filter((c) => endedHere(c, connView.get(c.key), id)).map((c) => () => connect(c));
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an

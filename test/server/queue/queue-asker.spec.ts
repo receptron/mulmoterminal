@@ -7,7 +7,7 @@ import { admit, askerOf, claimed, directRefusal, done, hold, started } from "../
 import { ask, NOW } from "./queue-world.js";
 
 const RUN = { session: "s-1", parent: null, worktree: "/wt/1", branch: "issue/1", startedAtMs: NOW };
-const waiting = claimed(ask(1), undefined, { nowMs: NOW, from: null });
+const waiting = claimed(ask(1), undefined, { nowMs: NOW, from: null, isByQueue: true });
 const atWork = started(waiting, RUN);
 const nobody = new Map<string, QueuedIssue>();
 const askers = {

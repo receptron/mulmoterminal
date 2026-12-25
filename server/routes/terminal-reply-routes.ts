@@ -70,7 +70,7 @@ export function mountTerminalReplyRoutes(app: Express, deps: TerminalReplyRouteD
       if (err instanceof InputBlockedError) {
         const error = err.afterPaste
           ? "a dialog opened in this terminal before the Enter: your reply is in its input box, not sent. Answer the dialog and press Enter there; do not send it again"
-          : "a question, a permission request or a screen of the agent's start is open in this terminal — answer it first";
+          : "nothing was typed: a question, a permission request or a screen of the agent's start is open in this terminal, or its first instructions are still to be typed. Answer what is open; if nothing is, try again later";
         return res.status(HTTP_CONFLICT).json({ error, reason: "question-open" });
       }
       res.status(HTTP_CONFLICT).json({ error: err instanceof Error ? err.message : String(err) });

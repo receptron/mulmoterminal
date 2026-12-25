@@ -1,19 +1,23 @@
 // The issue queue (#4308): what is asked of it, and its passes one after another.
-import { isStartOffered, needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
+import { isGoOnOffered, isStartOffered, needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
+import { isSameRealPath } from "../infra/fs/canonical-path.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
 import { askedDuring, createClaims, STOPPING, type ClaimDeps, type Claims, type StartRecords } from "./start-claims.js";
 import { createStoppedLooks } from "./stopped-looks.js";
-import { follow, passOverQueue, type QueuePassDeps } from "./queue-pass.js";
+import { follow, passOverQueue, tellStarter, type QueuePassDeps } from "./queue-pass.js";
 import {
   addedText,
   admit,
   askerOf,
   dropRefusal,
+  followed,
+  settlingText,
   ended,
   closed,
   inOrder,
+  isToGoOn,
   letGo,
   seen,
   listText,
@@ -24,7 +28,7 @@ import {
   put,
 } from "./queue-rules.js";
 
-export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, ClaimDeps {
+export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping" | "settling">, ClaimDeps {
   file: SavedFile<QueuedIssue>;
   /** Looks again which sessions run; false when that cannot be told now. */
   lookAtSessions: () => Promise<boolean>;
@@ -54,6 +58,10 @@ export interface IssueQueueOnHost extends StartRecords {
   noteEnded: (entry: IssueSession) => Promise<boolean>;
   /** An implementer was closed, but for what `left` says, which the user reads in the list: only then its issue is settled. */
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
+  /** Its work is about to go on in that session. */
+  goesOnIn: (session: string) => Promise<boolean>;
+  /** The work of an implementer after this one is in its worktree, and is not done. */
+  isWorktreeNeeded: (entry: IssueSession) => Promise<boolean>;
   /** Starts what is next, and looks at what stopped. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
@@ -139,7 +147,7 @@ function pageActions(
     items: async () => inOrder(await saved.current()),
     async startHeld(said) {
       await recovered.notReady();
-      const isLetGo = await decide(said, isStartOffered, letGo);
+      const isLetGo = await decide(said, (item) => isStartOffered(item) || isGoOnOffered(item), letGo);
       if (isLetGo) startNext();
       return isLetGo;
     },
@@ -163,17 +171,47 @@ async function allSaved(saved: SavedMap<QueuedIssue>, claims: Claims): Promise<v
   await saved.record(() => undefined).catch(() => undefined);
 }
 
+/** It is another's than that implementer's, in the same worktree. */
+const worksIn = ({ state, run }: QueuedIssue, { session, worktree }: IssueSession): boolean =>
+  state !== "done" && run !== null && run.session !== session && isSameRealPath(run.worktree, worktree);
+
+interface TakenOut {
+  said: string;
+  /** What is out of the queue now. */
+  gone?: QueuedIssue | undefined;
+}
+
+function takenOff(
+  items: Map<string, QueuedIssue>,
+  issue: { repo: string; issue: number },
+  refusal: string | null,
+  busy: Pick<ReadonlySet<string>, "has">[],
+): TakenOut {
+  if (refusal !== null) return { said: refusal };
+  // Its item is what the next server finds the clean-up by.
+  if (busy.some((keys) => keys.has(issueKey(issue)))) return { said: settlingText(issue) };
+  const gone = items.get(issueKey(issue));
+  items.delete(issueKey(issue));
+  return { said: `${nameOf(issue)} is out of the queue.`, gone };
+}
+
+/** Its starter is told of interrupted work, unless it took that out itself. */
+function tellDropped(deps: IssueQueueDeps, item: QueuedIssue | undefined, session: string): void {
+  const entry = item && isToGoOn(item) && item.run?.parent !== session ? followed(item, "ended") : null;
+  if (item && entry !== null) tellStarter(deps, item, entry, { kind: "dropped" });
+}
+
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const saved = createSavedMap<QueuedIssue>({ file: deps.file, restore: restoredQueue, unsaved: "[issue-queue] could not save what became of an issue" });
   let isStopping = false;
-  const stoppedLooks = createStoppedLooks(deps.now);
+  const [settling, stoppedLooks] = [new Set<string>(), createStoppedLooks(deps.now)];
   const recovered = recovery(deps, saved, () => isStopping);
   const claims = createClaims(deps, saved, () => isStopping);
   const notReady = async (): Promise<string | null> => (isStopping ? STOPPING : recovered.notReady());
   let last = Promise.resolve();
   const onePass = async (): Promise<void> => {
     if ((await notReady()) !== null) return;
-    await passOverQueue({ ...deps, saved, isStopping: () => isStopping }, stoppedLooks);
+    await passOverQueue({ ...deps, saved, settling, isStopping: () => isStopping }, stoppedLooks);
   };
   const pass = (): Promise<void> => {
     last = last.then(onePass).catch((err: unknown) => console.error(`[issue-queue] ${messageOf(err)}`));
@@ -183,8 +221,11 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     pass,
     notReady,
     isRecovered: recovered.isRecovered,
-    ...{ claim: claims.claim, workOf: claims.workOf, ...notes(saved, () => isStopping) },
+    ...{ claim: claims.claim, claimGoOn: claims.claimGoOn, workOf: claims.workOf, ...notes(saved, () => isStopping) },
     idle: saved.idle,
+    goesOnIn: async (session) =>
+      [...(await saved.current()).values()].some((item) => item.run?.session === session && (isToGoOn(item) || item.state === "starting")),
+    isWorktreeNeeded: async (entry) => [...(await saved.current()).values()].some((item) => worksIn(item, entry)),
     async stop() {
       isStopping = true;
       // At once as well: the server does not wait for as long as what is under way may take GitHub to answer.
@@ -212,11 +253,12 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       const unknown = await notReady();
       if (unknown !== null) return unknown;
       const isUsers = await deps.isUsers(session);
-      return saved.change((items) => {
+      const { said, gone } = await saved.change((items) => {
         const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, { isUsers }), items.get(issueKey(issue)));
-        if (refusal === null) items.delete(issueKey(issue));
-        return refusal ?? `${nameOf(issue)} is out of the queue.`;
+        return takenOff(items, issue, refusal, [deps.closing, settling]);
       });
+      tellDropped(deps, gone, session);
+      return said;
     },
   };
 }

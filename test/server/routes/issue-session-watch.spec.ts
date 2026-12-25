@@ -3,8 +3,8 @@
 // still holding a place, the same block told twice, a line typed into a starter that is gone, or one
 // implementer's failure stopping the look at the others.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { startIssueSessionWatch, watchIssueSessions, type IssueSessionWatchDeps } from "../../../server/routes/issue-session-watch.js";
-import type { IssueSession } from "../../../server/routes/issueSessions.js";
+import { startIssueSessionWatch, tellStarter, watchIssueSessions, type IssueSessionWatchDeps } from "../../../server/routes/issue-session-watch.js";
+import { followInstead, type IssueSession } from "../../../server/routes/issueSessions.js";
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 
 const entry = (session: string, issue: number, parent: string | null = "parent"): IssueSession => ({
@@ -114,6 +114,32 @@ describe("watchIssueSessions", () => {
     await watchIssueSessions(deps());
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(prOf.mock.calls.map(([, branch]) => branch)).toEqual(["issue/8"]);
+  });
+
+  it("says no more that one ended once its work goes on in the same session", async () => {
+    running.delete("s-1");
+    deliver.mockReturnValueOnce(new Promise(() => undefined));
+    const first = entry("s-1", 7);
+    sessions.set("s-1", first);
+    await watchIssueSessions(deps());
+    const isOver = deliver.mock.calls[0]?.[2];
+    expect(isOver?.()).toBe(false);
+    sessions.delete("s-1");
+    expect(isOver?.()).toBe(false);
+    followInstead(sessions, entry("s-1", 7));
+    sessions.delete("s-1");
+    expect(isOver?.()).toBe(true);
+  });
+
+  it("keeps nothing of what was said, and says nothing of one whose work went on meanwhile", async () => {
+    running.delete("s-1");
+    sessions.set("s-1", entry("s-1", 7));
+    await watchIssueSessions(deps());
+    await new Promise(setImmediate);
+    followInstead(sessions, entry("s-1", 7));
+    expect(deliver.mock.calls[0]?.[2]()).toBe(false);
+    tellStarter(deps(), entry("s-1", 7), { kind: "ended", pr: null }, "");
+    expect(deliver.mock.calls.at(-1)?.[2]()).toBe(true);
   });
 
   it("notes that a session ended before its pull request did, and nothing for one that it closes", async () => {

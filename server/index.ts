@@ -42,6 +42,7 @@ import { configuredRemoteUpgrade } from "./backends/hostGateway/configuredRemote
 import { configuredRemoteSessionsRelay, followRemoteSessionChannels } from "./backends/hostGateway/configuredRemoteSessionsRelay.js";
 import { createConnectionHandlers, releaseHeldSize } from "./session/pty/pty-connection.js";
 import { createTmuxSizeSync } from "./session/pty/tmux-size-sync.js";
+import { conversationOf } from "./session/spawn/conversation-of.js";
 import { createIssueSessionSpawner } from "./session/spawn/issue-session-spawn.js";
 import { bindSessionAccount } from "./session/session-home.js";
 import { groupsForDirectoryConfig } from "./infra/process/gui-mcp-registration.js";
@@ -360,6 +361,7 @@ const spawnIssueSession = createIssueSessionSpawner({
   spawnMusePty,
   groupsFor: groupsForDirectoryConfig,
   syncCursorMcp: syncCursorDirectoryMcp,
+  conversationOf,
   reserveWorktreeEnv: async (cwd) => {
     await ensureWorktreeEnv(cwd);
   },

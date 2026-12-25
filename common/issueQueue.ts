@@ -22,6 +22,8 @@ export interface IssueRun {
   /** Its first prompt was sent. The server sends it a while after the start, and one that stops before leaves an agent that
    *  waits at an empty prompt. */
   isAssigned: boolean;
+  /** How often the queue went on with it by itself since the user last said so. Only one that was interrupted has it. */
+  timesGoneOn?: number;
 }
 
 export interface QueuedIssue {
@@ -44,6 +46,8 @@ export interface QueuedIssue {
   held: HeldReason | null;
   /** What was reported with the last failure, for a reader. */
   detail: string | null;
+  /** The queue itself made the last start, and may make it again. */
+  isByQueue?: boolean;
 }
 
 /** What the user can say of one that needs them, on the page. */
@@ -52,7 +56,7 @@ export type IssueDecision = "start" | "drop" | "seen";
 /** Which state of the issue the user decided on, so that a decision made on an old one changes nothing: all that its card shows,
  *  and which stay in the queue and which run that was. */
 export const revisionOf = ({ queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run }: QueuedIssue): string =>
-  JSON.stringify([queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run?.session ?? null]);
+  JSON.stringify([queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run?.session ?? null, run?.startedAtMs ?? null]);
 
 export interface SaidOfIssue {
   repo: string;
@@ -67,6 +71,10 @@ export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail
  *  and after any other reason nobody can say for certain that none did. */
 export const isStartOffered = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
   state === "held" && (held === "outsider" || held === "start-failed");
+
+/** The page offers to go on with what its implementer left. */
+export const isGoOnOffered = ({ state, held, run }: Pick<QueuedIssue, "state" | "held" | "run">): boolean =>
+  state === "held" && (held === "session-ended" || held === "server-stopped") && run !== null;
 
 /** An implementer may have begun on it before it was held. */
 export const mayHaveBegun = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
@@ -84,6 +92,7 @@ export const issueKey = ({ repo, issue }: { repo: string; issue: number }): stri
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => values.some((one) => one === value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+const isFlagOrAbsent = (value: unknown): value is boolean | undefined => value === undefined || typeof value === "boolean";
 /** Of failed starts, or of milliseconds. */
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
@@ -95,20 +104,24 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   // Its pull request is looked for by it: one without could never be found to be done.
   isNonEmptyString(value.branch) &&
   isCount(value.startedAtMs) &&
-  typeof value.isAssigned === "boolean";
+  typeof value.isAssigned === "boolean" &&
+  (value.timesGoneOn === undefined || isCount(value.timesGoneOn));
 
 /** An issue that could not be started so many times in a row is held. */
 export const MAX_FAILED_STARTS = 3;
 
-const BEFORE_WORK: readonly unknown[] = ["queued", "outsider", "start-failed"];
+const BEFORE_WORK: readonly unknown[] = ["outsider", "start-failed"];
 const AFTER_IT_BEGAN: readonly unknown[] = ["running", "closed-unmerged", "session-ended"];
 
 /** What an issue stands at goes with whether work on it has begun: as the server writes it, and in no other way. */
 const isWhole = ({ state, run, held, beganAtMs, failedStarts }: Record<string, unknown>): boolean => {
   if ((state === "held") !== (held !== null)) return false;
-  const maxFailed = state === "queued" ? MAX_FAILED_STARTS - 1 : MAX_FAILED_STARTS;
+  // One with a run is given up by the queue's next pass.
+  const maxFailed = state === "queued" && run === null ? MAX_FAILED_STARTS - 1 : MAX_FAILED_STARTS;
   if (!isCount(failedStarts) || failedStarts > maxFailed) return false;
   const standsAt = held ?? state;
+  // One with a run is gone on with.
+  if (standsAt === "queued") return (run === null) === (beganAtMs === null);
   if (BEFORE_WORK.includes(standsAt)) return run === null && beganAtMs === null;
   return !AFTER_IT_BEGAN.includes(standsAt) || (run !== null && beganAtMs !== null);
 };
@@ -129,4 +142,5 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   (value.run === null || isIssueRun(value.run)) &&
   (value.held === null || isOneOf(HELD_REASONS, value.held)) &&
   isTextOrNull(value.detail) &&
+  isFlagOrAbsent(value.isByQueue) &&
   isWhole(value);

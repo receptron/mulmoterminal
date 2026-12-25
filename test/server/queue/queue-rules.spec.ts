@@ -5,7 +5,7 @@ import { claimed, assigned, isPromptOverdue, isSavedQueue, started, takenUp } fr
 import { ask, NOW } from "./queue-world.js";
 
 const FIVE_MINUTES_MS = 300_000;
-const claimedNow = claimed(ask(7), undefined, { nowMs: NOW, from: null });
+const claimedNow = claimed(ask(7), undefined, { nowMs: NOW, from: null, isByQueue: true });
 const running = started(claimedNow, { session: "s-7", parent: null, worktree: "/wt/7", branch: "issue/7", startedAtMs: NOW });
 
 describe("a saved queue", () => {

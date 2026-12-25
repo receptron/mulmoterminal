@@ -235,7 +235,7 @@ describe("a review round", () => {
       throw new InputBlockedError();
     });
     const { requestRoute } = routes();
-    expect(await call(requestRoute, req(BODY))).toMatch(/waiting on a question dialog, a permission prompt or a screen of its start; nothing was sent/);
+    expect(await call(requestRoute, req(BODY))).toMatch(/waiting on a question dialog, a permission prompt or a screen of its start.*; nothing was sent/);
     expect(loops.get("owner/repo#7")?.running).toBe(false);
     expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of/);
   });
