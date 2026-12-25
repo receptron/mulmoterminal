@@ -358,7 +358,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
   const work = mountIssueSessions(app, {
     spawnIssueSession: deps.spawnIssueSession,
     ask,
-    review: { loops: kept.loops, close, closeIfOurs: kept.closeIfOurs, dropWorkspace: (loop) => workspaces.drop(loop) },
+    review: { loops: kept.loops, close, closeIfOurs: kept.closeIfOurs, closeIfAlone: kept.closeIfAlone, dropWorkspace: (loop) => workspaces.drop(loop) },
     cloneOf: cloneToWorkIn(cloneOfRepo),
     reviewSettingsIn,
     areReviewsSettling: reviews.isSettling,

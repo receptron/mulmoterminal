@@ -21,7 +21,7 @@ import { announceUnplaced } from "../session/unplaced-announce.js";
 import { messageOf } from "../errors.js";
 import { DELIVERY_RETRY_MS } from "./deliverWhenFree.js";
 import type { ReviewLoop } from "./reviewLoop.js";
-import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
+import type { CloseIf, ReviewLoopRouteDeps } from "./review-loop-routes.js";
 import { keepReviewLoops, reviewersIn, type KeptLoops } from "./review-loops-kept.js";
 
 /** Every session, when the file cannot be read. */
@@ -86,7 +86,7 @@ function offersOf(isSaved: (session: string) => boolean): { start: () => void; a
   };
 }
 
-type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & Pick<
+type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void; closeIfAlone: CloseIf } & Pick<
     ReviewLoopRouteDeps,
     | "loops"
     | "saveLoops"
@@ -126,6 +126,13 @@ export function reviewLoopsOnHost(): KeptDeps {
   keepForWork("saved-reviews", (session) => !isTakenUp && isSaved(session));
   const offers = offersOf(isSaved);
   const fromBefore = new Set<string>();
+  // A close ends all that is in the session. Without tmux that is the agent only.
+  const isAlone = (session: string): boolean => ptys.get(session)?.tmux === false || tmuxAgentPaneAlone(session, true);
+  const closeIfAlone: CloseIf = async (session, close) => {
+    // Nothing is waited for between what allows a close and the close: that can change at any moment.
+    if (!(fromBefore.has(session) && isOpenedAnew(session)) && isAlone(session)) return close();
+    return (await isGoneOnHost(session)) && !ptys.has(session) ? close() : null;
+  };
   return {
     offerReviewers: offers.start,
     loops: kept.loops,
@@ -144,12 +151,8 @@ export function reviewLoopsOnHost(): KeptDeps {
     },
     lookAgain: () => heldSessions.look(),
     isTold: heldSessions.isCurrent,
-    closeIfOurs: async (session, close) => {
-      if (!fromBefore.has(session)) return close();
-      // A close ends all that is in the session. Nothing is waited for between what allows it and the close: that can change at any moment.
-      if (!isOpenedAnew(session) && tmuxAgentPaneAlone(session, true)) return close();
-      return (await isGoneOnHost(session)) && !ptys.has(session) ? close() : null;
-    },
+    closeIfAlone,
+    closeIfOurs: async (session, close) => (fromBefore.has(session) ? closeIfAlone(session, close) : close()),
     runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),
     isOpenedAnew,
     retireReviewer: markSessionPlaced,

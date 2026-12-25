@@ -165,6 +165,20 @@ it("closes the reviewer in the same step that finds it alone, for that can chang
   [tmux.panes, tmux.sessions] = ["", []];
 });
 
+it.each<[string, { panes: string; left?: boolean; terminal?: object }, boolean]>([
+  ["it is alone", { panes: ALONE, terminal: { ...OPENED_SINCE, tmux: true } }, true],
+  ["there is no tmux that could hold more than it", { panes: "", terminal: { ...OPENED_SINCE, tmux: false } }, true],
+  ["another pane is beside it", { panes: "2|1|1", terminal: { ...OPENED_SINCE, tmux: true } }, false],
+  ["only a shell is left of it", { panes: "1|1|0" }, false],
+  ["nothing is left of it", { panes: "", left: false }, true],
+])("closes one that was started here, where nobody asked for it, by whether %s", async (_what, { panes, left = true, terminal }, isClosed) => {
+  const reviewer = "bf71d7c9-cccc-4ddd-8eee-ef0011112222";
+  if (terminal !== undefined) ptys.set(reviewer, terminal as never);
+  [tmux.panes, tmux.sessions] = [panes, left ? [reviewer] : []];
+  expect(await reviewLoopsOnHost().closeIfAlone(reviewer, () => "closed")).toBe(isClosed ? "closed" : null);
+  [tmux.panes, tmux.sessions] = ["", []];
+});
+
 it("closes one that was started here as it is told", async () => {
   const reviewer = "7c4e9385-8888-4999-8aaa-abbbccccdddd";
   [tmux.held, tmux.sessions] = [null, [reviewer]];

@@ -64,6 +64,9 @@ export interface ReviewWorkspaces {
   drop: (loop: ReviewLoop) => Promise<void>;
 }
 
+/** Closes it, or null with nothing closed when what runs in it may be the user's. */
+export type CloseIf = <T>(session: string, close: () => T | Promise<T>) => Promise<T | null>;
+
 export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettling">, HoldNoticeDeps {
   loops: Map<string, ReviewLoop>;
   /** After a loop was changed: it is to be there after a restart of the server. */
@@ -78,7 +81,7 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   isTold: () => boolean;
   /** Runs `close` when the reviewer itself is still in its session, or nothing is; null, with nothing closed, when what is there may be the user's.
    *  Only one from before this server is asked about. */
-  closeIfOurs: <T>(session: string, close: () => T | Promise<T>) => Promise<T | null>;
+  closeIfOurs: CloseIf;
   /** It has run since before this server, rather than been opened again. */
   runsOn: (session: string) => boolean;
   /** This server has opened it, or seen it opened, after its agent had ended. */
@@ -222,6 +225,12 @@ function liveLoop(deps: ReviewLoopRouteDeps, key: string): ReviewLoop | undefine
   if (loop === undefined || deps.isRunning(loop.author)) return loop;
   endLoop(deps, loop);
   return undefined;
+}
+
+/** As `liveLoop`, with nothing ended: a request that names its reviewer may still be refused, and ends nothing then. */
+function liveLoopNow(deps: ReviewLoopRouteDeps, key: string): ReviewLoop | undefined {
+  const loop = deps.loops.get(key);
+  return loop !== undefined && deps.isRunning(loop.author) ? loop : undefined;
 }
 
 function endLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
@@ -471,8 +480,8 @@ const NOT_SETTLED = "MulmoTerminal has just started and is still taking up the r
 
 /** Its reviewer did not live to see this server, and whoever is in its session now is the user's: nothing here names it any more. The
  *  worktree is left for the next reviewer of the pull request, so no page is to open the old one there by itself. */
-function detachReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
-  deps.spawned.forget(loop.reviewer);
+function detachReviewer(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, loop: ReviewLoop): void {
+  forgetReviewer(deps, fromBefore, loop.reviewer);
   retireEnded(deps, loop);
   Object.assign(loop, { reviewer: "", workspace: null });
   deps.saveLoops();
@@ -496,11 +505,18 @@ interface FromBefore {
   reviewers: Set<string>;
 }
 
+/** Its author no longer addresses it, unless a review that was asked for here goes on with it. */
+function forgetReviewer(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, reviewer: string): void {
+  if ([...deps.loops.values()].some((loop) => loop.reviewer === reviewer && !fromBefore.loops.has(loop))) return;
+  fromBefore.reviewers.delete(reviewer);
+  deps.spawned.forget(reviewer);
+}
+
 /** The agent that was in the session is gone, and whoever is in it now is not the one a loop of before names, the reviewers it was given
  *  since included. A loop that was made here goes by the session alone, but a later server is told; so it is with every loop while it is
  *  not yet known who runs on. */
 function openedAnew(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, session: string, isSettling: boolean): void {
-  if (fromBefore.reviewers.delete(session)) deps.spawned.forget(session);
+  if (fromBefore.reviewers.has(session)) forgetReviewer(deps, fromBefore, session);
   const noted = [...deps.loops.values()].filter(
     (loop) => (loop.author === session || loop.reviewer === session) && (isSettling || !fromBefore.loops.has(loop)),
   );
@@ -508,9 +524,9 @@ function openedAnew(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, session: 
   if (noted.length > 0) deps.saveLoops();
   if (isSettling) return;
   fromBefore.loops.forEach((loop) => {
-    if (loop.reviewer === session) detachReviewer(deps, loop);
+    if (loop.reviewer === session) detachReviewer(deps, fromBefore, loop);
     if (loop.author !== session) return;
-    deps.spawned.forget(loop.reviewer);
+    forgetReviewer(deps, fromBefore, loop.reviewer);
     if (deps.loops.get(loopKey(loop)) === loop) endLoop(deps, loop);
   });
 }
@@ -529,7 +545,7 @@ function resumeLoop(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, loop: Rev
     // This server's own again: to be moved to the next head, and closed.
     deps.workspaces.adopt(loop);
     deps.adoptReviewer(loop);
-  } else if (loop.reviewer !== "") detachReviewer(deps, loop);
+  } else if (loop.reviewer !== "") detachReviewer(deps, fromBefore, loop);
   // Its author is gone, and with it whom the review was for: whoever opened that session again did not ask for one.
   if (!runsOn(loop.author)) return endLoop(deps, loop);
   if (loop.seedDue && loop.reviewer !== "") endUnasked(deps, loop);
@@ -569,7 +585,7 @@ function mountRequest(app: Express, deps: ReviewLoopRouteDeps, fromBefore: FromB
     if (caller === null) return;
     if (settling.isOn) return res.json({ message: NOT_SETTLED });
     const target = { repo: request.repo, pr: request.pr };
-    const asked = askedOf(liveLoop(deps, loopKey(target)));
+    const asked = askedOf((request.reviewer ? liveLoopNow : liveLoop)(deps, loopKey(target)));
     const mayRun = request.reviewer ?? asked.loop?.reviewer ?? "";
     if (!(await isKnownOf(deps, mayRun)))
       return res.json({

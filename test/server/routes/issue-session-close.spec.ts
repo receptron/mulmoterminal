@@ -58,6 +58,8 @@ let canLook: boolean;
 let goesOnIn: string | null;
 /** Something runs in its terminal, be it a shell beside the agent. */
 let running: Set<string>;
+/** The user has something open beside the reviewer, which was started here. */
+let beside: Set<string>;
 const noteClosed = vi.fn<IssueSessionCloseDeps["noteClosed"]>();
 const takeStock = vi.fn<IssueSessionCloseDeps["takeStock"]>();
 const removeWorktree = vi.fn<IssueSessionCloseDeps["removeWorktree"]>();
@@ -78,6 +80,7 @@ function deps(): IssueSessionCloseDeps {
     isGone: async (session) => !running.has(session) && !leftOver.has(session) && !unanswered.has(session) && !slow.has(session),
     isEnding: (session) => slow.has(session),
     closeIfOurs: async (session, close) => (shells.has(session) ? null : close()),
+    closeIfAlone: async (session, close) => (shells.has(session) || beside.has(session) ? null : close()),
     takeStock,
     closing,
     leaving,
@@ -101,7 +104,7 @@ beforeEach(() => {
   [stillOpen, leftOver, closing, leaving, isTakenOver] = [new Set(), new Set(), new Map(), new Map(), false];
   [canLook, running, unanswered, slow] = [true, new Set(), new Set(), new Set()];
   [goesOnIn, isNeeded] = [null, false];
-  shells = new Set();
+  [shells, beside] = [new Set(), new Set()];
   noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
   dropWorkspace.mockReset();
@@ -118,6 +121,17 @@ it("ends the reviews of a session that is gone on with, but no reviewer somebody
   await endReviewsOf(deps(), IMPLEMENTER);
   expect(calls).toEqual(["close r-mine", "drop r-mine"]);
   expect([...loops.keys()]).toEqual(["owner/repo#10"]);
+});
+
+it("ends no reviewer the user works beside when its implementer is gone on with, as it does once the work is over", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  beside.add("r-mine");
+  await endReviewsOf(deps(), IMPLEMENTER);
+  expect([calls, [...loops.keys()]]).toEqual([[], ["owner/repo#10"]]);
+  loops.set("owner/repo#9", loop(9, IMPLEMENTER, "r-mine"));
+  await closeImplementer(deps(), entry());
+  expect(calls).toContain("close r-mine");
+  logged.mockRestore();
 });
 
 it("leaves a shell that is left of a reviewer alone, and its worktree, unless it is told to close all", async () => {

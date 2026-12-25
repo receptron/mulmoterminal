@@ -7,7 +7,7 @@ import { issueKey } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import type { IssueSession } from "./issueSessions.js";
 import { closeRefusal, closeSummary, isLeft, parseCloseRequest, type CloseResult, type WorktreeOutcome } from "./issueSessionClose.js";
-import type { ReviewLoopRouteDeps } from "./review-loop-routes.js";
+import type { CloseIf } from "./review-loop-routes.js";
 import type { ReviewLoop } from "./reviewLoop.js";
 
 export interface IssueSessionCloseDeps {
@@ -17,7 +17,9 @@ export interface IssueSessionCloseDeps {
    *  ended it, for a tmux that does not answer shows no session either. */
   close: (session: string) => { ended: boolean; wasKilled: boolean };
   /** As for the review loops: null, with nothing closed, when what runs in a reviewer's session may be the user's. */
-  closeIfOurs: ReviewLoopRouteDeps["closeIfOurs"];
+  closeIfOurs: CloseIf;
+  /** The same for one that was started here too: nobody asked for this close, nor is the work over. */
+  closeIfAlone: CloseIf;
   /** It is certain that nothing of the session is left: its worktree may go only then. */
   isGone: (session: string) => Promise<boolean>;
   /** It was told to end, and still runs. */
@@ -46,10 +48,10 @@ export interface IssueSessionCloseDeps {
 const NOT_CLOSED = { isClosed: false, wasKilled: false } as const;
 
 /** `isClosed` once it is certain that nothing of it is left; `wasKilled` when this ended it, certain or not. */
-async function closeOne(deps: IssueSessionCloseDeps, session: string, isOnlyIfOurs = false): Promise<{ isClosed: boolean; wasKilled: boolean }> {
+async function closeOne(deps: IssueSessionCloseDeps, session: string, closeIf?: CloseIf): Promise<{ isClosed: boolean; wasKilled: boolean }> {
   try {
     const close = (): ReturnType<IssueSessionCloseDeps["close"]> => deps.close(session);
-    const { ended, wasKilled } = (isOnlyIfOurs ? await deps.closeIfOurs(session, close) : close()) ?? { ended: false, wasKilled: false };
+    const { ended, wasKilled } = (closeIf ? await closeIf(session, close) : close()) ?? { ended: false, wasKilled: false };
     if (!ended) return NOT_CLOSED;
     if (await deps.isGone(session)) return { isClosed: true, wasKilled };
     return { isClosed: false, wasKilled: wasKilled && !deps.isEnding(session) };
@@ -72,7 +74,7 @@ const stillOpen = new WeakMap<WhoseReviews, ReviewLoop[]>();
  *  loop whose reviewer is still starting names none yet (""); that start ends its reviewer itself
  *  once it sees the loop gone. A reviewer that could not be closed is tried again with the
  *  implementer, whose loop is over all the same. */
-async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseReviews, isForced: boolean): Promise<{ closed: string[]; left: string[] }> {
+async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseReviews, closeIf?: CloseIf): Promise<{ closed: string[]; left: string[] }> {
   const authored = [...deps.loops].filter(([, loop]) => loop.author === implementer.session);
   authored.forEach(([key]) => deps.loops.delete(key));
   const triedBefore = stillOpen.get(implementer) ?? [];
@@ -80,8 +82,8 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseRev
   // As with the implementer: what still runs in one that was tried before may be the user's. By the session, for a later
   // round may have had the same reviewer.
   const triedSessions = new Set(triedBefore.map((loop) => loop.reviewer));
-  const isKept = async (reviewer: string): Promise<boolean> => !isForced && triedSessions.has(reviewer) && !(await deps.isGone(reviewer));
-  const closeReviewer = async (reviewer: string): Promise<boolean> => !(await isKept(reviewer)) && (await closeOne(deps, reviewer, !isForced)).isClosed;
+  const isKept = async (reviewer: string): Promise<boolean> => closeIf !== undefined && triedSessions.has(reviewer) && !(await deps.isGone(reviewer));
+  const closeReviewer = async (reviewer: string): Promise<boolean> => !(await isKept(reviewer)) && (await closeOne(deps, reviewer, closeIf)).isClosed;
   const reviewers = [...new Set(started.map((loop) => loop.reviewer))];
   const areClosed = await Promise.all(reviewers.map(closeReviewer));
   const closedSessions = reviewers.filter((_, index) => areClosed[index]);
@@ -98,7 +100,7 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: WhoseRev
 export async function endReviewsOf(deps: IssueSessionCloseDeps, session: string): Promise<void> {
   // Whoever opened a reviewer's session again since works there, in its folder.
   [...deps.loops].filter(([, loop]) => loop.author === session && loop.openedAnew?.includes(loop.reviewer)).forEach(([key]) => deps.loops.delete(key));
-  const { left } = await closeReviewers(deps, { session }, false);
+  const { left } = await closeReviewers(deps, { session }, deps.closeIfAlone);
   if (left.length > 0) console.error(`[issue-queue] reviewers of session ${session} were not closed: ${left.join(", ")}`);
 }
 
@@ -191,7 +193,7 @@ async function closeAll(deps: IssueSessionCloseDeps, entry: IssueSession, isForc
     deps.sessions.set(entry.session, Object.assign(entry, { finished }));
     return { reviewersClosed: [], reviewersLeft: [], implementerClosed: false, kept: keptWhole, worktree: null };
   }
-  const reviewers = await closeReviewers(deps, entry, isForced);
+  const reviewers = await closeReviewers(deps, entry, isForced ? undefined : deps.closeIfOurs);
   const kept = isClosedAsEnded ? await whyKept(deps, entry.session) : null;
   const { isClosed: implementerClosed, wasKilled } = kept === null ? await closeOne(deps, entry.session) : NOT_CLOSED;
   // One that was ended is not followed on, now or after a restart: its merge would end what the user has opened since.

@@ -262,6 +262,22 @@ describe("a session of before that is opened anew once the review goes on", () =
     expect(next.loops.get("owner/repo#7")?.reviewer).toBe(SECOND);
   });
 
+  it("is addressed as before in a review it was given to here once its own had ended", async () => {
+    const next = await goesOn();
+    world.shells.add(REVIEWER);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await next.ask("endReview")).toMatch(/could not be closed/);
+    logged.mockRestore();
+    expect(await next.ask("requestReview", { pr: 8, reviewer: REVIEWER })).toMatch(/Round 1 of owner\/repo#8/);
+    const sent = next.spawned.lastSentTo(REVIEWER);
+    next.openedAnew(AUTHOR);
+    next.openedAnew(REVIEWER);
+    expect([next.spawned.parentOf(REVIEWER), next.spawned.lastSentTo(REVIEWER), sent === undefined]).toEqual([AUTHOR, sent, false]);
+    await next.ask("endReview", { pr: 8 });
+    next.openedAnew(REVIEWER);
+    expect(next.spawned.parentOf(REVIEWER)).toBeUndefined();
+  });
+
   it("is not closed when it is opened while its review waits to end it", async () => {
     const next = await goesOn();
     const end = next.ask("endReview");
@@ -351,6 +367,18 @@ it("needs no answer of tmux about a reviewer that has a terminal here", async ()
   world.reply = LGTM;
   await told(1);
   expect(world.toAuthor[0]).toMatch(/Merge condition met/);
+});
+
+it("ends the review of an author that is gone only for a request that is not refused", async () => {
+  await stoppedInRound1();
+  const next = server();
+  await next.resume();
+  Object.assign(next.loops.get("owner/repo#7") ?? {}, { author: THIRD });
+  expect(await next.ask("requestReview", { reviewer: SECOND })).not.toMatch(/was sent/);
+  await aWhile();
+  expect([next.loops.size, world.closed]).toEqual([1, []]);
+  expect(await next.ask("requestReview", { reviewer: REVIEWER })).toMatch(/Round 1 of/);
+  expect(next.loops.get("owner/repo#7")?.author).toBe(AUTHOR);
 });
 
 it("says nothing about a reviewer when tmux falls silent after it was looked for", async () => {
