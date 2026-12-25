@@ -39,6 +39,7 @@ function setup(overrides: Partial<ReviewWorkspaceDeps> = {}) {
     recordSpawn,
     markVisible,
     requireNoAgentIn: async () => undefined,
+    agentHereIn: () => undefined,
     ...overrides,
   };
   return { workspaces: reviewWorkspaces(deps), gitCalls, present, spawn, recordSpawn, markVisible };
@@ -119,6 +120,17 @@ describe("reviewWorkspaces.move / drop", () => {
     present.add(WORKSPACE);
     workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/repo" });
     expect(await workspaces.move(loopOn(WORKSPACE), NEXT, () => false)).toMatch(/ended meanwhile/);
+    expect(gitCalls.some(([, args]) => args.startsWith("checkout"))).toBe(false);
+  });
+
+  it("overwrites nothing for a next round when somebody else came to work there meanwhile", async () => {
+    const agentHereIn = vi.fn((_dir: string, except: string): string | undefined => (except === "" ? undefined : "other"));
+    const { workspaces, gitCalls, present } = setup({ agentHereIn });
+    present.add(WORKSPACE);
+    workspaces.adopt({ ...loopOn(WORKSPACE), clone: "/src/repo" });
+    const given = { ...loopOn(WORKSPACE), reviewer: "rev-1" };
+    expect(await workspaces.move(given, NEXT, () => true)).toMatch(/session other already works in.*ask the user whether/);
+    expect(agentHereIn).toHaveBeenCalledWith(WORKSPACE, "rev-1");
     expect(gitCalls.some(([, args]) => args.startsWith("checkout"))).toBe(false);
   });
 

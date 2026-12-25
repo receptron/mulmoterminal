@@ -225,8 +225,14 @@ async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promis
   }
 }
 
-/** `openedAnew`: as the loop had it, for the round is asked for by, and of, whoever is in those sessions now. */
-type Checked = { settings: ReviewSettings; head: string; openedAnew: string[] | undefined };
+type Checked = { settings: ReviewSettings; head: string };
+/** The loop a request found. `openedAnew` as it was then: whoever was in those sessions asked for the round, which nobody that came
+ *  later did. */
+interface Asked {
+  loop: ReviewLoop | undefined;
+  openedAnew: string[] | undefined;
+}
+const askedOf = (loop: ReviewLoop | undefined): Asked => ({ loop, openedAnew: loop?.openedAnew });
 type NamedRequest = ReviewTarget & { reviewer: string };
 
 /** The settings and the open PR's head, unless the loop already on it refuses this round. `reviewer`
@@ -235,9 +241,8 @@ async function prCheck(deps: ReviewLoopRouteDeps, caller: string, request: Named
   const pr = await deps.prState(request.repo, request.pr);
   if (typeof pr === "string") return `Could not read ${request.repo}#${request.pr}: ${pr}`;
   if (!pr.open) return `${request.repo}#${request.pr} is not open.`;
-  const loop = liveLoop(deps, loopKey(request));
-  const loopRefusal = roundRefusal(loop, { author: caller, reviewer: request.reviewer, head: pr.head }, settings);
-  return loopRefusal ?? { settings, head: pr.head, openedAnew: loop?.openedAnew };
+  const loopRefusal = roundRefusal(liveLoop(deps, loopKey(request)), { author: caller, reviewer: request.reviewer, head: pr.head }, settings);
+  return loopRefusal ?? { settings, head: pr.head };
 }
 
 /** Everything that must hold before a round is sent to a reviewer the caller named, or the refusal. */
@@ -266,11 +271,11 @@ function sendFailure(reviewer: string, err: unknown): string {
 }
 
 /** Marks the PR's loop as running, asked again with no await before it: two calls that both passed
- *  roundCheck while it read gh must not both send a round. `asked` is the loop the request found: once that has ended, so has the
- *  request, whose caller may be gone too. */
-function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedRequest, checked: Checked, asked: ReviewLoop | undefined): ReviewLoop | string {
+ *  roundCheck while it read gh must not both send a round. Once the loop the request found has
+ *  ended, so has the request, whose caller may be gone too. */
+function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedRequest, checked: Checked, asked: Asked): ReviewLoop | string {
   const key = loopKey(request);
-  if (asked !== undefined && deps.loops.get(key) !== asked) return `The review of ${request.repo}#${request.pr} ended meanwhile; nothing was sent.`;
+  if (asked.loop !== undefined && deps.loops.get(key) !== asked.loop) return `The review of ${request.repo}#${request.pr} ended meanwhile; nothing was sent.`;
   const existing = liveLoop(deps, key);
   const refusal =
     roundRefusal(existing, { author: caller, reviewer: request.reviewer, head: checked.head }, checked.settings) ??
@@ -307,10 +312,17 @@ const roundText = (deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked
   `${reviewPrompt({ repo: loop.repo, pr: loop.pr, head: checked.head, round: loop.rounds.length + 1, maxRounds: checked.settings.maxRounds, skill: checked.settings.skill })}${askTag(deps.nonce())}`;
 
 /** The round is with the reviewer: wait for it in the background, and tell the caller so. */
-function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, sent: string, readTurn: RoundRun["readTurn"], isWith = "was sent to"): string {
+function launch(
+  deps: ReviewLoopRouteDeps,
+  loop: ReviewLoop,
+  checked: Checked & { asked: Asked },
+  sent: string,
+  readTurn: RoundRun["readTurn"],
+  isWith = "was sent to",
+): string {
   const round = loop.rounds.length + 1;
   loop.launches += 1;
-  if (loop.openedAnew === checked.openedAnew) delete loop.openedAnew;
+  if (loop.openedAnew === checked.asked.openedAnew) delete loop.openedAnew;
   const dir = deps.dirOf(loop.reviewer);
   Object.assign(
     loop,
@@ -327,7 +339,7 @@ function launch(deps: ReviewLoopRouteDeps, loop: ReviewLoop, checked: Checked, s
 
 /** A round for a reviewer that is already running: its worktree, if MulmoTerminal made one, is moved
  *  to the head first, then the request is typed in. */
-async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedRequest, asked: ReviewLoop | undefined): Promise<string> {
+async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedRequest, asked: Asked): Promise<string> {
   const checked = await roundCheck(deps, caller, request);
   if (typeof checked === "string") return checked;
   if (deps.runsUnopened(request.reviewer))
@@ -357,7 +369,7 @@ async function sendRound(deps: ReviewLoopRouteDeps, caller: string, request: Nam
       ? giveUp(
           `The review of ${loop.repo}#${loop.pr} ended while its request was being typed, so no result will come. The reviewer may still have received it.`,
         )
-      : `${launch(deps, loop, checked, sent, readTurn, isWith)}${note}`;
+      : `${launch(deps, loop, { ...checked, asked }, sent, readTurn, isWith)}${note}`;
   try {
     await deps.send(loop.reviewer, sent, { blocked: async () => inputHeld(deps, loop.reviewer), isGivenUp: dropped });
   } catch (err) {
@@ -395,19 +407,20 @@ function noteSeedSent(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
  *  the request as its first message. `stale` is the PR's loop whose reviewer stopped, kept for its
  *  rounds. */
 async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: ReviewTarget, stale: ReviewLoop | undefined): Promise<string> {
+  const asked = askedOf(stale);
   const settings = await deps.settingsOf(request.repo);
   if (typeof settings === "string") return settings;
   const named = { ...request, reviewer: stale?.reviewer ?? "" };
   const checked = await prCheck(deps, caller, named, settings);
   if (typeof checked === "string") return checked;
-  const loop = claimRound(deps, caller, named, checked, stale);
+  const loop = claimRound(deps, caller, named, checked, asked);
   if (typeof loop === "string") return loop;
   retireEnded(deps, loop);
   const sent = roundText(deps, loop, checked);
   const spec = { ...request, head: checked.head, agent: settings.reviewer, author: caller, seed: sent, onSeedSent: () => noteSeedSent(deps, loop) };
   loop.seedDue = true;
   const started = await inTurn(loopKey(loop), () => startReviewer(deps, loop, spec));
-  if (typeof started !== "string") return launch(deps, loop, checked, sent, started.readTurn);
+  if (typeof started !== "string") return launch(deps, loop, { ...checked, asked }, sent, started.readTurn);
   delete loop.seedDue;
   releaseClaim(deps, loop);
   return started;
@@ -517,7 +530,7 @@ async function resumeLoops(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, se
   }
 }
 
-function mountRequest(app: Express, deps: ReviewLoopRouteDeps, settling: Settling): void {
+function mountRequest(app: Express, deps: ReviewLoopRouteDeps, fromBefore: FromBefore, settling: Settling): void {
   app.post("/api/plugin/requestReview", async (req, res) => {
     const request = parseReviewRequest(req.body);
     if (!request.ok) return res.json({ message: `requestReview: ${request.error}` });
@@ -528,12 +541,14 @@ function mountRequest(app: Express, deps: ReviewLoopRouteDeps, settling: Settlin
     if (request.reviewer !== null) {
       const found = deps.loops.get(loopKey(target));
       const asked = found !== undefined && deps.isRunning(found.author) ? found : undefined;
-      return res.json({ message: await sendRound(deps, caller, { ...target, reviewer: request.reviewer }, asked) });
+      return res.json({ message: await sendRound(deps, caller, { ...target, reviewer: request.reviewer }, askedOf(asked)) });
     }
     const current = currentReviewer(deps, target);
+    // Another takes its place, after which no loop names it any more.
+    if ("stale" in current && current.stale !== undefined && fromBefore.loops.has(current.stale)) fromBefore.reviewers.add(current.stale.reviewer);
     const message =
       "reviewer" in current
-        ? await sendRound(deps, caller, { ...target, reviewer: current.reviewer }, current.loop)
+        ? await sendRound(deps, caller, { ...target, reviewer: current.reviewer }, askedOf(current.loop))
         : await startRound(deps, caller, target, current.stale);
     return res.json({ message });
   });
@@ -551,8 +566,9 @@ function mountEnd(app: Express, deps: ReviewLoopRouteDeps, settling: Settling): 
     if (loop === undefined) return res.json({ message: `No review of ${request.repo}#${request.pr} is running.` });
     if (loop.author !== caller) return res.json({ message: `Another session is running the review of ${loop.repo}#${loop.pr}.` });
     deps.loops.delete(key);
-    // The answer of one that has ended may still be looked for.
-    if (loop.reviewer === "" && (!loop.running || loop.awaited !== undefined || loop.describing))
+    const isStarting = loop.seedDue && loop.awaited === undefined;
+    // The answer of one that has ended may still be looked for, or a round be on its way to it.
+    if (loop.reviewer === "" && !isStarting)
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} after ${loop.rounds.length} rounds. Its reviewer had ended already.` });
     if (loop.reviewer === "")
       return res.json({ message: `Ended the review of ${loop.repo}#${loop.pr} while its reviewer was starting; it is closed as it starts.` });
@@ -577,9 +593,9 @@ export interface SavedReviews {
 export function mountReviewLoopRoutes(app: Express, deps: ReviewLoopRouteDeps): SavedReviews {
   // An author and a reviewer that run on from before would be taken for gone until it is known which sessions run.
   const settling: Settling = { isOn: false };
-  mountRequest(app, deps, settling);
-  mountEnd(app, deps, settling);
   const fromBefore: FromBefore = { loops: new Set(), reviewers: new Set() };
+  mountRequest(app, deps, fromBefore, settling);
+  mountEnd(app, deps, settling);
   return {
     resume: () => resumeLoops(deps, fromBefore, settling),
     isSettling: () => settling.isOn,

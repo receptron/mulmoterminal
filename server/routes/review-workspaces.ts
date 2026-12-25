@@ -2,7 +2,7 @@
 // PR's head, a session of the declared agent there with the round's request as its first message,
 // and — for codex — a sandbox that may reach the network, since the reviewer reads and comments on
 // its PR with gh. A cell the user opens by hand keeps the user's own sandbox.
-import { WorksAlreadyError } from "../session/alone-in-dir.js";
+import { worksAlready, WorksAlreadyError } from "../session/alone-in-dir.js";
 import { messageOf } from "../errors.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { checkoutReviewHead, removeReviewWorktree, reviewWorktreeDir, type ReviewWorktreeDeps } from "../git/review-worktree.js";
@@ -20,6 +20,8 @@ export interface ReviewWorkspaceDeps {
   markVisible: (session: string, agent: TerminalAgent) => void;
   /** Rejects unless it is certain that no agent works in the directory. */
   requireNoAgentIn: (dir: string) => Promise<void>;
+  /** An agent that works in the directory with a terminal here, other than that session. */
+  agentHereIn: (dir: string, except: string) => string | undefined;
 }
 
 const NOT_OURS = "its worktree is not one this server made";
@@ -30,8 +32,17 @@ async function whyTaken(deps: ReviewWorkspaceDeps, workspace: string): Promise<s
     return null;
   } catch (err) {
     if (!(err instanceof WorksAlreadyError)) return `${messageOf(err)}. Request the review again in a minute.`;
-    return `${messageOf(err)}. It may be one of an earlier review that was opened again: ask the user whether its cell can be closed, then request the review again.`;
+    return askToClose(err);
   }
+}
+
+const askToClose = (err: Error): string =>
+  `${err.message}. It may be one of an earlier review that was opened again: ask the user whether its cell can be closed, then request the review again.`;
+
+/** The reviewer may have ended while the head was fetched, and somebody else come to work there. */
+function besideReason(deps: ReviewWorkspaceDeps, workspace: string, reviewer: string): string | null {
+  const other = deps.agentHereIn(workspace, reviewer);
+  return other === undefined ? null : askToClose(worksAlready(other, workspace));
 }
 
 export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
@@ -83,13 +94,15 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
       const workspace = reviewWorktreeDir(deps.root(), spec.repo, spec.pr);
       return inTurn(workspace, () => startIn(workspace, clone, spec));
     },
-    move: async ({ workspace, pr }, head, isWanted) => {
+    move: async ({ workspace, pr, reviewer }, head, isWanted) => {
       if (workspace === null) return NOT_OURS;
       return inTurn(workspace, async () => {
         const clone = cloneOfWorkspace.get(workspace);
         return clone === undefined
           ? NOT_OURS
-          : checkoutReviewHead(deps.worktree, clone, workspace, pr, head, async () => (isWanted() ? null : "its review ended meanwhile"));
+          : checkoutReviewHead(deps.worktree, clone, workspace, pr, head, async () =>
+              isWanted() ? besideReason(deps, workspace, reviewer) : "its review ended meanwhile",
+            );
       });
     },
     drop: async ({ workspace }) => {

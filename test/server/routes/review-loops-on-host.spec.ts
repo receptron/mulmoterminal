@@ -91,6 +91,24 @@ it("names a reviewer that has ended for as long as it is not on disk that no pag
   await whenSessionStatePersisted();
 });
 
+it("has no page open a reviewer that ended with no terminal here once its review went on", async () => {
+  const reviewer = "4f1b6052-5555-4666-8777-d8889999aaaa";
+  markUnplacedSession(reviewer, "codex");
+  const { adoptReviewer, isSettled, offerReviewers, retireReviewer } = reviewLoopsOnHost();
+  const isOffered = (): boolean => unplacedSessionRows().some(({ id }) => id === reviewer);
+  tmux.held = [reviewer, NOWHERE];
+  await isSettled();
+  adoptReviewer({ ...loop, reviewer });
+  offerReviewers();
+  expect(isOffered()).toBe(true);
+  tmux.held = [NOWHERE];
+  await isSettled();
+  expect(isOffered()).toBe(false);
+  retireReviewer(reviewer);
+  tmux.held = [loop.reviewer, NOWHERE];
+  await isSettled();
+});
+
 it("has no page open an ended reviewer by itself", () => {
   markUnplacedSession(NOWHERE, "codex");
   expect(unplacedSessionRows().map(({ id }) => id)).toEqual([NOWHERE]);

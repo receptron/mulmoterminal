@@ -56,7 +56,10 @@ export function reviewLoopsOnHost(): KeptDeps {
   keepForWork("saved-reviews", (session) => !isTakenUp && isSaved(session));
   // A page would start one that has ended again, in the folder its replacement needs.
   let areOffered = false;
-  withholdUnplaced((session) => !areOffered && isSaved(session));
+  const adopted = new Set<string>();
+  // One of those taken up may end later, with no terminal here that would tell.
+  const hasEnded = (session: string): boolean => adopted.has(session) && !ptys.has(session) && !heldSessions.has(session);
+  withholdUnplaced((session) => (areOffered ? hasEnded(session) : isSaved(session)));
   return {
     offerReviewers: () => {
       const before = unplacedSessionRows().map(({ id }) => id);
@@ -83,7 +86,8 @@ export function reviewLoopsOnHost(): KeptDeps {
     isOpenedAnew,
     retireReviewer: markSessionPlaced,
     dirOf: (session) => ptys.get(session)?.cwd ?? sessionCwd(session),
-    adoptReviewer: ({ reviewer, agent, dir }) => {
+    adoptReviewer: ({ reviewer, agent, dir, workspace }) => {
+      if (workspace !== null) adopted.add(reviewer);
       // Not knowing where it works does not make it one that has ended.
       if (agent !== undefined) noteAgentKept(reviewer, { agent, cwd: dir ?? homedir() });
     },

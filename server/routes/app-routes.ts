@@ -59,6 +59,7 @@ import { mountReviewSettingsRoute, reviewSettingsAnswer } from "./review-setting
 import { mountIssueSessions, type SavedIssueWork } from "./issue-sessions-on-host.js";
 import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
 import { agentAtWorkOnHost, isAtWorkOnHost, isGoneOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
+import { agentHereIn } from "../session/alone-in-dir.js";
 import { requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
 import { reviewLoopsOnHost } from "./review-loops-on-host.js";
 import { messageOf } from "../errors.js";
@@ -321,6 +322,7 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
     requireNoAgentIn,
+    agentHereIn,
   });
 }
 

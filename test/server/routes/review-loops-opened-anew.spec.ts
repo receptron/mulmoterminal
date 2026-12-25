@@ -19,6 +19,7 @@ import {
 } from "../../support/restartedReviews.js";
 
 const SECOND = "3e0a5f41-4444-4555-8666-c77788889999";
+const THIRD = "4f1b6052-5555-4666-8777-d8889999aaaa";
 
 beforeEach(newWorld);
 afterEach(stopServers);
@@ -99,6 +100,58 @@ describe("a session of before that is opened anew once the review goes on", () =
     const next = server();
     await next.resume();
     expect(next.spawned.parentOf(REVIEWER)).toBe(AUTHOR);
+  });
+
+  it.each([
+    ["a new reviewer", true],
+    ["the one it has", false],
+  ])("has not asked for the round its last agent was asking for on that server, of %s", async (_label, isGone) => {
+    world.reply = LGTM;
+    const first = server();
+    await first.ask("requestReview");
+    await told(1);
+    if (isGone) world.running.delete(REVIEWER);
+    world.reply = null;
+    world.head = NEXT;
+    world.asPrRead = () => {
+      world.asPrRead = () => undefined;
+      first.openedAnew(AUTHOR);
+    };
+    expect(await first.ask("requestReview")).toMatch(/Round 2 of/);
+    await first.stop();
+    const next = server();
+    await next.resume();
+    await aWhile();
+    expect([next.loops.size, world.closed, world.toAuthor.length]).toEqual([0, [REVIEWER], 1]);
+  });
+
+  it("is not addressed when it was started for the review here and another took its place", async () => {
+    const next = await goesOn();
+    next.openedAnew(REVIEWER);
+    await told(1);
+    world.reviewers = [SECOND, THIRD];
+    world.reply = LGTM;
+    await next.ask("requestReview");
+    await told(2);
+    world.running.delete(SECOND);
+    world.head = NEXT;
+    expect(await next.ask("requestReview")).toMatch(new RegExp(`Round 2 of .*${THIRD}`));
+    next.openedAnew(SECOND);
+    expect([next.spawned.parentOf(SECOND), next.spawned.lastSentTo(SECOND), next.spawned.parentOf(THIRD)]).toEqual([undefined, undefined, AUTHOR]);
+  });
+
+  it("is said to have ended when the review is ended while a round was on its way to it", async () => {
+    world.reply = LGTM;
+    const next = await goesOn();
+    await told(1);
+    world.head = NEXT;
+    let ended = Promise.resolve("");
+    world.asMoved = () => {
+      next.openedAnew(REVIEWER);
+      ended = next.ask("endReview");
+    };
+    await next.ask("requestReview");
+    expect(await ended).toMatch(/Its reviewer had ended already/);
   });
 
   it.each([
