@@ -57,6 +57,8 @@ export interface IssueQueueOnHost extends StartRecords {
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
   /** Its work is about to go on in that session. */
   goesOnIn: (session: string) => Promise<boolean>;
+  /** The work of an implementer after this one is in its worktree, and is not done. */
+  isWorktreeNeeded: (entry: IssueSession) => Promise<boolean>;
   /** Starts what is next, and looks at what stopped. One at a time. */
   pass: () => Promise<void>;
   idle: () => Promise<void>;
@@ -190,6 +192,8 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     idle: saved.idle,
     goesOnIn: async (session) =>
       [...(await saved.current()).values()].some((item) => item.run?.session === session && (isToGoOn(item) || item.state === "starting")),
+    isWorktreeNeeded: async ({ session, worktree }) =>
+      [...(await saved.current()).values()].some(({ state, run }) => state !== "done" && run?.worktree === worktree && run.session !== session),
     async stop() {
       isStopping = true;
       // At once as well: the server does not wait for as long as what is under way may take GitHub to answer.

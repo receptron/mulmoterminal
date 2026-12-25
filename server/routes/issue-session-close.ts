@@ -33,6 +33,8 @@ export interface IssueSessionCloseDeps {
   leaving: Map<symbol, string>;
   /** An implementer after this one works, or is about to, in the same worktree. */
   isTakenOver: (entry: IssueSession) => boolean;
+  /** The work of an implementer after this one is in the same worktree, and can still go on. */
+  isWorktreeNeeded: (entry: IssueSession) => Promise<boolean>;
   /** Removes a closed reviewer's worktree, as endReview does. Never throws. */
   dropWorkspace: (loop: ReviewLoop) => Promise<void>;
   removeWorktree: (of: Pick<IssueSession, "worktree" | "branch" | "repo">) => Promise<WorktreeOutcome>;
@@ -53,7 +55,7 @@ async function closeOne(deps: IssueSessionCloseDeps, session: string): Promise<{
   }
 }
 
-/** Implementers whose work is over and that a close was tried of, in vain or without certainty. By the next one the user may
+/** Implementers whose work is over and that were gone already, or that a close was tried of, in vain or without certainty. By the next one the user may
  *  have opened it again, and nothing tells that from one that never ended: so it is closed only when nothing of it is left. */
 const maybeTheUsers = new WeakSet<IssueSession>();
 
@@ -87,8 +89,9 @@ async function closeReviewers(deps: IssueSessionCloseDeps, implementer: IssueSes
 }
 
 async function worktreeAfterClose(deps: IssueSessionCloseDeps, entry: IssueSession): Promise<WorktreeOutcome> {
-  if (deps.isTakenOver(entry)) return { removed: false, reason: "another implementer works in it now" };
   try {
+    if (deps.isTakenOver(entry)) return { removed: false, reason: "another implementer works in it now" };
+    if (await deps.isWorktreeNeeded(entry)) return { removed: false, reason: "the work of a later implementer is in it" };
     return await deps.removeWorktree(entry);
   } catch (err) {
     return { removed: false, reason: messageOf(err) };
@@ -99,17 +102,20 @@ export interface CloseHow {
   isForced?: boolean;
   /** It was at work until its end was seen, just now. One that is still at work needs no word of it. */
   holdsPlace?: boolean;
+  /** It was not there when its end was seen: whatever runs in its session is the user's. */
+  isAbsent?: boolean;
 }
 
 /** One after the other for one issue: an implementer that ended and the one after it share the issue's place and its worktree. */
 export async function closeImplementer(
   deps: IssueSessionCloseDeps,
   entry: IssueSession,
-  { isForced = false, holdsPlace = false }: CloseHow = {},
+  { isForced = false, holdsPlace = false, isAbsent = false }: CloseHow = {},
 ): Promise<CloseResult> {
   const key = issueKey(entry);
   const place = Symbol(key);
   if (holdsPlace) deps.leaving.set(place, key);
+  if (isAbsent) maybeTheUsers.add(entry);
   // Asked when its turn comes: the close before it may have failed, and then the implementer is at work again.
   const closeInTurn = (): Promise<CloseResult> => {
     if (entry.finished === null) deps.leaving.set(place, key);

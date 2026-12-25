@@ -4,7 +4,7 @@
 // progress lives here, not in its context (#3403, decision 1).
 import { messageOf } from "../errors.js";
 import { isSuperseded, type IssueSession } from "./issueSessions.js";
-import { PR_UNREADABLE, watchMessage, watchStep, type ImplementerObservation } from "./issueSessionWatch.js";
+import { PR_UNREADABLE, watchMessage, watchStep, type ImplementerEvent, type ImplementerObservation } from "./issueSessionWatch.js";
 import { closeAgainText } from "./issueSessionClose.js";
 import type { HoldNotice } from "./holdNotice.js";
 import type { BranchPr } from "../git/pr-of-branch.js";
@@ -38,7 +38,7 @@ async function observe(deps: IssueSessionWatchDeps, entry: IssueSession): Promis
 }
 
 /** A close that failed must not keep the starter from hearing that the PR ended. */
-async function closeFinished(deps: IssueSessionWatchDeps, entry: IssueSession): Promise<string> {
+export async function closeFinished(deps: Pick<IssueSessionWatchDeps, "closeFinished">, entry: IssueSession): Promise<string> {
   try {
     return await deps.closeFinished(entry);
   } catch (err) {
@@ -67,6 +67,17 @@ function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, { parent, 
   return { to: parent, about: entry.session, text, over, answered };
 }
 
+/** Tells its starter what it came to; `closed` is what became of its cell and worktree. */
+export function tellStarter(deps: IssueSessionWatchDeps, entry: IssueSession, event: ImplementerEvent, closed: string): void {
+  const { parent } = entry;
+  if (parent === null) return;
+  const text = [watchMessage(entry, event), closed].filter(Boolean).join(" ");
+  const parentGone = (): boolean => !deps.isRunning(parent) || isSuperseded(deps.sessions, entry);
+  // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
+  const telling = event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
+  telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));
+}
+
 /** One look at one implementer: record what it came to, and tell its starter when that is news. */
 async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promise<void> {
   const observed = await observe(deps, entry);
@@ -80,14 +91,7 @@ async function watchOne(deps: IssueSessionWatchDeps, entry: IssueSession): Promi
   const prEnd = step.finished === "merged" || step.finished === "closed" ? step.finished : null;
   // Before the starter is told: a server that stops in between would tell it again.
   if (step.finished === "ended" && !(await deps.noteEnded(entry))) return;
-  const closed = prEnd === null ? "" : ` ${await closeFinished(deps, entry)}`;
-  const { parent } = entry;
-  if (parent === null) return;
-  const text = `${watchMessage(entry, step.event)}${closed}`;
-  const parentGone = (): boolean => !deps.isRunning(parent) || isSuperseded(entry);
-  // Not awaited: a dialog holding one starter's input must not hold back the look at the others.
-  const telling = step.event.kind === "blocked" ? deps.tellHeld(heldNotice(deps, entry, { parent, text, parentGone })) : deps.deliver(parent, text, parentGone);
-  telling.catch((err: unknown) => console.error(`[startIssueSession] could not tell session ${parent} about ${entry.repo}#${entry.issue}: ${messageOf(err)}`));
+  tellStarter(deps, entry, step.event, prEnd === null ? "" : await closeFinished(deps, entry));
 }
 
 /** One pass over every implementer still at work. A starter that is gone is not told, but its

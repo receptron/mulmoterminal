@@ -6,9 +6,11 @@ import type { SavedMap } from "../infra/fs/saved-map.js";
 import { NO_SUCH_ISSUE, type IssueFacts } from "../git/issue-facts.js";
 import type { BranchPr } from "../git/pr-of-branch.js";
 import type { IssueStarter } from "../routes/issue-session-routes.js";
-import { followInstead, type IssueSession } from "../routes/issueSessions.js";
-import { PR_UNREADABLE } from "../routes/issueSessionWatch.js";
+import { followInstead, type IssueSession, type IssueSessionEnd } from "../routes/issueSessions.js";
+import { PR_UNREADABLE, type ImplementerEvent } from "../routes/issueSessionWatch.js";
 import {
+  answered,
+  ended,
   followed,
   isToGoOn,
   forgetOldDone,
@@ -19,7 +21,6 @@ import {
   notStarted,
   put,
   openedAgain,
-  settledMeanwhile,
   standing,
   startFailed,
   stopped,
@@ -34,6 +35,14 @@ import type { StoppedLooks } from "./stopped-looks.js";
 /** Each is a process of its own that waits for GitHub. */
 const LOOKS_AT_ONCE = 4;
 
+/** What becomes of an implementer that ended while no server ran. */
+export interface AbsentEnds {
+  /** Closes what it left, and nothing that was started in its session since. Says what became of it; never rejects. */
+  close: (entry: IssueSession) => Promise<string>;
+  /** Tells its starter, when it has one. */
+  tell: (entry: IssueSession, event: ImplementerEvent, closed: string) => void;
+}
+
 export interface QueuePassDeps {
   saved: SavedMap<QueuedIssue>;
   /** The implementers the watch follows. */
@@ -47,6 +56,7 @@ export interface QueuePassDeps {
   recordSpawn: (child: string, parent: string) => void;
   /** The issues, by key, whose last implementer is being closed. */
   closing: ReadonlyMap<string, unknown>;
+  ends: () => AbsentEnds;
   now: () => number;
   /** The server is going down: nothing more is started. */
   isStopping: () => boolean;
@@ -60,12 +70,13 @@ const record = ({ saved }: QueuePassDeps, seen: QueuedIssue, change: Change): Pr
     if (items.get(issueKey(seen)) === seen) put(items, change(seen));
   });
 
-/** Hands the implementer of a running item to the watch. */
-export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, item: QueuedIssue): void {
-  const entry = followed(item);
-  if (entry === null) return;
+/** Hands the implementer of a running item to the watch, or notes the end of one that is not there. */
+export function follow(deps: Pick<QueuePassDeps, "sessions" | "recordSpawn">, item: QueuedIssue, finished: IssueSessionEnd | null = null): IssueSession | null {
+  const entry = followed(item, finished);
+  if (entry === null) return null;
   followInstead(deps.sessions, entry);
   if (entry.parent !== null) deps.recordSpawn(entry.session, entry.parent);
+  return entry;
 }
 
 /** The user may go on with one whose implementer stopped, in a terminal of their own that nobody follows. */
@@ -76,15 +87,40 @@ async function lookAtStopped(deps: QueuePassDeps, item: QueuedIssue): Promise<vo
   if (pr !== PR_UNREADABLE) await record(deps, item, (seen) => standing(seen, pr?.state ?? null));
 }
 
-/** Not while its last implementer is being closed, which would put that one back. */
-const followAs =
-  (deps: QueuePassDeps, change: Change): Change =>
-  (item) => {
-    if (deps.closing.has(issueKey(item))) return item;
-    const next = change(item);
-    follow(deps, next);
-    return next;
-  };
+/** Does `end` to one that nobody works on, while it is as it was seen and nothing of it is being closed. */
+async function endAbsent<T>(deps: QueuePassDeps, item: QueuedIssue, end: (items: Map<string, QueuedIssue>) => T): Promise<T | null> {
+  const made: T[] = [];
+  await deps.saved.record((items) => {
+    const key = issueKey(item);
+    if (items.get(key) === item && !deps.closing.has(key) && !deps.isStopping()) made.push(end(items));
+  });
+  return made[0] ?? null;
+}
+
+/** Its pull request ended while it was interrupted. It is never followed as one at work: that would take a place, and take a session
+ *  that the user opens now for the implementer. It stays as it is until that is done, so that a server that stops finds it again. */
+async function settle(deps: QueuePassDeps, item: QueuedIssue, end: "merged" | "closed", pr: number): Promise<void> {
+  const begun = await endAbsent(deps, item, () => {
+    const entry = follow(deps, item, end);
+    return entry && { entry, closed: deps.ends().close(entry) };
+  });
+  if (begun === null) return;
+  const closed = await begun.closed;
+  await deps.saved.record((items) => {
+    const now = items.get(issueKey(item));
+    // What is left of it is noted by the close, but for one that the user has opened again.
+    if (now && isToGoOn(now) && now.run?.session === begun.entry.session) put(items, ended(now, end, now === item ? closed : now.detail));
+  });
+  deps.ends().tell(begun.entry, { kind: end, pr }, closed);
+}
+
+async function giveUp(deps: QueuePassDeps, item: QueuedIssue, why: string, pr: Pick<ImplementerEvent & { kind: "ended" }, "pr" | "prUnread">): Promise<void> {
+  const entry = await endAbsent(deps, item, (items) => {
+    put(items, givenUp(item, why));
+    return follow(deps, item, "ended");
+  });
+  if (entry !== null) deps.ends().tell(entry, { kind: "ended", ...pr }, "");
+}
 
 const UNREADABLE_FOR_MS = 30 * 60_000;
 /** Since when GitHub has not said what became of the pull request. */
@@ -93,12 +129,7 @@ const unreadableSince = new WeakMap<QueuedIssue, number>();
 /** A computer that has just started may not be connected yet. One that GitHub never answers for is the user's. */
 function notRead(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   const since = unreadableSince.get(item) ?? deps.now();
-  if (deps.now() - since >= UNREADABLE_FOR_MS)
-    return record(
-      deps,
-      item,
-      followAs(deps, (seen) => givenUp(seen, UNREADABLE_TOO_LONG)),
-    );
+  if (deps.now() - since >= UNREADABLE_FOR_MS) return giveUp(deps, item, UNREADABLE_TOO_LONG, { pr: null, prUnread: true });
   return record(deps, item, (seen) => {
     const told = unanswered(seen);
     unreadableSince.set(told, since);
@@ -107,23 +138,21 @@ function notRead(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
 }
 
 /** Its pull request may have ended while nobody looked: that is settled without a place, too. */
-async function goOnWith(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
-  const { run } = item;
+async function goOnWith(deps: QueuePassDeps, seen: QueuedIssue): Promise<void> {
+  const { run } = seen;
   if (run === null) return;
   const sinceMs = deps.now();
-  const pr = await deps.prOf(item.repo, run.branch, run.startedAtMs);
+  const pr = await deps.prOf(seen.repo, run.branch, run.startedAtMs);
+  // The time without an answer is counted anew from then on.
+  const item = pr === PR_UNREADABLE ? seen : answered(seen);
+  if (item !== seen) await record(deps, seen, () => item);
   if (deps.isRunning(run.session)) return record(deps, item, openedAgain);
   if (pr === PR_UNREADABLE) return notRead(deps, item);
-  if (pr !== null && pr.state !== "OPEN") return record(deps, item, followAs(deps, settledMeanwhile));
-  if (isTooOften(item))
-    return record(
-      deps,
-      item,
-      followAs(deps, (seen) => givenUp(seen, TOO_OFTEN)),
-    );
+  if (pr !== null && pr.state !== "OPEN") return settle(deps, item, pr.state === "MERGED" ? "merged" : "closed", pr.number);
+  if (isTooOften(item)) return giveUp(deps, item, TOO_OFTEN, { pr: pr?.number ?? null });
   if (deps.isStopping() || !deps.starter().hasPlace()) return;
   const said = await deps.starter().goOn(item, sinceMs);
-  if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));
+  if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (now) => notStarted(now, said));
 }
 
 async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {

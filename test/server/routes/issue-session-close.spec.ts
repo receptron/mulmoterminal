@@ -51,6 +51,7 @@ let slow: Set<string>;
 let closing: Map<string, Promise<void>>;
 let leaving: Map<symbol, string>;
 let isTakenOver: boolean;
+let isNeeded: boolean;
 let canLook: boolean;
 /** The queue is about to go on in it. */
 let goesOnIn: string | null;
@@ -79,6 +80,7 @@ function deps(): IssueSessionCloseDeps {
     closing,
     leaving,
     isTakenOver: () => isTakenOver,
+    isWorktreeNeeded: async () => isNeeded,
     lookAtSessions: async () => canLook,
     noteClosed,
     goesOnIn: async (session) => session === goesOnIn,
@@ -96,7 +98,7 @@ beforeEach(() => {
   calls = [];
   [stillOpen, leftOver, closing, leaving, isTakenOver] = [new Set(), new Set(), new Map(), new Map(), false];
   [canLook, running, unanswered, slow] = [true, new Set(), new Set(), new Set()];
-  goesOnIn = null;
+  [goesOnIn, isNeeded] = [null, false];
   noteClosed.mockReset();
   takeStock.mockReset().mockResolvedValue(null);
   dropWorkspace.mockReset();
@@ -160,6 +162,19 @@ describe("closeImplementer", () => {
     expect(result).toMatchObject({ implementerClosed: false, reviewersLeft: ["r-mine"], worktree: null });
     expect([removeWorktree, dropWorkspace].some((removed) => removed.mock.calls.length > 0)).toBe(false);
     expect(sessions.has(IMPLEMENTER)).toBe(true);
+  });
+
+  it("leaves a worktree that holds the work of the next implementer, though nobody is at it now", async () => {
+    isNeeded = true;
+    expect((await closeImplementer(deps(), entry())).worktree).toMatchObject({ removed: false });
+    expect(removeWorktree).not.toHaveBeenCalled();
+  });
+
+  it("closes nothing of one that was absent while something runs in its session", async () => {
+    const absent = Object.assign(entry(), { finished: "merged" });
+    running.add(absent.session);
+    expect(await closeImplementer(deps(), absent, { isAbsent: true })).toMatchObject({ implementerClosed: false, worktree: null });
+    expect(calls).toEqual([]);
   });
 
   it("leaves a worktree the next implementer works in", async () => {

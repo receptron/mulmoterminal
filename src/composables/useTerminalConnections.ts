@@ -655,9 +655,9 @@ export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.de
 /** Point the slot at a session, forgetting what the server said of the one it held. */
 const pointAt = (c: Conn, sessionId: string | null, opened: boolean): Conn => Object.assign(c, pointedAt(sessionId, opened));
 
-/** The server started the session's agent anew: a slot that saw the earlier one end shows that one. */
-export const reconnectEnded = (id: string): void =>
-  conns.forEach((c) => c.sawExit && !c.target.command && (c.knownSessionId ?? c.target.sessionId) === id && connect(c));
+/** What connects each slot again that saw an agent of this session end, for when the server has started it anew. */
+export const reconnectsOf = (id: string): (() => void)[] =>
+  [...conns.values()].filter((c) => c.sawExit && !c.target.command && (c.knownSessionId ?? c.target.sessionId) === id).map((c) => () => connect(c));
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an

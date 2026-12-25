@@ -19,6 +19,13 @@ vi.mock("../../../src/composables/usePubSub", () => ({
   }),
 }));
 
+/** Of each session whose cell saw its agent end. */
+const reconnects = vi.hoisted(() => new Map<string, () => void>());
+vi.mock("../../../src/composables/useTerminalConnections", async (original) => ({
+  ...(await original<object>()),
+  reconnectsOf: (session: string) => [reconnects.get(session)].filter(Boolean),
+}));
+
 const uuid = (n: number, digit: string): string =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${String(n).padStart(12, "0")}`;
 const COUNT = PAGE_SIZE + 2;
@@ -53,6 +60,7 @@ const open = async (url: string, expanded: number | null = null, sortMode = "man
 };
 
 beforeEach(() => {
+  reconnects.clear();
   localStorage.clear();
   globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({}) }) as Response) as typeof fetch;
 });
@@ -95,6 +103,21 @@ describe("a link to a session the server started, which no cell holds", () => {
     const grid = wrapper?.findComponent(GridStub);
     return grid?.props("cells").find((cell: { uid: number }) => cell.uid === grid.props("expandedUid"))?.session;
   };
+
+  it("shows the new agent in the cell that the session has already, by a link and in a full grid", async () => {
+    const last = sessionOf(COUNT - 1);
+    const reconnect = vi.fn();
+    reconnects.set(last, reconnect);
+    serve([{ ...started(1, true), id: last }]);
+    await open(`/terminals?session=${last}`);
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    await router.push("/overview");
+    const many = Array.from({ length: 200 }, (_, n) => started(n, false));
+    serve([...many, { ...started(1, true), id: last }]);
+    await router.push("/terminals");
+    await flushPromises();
+    expect(reconnect).toHaveBeenCalledTimes(2);
+  });
 
   it("enlarges that one, not the last placed, on load and from another screen", async () => {
     serve([started(1, true), started(2, true)]);

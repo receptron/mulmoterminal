@@ -16,6 +16,7 @@ import { spawnedSessions } from "../session/spawned-sessions.js";
 import { keepLoneAgents, readLoneAgentsAgain } from "../session/lone-agents.js";
 import { keepUserSessions } from "../session/user-sessions.js";
 import { createIssueQueue, type IssueQueueOnHost } from "./issue-queue.js";
+import type { AbsentEnds } from "./queue-pass.js";
 import { isSavedQueue, restoredQueue } from "./queue-rules.js";
 
 const PASS_INTERVAL_MS = 30_000;
@@ -25,6 +26,7 @@ export interface QueueHost {
   starter: () => IssueStarter;
   repoRefusal: (repo: string) => Promise<string | null>;
   closing: ReadonlyMap<string, unknown>;
+  ends: () => AbsentEnds;
 }
 
 /** The implementers of the server before this one, which the sweep of idle sessions at boot must find before the queue has

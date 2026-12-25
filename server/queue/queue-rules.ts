@@ -168,6 +168,9 @@ export const notStarted = (item: QueuedIssue, why: string): QueuedIssue => (item
 /** Its turn has come and nobody can say what it is. The same item when that is told already. */
 export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
 
+/** GitHub said it after all. The same item when nothing was told of that. */
+export const answered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? { ...item, detail: null } : item);
+
 /** As it is saved before anything is started on it. One that was done is worked on anew. `from` is the issue whose
  *  implementer starts it. */
 export function claimed(
@@ -218,13 +221,10 @@ export const nextRun = (run: IssueRun, sinceMs: number): IssueRun => ({
   ...{ startedAtMs: Math.floor(sinceMs / SECOND_MS) * SECOND_MS, isAssigned: false, timesGoneOn: (run.timesGoneOn ?? 0) + 1 },
 });
 
-/** The watch sees to the rest, as for one that runs: its pull request ended while it was interrupted. */
-export const settledMeanwhile = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running" });
-
 export const TOO_OFTEN = `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`;
 export const UNREADABLE_TOO_LONG = "GitHub did not say for a long time what became of its pull request, so it was not gone on with.";
-/** It is not gone on with by itself. The watch finds that nobody works on it, tells its starter and leaves it to the user. */
-export const givenUp = (item: QueuedIssue, why: string): QueuedIssue => ({ ...item, state: "running", detail: why });
+/** It is not gone on with by itself. */
+export const givenUp = (item: QueuedIssue, why: string): QueuedIssue => hold(item, "session-ended", why);
 export const isTooOften = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
 
 /** The user, or a page by itself, opened its session again before its turn came: it is theirs, as one opened while it is held. */
@@ -279,12 +279,12 @@ export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
   return pr === "CLOSED" && item.held !== "closed-unmerged" ? hold(item, "closed-unmerged", item.detail) : item;
 }
 
-/** The implementer as the watch follows it, from what was saved of it. */
-export const followed = (item: QueuedIssue): IssueSession | null =>
+/** The implementer as the watch follows it, from what was saved of it; one whose end is known is not looked at any more. */
+export const followed = (item: QueuedIssue, finished: IssueSessionEnd | null = null): IssueSession | null =>
   item.run && {
     ...item.run,
     ...{ repo: item.repo, issue: item.issue, agent: item.agent },
-    finished: null,
+    finished,
     blockedTold: false,
     prUnreadable: 0,
   };

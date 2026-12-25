@@ -51,6 +51,8 @@ export interface PtyEntry {
   recordsExit?: boolean;
   /** Told once the first prompt it was started with has been typed and submitted. */
   onPromptSent?: () => void;
+  /** The first prompt was typed, and its Enter pressed. */
+  isPromptTyped?: boolean;
   /** After this the first prompt is not typed any more: somebody has been asked to give it. */
   typePromptUntilMs?: number;
   // Someone asked, through `POST /api/session/:id/close`, for the session to end AND its cell to go

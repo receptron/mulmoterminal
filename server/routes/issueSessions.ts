@@ -87,13 +87,18 @@ export function startedMessage(entry: IssueSession, running: number, limit: numb
   return `Started ${entry.agent} session ${entry.session} on ${entry.repo}#${entry.issue} in ${entry.worktree}. It runs the issue to merge and asks the user its own questions in its cell. ${running} of ${limit} implementers are running.`;
 }
 
-const superseded = new WeakSet<IssueSession>();
-/** What is still to be said of it is no longer so: work went on in the same session. */
-export const isSuperseded = (entry: IssueSession): boolean => superseded.has(entry);
+/** By the table it is in: the implementer that a session was last given anew. Kept when its entry goes. */
+const followedLast = new WeakMap<ReadonlyMap<string, IssueSession>, Map<string, IssueSession>>();
 
-/** Follows an implementer in the place of the one that had its session before. */
+/** What is still to be said of it is no longer so: work went on in the same session. */
+export function isSuperseded(sessions: ReadonlyMap<string, IssueSession>, entry: IssueSession): boolean {
+  const last = followedLast.get(sessions)?.get(entry.session);
+  return last !== undefined && last !== entry;
+}
+
+/** Follows an implementer in the place of any that had its session before. */
 export function followInstead(sessions: Map<string, IssueSession>, entry: IssueSession): void {
-  const before = sessions.get(entry.session);
-  if (before !== undefined && before !== entry) superseded.add(before);
+  const last = followedLast.get(sessions) ?? new Map<string, IssueSession>();
+  followedLast.set(sessions, last.set(entry.session, entry));
   sessions.set(entry.session, entry);
 }

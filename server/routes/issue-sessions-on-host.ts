@@ -11,13 +11,14 @@ import { requireWorktreeOf } from "../git/worktree-identity.js";
 import { worktreeGitRoots } from "../git/worktree-git-dirs.js";
 import { issueQueueOnHost, startIssueQueue } from "../queue/issue-queue-on-host.js";
 import type { IssueQueueOnHost } from "../queue/issue-queue.js";
+import type { AbsentEnds } from "../queue/queue-pass.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
 import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
 import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { mountIssueQueueTool } from "./issue-queue-routes.js";
-import { closeImplementer, mountIssueSessionCloseRoute, type IssueSessionCloseDeps } from "./issue-session-close.js";
+import { closeImplementer, mountIssueSessionCloseRoute, type CloseHow, type IssueSessionCloseDeps } from "./issue-session-close.js";
 import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps } from "./issue-session-routes.js";
-import { startIssueSessionWatch, type IssueSessionWatchDeps } from "./issue-session-watch.js";
+import { closeFinished, startIssueSessionWatch, tellStarter, type IssueSessionWatchDeps } from "./issue-session-watch.js";
 import { keepIssueWork } from "./issue-work-kept.js";
 import { closeSummary } from "./issueSessionClose.js";
 import type { IssueSession } from "./issueSessions.js";
@@ -100,6 +101,14 @@ const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, s
     ...(title === null ? {} : { fetchIssue: async () => ({ number: issue, title, body: "" }) }),
   });
 
+const closedAs = async (deps: IssueSessionCloseDeps, entry: IssueSession, how: CloseHow): Promise<string> =>
+  closeSummary(entry, await closeImplementer(deps, entry, how));
+
+const absentEnds = (closeDeps: IssueSessionCloseDeps, watch: IssueSessionWatchDeps): AbsentEnds => ({
+  close: (entry) => closeFinished({ closeFinished: (absent) => closedAs(closeDeps, absent, { isAbsent: true }) }, entry),
+  tell: (entry, event, closed) => tellStarter(watch, entry, event, closed),
+});
+
 /** startIssueSession, the watch over its implementers, and closeIssueSession, which reaches the
  *  review loops so an implementer's reviewers close with it. */
 export function mountIssueSessions(app: Express, host: IssueSessionsHost): SavedIssueWork {
@@ -112,10 +121,12 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     starter: () => starter,
     repoRefusal: (repo) => queueRefusal(repo, host),
     closing,
+    ends: () => absentEnds(closeDeps, watch),
   });
   const closeDeps: IssueSessionCloseDeps = {
     ...{ sessions: issueSessions, closing, leaving, ...review },
     ...{ isGone: isGoneOnHost, isEnding, lookAtSessions: heldSessions.look, noteClosed: queue.noteClosed, goesOnIn: queue.goesOnIn },
+    isWorktreeNeeded: queue.isWorktreeNeeded,
     takeStock: queue.notReady,
     isTakenOver: (entry) =>
       starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && other.worktree === entry.worktree),
@@ -150,9 +161,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     noteEnded: queue.noteEnded,
-    async closeFinished(entry) {
-      return closeSummary(entry, await closeImplementer(closeDeps, entry, { holdsPlace: true }));
-    },
+    closeFinished: (entry) => closedAs(closeDeps, entry, { holdsPlace: true }),
   };
   const start = (): void => {
     startIssueQueue(queue);

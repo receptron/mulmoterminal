@@ -59,11 +59,15 @@ function untilFrameUsed(): () => boolean {
 }
 
 export interface LinkedCells {
-  /** A link is being followed: it goes before whatever else would bring a cell to the front. */
-  followed: () => void;
-  /** Gives a session the server started its cell, if it has none, unless the link is no longer `wanted`. */
-  place: (session: string, wanted: () => boolean) => Promise<void>;
+  /** A link is being followed, to this session of the server's own if any: it goes before whatever else would bring a cell to
+   *  the front. */
+  followed: (session: string | null) => void;
+  /** Gives a session the server started its cell, if it has none, unless the link is no longer `wanted`. One it started anew is
+   *  shown in the cell it has. */
+  place: (session: string | null, wanted: () => boolean) => Promise<void>;
 }
+
+const serverSessionOf = (link: GridDeepLink): string | null => (link.valid && link.host === null ? link.session : null);
 
 /** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell.
  *  Returns whether a page change was following's own, for the grid's sort-focus guard. */
@@ -101,11 +105,11 @@ export function useGridDeepLink(
   };
   // At once when the cell is here, else once the linked session has been given one.
   const follows = async (link: GridDeepLink): Promise<void> => {
-    links.followed();
+    links.followed(serverSessionOf(link));
     if (goToLinked(link)) return showMissed(false);
     const [at, noFrameUsed] = [moves, untilFrameUsed()];
     const wanted = (): boolean => at === moves && noFrameUsed();
-    if (link.valid && link.host === null && link.session !== null) await links.place(link.session, wanted);
+    await links.place(serverSessionOf(link), wanted);
     if (wanted()) showMissed(!goToLinked(link));
   };
   const onRoute = (route: RouteLocationNormalizedLoaded): void => {

@@ -8,7 +8,6 @@ import { isQuiet, placeUnplacedRow, type UnplacedRow } from "../components/place
 import { router } from "../router";
 import { isGridScreen } from "./officeMode";
 import { onScreenNow, stillOnScreen } from "./onScreen";
-import { reconnectEnded } from "./useTerminalConnections";
 import type { SpawnedChatRequest } from "./useSpawnedChat";
 
 interface Canvases {
@@ -22,6 +21,8 @@ export function useStartedChats(
   { jumpToTerminal, goingTo }: { jumpToTerminal: (uid: number) => void; goingTo: (uid: number) => void },
   grid: Readonly<Ref<Canvases | null>>,
   inManualOrder: Readonly<Ref<boolean>>,
+  /** The server started the session of a cell anew. */
+  runsAgain: (session: string) => void,
 ) {
   let notShown: number[] = [];
   const inGrid = (uid: number): boolean => state.value.cells.some((cell) => cell.uid === uid);
@@ -39,16 +40,18 @@ export function useStartedChats(
    *  it placed none. */
   const placeAll = (rows: readonly UnplacedRow[], closed: ReadonlySet<string>, fallbackCwd: string | null): "quiet" | "shown" | null => {
     const added: UnplacedRow[] = [];
+    let isFull = false;
     for (const row of rows) {
       // Already here: the server clears the mark when a cell attaches, but this tab may still be holding a cell whose attach
       // has not landed yet, and adopting twice would give one session two cells fighting over the same socket.
-      if (localCellOf(state.value.cells, row.id) || closed.has(row.id)) {
-        reconnectEnded(row.id);
+      if (closed.has(row.id)) continue;
+      if (localCellOf(state.value.cells, row.id)) {
+        runsAgain(row.id);
         continue;
       }
       // A full grid takes no more. The rest keep their mark, which only an attach clears, so the next load with room has them.
-      if (!place(row, fallbackCwd)) break;
-      added.push(row);
+      isFull ||= !place(row, fallbackCwd);
+      if (!isFull) added.push(row);
     }
     if (added.length === 0) return null;
     return added.every(isQuiet) ? "quiet" : "shown";

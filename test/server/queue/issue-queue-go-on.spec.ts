@@ -8,6 +8,7 @@ import {
   USER,
   INSIDE,
   ask,
+  closedByStarter,
   goOn,
   heldAs,
   looked,
@@ -173,9 +174,80 @@ it("waits for GitHub to say what became of its pull request, but not for ever, a
   expect(stateOf(7)).toBe("queued");
   world.now += 60_000;
   await settled();
-  for (let time = 0; time < 20; time += 1) await looked();
   expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("for a long time") });
+  expect(world.starter.running()).toBe(0);
   expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("ended"));
+});
+
+it("counts the time without an answer anew once GitHub has answered", async () => {
+  world.limit = 0;
+  interrupted();
+  world.pr = PR_UNREADABLE;
+  await settled();
+  world.pr = { number: 3, state: "OPEN" };
+  await settled();
+  expect(saved()[0]?.detail).toBeNull();
+  world.now += 60 * 60_000;
+  world.pr = PR_UNREADABLE;
+  await settled();
+  expect(stateOf(7)).toBe("queued");
+});
+
+it("takes no place for one that is settled: the next starts in the same pass", async () => {
+  interrupted();
+  await world.queue.idle();
+  prOf.mockImplementation(async (_repo, branch) => (branch === "issue/7" ? { number: 3, state: "MERGED" } : null));
+  const taken: number[] = [];
+  removeWorktree.mockImplementation(async () => void taken.push(world.starter.running()));
+  await world.queue.add(ask(8), USER);
+  await settled();
+  expect([taken, stateOf(7), stateOf(8)]).toEqual([[0], "done", "running"]);
+  expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("was merged"));
+});
+
+it.each([
+  ["merged", { number: 3, state: "MERGED" }, 0],
+  ["given up", { number: 3, state: "OPEN" }, MAX_TIMES_GONE_ON],
+] as const)("never closes the session of one that was %s when the user opens it later", async (_what, pr, timesGoneOn) => {
+  interrupted();
+  world.disk = saved().map((item) => ({ ...item, run: item.run && { ...item.run, timesGoneOn } }));
+  restart();
+  world.pr = pr;
+  await settled();
+  world.running.add("s-7");
+  world.pr = { number: 3, state: "MERGED" };
+  await watched();
+  await watched();
+  expect(world.running.has("s-7")).toBe(true);
+});
+
+it("goes on with its settling when the server stops in the middle of it", async () => {
+  interrupted();
+  world.pr = { number: 3, state: "MERGED" };
+  removeWorktree.mockImplementationOnce(() => new Promise(() => undefined));
+  void world.queue.pass();
+  await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalled());
+  expect(stateOf(7)).toBe("queued");
+  world.closing.clear();
+  interrupted();
+  await settled();
+  expect(stateOf(7)).toBe("done");
+});
+
+it("keeps the worktree for the work of a later implementer that is to go on in it", async () => {
+  world.running.delete("s-7");
+  await watched();
+  await world.queue.idle();
+  const first = world.sessions.get("s-7");
+  await startedBy(ask(7), USER);
+  world.running.delete("s-7-again");
+  await watched();
+  await world.queue.idle();
+  world.limit = 0;
+  await world.queue.startHeld(onPage(7));
+  if (first) await closedByStarter(first);
+  expect(first).toBeDefined();
+  expect(removeWorktree).not.toHaveBeenCalled();
 });
 
 it("does not settle a merged one while its last implementer is being closed", async () => {

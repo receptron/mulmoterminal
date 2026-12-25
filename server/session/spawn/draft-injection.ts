@@ -13,7 +13,7 @@ import { submittableLineForAgent } from "../../../common/terminalSubmit.js";
 
 // All a session needs to be typed into: where the bytes go, and which agent reads them
 // (both the submit mapping and the completion-menu guard are Claude Code's behaviour).
-type DraftTarget = Pick<PtyEntry, "agent" | "onPromptSent" | "typePromptUntilMs"> & { term: Pick<IPty, "write" | "pid"> };
+type DraftTarget = Pick<PtyEntry, "agent" | "onPromptSent" | "typePromptUntilMs" | "isPromptTyped"> & { term: Pick<IPty, "write" | "pid"> };
 
 const isTooLate = (entry: DraftTarget): boolean => entry.typePromptUntilMs !== undefined && Date.now() >= entry.typePromptUntilMs;
 
@@ -23,6 +23,7 @@ function submit(entry: DraftTarget, sequence: string, isPasted: boolean): void {
   if (isTooLate(entry)) return;
   const isSent = isPasted && isTerminalOpen(entry.term);
   entry.term.write(sequence);
+  entry.isPromptTyped = true;
   if (isSent) entry.onPromptSent?.();
 }
 

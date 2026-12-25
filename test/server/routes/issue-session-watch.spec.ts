@@ -125,7 +125,6 @@ describe("watchIssueSessions", () => {
     expect(isOver?.()).toBe(false);
     sessions.delete("s-1");
     expect(isOver?.()).toBe(false);
-    sessions.set("s-1", first);
     followInstead(sessions, entry("s-1", 7));
     sessions.delete("s-1");
     expect(isOver?.()).toBe(true);

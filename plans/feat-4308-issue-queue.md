@@ -126,14 +126,16 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   server runs may have been closed by the user, so it is held, and gone on with at their press. A cell closed in the moment before the server stops cannot be told from one that went down with it.
 - **A start by the queue that had not come to an agent is made again.** The run is saved before any agent is started, so without one nobody has begun. One that a session had asked for
   is held as before (`isByQueue`): what was saved does not say who is to be told of it.
-- **Its pull request is looked at first.** One that ended meanwhile is handed to the watch, which closes what is left and tells the starter. The time from which it is followed is from before that look. That needs no place.
+- **Its pull request is looked at first.** One that ended meanwhile is settled by the queue itself: what is left is closed, its starter is told, and the issue is noted last, so that a server that stops in the middle does it again. The watch never gets one that is not there: that would take a place, and take a session the user opens then for the implementer. The time from which one is followed is from before that look.
 - **Never beside another**: its worktree has to be that branch's still, and nobody else at work in it. Nothing of its own old session may be left either: a shell beside the agent would get the prompt.
 - **A session that was opened again before its turn came is the user's** (`openedAgain`), as one that is opened while its issue is held: neither followed nor typed into. It may be on another branch, lack the
   review tools, or have the user typing in it. The issue is held with that reason. The first pass comes at once after the start, so that a page seldom comes first.
 - **A pull request that GitHub does not answer for** keeps the work waiting, for a computer that has just started may not be connected. After a long while it is given up like one that was interrupted too often.
+- **A worktree stays while the work of any implementer that is not done is in it**, also when the one that is closed had another session.
+- **No line of MulmoTerminal's own is typed before its first prompt**: a review it had asked for may come back just then.
 - **A session that ended is not closed by the one that started it** unless the user says so: its worktree is what the work goes on in.
 - **Nothing of it is closed while it is about to go on**: `closeIssueSession` is refused then, going on waits for a close under way, and a notice of the earlier end that was not delivered yet is dropped.
-- **Only so many times by itself** (`MAX_TIMES_GONE_ON`): work that takes the computer down would do so for ever. Then it is handed to the watch like one whose session ended, which tells the starter and leaves it to the user, whose press starts the count again.
+- **Only so many times by itself** (`MAX_TIMES_GONE_ON`): work that takes the computer down would do so for ever. Then its starter is told that it ended, and it is held for the user, whose press starts the count again.
 - **No other start on such an issue**: `startIssueSession` is told that the queue goes on with it.
 - Not offered for a pull request that was closed without merging: somebody decided that.
 

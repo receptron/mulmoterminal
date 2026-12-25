@@ -5,9 +5,9 @@ import type { IssueFacts, NO_SUCH_ISSUE } from "../../../server/git/issue-facts.
 import type { BranchPr } from "../../../server/git/pr-of-branch.js";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
 import { createIssueQueue, type IssueQueueDeps, type IssueQueueOnHost } from "../../../server/queue/issue-queue.js";
-import { closeImplementer, type IssueSessionCloseDeps } from "../../../server/routes/issue-session-close.js";
+import { closeImplementer, type CloseHow, type IssueSessionCloseDeps } from "../../../server/routes/issue-session-close.js";
 import { createIssueStarter, type IssueSessionRouteDeps, type IssueStarter } from "../../../server/routes/issue-session-routes.js";
-import { watchIssueSessions } from "../../../server/routes/issue-session-watch.js";
+import { tellStarter, watchIssueSessions, type IssueSessionWatchDeps } from "../../../server/routes/issue-session-watch.js";
 import type { IssueSession, StartRequest } from "../../../server/routes/issueSessions.js";
 import type { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
 
@@ -122,6 +122,10 @@ export function server(): IssueQueueOnHost {
     isRunning,
     isUsers: async (session) => world.users.has(session),
     closing: world.closing,
+    ends: () => ({
+      close: (entry) => closedAs(entry, { isAbsent: true }),
+      tell: (entry, event, closed) => tellStarter(watchDeps(), entry, event, closed),
+    }),
     recordSpawn,
     noteRecorded,
     showAgain,
@@ -148,45 +152,41 @@ export function server(): IssueQueueOnHost {
   return made;
 }
 
-/** One look of the watch over the implementers. */
-export const watched = (): Promise<void> =>
-  watchIssueSessions({
-    sessions: world.sessions,
-    isRunning,
-    lookAtSessions: async () => world.canLook,
-    prOf,
-    blocked: async () => false,
-    deliver: async (parent, text) => told(parent, text),
-    tellHeld: async () => undefined,
-    noteEnded: world.queue.noteEnded,
-    closeFinished: async (entry) => {
-      const close = (session: string): ReturnType<IssueSessionCloseDeps["close"]> => {
-        world.running.delete(session);
-        return { ended: true, wasKilled: true };
-      };
-      const result = await closeImplementer(
-        {
-          ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
-          ...{
-            closing: world.closing,
-            leaving: world.leaving,
-            isGone: async () => true,
-            isEnding: () => false,
-            takeStock: async () => null,
-            isTakenOver: () => false,
-          },
-          ...{ lookAtSessions: async () => world.canLook, noteClosed: world.queue.noteClosed, goesOnIn: world.queue.goesOnIn },
-          removeWorktree: async ({ worktree }) => {
-            await removeWorktree(worktree);
-            return { removed: true };
-          },
-        },
-        entry,
-        { holdsPlace: true },
-      );
-      return JSON.stringify(result);
+async function closedAs(entry: IssueSession, how: CloseHow): Promise<string> {
+  const close = (session: string): ReturnType<IssueSessionCloseDeps["close"]> => {
+    world.running.delete(session);
+    return { ended: true, wasKilled: true };
+  };
+  const deps: IssueSessionCloseDeps = {
+    ...{ sessions: world.sessions, loops: new Map(), close, dropWorkspace: async () => undefined },
+    ...{ closing: world.closing, leaving: world.leaving, isGone: async (session) => !isRunning(session), isEnding: () => false },
+    ...{ takeStock: async () => null, isTakenOver: () => false, isWorktreeNeeded: world.queue.isWorktreeNeeded },
+    ...{ lookAtSessions: async () => world.canLook, noteClosed: world.queue.noteClosed, goesOnIn: world.queue.goesOnIn },
+    removeWorktree: async ({ worktree }) => {
+      await removeWorktree(worktree);
+      return { removed: true };
     },
-  });
+  };
+  return JSON.stringify(await closeImplementer(deps, entry, how));
+}
+
+const watchDeps = (): IssueSessionWatchDeps => ({
+  sessions: world.sessions,
+  isRunning,
+  lookAtSessions: async () => world.canLook,
+  prOf,
+  blocked: async () => false,
+  deliver: async (parent, text) => told(parent, text),
+  tellHeld: async () => undefined,
+  noteEnded: world.queue.noteEnded,
+  closeFinished: (entry) => closedAs(entry, { holdsPlace: true }),
+});
+
+/** One look of the watch over the implementers. */
+export const watched = (): Promise<void> => watchIssueSessions(watchDeps());
+
+/** Its starter closes one that ended. */
+export const closedByStarter = (entry: IssueSession): Promise<string> => closedAs(entry, {});
 
 export async function startedBy(request: StartRequest, parent: string | null): Promise<IssueSession> {
   const entry = await world.starter.start(request, parent);
