@@ -244,7 +244,7 @@ findings. The PR is the record a human reads afterwards.
 - **A question.** An implementer asks in its own cell, with a choice dialog where it has one. When a
   dispatcher started it, the dispatcher is told, and tells you which cell.
 - **A permission prompt.** A claude or copilot implementer stops on the same prompts it would in a cell
-  you opened. A reviewer stopped mid-round is reported to the author once, with its cell; the round
+  you opened. A reviewer stopped mid-round is reported to the author once (and again after a restart of the server), with its cell; the round
   goes on by itself once you answer. A codex implementer or reviewer started this way never stops on
   one — see [below](#codex).
 - **The round limit.** Past `maxRounds`, MulmoTerminal refuses another round, and the implementer stops and asks.

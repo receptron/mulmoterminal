@@ -35,12 +35,18 @@ let reopened: Set<string>;
 /** A dialog is open in the author's terminal all the time. */
 let authorHeld: boolean;
 let unreadable: boolean;
+/** The reviewer takes its time to be ready for its first request. */
+let isSeedLate: boolean;
+let typeSeed: () => void;
+/** The wait for an answer ends at once. */
+let isLate: boolean;
 /** The replies of before take their time to be read. */
 let isReadSlow: boolean;
 /** Every state of the file. */
 let writes: string[];
 let readFrom: (string | undefined)[];
 let servers: Server[];
+let clockMs = 0;
 
 interface Server {
   ask: (tool: string, more?: object) => Promise<string>;
@@ -102,7 +108,10 @@ function server(): Server {
       await new Promise((resolve) => setTimeout(resolve, Math.min(ms, RETRY_MS)));
       await whileUp(null);
     },
-    now: () => 0,
+    now: () => {
+      if (isLate) clockMs += 3_600_000;
+      return clockMs;
+    },
     nonce: () => "nonce000",
     loops: kept.loops,
     saveLoops: kept.save,
@@ -123,6 +132,8 @@ function server(): Server {
       start: async (spec) => {
         seed = spec.seed;
         spawned.recordSpawn(REVIEWER, AUTHOR);
+        typeSeed = spec.onSeedSent;
+        if (!isSeedLate) typeSeed();
         running.add(REVIEWER);
         return { session: REVIEWER, workspace: "/review/7", clone: "/src/repo" };
       },
@@ -169,7 +180,8 @@ async function stoppedInRound1(): Promise<void> {
 
 beforeEach(() => {
   [saved, seed, reply, head, authorAway, isSettled, authorHeld] = [null, "", null, HEAD, false, true, false];
-  [unreadable, isReadSlow, writes] = [false, false, []];
+  clockMs = 0;
+  [unreadable, isReadSlow, isSeedLate, isLate, writes] = [false, false, false, false, []];
   [reopened, readFrom] = [new Set(), []];
   [toAuthor, dropped, closed, servers] = [[], [], [], []];
   running = new Set([AUTHOR]);
@@ -272,6 +284,43 @@ describe("a round that was under way when the server stopped", () => {
     await aWhile();
     // Asked to drop no worktree at all.
     expect([next.loops.size, dropped.map(({ workspace }) => workspace), closed]).toEqual([0, [null], []]);
+  });
+
+  it("ends with its author also when somebody has opened that session again", async () => {
+    await stoppedInRound1();
+    reopened.add(AUTHOR);
+    reply = LGTM;
+    const next = server();
+    await next.resume();
+    await vi.waitFor(() => expect(closed).toEqual([REVIEWER]));
+    await aWhile();
+    expect([next.loops.size, toAuthor]).toEqual([0, []]);
+  });
+
+  it("was none when the server stopped before it had typed the request", async () => {
+    isSeedLate = true;
+    await stoppedInRound1();
+    const next = server();
+    await next.resume();
+    await told(1);
+    expect(toAuthor[0]).toMatch(/round 1 did not finish and was not counted\. Call requestReview again without `reviewer`/);
+    await vi.waitFor(() => expect(closed).toEqual([REVIEWER]));
+    expect(dropped.map(({ workspace }) => workspace)).toEqual(["/review/7"]);
+    expect(await next.ask("requestReview")).toMatch(/Round 1 of/);
+  });
+
+  it("is one once the request was typed, also when that was after the start", async () => {
+    isSeedLate = true;
+    const first = server();
+    await first.ask("requestReview");
+    typeSeed();
+    await first.stop();
+    const next = server();
+    await next.resume();
+    reply = LGTM;
+    await told(1);
+    expect(toAuthor[0]).toMatch(/Merge condition met/);
+    expect(closed).toEqual([]);
   });
 
   it("still leaves it alone after one more restart, with nothing left to tell", async () => {
@@ -396,6 +445,20 @@ describe("a round that had ended", () => {
     expect(toAuthor[0]).not.toMatch(/waitForSessionReply/);
   });
 
+  it("names no cell to look at when the reviewer that did not answer has ended since", async () => {
+    [authorAway, isLate] = [true, true];
+    const first = server();
+    await first.ask("requestReview");
+    await vi.waitFor(() => expect(first.loops.get("owner/repo#7")?.untold?.text).toMatch(/Look at its cell/));
+    await first.stop();
+    running.delete(REVIEWER);
+    authorAway = false;
+    await server().resume();
+    await told(1);
+    expect(toAuthor[0]).toMatch(/has ended since\. Call requestReview again without `reviewer`/);
+    expect(toAuthor[0]).not.toMatch(/its cell/);
+  });
+
   it("is told by the next server when a dialog kept it from the author all the time", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     [authorHeld, reply] = [true, LGTM];
@@ -465,6 +528,9 @@ it("starts with none when what was saved cannot be read, and leaves out what is 
     { ...good, awaited: { head: HEAD } },
     { ...good, agent: "vim" },
     { ...good, launches: -1 },
+    { ...good, untold: "text" },
+    { ...good, untold: { text: "t", end: { settings: null, now: null, timedOut: false } } },
+    { ...good, seedDue: false },
   ];
   const some = keepReviewLoops({ read: async () => [...bad, good], write: async () => undefined });
   // Nothing awaited it: the call that was starting its round went with the server.

@@ -5,7 +5,7 @@ import { MAX_REQUIRED_LGTM, MAX_REVIEW_ROUNDS, isReviewSkillName, REVIEWER_AGENT
 import { SESSION_ID_RE } from "../config/env.js";
 import { messageOf } from "../errors.js";
 import type { SavedFile } from "../infra/fs/saved-map.js";
-import { loopKey, type AwaitedRound, type ReviewLoop, type ReviewRound } from "./reviewLoop.js";
+import { loopKey, type AwaitedRound, type ReviewLoop, type Untold, type ReviewRound } from "./reviewLoop.js";
 
 export interface KeptLoops {
   loops: Map<string, ReviewLoop>;
@@ -49,6 +49,14 @@ const isSettings = (value: unknown): value is ReviewSettings =>
 const isAwaited = (value: unknown): value is AwaitedRound =>
   isRecord(value) && isText(value.head) && isSession(value.askedOf) && isText(value.sent) && isSettings(value.settings);
 
+const isPrNow = (value: unknown): boolean =>
+  isRecord(value) && typeof value.open === "boolean" && isText(value.head) && ["passing", "pending", "failing", "none"].some((ci) => ci === value.ci);
+
+const isRoundEnd = (value: unknown): boolean =>
+  isRecord(value) && isSettings(value.settings) && (value.now === null || isPrNow(value.now)) && typeof value.timedOut === "boolean";
+
+const isUntold = (value: unknown): value is Untold => isRecord(value) && isText(value.text) && isOptional(value.end, isRoundEnd);
+
 const isTarget = (value: Record<string, unknown>): boolean =>
   isText(value.repo) && isCount(value.pr) && isSession(value.author) && (value.reviewer === "" || isSession(value.reviewer));
 
@@ -64,7 +72,8 @@ const isLoop = (value: unknown): value is ReviewLoop =>
   isOptional(value.dir, isText) &&
   isOptional(value.lastSent, isText) &&
   isOptional(value.awaited, isAwaited) &&
-  isOptional(value.untold, isText);
+  isOptional(value.seedDue, (given) => given === true) &&
+  isOptional(value.untold, isUntold);
 
 /** A round is under way after a restart only when it was with the reviewer: the call that was making one is gone. */
 const restored = (loop: ReviewLoop): ReviewLoop => ({ ...loop, running: loop.awaited !== undefined });

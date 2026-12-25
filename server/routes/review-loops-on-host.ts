@@ -2,7 +2,7 @@
 import { homedir } from "node:os";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.js";
-import { heldSessions, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
+import { heldSessions, isAtWorkOnHost, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
@@ -48,7 +48,7 @@ export function reviewLoopsOnHost(): KeptDeps {
       isTakenUp = heldSessions.isKnown() || (await heldSessions.look());
       return isTakenUp;
     },
-    runsOn: (session) => heldSessions.has(session) && !isOpenedAnew(session),
+    runsOn: (session) => isAtWorkOnHost(session) && !isOpenedAnew(session),
     dirOf: (session) => ptys.get(session)?.cwd ?? sessionCwd(session),
     adoptReviewer: ({ reviewer, agent, dir }) => {
       // Not knowing where it works does not make it one that has ended.

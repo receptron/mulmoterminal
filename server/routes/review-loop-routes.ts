@@ -30,9 +30,8 @@ import {
   reviewerGoneMessage,
   reviewerRefusal,
   verdictFor,
-  readInComments,
-  readReply,
   type ReviewLoop,
+  type Untold,
   type ReviewTarget,
 } from "./reviewLoop.js";
 
@@ -43,6 +42,8 @@ export interface ReviewerStart extends ReviewTarget {
   author: string;
   /** The first round's request, which the reviewer starts on. */
   seed: string;
+  /** The seed has been typed and submitted. */
+  onSeedSent: () => void;
 }
 
 export interface StartedReviewer {
@@ -116,14 +117,15 @@ async function reviewerAnswer(deps: ReviewLoopRouteDeps, run: RoundRun, ended: (
 
 /** What the author is told about the round, recorded first. The loop stays claimed meanwhile, so a
  *  next round cannot append before this one is described. */
-async function roundResult(deps: ReviewLoopRouteDeps, run: RoundRun, wait: ReplyWait | string): Promise<string> {
+async function roundResult(deps: ReviewLoopRouteDeps, run: RoundRun, wait: ReplyWait | string): Promise<Untold> {
   const { loop, settings, head } = run;
-  if (typeof wait === "string") return `[requestReview] ${loop.repo}#${loop.pr}: could not read the reviewer's reply: ${wait}`;
-  if (wait.status === "aborted") return reviewerGoneMessage(loop);
+  if (typeof wait === "string") return { text: `[requestReview] ${loop.repo}#${loop.pr}: could not read the reviewer's reply: ${wait}` };
+  if (wait.status === "aborted") return { text: reviewerGoneMessage(loop) };
   const pr = await deps.prState(loop.repo, loop.pr);
   // With no wait after it: saved in between, the round would be counted, and awaited again.
   loop.rounds.push({ head, verdict: wait.status === "answered" ? verdictFor(wait.reply, head) : null });
-  return roundEndMessage({ loop, settings, now: typeof pr === "string" ? null : pr, timedOut: wait.status === "waiting" });
+  const end = { settings, now: typeof pr === "string" ? null : pr, timedOut: wait.status === "waiting" };
+  return { text: roundEndMessage({ loop, ...end }), end };
 }
 
 /** Waits for the reviewer in the background, records the round and tells the author — unless the
@@ -139,16 +141,17 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const wait = await reviewerAnswer(deps, watched, nobodyReviews);
   answered = true;
   if (ended()) return;
-  const text = await roundResult(deps, run, wait);
+  const untold = await roundResult(deps, run, wait);
   if (ended()) return;
   loop.running = false;
   delete loop.awaited;
-  loop.untold = text;
+  delete loop.seedDue;
+  loop.untold = untold;
   deps.saveLoops();
-  await tellAuthor(deps, loop, text);
+  await tellAuthor(deps, loop, untold);
 }
 
-async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, text: string): Promise<void> {
+async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, { text }: Untold): Promise<void> {
   const ended = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
   const { launches } = loop;
   // It says what to do next, which the next round's request has settled: held while one is being made, gone once it is out.
@@ -166,9 +169,13 @@ async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, text: str
 function liveLoop(deps: ReviewLoopRouteDeps, key: string): ReviewLoop | undefined {
   const loop = deps.loops.get(key);
   if (loop === undefined || deps.isRunning(loop.author)) return loop;
-  deps.loops.delete(key);
-  void endReviewer(deps, loop);
+  endLoop(deps, loop);
   return undefined;
+}
+
+function endLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
+  deps.loops.delete(loopKey(loop));
+  void endReviewer(deps, loop);
 }
 
 // The next reviewer of a pull request is started only once the last one is gone, or known to stay.
@@ -343,6 +350,11 @@ async function startReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, spec: 
   return { readTurn };
 }
 
+function noteSeedSent(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
+  delete loop.seedDue;
+  if (loop.awaited !== undefined) deps.saveLoops();
+}
+
 /** A round for a reviewer MulmoTerminal starts now, on the PR's head in a worktree of its own, with
  *  the request as its first message. `stale` is the PR's loop whose reviewer stopped, kept for its
  *  rounds. */
@@ -355,9 +367,11 @@ async function startRound(deps: ReviewLoopRouteDeps, caller: string, request: Re
   const loop = claimRound(deps, caller, named, checked);
   if (typeof loop === "string") return loop;
   const sent = roundText(deps, loop, checked);
-  const spec = { ...request, head: checked.head, agent: settings.reviewer, author: caller, seed: sent };
+  const spec = { ...request, head: checked.head, agent: settings.reviewer, author: caller, seed: sent, onSeedSent: () => noteSeedSent(deps, loop) };
+  loop.seedDue = true;
   const started = await inTurn(loopKey(loop), () => startReviewer(deps, loop, spec));
   if (typeof started !== "string") return launch(deps, loop, checked, sent, started.readTurn);
+  delete loop.seedDue;
   releaseClaim(deps, loop);
   return started;
 }
@@ -377,10 +391,19 @@ const NOT_SETTLED = "MulmoTerminal has just started and is still taking up the r
 /** Its reviewer did not live to see this server, and whoever is in its session now is the user's: nothing here names it any more. The
  *  worktree is left for the next reviewer of the pull request. */
 function detachReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
-  // The server before had done so already.
-  if (loop.reviewer === "") return;
-  if (loop.untold !== undefined) loop.untold = loop.untold.replace(readReply(loop.reviewer), readInComments(loop));
   Object.assign(loop, { reviewer: "", workspace: null });
+  if (loop.untold?.end !== undefined) loop.untold.text = roundEndMessage({ loop, ...loop.untold.end });
+  deps.saveLoops();
+}
+
+/** The server went down before it had typed the request, so nobody will: that round was none, and its reviewer goes. */
+function endUnasked(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
+  void endReviewer(deps, { ...loop });
+  loop.running = false;
+  delete loop.awaited;
+  delete loop.seedDue;
+  Object.assign(loop, { reviewer: "", workspace: null });
+  loop.untold = { text: reviewerGoneMessage(loop) };
   deps.saveLoops();
 }
 
@@ -394,11 +417,12 @@ function adoptReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
 
 /** Goes on with one the server before left: waits for the answer to its round again, or tells what it had not told yet. */
 function resumeLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
-  const { awaited } = loop;
   if (deps.runsOn(loop.reviewer)) adoptReviewer(deps, loop);
-  else detachReviewer(deps, loop);
-  // Its author is gone: ended here, with its reviewer and worktree.
-  if (liveLoop(deps, loopKey(loop)) !== loop) return;
+  else if (loop.reviewer !== "") detachReviewer(deps, loop);
+  // Its author is gone, and with it whom the review was for: whoever opened that session again did not ask for one.
+  if (!deps.runsOn(loop.author)) return endLoop(deps, loop);
+  if (loop.seedDue && loop.reviewer !== "") endUnasked(deps, loop);
+  const { awaited } = loop;
   if (awaited !== undefined) {
     // It may have answered before it ended.
     const readTurn = deps.savedTurnReader(awaited.askedOf, awaited.settings.reviewer, loop.dir);

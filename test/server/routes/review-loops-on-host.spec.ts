@@ -74,8 +74,17 @@ it("takes one for running on only when no page has opened its session anew", () 
   noteClientLost(loop.reviewer);
   ptys.delete(loop.reviewer);
   expect([runsUnopenedOnHost(loop.reviewer), runsOn(loop.reviewer)]).toEqual([true, false]);
-  noteClientLost(loop.reviewer, { agent: "codex", cwd: "/review/7", reattached: true });
-  expect(runsOn(loop.reviewer)).toBe(true);
+  // And also with the next one, which only reattaches to it, and once that is lost too.
+  ptys.set(loop.reviewer, { agent: "codex", cwd: "/review/7", reattached: true } as never);
+  expect(runsOn(loop.reviewer)).toBe(false);
+  noteClientLost(loop.reviewer);
+  ptys.delete(loop.reviewer);
+  expect(runsOn(loop.reviewer)).toBe(false);
+  // The terminal of one that runs on may be lost as well.
+  ptys.set(NOWHERE, { agent: "codex", cwd: "/n", reattached: true } as never);
+  noteClientLost(NOWHERE);
+  ptys.delete(NOWHERE);
+  expect(runsOn(NOWHERE)).toBe(true);
 });
 
 it("writes what is under way to a file of this server's own by the time it exits, and finds it there again", async () => {

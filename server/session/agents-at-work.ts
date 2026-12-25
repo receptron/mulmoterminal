@@ -113,7 +113,11 @@ const agentsWithoutClient = new Map<string, AgentHere>();
 
 /** Its terminal here is gone, and tmux still holds it. The terminal has to be given once it is forgotten. */
 export function noteClientLost(session: string, client: AgentHere | undefined = ptys.get(session)): void {
-  if (client !== undefined) agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd, ...(client.reattached === true && { reattached: true }) });
+  if (client !== undefined) {
+    // A later terminal only reattaches to what an earlier one has opened anew.
+    const reattached = client.reattached === true && !isOpenedAnew(session);
+    agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd, ...(reattached && { reattached }) });
+  }
   heldSessions.note(session);
 }
 
@@ -123,10 +127,8 @@ export function noteAgentKept(session: string, agent: AgentHere): void {
 }
 
 /** This server has opened the session again after it had ended, also when it has lost its terminal since. */
-export function isOpenedAnew(session: string): boolean {
-  const client = ptys.get(session) ?? agentsWithoutClient.get(session);
-  return client !== undefined && client.reattached !== true;
-}
+export const isOpenedAnew = (session: string): boolean =>
+  [ptys.get(session), agentsWithoutClient.get(session)].some((client) => client !== undefined && client.reattached !== true);
 
 /** Where it works, while it runs with no terminal here. */
 export const dirOfUnopened = (session: string): string | undefined => (runsUnopenedOnHost(session) ? agentsWithoutClient.get(session)?.cwd : undefined);

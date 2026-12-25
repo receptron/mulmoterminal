@@ -49,7 +49,10 @@ export function reviewWorkspaces(deps: ReviewWorkspaceDeps): ReviewWorkspaces {
     if (placed !== null) return placed;
     cloneOfWorkspace.set(workspace, clone);
     try {
-      const { sessionId } = await deps.spawn(spec.agent, workspace, spec.seed, true, null, { networkAccess: true, neverAsk: true, alone: true });
+      const { sessionId } = await deps.spawn(spec.agent, workspace, spec.seed, true, null, {
+        ...{ networkAccess: true, neverAsk: true, alone: true },
+        onSeedSent: spec.onSeedSent,
+      });
       deps.recordSpawn(sessionId, spec.author);
       deps.markVisible(sessionId, spec.agent);
       return { session: sessionId, workspace, clone };

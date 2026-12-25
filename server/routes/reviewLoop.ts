@@ -36,6 +36,12 @@ export interface AwaitedRound {
   settings: ReviewSettings;
 }
 
+/** `end` is what the text was written from, for when its reviewer has ended by the time it is told. */
+export interface Untold {
+  text: string;
+  end?: Omit<RoundEnd, "loop">;
+}
+
 export interface ReviewLoop {
   repo: string;
   pr: number;
@@ -57,8 +63,10 @@ export interface ReviewLoop {
   /** What the author sent the reviewer last, in a round or between two. */
   lastSent?: string;
   awaited?: AwaitedRound;
+  /** The first request to a reviewer started for it is typed once that is ready, which has not happened yet. */
+  seedDue?: true;
   /** How the last round ended, until the author was told. */
-  untold?: string;
+  untold?: Untold;
 }
 
 /** One MulmoTerminal started that still runs, whose author is there to ask for the next round. */
@@ -118,10 +126,8 @@ export function reviewerRefusal(loops: Iterable<ReviewLoop>, target: ReviewTarge
 
 const hasReviewer = ({ reviewer }: ReviewLoop): boolean => reviewer !== "";
 
-export const readReply = (reviewer: string): string => `Read the review with waitForSessionReply {"session":"${reviewer}"} (it answers at once).`;
-
 /** Where the review of a reviewer that has ended is read. */
-export const readInComments = ({ repo, pr }: ReviewTarget): string =>
+const readInComments = ({ repo, pr }: ReviewTarget): string =>
   `The reviewer has ended: read its review in its comment on the PR (gh pr view ${pr} -R ${ghRepo(repo)} --comments).`;
 
 /** What the author is told when the reviewer session stops running mid-round. */
@@ -240,7 +246,9 @@ function nextStep(end: RoundEnd, round: ReviewRound, readIt: string): string {
   const left = settings.maxRounds - loop.rounds.length;
   const retry = left > 0 ? `${left} rounds left.` : LAST_ROUND;
   if (timedOut)
-    return `The reviewer has not answered in ${REVIEW_WAIT_MINUTES} minutes. Look at its cell, then call requestReview again or ask the user. ${retry}`;
+    return hasReviewer(loop)
+      ? `The reviewer has not answered in ${REVIEW_WAIT_MINUTES} minutes. Look at its cell, then call requestReview again or ask the user. ${retry}`
+      : `The reviewer had not answered in ${REVIEW_WAIT_MINUTES} minutes, and has ended since. Call requestReview again without \`reviewer\` to have another one started, or ask the user. ${retry}`;
   if (round.verdict === null) return `Its reply has no REVIEW VERDICT line. ${readIt} Then call requestReview again or ask the user. ${retry}`;
   if (round.verdict === "changes") return `${readIt} Fix them, push, then call requestReview again. ${retry}`;
   return lgtmNext(loop, settings, now);
@@ -257,7 +265,7 @@ export function roundEndMessage(end: RoundEnd): string {
   const { loop, settings, now, timedOut } = end;
   const round = loop.rounds.at(-1);
   if (round === undefined) return "";
-  const readIt = hasReviewer(loop) ? readReply(loop.reviewer) : readInComments(loop);
+  const readIt = hasReviewer(loop) ? `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).` : readInComments(loop);
   const parts = [
     `[requestReview] ${loop.repo}#${loop.pr} round ${loop.rounds.length}/${settings.maxRounds}, reviewer ${settings.reviewer} (${hasReviewer(loop) ? "session " + loop.reviewer : "ended"}):`,
     `${verdictPhrase(round, timedOut)} on head ${short(round.head)}.`,
