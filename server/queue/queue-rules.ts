@@ -158,7 +158,7 @@ export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === U
  *  implementer starts it. */
 export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", beganAtMs: item.beganAtMs ?? item.run?.startedAtMs ?? null, run: null, held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */

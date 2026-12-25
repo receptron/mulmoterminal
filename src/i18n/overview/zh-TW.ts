@@ -27,7 +27,7 @@ export const overviewZhTW = {
       foundIn: "來自 {from} 的工作",
       start: "開始處理",
       workLeft: "最後處理的位置：分支 {branch}（{worktree}）。可能已經被清理。",
-      workBegun: "之前已有代理開始處理。要繼續，請在您自己開啟的終端裡提出。",
+      workBegun: "可能已有代理開始處理。要繼續，請在您自己開啟的終端裡提出。",
       takeOut: "從清單中移除",
       seen: "它正在工作",
       untold: "MulmoTerminal 恰好在那時停止，或失去了它的終端機，代理可能沒有收到最初的指示。請查看它的終端機：如果它停在空的輸入框，請告訴它處理這個 issue。",

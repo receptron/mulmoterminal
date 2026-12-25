@@ -28,7 +28,7 @@ export const overviewJa = {
       foundIn: "{from} の作業から出てきたもの",
       start: "作業を始める",
       workLeft: "最後に作業していた場所：ブランチ {branch}（{worktree}）。もう片付けられていることもあります。",
-      workBegun: "以前にエージェントが作業を始めていました。続けるには、自分で開いたターミナルで頼んでください。",
+      workBegun: "エージェントが作業を始めていたかもしれません。続けるには、自分で開いたターミナルで頼んでください。",
       takeOut: "一覧から外す",
       seen: "作業は進んでいる",
       untold:

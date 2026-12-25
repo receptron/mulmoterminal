@@ -27,7 +27,7 @@ export const overviewKo = {
       foundIn: "{from} 작업에서 나온 이슈",
       start: "작업 시작",
       workLeft: "마지막으로 작업한 곳: 브랜치 {branch} ({worktree}). 이미 정리되었을 수도 있습니다.",
-      workBegun: "이전에 에이전트가 작업을 시작했습니다. 이어서 하려면 직접 연 터미널에서 요청하세요.",
+      workBegun: "에이전트가 이미 작업을 시작했을 수도 있습니다. 이어서 하려면 직접 연 터미널에서 요청하세요.",
       takeOut: "목록에서 빼기",
       seen: "작업이 진행 중임",
       untold:

@@ -30,13 +30,14 @@ function projectText(project: OverviewProject): string {
   return parts.length > 0 ? parts.join(t("overview.separator")) : t("overview.projectIdle");
 }
 
-// A card that goes takes the focus with it, which would send the keyboard back to the top of the page.
+// What goes from the page, or from one list to the other, takes the focus with it, which would send the keyboard back to the top.
+const page = useTemplateRef("page");
 const list = useTemplateRef("list");
 const listTitle = useTemplateRef("listTitle");
 watch(
-  [waiting, issuesForUser],
+  overview,
   async () => {
-    if (!list.value?.contains(document.activeElement)) return;
+    if (!page.value?.contains(document.activeElement)) return;
     await nextTick();
     if (document.activeElement === document.body) listTitle.value?.focus();
   },
@@ -51,7 +52,7 @@ whileOverlayVisible(() => void refreshOverview());
 
 <template>
   <div class="min-h-0 flex-1 overflow-y-auto font-sans" data-testid="overview-pane">
-    <div class="mx-auto flex max-w-[760px] flex-col gap-8 px-5 py-6">
+    <div ref="page" class="mx-auto flex max-w-[760px] flex-col gap-8 px-5 py-6">
       <p v-if="overviewFailed" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-failed">{{ t("overview.loadFailed") }}</p>
       <p v-if="!overview && !overviewFailed" class="m-0 text-[13px] text-dim">{{ t("overview.loading") }}</p>
       <template v-if="overview">

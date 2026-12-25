@@ -194,7 +194,7 @@ You can also ask an agent in a terminal you opened to start it with `startIssueS
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
 without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. When an
-implementer had worked on it, it names the branch and the worktree it had last, instead of offering a start.
+implementer may have worked on it, there is no start to press: the card names the branch and the worktree it had last, when they are known.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in

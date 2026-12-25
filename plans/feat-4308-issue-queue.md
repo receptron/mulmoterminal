@@ -104,7 +104,8 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts. An issue from
   outside that is called something else by then is held again, with the new title. A change to its text alone is not noticed: the implementer reads the issue when it
   starts, and it can be edited after that too.
-- **It is offered only where nobody has worked on the issue** (`isStartOffered`). Where an implementer had begun, the card names the branch and worktree it had last, which
+- **It is offered only where certainly nobody has worked on the issue** (`isStartOffered`): for the reasons that come up before an implementer is started, not by what
+  a record that was cut short still says. Where an implementer had begun, the card names the branch and worktree it had last, which
   may be gone by now, and the user opens the conversation again. Going on with such work by a new implementer is part 3: which checkout, which branch and which pull request it goes on from have to be
   kept through every failure in between, for every way in.
 - **The run is dropped the moment the next start begins**, so the earlier session, which the user may have opened again, is never taken for the new implementer.

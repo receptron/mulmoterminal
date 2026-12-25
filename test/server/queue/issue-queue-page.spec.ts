@@ -57,18 +57,13 @@ describe("an implementer whose first prompt may not have been sent", () => {
     expect(await world.queue.markSeen(onPage(7))).toBe(false);
   });
 
-  it("is started anew when the user says so, as an issue nobody has worked on", async () => {
+  it("is neither started from the page nor told to be seen when it was cut short", async () => {
     world.running.clear();
     world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null, run: null }));
     restart();
     await looked();
     expect(heldAs(7)).toBe("server-stopped");
-    // For the user to start it, and not to be told that they have seen it.
-    expect(await world.queue.markSeen(onPage(7))).toBe(false);
-    world.limit = 0;
-    expect(await world.queue.startHeld(onPage(7))).toBe(true);
-    expect(isSavedQueue(world.disk)).toBe(true);
-    expect(stateOf(7)).toBe("queued");
+    expect([await world.queue.markSeen(onPage(7)), await world.queue.startHeld(onPage(7))]).toEqual([false, false]);
   });
 });
 
@@ -117,7 +112,7 @@ describe("a start that a stop of the server cut short", () => {
     world.limit = 0;
   };
 
-  it("keeps the title it was started with, and that somebody had begun, over a second one", async () => {
+  it("keeps the title it was started with, and is not started from the page, however little is known of it", async () => {
     await startedBy(ask(7), USER);
     await world.queue.idle();
     world.running.clear();
@@ -125,9 +120,23 @@ describe("a start that a stop of the server cut short", () => {
     restart();
     await looked();
     expect(saved()).toMatchObject([{ held: "server-stopped", title: "Title 7", run: { session: "s-7" } }]);
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
     world.limit = 1;
     await cutShort();
     expect(await world.queue.startHeld(onPage(7))).toBe(false);
+  });
+
+  it("does not make a later implementer's work begin with the start that never came to be", async () => {
+    await startedBy(ask(7), USER);
+    await world.queue.idle();
+    world.running.clear();
+    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null }));
+    restart();
+    await looked();
+    world.now += 1000;
+    await startedBy(ask(7), USER);
+    await world.queue.idle();
+    expect(saved()).toMatchObject([{ state: "running", beganAtMs: world.now }]);
   });
 
   it("is another card than the one of before, which can no longer take the issue off the list", async () => {

@@ -67,27 +67,35 @@ it("asks about what is held, counts it as waiting, and lists the rest: at work, 
   expect(wrapper.get("[data-testid=overview-issue-link]").attributes("href")).toBe("https://github.com/me/app/issues/7");
 });
 
-it.each<[HeldReason, boolean]>([
-  ["outsider", false],
-  ["start-failed", false],
-  ["server-stopped", false],
-  ["server-stopped", true],
-  ["closed-unmerged", true],
-  ["session-ended", true],
-])("offers to start one held as %s unless work was left (%s), which it names, and to take it off the list", async (held, isWorkLeft) => {
-  const wrapper = await shown([heldFor(held, { run: isWorkLeft ? RUN : null, detail: "no space left" })]);
-  expect(wrapper.find(START).exists()).toBe(!isWorkLeft);
-  expect(wrapper.find("[data-testid=overview-issue-work-left]").exists()).toBe(isWorkLeft);
-  if (isWorkLeft) expect(wrapper.get(CARD).text()).toMatch(/issue\/7.*\/wt\/7/);
+it.each<[HeldReason, boolean, string | null]>([
+  ["outsider", false, null],
+  ["start-failed", false, null],
+  ["server-stopped", false, "may have begun"],
+  ["server-stopped", true, "issue/7, in /wt/7"],
+  ["closed-unmerged", true, "issue/7, in /wt/7"],
+  ["session-ended", true, "issue/7, in /wt/7"],
+])("offers to start one held as %s (with a run: %s) only when nobody can have worked on it, and to take it off the list", async (held, isRun, place) => {
+  const wrapper = await shown([heldFor(held, { run: isRun ? RUN : null, detail: "no space left" })]);
+  expect(wrapper.find(START).exists()).toBe(place === null);
+  const left = wrapper.find("[data-testid=overview-issue-work-left]");
+  expect(left.exists()).toBe(place !== null);
+  if (place !== null) expect(left.text()).toContain(place);
   expect(wrapper.find(TERMINAL).exists()).toBe(false);
   expect(wrapper.find(DROP).exists()).toBe(true);
   expect(wrapper.get(CARD).text()).toContain("no space left");
 });
 
-it("offers no start of one that was begun before and whose place is not known any more", async () => {
-  const wrapper = await shown([heldFor("server-stopped", { beganAtMs: 1 })]);
-  expect(wrapper.find(START).exists()).toBe(false);
-  expect(wrapper.get(CARD).text()).toContain("had begun on it before");
+it("keeps the keyboard on the page when the issue it was at moves from the list to the cards", async () => {
+  served = [issue(7)];
+  const wrapper = mount(OverviewPane, { attachTo: document.body });
+  await refreshOverview();
+  await flushPromises();
+  wrapper.get<HTMLElement>("[data-testid=overview-issues] [data-testid=overview-issue-link]").element.focus();
+  served = [heldFor("start-failed")];
+  await refreshOverview();
+  await flushPromises();
+  expect(document.activeElement?.tagName).toBe("H2");
+  wrapper.unmount();
 });
 
 it("does not say of one that comes back what went wrong before it left the list", async () => {

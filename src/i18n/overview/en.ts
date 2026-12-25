@@ -28,7 +28,7 @@ export const overviewEn = {
       foundIn: "Came out of the work on {from}",
       start: "Start work on it",
       workLeft: "Where it was worked on last: branch {branch}, in {worktree}. That may have been tidied away since.",
-      workBegun: "An agent had begun on it before. To go on, ask for it in a terminal you opened.",
+      workBegun: "An agent may have begun on it. To go on, ask for it in a terminal you opened.",
       takeOut: "Take it off the list",
       seen: "It is working, all is well",
       untold:

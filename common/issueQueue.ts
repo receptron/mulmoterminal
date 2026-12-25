@@ -63,9 +63,10 @@ export interface SaidOfIssue {
 /** Only the user moves it on: it is held, or something about the one at work has to be looked at. */
 export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail">): boolean => state === "held" || (state === "running" && detail !== null);
 
-/** The page offers its start only where nobody has worked on it: what an implementer left has to be gone on with, not started over. */
-export const isStartOffered = ({ state, run, beganAtMs }: Pick<QueuedIssue, "state" | "run" | "beganAtMs">): boolean =>
-  state === "held" && run === null && beganAtMs === null;
+/** The page offers its start only for a reason that comes up before any implementer is started: what one began has to be gone on with,
+ *  and after any other reason nobody can say for certain that none did. */
+export const isStartOffered = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
+  state === "held" && (held === "outsider" || held === "start-failed");
 
 /** The last of the detail of one at work whose first prompt may not have been sent. */
 export const PROMPT_UNSURE = "It is not certain that the implementer had its first prompt. Look at its cell.";
