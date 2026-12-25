@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { HOME_SCOPE_SUFFIX } from "../../../../server/config/env.js";
 import {
   tmuxSessionName,
   tmuxSessionTarget,
@@ -135,7 +136,7 @@ describe("tmuxNewSessionArgs", () => {
   const args = tmuxNewSessionArgs("id1", "/bin/zsh", ["-lc", "exec codex"], "/proj");
 
   it("targets our isolated tmux server and config", () => {
-    expect(args.slice(0, 4)).toEqual(["-L", "mulmoterminal", "-f", expect.stringMatching(/tmux\.conf$/)]);
+    expect(args.slice(0, 4)).toEqual(["-L", `mulmoterminal${HOME_SCOPE_SUFFIX}`, "-f", expect.stringMatching(/tmux\.conf$/)]);
   });
   it("uses new-session -A (create-or-attach) with the mt- session name and cwd", () => {
     expect(args).toContain("new-session");

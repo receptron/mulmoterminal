@@ -6,9 +6,11 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     environment: "jsdom",
-    // Tears down every mounted component after each test, and removes every temp directory the
-    // file asked for when it finishes — see each file for why.
+    globalSetup: ["./test/support/spec-homes.ts"],
+    // Moves the home folder first, tears down every mounted component after each test, and removes
+    // every temp directory the file asked for when it finishes — see each file for why.
     setupFiles: [
+      "./test/support/setup-scratch-home.ts",
       "./test/setup-auto-unmount.ts",
       "./test/support/setup-temp-dirs.ts",
       "./test/setup-i18n.ts",
