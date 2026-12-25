@@ -210,6 +210,23 @@ it("needs a declared reviewer only when the queue itself had started it", async 
   ]);
 });
 
+it.each(["MERGED", "CLOSED"] as const)("tells its starter once when it is taken out while the end of its pull request, %s, is noted", async (state) => {
+  interrupted();
+  world.pr = { number: 3, state };
+  let isOut = Promise.resolve();
+  const takenOut = async (): Promise<void> => {
+    // Each drop waits behind the one before it, so one of them is always ahead of what is noted next.
+    const drops = Array.from({ length: 40 }, () => world.queue.drop({ repo: "o/r", issue: 7 }, USER));
+    if (!(await Promise.all(drops)).some((said) => said.includes("out of the queue"))) await takenOut();
+  };
+  removeWorktree.mockImplementationOnce(async () => {
+    isOut = takenOut();
+  });
+  await settled();
+  await isOut;
+  expect(told.mock.calls).toEqual([["dispatcher", expect.stringContaining(state === "MERGED" ? "was merged" : "closed without")]]);
+});
+
 it("does not tell its starter what that took out itself", async () => {
   world.limit = 0;
   world.users.add("dispatcher");

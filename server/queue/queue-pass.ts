@@ -58,6 +58,8 @@ export interface QueuePassDeps {
   recordSpawn: (child: string, parent: string) => void;
   /** The issues, by key, whose last implementer is being closed. */
   closing: ReadonlyMap<string, unknown>;
+  /** Issues whose end is found and not noted yet. None of them can be taken out meanwhile: its starter would be told twice. */
+  settling: Set<string>;
   ends: () => AbsentEnds;
   now: () => number;
   /** The server is going down: nothing more is started. */
@@ -112,15 +114,17 @@ async function endAbsent<T>(deps: QueuePassDeps, item: QueuedIssue, end: (items:
 async function settle(deps: QueuePassDeps, item: QueuedIssue, end: "merged" | "closed", pr: number): Promise<void> {
   const begun = await endAbsent(deps, item, () => {
     const entry = follow(deps, item, end);
+    if (entry !== null) deps.settling.add(issueKey(item));
     return entry && { entry, closed: deps.ends().close(entry) };
   });
   if (begun === null) return;
   const closed = await begun.closed;
-  await deps.saved.record((items) => {
+  const noted = deps.saved.record((items) => {
     const now = items.get(issueKey(item));
     // What is left of it is noted by the close, but for one that the user has opened again.
     if (now && isToGoOn(now) && now.run?.session === begun.entry.session) put(items, ended(now, end, now === item ? closed : now.detail));
   });
+  await noted.finally(() => deps.settling.delete(issueKey(item)));
   tellStarter(deps, item, begun.entry, { kind: end, pr }, closed);
 }
 

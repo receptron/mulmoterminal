@@ -28,7 +28,7 @@ import {
   put,
 } from "./queue-rules.js";
 
-export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping">, ClaimDeps {
+export interface IssueQueueDeps extends Omit<QueuePassDeps, "saved" | "isStopping" | "settling">, ClaimDeps {
   file: SavedFile<QueuedIssue>;
   /** Looks again which sessions run; false when that cannot be told now. */
   lookAtSessions: () => Promise<boolean>;
@@ -181,10 +181,15 @@ interface TakenOut {
   gone?: QueuedIssue | undefined;
 }
 
-function takenOff(items: Map<string, QueuedIssue>, issue: { repo: string; issue: number }, refusal: string | null, isClosing: boolean): TakenOut {
+function takenOff(
+  items: Map<string, QueuedIssue>,
+  issue: { repo: string; issue: number },
+  refusal: string | null,
+  busy: Pick<ReadonlySet<string>, "has">[],
+): TakenOut {
   if (refusal !== null) return { said: refusal };
   // Its item is what the next server finds the clean-up by.
-  if (isClosing) return { said: settlingText(issue) };
+  if (busy.some((keys) => keys.has(issueKey(issue)))) return { said: settlingText(issue) };
   const gone = items.get(issueKey(issue));
   items.delete(issueKey(issue));
   return { said: `${nameOf(issue)} is out of the queue.`, gone };
@@ -199,14 +204,14 @@ function tellDropped(deps: IssueQueueDeps, item: QueuedIssue | undefined, sessio
 export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
   const saved = createSavedMap<QueuedIssue>({ file: deps.file, restore: restoredQueue, unsaved: "[issue-queue] could not save what became of an issue" });
   let isStopping = false;
-  const stoppedLooks = createStoppedLooks(deps.now);
+  const [settling, stoppedLooks] = [new Set<string>(), createStoppedLooks(deps.now)];
   const recovered = recovery(deps, saved, () => isStopping);
   const claims = createClaims(deps, saved, () => isStopping);
   const notReady = async (): Promise<string | null> => (isStopping ? STOPPING : recovered.notReady());
   let last = Promise.resolve();
   const onePass = async (): Promise<void> => {
     if ((await notReady()) !== null) return;
-    await passOverQueue({ ...deps, saved, isStopping: () => isStopping }, stoppedLooks);
+    await passOverQueue({ ...deps, saved, settling, isStopping: () => isStopping }, stoppedLooks);
   };
   const pass = (): Promise<void> => {
     last = last.then(onePass).catch((err: unknown) => console.error(`[issue-queue] ${messageOf(err)}`));
@@ -250,7 +255,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
       const isUsers = await deps.isUsers(session);
       const { said, gone } = await saved.change((items) => {
         const refusal = isStopping ? STOPPING : dropRefusal(issue, askerOf(items, session, { isUsers }), items.get(issueKey(issue)));
-        return takenOff(items, issue, refusal, deps.closing.has(issueKey(issue)));
+        return takenOff(items, issue, refusal, [deps.closing, settling]);
       });
       tellDropped(deps, gone, session);
       return said;
