@@ -30,7 +30,10 @@ const withDb = (fn: (db: DatabaseSync) => void): void => {
 const addSession = (id: string, workspace: string, pid?: number, recordedAtMs = 1000): void => {
   const log = path.join(home, `${id}.jsonl`);
   const facts = { payload: { kind: "route_facts", record: { pid } }, recorded_at: recordedAtMs * 1000 };
-  writeFileSync(log, pid === undefined ? "{}\n" : `{}\n${JSON.stringify(facts)}\n`);
+  // As muse writes it: other records come before the one that names the process, and after it.
+  const others = [{ payload: { kind: "session_created" } }, { payload: { kind: "workspace_facts", record: {} } }];
+  const records = pid === undefined ? others : [...others, facts, { payload: { kind: "turn_started" } }];
+  writeFileSync(log, records.map((record) => `${JSON.stringify(record)}\n`).join(""));
   withDb((db) => db.prepare("INSERT INTO sessions (session_id, workspace_root, session_log_path) VALUES (?, ?, ?)").run(id, workspace, log));
 };
 

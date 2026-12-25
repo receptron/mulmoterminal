@@ -8,7 +8,7 @@ import { museStartIn, readMuseStart } from "../../../../server/agents/muse/muse-
 const event = (kind: string, record: unknown, recorded_at: unknown = 1_796_241_657_616_243) => JSON.stringify({ payload: { kind, record }, recorded_at });
 
 it("reads the process and the time, in milliseconds", () => {
-  const head = [event("created", {}), event("route_facts", { pid: 7, tmux_pane: "$0:@0.%0" })].join("\n");
+  const head = [event("created", {}), "", event("facts", { pid: 6 }), event("route_facts", { pid: 7, tmux_pane: "$0:@0.%0" })].join("\n");
   expect(museStartIn(head)).toEqual({ pid: 7, recordedAtMs: 1_796_241_657_616.243 });
 });
 

@@ -139,7 +139,8 @@ it("ends once the session has another terminal, lost before or not", async () =>
 
 it("does not look again for a session whose conversation was found since the caller asked", async () => {
   const id = randomUUID();
-  vi.spyOn(museConversations, "get").mockReturnValue({ sessionId: id, conversationId: FOUND, cwd: DIR, startedAt: 1 });
+  const found = { sessionId: id, conversationId: FOUND, cwd: DIR, startedAt: 1 };
+  vi.spyOn(museConversations, "get").mockImplementation((key) => (key === id ? found : undefined));
   await start(id);
   expect(looks).toEqual([]);
   expect(remembered).toEqual([[id, FOUND, DIR]]);
@@ -160,7 +161,7 @@ it("knows a conversation as taken once any session is mapped to it, by a resume 
 it("resumes what the caller asked for, though no session is mapped to it, and does not look", async () => {
   const id = randomUUID();
   await start(id, FOUND);
-  expect(argvs.at(-1)).toEqual(expect.arrayContaining(["resume", FOUND]));
+  expect(argvs.at(-1)?.join(" ")).toContain(`--workspace ${DIR} resume ${FOUND}`);
   expect(remembered).toEqual([[id, FOUND, DIR]]);
   expect(looks).toEqual([]);
 });
