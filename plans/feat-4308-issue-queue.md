@@ -107,11 +107,14 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **It is offered on every held issue.** Where an implementer had worked on it, a new one goes on in the same worktree: it is told to look at what is there and at
   the pull request first. The old conversation is not opened from here. Which session runs a conversation now, whether another window has it and whether its worktree
   is still the issue's own are each uncertain, and a wrong answer starts a second agent on one conversation or in one worktree.
+- **What the last implementer left is kept with the issue until the next one has started** (`earlier`): its worktree, its branch and when it began. As long as that
+  worktree exists the next one starts there, on that branch, or not at all. When it is gone, the next one is told the branch, to go on from what was pushed. Its pull
+  request is asked about right before the start: a merge ends the issue, and an answer that does not come puts the start off.
 - **The user's word lets it into a worktree whose conversation has ended**, which any other start is refused. What somebody has open still refuses it, and
   whether an agent runs there is asked right before the spawn (`requireNoAgentIn`), as is whether the worktree is still the issue's.
 - **The run is dropped the moment the next start begins**, so the earlier session, which the user may have opened again, is never taken for the new implementer.
 - **A card says when it is not certain that a decision was saved**: a refusal is told apart from an answer that never came. It is offered again
-  only after a read of the list that began after the decision.
+  only once the list could be read after the decision.
 - **One at work is a card too when something about it has to be looked at** (`needsUser`): its first prompt may not have been sent, or its cell could
   not be closed. It cannot be taken off the list; the user opens its terminal, or says that all is well, which is saved. That settles the first prompt only when the card
   asked about it.

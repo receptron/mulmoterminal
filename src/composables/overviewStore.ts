@@ -17,8 +17,10 @@ export const OVERVIEW_EVENT_DELAY_MS = 700;
 const current = shallowRef<Overview | null>(null);
 const failed = ref(false);
 let isReading = false;
-/** Those who asked since the last read began, told whether the next one could be read. */
-let asked: ((isRead: boolean) => void)[] = [];
+/** Those who asked since the last read began. */
+let asked: (() => void)[] = [];
+/** Those who wait for a list that could be read. */
+let waitingForList: (() => void)[] = [];
 
 export const overview = computed(() => current.value);
 export const issuesForUser = computed(() => (current.value?.issues ?? []).filter(needsUser));
@@ -46,23 +48,31 @@ function show(read: Overview): void {
 async function readUntilSettled(): Promise<void> {
   isReading = true;
   while (asked.length > 0) {
-    const askers = asked;
-    asked = [];
+    const [askers, waiters] = [asked, waitingForList];
+    [asked, waitingForList] = [[], []];
     const read = await fetchOverview();
     failed.value = read === null;
     if (read !== null) show(read);
-    askers.forEach((tell) => tell(read !== null));
+    else waitingForList.push(...waiters);
+    [...askers, ...(read === null ? [] : waiters)].forEach((tell) => tell());
   }
   isReading = false;
 }
 
 /** Read it again. One read at a time: a call during one is answered by one more read after it, so a
  *  steady stream of them can neither pile up nor keep an answer from being shown. Resolves once a read that began
- *  after the call is over, with whether it could be read. */
-export function refreshOverview(): Promise<boolean> {
-  const answered = new Promise<boolean>((resolve) => asked.push(resolve));
+ *  after the call is over, whether it could be read or not. */
+export function refreshOverview(): Promise<void> {
+  const answered = new Promise<void>((resolve) => asked.push(resolve));
   if (!isReading) void readUntilSettled();
   return answered;
+}
+
+/** The same, but over only once the list could be read, by this read or by a later one. */
+export function listReadAgain(): Promise<void> {
+  const read = new Promise<void>((resolve) => waitingForList.push(resolve));
+  void refreshOverview();
+  return read;
 }
 
 /** Keeps the overview current while the caller is mounted. Called once, by the toolbar. */

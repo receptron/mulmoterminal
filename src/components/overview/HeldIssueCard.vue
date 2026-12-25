@@ -1,17 +1,17 @@
 <script setup lang="ts">
 // An issue of the queue that waits for the user (#4308): to say what becomes of it, or to look at the one at work on it.
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { isPromptUnsure, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
 import { decideIssue, type DecisionResult } from "../../composables/issueQueueApi";
 import { openSessionInGrid } from "../../composables/gridSessionJump";
-import { refreshOverview } from "../../composables/overviewStore";
+import { listReadAgain } from "../../composables/overviewStore";
 import IssueName from "./IssueName.vue";
 
 const props = defineProps<{ item: QueuedIssue }>();
 const { t } = useI18n();
 
-type Phase = "asking" | "sending" | "sent";
+type Phase = "asking" | "sending" | "sent" | "reading";
 const phase = ref<Phase>("asking");
 const notSaved = ref<Exclude<DecisionResult, "saved"> | null>(null);
 const name = computed(() => `${props.item.repo}#${props.item.issue}`);
@@ -32,20 +32,12 @@ async function decide(act: IssueDecision): Promise<void> {
   phase.value = "sending";
   notSaved.value = null;
   const result = await decideIssue(act, props.item);
-  if (result === "saved") phase.value = "sent";
-  const isRead = await refreshOverview();
-  // Still here once the list was read again: it is held anew, as it was before.
-  if (result !== "saved" || isRead) phase.value = "asking";
-  else isNextReadNew = true;
+  phase.value = result === "saved" ? "sent" : "reading";
   if (result !== "saved") notSaved.value = result;
+  // What is shown until then may be older than the decision. Still here after it: it is held anew, or as it was before.
+  await listReadAgain();
+  phase.value = "asking";
 }
-let isNextReadNew = false;
-watch(
-  () => props.item,
-  () => {
-    if (isNextReadNew && phase.value === "sent") phase.value = "asking";
-  },
-);
 </script>
 
 <template>
@@ -58,7 +50,7 @@ watch(
     <p v-if="item.held" class="m-0 text-[14px] text-fg">{{ t(`overview.issues.held.${item.held}`) }}</p>
     <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t("overview.issues.untold") }}</p>
     <p v-if="detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ detail }}</p>
-    <p v-if="phase !== 'asking'" class="m-0 text-[14px] text-secondary" role="status">{{ t(`overview.issues.${phase}`) }}</p>
+    <p v-if="phase === 'sending' || phase === 'sent'" class="m-0 text-[14px] text-secondary" role="status">{{ t(`overview.issues.${phase}`) }}</p>
     <p v-if="notSaved" class="m-0 text-[13px] text-err-text" role="alert" data-testid="overview-issue-not-saved">
       {{ t(`overview.issues.${notSaved}`) }}
     </p>

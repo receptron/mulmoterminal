@@ -1,6 +1,7 @@
 // startIssueSession, closeIssueSession, the issue queue and the watch over their implementers, on this server.
 import { randomUUID } from "node:crypto";
 import type { Express } from "express";
+import { findEarlierWorktree } from "../git/earlier-worktree.js";
 import { forgeFromRepoEntry } from "../git/forge-host.js";
 import { removeImplementerWorktree } from "../git/implementer-worktree.js";
 import { isWorktreeInUse } from "../git/worktree-cleanup.js";
@@ -79,9 +80,10 @@ const openOccupancy = async (cwd: string): Promise<WorktreeOccupancy> => {
   return found.session?.attached ? found : { ...found, session: null };
 };
 
-const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, spawnSeeded, { title, isLetGo }) =>
+const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, spawnSeeded, { title, isLetGo, earlier }) =>
   startIssueWork(repo, issue, dir, {
     ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: isLetGo ? openOccupancy : certainOccupancy },
+    ...(earlier && { findWorktree: findEarlierWorktree(earlier) }),
     // Its title names the branch. Its text would only go into the draft, which an implementer is not given.
     ...(title === null ? {} : { fetchIssue: async () => ({ number: issue, title, body: "" }) }),
   });

@@ -187,6 +187,47 @@ it("does not offer an issue again from an old list, when it was not read since",
   expect(posts).toHaveLength(2);
 });
 
+it("does not offer it again either when the word was not saved and the list could not be read, though it says so at once", async () => {
+  const wrapper = await shown([heldFor("outsider")]);
+  [isRead, isAnswered] = [false, false];
+  await wrapper.get(START).trigger("click");
+  await flushPromises();
+  expect(wrapper.get(NOT_SAVED).text()).toContain("not certain");
+  await wrapper.get(START).trigger("click");
+  await refreshOverview();
+  await flushPromises();
+  await wrapper.get(START).trigger("click");
+  expect(posts).toHaveLength(1);
+  [isRead, isAnswered] = [true, true];
+  await refreshOverview();
+  await flushPromises();
+  await wrapper.get(START).trigger("click");
+  await flushPromises();
+  expect(posts).toHaveLength(2);
+});
+
+it("waits for a new list each time, also after one that could not be read", async () => {
+  const wrapper = await shown([heldFor("outsider")]);
+  isRead = false;
+  await wrapper.get(START).trigger("click");
+  await flushPromises();
+  isRead = true;
+  await refreshOverview();
+  await flushPromises();
+  reads = [];
+  void refreshOverview();
+  await wrapper.get(START).trigger("click");
+  await flushPromises();
+  reads.shift()?.([heldFor("outsider")]);
+  await flushPromises();
+  await wrapper.get(START).trigger("click");
+  expect(posts).toHaveLength(2);
+  expect(wrapper.get(CARD).text()).toContain("Saved.");
+  reads.shift()?.([]);
+  reads = null;
+  await flushPromises();
+});
+
 it("shows what is left to know of one that waits, and of one that is done", async () => {
   const wrapper = await shown([issue(1, { detail: "disk full" }), issue(2, { state: "done", detail: "it was closed before it was started." }), issue(3)]);
   expect(wrapper.findAll("[data-testid=overview-issue-detail]").map((line) => line.text())).toEqual(["disk full", "it was closed before it was started."]);

@@ -2,7 +2,27 @@
 // What the user presses on the queue's page (#4308), after a restart of the server and while it stops.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
-import { INSIDE, USER, ask, onPage, world, startedBy, saved, stateOf, heldAs, startedIssues, settled, looked, restart, newWorld } from "./queue-world.js";
+import { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js";
+import {
+  INSIDE,
+  NOW,
+  USER,
+  ask,
+  knownOfWork,
+  onPage,
+  prOf,
+  spawn,
+  world,
+  startedBy,
+  saved,
+  stateOf,
+  heldAs,
+  startedIssues,
+  settled,
+  looked,
+  restart,
+  newWorld,
+} from "./queue-world.js";
 
 beforeEach(newWorld);
 
@@ -87,7 +107,59 @@ describe("one whose implementer stopped", () => {
     expect(await world.queue.startHeld(onPage(7))).toBe(true);
     await vi.waitFor(() => expect(startedIssues()).toEqual([7, 7]));
     await world.queue.idle();
-    expect(saved()).toMatchObject([{ state: "running", held: null, run: { session: "s-7-again" } }]);
+    expect(saved()).toMatchObject([{ state: "running", held: null, earlier: null, run: { session: "s-7-again" } }]);
+  });
+
+  const LEFT = { worktree: "/wt/7", branch: "issue/7", startedAtMs: NOW };
+
+  it("keeps what was left until a new one has started, over a start that failed and a server that stopped in the next", async () => {
+    await stopped();
+    world.now += 1000;
+    world.failure = "disk full";
+    await world.queue.startHeld(onPage(7));
+    await world.queue.idle();
+    expect(saved()).toMatchObject([{ state: "queued", run: null, earlier: LEFT }]);
+    world.failure = null;
+    await world.queue.stop();
+    world.disk = saved().map((item) => ({
+      ...item,
+      state: "starting" as const,
+      run: { ...LEFT, startedAtMs: NOW + 5, session: "s-8", parent: null, isAssigned: false },
+    }));
+    restart();
+    await looked();
+    expect(saved()).toMatchObject([{ held: "server-stopped", run: { startedAtMs: NOW + 5 } }]);
+    world.limit = 0;
+    await world.queue.startHeld(onPage(7));
+    expect(isSavedQueue(world.disk)).toBe(true);
+    expect(saved()).toMatchObject([{ state: "queued", run: null, earlier: LEFT }]);
+  });
+
+  it("tells the start where to go on, and a new implementer of the branch when that is elsewhere", async () => {
+    await stopped();
+    world.disk = saved().map((item) => ({ ...item, run: item.run && { ...item.run, worktree: "/wt/gone", branch: "issue/7-old" } }));
+    restart();
+    await looked();
+    await world.queue.startHeld(onPage(7));
+    await vi.waitFor(() => expect(startedIssues()).toEqual([7, 7]));
+    expect(knownOfWork.at(-1)).toMatchObject({ isLetGo: true, earlier: { worktree: "/wt/gone", branch: "issue/7-old" } });
+    expect(spawn.mock.calls.at(-1)?.[2]).toContain("on the branch issue/7-old, in a worktree that is gone");
+  });
+
+  it("is not gone on with when its pull request was merged while it waited, nor before GitHub has said so", async () => {
+    await stopped();
+    world.limit = 0;
+    await world.queue.startHeld(onPage(7));
+    world.pr = PR_UNREADABLE;
+    world.limit = 1;
+    prOf.mockClear();
+    await settled();
+    expect([stateOf(7), startedIssues()]).toEqual(["queued", [7]]);
+    expect(prOf).toHaveBeenCalledWith("o/r", "issue/7", NOW);
+    world.pr = { number: 3, state: "MERGED" };
+    await settled();
+    expect(saved()).toMatchObject([{ state: "done", detail: expect.stringContaining("/wt/7") }]);
+    expect(startedIssues()).toEqual([7]);
   });
 
   it.each([
@@ -97,7 +169,7 @@ describe("one whose implementer stopped", () => {
     await stopped();
     world.workDelay = new Promise(() => undefined);
     await start();
-    await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null }));
+    await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null, earlier: { branch: "issue/7" } }));
     world.running.add("s-7");
     restart();
     await looked();

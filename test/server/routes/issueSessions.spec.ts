@@ -105,9 +105,14 @@ describe("what the implementer and the caller are told", () => {
   });
 
   it("tells one that is given a worktree of before to go on with what is in it", () => {
-    const seedOf = (isReused: boolean): string => implementerSeed({ repo: "owner/repo", issue: 7 }, null, isReused);
+    const seedOf = (isReused: boolean): string => implementerSeed({ repo: "owner/repo", issue: 7 }, null, { isReused });
     expect(seedOf(true)).toContain("Go on with that work rather than start over");
     expect(seedOf(false)).not.toContain("Go on with that work");
+  });
+
+  it("tells one whose worktree is new on which branch the work of before was", () => {
+    const seed = implementerSeed({ repo: "owner/repo", issue: 7 }, null, { leftOn: "issue/7-fix-it" });
+    expect(seed).toMatch(/on the branch issue\/7-fix-it, in a worktree that is gone.*go on with that work rather than start over/);
   });
 
   it("reports the session, the worktree and how many are running", () => {

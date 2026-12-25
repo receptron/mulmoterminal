@@ -21,6 +21,7 @@ const world = vi.hoisted(() => ({
   replaced: null as Error | null,
   reviewSettings: {} as object | string,
   clone: "/clone" as string | null,
+  findWorktree: undefined as StartIssueWorkDeps["findWorktree"],
   occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
   issue: {} as object,
   prs: [] as object[],
@@ -61,12 +62,12 @@ vi.mock("../../../server/git/worktree-identity.js", async (importOriginal) => ({
 }));
 vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  startIssueWork: async (repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf, fetchIssue }: StartIssueWorkDeps) => {
+  startIssueWork: async (repo: string, issue: number, _dir: string, { spawnSeeded, occupancyOf, findWorktree, fetchIssue }: StartIssueWorkDeps) => {
     const { fetchIssueDetail } = await importOriginal<typeof import("../../../server/git/issue-work.js")>();
     const detail = await (fetchIssue ?? fetchIssueDetail)(repo, issue);
     world.titles.push(detail?.title ?? "none");
     if (detail === null) return { ok: false, reason: "issue-not-found" };
-    world.occupancyOf = occupancyOf;
+    [world.occupancyOf, world.findWorktree] = [occupancyOf, findWorktree];
     return {
       ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
       ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`, false)),
@@ -443,6 +444,21 @@ it("goes into a worktree whose conversation has ended once the user let it start
   expect(await world.occupancyOf?.("/wt/7")).toMatchObject({ session: null });
   terminal.ws.readyState = terminal.ws.OPEN;
   expect(await world.occupancyOf?.("/wt/7")).toMatchObject({ session: { id: session, attached: true } });
+});
+
+it("looks for the worktree that the last implementer left, and for no other as long as it exists", async () => {
+  const first = await server();
+  await startedOne(first);
+  await first.exit();
+  expect(world.findWorktree).toBeUndefined();
+  world.held?.splice(0);
+  leaveSaved({ state: "queued", isApproved: true, run: null, beganAtMs: null, earlier: { worktree: home, branch: "issue/7", startedAtMs: 1 } });
+  await server();
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(saved()[0]).toMatchObject({ state: "running", earlier: null });
+  });
+  await expect(world.findWorktree?.(home, 7)).rejects.toThrow(`what was done before is in ${home}`);
 });
 
 it("goes by a pull request made after its implementer was started, not by an old one of the same branch", async () => {

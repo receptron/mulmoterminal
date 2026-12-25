@@ -24,6 +24,9 @@ export interface IssueRun {
   isAssigned: boolean;
 }
 
+/** What the last implementer left, for the next one to go on from. */
+export type EarlierWork = Pick<IssueRun, "worktree" | "branch" | "startedAtMs">;
+
 export interface QueuedIssue {
   repo: string;
   issue: number;
@@ -41,6 +44,8 @@ export interface QueuedIssue {
   /** Starts in a row that failed. */
   failedStarts: number;
   run: IssueRun | null;
+  /** Kept from the run that is over until the next one has started. Absent in one saved before this was kept. */
+  earlier?: EarlierWork | null;
   held: HeldReason | null;
   /** What was reported with the last failure, for a reader. */
   detail: string | null;
@@ -88,6 +93,9 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   isCount(value.startedAtMs) &&
   typeof value.isAssigned === "boolean";
 
+const isEarlierWork = (value: unknown): value is EarlierWork =>
+  isRecord(value) && typeof value.worktree === "string" && isNonEmptyString(value.branch) && isCount(value.startedAtMs);
+
 /** An issue that could not be started so many times in a row is held. */
 export const MAX_FAILED_STARTS = 3;
 
@@ -104,6 +112,9 @@ const isWhole = ({ state, run, held, beganAtMs, failedStarts }: Record<string, u
   return !AFTER_IT_BEGAN.includes(standsAt) || (run !== null && beganAtMs !== null);
 };
 
+const isWorkOf = ({ run, earlier }: Record<string, unknown>): boolean =>
+  (run === null || isIssueRun(run)) && (earlier === undefined || earlier === null || isEarlierWork(earlier));
+
 export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   isRecord(value) &&
   typeof value.repo === "string" &&
@@ -117,7 +128,7 @@ export const isQueuedIssue = (value: unknown): value is QueuedIssue =>
   typeof value.isApproved === "boolean" &&
   isOneOf(STATES, value.state) &&
   (value.beganAtMs === null || isCount(value.beganAtMs)) &&
-  (value.run === null || isIssueRun(value.run)) &&
+  isWorkOf(value) &&
   (value.held === null || isOneOf(HELD_REASONS, value.held)) &&
   isTextOrNull(value.detail) &&
   isWhole(value);

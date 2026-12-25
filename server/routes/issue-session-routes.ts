@@ -9,7 +9,7 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import type { SpawnedSession, SpawnSeeded, StartIssueWorkResult } from "../git/issue-work.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
-import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
+import { issueKey, type EarlierWork, type QueuedIssue } from "../../common/issueQueue.js";
 import { askedDuring, type StartClaim, type StartedBy, type StartRecords } from "../queue/start-claims.js";
 import { messageOf } from "../errors.js";
 import {
@@ -29,6 +29,8 @@ export interface KnownOfWork {
   title: string | null;
   /** The user let it start: a conversation that ended in its worktree does not stand in the way. */
   isLetGo: boolean;
+  /** What the last implementer left. */
+  earlier: EarlierWork | null;
 }
 
 export interface IssueSessionRouteDeps {
@@ -101,7 +103,7 @@ interface ClaimedStart extends KnownOfWork {
 /** The implementer, recorded, or why there is none. */
 async function startImplementer(
   deps: IssueSessionRouteDeps,
-  { request, parent, claim, title, isLetGo }: ClaimedStart,
+  { request, parent, claim, title, isLetGo, earlier }: ClaimedStart,
   dir: string,
 ): Promise<Implementer | string> {
   const spawned = { atMs: deps.now(), branch: "" };
@@ -115,9 +117,10 @@ async function startImplementer(
     const noteSent = (): void => {
       claim.assigned(session).catch((err: unknown) => console.error(`[startIssueSession] could not note the first prompt of ${session}: ${messageOf(err)}`));
     };
-    return deps.spawn(request.agent, cwd, implementerSeed(request, parent, isReused), session, noteSent);
+    const leftOn = earlier !== null && earlier.worktree !== cwd ? earlier.branch : null;
+    return deps.spawn(request.agent, cwd, implementerSeed(request, parent, { isReused, leftOn }), session, noteSent);
   };
-  const work = await deps.startWork(request.repo, request.issue, dir, spawnSeeded, { title, isLetGo });
+  const work = await deps.startWork(request.repo, request.issue, dir, spawnSeeded, { title, isLetGo, earlier });
   if (!work.ok || work.outcome === "resumed" || work.sessionId === undefined || work.worktree === undefined) return workFailure(deps, request, work);
   const entry: IssueSession = {
     session: work.sessionId,
@@ -155,7 +158,11 @@ export interface IssueStarter {
   start: (request: StartRequest, parent: string | null, queued?: QueuedStart) => Promise<IssueSession | string>;
 }
 
-const knownOf = (queued: QueuedStart | undefined): KnownOfWork => ({ title: queued?.title ?? null, isLetGo: queued?.seen.isApproved === true });
+const knownOf = (queued: QueuedStart | undefined): KnownOfWork => ({
+  title: queued?.title ?? null,
+  isLetGo: queued?.seen.isApproved === true,
+  earlier: queued?.seen.earlier ?? null,
+});
 
 export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // Claimed before the first await and released when the start settles, so two calls that arrive

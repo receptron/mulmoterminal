@@ -12,6 +12,7 @@ import {
   followed,
   forgetOldDone,
   isPromptOverdue,
+  mergedBefore,
   noSuchText,
   notStarted,
   put,
@@ -74,6 +75,9 @@ async function startOne(deps: QueuePassDeps, item: QueuedIssue): Promise<void> {
   if (facts === NO_SUCH_ISSUE) return record(deps, item, () => startFailed(item, noSuchText(item)));
   const instead = stopped(item, facts);
   if (instead !== null) return record(deps, item, () => instead);
+  const pr = item.earlier ? await deps.prOf(repo, item.earlier.branch, item.earlier.startedAtMs) : null;
+  if (pr === PR_UNREADABLE) return record(deps, item, unanswered);
+  if (pr?.state === "MERGED") return record(deps, item, mergedBefore);
   const said = await deps.starter().start({ repo, issue, agent }, null, { seen: item, title: facts.title });
   // One that was claimed is not as it was seen any more: what came of that start is noted already.
   if (typeof said === "string" && deps.starter().hasPlace() && !deps.isStopping()) await record(deps, item, (seen) => notStarted(seen, said));

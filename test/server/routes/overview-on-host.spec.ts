@@ -116,6 +116,12 @@ it("shows the questions also when the issue queue cannot be read, and says that 
   expect(await call("/api/overview")).toMatchObject({ status: 200, body: { waiting: expect.any(Array), issues: null } });
 });
 
+it("does not keep the questions back for as long as the issue queue is busy", async () => {
+  const call = serve();
+  queued.mockReturnValueOnce(new Promise(() => undefined));
+  expect(await call("/api/overview")).toMatchObject({ status: 200, body: { waiting: expect.any(Array), issues: null } });
+});
+
 it("lists what an agent has asked, until it is put away", async () => {
   const call = serve();
   expect((await call("/api/plugin/askUser", jsonPost({ ...ARGS, figure: FIGURE }, { "x-mulmoterminal-session": S }))).body.message).toContain(
