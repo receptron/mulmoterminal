@@ -17,7 +17,8 @@ looks, or which this server has never opened. What is recorded stays.
 - Without its terminal, a session's conversation is taken only from what the agent itself shows:
   - codex keeps its rollout open for writing for as long as it runs. `codex-lost-rollout.ts` asks, every ten seconds, which one
     is open under the agent's own pane, until there is one, the pane is gone, or the session has a terminal again. A codex that
-    the user runs in a shell beside the agent is not under that pane.
+    the user runs in a shell beside the agent is not under that pane. A scheduled run still takes only a rollout that begins with
+    its own prompt.
   - Antigravity's hook names its conversation. A hook of a session that lost its terminal was dropped; it is taken now, for as
     long as tmux was last seen to hold the session.
 - What the hook of such a session locks is let go of once the session is over, with the next terminal that is lost.
@@ -25,9 +26,10 @@ looks, or which this server has never opened. What is recorded stays.
 ## Not changed
 
 - What happens while the terminal is open, and what a session does when it is opened again.
-- Muse. It writes its sessions to one index for the machine, and whether it shows which one is its own is not known. Its look
-  still ends with its terminal.
+- Muse. It writes its sessions to one index for the machine, and whether it shows which one is its own is not known.
 - Antigravity where its hooks do not run, and codex on Windows, where the open files of a process cannot be listed.
+- A second Antigravity that the user runs in the same tmux session has the session's id too. Prompted before the first one was,
+  its hook is taken for the session's, with a terminal or without.
 - Turns of a codex session without a terminal are not followed: opening it again does that, from the mapping.
 
 ## Checks

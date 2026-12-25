@@ -4,6 +4,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { findOpenCodexRollout, findRolloutOfAgentPane, type OpenRolloutProbe } from "../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js";
 
+const listPanePids = vi.hoisted(() => vi.fn(async () => new Map<string, number[]>()));
+vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: listPanePids }));
+
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01";
 const ROOT = "/home/.codex/sessions";
 const ROLLOUT = `${ROOT}/2026/11/05/rollout-2026-11-05T22-40-08-01a1ad94-4239-70c3-aff1-e7bf4f66d5b5.jsonl`;
@@ -61,6 +64,13 @@ describe("findOpenCodexRollout", () => {
 });
 
 describe("findRolloutOfAgentPane", () => {
+  it("asks tmux for the agents' own panes, where opening a session again asks for all of them", async () => {
+    await findRolloutOfAgentPane(SID, ROOT, new Set());
+    expect(listPanePids).toHaveBeenLastCalledWith(true);
+    await findOpenCodexRollout(SID, ROOT, new Set());
+    expect(listPanePids).toHaveBeenLastCalledWith();
+  });
+
   it("finds what is open under the pane", async () => {
     expect(await findRolloutOfAgentPane(SID, ROOT, new Set(), probeWith())).toBe(ROLLOUT);
   });

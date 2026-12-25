@@ -19,6 +19,8 @@ const rollouts = vi.hoisted(() => ({
   // Of the agent's own pane; undefined when it is gone.
   open: vi.fn<(id: string) => Promise<string | null | undefined>>(),
   scheduledRead: Promise.resolve(true),
+  meta: vi.fn<() => Promise<{ id: string }>>(),
+  firstPrompt: null as string | null,
 }));
 
 const scratch = takeScratchHome("mt-lost-terminal-");
@@ -39,9 +41,10 @@ vi.mock("../../../../../server/infra/process/tmux.js", async (importOriginal) =>
 vi.mock("../../../../../server/agents/codex/codex-session.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   snapshotSessions: () => new Set(),
-  readSessionMeta: async () => ({ id: FOUND }),
+  readSessionMeta: rollouts.meta,
   watchForCodexSession: (_root: string, _before: unknown, opts: Pick<Look, "isCancelled">) => new Promise((answer) => looks.push({ ...opts, answer })),
 }));
+vi.mock("../../../../../server/agents/codex/codex-run-seed.js", () => ({ readFirstCodexPrompt: async () => rollouts.firstPrompt }));
 vi.mock("../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js", () => ({
   findOpenCodexRollout: async () => null,
   findRolloutOfAgentPane: rollouts.open,
@@ -98,6 +101,7 @@ beforeEach(() => {
   tmux.reattached = false;
   rollouts.scheduledRead = Promise.resolve(true);
   rollouts.open.mockReset().mockResolvedValue(FILE);
+  rollouts.meta.mockReset().mockResolvedValue({ id: FOUND });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -151,6 +155,38 @@ it.each([
   take();
   await lost();
   expect(remembered).toEqual([]);
+});
+
+it("asks once more who has it after it has read whose it is", async () => {
+  let answer: (meta: { id: string }) => void = () => {};
+  const reading = async (): Promise<string> => {
+    rollouts.meta.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    return await lost();
+  };
+  start(await reading());
+  answer({ id: FOUND });
+  await settle();
+  expect(remembered).toEqual([]);
+  expect(claimedCodexRollouts.has(FILE)).toBe(false);
+
+  await reading();
+  claimedCodexRollouts.add(FILE);
+  answer({ id: FOUND });
+  await settle();
+  expect(remembered).toEqual([]);
+});
+
+it("ties a scheduled run only to a conversation that began with its own prompt", async () => {
+  const id = randomUUID();
+  createCodexSpawner(deps).spawnCodexPty(id, null, null, DIR, false, { initialPrompt: "do it", attributeBySeed: true });
+  await settle();
+  rollouts.firstPrompt = "something the user typed first";
+  (exits.at(-1) as () => void)();
+  await giveUp(looks.at(-1) as Look);
+  expect(remembered).toEqual([]);
+  rollouts.firstPrompt = "do it";
+  await later();
+  expect(remembered).toEqual([[id, FOUND, DIR]]);
 });
 
 it("does not ask for a terminal that was closed", async () => {
