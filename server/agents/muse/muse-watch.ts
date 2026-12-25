@@ -17,6 +17,8 @@ export interface MuseWatch {
   /** Without one, the session goes on in tmux: nothing is guessed for it. */
   hasTerminal: () => boolean;
   startedByOwn: () => Promise<StarterAnswer>;
+  /** What was there before may be its own: its muse was running already, or had the time to write. */
+  mayOwnEarlier: boolean;
   /** Whether this machine can answer that at all. */
   canTellStarter: boolean;
 }
@@ -31,8 +33,8 @@ export interface MuseWatchTiming {
 const TIMING: MuseWatchTiming = { guessForMs: 15_000, intervalMs: 500, laterIntervalMs: 3000, lostIntervalMs: 10_000 };
 
 const LOGS_AT_ONCE = 8;
-// A log that is being written, or could not be opened, may name its process a moment later.
-const READ_TRIES = 5;
+// A log that is being written may name its process a moment later; one of an older muse never will.
+const NAMELESS_READS = 5;
 // With nothing to ask about, the agent may still have ended: its terminal stays open for a shell that the user has beside it.
 const LOOKS_PER_CHECK = 20;
 
@@ -43,7 +45,7 @@ interface Found {
 
 interface LogRead {
   start: MuseStart | null | undefined;
-  tries: number;
+  namelessReads: number;
 }
 
 class MuseLook {
@@ -71,17 +73,19 @@ class MuseLook {
     return own === undefined ? this.guessAmong(unclaimed, (id) => this.reads.get(id)?.start === null) : { id: own, isGuess: false };
   }
 
-  // A new one that cannot be read may be ours, and one that names a process under ours a muse that it runs: it is waited for.
+  // One that cannot be read may be our first, and one that names a process under ours only a muse that it runs. So it is waited
+  // for without end, and nothing is taken meanwhile. Only what was there before a muse that we have just started is not ours.
   private isSettled(id: string): boolean {
     const read = this.reads.get(id);
-    if (read === undefined || read.start) return read !== undefined;
-    return read.tries >= READ_TRIES && (read.start === null || this.before.has(id));
+    if (read === undefined) return false;
+    if (read.start === undefined) return !this.watch.mayOwnEarlier && this.before.has(id);
+    return read.start !== null || read.namelessReads >= NAMELESS_READS;
   }
 
   private async read(id: string, log: string | null): Promise<void> {
-    if (this.isSettled(id)) return;
-    const tries = (this.reads.get(id)?.tries ?? 0) + 1;
-    this.reads.set(id, { start: log === null ? null : await readMuseStart(log), tries });
+    if (this.isSettled(id) || this.watch.isCancelled()) return;
+    const start = log === null ? undefined : await readMuseStart(log);
+    this.reads.set(id, { start, namelessReads: (this.reads.get(id)?.namelessReads ?? 0) + (start === null ? 1 : 0) });
   }
 
   // The first one: a muse that ours runs as a command, and a second session it begins itself, come later.
@@ -92,6 +96,7 @@ class MuseLook {
     });
     this.looks += 1;
     if (named.length === 0 && this.watch.hasTerminal() && this.looks % LOOKS_PER_CHECK !== 0) return undefined;
+    if (this.watch.isCancelled()) return null;
     const answer = await this.watch.startedByOwn();
     if (answer === null || answer === "over") return answer;
     named.filter(({ start }) => !answer(start)).forEach(({ id }) => this.anothers.add(id));

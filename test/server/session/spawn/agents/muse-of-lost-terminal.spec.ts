@@ -10,6 +10,7 @@ interface Look {
   answer: (id: string | null) => void;
 }
 const looks = vi.hoisted(() => [] as Look[]);
+const spawned = vi.hoisted(() => ({ reattached: false, onStart: () => {} }) as { reattached: boolean; onStart: () => unknown });
 const argvs = vi.hoisted(() => [] as string[][]);
 const exits = vi.hoisted(() => [] as (() => void)[]);
 const remembered = vi.hoisted(() => [] as unknown[][]);
@@ -21,8 +22,9 @@ afterAll(() => scratch.release());
 vi.mock("../../../../../server/session/pty/pty-spawn.js", () => ({
   ptySpawn: (_id: string, _file: string, args: string[]) => {
     argvs.push(args);
+    spawned.onStart();
     const onExit = (heard: (exit: object) => void) => exits.push(() => heard({ exitCode: 0, signal: 9 }));
-    return { term: { pid: 1, onData: () => ({ dispose: () => {} }), onExit, write: () => {} }, tmux: true, reattached: false };
+    return { term: { pid: 1, onData: () => ({ dispose: () => {} }), onExit, write: () => {} }, tmux: true, reattached: spawned.reattached };
   },
   ptyWouldReattach: () => false,
 }));
@@ -66,6 +68,7 @@ const start = async (id: string) => {
 beforeEach(() => {
   vi.restoreAllMocks();
   ptys.clear();
+  Object.assign(spawned, { reattached: false, onStart: () => {} });
   [looks, exits, remembered, asked].forEach((list) => (list.length = 0));
 });
 
@@ -112,4 +115,17 @@ it("does not look again for a session whose conversation was found since the cal
   expect(looks).toEqual([]);
   expect(remembered).toEqual([[id, FOUND, DIR]]);
   expect(argvs.at(-1)).toContain(FOUND);
+});
+
+it.each([
+  ["a muse just started", false, 0, false],
+  ["a muse that was running", true, 0, true],
+  ["a snapshot that came late, as the start took long", false, 2000, true],
+])("says whether an earlier session may be its own: %s", async (_name, reattached, lateMs, expected) => {
+  spawned.reattached = reattached;
+  const now = Date.now();
+  spawned.onStart = () => vi.spyOn(Date, "now").mockReturnValue(now + lateMs);
+  vi.spyOn(Date, "now").mockReturnValue(now);
+  const { look } = await start(randomUUID());
+  expect(look.watch.mayOwnEarlier).toBe(expected);
 });

@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { spawn } from "node:child_process";
 import { expect, it, vi } from "vitest";
+import * as processList from "../../../../../server/infra/process/process-list.js";
+import * as tmuxPanes from "../../../../../server/infra/process/tmux.js";
 import { startedByOwn, type StarterProbe } from "../../../../../server/session/spawn/agents/muse-starter.js";
 import type { ProcessDetail } from "../../../../../server/infra/process/process-list.js";
 
@@ -72,6 +74,19 @@ it("does not take a process for younger than it is when tmux or ps answers late"
     expect(await ask(11, start - 3000, { agentPanes: late(new Map([[ID, [10]]])), listProcesses: late(rows) })).toBe(false);
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it("asks tmux for the agent's pane alone, not for a shell's beside it", async () => {
+  vi.spyOn(processList, "listProcessDetails").mockResolvedValue(ROWS);
+  const panes = vi.spyOn(tmuxPanes, "tmuxPanePidsBySessionAsync").mockImplementation(async (isAgentOnly) => new Map([[ID, isAgentOnly ? [10] : [10, 20]]]));
+  try {
+    const isOwn = await startedByOwn(ID, tmux);
+    if (typeof isOwn !== "function") throw new Error("no answer");
+    expect([11, 21].map((pid) => isOwn({ pid, recordedAtMs: now() }))).toEqual([true, false]);
+    expect(panes).toHaveBeenCalledOnce();
+  } finally {
+    vi.restoreAllMocks();
   }
 });
 

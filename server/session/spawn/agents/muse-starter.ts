@@ -12,7 +12,7 @@ export interface StarterProbe {
   agentPanes: () => Promise<Map<string, number[]> | null>;
 }
 
-const LIVE_PROBE: StarterProbe = { listProcesses: listProcessDetails, agentPanes: () => tmuxPanePidsBySessionAsync(true) };
+const LIVE_PROBE: StarterProbe = { listProcesses: () => listProcessDetails(), agentPanes: () => tmuxPanePidsBySessionAsync(true) };
 
 type OwnTerminal = Pick<PtyEntry, "tmux"> & { term: Pick<PtyEntry["term"], "pid"> };
 
