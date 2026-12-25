@@ -82,6 +82,8 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   /** Runs `close` when the reviewer itself is still in its session, or nothing is; null, with nothing closed, when what is there may be the user's.
    *  Only one from before this server is asked about. */
   closeIfOurs: CloseIf;
+  /** The same, with one that was started here asked about too. */
+  closeIfAlone: CloseIf;
   /** It has run since before this server, rather than been opened again. */
   runsOn: (session: string) => boolean;
   /** This server has opened it, or seen it opened, after its agent had ended. */
@@ -238,26 +240,31 @@ function endLoop(deps: ReviewLoopRouteDeps, loop: ReviewLoop): void {
   void endReviewer(deps, loop);
 }
 
+/** Those that ended because somebody opened their author's session again. Nobody asked for their reviewer to be closed. */
+const endedUnasked = new WeakSet<ReviewLoop>();
+const closeIfOf = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): CloseIf => (endedUnasked.has(loop) ? deps.closeIfAlone : deps.closeIfOurs);
+
 // The next reviewer of a pull request is started only once the last one is gone, or known to stay.
 const inTurn = createKeySerializer();
 
 /** Closes the loop's reviewer and removes its worktree; why it could not be closed, or null. Its worktree stays then, since it
  *  may still be at work there. A loop whose first reviewer is still starting names none yet (""), and that start ends its own
  *  reviewer once it sees the loop gone. */
-const endReviewer = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> => inTurn(loopKey(loop), () => endNow(deps, loop));
+const endReviewer = (deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> =>
+  inTurn(loopKey(loop), () => endNow(deps, loop, closeIfOf(deps, loop)));
 
-async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<string | null> {
+async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop, closeIf: CloseIf): Promise<string | null> {
   // The loop may name it no more once that is done.
   const { reviewer } = loop;
-  const left = reviewer === "" ? null : await whyNotClosed(deps, reviewer);
+  const left = reviewer === "" ? null : await whyNotClosed(deps, reviewer, closeIf);
   if (left === null) await deps.workspaces.drop(loop);
   else console.error(`[requestReview] reviewer session ${reviewer} of ${loopKey(loop)} was not closed: ${left}`);
   return left;
 }
 
-async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promise<string | null> {
+async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string, closeIf: CloseIf): Promise<string | null> {
   try {
-    const isClosed = await deps.closeIfOurs(reviewer, () => deps.close(reviewer));
+    const isClosed = await closeIf(reviewer, () => deps.close(reviewer));
     if (isClosed === null) return "the user may be at work in its session, beside it or since it ended. Ask the user whether its cell can be closed.";
     return isClosed ? null : "it may still be running. Close its cell by hand.";
   } catch (err) {
@@ -338,7 +345,7 @@ function claimRound(deps: ReviewLoopRouteDeps, caller: string, request: NamedReq
 
 /** A reviewer started for a round that will not run: closed, and its worktree removed. Says what became of it. */
 async function abandonReviewer(deps: ReviewLoopRouteDeps, loop: ReviewLoop, started: StartedReviewer): Promise<string> {
-  const left = await endNow(deps, { ...loop, reviewer: started.session, workspace: started.workspace });
+  const left = await endNow(deps, { ...loop, reviewer: started.session, workspace: started.workspace }, closeIfOf(deps, loop));
   return left === null ? "The reviewer was closed." : `Reviewer session ${started.session} could not be closed: ${left}`;
 }
 
@@ -527,6 +534,7 @@ function openedAnew(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, session: 
     if (loop.reviewer === session) detachReviewer(deps, fromBefore, loop);
     if (loop.author !== session) return;
     forgetReviewer(deps, fromBefore, loop.reviewer);
+    endedUnasked.add(loop);
     if (deps.loops.get(loopKey(loop)) === loop) endLoop(deps, loop);
   });
 }

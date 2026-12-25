@@ -63,8 +63,12 @@ interface World {
   isUnopened: boolean;
   /** Their agent has ended, and the user's shell goes on. */
   shells: Set<string>;
+  /** The user has something open beside them, and they were started here. */
+  beside: Set<string>;
   /** Runs while the pull request is read. */
   asPrRead: () => void;
+  /** Runs while a reviewer is being started. */
+  asStarting: () => void;
   /** Runs while the author's line waits for its turn. */
   asOffered: () => void;
   /** Runs once nothing was found to hold that line back. */
@@ -93,10 +97,12 @@ const fresh = (): World => ({
   asCleared: () => undefined,
   asClosing: () => undefined,
   asPrRead: () => undefined,
+  asStarting: () => undefined,
   endedUnseen: new Set(),
   isTmuxSilent: false,
   isUnopened: false,
   shells: new Set(),
+  beside: new Set(),
   isPrSlow: false,
   reopened: new Set(),
   authorHeld: false,
@@ -189,6 +195,7 @@ const host = (whileUp: WhileUp) =>
       world.asClosing();
       return world.shells.has(session) ? null : close();
     },
+    closeIfAlone: async (session, close) => (world.shells.has(session) || world.beside.has(session) ? null : close()),
     isTold: () => !world.isTmuxSilent,
     lookAgain: async () => {
       if (world.isTmuxSilent) return false;
@@ -212,6 +219,7 @@ const workspacesFor = (spawned: SpawnedSessions, adopted: string[]): ReviewWorks
     world.typeSeed = spec.onSeedSent;
     if (!world.isSeedLate) world.typeSeed();
     world.running.add(session);
+    world.asStarting();
     return { session, workspace: "/review/7", clone: "/src/repo" };
   },
   move: async (_loop, _head, isWanted) => {

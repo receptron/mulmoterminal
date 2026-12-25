@@ -262,6 +262,24 @@ describe("a session of before that is opened anew once the review goes on", () =
     expect(next.loops.get("owner/repo#7")?.reviewer).toBe(SECOND);
   });
 
+  it.each([
+    ["once it is at work", false],
+    ["while it is starting", true],
+  ])("leaves alone what the user has beside a reviewer started here when the author's is opened %s", async (_when, isStarting) => {
+    const next = await goesOn();
+    next.openedAnew(REVIEWER);
+    await told(1);
+    world.reviewers = [SECOND];
+    world.beside.add(SECOND);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    if (isStarting) world.asStarting = () => next.openedAnew(AUTHOR);
+    expect(await next.ask("requestReview")).toMatch(isStarting ? /could not be closed/ : /Round 1 of/);
+    if (!isStarting) next.openedAnew(AUTHOR);
+    await aWhile();
+    logged.mockRestore();
+    expect([world.closed, next.loops.size]).toEqual([[], 0]);
+  });
+
   it("is addressed as before in a review it was given to here once its own had ended", async () => {
     const next = await goesOn();
     world.shells.add(REVIEWER);

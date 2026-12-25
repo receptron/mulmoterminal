@@ -86,7 +86,7 @@ function offersOf(isSaved: (session: string) => boolean): { start: () => void; a
   };
 }
 
-type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void; closeIfAlone: CloseIf } & Pick<
+type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & Pick<
     ReviewLoopRouteDeps,
     | "loops"
     | "saveLoops"
@@ -95,6 +95,7 @@ type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void; clos
     | "lookAgain"
     | "isTold"
     | "closeIfOurs"
+    | "closeIfAlone"
     | "runsOn"
     | "isOpenedAnew"
     | "retireReviewer"
