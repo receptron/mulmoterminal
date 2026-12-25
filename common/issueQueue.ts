@@ -51,8 +51,8 @@ export type IssueDecision = "start" | "drop" | "seen";
 
 /** Which state of the issue the user decided on, so that a decision made on an old one changes nothing: all that its card shows,
  *  and which stay in the queue and which run that was. */
-export const revisionOf = ({ queuedAtMs, state, held, title, agent, from, detail, run }: QueuedIssue): string =>
-  JSON.stringify([queuedAtMs, state, held, title, agent, from, detail, run?.session ?? null]);
+export const revisionOf = ({ queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run }: QueuedIssue): string =>
+  JSON.stringify([queuedAtMs, beganAtMs, state, held, title, agent, from, detail, run?.session ?? null]);
 
 export interface SaidOfIssue {
   repo: string;

@@ -61,10 +61,10 @@ const reviewRefusal = (settings: ReviewSettings | string): string | null => (typ
 /** Asked right before the spawn, while the launch holds its claim on the worktree: a new one could have been entered too. */
 const whereNobodyWorks =
   (repo: string, clone: string, spawnSeeded: StartIssueWorkDeps["spawnSeeded"]): StartIssueWorkDeps["spawnSeeded"] =>
-  async (worktree, seed, branch) => {
+  async (worktree, seed, branch, title) => {
     await requireWorktreeOf({ clone, repo, branch }, worktree);
     await requireNoAgentIn(worktree);
-    return spawnSeeded(worktree, seed, branch);
+    return spawnSeeded(worktree, seed, branch, title);
   };
 
 const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsked) => {

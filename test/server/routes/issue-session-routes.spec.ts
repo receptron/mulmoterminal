@@ -82,7 +82,7 @@ async function call(handler: Handler, request: Req): Promise<{ message: string; 
 
 /** A fresh worktree per issue, seeded through the spawn the route hands over. */
 const freshWorktree = async (spawnSeeded: SpawnSeeded) => {
-  const spawned = await spawnSeeded("/wt/7", "the issue text", "issue/7-thing");
+  const spawned = await spawnSeeded("/wt/7", "the issue text", "issue/7-thing", "Title 7");
   return { ok: true, outcome: "created" as const, worktree: "/wt/7", branch: "issue/7-thing", ...spawned };
 };
 
@@ -123,7 +123,7 @@ describe("startIssueSession", () => {
     expect(markVisible).toHaveBeenCalledWith("s-1", "codex", true);
     expect(sessions.get("s-1")).toMatchObject({ parent: PARENT, repo: "owner/repo", issue: 7, branch: "issue/7-thing", worktree: "/wt/7" });
     expect(sessions.get("s-1")?.startedAtMs).toBe(STARTED_AT_MS);
-    expect(started).toHaveBeenCalledWith(sessions.get("s-1"), null);
+    expect(started).toHaveBeenCalledWith(sessions.get("s-1"));
     expect([starting.mock.calls[0]?.[0].isAssigned, assigned.mock.calls]).toEqual([false, []]);
     spawn.mock.calls[0]?.[4]();
     expect(assigned.mock.calls).toEqual([["s-1"]]);
@@ -210,7 +210,7 @@ describe("startIssueSession", () => {
     const entry = await starter().start({ ...BODY, agent: "claude" }, null);
     expect(entry).toMatchObject({ session: "s-1", parent: null });
     expect(recordSpawn).not.toHaveBeenCalled();
-    expect(started).toHaveBeenCalledWith(entry, null);
+    expect(started).toHaveBeenCalledWith(entry);
     expect(spawn.mock.calls[0]?.[2]).toContain("The issue queue started you");
   });
 
@@ -228,7 +228,7 @@ describe("startIssueSession", () => {
     starting.mockImplementationOnce(async () => expect(spawn).not.toHaveBeenCalled());
     await call(route(), req(BODY));
     const run = { session: "s-1", parent: PARENT, worktree: "/wt/7", branch: "issue/7-thing", startedAtMs: STARTED_AT_MS, isAssigned: false };
-    expect(starting).toHaveBeenCalledWith(run);
+    expect(starting).toHaveBeenCalledWith(run, "Title 7");
     starting.mockRejectedValueOnce(new Error("no space"));
     expect((await call(route(), req({ ...BODY, issue: 8 }))).message).toContain("no space");
     expect(spawn).toHaveBeenCalledTimes(1);

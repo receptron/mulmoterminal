@@ -202,7 +202,7 @@ its own cell. When its session ended before the merge, the issue is held for you
 your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
 A codex implementer reopened in its own cell [keeps its permissions](#codex), and asks for no approval.
 The list sees within some minutes that the PR was merged. Look at the
-issue's worktree before you start it anew: what the last implementer left is still there. When MulmoTerminal stopped just as an
+issue's worktree before you start it anew: what the last implementer left is still there, unless it was tidied away. When MulmoTerminal stopped just as an
 issue was being started, look at the issue's worktree before you start it again: an agent may be at work there.
 
 ## What you will see {#what-you-see}

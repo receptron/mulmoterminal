@@ -84,7 +84,7 @@ describe("startIssueWork", () => {
     const result = await startIssueWork("acme/web", 1173, "/w/repo", deps());
     expect(result).toMatchObject({ ok: true, sessionId: "session-1", agent: "claude", worktree: "/wt/1173-start", branch: "issue/1173-start" });
     // The seed goes into the WORKTREE, not the clone it was cut from.
-    expect(spawnSeeded).toHaveBeenCalledWith("/wt/1173-start", expect.stringContaining("GitHub issue #1173"), "issue/1173-start");
+    expect(spawnSeeded).toHaveBeenCalledWith("/wt/1173-start", expect.stringContaining("GitHub issue #1173"), "issue/1173-start", issue().title);
   });
 
   it("passes the issue title to the worktree, so the branch reads as the work", async () => {
@@ -165,7 +165,7 @@ describe("startIssueWork", () => {
         worktree: "/wt/1173-start",
         branch: "issue/1173-start",
       });
-      expect(spawnSeeded).toHaveBeenCalledWith("/wt/1173-start", expect.stringContaining("GitHub issue #1173"), "issue/1173-start");
+      expect(spawnSeeded).toHaveBeenCalledWith("/wt/1173-start", expect.stringContaining("GitHub issue #1173"), "issue/1173-start", issue().title);
     });
 
     // The worktree's own session IS the work. Opening it is what the launcher's resume row does,

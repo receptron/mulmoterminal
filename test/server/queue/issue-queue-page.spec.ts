@@ -105,6 +105,42 @@ describe("one whose implementer stopped", () => {
   });
 });
 
+describe("a start that a stop of the server cut short", () => {
+  const cutShort = async (): Promise<void> => {
+    world.workDelay = new Promise(() => undefined);
+    void startedBy(ask(7), USER);
+    await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null }));
+    restart();
+    await looked();
+    expect([heldAs(7), saved()[0]?.run]).toEqual(["server-stopped", null]);
+    world.workDelay = Promise.resolve();
+    world.limit = 0;
+  };
+
+  it("keeps the title it was started with, and that somebody had begun, over a second one", async () => {
+    await startedBy(ask(7), USER);
+    await world.queue.idle();
+    world.running.clear();
+    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null }));
+    restart();
+    await looked();
+    expect(saved()).toMatchObject([{ held: "server-stopped", title: "Title 7", run: { session: "s-7" } }]);
+    world.limit = 1;
+    await cutShort();
+    expect(await world.queue.startHeld(onPage(7))).toBe(false);
+  });
+
+  it("is another card than the one of before, which can no longer take the issue off the list", async () => {
+    await cutShort();
+    const before = onPage(7);
+    world.disk = saved().map((item) => ({ ...item, beganAtMs: 5 }));
+    restart();
+    await looked();
+    expect(await world.queue.takeOut(before)).toBe(false);
+    expect(await world.queue.takeOut(onPage(7))).toBe(true);
+  });
+});
+
 describe("the user's word on an issue that is not as they saw it", () => {
   const byAnOutsider = async (title = "Fix it"): Promise<void> => {
     world.facts.set(7, { ...INSIDE, isFromInside: false, title });

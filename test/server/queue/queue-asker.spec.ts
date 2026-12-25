@@ -8,7 +8,7 @@ import { ask, NOW } from "./queue-world.js";
 
 const RUN = { session: "s-1", parent: null, worktree: "/wt/1", branch: "issue/1", startedAtMs: NOW };
 const waiting = claimed(ask(1), undefined, { nowMs: NOW, from: null });
-const atWork = started(waiting, RUN, null);
+const atWork = started(waiting, RUN);
 const nobody = new Map<string, QueuedIssue>();
 const askers = {
   user: askerOf(nobody, "cell", { isUsers: true }),
@@ -38,7 +38,7 @@ const states = {
   "queued and approved": { ...queued, isApproved: true },
   "done, with an approval left": { ...done(queued), isApproved: true },
   held: hold(queued, "outsider"),
-  running: { ...started(queued, RUN, null), issue: 7 },
+  running: { ...started(queued, RUN), issue: 7 },
 };
 
 type Who = keyof typeof askers;

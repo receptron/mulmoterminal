@@ -25,9 +25,9 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
 <template>
   <article class="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="overview-held-issue" :aria-label="name">
     <header class="flex flex-col gap-0.5">
-      <span class="text-[12px] text-secondary">{{ item.repo }}</span>
+      <span class="text-[12px] wrap-anywhere text-secondary">{{ item.repo }}</span>
       <IssueName :item="item" class="text-[14px] font-medium text-fg" />
-      <span v-if="item.from" class="text-[12px] text-dim">{{ t("overview.issues.foundIn", { from: item.from }) }}</span>
+      <span v-if="item.from" class="text-[12px] wrap-anywhere text-dim">{{ t("overview.issues.foundIn", { from: item.from }) }}</span>
     </header>
     <p v-if="item.held" class="m-0 text-[14px] text-fg">{{ t(`overview.issues.held.${item.held}`) }}</p>
     <p v-if="item.held && !isStartOffered(item)" class="m-0 text-[13px] break-words text-dim" data-testid="overview-issue-work-left">

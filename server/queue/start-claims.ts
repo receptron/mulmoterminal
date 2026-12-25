@@ -9,10 +9,10 @@ import { askerOf, assigned, claimed, directRefusal, nameOf, originOf, settlingTe
 /** What becomes of a start that was saved before it was made. */
 export interface StartClaim {
   /** Right before the agent is started: from then on it may run though this server stops. Rejects when it cannot be saved. */
-  starting: (run: IssueRun) => Promise<void>;
+  starting: (run: IssueRun, title: string) => Promise<void>;
   /** Its first prompt was sent. */
   assigned: (session: string) => Promise<void>;
-  started: (entry: IssueSession, title: string | null) => Promise<void>;
+  started: (entry: IssueSession) => Promise<void>;
   failed: (why: string) => Promise<void>;
 }
 
@@ -114,9 +114,9 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
       items.set(key, next);
     };
     return {
-      starting: (run) => {
+      starting: (run, title) => {
         deps.noteRecorded(run.session);
-        return saved.change((items) => put(items, { ...item, run }));
+        return saved.change((items) => put(items, { ...item, title: title || item.title, run }));
       },
       assigned: (session) =>
         saved.record((items) => {
@@ -124,7 +124,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
           if (now?.run?.session === session) put(items, assigned(now));
         }),
       // As it is by now: its first prompt may have been sent already.
-      started: (entry, title) => saved.record((items) => put(items, started(items.get(key) ?? item, entry, title))).finally(settle),
+      started: (entry) => saved.record((items) => put(items, started(items.get(key) ?? item, entry))).finally(settle),
       failed: (why) =>
         saved
           .record((items) => {

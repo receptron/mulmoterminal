@@ -29,7 +29,7 @@ const shown = computed(() => {
       >
         <span class="flex min-w-0 flex-1 flex-col">
           <IssueName :item="item" class="text-fg" />
-          <span class="text-[12px] text-dim">{{ item.repo }}</span>
+          <span class="text-[12px] wrap-anywhere text-dim">{{ item.repo }}</span>
           <span v-if="item.detail" class="text-[12px] break-words text-dim" data-testid="overview-issue-detail">{{ item.detail }}</span>
         </span>
         <span :class="item.state === 'done' ? 'text-dim' : 'text-secondary'">{{ t(`overview.issues.${item.state}`) }}</span>

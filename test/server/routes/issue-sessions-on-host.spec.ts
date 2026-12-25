@@ -69,7 +69,7 @@ vi.mock("../../../server/git/issue-work.js", async (importOriginal) => ({
     world.occupancyOf = occupancyOf;
     return {
       ...{ ok: true, outcome: "created", worktree: `/wt/${issue}`, branch: `issue/${issue}` },
-      ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`)),
+      ...(await spawnSeeded(`/wt/${issue}`, "", `issue/${issue}`, "")),
     };
   },
 }));

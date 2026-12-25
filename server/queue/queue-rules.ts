@@ -158,17 +158,13 @@ export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === U
  *  implementer starts it. */
 export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", beganAtMs: item.beganAtMs ?? item.run?.startedAtMs ?? null, run: null, held: null, detail: null };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
-export function started(
-  item: QueuedIssue,
-  { session, parent, worktree, branch, startedAtMs }: Omit<IssueRun, "isAssigned">,
-  title: string | null,
-): QueuedIssue {
+export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: Omit<IssueRun, "isAssigned">): QueuedIssue {
   const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true };
-  return { ...item, title: title ?? item.title, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
+  return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
 
 const PROMPT_DUE_MS = 300_000;
@@ -181,7 +177,7 @@ export const takenUp = (item: QueuedIssue): QueuedIssue =>
 export function restored(item: QueuedIssue, isRunning: (session: string) => boolean): QueuedIssue {
   const { state, run } = item;
   const runs = run !== null && isRunning(run.session);
-  if (state === "starting" && runs) return takenUp(started(item, run, null));
+  if (state === "starting" && runs) return takenUp(started(item, run));
   if (state === "starting") return hold(item, "server-stopped");
   return state === "running" && runs ? takenUp(item) : item;
 }

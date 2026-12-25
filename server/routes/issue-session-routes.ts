@@ -80,12 +80,6 @@ function workFailure(deps: IssueSessionRouteDeps, request: StartRequest, work: S
   return `Could not start ${request.repo}#${request.issue}: ${work.reason ?? "failed"}${detail}.`;
 }
 
-/** The implementer and its issue's title. */
-interface Implementer {
-  entry: IssueSession;
-  title: string | null;
-}
-
 interface ClaimedStart {
   request: StartRequest;
   parent: string | null;
@@ -95,15 +89,15 @@ interface ClaimedStart {
 }
 
 /** The implementer, recorded, or why there is none. */
-async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, claim, title }: ClaimedStart, dir: string): Promise<Implementer | string> {
+async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, claim, title }: ClaimedStart, dir: string): Promise<IssueSession | string> {
   const spawned = { atMs: deps.now(), branch: "" };
-  const spawnSeeded: SpawnSeeded = async (cwd, _seed, branch) => {
+  const spawnSeeded: SpawnSeeded = async (cwd, _seed, branch, issueTitle) => {
     if (branch === null) throw new Error(`${cwd} is on no branch`);
     // Taken as the agent is spawned, after the worktree was found or cut: an earlier attempt's PR that
     // closes while that runs is still an earlier attempt's.
     Object.assign(spawned, { atMs: deps.now(), branch });
     const session = deps.newSessionId();
-    await claim.starting({ session, parent, worktree: cwd, branch, startedAtMs: spawned.atMs, isAssigned: false });
+    await claim.starting({ session, parent, worktree: cwd, branch, startedAtMs: spawned.atMs, isAssigned: false }, issueTitle);
     const noteSent = (): void => {
       claim.assigned(session).catch((err: unknown) => console.error(`[startIssueSession] could not note the first prompt of ${session}: ${messageOf(err)}`));
     };
@@ -125,7 +119,7 @@ async function startImplementer(deps: IssueSessionRouteDeps, { request, parent, 
   deps.sessions.set(entry.session, entry);
   if (parent !== null) deps.recordSpawn(entry.session, parent);
   deps.markVisible(entry.session, request.agent, parent !== null);
-  return { entry, title: work.issue?.title || null };
+  return entry;
 }
 
 /** What the queue knows of the issue whose turn has come. */
@@ -152,7 +146,7 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   // together cannot both pass the limit, or both take one issue, while the worktree is cut.
   const starting = new Set<string>();
   const running = (): number => runningCount(deps.sessions.values(), new Set([...starting, ...deps.leaving.values()]));
-  const attempt = async (start: ClaimedStart): Promise<Implementer | string> => {
+  const attempt = async (start: ClaimedStart): Promise<IssueSession | string> => {
     const { request } = start;
     try {
       const dir = await deps.cloneOf(request.repo);
@@ -172,13 +166,9 @@ export function createIssueStarter(deps: IssueSessionRouteDeps): IssueStarter {
   const saveAndAttempt = async (request: StartRequest, by: StartedBy, title: string | null): Promise<IssueSession | string> => {
     const claim = await deps.records.claim(request, by);
     if (typeof claim === "string") return claim;
-    const made = await attempt({ request, parent: by.parent, claim, title });
-    if (typeof made === "string") {
-      await claim.failed(made);
-      return made;
-    }
-    await claim.started(made.entry, made.title);
-    return made.entry;
+    const entry = await attempt({ request, parent: by.parent, claim, title });
+    await (typeof entry === "string" ? claim.failed(entry) : claim.started(entry));
+    return entry;
   };
   return {
     running,
