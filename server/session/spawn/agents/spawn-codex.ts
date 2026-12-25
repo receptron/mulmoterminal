@@ -10,12 +10,13 @@ import { codexGuiMcpServers, guiMcpEnv } from "../setup/mcp-config.js";
 import { wantsCodexPermissionHook } from "../../../agents/codex/codex-hook.js";
 import { readSessionMeta, snapshotSessions, watchForCodexSession } from "../../../agents/codex/codex-session.js";
 import { findOpenCodexRollout } from "./codex-open-rollout-recovery.js";
-import { isWrittenByAnother } from "./codex-rollout-writer.js";
+import { isWrittenByAnother, tellsOwnRollout } from "./codex-rollout-writer.js";
 import { mappedElsewhere, recordRolloutOfLost } from "./codex-lost-rollout.js";
 import { accountSpawnEnv, codexSessionRoot, codexSessionSkillsDir } from "../../session-home.js";
 import { codexRolloutPath } from "../../../agents/codex/codex-sessions.js";
 import { trackCodexActivity } from "../../activity/codex-activity-track.js";
 import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, refreshUserScheduledSessions, rememberCodexRollout } from "../../registry.js";
+import { codexRolloutsOfOthers, noteOwnCodexRollout } from "../../codex-rollout-claims.js";
 import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { spawnWithFullGuiClaim, type FullGuiClaimRequest } from "../spawn-with-full-gui-claim.js";
@@ -61,7 +62,8 @@ function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry
   const { root, before, cwd, seed } = search;
   const isCancelled = () => ptys.get(sessionId) !== entry;
   const isAnothers = (file: string) => isWrittenByAnother(sessionId, entry, file);
-  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled, seed, isAnothers })
+  const noteOwn = tellsOwnRollout() ? (file: string) => noteOwnCodexRollout(sessionId, file) : undefined;
+  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled, seed, isAnothers, noteOwn })
     .then((meta) => {
       if (!meta) return recordRolloutOfLost(sessionId, entry, search);
       claimedCodexRollouts.add(meta.file);
@@ -80,10 +82,10 @@ function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry
 // when the session starts), and reading an old one whole would announce days of finished turns.
 // With no single open rollout — no first turn yet, or ambiguous — the appear-watcher runs as before.
 async function adoptOpenRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, root: string, cwd: string): Promise<boolean> {
-  const file = await findOpenCodexRollout(sessionId, root, claimedCodexRollouts);
+  const file = await findOpenCodexRollout(sessionId, root, codexRolloutsOfOthers(sessionId));
   const meta = file === null ? null : await readSessionMeta(file);
   // Re-checked after the awaits: the pty may have ended, or a watcher claimed the file meanwhile.
-  if (file === null || meta === null || ptys.get(sessionId) !== entry || claimedCodexRollouts.has(file)) return false;
+  if (file === null || meta === null || ptys.get(sessionId) !== entry || codexRolloutsOfOthers(sessionId).has(file)) return false;
   if (mappedElsewhere(sessionId, meta.id)) return false;
   claimedCodexRollouts.add(file);
   rememberCodexRollout(sessionId, meta.id, cwd);

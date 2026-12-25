@@ -10,6 +10,7 @@ import {
   snapshotSessions,
   pickFreshSession,
   watchForCodexSession,
+  type WatchOptions,
 } from "../../../../server/agents/codex/codex-session.js";
 
 const UUID_A = "019f251d-001c-7542-b13e-9a627effce52";
@@ -324,38 +325,59 @@ describe("watchForCodexSession and another codex's rollout", () => {
     expect(claimed.size).toBe(0);
   });
 
+  /** A watcher that has asked, and is told when the spec says so. */
+  const asking = async (before: Set<string>, claimed: Set<string>, options: Partial<WatchOptions> = {}) => {
+    let tell: (isAnothers: boolean | null) => void = () => {};
+    const isAnothers = vi.fn(() => new Promise<boolean | null>((resolve) => (tell = resolve)));
+    const found = watchForCodexSession(root, before, { pollMs: 10, maxWaitMs: 0, cwd: "/work", claimed, isAnothers, ...options });
+    await vi.waitUntil(() => isAnothers.mock.calls.length > 0, { interval: 1 });
+    return { found, tell };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
   it("lets one that cannot tell wait for all that asked before it, not only the last", async () => {
     const before = snapshotSessions(root);
     const file = writeRollout(root, UUID_A, "/work");
     const claimed = new Set<string>();
-    const watch = (answer: boolean | null, afterMs: number) =>
-      watchForCodexSession(root, before, {
-        pollMs: 10,
-        maxWaitMs: 100,
-        cwd: "/work",
-        claimed,
-        isAnothers: () => new Promise((resolve) => setTimeout(() => resolve(answer), afterMs)),
-      });
-    const owner = watch(false, 60);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const passing = watch(true, 0);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const unsure = watch(null, 0);
-    expect((await owner)?.file).toBe(file);
-    expect(await Promise.all([passing, unsure])).toEqual([null, null]);
+    const owner = await asking(before, claimed);
+    const passing = await asking(before, claimed);
+    const unsure = await asking(before, claimed);
+    passing.tell(true);
+    unsure.tell(null);
+    await settle();
+    expect(claimed.size).toBe(0);
+    owner.tell(false);
+    expect((await owner.found)?.file).toBe(file);
+    expect(await Promise.all([passing.found, unsure.found])).toEqual([null, null]);
   });
 
   it("does not let one that knows it for its own wait for others", async () => {
     const before = snapshotSessions(root);
     const file = writeRollout(root, UUID_A, "/work");
     const claimed = new Set<string>();
-    const opts = { pollMs: 10, cwd: "/work", claimed };
-    let answer: (isAnothers: null) => void = () => {};
-    const unsure = watchForCodexSession(root, before, { ...opts, maxWaitMs: 0, isAnothers: () => new Promise((resolve) => (answer = resolve)) });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect((await watchForCodexSession(root, before, { ...opts, maxWaitMs: 0, isAnothers: async () => false }))?.file).toBe(file);
-    answer(null);
-    expect(await unsure).toBeNull();
+    const unsure = await asking(before, claimed);
+    const owner = await asking(before, claimed);
+    owner.tell(false);
+    expect((await owner.found)?.file).toBe(file);
+    unsure.tell(null);
+    expect(await unsure.found).toBeNull();
+  });
+
+  it.each([
+    { what: "keeps", noteOwn: vi.fn(), answer: false, kept: 1 },
+    { what: "gives back, as nobody could tell,", noteOwn: vi.fn(), answer: null, kept: 0 },
+    { what: "gives back, where no answer says that it is its own,", noteOwn: undefined, answer: false, kept: 0 },
+  ])("$what the claim of a session that goes while it asks", async ({ noteOwn, answer, kept }) => {
+    const before = snapshotSessions(root);
+    writeRollout(root, UUID_A, "/work");
+    const claimed = new Set<string>();
+    let gone = false;
+    const watcher = await asking(before, claimed, { isCancelled: () => gone, noteOwn });
+    gone = true;
+    watcher.tell(answer);
+    expect(await watcher.found).toBeNull();
+    expect(claimed.size).toBe(kept);
+    if (noteOwn) expect(noteOwn).toHaveBeenCalledTimes(kept);
   });
 
   it("gives one rollout to only one of two watchers that ask at the same time", async () => {

@@ -58,6 +58,7 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
   isUserScheduledSession: () => false,
 }));
 
+const { noteOwnCodexRollout } = await import("../../../../../server/session/codex-rollout-claims.js");
 const { claimedCodexRollouts, ptys } = await import("../../../../../server/session/registry.js");
 const { createCodexSpawner } = await import("../../../../../server/session/spawn/agents/spawn-codex.js");
 
@@ -157,6 +158,17 @@ it.each([
   take();
   await lost();
   expect(remembered).toEqual([]);
+});
+
+it("takes the one that the look had already known for its own, which no other session may", async () => {
+  const { id, look, exit } = await started();
+  claimedCodexRollouts.add(FILE);
+  noteOwnCodexRollout(id, FILE);
+  exit();
+  await giveUp(look);
+  expect(remembered).toEqual([[id, FOUND, DIR]]);
+  await lost();
+  expect(remembered).toHaveLength(1);
 });
 
 it("asks once more who has it after it has read whose it is", async () => {

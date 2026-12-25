@@ -46,6 +46,9 @@ const LIVE_PROBE: WriterProbe =
     ? { writers: windowsCodexesWithOpen, listProcesses: windowsProcesses, tellsOwnCodex: true, panePids: psmuxPanePids }
     : { writers: (file) => writersOf(file), listProcesses: () => listProcessDetails(), tellsOwnCodex: false, panePids: tmuxPanePidsBySessionAsync };
 
+/** Whether a false answer of `isWrittenByAnother` says that it is the session's own. */
+export const tellsOwnRollout = (): boolean => LIVE_PROBE.tellsOwnCodex;
+
 /** codex's background server writes for every codex that is connected to it, a session's own included. One that talks over
  *  stdio serves only the program that started it. */
 const servesSeveral = (words: readonly string[]): boolean => /(?:^| )--listen[ =](?!stdio)\S/.test(words.join(" "));

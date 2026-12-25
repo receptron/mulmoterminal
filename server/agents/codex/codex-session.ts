@@ -191,6 +191,8 @@ export interface WatchOptions {
   /** Whether a rollout is written by another codex than this session's, or null when that cannot be told but another session
    *  that asks could know. Asked of each one that would be taken, and not again once it is true. */
   isAnothers?: (file: string) => Promise<boolean | null>;
+  /** Where `isAnothers` is false only for the session's own: told of the one that is claimed so, which stays claimed. */
+  noteOwn?: ((file: string) => void) | undefined;
 }
 
 /** Of each rollout that sessions are asking about, when all that have asked so far are done with it. */
@@ -237,8 +239,11 @@ export async function watchForCodexSession(root: string, before: Set<string>, op
     // Checked and claimed in one synchronous step: two watchers can have chosen the same one.
     if (opts.claimed?.has(found.file)) return null;
     opts.claimed?.add(found.file);
+    isKnownOwn = isAnothers === false && opts.noteOwn !== undefined;
+    if (isKnownOwn) opts.noteOwn?.(found.file);
     return found;
   };
+  let isKnownOwn = false;
   let result = await pick();
   while (!result && Date.now() < deadline && !isCancelled()) {
     await delay(pollMs);
@@ -248,8 +253,9 @@ export async function watchForCodexSession(root: string, before: Set<string>, op
   // it: the look is asynchronous, so the session this watcher speaks for can die DURING it — and a claim
   // that outlives its session is either an attribution to a dead pty or a rollout no other session
   // can ever take (Codex on #1555). Released rather than kept, because nothing else will.
+  // Not one known for its own: its codex can go on without the terminal, and another session must not take it meanwhile.
   if (result && isCancelled()) {
-    opts.claimed?.delete(result.file);
+    if (!isKnownOwn) opts.claimed?.delete(result.file);
     return null;
   }
   return result;

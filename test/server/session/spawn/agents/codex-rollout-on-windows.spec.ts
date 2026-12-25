@@ -176,13 +176,14 @@ describe("whether another codex writes a rollout", () => {
     afterEach(() => rmSync(root, { recursive: true, force: true }));
 
     const claimed = new Set<string>();
-    const watch = (sessionId: string, terminal: { tmux: boolean; term: { pid: number } }, isCancelled = () => false) =>
+    const watch = (sessionId: string, terminal: { tmux: boolean; term: { pid: number } }, isCancelled = () => false, noteOwn?: (file: string) => void) =>
       watchForCodexSession(root, new Set(), {
         pollMs: 5,
         maxWaitMs: 100,
         cwd: "/work",
         claimed,
         isCancelled,
+        noteOwn,
         isAnothers: (candidate) => isWrittenByAnother(sessionId, terminal, candidate),
       });
     beforeEach(() => claimed.clear());
@@ -225,8 +226,10 @@ describe("whether another codex writes a rollout", () => {
     const OTHER_PANE = 9500;
     const OTHER = { tmux: false, term: { pid: OTHER_PANE } };
     const WITH_OTHER = [...ROWS, { pid: OTHER_PANE, ppid: 1, image: "cmd.exe", command: "cmd", startedMs: 1 }];
-    const answersLate = async <T>(answer: T): Promise<T> => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
+    /** Answers once the session of that root has been told all that it asks for. */
+    const answersAfter = async <T>(root: number | undefined, answer: T): Promise<T> => {
+      await vi.waitUntil(() => asked.processes.mock.calls.some(([[pid]]) => pid === root), { interval: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 5));
       return answer;
     };
 
@@ -235,7 +238,7 @@ describe("whether another codex writes a rollout", () => {
       { what: "which processes run", holders: [OWN], processes: null },
     ])("gives it to the one that wrote it when the other, asking later, is not told $what", async ({ holders, processes }) => {
       asked.codexes.mockResolvedValue(holders).mockResolvedValueOnce([OWN]);
-      asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersLate(ROWS) : processes));
+      asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersAfter(OTHER_PANE, ROWS) : processes));
       const writer = watch(SID, { tmux: false, term: { pid: PANE } });
       await vi.waitUntil(() => asked.processes.mock.calls.length > 0, { interval: 1 });
       const other = watch("other", OTHER);
@@ -252,7 +255,7 @@ describe("whether another codex writes a rollout", () => {
           ["other", []],
         ]),
       );
-      asked.processes.mockImplementation(async (roots) => (roots.length === 0 ? "ended" : answersLate(ROWS)));
+      asked.processes.mockImplementation(async (roots) => (roots.length === 0 ? "ended" : answersAfter(undefined, ROWS)));
       const other = watch("other", { tmux: true, term: { pid: 2 } });
       await vi.waitUntil(() => asked.codexes.mock.calls.length > 0, { interval: 1 });
       const writer = watch(SID, { tmux: true, term: { pid: 1 } });
@@ -260,9 +263,23 @@ describe("whether another codex writes a rollout", () => {
       expect(await other).toBeNull();
     });
 
+    it("keeps it for the one that wrote it when that loses its terminal while it asks", async () => {
+      let isLost = false;
+      const noteOwn = vi.fn();
+      asked.codexes.mockResolvedValue(null).mockResolvedValueOnce([OWN]);
+      asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersAfter(OTHER_PANE, ROWS) : WITH_OTHER));
+      const writer = watch(SID, { tmux: false, term: { pid: PANE } }, () => isLost, noteOwn);
+      await vi.waitUntil(() => asked.processes.mock.calls.length > 0, { interval: 1 });
+      const other = watch("other", OTHER);
+      isLost = true;
+      expect(await Promise.all([writer, other])).toEqual([null, null]);
+      expect(noteOwn.mock.calls).toEqual([[file]]);
+      expect([...claimed]).toEqual([file]);
+    });
+
     it("gives it to the one that asked first when both have it open, as one of them only reads", async () => {
       asked.codexes.mockResolvedValue([OWN, OUTSIDE]);
-      asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersLate(ROWS) : ROWS));
+      asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersAfter(OUTSIDE, ROWS) : ROWS));
       const writer = watch(SID, { tmux: false, term: { pid: PANE } });
       await vi.waitUntil(() => asked.processes.mock.calls.length > 0, { interval: 1 });
       const reader = watch("other", { tmux: false, term: { pid: OUTSIDE } });
@@ -271,7 +288,7 @@ describe("whether another codex writes a rollout", () => {
     });
 
     it("gives it to the one that asked first when neither is told", async () => {
-      asked.codexes.mockResolvedValue(null).mockImplementationOnce(() => answersLate(null));
+      asked.codexes.mockResolvedValue(null).mockImplementationOnce(() => answersAfter(OTHER_PANE, null));
       const first = watch(SID, { tmux: false, term: { pid: PANE } });
       await vi.waitUntil(() => asked.codexes.mock.calls.length > 0, { interval: 1 });
       const second = watch("other", OTHER);

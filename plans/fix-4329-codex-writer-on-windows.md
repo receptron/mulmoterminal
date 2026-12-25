@@ -45,7 +45,8 @@ is another's too when the session's own codex has run all along and does not hav
 nobody has it open: codex keeps its rollout open. So is each one for a
 session whose codex has ended while the user has another pane open in it. Where the session's own codex cannot be named, time
 decides, as before: a session that cannot tell takes the rollout, but only after all that asked about it earlier are done. One
-that knows it for its own takes it at once.
+that knows it for its own takes it at once, and keeps it when its terminal is lost: the search for a lost terminal, or a reattach,
+of that session alone finds it then.
 
 `listProcessRows` and `listProcessDetails` stay without an answer on Windows: they are polled, and each listing would start a
 PowerShell. A session without a terminal looks once a minute there for the same reason.
