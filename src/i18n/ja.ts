@@ -16,6 +16,7 @@ import { gridRestoreJa } from "./gridRestore/ja";
 import { noCellJa } from "./noCell/ja";
 import { gridDeepLinkJa } from "./gridDeepLink/ja";
 import { launchedBehindJa } from "./launchedBehind/ja";
+import { leavingScreenJa } from "./leavingScreen/ja";
 import { fileHistoryJa } from "./fileHistory/ja";
 import { filesRecentJa } from "./filesRecent/ja";
 import { dirConfigSaveJa } from "./dirConfigSave/ja";
@@ -637,6 +638,7 @@ export const ja: Messages = {
   noCell: noCellJa,
   gridDeepLink: gridDeepLinkJa,
   launchedBehind: launchedBehindJa,
+  leavingScreen: leavingScreenJa,
   settingsControls: settingsControlsJa,
   ...filesTreeJa,
   ...previewCodeCopyJa,
