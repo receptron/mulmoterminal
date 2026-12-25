@@ -39,6 +39,8 @@ interface World {
   reopened: Set<string>;
   /** A dialog is open in the author's terminal all the time. */
   authorHeld: boolean;
+  /** One is open in the reviewer's. */
+  reviewerHeld: boolean;
   unreadable: boolean;
   /** The reviewer takes its time to be ready for its first request. */
   isSeedLate: boolean;
@@ -89,6 +91,7 @@ const fresh = (): World => ({
   isPrSlow: false,
   reopened: new Set(),
   authorHeld: false,
+  reviewerHeld: false,
   unreadable: false,
   isSeedLate: false,
   typeSeed: () => undefined,
@@ -136,7 +139,7 @@ const terminals = (
     }
   },
   openQuestion: async () => whileUp(null),
-  permissionPending: (session) => session === AUTHOR && world.authorHeld,
+  permissionPending: (session) => (session === AUTHOR ? world.authorHeld : world.reviewerHeld),
   holdMark: () => "",
   textLeft: () => false,
   turnReader: () => (world.unreadable ? "Cannot be read." : turn),
@@ -172,7 +175,7 @@ const host = (whileUp: WhileUp) =>
     },
     isRunning: (session) => world.running.has(session),
     runsUnopened: (session) => (session === AUTHOR && world.authorAway) || world.endedUnseen.has(session),
-    isLeftToUser: async (session) => world.shells.has(session),
+    closeIfOurs: async (session, close) => (world.shells.has(session) ? null : close()),
     lookAgain: async () => {
       if (world.isTmuxSilent) return false;
       world.endedUnseen.forEach((session) => world.running.delete(session));

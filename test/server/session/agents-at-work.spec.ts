@@ -51,6 +51,18 @@ it("is current while the newest look was answered, and not for a late silence of
   expect(held.isCurrent()).toBe(false);
 });
 
+it("is not current for a late answer to a look before one that was not answered", async () => {
+  const held = heldNow();
+  const [first, second] = [held.look(), held.look()];
+  answers[1]?.(null);
+  expect(await second).toBe(false);
+  answers[0]?.(["s"]);
+  expect([await first, held.isCurrent(), held.has("s")]).toEqual([false, false, true]);
+  const third = held.look();
+  answers[2]?.(["s"]);
+  expect([await third, held.isCurrent()]).toEqual([true, true]);
+});
+
 it("knows what runs from the first answer on, not from the first question", async () => {
   const held = heldNow();
   const isKnownAfter = async (answer: Answer): Promise<boolean[]> => {

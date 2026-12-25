@@ -19,9 +19,9 @@ export interface HeldSessions {
   isKnown: () => boolean;
   /** Its terminal here is gone, and tmux was just seen to hold it. */
   note: (session: string) => void;
-  /** Asks tmux again; false when it did not answer, and what was known stays. */
+  /** Asks tmux again; false when what is known may be of before, for tmux did not answer. */
   look: () => Promise<boolean>;
-  /** Tmux answered when it was last asked. */
+  /** Tmux answered the newest look that is over. */
   isCurrent: () => boolean;
   /** The session's agent was started under the recorder, whichever server started it. */
   noteRecorded: (session: string) => void;
@@ -78,6 +78,7 @@ export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
   let asked = 0;
   let answered = 0;
   let isCurrent = false;
+  let newestOver = 0;
   // By the look that was the newest as it was noted: an answer that was asked for before says nothing of it.
   const noted = new Map<string, number>();
   return {
@@ -92,18 +93,14 @@ export function createHeldSessions(deps: HeldSessionsDeps): HeldSessions {
       asked += 1;
       const mine = asked;
       const now = await deps.list();
-      if (now === null) {
-        if (mine > answered) isCurrent = false;
-        return false;
-      }
-      // A later look has answered already.
-      if (mine < answered) return true;
+      if (mine > newestOver) [newestOver, isCurrent] = [mine, now !== null];
+      // A later look may have answered already.
+      if (now === null || mine < answered) return isCurrent;
       answered = mine;
-      isCurrent = true;
       held = new Set(now);
       over.note(held);
       noted.forEach((at, session) => at < mine && noted.delete(session));
-      return true;
+      return isCurrent;
     },
   };
 }

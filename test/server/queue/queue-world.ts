@@ -160,7 +160,7 @@ async function closedAs(entry: IssueSession, how: CloseHow): Promise<string> {
     return { ended: true, wasKilled: true };
   };
   const deps: IssueSessionCloseDeps = {
-    ...{ sessions: world.sessions, loops: new Map(), close, isLeftToUser: async () => false, dropWorkspace: async () => undefined },
+    ...{ sessions: world.sessions, loops: new Map(), close, closeIfOurs: async (_session, close) => close(), dropWorkspace: async () => undefined },
     ...{ closing: world.closing, leaving: world.leaving, isGone: async (session) => !isRunning(session), isEnding: () => false },
     ...{ takeStock: async () => null, isTakenOver: () => false, isWorktreeNeeded: world.queue.isWorktreeNeeded },
     ...{ lookAtSessions: async () => world.canLook, noteClosed: world.queue.noteClosed, goesOnIn: world.queue.goesOnIn },

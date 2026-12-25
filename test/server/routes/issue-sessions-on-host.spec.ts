@@ -144,7 +144,7 @@ async function server({
       },
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
-    review: { loops, close: (session) => endedIf(close(session)), isLeftToUser: async () => false, dropWorkspace },
+    review: { loops, close: (session) => endedIf(close(session)), closeIfOurs: async (_session, close) => close(), dropWorkspace },
     cloneOf: async () => world.clone,
     reviewSettingsIn: () => world.reviewSettings as never,
     areReviewsSettling: () => world.settling,

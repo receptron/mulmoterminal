@@ -14,6 +14,7 @@ import { DELIVERY_ATTEMPTS } from "../../../server/routes/deliverWhenFree.js";
 import { REVIEW_WAIT_MS, type ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import type { PrReviewState } from "../../../server/git/pr-review-state.js";
 import { createSpawnedSessions, type SpawnedSessions } from "../../../server/session/spawned-sessions.js";
+import { askingSend } from "../../support/askingSend.js";
 import { InputBlockedError, NotTypedError, SubmitLostError, type SendOptions } from "../../../server/backends/remoteHost/terminalInput.js";
 import { SESSION_HEADER } from "../../../server/backends/files/presentPathRoot.js";
 
@@ -257,11 +258,8 @@ describe("a review round", () => {
 
   // An Enter typed into a permission prompt answers it, so neither the request nor the result may be typed there.
   it("types into neither the reviewer nor the author while a permission prompt holds it", async () => {
-    let typedIntoAuthor = 0;
-    send.mockImplementation(async (session, _text, options) => {
-      if (await options.blocked?.()) throw new InputBlockedError();
-      if (session === AUTHOR) typedIntoAuthor += 1;
-    });
+    const typed = vi.fn<(session: string) => void>();
+    send.mockImplementation(askingSend(typed));
     permissionPending.add(REVIEWER);
     const { requestRoute } = routes();
     expect(await call(requestRoute, req(BODY))).toMatch(/a permission prompt or .*; nothing was sent/);
@@ -273,7 +271,7 @@ describe("a review round", () => {
       if (held === 2) permissionPending.clear();
     };
     expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of/);
-    await vi.waitFor(() => expect(typedIntoAuthor).toBe(1));
+    await vi.waitFor(() => expect(typed.mock.calls.filter(([session]) => session === AUTHOR)).toHaveLength(1));
     expect(held).toBe(2);
     expect(typedToAuthor()).toHaveLength(3);
   });
@@ -645,11 +643,8 @@ describe("a reviewer held on the user mid-round", () => {
 
   it("says nothing about a hold once the loop has ended", async () => {
     reply = null;
-    let typedIntoAuthor = 0;
-    send.mockImplementation(async (session, _text, options) => {
-      if (await options.blocked?.()) throw new InputBlockedError();
-      if (session === AUTHOR) typedIntoAuthor += 1;
-    });
+    const typed = vi.fn<(session: string) => void>();
+    send.mockImplementation(askingSend(typed));
     const { requestRoute, endRoute } = routes();
     expect(await call(requestRoute, req(BODY))).toMatch(/Round 1 of/);
     // The reviewer is held, and so is the author, so the notice waits to be delivered; the loop
@@ -665,6 +660,6 @@ describe("a reviewer held on the user mid-round", () => {
     };
     await vi.waitFor(() => expect(loops.size).toBe(0));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(typedIntoAuthor).toBe(0);
+    expect(typed).not.toHaveBeenCalledWith(AUTHOR);
   });
 });

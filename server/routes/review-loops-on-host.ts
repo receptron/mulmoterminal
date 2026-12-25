@@ -3,7 +3,7 @@ import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { BIND_HOST, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.js";
-import { heldSessions, isAtWorkOnHost, isGoneOnHost, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
+import { heldSessions, isGoneOnHost, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
@@ -92,7 +92,7 @@ type KeptDeps = Pick<KeptLoops, "noteSent"> & { offerReviewers: () => void } & P
     | "restoreLoops"
     | "isSettled"
     | "lookAgain"
-    | "isLeftToUser"
+    | "closeIfOurs"
     | "runsOn"
     | "isOpenedAnew"
     | "retireReviewer"
@@ -141,10 +141,13 @@ export function reviewLoopsOnHost(): KeptDeps {
       return isTakenUp;
     },
     lookAgain: () => heldSessions.look(),
-    isLeftToUser: async (session) => {
-      if (!fromBefore.has(session)) return false;
-      await heldSessions.look();
-      return !isAtWorkOnHost(session) && !(await isGoneOnHost(session));
+    closeIfOurs: async (session, close) => {
+      if (!fromBefore.has(session)) return close();
+      const isTold = await heldSessions.look();
+      const isGone = await isGoneOnHost(session);
+      // Nothing is waited for from here to the close: the user may open the session at any moment.
+      const isReviewer = isTold && heldSessions.hasPane(session) && !isOpenedAnew(session);
+      return isReviewer || (isGone && !ptys.has(session)) ? close() : null;
     },
     runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),
     isOpenedAnew,

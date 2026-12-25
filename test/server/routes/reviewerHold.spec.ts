@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The notice that a reviewer waits for the user is told while it is true, and at no later time.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DELIVERY_ATTEMPTS } from "../../../server/routes/deliverWhenFree.js";
 import { noticingHold } from "../../../server/routes/reviewerHold.js";
 import type { HoldNoticeDeps } from "../../../server/routes/holdNotice.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
@@ -11,6 +12,10 @@ const HELD = expect.stringMatching(/round 1 is paused/);
 
 let loop: ReviewLoop;
 let held: boolean;
+/** Whether the reviewer still runs can be told. */
+let isKnown: boolean;
+/** What is seen of it as that is asked. */
+let asAsked: () => void;
 let authorAway: boolean;
 /** What happens once the send has begun, before it asks whether it may type. */
 let beforePaste: () => void;
@@ -19,6 +24,8 @@ let afterPaste: () => void;
 /** What happens while the send looks at the author's screen, the last thing it does before it types. */
 let whileLooking: () => void;
 let mark: string;
+/** Nobody waits for the reviewer any more. */
+let isOver: boolean;
 let typed: string[];
 let submitted: string[];
 let sleepers: (() => void)[];
@@ -57,14 +64,19 @@ const reader = (): (() => Promise<string>) =>
     deps,
     loop,
     async () => "turn",
-    () => false,
+    () => isOver,
+    async () => {
+      asAsked();
+      return isKnown;
+    },
   );
 
 beforeEach(() => {
   loop = { repo: "owner/repo", pr: 7, author: AUTHOR, reviewer: REVIEWER, workspace: null, rounds: [], running: true, launches: 1 };
   mark = "asked";
   whileLooking = () => {};
-  [held, authorAway] = [true, true];
+  [held, authorAway, isKnown, isOver] = [true, true, true, false];
+  asAsked = () => {};
   beforePaste = () => {};
   afterPaste = () => {};
   [typed, submitted, sleepers] = [[], [], []];
@@ -160,4 +172,42 @@ it("submits a notice that is in the box when the reviewer is answered", async ()
   };
   await poll(reader());
   expect(submitted).toEqual([HELD]);
+});
+
+describe("while it cannot be told whether the reviewer still runs", () => {
+  beforeEach(() => {
+    [authorAway, isKnown] = [false, false];
+  });
+
+  it("tells nothing until it can", async () => {
+    const read = reader();
+    await poll(read);
+    await retry();
+    expect(typed).toEqual([]);
+    isKnown = true;
+    await retry();
+    await poll(read);
+    expect(submitted).toEqual([HELD]);
+  });
+
+  it("tells nothing when it is then seen to have ended", async () => {
+    await poll(reader());
+    asAsked = () => (isOver = true);
+    isKnown = true;
+    await retry();
+    expect([typed, sleepers]).toEqual([[], []]);
+  });
+
+  it("tells it later when that took longer than a line is offered for", async () => {
+    const read = reader();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await poll(read);
+    for (let attempt = 0; attempt < DELIVERY_ATTEMPTS; attempt += 1) await retry();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+    isKnown = true;
+    await poll(read);
+    await poll(read);
+    expect(submitted).toEqual([HELD]);
+  });
 });

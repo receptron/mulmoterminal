@@ -64,7 +64,7 @@ function heldNotice(deps: IssueSessionWatchDeps, entry: IssueSession, { parent, 
   const answered = (): void => {
     if (isNewest()) entry.blockedTold = false;
   };
-  return { to: parent, about: entry.session, text, over, answered };
+  return { to: parent, about: entry.session, text, over, isKnown: async () => true, answered };
 }
 
 /** Tells its starter what it came to; `closed` is what became of its cell and worktree. */

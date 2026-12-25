@@ -74,8 +74,9 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   isSettled: () => Promise<boolean>;
   /** Asks tmux anew which sessions run, for one with no terminal here ends without telling; false when it did not answer. */
   lookAgain: () => Promise<boolean>;
-  /** The agent of before that ran in it has ended, and a shell beside it goes on, which is the user's. */
-  isLeftToUser: (session: string) => Promise<boolean>;
+  /** Runs `close` when the reviewer itself is still in its session, or nothing is; null, with nothing closed, when what is there may be the user's.
+   *  Only one from before this server is asked about. */
+  closeIfOurs: <T>(session: string, close: () => T | Promise<T>) => Promise<T | null>;
   /** It has run since before this server, rather than been opened again. */
   runsOn: (session: string) => boolean;
   /** This server has opened it, or seen it opened, after its agent had ended. */
@@ -156,7 +157,16 @@ async function runRound(deps: ReviewLoopRouteDeps, run: RoundRun): Promise<void>
   const ended = (): boolean => deps.loops.get(key) !== loop;
   let answered = false;
   const nobodyReviews = (): boolean => ended() || deps.agentOf(loop.reviewer) === undefined;
-  const watched = { ...run, readTurn: noticingHold(deps, loop, run.readTurn, () => answered || nobodyReviews()) };
+  const watched = {
+    ...run,
+    readTurn: noticingHold(
+      deps,
+      loop,
+      run.readTurn,
+      () => answered || nobodyReviews(),
+      () => isKnownOf(deps, loop.reviewer),
+    ),
+  };
   const wait = await reviewerAnswer(deps, watched, nobodyReviews);
   answered = true;
   if (ended()) return;
@@ -174,6 +184,9 @@ async function describeRound(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcom
   await tellAuthor(deps, loop, outcome, typeof pr === "string" ? null : pr);
 }
 
+/** Whether it can be told now if the session runs: one with no terminal here is looked for anew. */
+const isKnownOf = async (deps: ReviewLoopRouteDeps, session: string): Promise<boolean> => !deps.runsUnopened(session) || (await deps.lookAgain());
+
 async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcome: RoundOutcome, now: PrNow | null): Promise<void> {
   const ended = (): boolean => deps.loops.get(loopKey(loop)) !== loop;
   const { launches } = loop;
@@ -182,7 +195,7 @@ async function tellAuthor(deps: ReviewLoopRouteDeps, loop: ReviewLoop, outcome: 
   // Nothing is said of a reviewer while it cannot be told whether it runs.
   let isSure = true;
   const isOff = async (): Promise<boolean> => {
-    isSure = !deps.runsUnopened(loop.reviewer) || (await deps.lookAgain());
+    isSure = await isKnownOf(deps, loop.reviewer);
     return superseded();
   };
   const text = (): string => outcomeMessage(loop, outcome, now, deps.agentOf(loop.reviewer) !== undefined);
@@ -229,8 +242,9 @@ async function endNow(deps: ReviewLoopRouteDeps, loop: ReviewLoop): Promise<stri
 
 async function whyNotClosed(deps: ReviewLoopRouteDeps, reviewer: string): Promise<string | null> {
   try {
-    if (await deps.isLeftToUser(reviewer)) return "its agent has ended, and a shell beside it still runs. Close its cell by hand.";
-    return (await deps.close(reviewer)) ? null : "it may still be running. Close its cell by hand.";
+    const isClosed = await deps.closeIfOurs(reviewer, () => deps.close(reviewer));
+    if (isClosed === null) return "it may have ended, and what runs in its session may be the user's. Close its cell by hand.";
+    return isClosed ? null : "it may still be running. Close its cell by hand.";
   } catch (err) {
     return messageOf(err);
   }
@@ -551,7 +565,7 @@ function mountRequest(app: Express, deps: ReviewLoopRouteDeps, fromBefore: FromB
     const target = { repo: request.repo, pr: request.pr };
     const asked = askedOf(liveLoop(deps, loopKey(target)));
     const mayRun = request.reviewer ?? asked.loop?.reviewer ?? "";
-    if (deps.runsUnopened(mayRun) && !(await deps.lookAgain()))
+    if (!(await isKnownOf(deps, mayRun)))
       return res.json({
         message: `Whether reviewer session ${mayRun} still runs cannot be told now, so nothing was sent. Request the review again in a minute.`,
       });

@@ -77,7 +77,7 @@ function deps(): IssueSessionCloseDeps {
     },
     isGone: async (session) => !running.has(session) && !leftOver.has(session) && !unanswered.has(session) && !slow.has(session),
     isEnding: (session) => slow.has(session),
-    isLeftToUser: async (session) => shells.has(session),
+    closeIfOurs: async (session, close) => (shells.has(session) ? null : close()),
     takeStock,
     closing,
     leaving,

@@ -46,7 +46,7 @@ describe("a session of before that is opened anew once the review goes on", () =
     world.shells.add(REVIEWER);
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     next.openedAnew(AUTHOR);
-    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringMatching(/was not closed: its agent has ended/)));
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringMatching(/was not closed: it may have ended/)));
     expect([next.loops.size, world.closed, world.dropped]).toEqual([0, [], []]);
     logged.mockRestore();
   });
@@ -341,6 +341,21 @@ it("says and does nothing about a reviewer while it cannot be told whether it ru
   world.isTmuxSilent = false;
   await told(1);
   expect(world.toAuthor[0]).toMatch(/\(ended\)/);
+});
+
+it("sends the author to no dialog of a reviewer while it cannot be told whether it runs", async () => {
+  world.reviewerHeld = true;
+  await stoppedInRound1();
+  const before = world.toAuthor.length;
+  [world.isTmuxSilent, world.endedUnseen] = [true, new Set([REVIEWER])];
+  const next = server();
+  await next.resume();
+  await aWhile();
+  expect(world.toAuthor).toHaveLength(before);
+  world.endedUnseen.clear();
+  world.isTmuxSilent = false;
+  await told(before + 1);
+  expect(world.toAuthor.at(-1)).toMatch(/round 1 is paused/);
 });
 
 it("does not send the author to the cell of a reviewer it names that has ended", async () => {

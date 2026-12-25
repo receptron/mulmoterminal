@@ -36,7 +36,7 @@ import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js"
 export interface IssueSessionsHost {
   spawnIssueSession: SpawnIssueSession;
   ask: HoldNoticeDeps;
-  review: Pick<IssueSessionCloseDeps, "loops" | "close" | "isLeftToUser" | "dropWorkspace">;
+  review: Pick<IssueSessionCloseDeps, "loops" | "close" | "closeIfOurs" | "dropWorkspace">;
   cloneOf: (repo: string) => Promise<string | null>;
   /** The review settings a repository's clone declares, or why there are none. */
   reviewSettingsIn: (repo: string, dir: string) => ReviewSettings | string;

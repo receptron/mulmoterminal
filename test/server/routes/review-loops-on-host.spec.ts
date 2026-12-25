@@ -7,11 +7,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
-const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[] }));
+const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[], asListed: () => {} }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxAgentsHeld: async () => tmux.held,
-  tmuxHeldIfInstalled: async () => tmux.sessions,
+  tmuxHeldIfInstalled: async () => {
+    tmux.asListed();
+    return tmux.sessions;
+  },
 }));
 
 const scratch = takeScratchHome("mt-review-kept-");
@@ -114,19 +117,75 @@ it("has no page open a reviewer that ended with no terminal here once its review
   await isSettled();
 });
 
-it("tells a shell that is left of a reviewer of before from its agent, and from nothing", async () => {
-  const { adoptReviewer, isLeftToUser } = reviewLoopsOnHost();
+const HERE = { agent: "codex", cwd: "/review/7", recordsExit: true, reattached: true };
+const OPENED_SINCE = { agent: "codex", cwd: "/review/7", recordsExit: true };
+
+it.each<[string, { held: string[] | null; left: boolean; terminal?: object; opened?: object }, boolean]>([
+  ["the reviewer itself, with no terminal here", { held: ["it"], left: true }, true],
+  ["the reviewer itself, in its terminal", { held: ["it"], left: true, terminal: HERE }, true],
+  ["nothing", { held: [], left: false }, true],
+  ["a shell beside it, with no terminal here", { held: [], left: true }, false],
+  ["a shell beside it, in the terminal it was in until just now", { held: [], left: true, terminal: HERE }, false],
+  ["what tmux says nothing of", { held: null, left: true, terminal: HERE }, false],
+  ["an agent opened there while tmux was asked, which names the one before", { held: ["it"], left: true, opened: OPENED_SINCE }, false],
+  ["an agent opened there once nothing was left", { held: [], left: false, opened: OPENED_SINCE }, false],
+])("closes the session of a reviewer of before when in it is %s: %#", async (_what, { held, left, terminal, opened }, isClosed) => {
   const reviewer = "5a2c7163-6666-4777-8888-e999aaaabbbb";
-  [tmux.held, tmux.sessions] = [[NOWHERE], [reviewer]];
-  expect(await isLeftToUser(reviewer)).toBe(false);
+  const { adoptReviewer, closeIfOurs, isSettled } = reviewLoopsOnHost();
+  const close = vi.fn(() => "closed");
   adoptReviewer({ ...loop, reviewer, workspace: null });
-  expect(await isLeftToUser(reviewer)).toBe(true);
-  tmux.sessions = [];
-  expect(await isLeftToUser(reviewer)).toBe(false);
-  [tmux.held, tmux.sessions] = [[reviewer], [reviewer]];
-  expect(await isLeftToUser(reviewer)).toBe(false);
+  if (terminal !== undefined) ptys.set(reviewer, terminal as never);
+  // It was seen there itself.
+  [tmux.held, tmux.sessions] = [[reviewer, NOWHERE], [reviewer]];
+  await isSettled();
+  tmux.held = held && [NOWHERE, ...held.map(() => reviewer)];
+  tmux.sessions = left ? [reviewer] : [];
+  const closing = closeIfOurs(reviewer, close);
+  if (opened !== undefined) ptys.set(reviewer, opened as never);
+  expect([await closing, close.mock.calls.length]).toEqual(isClosed ? ["closed", 1] : [null, 0]);
+  ptys.clear();
   [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
-  await reviewLoopsOnHost().isSettled();
+  await isSettled();
+});
+
+it("closes one that was started here as it is told", async () => {
+  const reviewer = "7c4e9385-8888-4999-8aaa-abbbccccdddd";
+  [tmux.held, tmux.sessions] = [null, [reviewer]];
+  expect(await reviewLoopsOnHost().closeIfOurs(reviewer, () => "closed")).toBe("closed");
+  [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
+});
+
+it("does not take a terminal of a reviewer of before that was lost meanwhile for the reviewer", async () => {
+  const reviewer = "8d5fa496-9999-4aaa-8bbb-bcccddddeeee";
+  const { adoptReviewer, closeIfOurs, isSettled } = reviewLoopsOnHost();
+  adoptReviewer({ ...loop, reviewer, workspace: null });
+  [tmux.held, tmux.sessions] = [[NOWHERE], [reviewer]];
+  const closing = closeIfOurs(reviewer, () => "closed");
+  noteClientLost(reviewer, { agent: "codex", cwd: "/review/7", reattached: true });
+  expect(await closing).toBeNull();
+  [tmux.held, tmux.sessions] = [[loop.reviewer, NOWHERE], []];
+  await isSettled();
+});
+
+it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])("closes no agent that is opened where nothing was left, however late: %i steps after tmux was asked", async (steps) => {
+  const reviewer = "9e60b5a7-aaaa-4bbb-8ccc-cdddeeeeffff";
+  const { adoptReviewer, closeIfOurs, isSettled } = reviewLoopsOnHost();
+  adoptReviewer({ ...loop, reviewer, workspace: null });
+  [tmux.held, tmux.sessions] = [[NOWHERE], []];
+  const openAfter = async (): Promise<void> => {
+    for (let step = 0; step < steps; step += 1) await null;
+    ptys.set(reviewer, OPENED_SINCE as never);
+  };
+  tmux.asListed = () => {
+    openAfter().catch(() => undefined);
+  };
+  const wasOpen = vi.fn(() => ptys.has(reviewer));
+  await closeIfOurs(reviewer, wasOpen);
+  expect(wasOpen).not.toHaveReturnedWith(true);
+  tmux.asListed = () => {};
+  ptys.clear();
+  tmux.held = [loop.reviewer, NOWHERE];
+  await isSettled();
 });
 
 it("gives a page no reviewer of which it cannot be told whether it runs, and tells the page once it can", async () => {

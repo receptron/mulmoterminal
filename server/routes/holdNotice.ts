@@ -14,6 +14,8 @@ export interface HoldNotice {
   text: string;
   /** Nobody needs to hear of it any more, whatever that session does. */
   over: () => boolean;
+  /** Whether it can be told now if that session still runs. Until it can, nothing is said of it. */
+  isKnown: () => Promise<boolean>;
   /** The user answered before it was told: the next hold is news again. */
   answered: () => void;
 }
@@ -22,13 +24,19 @@ export async function tellOfHold(deps: HoldNoticeDeps, notice: HoldNotice, label
   const { about, over } = notice;
   let answered = false;
   let markWhenHeld = "";
+  let isKnown = true;
   const ended = async (): Promise<boolean> => {
     if (answered || over()) return true;
+    isKnown = await notice.isKnown();
+    if (over()) return true;
     markWhenHeld = deps.holdMark(about);
     if (await inputHeld(deps, about)) return false;
     answered = true;
     notice.answered();
     return true;
   };
-  await deliverWhenFree(deps, notice.to, notice.text, { ended, movedSince: () => over() || deps.holdMark(about) !== markWhenHeld }, label);
+  const movedSince = (): boolean => !isKnown || over() || deps.holdMark(about) !== markWhenHeld;
+  const isOver = await deliverWhenFree(deps, notice.to, notice.text, { ended, movedSince }, label);
+  // Not told for want of an answer: it is still news.
+  if (!isOver && !isKnown) notice.answered();
 }
