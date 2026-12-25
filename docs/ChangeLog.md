@@ -24,6 +24,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- A shell or launcher cell whose session was closed through `POST /api/session/:id/close` stayed on the page, disconnected, until it was reloaded (#4360). It now goes, as an agent's cell does. One whose program ended by itself still keeps its output and **Relaunch**.
 - A click on a task checkbox in a Markdown document on the Canvas could check a different line of the file, for example one inside an indented code block (receptron/mulmoclaude#3920). The click now changes only the task that was clicked, and is taken back when that cannot be made sure of. This comes from `@mulmoclaude/markdown-plugin` 9.0.3.
 - Escape in a dialog over a full-screen view, such as a collection's form or Settings over Collections, closed the view as well (#4338). It is now for the dialog alone. Escape that takes back a conversion while typing Japanese, for example, no longer closes the view.
 - What was half typed was lost when its screen was left (#4336). In Accounting it is now still there when you come back, until the page is reloaded; a change to the same book elsewhere can still drop a journal entry being typed. A form of a collection with something typed in it now asks before the browser's back or forward button closes it, and is never carried into the next collection.

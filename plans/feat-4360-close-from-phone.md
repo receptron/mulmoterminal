@@ -9,6 +9,8 @@ The phone can start sessions but not end one, so what was started on the move pi
 - Host command `closeTerminalSession` (`sessionId`): the same `endTmuxSession(…, "close")` as `POST /api/session/:id/close`,
   so the desktop's cell goes by the paths that route already has, including a cell that is not shown.
 - It answers `ok` only once nothing of the session is left (`isGoneOnHost`), as the review loop's close does.
+- A shell or launcher cell (`LauncherCell.vue`) leaves the page on `closedOnRequest`, which only `TerminalCell.vue` honoured:
+  found by closing a shell cell in a running app. A program that ends by itself still keeps its output and Relaunch.
 - receptron/mulmoserver: an × on each row of the terminal list, with a confirmation, shown when the host serves the command.
 
 ## Decisions

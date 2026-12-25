@@ -7,6 +7,7 @@ import { isShellLauncher, type CellLauncher } from "./gridTabs";
 import { cellSlotKey } from "./cellSlotKey";
 import { isThumbnail, type GridCellEmits, type GridCellProps } from "./gridCell";
 import { CELL_TERM } from "./cellChromeClasses";
+import type { SessionExit } from "../composables/serverMessage";
 import { useI18n } from "vue-i18n";
 import CellRunAgain from "./CellRunAgain.vue";
 import TerminalHistoryButton from "./TerminalHistoryButton.vue";
@@ -67,8 +68,12 @@ watch(finished, (done) => emit("status", done ? "idle" : "working"), { immediate
 function onSession(id: string) {
   emit("session", id);
 }
-function onExit() {
+function onExit(_exitCode: number | null, { closedOnRequest }: SessionExit) {
   finished.value = true;
+  if (!closedOnRequest) return;
+  // The server has ended it already: let go of the terminal first, or the grid would end it once more.
+  termRef.value?.release();
+  emit("close");
 }
 function relaunch() {
   finished.value = false;
