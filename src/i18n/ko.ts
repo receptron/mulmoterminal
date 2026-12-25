@@ -1,3 +1,4 @@
+import { missingDirKo } from "./missingDir/ko";
 import { launchMcpGroupsKo } from "./launchMcpGroups/ko";
 import type { Messages } from "./messages";
 import { usageViewKo } from "./usageView/ko";
@@ -557,8 +558,9 @@ export const ko: Messages = {
       "{agent}은(는) 시작하자마자 Issue 본문을 실행하고 도구 사용도 자동으로 승인합니다. Issue를 작성할 수 있는 사람은 누구나 그 동작을 좌우할 수 있습니다.",
   },
 
+  missingDir: missingDirKo,
+
   launch: {
-    dirMissing: "이 폴더가 없으므로 여기서 시작할 수 없습니다.",
     dirSuggestions: "일치하는 폴더",
     resumeFilterAria: "대화 걸러내기",
     resumeFilterPlaceholder: "제목으로 걸러내기",

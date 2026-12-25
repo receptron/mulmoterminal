@@ -6,6 +6,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import type { AgentPick } from "../../../common/customAgents";
 import { DIR_SUGGEST_ROUTE, type DirSuggestResponse } from "../../../common/dirSuggest";
 import { DIR_SUGGEST_IDLE_MS } from "../../../src/composables/useDirSuggest";
+import { setMissingDirMode } from "../../../src/composables/missingDirMode";
 
 const CellLaunchForm = (await import("../../../src/components/CellLaunchForm.vue")).default;
 
@@ -159,7 +160,11 @@ describe("the Working directory suggestions", () => {
   });
 });
 
-describe("a Working directory that does not exist", () => {
+// What the other modes do is CellLaunchFormMissingDir.spec.ts.
+describe("a Working directory that does not exist, with the setting on refuse", () => {
+  beforeEach(() => setMissingDirMode("refuse"));
+  afterEach(() => setMissingDirMode(undefined));
+
   it("says so and disables the play button once typing pauses", async () => {
     const w = await mountForm();
     await typeInto(w, "/srv/nope");

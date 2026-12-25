@@ -37,6 +37,7 @@ running), `mulmoterminal-notify` for the sounds. Route rather than editing the g
 |---|---|
 | Colours for a project, colour-coding several, grid/launcher order (and your own cell orders, `gridOrders`), a name badge, a project icon image, terminal font size or font | `mulmoterminal-dirs` |
 | The header being unreadable, or changing colour, while a session runs | `mulmoterminal-dirs` |
+| Creating the folder (and `git init`) when a session is started in one that does not exist (`missingDir`) | `mulmoterminal-dirs` |
 | Their **own** colour scheme, appearing in Settings' picker | `mulmoterminal-theme` |
 | Header buttons or info chips, globally or per project | `mulmoterminal-header` |
 | Keyboard shortcuts, copy-on-select, Enter vs. newline | `mulmoterminal-keys` |

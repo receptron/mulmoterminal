@@ -148,6 +148,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
   ],
   "Only the path menu asks it, and a remote cell's path is a plain Files button with no menu.": ["POST /api/forge-counts", "POST /api/npm-package"],
   "Only the strip of the last reply's files asks it, and that strip is shown for a local cell only.": ["GET /api/transcript/last-turn-files"],
+  "Only the launch form for this machine asks it: the remote one does not check whether a folder exists there.": ["POST /api/create-dir"],
   "Only the header's Outputs menu asks it, and that menu is drawn for a local cell only.": ["GET /api/outputs"],
   "Only the button that opens a shell cell's whole output asks it, and that button is drawn for a local cell only.": ["GET /api/terminal/:sessionId/history"],
   "The insights store is this machine's own file, read through this machine's gh login; the view opens from the local GitHub view only.": [
