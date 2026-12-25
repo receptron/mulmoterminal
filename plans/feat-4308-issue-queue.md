@@ -35,19 +35,18 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   still has what an implementer needs. Taking it for the start is the cutoff: what changes while its worktree is made is as if it changed right after the start.
 - **One name for a repository**, `owner/repo`, whichever way it was written.
 - **Saved before it is started**, by the queue and by `startIssueSession` alike. A server that stops in between finds the issue as `starting`. Its session, worktree and branch are
-  saved right before the agent is started: when that session runs it is followed, otherwise the issue is held. An issue whose start cannot be saved is not started.
+  saved right before the agent is started: when that session runs it is followed, otherwise it is gone on with (part 3). An issue whose start cannot be saved is not started.
 - **The first prompt is saved as sent once it is.** A server that stops before that leaves an agent that may sit at an empty prompt: it keeps its
   place, and the list asks the user to look at its cell. The same is said while the server runs, once the prompt is long overdue: its terminal may
   have gone before it was typed. Sent means written to the terminal; whether the agent took it is not known.
 - **Nothing is taken up before the server has its address**, since another server may own the same saved file until then.
 - **After a restart** a session that tmux still holds counts as running, though no terminal is attached. One that is gone is judged by its
-  PR: merged is done and its cells and worktree go, closed or none is held, and an answer that cannot be read is asked for again.
+  PR: merged is done and its cells and worktree go, closed is held, none or an open one is gone on with (part 3), and an answer that cannot be read is asked for again.
 - **An issue is at work until its implementer was closed.** A merge is written down only when the cells and the worktree were seen to, with what is
   left of them. Until then the issue cannot be started, taken out or forgotten, and a server that stops in between leaves it as one at work: the next one
   finds the merge and does the clean-up again. Reviewers of such an implementer are not known to it: review loops are in memory.
 - **An implementer that stopped is not followed again.** Its issue is held, and whoever opens the conversation again does so as the user: it takes no
-  place and nobody closes it. A session that comes and goes has no moment at which it is certainly one or the other. Starting it again is the
-  server's to do, by the same way in as every start (part 3).
+  place and nobody closes it, until the user has the queue go on with it (part 3). A session that comes and goes has no moment at which it is certainly one or the other.
 - **An end is saved before anybody is told of it**, so a server that stops in between tells it once, not twice, unless the disk refuses the write.
 - **A place is given back once, when the end is written down.** Until then an implementer that is not seen to run keeps it, since it can be opened
   again; from then on it never takes one again. One that is being closed holds its place until that is over only if it was at work until then. The session that started it is told of the end also when the user has opened the conversation meanwhile.
@@ -104,12 +103,11 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **The start puts it back in the queue as approved**: it still waits for a place, and is asked about again right before it starts. An issue from
   outside that is called something else by then is held again, with the new title. A change to its text alone is not noticed: the implementer reads the issue when it
   starts, and it can be edited after that too. The approval is for the queue alone: another session that asks to start such an issue directly is told that the queue will. An
-  approved issue that GitHub shows in another repository by then is held as moved, with no start on its card.
+  approved issue that GitHub shows in another repository by then is held as moved, with no start on its card; one that is closed as well is done.
 - **It is offered only where certainly nobody has worked on the issue** (`isStartOffered`): for the reasons that come up before an implementer is started, not by what
   a record that was cut short still says. Where an implementer had begun, the card names the branch and worktree it had last, which
-  may be gone by now, and the user opens the conversation again. Going on with such work by a new implementer is part 3: which checkout, which branch and which pull request it goes on from have to be
-  kept through every failure in between, for every way in.
-- **The run is dropped the moment the next start begins**, so the earlier session, which the user may have opened again, is never taken for the new implementer.
+  may be gone by now. Going on with such work is part 3.
+- **The run is dropped the moment a new implementer is started** (going on with interrupted work keeps it, see part 3), so the earlier session, which the user may have opened again, is never taken for the new implementer.
 - **A card says when it is not certain that a decision was saved**: a refusal is told apart from an answer that never came. It is offered again
   only once the list could be read after the decision. That is kept apart from the card (`issueDecisions.ts`), which goes and comes back with the page.
 - **When the issues alone cannot be read, those of the last time stay shown**, with that said.
@@ -118,8 +116,33 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   asked about it.
 - `POST /api/issue-queue/start`, `/drop` and `/seen` are the page's own, with the check of the origin that the other writing routes have.
 
+## Part 3: going on with interrupted work
+
+- **The same session goes on**, not a new implementer: its conversation is resumed in the worktree and on the branch it had, so its pull request, the session that
+  started it and what it had decided stay as they are, and nothing has to be handed over. Where its conversation is gone, a new one under the same session gets the same words. But Claude refuses an id whose conversation was cleared: that is held, with the reason.
+- **It is told the whole task again** (`goOnSeed`), with the word to look at what is there first: it may never have had its first prompt.
+- **An issue that is queued with a run is one to go on with** (`isToGoOn`). That is the only new state: the run is kept through every failure, and a server that stops in the middle finds the same again.
+- **By itself after a stop of the server**: one that ran, or was being started, when the last server stopped and does not run when this one first looks. One that ends while the
+  server runs may have been closed by the user, so it is held, and gone on with at their press. A cell closed in the moment before the server stops cannot be told from one that went down with it.
+- **A start by the queue that had not come to an agent is made again.** The run is saved before any agent is started, so without one nobody has begun. One that a session had asked for
+  is held as before (`isByQueue`): what was saved does not say who is to be told of it.
+- **Its pull request is looked at first.** One that ended meanwhile is settled by the queue itself: what is left is closed, its starter is told, and the issue is noted last, so that a server that stops in the middle does it again. The watch never gets one that is not there: that would take a place, and take a session the user opens then for the implementer. The time from which one is followed is from before that look.
+- **Never beside another**: its worktree has to be that branch's still, and nobody else at work in it. Nothing of its own old session may be left either: a shell beside the agent would get the prompt.
+- **What was interrupted by itself is told of when it is not gone on with**, once and in one place (`tellStarter`): its pull request ended, going on failed or was tried too often, GitHub never answered, the user opened its session first or took it out of the queue. Only the pass gives it up, so nothing else can end it without a word: its starter may have nothing else left that would wake it.
+- **What GitHub said of its pull request counts all the same**: merged is done and closed is held as closed, with the cell left open, so there is no button that would start the work again.
+- **A session that was opened again before its turn came is the user's** (`openedAgain`), as one that is opened while its issue is held: neither followed nor typed into. It may be on another branch, lack the
+  review tools, or have the user typing in it. The issue is held with that reason. The first pass comes at once after the start, so that a page seldom comes first.
+- **A pull request that GitHub does not answer for** keeps the work waiting, for a computer that has just started may not be connected. After a long while it is given up like one that was interrupted too often.
+- **A worktree stays while the work of any implementer that is not done is in it**, also when the one that is closed had another session.
+- **No line of MulmoTerminal's own is typed before its first prompt**: a review it had asked for may come back just then, or its starter may write. The one sender behind all of them (`sendToSession`) refuses until then. That is kept by session, not by terminal, for the agent and its input box outlive a terminal that is lost.
+- **A session that ended is not closed by the one that started it** unless the user says so: its worktree is what the work goes on in.
+- **Nothing of it is closed while it is about to go on**: `closeIssueSession` is refused then, going on waits for a close under way, and a notice of the earlier end that was not delivered yet is dropped.
+- **Only so many times by itself** (`MAX_TIMES_GONE_ON`): work that takes the computer down would do so for ever. Then its starter is told that it ended, and it is held for the user, whose press starts the count again.
+- **No other start on such an issue**: `startIssueSession` is told that the queue goes on with it.
+- Not offered for a pull request that was closed without merging: somebody decided that.
+
 ## Left for the next parts
 
 - `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
-- Going on with work that an implementer left: at the press of a button, and by itself where a stop of the server cut it off. And waking one whose review round was lost with the old server.
+- Waking an implementer that still runs after a stop of the server, but whose review round was lost with it, or that was opened again by a page before the server had looked for the first time.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.

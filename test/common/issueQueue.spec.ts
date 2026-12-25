@@ -27,6 +27,10 @@ describe("isQueuedIssue", () => {
     expect(isQueuedIssue({ ...WAITING, failedStarts: 2 })).toBe(true);
     expect(isQueuedIssue({ ...WAITING, state: "held", held: "start-failed", failedStarts: 3 })).toBe(true);
   });
+  it("takes one whose implementer waits to go on", () => {
+    expect(isQueuedIssue({ ...ITEM, state: "queued", run: { ...ITEM.run, timesGoneOn: 1 } })).toBe(true);
+  });
+
   it.each([
     ["no record", null],
     ["no repository", { ...ITEM, repo: undefined }],
@@ -35,7 +39,8 @@ describe("isQueuedIssue", () => {
     ["a repository no start would take", { ...ITEM, repo: "o/r r" }],
     ["no title at all", { ...ITEM, title: undefined }],
     ["no word on the user's approval", { ...ITEM, isApproved: undefined }],
-    ["an implementer while it waits", { ...ITEM, state: "queued" }],
+    ["an implementer that waits to go on and never began", { ...ITEM, state: "queued", beganAtMs: null }],
+    ["a count of going on that is none", { ...ITEM, run: { ...ITEM.run, timesGoneOn: -1 } }],
     ["no issue number", { ...ITEM, issue: 0 }],
     ["an agent that takes no such work", { ...ITEM, agent: "grok" }],
     ["a title that is no text", { ...ITEM, title: 3 }],

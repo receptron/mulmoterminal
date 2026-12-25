@@ -2,8 +2,16 @@
 // An issue of the queue that waits for the user (#4308): to say what becomes of it, or to look at the one at work on it.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { isPromptUnsure, isStartOffered, mayHaveBegun, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
-import { implementerSeed } from "../../../common/implementerSeed";
+import {
+  isGoOnOffered,
+  isPromptUnsure,
+  isStartOffered,
+  mayHaveBegun,
+  withoutPromptUnsure,
+  type IssueDecision,
+  type QueuedIssue,
+} from "../../../common/issueQueue";
+import { goOnSeed, implementerSeed } from "../../../common/implementerSeed";
 import { decide, decisionOn } from "../../composables/issueDecisions";
 import { openSessionInGrid } from "../../composables/gridSessionJump";
 import IssueName from "./IssueName.vue";
@@ -14,7 +22,14 @@ const { t } = useI18n();
 const decision = computed(() => decisionOn(props.item));
 const name = computed(() => `${props.item.repo}#${props.item.issue}`);
 const isUntold = computed(() => props.item.state === "running" && isPromptUnsure(props.item));
+// The last thing it was to be told.
+const isInterrupted = computed(() => props.item.run?.timesGoneOn !== undefined);
+const seed = computed(() => (isInterrupted.value ? goOnSeed : implementerSeed)(props.item, props.item.run?.parent ?? null));
 const detail = computed(() => withoutPromptUnsure(props.item));
+const startWord = computed(() => {
+  if (isStartOffered(props.item)) return t("overview.issues.start");
+  return isGoOnOffered(props.item) ? t("overview.issues.goOn") : null;
+});
 const labelOf = (text: string): string => `${text}${t("overview.separator")}${name.value}`;
 
 // One at work cannot be taken off the list: the user closes its cell to stop it.
@@ -34,13 +49,13 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
     <p v-if="mayHaveBegun(item)" class="m-0 text-[13px] break-words text-dim" data-testid="overview-issue-work-left">
       {{ item.run ? t("overview.issues.workLeft", { branch: item.run.branch, worktree: item.run.worktree }) : t("overview.issues.workBegun") }}
     </p>
-    <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t("overview.issues.untold") }}</p>
+    <p v-if="isUntold" class="m-0 text-[14px] text-fg">{{ t(isInterrupted ? "overview.issues.untoldToGoOn" : "overview.issues.untold") }}</p>
     <p
       v-if="isUntold && item.run"
       class="m-0 rounded border border-border bg-base p-2 text-[13px] wrap-anywhere whitespace-pre-wrap text-secondary select-all"
       data-testid="overview-issue-seed"
     >
-      {{ implementerSeed(item, item.run.parent) }}
+      {{ seed }}
     </p>
     <p v-if="detail" class="m-0 text-[13px] break-words whitespace-pre-wrap text-dim">{{ detail }}</p>
     <p v-if="decision.phase === 'sending' || decision.phase === 'sent'" class="m-0 text-[14px] text-secondary" role="status">
@@ -51,15 +66,15 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
     </p>
     <div class="flex flex-wrap gap-2">
       <button
-        v-if="isStartOffered(item)"
+        v-if="startWord"
         type="button"
         data-testid="overview-issue-start"
-        :aria-label="labelOf(t('overview.issues.start'))"
+        :aria-label="labelOf(startWord)"
         :aria-disabled="decision.phase !== 'asking'"
         class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover aria-disabled:cursor-default aria-disabled:text-dim"
         @click="decide('start', item)"
       >
-        {{ t("overview.issues.start") }}
+        {{ startWord }}
       </button>
       <button
         v-else-if="item.state === 'running' && item.run"

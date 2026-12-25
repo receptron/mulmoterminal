@@ -29,6 +29,9 @@ const USERS_TERMINAL = "a terminal the user opened as a new one (one that was op
 export const nameOf = ({ repo, issue }: { repo: string; issue: number }): string => `${repo}#${issue}`;
 
 // A server that stops in the middle of a start leaves it as starting, though its agent may be at work.
+/** Its implementer was interrupted, and goes on when its turn comes. */
+export const isToGoOn = ({ state, run }: QueuedIssue): boolean => state === "queued" && run !== null;
+
 const isAtWork = ({ state }: QueuedIssue): boolean => state === "starting" || state === "running";
 
 /** `work` is what the session was at work on when it asked, which may have ended since. */
@@ -37,7 +40,7 @@ export function askerOf(
   session: string,
   { isUsers = false, work }: { isUsers?: boolean; work?: QueuedIssue | undefined } = {},
 ): Asker {
-  const of = work ?? [...items.values()].find((item) => isAtWork(item) && item.run?.session === session);
+  const of = work ?? [...items.values()].find((item) => (isAtWork(item) || isToGoOn(item)) && item.run?.session === session);
   if (of) return { kind: "implementer", of };
   return { kind: isUsers ? "user" : "helper" };
 }
@@ -151,9 +154,12 @@ export const done = (item: QueuedIssue, detail: string | null = null): QueuedIss
   detail,
 });
 
+export const hasTriesLeft = ({ failedStarts }: QueuedIssue): boolean => failedStarts < MAX_FAILED_STARTS;
+
 export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   const failed = { ...item, state: "queued" as const, failedStarts: item.failedStarts + 1, detail };
-  return failed.failedStarts < MAX_FAILED_STARTS ? failed : hold(failed, "start-failed", detail);
+  // One to go on with is given up by the pass, which tells its starter.
+  return hasTriesLeft(failed) || item.run !== null ? failed : hold(failed, "start-failed", detail);
 }
 
 const UNANSWERED = "GitHub did not say what it is by now, so it is not started yet. It is asked again.";
@@ -161,19 +167,27 @@ const UNANSWERED = "GitHub did not say what it is by now, so it is not started y
 /** Its turn has come, and it was not even claimed. */
 export const notStarted = (item: QueuedIssue, why: string): QueuedIssue => (item.detail === why ? item : { ...item, detail: why });
 
-/** Its turn has come and nobody can say what it is. The same item when that is told already. */
-export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? item : { ...item, detail: UNANSWERED });
+/** Its turn has come and nobody can say what it is. Why its last try failed is still to be told. The same item when that is told already. */
+export const unanswered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED || !hasTriesLeft(item) ? item : { ...item, detail: UNANSWERED });
+
+/** GitHub said it after all. The same item when nothing was told of that. */
+export const answered = (item: QueuedIssue): QueuedIssue => (item.detail === UNANSWERED ? { ...item, detail: null } : item);
 
 /** As it is saved before anything is started on it. One that was done is worked on anew. `from` is the issue whose
  *  implementer starts it. */
-export function claimed(request: StartRequest, known: QueuedIssue | undefined, { nowMs, from }: { nowMs: number; from: string | null }): QueuedIssue {
+export function claimed(
+  request: StartRequest,
+  known: QueuedIssue | undefined,
+  { nowMs, from, isByQueue }: { nowMs: number; from: string | null; isByQueue: boolean },
+): QueuedIssue {
   const item = known === undefined || known.state === "done" ? entered(request, nowMs, from) : known;
-  return { ...item, agent: request.agent, state: "starting", run: null, held: null, detail: null };
+  return { ...item, agent: request.agent, state: "starting", failedStarts: isByQueue ? item.failedStarts : 0, run: null, held: null, detail: null, isByQueue };
 }
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
 export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: Omit<IssueRun, "isAssigned">): QueuedIssue {
-  const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true };
+  const { timesGoneOn } = item.run ?? {};
+  const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true, ...(timesGoneOn !== undefined && { timesGoneOn }) };
   return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
 
@@ -186,9 +200,51 @@ export function restored(item: QueuedIssue, isRunning: (session: string) => bool
   const { state, run } = item;
   const runs = run !== null && isRunning(run.session);
   if (state === "starting" && runs) return takenUp(started(item, run));
-  if (state === "starting") return hold(item, "server-stopped");
-  return state === "running" && runs ? takenUp(item) : item;
+  if (state !== "starting" && state !== "running") return item;
+  return runs ? takenUp(item) : cutOff(item);
 }
+
+/** An agent that takes the computer down would do so for ever. */
+export const MAX_TIMES_GONE_ON = 3;
+
+/** Back into the queue: its implementer went down with the server. The run is saved before any agent is started, so without one nobody
+ *  has begun. A start that a session had asked for is not made again then: nothing says any more who is to be told of it. */
+function cutOff(item: QueuedIssue): QueuedIssue {
+  const { run } = item;
+  const back: QueuedIssue = { ...item, state: "queued", failedStarts: Math.min(item.failedStarts, MAX_FAILED_STARTS - 1), held: null };
+  if (run !== null) return { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, detail: withoutPromptUnsure(item) };
+  return item.isByQueue === true ? { ...back, beganAtMs: null, detail: null } : hold(item, "server-stopped");
+}
+
+/** The run it goes on with. `sinceMs` is from before its pull request was looked at, so that no end of that falls in between:
+ *  GitHub says the time of one to the second. */
+export const nextRun = (run: IssueRun, sinceMs: number): IssueRun => ({
+  ...run,
+  ...{ startedAtMs: Math.floor(sinceMs / SECOND_MS) * SECOND_MS, isAssigned: false, timesGoneOn: (run.timesGoneOn ?? 0) + 1 },
+});
+
+const TOO_OFTEN = `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`;
+const FAILED_TOO_OFTEN = `Going on with it failed ${MAX_FAILED_STARTS} times.`;
+export const whyFailed = ({ detail }: QueuedIssue): string => detail ?? FAILED_TOO_OFTEN;
+export const UNREADABLE_TOO_LONG = "GitHub did not say for a long time what became of its pull request, so it was not gone on with.";
+/** It is not gone on with by itself. */
+export const givenUp = (item: QueuedIssue, why: string): QueuedIssue => hold(item, "session-ended", why);
+const isTooOften = ({ run }: QueuedIssue): boolean => (run?.timesGoneOn ?? 0) >= MAX_TIMES_GONE_ON;
+/** Why it is not to be gone on with by itself any more. Its last try may have failed right before the server stopped. */
+export function whyNoMore(item: QueuedIssue): string | null {
+  if (isTooOften(item)) return TOO_OFTEN;
+  return hasTriesLeft(item) ? null : whyFailed(item);
+}
+
+/** The user had it go on after it was held, and it has not yet. */
+export const isAskedAgain = ({ run }: QueuedIssue): boolean => run?.timesGoneOn === 0;
+
+const LEFT_OPEN = "Its session was opened again before MulmoTerminal went on with it, so it is left to you.";
+/** Ends what is said of one that can be gone on with. It goes once that is over. */
+export const CLOSE_CELL_FIRST = " To have it gone on with, close that cell first.";
+
+/** The user, or a page by itself, opened its session again before its turn came: it is theirs, as one opened while it is held. */
+export const openedAgain = (item: QueuedIssue, pr: PrState | null): QueuedIssue => standing(hold(item, "session-ended", LEFT_OPEN + CLOSE_CELL_FIRST), pr);
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>
@@ -202,10 +258,12 @@ export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
 export const seen = (item: QueuedIssue): QueuedIssue => ({ ...(isPromptUnsure(item) ? assigned(item) : item), detail: null });
 
 /** The user said on the page that it is to be worked on after all. */
-export const letGo = (item: QueuedIssue): QueuedIssue => ({
-  ...item,
-  ...{ state: "queued", isApproved: true, failedStarts: 0, held: null, detail: null },
-});
+export function letGo(item: QueuedIssue): QueuedIssue {
+  const { run } = item;
+  const back: QueuedIssue = { ...item, state: "queued", failedStarts: 0, held: null, detail: null };
+  if (run === null) return { ...back, isApproved: true };
+  return { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, run: { ...run, timesGoneOn: 0 } };
+}
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 
@@ -222,22 +280,24 @@ export function closed(item: QueuedIssue, end: IssueSessionEnd | null, left: str
 
 /** What became of the pull request of one that nobody follows any more, since its implementer had stopped. */
 export function standing(item: QueuedIssue, pr: PrState | null): QueuedIssue {
+  const detail = item.detail?.replace(CLOSE_CELL_FIRST, "") ?? null;
+  if (pr === "MERGED" && detail === LEFT_OPEN) return done(item, detail);
   if (pr === "MERGED")
     return done(
       item,
-      item.detail === null
+      detail === null
         ? `It was merged after its implementer had stopped, so nothing was closed. See whether ${item.run?.worktree ?? ""} is still there.`
-        : `It was merged after its implementer had stopped. What was left before: ${item.detail}`,
+        : `It was merged after its implementer had stopped. What was left before: ${detail}`,
     );
-  return pr === "CLOSED" && item.held !== "closed-unmerged" ? hold(item, "closed-unmerged", item.detail) : item;
+  return pr === "CLOSED" && item.held !== "closed-unmerged" ? hold(item, "closed-unmerged", detail) : item;
 }
 
-/** The implementer as the watch follows it, from what was saved of it. */
-export const followed = (item: QueuedIssue): IssueSession | null =>
+/** The implementer as the watch follows it, from what was saved of it; one whose end is known is not looked at any more. */
+export const followed = (item: QueuedIssue, finished: IssueSessionEnd | null = null): IssueSession | null =>
   item.run && {
     ...item.run,
     ...{ repo: item.repo, issue: item.issue, agent: item.agent },
-    finished: null,
+    finished,
     blockedTold: false,
     prUnreadable: 0,
   };

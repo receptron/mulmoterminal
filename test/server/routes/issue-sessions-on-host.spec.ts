@@ -32,6 +32,8 @@ const world = vi.hoisted(() => ({
   /** How often it was asked for the facts. */
   factsAsks: 0,
   spawned: [] as unknown[][],
+  /** What was typed into sessions. */
+  typed: [] as unknown[][],
   savedAtSpawn: [] as unknown[],
 }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
@@ -113,7 +115,8 @@ async function server({
   const announced: string[] = [];
   publishUnplacedOn((_channel, { sessionId }) => announced.push(sessionId));
   // What a test before this one left behind reaches nothing of this one's.
-  const { spawned, savedAtSpawn, held } = world;
+  const { spawned, savedAtSpawn, held, typed } = world;
+  typed.splice(0);
   const loops = new Map<string, ReviewLoop>();
   const { mountIssueSessions } = await import("../../../server/routes/issue-sessions-on-host.js");
   const { noteUserSession } = await import("../../../server/session/user-sessions.js");
@@ -132,7 +135,12 @@ async function server({
       return { sessionId, agent: args[0], seedRuns: true };
     },
     ask: {
-      ...{ permissionPending: async () => false, openQuestion: async () => null, textLeft: () => false, send: async () => undefined },
+      ...{
+        permissionPending: async () => false,
+        openQuestion: async () => null,
+        textLeft: () => false,
+        send: async (...line: unknown[]) => void typed.push(line),
+      },
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
     review: { loops, close: (session) => endedIf(close(session)), dropWorkspace },
@@ -452,7 +460,69 @@ it("reads the saved issues but writes nothing before the server has its address,
   expect(readFileSync(queueFile(), "utf8")).toBe(before);
   await second.exit();
   await server();
-  await soon(() => expect(saved()[0]).toMatchObject({ held: "server-stopped" }));
+  await soon(() => {
+    vi.advanceTimersByTime(5000);
+    expect(world.spawned.at(-1)?.[5]).toMatchObject({ sessionId: session, goesOn: true });
+  });
+});
+
+/** The server and what it ran went down together. */
+async function interrupted(): Promise<string> {
+  const first = await server();
+  const session = await startedOne(first);
+  await first.exit();
+  world.held?.splice(0);
+  world.spawned.splice(0);
+  return session;
+}
+const passed = (check: () => void): Promise<void> =>
+  soon(() => {
+    vi.advanceTimersByTime(5000);
+    check();
+  });
+
+it("starts the session of one that was interrupted again, where it was, and tells it to go on", async () => {
+  const session = await interrupted();
+  await server();
+  await passed(() => expect(saved()[0]).toMatchObject({ state: "running", run: { session, isAssigned: false, timesGoneOn: 1 } }));
+  const [agent, cwd, seed, run, , options] = world.spawned[0] ?? [];
+  expect([agent, cwd, run, world.spawned.length]).toEqual(["claude", "/wt/7", true, 1]);
+  expect(seed).toContain("was interrupted");
+  expect(options).toMatchObject({ sessionId: session, goesOn: true, alone: true, allTools: true, neverAsk: true, networkAccess: true });
+  expect(world.worktreeOf.at(-1)).toEqual([{ clone: "/clone", repo: "o/r", branch: "issue/7" }, "/wt/7"]);
+});
+
+it("leaves the session to the user when they have opened it again first, and types nothing into it", async () => {
+  const session = await interrupted();
+  leaveSaved({ state: "queued" });
+  world.held?.push(session);
+  await server();
+  await passed(() => expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringContaining("opened again") }));
+  expect([world.typed, world.spawned]).toEqual([[], []]);
+});
+
+it("starts no agent in the terminal of its session while a shell is left there", async () => {
+  const session = await interrupted();
+  world.held?.push(session);
+  world.shells = [session];
+  await server();
+  await passed(() =>
+    expect(saved()[0]).toMatchObject({ held: "session-ended", detail: expect.stringMatching(/a shell in its cell[^]*close that cell first/) }),
+  );
+  expect(world.spawned).toEqual([]);
+});
+
+it("does not go on beside another agent in that worktree, nor in one that stands there instead", async () => {
+  await interrupted();
+  world.held?.push(STRANGER);
+  world.dirs = new Map([[STRANGER, ["/wt/7"]]]);
+  await server();
+  await passed(() => expect(saved()[0]?.detail).toContain("already works in /wt/7"));
+  world.dirs = new Map();
+  world.held?.splice(0);
+  world.replaced = new Error("/wt/7 is not on issue/7");
+  await passed(() => expect(saved()[0]?.detail).toContain("is not on issue/7"));
+  expect(world.spawned).toEqual([]);
 });
 
 it("starts what waits by itself as soon as a place is free, one pass after another", async () => {

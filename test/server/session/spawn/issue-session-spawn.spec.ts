@@ -21,6 +21,7 @@ vi.mock("../../../../server/session/replaced-in-dir.js", () => ({
 }));
 
 const { createIssueSessionSpawner, requestedIssueAccount, requestedIssueAgent } = await import("../../../../server/session/spawn/issue-session-spawn.js");
+import { isFirstPromptDue } from "../../../../server/session/own-text.js";
 import type { AgentAccount } from "../../../../common/agentAccounts";
 
 const GROUPS: readonly ToolGroup[] = ["render"];
@@ -65,6 +66,7 @@ function setup() {
     syncCursorMcp,
     reserveWorktreeEnv,
     bindAccount,
+    conversationOf: async (agent, sessionId, cwd) => `${agent} ${sessionId} ${cwd}`,
     newSessionId: () => "s-1",
   });
   return { spawn, calls, terminals, order, syncCursorMcp, groupsFor, reserveWorktreeEnv, bindAccount };
@@ -72,6 +74,16 @@ function setup() {
 
 beforeEach(() => {
   wouldReattach.value = false;
+});
+
+it.each([
+  ["claude", 1],
+  ["codex", 2],
+] as const)("resumes the conversation a %s session had only when it goes on", async (agent, at) => {
+  const { spawn, calls } = setup();
+  await spawn(agent, "/wt/7", "seed", true, null, { sessionId: "s-9" });
+  await spawn(agent, "/wt/7", "seed", true, null, { sessionId: "s-9", goesOn: true });
+  expect(calls.map(({ args }) => args[at])).toEqual([null, `${agent} s-9 /wt/7`]);
 });
 
 describe("createIssueSessionSpawner", () => {
@@ -98,8 +110,11 @@ describe("createIssueSessionSpawner", () => {
 
   it("hands on until when the seed may be typed", async () => {
     const { spawn, terminals } = setup();
-    await spawn("claude", CWD, SEED, true, null, { onSeedSent: vi.fn(), typeSeedUntilMs: 7 });
-    expect(terminals[0]?.typePromptUntilMs).toBe(7);
+    const untilMs = Date.now() + 60_000;
+    const { sessionId } = await spawn("claude", CWD, SEED, true, null, { onSeedSent: vi.fn(), typeSeedUntilMs: untilMs });
+    expect([terminals[0]?.typePromptUntilMs, isFirstPromptDue(sessionId)]).toEqual([untilMs, true]);
+    terminals[0]?.onPromptSent?.();
+    expect(isFirstPromptDue(sessionId)).toBe(false);
   });
 
   it("hears that the seed was typed while the start is still being finished", async () => {

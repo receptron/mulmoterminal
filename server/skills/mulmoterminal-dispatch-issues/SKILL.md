@@ -54,8 +54,10 @@ says what happened:
   line says was kept (a worktree with unpushed work). Start the next queued one. Do not restart the same
   issue on your own; ask the user.
 - **session ended** — its cell is gone but its worktree and any reviewer are not. Tell the user which
-  issue, close it with `closeIssueSession { session }`, pass on what that answers, and start the next
-  queued one. Do not restart the same issue on your own; ask the user.
+  issue, and that they can go on with it from its card on the Overview, and start the next queued one. Do
+  not close it on your own, which would remove the worktree the work goes on in: use
+  `closeIssueSession { session }` only once the user says that it is not to go on, and pass on what that
+  answers. Do not restart the same issue on your own; ask the user.
 - **waiting for the user** — tell the user which issue and which cell needs them. Do not answer its
   question, and do not `sendToSession` an answer on the user's behalf.
 

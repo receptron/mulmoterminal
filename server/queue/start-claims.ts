@@ -4,7 +4,7 @@ import { issueKey, type IssueRun, type QueuedIssue } from "../../common/issueQue
 import type { IssueFacts, NO_SUCH_ISSUE } from "../git/issue-facts.js";
 import type { SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
-import { askerOf, assigned, claimed, directRefusal, nameOf, originOf, settlingText, startFailed, started } from "./queue-rules.js";
+import { askerOf, assigned, claimed, directRefusal, isToGoOn, nameOf, originOf, settlingText, startFailed, started } from "./queue-rules.js";
 
 /** What becomes of a start that was saved before it was made. */
 export interface StartClaim {
@@ -31,6 +31,8 @@ export interface StartRecords {
   /** Saved first, so that a server that stops in the middle does not start it twice. Or why it is not to be started; rejects
    *  when it cannot be saved. */
   claim: (request: StartRequest, by: StartedBy) => Promise<StartClaim | string>;
+  /** The same for one that is gone on with, while it is as it was `seen`. */
+  claimGoOn: (seen: QueuedIssue, run: IssueRun) => Promise<StartClaim | string>;
   /** The issue whose implementer that session is by what was asked for before. Rejects when the issues cannot be read. */
   workOf: (session: string) => Promise<QueuedIssue | undefined>;
 }
@@ -53,6 +55,7 @@ type Items = ReadonlyMap<string, QueuedIssue>;
 
 function claimRefusal(deps: ClaimDeps, request: StartRequest, { seen }: StartedBy, known: QueuedIssue | undefined): string | null {
   if (seen !== undefined && known !== seen) return `${nameOf(request)} is not waiting in the queue any more.`;
+  if (known !== undefined && isToGoOn(known)) return `The work on ${nameOf(request)} was interrupted, and the queue goes on with it once a place is free.`;
   // The branch and the worktree of the last one are the next one's too.
   return known?.state === "running" || deps.closing.has(issueKey(request)) ? settlingText(request) : null;
 }
@@ -74,7 +77,7 @@ async function standingOf(deps: ClaimDeps, request: StartRequest, { parent, work
   };
 }
 
-export interface Claims extends Pick<StartRecords, "claim" | "workOf"> {
+export interface Claims extends Pick<StartRecords, "claim" | "claimGoOn" | "workOf"> {
   /** Once every start that was claimed is made or has failed. */
   settled: () => Promise<void>;
 }
@@ -95,8 +98,13 @@ export async function askedDuring(
   return { refusal, work: work ?? (await workOf(session)) };
 }
 
-export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Claims {
-  const underWay = new Set<Promise<void>>();
+interface Claimed {
+  item: QueuedIssue;
+  known: QueuedIssue | undefined;
+  isQueued: boolean;
+}
+
+function claimer(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, underWay: Set<Promise<void>>): (key: string, made: Claimed) => StartClaim {
   const untilSettled = (): (() => void) => {
     let settle = (): void => undefined;
     const settled = new Promise<void>((resolve) => {
@@ -108,7 +116,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
       settle();
     };
   };
-  const claimOf = (key: string, { item, known, isQueued }: { item: QueuedIssue; known: QueuedIssue | undefined; isQueued: boolean }): StartClaim => {
+  return (key, { item, known, isQueued }) => {
     const settle = untilSettled();
     const put = (items: Map<string, QueuedIssue>, next: QueuedIssue): void => {
       items.set(key, next);
@@ -135,11 +143,30 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
           .finally(settle),
     };
   };
+}
+
+export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isStopping: () => boolean): Claims {
+  const underWay = new Set<Promise<void>>();
+  const claimOf = claimer(deps, saved, underWay);
   return {
     settled: async () => {
       await Promise.all(underWay);
     },
     workOf: (session) => workIn(saved, session),
+    async claimGoOn(seen, run) {
+      const key = issueKey(seen);
+      const item: QueuedIssue = { ...seen, state: "starting", detail: null, run };
+      const refusal = await saved.change((items) => {
+        if (isStopping()) return STOPPING;
+        if (items.get(key) !== seen) return `${nameOf(seen)} is not waiting in the queue any more.`;
+        if (deps.closing.has(key)) return settlingText(seen);
+        items.set(key, item);
+        return null;
+      });
+      if (refusal !== null) return refusal;
+      deps.noteRecorded(run.session);
+      return claimOf(key, { item, known: seen, isQueued: true });
+    },
     async claim(request, by) {
       const key = issueKey(request);
       const standing = await standingOf(deps, request, by);
@@ -148,7 +175,7 @@ export function createClaims(deps: ClaimDeps, saved: SavedMap<QueuedIssue>, isSt
         const { refusal: refusedToThem, from } = standing(items);
         const refusal = isStopping() ? STOPPING : (claimRefusal(deps, request, by, known) ?? refusedToThem);
         if (refusal !== null) return refusal;
-        const item = claimed(request, known, { nowMs: deps.now(), from });
+        const item = claimed(request, known, { nowMs: deps.now(), from, isByQueue: by.seen !== undefined });
         items.set(key, item);
         return { item, known };
       });

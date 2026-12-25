@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
-import { placeUnplacedRow, unplacedRows, whenOneIsToPlace, afterArrival } from "./placeUnplacedRow";
+import { unplacedRows, whenOneIsToPlace, afterArrival } from "./placeUnplacedRow";
 import { useGridSaves } from "../composables/useGridSaves";
 import { loadGridState } from "../composables/gridLayoutMirror";
 import { reapSessionOnServer } from "../composables/restartSession";
@@ -86,6 +86,7 @@ import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
 import { isRecord } from "../../common/isRecord";
+import { useLinkedSession } from "../composables/useLinkedSession";
 import { useStartedChats } from "../composables/useStartedChats";
 import { mayEnlargeTile } from "../utils/drawnResult";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
@@ -149,11 +150,12 @@ const orderUids = computed(() => orderedCells.value.map((c) => c.uid));
 let linksFollowed = 0;
 let cameByLink = false;
 const jumps = useGridJumps(state, cellsShown, () => orderUids.value, {
-  followed: () => {
+  followed: (session) => {
     linksFollowed += 1;
+    void nextTick(() => linkedSession.lookAgain(session));
     cameByLink = true;
   },
-  place: (session, wanted) => nextTick(() => placeLinkedSession(session, wanted)),
+  place: (session, wanted) => nextTick(() => linkedSession.place(session, wanted)),
 });
 const expandedUid = computed(() => zoomedUid(state.value));
 // What the grid holds, for the collection pane: a chat filed under a collection whose cell is gone
@@ -660,7 +662,13 @@ function launchSkill(skill: BundledSkillName) {
 // a placed chat's Canvas (see placeChat).
 const gridRef = ref<InstanceType<typeof TerminalGrid> | null>(null);
 
-const startedChats = useStartedChats(state, () => orderUids.value, jumps, gridRef, reorderable);
+/** The cell of a session that the server started anew: it stays, and shows the new agent. */
+const runsAgain = (session: string): void => {
+  closeNotice.forget(session);
+  conn.reconnectsOf(session).forEach((reconnect) => reconnect());
+};
+const linkedSession = useLinkedSession(state, () => defaultCwd.value, runsAgain);
+const startedChats = useStartedChats(state, () => orderUids.value, jumps, gridRef, reorderable, runsAgain);
 // Place a chat the server spawned, or a session it found for the user to reopen (`resumedIn`), as a cell.
 // Every programmatically started chat arrives here —
 // the collection UI's actions and template cards, custom views, the Settings skill buttons —
@@ -745,16 +753,6 @@ async function adoptUnplacedSessions(): Promise<void> {
     if (again) void adoptUnplacedSessions();
   }
 }
-let linkedCloses: Set<string> | null = null;
-/** Gives the session a link names its cell, and no other session one. Nothing at all once it is not `wanted`: a cell
- *  added late moves a sorted page under the user. The session keeps its mark, for the next visit or push. */
-async function placeLinkedSession(session: string, wanted: () => boolean): Promise<void> {
-  const closedMeanwhile = (linkedCloses = new Set());
-  const row = (await unplacedRows().catch(() => [])).find(({ id }) => id === session);
-  if (linkedCloses === closedMeanwhile) linkedCloses = null;
-  if (!row || !wanted() || closedMeanwhile.has(session) || localCellOf(state.value.cells, session)) return;
-  state.value = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, reveal: true }, defaultCwd.value);
-}
 // Driven by the ACTUAL route, not by activation. Since #1193 the grid stays mounted underneath a
 // full-screen overlay, so opening PRs or the collection browser and coming back no longer
 // deactivates and reactivates it — and a session spawned while the user was in there would sit
@@ -795,7 +793,7 @@ useLateRemoteFocus(displayCells, expandedUid, () => listModeOn.value || officeMo
 const closeNotice = useCellCloseNotice(
   { state, ordered: orderedCells, shown: displayCells, reorderable, answered: gridSaves.answered },
   (cell) => gridSaves.dropForClose(cell, dropCell),
-  (session) => [sweepCloses, linkedCloses].forEach((closes) => closes?.add(session)),
+  (session) => [sweepCloses?.add(session), linkedSession.closed(session)],
 );
 onBeforeUnmount(() => [unsubscribeSessions, offConnect].forEach((stop) => stop()));
 

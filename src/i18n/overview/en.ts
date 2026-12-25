@@ -27,10 +27,13 @@ export const overviewEn = {
       loadFailed: "The list of issues could not be read. Trying again shortly.",
       foundIn: "Came out of the work on {from}",
       start: "Start work on it",
+      goOn: "Go on with the work",
       workLeft: "Last known place: branch {branch}, in {worktree}. It may have been tidied away since.",
       workBegun: "An agent may have begun on it. To go on, ask for it in a terminal you opened.",
       takeOut: "Take it off the list",
       seen: "It is working, all is well",
+      untoldToGoOn:
+        "This work was interrupted, and the agent may not have been told to go on. Look at its terminal. If it has had the instructions to go on, leave it at that, also when it waits for you. If they sit unsent in the input box, send them. If they are nowhere, give it the text below, all of it; what it was told before the interruption does not count.",
       untold:
         "The agent may not have been told what to do: MulmoTerminal stopped, or lost its terminal, at that moment. Look at its terminal. If the instructions sit unsent in the input box, send them. If they are nowhere in the conversation, give it the text below, all of it. If it has them already, leave it at that.",
       sending: "Saving…",
@@ -48,7 +51,7 @@ export const overviewEn = {
         moved: "It was moved to another repository, or its repository was renamed. To have it worked on, take it off this list and ask for it there.",
         "server-stopped": "MulmoTerminal stopped just as work on it was starting.",
         "closed-unmerged": "Its pull request was closed without being merged.",
-        "session-ended": "The agent working on it stopped before the work was merged. If its conversation is still there, open it again to go on.",
+        "session-ended": "The agent working on it stopped before the work was merged. It can go on from where it stopped.",
       },
     },
     asked: {

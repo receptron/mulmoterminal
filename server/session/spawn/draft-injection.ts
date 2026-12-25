@@ -13,7 +13,7 @@ import { submittableLineForAgent } from "../../../common/terminalSubmit.js";
 
 // All a session needs to be typed into: where the bytes go, and which agent reads them
 // (both the submit mapping and the completion-menu guard are Claude Code's behaviour).
-type DraftTarget = Pick<PtyEntry, "agent" | "onPromptSent" | "typePromptUntilMs"> & { term: Pick<IPty, "write" | "pid"> };
+type DraftTarget = Pick<PtyEntry, "agent" | "onPromptSent" | "onPromptPasted" | "typePromptUntilMs"> & { term: Pick<IPty, "write" | "pid"> };
 
 const isTooLate = (entry: DraftTarget): boolean => entry.typePromptUntilMs !== undefined && Date.now() >= entry.typePromptUntilMs;
 
@@ -116,6 +116,7 @@ export function attachDraftInjection(
       const isPasted = isTerminalOpen(entry.term);
       entry.term.write(`\x1b[200~${line}\x1b[201~`);
       if (autoSubmit) {
+        if (isPasted) entry.onPromptPasted?.();
         setTimeout(() => {
           try {
             submit(entry, submitSequence(), isPasted);
@@ -187,6 +188,7 @@ export function attachCodexAutoRun(entry: PtyEntry, prompt: string): (data: stri
     try {
       const isPasted = isTerminalOpen(entry.term);
       entry.term.write(`\x1b[200~${text}\x1b[201~`);
+      if (isPasted) entry.onPromptPasted?.();
       setTimeout(() => {
         try {
           // Plain CR, not the configured sequence: `terminalSubmit` describes the user's CLAUDE

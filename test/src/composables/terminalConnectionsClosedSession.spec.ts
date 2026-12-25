@@ -101,6 +101,30 @@ describe("a slot whose session may have been closed", () => {
     expect([goesOn(), opening()]).toEqual([true, null]);
   });
 
+  it("shows the session again once its agent was started anew, but only where the earlier one was seen to end", () => {
+    const ws = attach();
+    conn.reconnectsOf(S).forEach((again) => again());
+    expect(lastSocket()).toBe(ws);
+    ws.onmessage?.(frame({ type: "exit", exitCode: 0 }));
+    conn.reconnectsOf(OTHER).forEach((again) => again());
+    expect(lastSocket()).toBe(ws);
+    conn.reconnectsOf(S).forEach((again) => again());
+    expect(lastSocket()).not.toBe(ws);
+    expect(new URL(lastSocket().url).searchParams.get("session")).toBe(S);
+  });
+
+  it("leaves the slot of another server's session alone, though it has the same id", () => {
+    const ws = attach({ remoteHost: "studio" });
+    ws.onmessage?.(frame({ type: "exit", exitCode: 0 }));
+    expect(conn.reconnectsOf(S)).toEqual([]);
+  });
+
+  it("does not take a session back that another page took over", () => {
+    const ws = attach();
+    ws.onmessage?.(frame({ type: "superseded" }));
+    expect(conn.reconnectsOf(S)).toEqual([]);
+  });
+
   it("goes on with a session that began here", () => {
     const ws = attach({ sessionId: null });
     expect(goesOn()).toBe(false);
