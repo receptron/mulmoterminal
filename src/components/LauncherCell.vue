@@ -9,6 +9,7 @@ import { isThumbnail, type GridCellEmits, type GridCellProps } from "./gridCell"
 import { CELL_TERM } from "./cellChromeClasses";
 import { useI18n } from "vue-i18n";
 import CellRunAgain from "./CellRunAgain.vue";
+import TerminalHistoryButton from "./TerminalHistoryButton.vue";
 import RemoteHostGate from "./RemoteHostGate.vue";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
 import { onThisMachine } from "./remoteCell";
@@ -56,6 +57,7 @@ const finished = ref(false);
 
 // The path menu acts on this machine's directory of that name, so a remote launcher offers none.
 const localCwd = computed(() => onThisMachine(props.remoteHost, props.cwd));
+const localSession = computed(() => onThisMachine(props.remoteHost, props.session));
 const hostStatus = useRemoteHostStatus(props.remoteHost);
 const target = computed(() => (isShellLauncher(props.launcher) ? { shell: true as const } : { index: props.launcher.index, label: props.launcher.label }));
 
@@ -109,7 +111,11 @@ function relaunch() {
         :path-menu-picker="!thumbnail"
         @session="onSession"
         @exit="onExit"
-      />
+      >
+        <template #header-actions>
+          <TerminalHistoryButton v-if="localSession && !finished" :session-id="localSession" :read-browser-buffer="() => termRef?.readOutput() ?? ''" />
+        </template>
+      </TerminalView>
     </RemoteHostGate>
   </CellShell>
 </template>

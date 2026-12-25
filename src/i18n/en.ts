@@ -49,6 +49,7 @@ import { settingsTabLabelsEn } from "./settingsTabLabels/en";
 import { shortcutsEn } from "./shortcuts/en";
 import { filesTreeEn } from "./filesTree/en";
 import { previewCodeCopyEn } from "./previewCodeCopy/en";
+import { terminalHistoryEn } from "./terminalHistory/en";
 import { fileLinksEn } from "./fileLinks/en";
 import { skillsViewEn } from "./skillsView/en";
 import { libraryViewEn } from "./libraryView/en";
@@ -663,6 +664,7 @@ export const en = {
   settingsControls: settingsControlsEn,
   ...filesTreeEn,
   ...previewCodeCopyEn,
+  ...terminalHistoryEn,
   ...fileLinksEn,
   ...skillsViewEn,
   ...libraryViewEn,

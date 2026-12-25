@@ -4,8 +4,9 @@
 //
 // POST is a write into a live terminal, so it keeps a same-origin check of its own on top of the
 // central gate, as the other routes that start or drive a process do.
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
+import type { TerminalHistoryResponse } from "../../common/terminalHistory.js";
 import { InputBlockedError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { readReplyRequest } from "./terminalReply.js";
@@ -15,6 +16,8 @@ export interface TerminalReplyRouteDeps {
   /** Exact: tmux resolves a target by prefix, so this must not ask tmux by name. */
   sessionExists: (sessionId: string) => Promise<boolean>;
   captureScreen: (sessionId: string) => Promise<{ screen: string }>;
+  /** Everything a session's terminal still holds, or null when only the browser holds it. */
+  captureHistory: (sessionId: string) => Promise<string | null>;
   /** The question dialog the session is blocked on, from the tool-call history the hooks record
    *  whether or not the question pane is on. */
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
@@ -27,19 +30,30 @@ export interface TerminalReplyRouteDeps {
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 
-export function mountTerminalReplyRoutes(app: Express, deps: TerminalReplyRouteDeps): void {
-  // The Host this was addressed to is checked app-wide before any route (host-guard.ts, #3188).
-  app.get("/api/terminal/:sessionId/screen", async (req, res) => {
+/** A read of one session's terminal: refused for a malformed id and for a session this host does not hold. */
+const terminalRead =
+  (deps: TerminalReplyRouteDeps, read: (sessionId: string) => Promise<object>) =>
+  async (req: Request<{ sessionId: string }>, res: Response): Promise<unknown> => {
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
     if (!(await deps.sessionExists(sessionId))) return res.status(HTTP_NOT_FOUND).json({ error: "no such session on this host" });
     try {
-      const { screen } = await deps.captureScreen(sessionId);
-      res.json({ screen });
+      return res.json(await read(sessionId));
     } catch (err) {
-      res.status(500).json({ error: String(err) });
+      return res.status(500).json({ error: String(err) });
     }
-  });
+  };
+
+export function mountTerminalReplyRoutes(app: Express, deps: TerminalReplyRouteDeps): void {
+  // The Host this was addressed to is checked app-wide before any route (host-guard.ts, #3188).
+  app.get(
+    "/api/terminal/:sessionId/screen",
+    terminalRead(deps, async (sessionId) => ({ screen: (await deps.captureScreen(sessionId)).screen })),
+  );
+  app.get(
+    "/api/terminal/:sessionId/history",
+    terminalRead(deps, async (sessionId): Promise<TerminalHistoryResponse> => ({ text: await deps.captureHistory(sessionId) })),
+  );
 
   app.post("/api/terminal/:sessionId/reply", async (req, res) => {
     const request = admitTypedText(req, res, deps.isAllowedOrigin, () => readReplyRequest(req.params.sessionId, req.body));

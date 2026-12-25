@@ -36,6 +36,7 @@ import { settingsTabLabelsZhCN } from "./settingsTabLabels/zh-CN";
 import { shortcutsZhCN } from "./shortcuts/zh-CN";
 import { filesTreeZhCN } from "./filesTree/zh-CN";
 import { previewCodeCopyZhCN } from "./previewCodeCopy/zh-CN";
+import { terminalHistoryZhCN } from "./terminalHistory/zh-CN";
 import { fileLinksZhCN } from "./fileLinks/zh-CN";
 import { skillsViewZhCN } from "./skillsView/zh-CN";
 import { libraryViewZhCN } from "./libraryView/zh-CN";
@@ -626,6 +627,7 @@ export const zhCN: Messages = {
   settingsControls: settingsControlsZhCN,
   ...filesTreeZhCN,
   ...previewCodeCopyZhCN,
+  ...terminalHistoryZhCN,
   ...fileLinksZhCN,
   ...skillsViewZhCN,
   ...libraryViewZhCN,
