@@ -36,6 +36,7 @@ import { settingsTabLabelsJa } from "./settingsTabLabels/ja";
 import { shortcutsJa } from "./shortcuts/ja";
 import { filesTreeJa } from "./filesTree/ja";
 import { previewCodeCopyJa } from "./previewCodeCopy/ja";
+import { terminalHistoryJa } from "./terminalHistory/ja";
 import { fileLinksJa } from "./fileLinks/ja";
 import { skillsViewJa } from "./skillsView/ja";
 import { libraryViewJa } from "./libraryView/ja";
@@ -642,6 +643,7 @@ export const ja: Messages = {
   settingsControls: settingsControlsJa,
   ...filesTreeJa,
   ...previewCodeCopyJa,
+  ...terminalHistoryJa,
   ...fileLinksJa,
   ...skillsViewJa,
   ...libraryViewJa,

@@ -9,6 +9,10 @@ const execFileAsync = promisify(execFile);
 // answers.
 const DEFAULT_TIMEOUT_MS = 15_000;
 
+// Node's own default. A child that prints more is ended and reported as a failure, so a caller that
+// expects more has to say so.
+const DEFAULT_MAX_BYTES = 1024 * 1024;
+
 export interface Captured {
   status: number | null;
   stdout: string;
@@ -56,7 +60,7 @@ export function spawnCapture(
 export async function spawnCaptureAsync(
   bin: string,
   args: string[],
-  options: { cwd?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+  options: { cwd?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv; maxBytes?: number } = {},
 ): Promise<Captured> {
   try {
     const { stdout, stderr } = await execFileAsync(bin, args, {
@@ -64,6 +68,7 @@ export async function spawnCaptureAsync(
       cwd: options.cwd,
       env: options.env,
       timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      maxBuffer: options.maxBytes ?? DEFAULT_MAX_BYTES,
     });
     return { status: 0, stdout, stderr };
   } catch (e) {

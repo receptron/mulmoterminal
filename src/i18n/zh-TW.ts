@@ -36,6 +36,7 @@ import { settingsTabLabelsZhTW } from "./settingsTabLabels/zh-TW";
 import { shortcutsZhTW } from "./shortcuts/zh-TW";
 import { filesTreeZhTW } from "./filesTree/zh-TW";
 import { previewCodeCopyZhTW } from "./previewCodeCopy/zh-TW";
+import { terminalHistoryZhTW } from "./terminalHistory/zh-TW";
 import { fileLinksZhTW } from "./fileLinks/zh-TW";
 import { skillsViewZhTW } from "./skillsView/zh-TW";
 import { libraryViewZhTW } from "./libraryView/zh-TW";
@@ -631,6 +632,7 @@ export const zhTW: Messages = {
   settingsControls: settingsControlsZhTW,
   ...filesTreeZhTW,
   ...previewCodeCopyZhTW,
+  ...terminalHistoryZhTW,
   ...fileLinksZhTW,
   ...skillsViewZhTW,
   ...libraryViewZhTW,

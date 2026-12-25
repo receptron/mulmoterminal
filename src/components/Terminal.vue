@@ -552,10 +552,9 @@ function terminate() {
 function release() {
   conn.release(slotKey);
 }
-// The current xterm buffer as plain text, so a command cell can send its captured
-// output to the AI summariser.
-function readOutput(): string {
-  return conn.readBuffer(slotKey);
+// The current xterm buffer as plain text, for a caller outside the terminal.
+function readOutput(options?: { joinWrapped: boolean }): string {
+  return conn.readBuffer(slotKey, options);
 }
 // The mic, asked for by name (a key, the palette, a header button): false where it cannot listen.
 function toggleVoice(): boolean {
