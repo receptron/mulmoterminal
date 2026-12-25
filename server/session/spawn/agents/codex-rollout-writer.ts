@@ -92,8 +92,10 @@ export async function isWrittenByAnother(sessionId: string, terminal: OwnTermina
   const isEarlier = (row: RunningProcess): boolean => (row.startedMs ?? 0) <= askedAtMs;
   const writing = rows.filter((row) => writers.has(row.pid) && isEarlier(row));
   const own = processTrees(roots, childrenByParent(rows));
-  if (writing.some((row) => own.has(row.pid))) return false;
-  if (writing.some((row) => maybeSharedServer(row.command))) return isUnknown;
+  // Windows does not tell a writer from a reader, so beside another's the session's own can be the reader.
+  const isOwnAlone = writers.size > 0 && writing.filter((row) => own.has(row.pid)).length === writers.size;
+  if (isOwnAlone) return false;
+  if (writing.some((row) => own.has(row.pid) || maybeSharedServer(row.command))) return isUnknown;
   // One that has gone since, or before the question, may have been the session's own: not when that runs all along, for codex
   // keeps its rollout open.
   const isEachKnown = writers.size > 0 && writing.length === writers.size;

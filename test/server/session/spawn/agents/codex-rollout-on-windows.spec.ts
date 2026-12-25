@@ -133,7 +133,8 @@ describe("whether another codex writes a rollout", () => {
     { whose: "one started outside", codexes: [OUTSIDE], another: true },
     { whose: "nobody, while the session's own runs", codexes: [], another: true },
     { whose: "one that has gone, while the session's own runs", codexes: [4242], another: true },
-    { whose: "one that has gone, beside the session's own", codexes: [4242, OWN], another: false },
+    { whose: "one that has gone, beside the session's own", codexes: [4242, OWN], another: null },
+    { whose: "the session's own and one started outside, of which one may only read", codexes: [OWN, OUTSIDE], another: null },
     { whose: "one that could not be asked for", codexes: null, another: null },
     { whose: "one whose command may not be read", codexes: [HIDDEN], another: null },
   ])("answers $another for $whose", async ({ codexes, another }) => {
@@ -257,6 +258,16 @@ describe("whether another codex writes a rollout", () => {
       const writer = watch(SID, { tmux: true, term: { pid: 1 } });
       expect((await writer)?.file).toBe(file);
       expect(await other).toBeNull();
+    });
+
+    it("gives it to the one that asked first when both have it open, as one of them only reads", async () => {
+      asked.codexes.mockResolvedValue([OWN, OUTSIDE]);
+      asked.processes.mockImplementation(async ([pid]) => (pid === PANE ? answersLate(ROWS) : ROWS));
+      const writer = watch(SID, { tmux: false, term: { pid: PANE } });
+      await vi.waitUntil(() => asked.processes.mock.calls.length > 0, { interval: 1 });
+      const reader = watch("other", { tmux: false, term: { pid: OUTSIDE } });
+      expect((await writer)?.file).toBe(file);
+      expect(await reader).toBeNull();
     });
 
     it("gives it to the one that asked first when neither is told", async () => {
