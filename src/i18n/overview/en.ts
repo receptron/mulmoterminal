@@ -27,6 +27,7 @@ export const overviewEn = {
       loadFailed: "The list of issues could not be read. Trying again shortly.",
       foundIn: "Came out of the work on {from}",
       start: "Start work on it",
+      goOn: "Go on with the work",
       workLeft: "Last known place: branch {branch}, in {worktree}. It may have been tidied away since.",
       workBegun: "An agent may have begun on it. To go on, ask for it in a terminal you opened.",
       takeOut: "Take it off the list",
@@ -48,7 +49,7 @@ export const overviewEn = {
         moved: "It was moved to another repository, or its repository was renamed. To have it worked on, take it off this list and ask for it there.",
         "server-stopped": "MulmoTerminal stopped just as work on it was starting.",
         "closed-unmerged": "Its pull request was closed without being merged.",
-        "session-ended": "The agent working on it stopped before the work was merged. If its conversation is still there, open it again to go on.",
+        "session-ended": "The agent working on it stopped before the work was merged. It can go on from where it stopped.",
       },
     },
     asked: {

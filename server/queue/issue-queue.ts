@@ -1,5 +1,5 @@
 // The issue queue (#4308): what is asked of it, and its passes one after another.
-import { isStartOffered, needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
+import { isGoOnOffered, isStartOffered, needsUser, issueKey, revisionOf, type SaidOfIssue, type IssueRun, type QueuedIssue } from "../../common/issueQueue.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
 import type { IssueSession, StartRequest } from "../routes/issueSessions.js";
@@ -139,7 +139,7 @@ function pageActions(
     items: async () => inOrder(await saved.current()),
     async startHeld(said) {
       await recovered.notReady();
-      const isLetGo = await decide(said, isStartOffered, letGo);
+      const isLetGo = await decide(said, (item) => isStartOffered(item) || isGoOnOffered(item), letGo);
       if (isLetGo) startNext();
       return isLetGo;
     },
@@ -183,7 +183,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     pass,
     notReady,
     isRecovered: recovered.isRecovered,
-    ...{ claim: claims.claim, workOf: claims.workOf, ...notes(saved, () => isStopping) },
+    ...{ claim: claims.claim, claimGoOn: claims.claimGoOn, workOf: claims.workOf, ...notes(saved, () => isStopping) },
     idle: saved.idle,
     async stop() {
       isStopping = true;

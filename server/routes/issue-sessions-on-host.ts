@@ -27,7 +27,8 @@ import { showQuietly } from "../session/unplaced-announce.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { isEnding } from "../session/pty/ending-ptys.js";
 import { heldSessions, isAtWorkOnHost, isGoneOnHost } from "../session/agents-at-work.js";
-import { certainOccupancy, requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
+import { certainOccupancy, claimLaunch, requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
+import { messageOf } from "../errors.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 
 export interface IssueSessionsHost {
@@ -73,6 +74,45 @@ const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsk
   else showQuietly(session, agent, cwd);
 };
 
+/** The user may have opened it again meanwhile, as an open page does by itself for the cells it shows: then it is only told. */
+const goOnOnHost =
+  ({ ask, spawnIssueSession }: Pick<IssueSessionsHost, "ask" | "spawnIssueSession">): IssueSessionRouteDeps["goOn"] =>
+  async ({ repo, agent, run, clone }, seed, onSeedSent, typeSeedUntilMs) => {
+    const { session, worktree, branch } = run;
+    const claim = claimLaunch(worktree);
+    try {
+      if (claim.contended) throw new Error(`something is being started in ${worktree}`);
+      await heldSessions.look();
+      if (isAtWorkOnHost(session)) {
+        tellToGoOn(ask, session, seed, onSeedSent);
+        return;
+      }
+      await requireWorktreeOf({ clone, repo, branch }, worktree);
+      await requireNoAgentIn(worktree);
+      await implementerSpawn(spawnIssueSession, worktreeGitRoots, true)(agent, worktree, seed, session, onSeedSent, typeSeedUntilMs);
+    } finally {
+      claim.release();
+    }
+  };
+
+function tellToGoOn(ask: HoldNoticeDeps, session: string, seed: string, onSent: () => void): void {
+  const told: HoldNoticeDeps = {
+    ...ask,
+    send: async (...sent) => {
+      const answer = await ask.send(...sent);
+      onSent();
+      return answer;
+    },
+  };
+  deliverWhenFree(
+    told,
+    session,
+    seed,
+    until(() => !isAtWorkOnHost(session)),
+    "issue-queue",
+  ).catch((err: unknown) => console.error(`[issue-queue] could not tell session ${session} to go on: ${messageOf(err)}`));
+}
+
 const startWorkOnHost: IssueSessionRouteDeps["startWork"] = (repo, issue, dir, spawnSeeded, { title }) =>
   startIssueWork(repo, issue, dir, {
     ...{ spawnSeeded: whereNobodyWorks(repo, dir, spawnSeeded), occupancyOf: certainOccupancy },
@@ -114,6 +154,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     newSessionId: randomUUID,
     startWork: startWorkOnHost,
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
+    goOn: goOnOnHost(host),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible,
     records: queue,

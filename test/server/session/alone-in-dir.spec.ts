@@ -140,7 +140,13 @@ const spawnerWhereAnotherCame = () => {
   return createIssueSessionSpawner({
     ...{ spawnClaudePty: start, spawnCodexPty: start, spawnCopilotPty: start, spawnCursorPty: start },
     ...{ spawnAntigravityPty: start, spawnGrokPty: start, spawnMusePty: start },
-    ...{ groupsFor: async () => null, syncCursorMcp: async () => undefined, reserveWorktreeEnv: async () => undefined, bindAccount: async () => undefined },
+    ...{
+      groupsFor: async () => null,
+      syncCursorMcp: async () => undefined,
+      reserveWorktreeEnv: async () => undefined,
+      bindAccount: async () => undefined,
+      conversationOf: async () => null,
+    },
   } as never);
 };
 

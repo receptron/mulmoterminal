@@ -3,7 +3,7 @@
 import { PROMPT_DUE_MS } from "../../../server/session/spawn/prompt-due.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isSavedQueue } from "../../../server/queue/queue-rules.js";
-import { INSIDE, USER, ask, onPage, world, startedBy, saved, stateOf, heldAs, startedIssues, settled, looked, restart, newWorld } from "./queue-world.js";
+import { INSIDE, USER, ask, goOn, onPage, world, startedBy, saved, stateOf, heldAs, startedIssues, settled, looked, restart, newWorld } from "./queue-world.js";
 
 beforeEach(newWorld);
 
@@ -57,9 +57,9 @@ describe("an implementer whose first prompt may not have been sent", () => {
     expect(await world.queue.markSeen(onPage(7))).toBe(false);
   });
 
-  it("is neither started from the page nor told to be seen when it was cut short", async () => {
+  it("is neither started from the page nor told to be seen when an earlier version held it as cut short", async () => {
     world.running.clear();
-    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null, run: null }));
+    world.disk = saved().map((item) => ({ ...item, state: "held", held: "server-stopped", beganAtMs: null, run: null }));
     restart();
     await looked();
     expect(heldAs(7)).toBe("server-stopped");
@@ -69,7 +69,7 @@ describe("an implementer whose first prompt may not have been sent", () => {
 
 describe("one whose implementer stopped", () => {
   const stopped = async (): Promise<void> => {
-    await startedBy(ask(7), USER);
+    if (world.disk === null) await startedBy(ask(7), USER);
     await world.queue.idle();
     world.running.clear();
     world.disk = saved().map((item) => ({ ...item, state: "held", held: "session-ended" }));
@@ -77,10 +77,13 @@ describe("one whose implementer stopped", () => {
     await looked();
   };
 
-  it("is not started anew from the page, only taken off the list", async () => {
+  it("is gone on with from the page, never started anew, or taken off the list", async () => {
     await stopped();
-    expect(await world.queue.startHeld(onPage(7))).toBe(false);
-    expect([heldAs(7), startedIssues()]).toEqual(["session-ended", [7]]);
+    expect(await world.queue.startHeld(onPage(7))).toBe(true);
+    await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
+    expect([goOn.mock.calls.length, startedIssues()]).toEqual([1, [7]]);
+    expect(saved()[0]?.isApproved).toBe(false);
+    await stopped();
     expect(await world.queue.takeOut(onPage(7))).toBe(true);
     expect(saved()).toEqual([]);
   });
@@ -91,52 +94,31 @@ describe("one whose implementer stopped", () => {
     void startedBy(ask(7), USER);
     await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null }));
     world.running.add("s-7");
+    world.limit = 0;
     restart();
     await looked();
-    expect([heldAs(7), saved()[0]?.run]).toEqual(["server-stopped", null]);
-    world.limit = 0;
-    expect(await world.queue.startHeld(onPage(7))).toBe(false);
+    expect([stateOf(7), saved()[0]?.run, world.sessions.size]).toEqual(["queued", null, 0]);
     expect(isSavedQueue(world.disk)).toBe(true);
   });
 });
 
 describe("a start that a stop of the server cut short", () => {
   const cutShort = async (): Promise<void> => {
-    world.workDelay = new Promise(() => undefined);
-    void startedBy(ask(7), USER);
-    await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: null }));
+    await startedBy(ask(7), USER);
+    await world.queue.idle();
+    world.running.clear();
+    world.disk = saved().map((item) => ({ ...item, state: "held", held: "server-stopped", beganAtMs: null }));
     restart();
     await looked();
-    expect([heldAs(7), saved()[0]?.run]).toEqual(["server-stopped", null]);
-    world.workDelay = Promise.resolve();
-    world.limit = 0;
   };
 
-  it("keeps the title it was started with, and is not started from the page, however little is known of it", async () => {
-    await startedBy(ask(7), USER);
-    await world.queue.idle();
-    world.running.clear();
-    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null }));
-    restart();
-    await looked();
-    expect(saved()).toMatchObject([{ held: "server-stopped", title: "Title 7", run: { session: "s-7" } }]);
-    expect(await world.queue.startHeld(onPage(7))).toBe(false);
-    world.limit = 1;
+  it("is gone on with from the page where an earlier version held it, from when it began", async () => {
     await cutShort();
-    expect(await world.queue.startHeld(onPage(7))).toBe(false);
-  });
-
-  it("does not make a later implementer's work begin with the start that never came to be", async () => {
-    await startedBy(ask(7), USER);
-    await world.queue.idle();
-    world.running.clear();
-    world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null }));
-    restart();
-    await looked();
+    expect(saved()).toMatchObject([{ held: "server-stopped", title: "Title 7", run: { session: "s-7" } }]);
+    const beganAtMs = world.now;
     world.now += 1000;
-    await startedBy(ask(7), USER);
-    await world.queue.idle();
-    expect(saved()).toMatchObject([{ state: "running", beganAtMs: world.now }]);
+    expect(await world.queue.startHeld(onPage(7))).toBe(true);
+    await vi.waitFor(() => expect(saved()).toMatchObject([{ state: "running", beganAtMs, run: { startedAtMs: world.now } }]));
   });
 
   it("is another card than the one of before, which can no longer take the issue off the list", async () => {

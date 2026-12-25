@@ -2,7 +2,15 @@
 // An issue of the queue that waits for the user (#4308): to say what becomes of it, or to look at the one at work on it.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { isPromptUnsure, isStartOffered, mayHaveBegun, withoutPromptUnsure, type IssueDecision, type QueuedIssue } from "../../../common/issueQueue";
+import {
+  isGoOnOffered,
+  isPromptUnsure,
+  isStartOffered,
+  mayHaveBegun,
+  withoutPromptUnsure,
+  type IssueDecision,
+  type QueuedIssue,
+} from "../../../common/issueQueue";
 import { implementerSeed } from "../../../common/implementerSeed";
 import { decide, decisionOn } from "../../composables/issueDecisions";
 import { openSessionInGrid } from "../../composables/gridSessionJump";
@@ -15,6 +23,10 @@ const decision = computed(() => decisionOn(props.item));
 const name = computed(() => `${props.item.repo}#${props.item.issue}`);
 const isUntold = computed(() => props.item.state === "running" && isPromptUnsure(props.item));
 const detail = computed(() => withoutPromptUnsure(props.item));
+const startWord = computed(() => {
+  if (isStartOffered(props.item)) return t("overview.issues.start");
+  return isGoOnOffered(props.item) ? t("overview.issues.goOn") : null;
+});
 const labelOf = (text: string): string => `${text}${t("overview.separator")}${name.value}`;
 
 // One at work cannot be taken off the list: the user closes its cell to stop it.
@@ -51,15 +63,15 @@ const otherWord = computed<{ act: IssueDecision; text: string }>(() =>
     </p>
     <div class="flex flex-wrap gap-2">
       <button
-        v-if="isStartOffered(item)"
+        v-if="startWord"
         type="button"
         data-testid="overview-issue-start"
-        :aria-label="labelOf(t('overview.issues.start'))"
+        :aria-label="labelOf(startWord)"
         :aria-disabled="decision.phase !== 'asking'"
         class="cursor-pointer rounded-md border border-accent bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover aria-disabled:cursor-default aria-disabled:text-dim"
         @click="decide('start', item)"
       >
-        {{ t("overview.issues.start") }}
+        {{ startWord }}
       </button>
       <button
         v-else-if="item.state === 'running' && item.run"

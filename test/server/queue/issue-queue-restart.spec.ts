@@ -13,6 +13,7 @@ import {
   ask,
   world,
   spawn,
+  goOn,
   recordSpawn,
   noteRecorded,
   prOf,
@@ -54,17 +55,20 @@ describe("after a restart of the server", () => {
   it.each<[string, BranchPr | null | typeof PR_UNREADABLE, string, string | null]>([
     ["merged", { number: 3, state: "MERGED" }, "done", null],
     ["closed", { number: 3, state: "CLOSED" }, "held", "closed-unmerged"],
-    ["still open", { number: 3, state: "OPEN" }, "held", "session-ended"],
-    ["not there", null, "held", "session-ended"],
-    ["unreadable", PR_UNREADABLE, "running", null],
-  ])("reads from its pull request, %s, what became of one that no longer runs", async (_what, found, state, held) => {
+    ["still open", { number: 3, state: "OPEN" }, "running", null],
+    ["not there", null, "running", null],
+    ["unreadable", PR_UNREADABLE, "queued", null],
+  ])("reads from its pull request, %s, what becomes of one that no longer runs", async (_what, found, state, held) => {
     world.running.delete("s-7");
     world.pr = found;
     await looked();
+    await looked();
     expect([stateOf(7), heldAs(7)]).toEqual([state, held]);
+    expect(goOn).toHaveBeenCalledTimes(state === "running" ? 1 : 0);
   });
 
-  it("leaves one that ended to the user, who may open it again, also over another restart", async () => {
+  it("leaves one that ended while a server ran to the user, who may open it again, also over another restart", async () => {
+    await looked();
     world.running.delete("s-7");
     await looked();
     expect(heldAs(7)).toBe("session-ended");
@@ -99,6 +103,7 @@ describe("after a restart of the server", () => {
     [told, removeWorktree].forEach((fn) => fn.mockClear());
     restart();
     await looked();
+    await looked();
     expect(stateOf(7)).toBe("done");
     expect(removeWorktree).toHaveBeenCalledWith("/wt/7");
     expect(told.mock.calls).toEqual([["dispatcher", expect.stringContaining("was merged")]]);
@@ -122,18 +127,17 @@ describe("after a restart of the server", () => {
   it("cleans up after one that was merged while the server was down, and tells its starter", async () => {
     world.running.delete("s-7");
     world.pr = { number: 3, state: "MERGED" };
-    await world.queue.notReady();
-    await watched();
-    await world.queue.idle();
+    await looked();
+    await looked();
     expect(stateOf(7)).toBe("done");
     expect(removeWorktree).toHaveBeenCalledWith("/wt/7");
     expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("was merged"));
   });
 
   it("is told of a merge GitHub could not tell of for long, and says that nothing was closed", async () => {
+    await world.queue.notReady();
     world.running.delete("s-7");
     world.pr = PR_UNREADABLE;
-    await world.queue.notReady();
     for (let look = 0; look < ENDED_UNREADABLE_PASSES; look += 1) await looked();
     expect(heldAs(7)).toBe("session-ended");
     world.pr = { number: 3, state: "MERGED" };
@@ -145,23 +149,25 @@ describe("after a restart of the server", () => {
 
   it.each<[string, boolean, string | undefined, string]>([
     ["still runs", true, "s-7", "running"],
-    ["does not run", false, undefined, "held"],
+    ["does not run", false, undefined, "queued"],
   ])("takes up one that was being started when its session %s", async (_what, runs, followed, state) => {
     world.disk = saved().map((item) => ({ ...item, state: "starting", beganAtMs: null }));
     if (!runs) world.running.delete("s-7");
+    world.limit = 0;
     restart();
     await settled();
     expect(world.sessions.get("s-7")?.session).toBe(followed);
-    expect(saved()[0]).toMatchObject({ state, held: runs ? null : "server-stopped" });
+    expect(saved()[0]).toMatchObject({ state, held: null, run: { session: "s-7" }, beganAtMs: runs ? expect.any(Number) : NOW });
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("leaves one to the user that was being started, since an agent may be in its worktree", async () => {
+  it("starts one again whose start had not come to an agent", async () => {
+    world.running.delete("s-7");
     world.disk = saved().map((item) => ({ ...item, state: "starting", run: null }));
     restart();
     await settled();
-    expect(spawn).not.toHaveBeenCalled();
-    expect(await world.queue.list()).toContain("stopped while it was being started");
+    expect([startedIssues(), goOn.mock.calls]).toEqual([[7], []]);
+    expect(saved()[0]).toMatchObject({ state: "running", run: { session: "s-7-again" } });
   });
 
   it("goes on with what waited", async () => {
@@ -195,7 +201,7 @@ describe("an implementer whose first prompt may not have been sent", () => {
     world.running.delete("s-7");
     restart();
     await world.queue.notReady();
-    expect(await world.queue.list()).toBe("- o/r#7 running in session s-7");
+    expect(await world.queue.list()).toBe("- o/r#7 queued");
   });
 
   it.each(["starting", "running"])("is shown to the user after a restart that found it %s, and keeps its place", async (state) => {

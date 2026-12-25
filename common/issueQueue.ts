@@ -22,6 +22,8 @@ export interface IssueRun {
   /** Its first prompt was sent. The server sends it a while after the start, and one that stops before leaves an agent that
    *  waits at an empty prompt. */
   isAssigned: boolean;
+  /** How often the queue went on with it by itself since the user last said so. */
+  timesGoneOn?: number;
 }
 
 export interface QueuedIssue {
@@ -68,6 +70,10 @@ export const needsUser = ({ state, detail }: Pick<QueuedIssue, "state" | "detail
 export const isStartOffered = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
   state === "held" && (held === "outsider" || held === "start-failed");
 
+/** The page offers to go on with what its implementer left. */
+export const isGoOnOffered = ({ state, held, run }: Pick<QueuedIssue, "state" | "held" | "run">): boolean =>
+  state === "held" && (held === "session-ended" || held === "server-stopped") && run !== null;
+
 /** An implementer may have begun on it before it was held. */
 export const mayHaveBegun = ({ state, held }: Pick<QueuedIssue, "state" | "held">): boolean =>
   state === "held" && (held === "server-stopped" || held === "closed-unmerged" || held === "session-ended");
@@ -95,12 +101,13 @@ const isIssueRun = (value: unknown): value is IssueRun =>
   // Its pull request is looked for by it: one without could never be found to be done.
   isNonEmptyString(value.branch) &&
   isCount(value.startedAtMs) &&
-  typeof value.isAssigned === "boolean";
+  typeof value.isAssigned === "boolean" &&
+  (value.timesGoneOn === undefined || isCount(value.timesGoneOn));
 
 /** An issue that could not be started so many times in a row is held. */
 export const MAX_FAILED_STARTS = 3;
 
-const BEFORE_WORK: readonly unknown[] = ["queued", "outsider", "start-failed"];
+const BEFORE_WORK: readonly unknown[] = ["outsider", "start-failed"];
 const AFTER_IT_BEGAN: readonly unknown[] = ["running", "closed-unmerged", "session-ended"];
 
 /** What an issue stands at goes with whether work on it has begun: as the server writes it, and in no other way. */
@@ -109,6 +116,8 @@ const isWhole = ({ state, run, held, beganAtMs, failedStarts }: Record<string, u
   const maxFailed = state === "queued" ? MAX_FAILED_STARTS - 1 : MAX_FAILED_STARTS;
   if (!isCount(failedStarts) || failedStarts > maxFailed) return false;
   const standsAt = held ?? state;
+  // One with a run is gone on with.
+  if (standsAt === "queued") return (run === null) === (beganAtMs === null);
   if (BEFORE_WORK.includes(standsAt)) return run === null && beganAtMs === null;
   return !AFTER_IT_BEGAN.includes(standsAt) || (run !== null && beganAtMs !== null);
 };

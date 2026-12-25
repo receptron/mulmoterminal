@@ -1,0 +1,129 @@
+// @vitest-environment node
+// The issue queue goes on with work that a stop of the server interrupted (#4308).
+import { beforeEach, expect, it, vi } from "vitest";
+import { MAX_TIMES_GONE_ON } from "../../../server/queue/queue-rules.js";
+import { MAX_FAILED_STARTS } from "../../../common/issueQueue.js";
+import {
+  USER,
+  INSIDE,
+  ask,
+  goOn,
+  heldAs,
+  looked,
+  newWorld,
+  onPage,
+  prOf,
+  restart,
+  saved,
+  settled,
+  startedBy,
+  startedIssues,
+  stateOf,
+  told,
+  world,
+} from "./queue-world.js";
+
+const interrupted = (): void => {
+  world.running = new Set([USER, "dispatcher"]);
+  restart();
+};
+
+beforeEach(async () => {
+  newWorld();
+  world.running.add("dispatcher");
+  await startedBy(ask(7), "dispatcher");
+  await world.queue.idle();
+});
+
+it("goes on in the same session, worktree and branch, for the session that started it", async () => {
+  interrupted();
+  await looked();
+  expect(goOn.mock.calls.map(([of]) => of)).toMatchObject([
+    { repo: "o/r", agent: "claude", clone: "/clone", run: { session: "s-7", worktree: "/wt/7", branch: "issue/7", parent: "dispatcher" } },
+  ]);
+  expect(goOn.mock.calls[0]?.[1]).toMatch(/was interrupted[^]*o\/r#7[^]*Session dispatcher started you/);
+  expect(startedIssues()).toEqual([7]);
+  expect(world.sessions.get("s-7")).toMatchObject({ parent: "dispatcher", finished: null });
+  expect(saved()).toMatchObject([{ state: "running", run: { session: "s-7", isAssigned: true, timesGoneOn: 1 } }]);
+  world.pr = { number: 3, state: "MERGED" };
+  await looked();
+  expect(stateOf(7)).toBe("done");
+  expect(told).toHaveBeenCalledWith("dispatcher", expect.stringContaining("was merged"));
+});
+
+it("follows its pull request from before the moment it was last looked at", async () => {
+  world.now += 60_000;
+  const lookedAtMs = world.now;
+  interrupted();
+  prOf.mockImplementationOnce(async () => {
+    world.now += 5000;
+    return null;
+  });
+  await settled();
+  expect(prOf).toHaveBeenLastCalledWith("o/r", "issue/7", lookedAtMs - 60_000);
+  expect(saved()[0]?.run?.startedAtMs).toBe(lookedAtMs);
+});
+
+it("waits for a place, before what was queued after it, and is started anew by nobody", async () => {
+  world.limit = 0;
+  interrupted();
+  await world.queue.add(ask(8), USER);
+  await settled();
+  expect(goOn).not.toHaveBeenCalled();
+  world.limit = 1;
+  expect(await world.starter.start(ask(7), USER)).toContain("the queue goes on with it");
+  await settled();
+  expect([stateOf(7), stateOf(8), startedIssues()]).toEqual(["running", "queued", [7]]);
+});
+
+it("still takes what its session finds in the work, should the user have opened it meanwhile", async () => {
+  world.limit = 0;
+  interrupted();
+  world.facts.set(8, { ...INSIDE, createdAtMs: world.now + 1000 });
+  expect(await world.queue.add(ask(8), "s-7")).toContain("is in the queue");
+  expect(saved().find(({ issue }) => issue === 8)?.from).toBe("o/r#7");
+});
+
+it("asks the user once it was interrupted again and again, whose word starts the count anew", async () => {
+  for (let time = 0; time < MAX_TIMES_GONE_ON; time += 1) {
+    interrupted();
+    await looked();
+  }
+  expect([stateOf(7), goOn.mock.calls.length]).toEqual(["running", MAX_TIMES_GONE_ON]);
+  interrupted();
+  await looked();
+  expect([heldAs(7), goOn.mock.calls.length]).toEqual(["session-ended", MAX_TIMES_GONE_ON]);
+  await world.queue.startHeld(onPage(7));
+  await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "running", run: { timesGoneOn: 1 } }));
+});
+
+it("is held with its worktree and branch when it cannot go on, and offers it again", async () => {
+  goOn.mockRejectedValue(new Error("/wt/7 is not a worktree of /clone"));
+  interrupted();
+  for (let time = 0; time < MAX_FAILED_STARTS; time += 1) await looked();
+  expect(saved()).toMatchObject([
+    { held: "session-ended", detail: expect.stringContaining("not a worktree"), run: { session: "s-7", worktree: "/wt/7", branch: "issue/7" } },
+  ]);
+  goOn.mockReset().mockResolvedValue(undefined);
+  expect(await world.queue.startHeld(onPage(7))).toBe(true);
+  await vi.waitFor(() => expect(stateOf(7)).toBe("running"));
+});
+
+it("goes on once more when the server stops while it is about to", async () => {
+  interrupted();
+  goOn.mockImplementationOnce(() => new Promise(() => undefined));
+  void world.queue.pass();
+  await vi.waitFor(() => expect(saved()[0]).toMatchObject({ state: "starting", run: { session: "s-7", timesGoneOn: 1 } }));
+  interrupted();
+  await looked();
+  expect(saved()).toMatchObject([{ state: "running", run: { session: "s-7", timesGoneOn: 2 } }]);
+});
+
+it("is shown to the user when it may not have been told to go on", async () => {
+  world.sendsSeed = false;
+  interrupted();
+  await looked();
+  world.now += 300_000;
+  await settled();
+  expect(await world.queue.list()).toContain("Look at its cell");
+});

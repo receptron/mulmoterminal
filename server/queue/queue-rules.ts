@@ -29,6 +29,9 @@ const USERS_TERMINAL = "a terminal the user opened as a new one (one that was op
 export const nameOf = ({ repo, issue }: { repo: string; issue: number }): string => `${repo}#${issue}`;
 
 // A server that stops in the middle of a start leaves it as starting, though its agent may be at work.
+/** Its implementer was interrupted, and goes on when its turn comes. */
+export const isToGoOn = ({ state, run }: QueuedIssue): boolean => state === "queued" && run !== null;
+
 const isAtWork = ({ state }: QueuedIssue): boolean => state === "starting" || state === "running";
 
 /** `work` is what the session was at work on when it asked, which may have ended since. */
@@ -37,7 +40,7 @@ export function askerOf(
   session: string,
   { isUsers = false, work }: { isUsers?: boolean; work?: QueuedIssue | undefined } = {},
 ): Asker {
-  const of = work ?? [...items.values()].find((item) => isAtWork(item) && item.run?.session === session);
+  const of = work ?? [...items.values()].find((item) => (isAtWork(item) || isToGoOn(item)) && item.run?.session === session);
   if (of) return { kind: "implementer", of };
   return { kind: isUsers ? "user" : "helper" };
 }
@@ -153,7 +156,8 @@ export const done = (item: QueuedIssue, detail: string | null = null): QueuedIss
 
 export function startFailed(item: QueuedIssue, detail: string): QueuedIssue {
   const failed = { ...item, state: "queued" as const, failedStarts: item.failedStarts + 1, detail };
-  return failed.failedStarts < MAX_FAILED_STARTS ? failed : hold(failed, "start-failed", detail);
+  if (failed.failedStarts < MAX_FAILED_STARTS) return failed;
+  return hold(failed, item.run === null ? "start-failed" : "session-ended", detail);
 }
 
 const UNANSWERED = "GitHub did not say what it is by now, so it is not started yet. It is asked again.";
@@ -173,7 +177,8 @@ export function claimed(request: StartRequest, known: QueuedIssue | undefined, {
 
 /** An implementer was started on it, by the queue or by startIssueSession. */
 export function started(item: QueuedIssue, { session, parent, worktree, branch, startedAtMs }: Omit<IssueRun, "isAssigned">): QueuedIssue {
-  const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true };
+  const { timesGoneOn } = item.run ?? {};
+  const run = { session, parent, worktree, branch, startedAtMs, isAssigned: item.run?.isAssigned === true, ...(timesGoneOn !== undefined && { timesGoneOn }) };
   return { ...item, state: "running", beganAtMs: item.beganAtMs ?? startedAtMs, failedStarts: 0, run };
 }
 
@@ -186,9 +191,31 @@ export function restored(item: QueuedIssue, isRunning: (session: string) => bool
   const { state, run } = item;
   const runs = run !== null && isRunning(run.session);
   if (state === "starting" && runs) return takenUp(started(item, run));
-  if (state === "starting") return hold(item, "server-stopped");
-  return state === "running" && runs ? takenUp(item) : item;
+  if (state !== "starting" && state !== "running") return item;
+  return runs ? takenUp(item) : cutOff(item);
 }
+
+/** An agent that takes the computer down would do so for ever. */
+export const MAX_TIMES_GONE_ON = 3;
+
+/** Back into the queue: its implementer went down with the server. The run is saved before any agent is started, so without one nobody has begun. */
+function cutOff(item: QueuedIssue): QueuedIssue {
+  const { run } = item;
+  const back: QueuedIssue = { ...item, state: "queued", failedStarts: 0, held: null };
+  if (run === null) return { ...back, beganAtMs: null, detail: null };
+  const begun = { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, detail: withoutPromptUnsure(item) };
+  if ((run.timesGoneOn ?? 0) < MAX_TIMES_GONE_ON) return begun;
+  return hold(begun, "session-ended", `It was interrupted again after it had been gone on with ${MAX_TIMES_GONE_ON} times.`);
+}
+
+/** The run it goes on with. `sinceMs` is from before its pull request was looked at, so that no end of that falls in between. */
+export const nextRun = (run: IssueRun, sinceMs: number): IssueRun => ({
+  ...run,
+  ...{ startedAtMs: sinceMs, isAssigned: false, timesGoneOn: (run.timesGoneOn ?? 0) + 1 },
+});
+
+/** Its pull request ended while it was interrupted: the watch sees to the rest, as for one that runs. */
+export const settledMeanwhile = (item: QueuedIssue): QueuedIssue => ({ ...item, state: "running" });
 
 /** The run is the one of that session, and its first prompt has been sent. */
 export const assigned = (item: QueuedIssue): QueuedIssue =>
@@ -202,10 +229,12 @@ export const isPromptOverdue = (item: QueuedIssue, nowMs: number): boolean =>
 export const seen = (item: QueuedIssue): QueuedIssue => ({ ...(isPromptUnsure(item) ? assigned(item) : item), detail: null });
 
 /** The user said on the page that it is to be worked on after all. */
-export const letGo = (item: QueuedIssue): QueuedIssue => ({
-  ...item,
-  ...{ state: "queued", isApproved: true, failedStarts: 0, held: null, detail: null },
-});
+export function letGo(item: QueuedIssue): QueuedIssue {
+  const { run } = item;
+  const back: QueuedIssue = { ...item, state: "queued", failedStarts: 0, held: null, detail: null };
+  if (run === null) return { ...back, isApproved: true };
+  return { ...back, beganAtMs: item.beganAtMs ?? run.startedAtMs, run: { ...run, timesGoneOn: 0 } };
+}
 
 const HELD_FOR_END = { closed: "closed-unmerged", ended: "session-ended" } as const;
 

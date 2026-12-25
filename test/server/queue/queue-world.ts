@@ -67,6 +67,7 @@ const usedIds = new Set<string>();
 /** What the server under test stands on, and the server itself. */
 export const world: QueueWorld = {} as QueueWorld;
 export const spawn = vi.fn<IssueSessionRouteDeps["spawn"]>();
+export const goOn = vi.fn<IssueSessionRouteDeps["goOn"]>();
 export const recordSpawn = vi.fn<IssueQueueDeps["recordSpawn"]>();
 export const noteRecorded = vi.fn<IssueQueueDeps["noteRecorded"]>();
 export const showAgain = vi.fn<IssueQueueDeps["showAgain"]>();
@@ -136,6 +137,7 @@ export function server(): IssueQueueOnHost {
     cloneOf: async () => "/clone",
     startWork,
     spawn,
+    goOn,
     recordSpawn: () => undefined,
     reviewRefusal: () => world.refusal,
     newSessionId: () => world.nextId,
@@ -233,6 +235,10 @@ export function newWorld(): void {
     usedIds.add(sessionId);
     if (world.sendsSeed) onSeedSent();
     return { sessionId, agent, seedRuns: true };
+  });
+  goOn.mockReset().mockImplementation(async ({ run }, _seed, onSeedSent) => {
+    world.running.add(run.session);
+    if (world.sendsSeed) onSeedSent();
   });
   [recordSpawn, noteRecorded, told, removeWorktree].forEach((fn) => fn.mockReset());
   prOf.mockReset().mockImplementation(async () => {

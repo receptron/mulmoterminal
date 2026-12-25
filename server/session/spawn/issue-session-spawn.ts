@@ -36,6 +36,8 @@ export interface IssueSessionSpawnDeps {
   reserveWorktreeEnv: (cwd: string) => Promise<void>;
   /** Bind a new session to an account before it spawns, so its spawn runs on that login (#2215). */
   bindAccount: (agent: AccountAgent, sessionId: string, accountId: string) => Promise<void>;
+  /** The conversation to resume of a session that was started here before, or null when there is none. */
+  conversationOf: (agent: TerminalAgent, sessionId: string, cwd: string) => Promise<string | null>;
   newSessionId?: () => string;
 }
 
@@ -63,6 +65,8 @@ export interface IssueSessionOptions {
   /** More paths codex's sandbox may write (the worktree's git metadata, for an implementer). The
    *  other agents ignore it. */
   writableRoots?: readonly string[];
+  /** In the conversation `sessionId` had, where that is still there (claude, codex, copilot). */
+  goesOn?: boolean;
   /** Fail rather than start beside another agent in the directory. */
   alone?: boolean;
 }
@@ -88,6 +92,8 @@ interface SpawnRequest {
   networkAccess: boolean;
   neverAsk: boolean;
   writableRoots: readonly string[];
+  /** The conversation it goes on with; null for a new one. */
+  resume: string | null;
 }
 
 /** Answers the terminal the seed is still to be typed into, if it is: the other agents get it as an argument. */
@@ -135,15 +141,15 @@ const directoryGroupsSpawn =
 // A Record over the agents, so hosting a new one is a type error here rather than an issue start
 // that silently spawns Claude under its name.
 const AGENT_SPAWN: Record<TerminalAgent, AgentSpawn> = {
-  claude: async ({ sessionId, cwd, seed, run, claudePermissionMode, claudeAllowedTools, allTools }, deps) =>
+  claude: async ({ sessionId, cwd, seed, run, claudePermissionMode, claudeAllowedTools, allTools, resume }, deps) =>
     deps.spawnClaudePty(
       sessionId,
-      null,
+      resume,
       null,
       issueSpawnOptions(cwd, seed, run, { permissionMode: claudePermissionMode, allTools, allowedTools: claudeAllowedTools }),
     ),
-  codex: async ({ sessionId, cwd, seed, allTools, networkAccess, neverAsk, writableRoots }, deps) =>
-    deps.spawnCodexPty(sessionId, null, null, cwd, allTools, {
+  codex: async ({ sessionId, cwd, seed, allTools, networkAccess, neverAsk, writableRoots, resume }, deps) =>
+    deps.spawnCodexPty(sessionId, null, resume, cwd, allTools, {
       ...(await perSpawnMcp(deps, cwd, seed, allTools)),
       ...(networkAccess ? { networkAccess } : {}),
       ...(neverAsk ? { neverAsk } : {}),
@@ -185,6 +191,7 @@ export function createIssueSessionSpawner(deps: IssueSessionSpawnDeps): SpawnIss
       networkAccess: options.networkAccess === true,
       neverAsk: options.neverAsk === true,
       writableRoots: options.writableRoots ?? [],
+      resume: options.goesOn === true ? await deps.conversationOf(agent, sessionId, cwd) : null,
     };
     const start = (): Promise<PtyEntry | null> => AGENT_SPAWN[agent](request, deps);
     const typedInto = await (options.alone === true ? startAlone(sessionId, cwd, start) : start());

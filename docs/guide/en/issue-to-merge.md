@@ -177,11 +177,12 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
 
 - Whenever a place is free (`maxIssueSessions`, counted together with a dispatcher's), MulmoTerminal starts
   the next issue in its own cell. Nothing is typed into the cell you asked from, and you can close it.
-- After a restart of MulmoTerminal it goes on: an implementer that still runs is followed again, and one whose
-  PR was merged meanwhile counts as done.
+- After a restart of MulmoTerminal or of the computer it goes on: an implementer that still runs is followed again, one whose
+  PR was merged meanwhile counts as done, and one that went down with it is started again in its own conversation, worktree and branch, and told to go
+  on from where it stopped. It waits for a place like any other. After three times you are asked first.
 - The **Overview** lists what is worked on, what is next and what was done last, for every project together. An issue that
   needs your word is a card at the top, with your questions.
-- When it is not certain that an implementer had its first prompt, such a card says so: MulmoTerminal stopped, or lost the cell, before it was typed.
+- When it is not certain that an implementer had its first prompt, such a card says so: MulmoTerminal stopped or lost the cell before it was typed, or the agent took too long to be ready for it.
   Look at its cell: when the prompt sits unsent in the input box, send it; when it is nowhere in the conversation, give it the whole text that the card shows, which names its branch and how its PR is followed; when the agent has it, leave it at that.
 - Or ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
   of the queue* for one that is not being worked on.
@@ -193,17 +194,16 @@ The start puts it back in the queue with your approval, and it begins once a pla
 You can also ask an agent in a terminal you opened to start it with `startIssueSession`: that is tried at once, and refused when no place is free.
 
 An issue is also held, with the reason, when it could not be started several times in a row, when its PR was closed
-without merging, when its session ended before the merge, or when MulmoTerminal stopped just as it was being started. The card says which. When an
-implementer may have worked on it, there is no start to press: the card names the branch and the worktree it had last, when they are known.
+without merging, or when its session ended before the merge while MulmoTerminal ran, as when you close its cell. The card says which. When an
+implementer may have worked on it, the card names the branch and the worktree it had last. When its session ended, press **Go on with the work**: the same conversation is
+opened again, told to go on, and followed to merge. That fails when its worktree was tidied away; the card then says so.
 The repository needs the same [setup](#setup) as for a single issue; the queue refuses one without it.
 
 **Nobody is told about an implementer the queue started**, since no session stands behind it. It asks its questions in
-its own cell. When its session ended before the merge, the issue is held for you. Open that conversation again to go on (if only a shell is left in it, close that first): it is
+its own cell. When its session ended before the merge, the issue is held for you: press **Go on with the work** on its card. You can also open that conversation again and go on yourself (if only a shell is left in it, close that first): it is
 your own terminal from then on, so it takes no place, nothing closes it, and you may have to review and merge yourself.
 A codex implementer reopened in its own cell [keeps its permissions](#codex), and asks for no approval.
-The list sees within some minutes that the PR was merged. Look at the
-issue's worktree before you start it anew: what the last implementer left is still there, unless it was tidied away. When MulmoTerminal stopped just as an
-issue was being started, look at the issue's worktree before you start it again: an agent may be at work there.
+The list sees within some minutes that the PR was merged.
 
 ## What you will see {#what-you-see}
 

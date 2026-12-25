@@ -65,6 +65,7 @@ function setup() {
     syncCursorMcp,
     reserveWorktreeEnv,
     bindAccount,
+    conversationOf: async (agent, sessionId, cwd) => `${agent} ${sessionId} ${cwd}`,
     newSessionId: () => "s-1",
   });
   return { spawn, calls, terminals, order, syncCursorMcp, groupsFor, reserveWorktreeEnv, bindAccount };
@@ -72,6 +73,16 @@ function setup() {
 
 beforeEach(() => {
   wouldReattach.value = false;
+});
+
+it.each([
+  ["claude", 1],
+  ["codex", 2],
+] as const)("resumes the conversation a %s session had only when it goes on", async (agent, at) => {
+  const { spawn, calls } = setup();
+  await spawn(agent, "/wt/7", "seed", true, null, { sessionId: "s-9" });
+  await spawn(agent, "/wt/7", "seed", true, null, { sessionId: "s-9", goesOn: true });
+  expect(calls.map(({ args }) => args[at])).toEqual([null, `${agent} s-9 /wt/7`]);
 });
 
 describe("createIssueSessionSpawner", () => {
