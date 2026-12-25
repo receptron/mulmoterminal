@@ -18,7 +18,7 @@ The phone can start sessions but not end one, so what was started on the move pi
 - One already gone answers `ok`, so a tap whose answer was lost can be repeated. Nothing is recorded for it, so an id that
   names nothing leaves no trace in the log of closed sessions.
 - The command carries a short `expiresAt`, set by the phone, and the channel throws a late one away: a close done long after
-  it was confirmed could hit work started since.
+  it was confirmed could hit work started since. The host looks at it again right before the end, for a computer that slept in between.
 - A session still at work is not refused by the host: the grid's close button does not either. The phone's confirmation says
   that the work stops.
 - A worktree is kept. Removing one can discard work, and the check for that is the desktop's dialog.

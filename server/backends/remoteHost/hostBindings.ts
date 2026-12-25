@@ -120,7 +120,7 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     spawnChat: (message) => spawnChat(spawnClaudePty, message),
     spawnIssueSeed: (agent, cwd, seed, run) => spawnIssueSeed(deps.spawnIssueSession, agent, cwd, seed, run),
     launchTerminal: (agent, sessionId) => launchTerminal(deps, agent, sessionId),
-    closeTerminalSession: (sessionId) => closeTerminalSession({ endAndCloseCell: deps.endAndCloseCell, isGone: isGoneOnHost }, sessionId),
+    closeTerminalSession: (request) => closeTerminalSession({ endAndCloseCell: deps.endAndCloseCell, isGone: isGoneOnHost, now: Date.now }, request),
     listTerminalSessions,
     captureTerminalScreen: (sessionId) => captureTerminalScreen(sessionId, deps.outputBufferLimit),
     // The phone's transcript view (#1751), through the picker's own cwd lookup — the transcript is

@@ -44,7 +44,7 @@ grouped in `handlers/terminalSession.ts`.
 | `answerQuestion` | `sessionId`, `toolUseId`, `picks?` (`{ options: number[] }[]`) or `text?` | `{ ok: true }`; throws when the dialog has closed, moved on or cannot be typed into |
 | `answerPermission` | `sessionId`, `toolUseId`, `allow` (boolean) | `{ ok: true }` — the host presses the digit its own screen shows; throws on the same refusals |
 | `launchTerminal` | `agent`, `sessionId` | `{ ok: true }` |
-| `closeTerminalSession` | `sessionId` | `{ ok: true }` — the session is over and its cell on the desktop goes; also for one that is already gone. Throws when the end could not be confirmed |
+| `closeTerminalSession` | `sessionId`, `expiresAt` | `{ ok: true }` — the session is over and its cell on the desktop goes; also for one that is already gone. Throws when it came too late, or the end could not be confirmed |
 | `startChat` | `message`, `attachments?` | `{ started: true, chatId }` |
 | `listIssues` | — | `{ repos: RepoIssueRows[] }` |
 | `startIssueWork` | `repo`, `issue`, `run?`, `agent?` | `{ started: true, sessionId, branch, issue, outcome, ran }` |
@@ -513,9 +513,10 @@ keeps that notice until then.
 - **A worktree is kept**, as with **Keep worktree** on the desktop. Removing one can discard work, and that
   question is asked only there.
 - **A second call for the same session answers `ok`**, so a tap whose answer was lost can be repeated.
-- **The command must carry a short `expiresAt`** (milliseconds). The channel throws away one that is past it.
-  Without it, a close the host had not yet read is done whenever the two are next connected, and by then the
-  session could be at work on something else. The host cannot tell: an expiry is not among the parameters.
+- **It is good for a short time only**, `expiresAt` in milliseconds, or the session could be at work on something
+  else by the time it is closed. Send the same moment twice: on the command, where the channel throws away one
+  that arrives late, and in the parameters, which the host looks at right before it ends the session. Without
+  the second it is refused.
 - Offer it only when `capabilities` has it, and never queue it for an offline host, for the same reason.
 
 ## Where the pieces are

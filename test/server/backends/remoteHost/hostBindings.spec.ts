@@ -202,11 +202,12 @@ describe("initRemoteHost — issue start wiring", () => {
 });
 
 describe("initRemoteHost — closing a session from the phone (#4360)", () => {
-  type Close = (sessionId: string) => Promise<{ ok: boolean }>;
+  type Close = (sessionId: string, expiresAt?: number) => Promise<{ ok: boolean }>;
   const closeWith = (endAndCloseCell: (id: string) => boolean): Close => {
     initRemoteHostBackend.mockClear();
     initRemoteHost({ toolStores: { toolCallsStore: { get: vi.fn() } }, outputBufferLimit: 1024, endAndCloseCell } as never);
-    return initRemoteHostBackend.mock.calls[0][0].closeTerminalSession;
+    const { closeTerminalSession } = initRemoteHostBackend.mock.calls[0][0];
+    return (sessionId, expiresAt = Date.now() + 60_000) => closeTerminalSession({ sessionId, expiresAt });
   };
   afterEach(() => {
     ptys.delete(SURVIVOR_SESSION);
@@ -227,6 +228,13 @@ describe("initRemoteHost — closing a session from the phone (#4360)", () => {
     putLivePty(SURVIVOR_SESSION, LIVE_CWD);
     expect((await closeWith((id) => ptys.delete(id))(SURVIVOR_SESSION)).ok).toBe(true);
     expect(ptys.has(SURVIVOR_SESSION)).toBe(false);
+  });
+
+  it("leaves one open when the request is past its time by this computer's clock", async () => {
+    putLivePty(SURVIVOR_SESSION, LIVE_CWD);
+    const end = vi.fn(() => true);
+    expect((await closeWith(end)(SURVIVOR_SESSION, Date.now() - 1)).ok).toBe(false);
+    expect(end).not.toHaveBeenCalled();
   });
 
   it("does not say that one is closed when tmux does not answer", async () => {
