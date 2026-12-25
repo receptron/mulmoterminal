@@ -9,19 +9,11 @@ import { SESSION_HEADER, sessionIdFromHeader } from "../backends/files/presentPa
 import type { SpawnedSession, SpawnSeeded, StartIssueWorkResult } from "../git/issue-work.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import type { FullGuiMcpAgent } from "../../common/guiMcpAgents.js";
+import { implementerSeed } from "../../common/implementerSeed.js";
 import { issueKey, type QueuedIssue } from "../../common/issueQueue.js";
 import { askedDuring, type StartClaim, type StartedBy, type StartRecords } from "../queue/start-claims.js";
 import { messageOf } from "../errors.js";
-import {
-  implementerSeed,
-  limitRefusal,
-  parseStartRequest,
-  runningCount,
-  runningFor,
-  startedMessage,
-  type IssueSession,
-  type StartRequest,
-} from "./issueSessions.js";
+import { limitRefusal, parseStartRequest, runningCount, runningFor, startedMessage, type IssueSession, type StartRequest } from "./issueSessions.js";
 
 type StartedWork = StartIssueWorkResult & Partial<SpawnedSession>;
 

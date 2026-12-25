@@ -13,7 +13,7 @@ import type { PR_UNREADABLE } from "../../../server/routes/issueSessionWatch.js"
 
 export const USER = "user-cell";
 export const NOW = 1_790_000_000_000;
-export const INSIDE: IssueFacts = { title: "Fix it", isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: NOW - 1000 };
+export const INSIDE: IssueFacts = { title: "Fix it", isOpen: true, isPullRequest: false, isFromInside: true, createdAtMs: NOW - 1000, movedTo: null };
 export const OTHER: IssueSession = {
   ...{ session: "other", parent: USER, repo: "o/r", issue: 99, agent: "claude", worktree: "/wt/99", branch: "issue/99" },
   ...{ startedAtMs: NOW, finished: null, blockedTold: false, prUnreadable: 0 },

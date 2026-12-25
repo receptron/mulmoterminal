@@ -1,14 +1,7 @@
 // @vitest-environment node
+import { implementerSeed } from "../../../common/implementerSeed.js";
 import { describe, it, expect } from "vitest";
-import {
-  implementerSeed,
-  limitRefusal,
-  parseStartRequest,
-  runningCount,
-  runningFor,
-  startedMessage,
-  type IssueSession,
-} from "../../../server/routes/issueSessions.js";
+import { limitRefusal, parseStartRequest, runningCount, runningFor, startedMessage, type IssueSession } from "../../../server/routes/issueSessions.js";
 import { DEFAULT_MAX_ISSUE_SESSIONS, MAX_MAX_ISSUE_SESSIONS, MIN_MAX_ISSUE_SESSIONS, sanitizeMaxIssueSessions } from "../../../common/issueSessionLimit.js";
 
 const entry = (session: string, issue = 7, repo = "owner/repo"): IssueSession => ({

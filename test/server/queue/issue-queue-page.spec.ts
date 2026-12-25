@@ -175,6 +175,17 @@ describe("the user's word on an issue that is not as they saw it", () => {
     expect(heldAs(7)).toBe("outsider");
   });
 
+  it("does not stand for the issue in the repository it was moved to", async () => {
+    world.limit = 0;
+    await byAnOutsider();
+    await world.queue.startHeld(onPage(7));
+    world.facts.set(7, { ...INSIDE, isFromInside: false, movedTo: "o/other" });
+    world.limit = 1;
+    await settled();
+    expect(startedIssues()).toEqual([]);
+    expect(saved()).toMatchObject([{ held: "outsider", isApproved: false, detail: expect.stringContaining("o/other") }]);
+  });
+
   it("does not stand for what the issue is called later, and asks with the new title", async () => {
     world.limit = 0;
     await byAnOutsider();

@@ -32,7 +32,7 @@ export const overviewEn = {
       takeOut: "Take it off the list",
       seen: "It is working, all is well",
       untold:
-        "The agent may not have been told what to do: MulmoTerminal stopped, or lost its terminal, at that moment. Look at its terminal. If the instructions sit unsent in the input box, send them. If they are nowhere in the conversation, tell it to work on this issue. If it has them already, leave it at that.",
+        "The agent may not have been told what to do: MulmoTerminal stopped, or lost its terminal, at that moment. Look at its terminal. If the instructions sit unsent in the input box, send them. If they are nowhere in the conversation, give it the text below, all of it. If it has them already, leave it at that.",
       sending: "Saving…",
       sent: "Saved.",
       onlyQuestionsRead: "No questions for you; the issues could not be read",

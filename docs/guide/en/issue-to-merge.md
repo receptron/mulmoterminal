@@ -182,7 +182,7 @@ Put receptron/mulmoterminal#12 and #15 in the issue queue
 - The **Overview** lists what is worked on, what is next and what was done last, for every project together. An issue that
   needs your word is a card at the top, with your questions.
 - When it is not certain that an implementer had its first prompt, such a card says so: MulmoTerminal stopped, or lost the cell, before it was typed.
-  Look at its cell: when the prompt sits unsent in the input box, send it; when it is nowhere in the conversation, type what it should do; when the agent has it, leave it at that.
+  Look at its cell: when the prompt sits unsent in the input box, send it; when it is nowhere in the conversation, give it the whole text that the card shows, which names its branch and how its PR is followed; when the agent has it, leave it at that.
 - Or ask *what is in the issue queue* to see every issue as `queued`, `starting`, `running`, `held` or `done`, and *take #15 out
   of the queue* for one that is not being worked on.
 

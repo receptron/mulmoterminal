@@ -117,12 +117,18 @@ const isAsApproved = (item: QueuedIssue, facts: IssueFacts): boolean => item.isA
 const retitled = (item: QueuedIssue, title: string): QueuedIssue =>
   hold({ ...item, title: title || null, isApproved: false }, "outsider", "Its title was changed after the user let it start.");
 
+/** GitHub answers for an issue that was moved as it is where it went: the user let another one start. */
+const moved = (item: QueuedIssue, movedTo: string): QueuedIssue =>
+  hold({ ...item, isApproved: false }, "outsider", `It is in ${movedTo} now. To have it worked on, put it in the queue from there.`);
+
 /** Why it is not started now though its turn has come, as the item it becomes; null when it may start. Asked again when
  *  its turn has come: it can have changed since it was put in. */
 export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | null {
   if (!facts.isOpen) return done(item, "it was closed before it was started.");
   if (facts.isPullRequest) return hold(item, "start-failed", "It is a pull request, not an issue.");
-  if (facts.isFromInside || isAsApproved(item, facts)) return null;
+  if (facts.isFromInside) return null;
+  if (facts.movedTo !== null) return moved(item, facts.movedTo);
+  if (isAsApproved(item, facts)) return null;
   return item.isApproved ? retitled(item, facts.title) : hold({ ...item, title: facts.title || null }, "outsider");
 }
 

@@ -17,7 +17,7 @@ const askers = {
 };
 
 const written = (createdAtMs: number, isFromInside: boolean): IssueFacts => ({
-  ...{ title: "Fix it", isOpen: true, isPullRequest: false },
+  ...{ title: "Fix it", isOpen: true, isPullRequest: false, movedTo: null },
   ...{ isFromInside, createdAtMs },
 });
 const facts = {

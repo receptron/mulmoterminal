@@ -1,6 +1,7 @@
 // The issue queue on the Overview (#4308): what is held asks the user, the rest is a list to look at.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { implementerSeed } from "../../../../common/implementerSeed";
 import { PROMPT_UNSURE, revisionOf, type HeldReason, type QueuedIssue } from "../../../../common/issueQueue";
 import { refreshOverview, waitingCount } from "../../../../src/composables/overviewStore";
 import { router } from "../../../../src/router";
@@ -128,6 +129,8 @@ it.each([
   expect(waitingCount.value).toBe(1);
   expect(wrapper.get(CARD).text().includes("may not have been told")).toBe(isUntold);
   expect(wrapper.get(CARD).text()).not.toContain(PROMPT_UNSURE);
+  const seed = wrapper.find("[data-testid=overview-issue-seed]");
+  expect(seed.exists() ? seed.text() : null).toBe(isUntold ? implementerSeed(asked, null) : null);
   expect(wrapper.get(CARD).text().includes("as the server says it")).toBe(isDetailShown);
   expect([START, DROP].map((button) => wrapper.find(button).exists())).toEqual([false, false]);
   expect(wrapper.find(TERMINAL).exists()).toBe(true);

@@ -10,14 +10,15 @@ const answer = (over: object): string =>
   JSON.stringify({ number: 7, title: "Fix it", state: "open", created_at: "2026-12-01T00:00:00Z", author_association: "OWNER", ...over });
 
 it("reads who wrote an issue, when, and whether it is open", () => {
-  expect(parseIssueFacts(answer({}), 7)).toEqual({
+  expect(parseIssueFacts(answer({}), 7, "o/r")).toEqual({
     title: "Fix it",
     isOpen: true,
     isPullRequest: false,
     isFromInside: true,
     createdAtMs: Date.UTC(2026, 11, 1),
+    movedTo: null,
   });
-  expect(parseIssueFacts(answer({ state: "closed", pull_request: { url: "x" } }), 7)).toMatchObject({ isOpen: false, isPullRequest: true });
+  expect(parseIssueFacts(answer({ state: "closed", pull_request: { url: "x" } }), 7, "o/r")).toMatchObject({ isOpen: false, isPullRequest: true });
 });
 
 it.each([
@@ -29,15 +30,23 @@ it.each([
   ["NONE", false],
   [undefined, false],
 ])("takes an author who is %s as from inside: %s", (association, isFromInside) => {
-  expect(parseIssueFacts(answer({ author_association: association }), 7)).toMatchObject({ isFromInside });
+  expect(parseIssueFacts(answer({ author_association: association }), 7, "o/r")).toMatchObject({ isFromInside });
 });
 
 it.each(["", "[]", "null", answer({ state: "gone" }), answer({ created_at: "soon" }), answer({ created_at: undefined })])("says nothing from %s", (stdout) => {
-  expect(parseIssueFacts(stdout, 7)).toBeNull();
+  expect(parseIssueFacts(stdout, 7, "o/r")).toBeNull();
+});
+
+it.each([
+  ["https://api.github.com/repos/O/R", null],
+  ["https://api.github.com/repos/o/other", "o/other"],
+  [undefined, null],
+])("says where an issue is that has its number there too: %s", (repository_url, movedTo) => {
+  expect(parseIssueFacts(answer({ repository_url }), 7, "o/r")).toMatchObject({ movedTo });
 });
 
 it("does not take another issue for the one asked for, which GitHub answers for one that was moved", () => {
-  expect(parseIssueFacts(answer({ number: 70 }), 7)).toBe(NO_SUCH_ISSUE);
+  expect(parseIssueFacts(answer({ number: 70 }), 7, "o/r")).toBe(NO_SUCH_ISSUE);
 });
 
 it("asks for the very issue, and says nothing when gh cannot", async () => {
