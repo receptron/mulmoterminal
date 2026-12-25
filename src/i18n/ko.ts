@@ -16,6 +16,7 @@ import { gridRestoreKo } from "./gridRestore/ko";
 import { noCellKo } from "./noCell/ko";
 import { gridDeepLinkKo } from "./gridDeepLink/ko";
 import { launchedBehindKo } from "./launchedBehind/ko";
+import { leavingScreenKo } from "./leavingScreen/ko";
 import { fileHistoryKo } from "./fileHistory/ko";
 import { filesRecentKo } from "./filesRecent/ko";
 import { dirConfigSaveKo } from "./dirConfigSave/ko";
@@ -636,6 +637,7 @@ export const ko: Messages = {
   noCell: noCellKo,
   gridDeepLink: gridDeepLinkKo,
   launchedBehind: launchedBehindKo,
+  leavingScreen: leavingScreenKo,
   settingsControls: settingsControlsKo,
   ...filesTreeKo,
   ...previewCodeCopyKo,
