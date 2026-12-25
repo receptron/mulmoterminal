@@ -175,15 +175,20 @@ describe("the user's word on an issue that is not as they saw it", () => {
     expect(heldAs(7)).toBe("outsider");
   });
 
-  it.each([false, true])("does not stand for the issue in the repository it was moved to, where its author is from inside: %s", async (isFromInside) => {
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])("does not stand for the issue where it was moved to, its author from inside there: %s, under another number: %s", async (isFromInside, isRenumbered) => {
     world.limit = 0;
     await byAnOutsider();
     await world.queue.startHeld(onPage(7));
-    world.facts.set(7, { ...INSIDE, isFromInside, movedTo: "o/other" });
+    world.facts.set(7, { ...INSIDE, isFromInside, movedTo: "o/other#70", isRenumbered });
     world.limit = 1;
     await settled();
     expect(startedIssues()).toEqual([]);
-    expect(saved()).toMatchObject([{ held: "moved", isApproved: false, detail: expect.stringContaining("o/other") }]);
+    expect(saved()).toMatchObject([{ held: "moved", isApproved: false, detail: expect.stringContaining("o/other#70") }]);
     expect(await world.queue.startHeld(onPage(7))).toBe(false);
   });
 

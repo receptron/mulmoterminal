@@ -17,7 +17,7 @@ const askers = {
 };
 
 const written = (createdAtMs: number, isFromInside: boolean): IssueFacts => ({
-  ...{ title: "Fix it", isOpen: true, isPullRequest: false, movedTo: null },
+  ...{ title: "Fix it", isOpen: true, isPullRequest: false, movedTo: null, isRenumbered: false },
   ...{ isFromInside, createdAtMs },
 });
 const facts = {
@@ -28,6 +28,7 @@ const facts = {
   closed: { ...written(NOW + 5000, true), isOpen: false },
   "a pull request": { ...written(NOW + 5000, true), isPullRequest: true },
   "not to be found": NO_SUCH_ISSUE,
+  "elsewhere under another number": { ...written(NOW + 5000, true), movedTo: "o/other#70", isRenumbered: true },
   "not answered for": null,
 } as const;
 
@@ -54,6 +55,7 @@ const FIXED: [What, string][] = [
   ["closed", "is closed"],
   ["a pull request", "is a pull request"],
   ["not to be found", "GitHub shows no"],
+  ["elsewhere under another number", "GitHub shows no"],
   ["not answered for", "GitHub did not say"],
 ];
 

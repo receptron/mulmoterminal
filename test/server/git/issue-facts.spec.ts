@@ -17,6 +17,7 @@ it("reads who wrote an issue, when, and whether it is open", () => {
     isFromInside: true,
     createdAtMs: Date.UTC(2026, 11, 1),
     movedTo: null,
+    isRenumbered: false,
   });
   expect(parseIssueFacts(answer({ state: "closed", pull_request: { url: "x" } }), 7, "o/r")).toMatchObject({ isOpen: false, isPullRequest: true });
 });
@@ -38,14 +39,15 @@ it.each(["", "[]", "null", answer({ state: "gone" }), answer({ created_at: "soon
 });
 
 it.each([
-  ["https://api.github.com/repos/O/R", null],
-  ["https://api.github.com/repos/o/other", "o/other"],
-  [undefined, null],
-])("says where an issue is that has its number there too: %s", (repository_url, movedTo) => {
-  expect(parseIssueFacts(answer({ repository_url }), 7, "o/r")).toMatchObject({ movedTo });
+  ["https://api.github.com/repos/O/R", 7, null],
+  ["https://api.github.com/repos/o/other", 7, "o/other#7"],
+  ["https://api.github.com/repos/o/other", 70, "o/other#70"],
+  [undefined, 7, null],
+])("says where an issue is by now: %s, %s", (repository_url, number, movedTo) => {
+  expect(parseIssueFacts(answer({ repository_url, number }), 7, "o/r")).toMatchObject({ movedTo, isRenumbered: number !== 7 });
 });
 
-it("does not take another issue for the one asked for, which GitHub answers for one that was moved", () => {
+it("does not take another issue of the repository for the one asked for", () => {
   expect(parseIssueFacts(answer({ number: 70 }), 7, "o/r")).toBe(NO_SUCH_ISSUE);
 });
 

@@ -49,7 +49,7 @@ export const noSuchText = (issue: { repo: string; issue: number }): string =>
   `GitHub shows no ${nameOf(issue)} to the login of gh here: it was deleted, or that login may not see it.`;
 
 function factsRefusal(request: StartRequest, facts: Looked): string | null {
-  if (facts === NO_SUCH_ISSUE) return noSuchText(request);
+  if (facts === NO_SUCH_ISSUE || facts?.isRenumbered) return noSuchText(request);
   if (facts === null) return `GitHub did not say what ${nameOf(request)} is. Try again later.`;
   if (facts.isPullRequest) return `${nameOf(request)} is a pull request, not an issue.`;
   return facts.isOpen ? null : `${nameOf(request)} is closed.`;
@@ -128,7 +128,7 @@ export function stopped(item: QueuedIssue, facts: IssueFacts): QueuedIssue | nul
   if (!facts.isOpen) return done(item, "it was closed before it was started.");
   if (facts.isPullRequest) return hold(item, "start-failed", "It is a pull request, not an issue.");
   // Before who wrote it: that is answered for the repository it is in now.
-  if (item.isApproved && facts.movedTo !== null) return moved(item, facts.movedTo);
+  if ((item.isApproved || facts.isRenumbered) && facts.movedTo !== null) return moved(item, facts.movedTo);
   if (facts.isFromInside) return null;
   if (isAsApproved(item, facts)) return null;
   return item.isApproved ? retitled(item, facts.title) : hold({ ...item, title: facts.title || null }, "outsider");
