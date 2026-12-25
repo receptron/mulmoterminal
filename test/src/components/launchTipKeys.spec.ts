@@ -5,6 +5,7 @@ import { i18n } from "../../../src/i18n";
 import { UI_LOCALES } from "../../../src/composables/uiLanguage";
 import { agentPickerOptions } from "../../../src/components/agentPicker";
 import CellLaunchFormSource from "../../../src/components/CellLaunchForm.vue?raw";
+import MissingDirChoiceSource from "../../../src/components/MissingDirChoice.vue?raw";
 import ChatModalAgentPickerSource from "../../../src/components/ChatModalAgentPicker.vue?raw";
 import agentPickerSource from "../../../src/components/agentPicker.ts?raw";
 import RemoteHostPickerSource from "../../../src/components/RemoteHostPicker.vue?raw";
@@ -14,6 +15,7 @@ import RemoteWorktreesSource from "../../../src/components/RemoteWorktrees.vue?r
 // The surface this section covers. A file added to the launch form belongs here too.
 describeTipSurface("launch", {
   "CellLaunchForm.vue": CellLaunchFormSource,
+  "MissingDirChoice.vue": MissingDirChoiceSource,
   "ChatModalAgentPicker.vue": ChatModalAgentPickerSource,
   "agentPicker.ts": agentPickerSource,
   "RemoteHostPicker.vue": RemoteHostPickerSource,

@@ -4,6 +4,8 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
 import { router } from "../../../src/router";
 import { DIR_SUGGEST_ROUTE } from "../../../common/dirSuggest";
+import { CREATE_DIR_ROUTE } from "../../../common/missingDir";
+import { setMissingDirMode } from "../../../src/composables/missingDirMode";
 import GridView from "../../../src/components/GridView.vue";
 
 vi.mock("../../../src/composables/usePubSub", () => {
@@ -33,6 +35,7 @@ let held: (url: string, method: string) => boolean;
 let release: () => void;
 let gate: Promise<void>;
 let session: object | null;
+let typedDirExists: boolean;
 
 const answerFor = (url: string): unknown => {
   if (url.includes("/worktrees/create")) return { path: NEW_TREE, branch: "agent/new" };
@@ -41,12 +44,13 @@ const answerFor = (url: string): unknown => {
   if (url.includes("/api/remote-hosts")) return { hosts: [{ id: "lx", label: "Linux box", state: "reachable", version: "1.0.0" }], rejected: [] };
   if (url.startsWith("/remote/lx/dirs") || url.endsWith("/dirs")) return { cwd: null, presets: [] };
   if (url.includes("/api/gui-mcp-groups")) return { groups: [] };
-  if (url.startsWith(DIR_SUGGEST_ROUTE)) return { exists: true, suggestions: [] };
-  return { cwd: "/workspace", home: "/home", cwdPresets: [], launchers: [], sessions: [] };
+  if (url.startsWith(DIR_SUGGEST_ROUTE)) return { exists: typedDirExists, suggestions: [] };
+  return { cwd: "/workspace", home: "/home", cwdPresets: [], launchers: [{ label: "Dev", command: "yarn dev" }], sessions: [] };
 };
 
 beforeEach(async () => {
   session = null;
+  typedDirExists = true;
   held = () => false;
   gate = new Promise((resolve) => (release = resolve));
   vi.stubGlobal(
@@ -74,6 +78,7 @@ beforeEach(async () => {
   await flushPromises();
 });
 afterEach(() => {
+  setMissingDirMode(undefined);
   wrapper.unmount();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -91,6 +96,34 @@ const press = async (id: string): Promise<void> => {
 const typeAndEnter = async (): Promise<void> => {
   held = (url) => url.startsWith(DIR_SUGGEST_ROUTE);
   await at("cell-dir-input").setValue("/typed");
+  await at("cell-dir-input").trigger("keydown", { key: "Enter" });
+};
+const makeTypedDir = async (): Promise<void> => {
+  held = (url) => url.startsWith(CREATE_DIR_ROUTE);
+  await press("missing-dir-create");
+};
+const makeDirForAgent = async (): Promise<void> => {
+  typedDirExists = false;
+  await at("cell-dir-input").setValue("/made");
+  await at("cell-dir-input").trigger("keydown", { key: "Enter" });
+  await flushPromises();
+  await makeTypedDir();
+};
+const makeDirForCommand = async (): Promise<void> => {
+  typedDirExists = false;
+  await at("cell-dir-input").setValue("/made");
+  const chip = panel()
+    .findAll("button")
+    .find((button) => button.text().includes("Dev"));
+  await chip?.trigger("click");
+  await flushPromises();
+  await makeTypedDir();
+};
+const makeDirUnasked = async (): Promise<void> => {
+  typedDirExists = false;
+  setMissingDirMode("create");
+  held = (url) => url.startsWith(DIR_SUGGEST_ROUTE);
+  await at("cell-dir-input").setValue("/made");
   await at("cell-dir-input").trigger("keydown", { key: "Enter" });
 };
 const createTree = async (): Promise<void> => {
@@ -122,6 +155,9 @@ const createRemoteTree = async (): Promise<void> => {
 
 const WAITS = [
   { wait: "a typed folder being checked", ask: typeAndEnter, made: { cwd: "/typed", autoStart: true } },
+  { wait: "a missing folder being made", ask: makeDirForAgent, made: { cwd: "/made", autoStart: true } },
+  { wait: "a missing folder being made for a launch command", ask: makeDirForCommand, made: { cwd: "/made", launcher: { index: 0, label: "Dev" } } },
+  { wait: "a missing folder looked for and made without asking", ask: makeDirUnasked, made: { cwd: "/made", autoStart: true } },
   { wait: "a new worktree", ask: createTree, made: { cwd: NEW_TREE, autoStart: true } },
   { wait: "a worktree's tools", ask: openTree, made: { cwd: OLD_TREE, autoStart: true } },
   { wait: "the tools of a worktree with a session", ask: openTreeWithSession, made: { cwd: OLD_TREE, session: RESUMED } },

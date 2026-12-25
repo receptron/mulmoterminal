@@ -1,3 +1,4 @@
+import { missingDirZhTW } from "./missingDir/zh-TW";
 import { launchMcpGroupsZhTW } from "./launchMcpGroups/zh-TW";
 import type { Messages } from "./messages";
 import { usageViewZhTW } from "./usageView/zh-TW";
@@ -547,8 +548,9 @@ export const zhTW: Messages = {
     runsAtOnceAutoApproved: "{agent} 啟動後會立即執行 Issue 內文，並自動核准其工具的使用。任何能撰寫該 Issue 的人都可以左右它的行為。",
   },
 
+  missingDir: missingDirZhTW,
+
   launch: {
-    dirMissing: "此資料夾不存在，無法在此啟動。",
     dirSuggestions: "符合的資料夾",
     resumeFilterAria: "篩選對話",
     resumeFilterPlaceholder: "依標題篩選",

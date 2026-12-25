@@ -1,3 +1,4 @@
+import { missingDirZhCN } from "./missingDir/zh-CN";
 import { launchMcpGroupsZhCN } from "./launchMcpGroups/zh-CN";
 import type { Messages } from "./messages";
 import { usageViewZhCN } from "./usageView/zh-CN";
@@ -542,8 +543,9 @@ export const zhCN: Messages = {
     runsAtOnceAutoApproved: "{agent} 启动后会立即执行 Issue 正文，并自动批准其工具的使用。任何能编写该 Issue 的人都可以左右它的行为。",
   },
 
+  missingDir: missingDirZhCN,
+
   launch: {
-    dirMissing: "此文件夹不存在，无法在此启动。",
     dirSuggestions: "匹配的文件夹",
     resumeFilterAria: "筛选对话",
     resumeFilterPlaceholder: "按标题筛选",

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { useAppConfig } from "../../../src/composables/useAppConfig";
+import { missingDirMode } from "../../../src/composables/missingDirMode";
 import type { GlobalFlag } from "../../../src/composables/globalFlag";
 // Imported for what it pulls in: every switch Settings shows makes its flag on import.
 import "../../../src/components/SettingsModal.vue";
@@ -29,4 +30,10 @@ describe("the switches Settings shows", () => {
     await useAppConfig().loadConfig();
     expect(valuesNow()).toEqual(saved);
   });
+});
+
+it("the answer for a missing folder takes the value the config has (#4354)", async () => {
+  globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ cwdPresets: [], missingDir: "create-git" })));
+  await useAppConfig().loadConfig();
+  expect(missingDirMode.value).toBe("create-git");
 });

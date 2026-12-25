@@ -104,6 +104,7 @@ const REACHABLE_BY: Record<string, Reachable> = {
   paletteSearchBox: { ui: true, skill: CONFIG_SKILL },
   // Experimental (#2669): a box under Sessions and background tasks; the config skill documents it.
   remoteServer: { ui: true, skill: CONFIG_SKILL },
+  missingDir: { ui: true, skill: "mulmoterminal-dirs" },
   toolbarPins: { ui: true, skill: CONFIG_SKILL },
   // On/off only in Settings, worded so it does not advertise: which pictures exist is left to find.
   playfulEffects: { ui: true, skill: CONFIG_SKILL },

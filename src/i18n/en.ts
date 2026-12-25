@@ -12,6 +12,7 @@
 // `groups.*` and `tabs.*` are keyed by the ids in components/settings/settingsTabs.ts, which is why
 // that table holds no words. A spec pins that every id there has a message here and in every other
 // locale.
+import { missingDirEn } from "./missingDir/en";
 import { launchMcpGroupsEn } from "./launchMcpGroups/en";
 import { blueprintsEn } from "./blueprints/en";
 import { usageViewEn } from "./usageView/en";
@@ -579,8 +580,9 @@ export const en = {
       "{agent} runs the issue text as soon as it starts, with its tools approved automatically. Anyone who can write the issue can steer what it does.",
   },
 
+  missingDir: missingDirEn,
+
   launch: {
-    dirMissing: "This folder does not exist, so nothing can be started in it.",
     dirSuggestions: "Matching folders",
     resumeFilterAria: "Filter the conversations",
     resumeFilterPlaceholder: "Filter by title",

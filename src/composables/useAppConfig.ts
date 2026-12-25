@@ -37,6 +37,7 @@ import { setShowLoadAverage } from "./showLoadAverage";
 import { setPaletteSearchBox } from "./paletteSearchBox";
 import { setUsageGauge, setUsageProbeIntervalMinutes } from "./usageGauge";
 import { setRemoteServer } from "./remoteServer";
+import { setMissingDirMode } from "./missingDirMode";
 import { setPlayfulEffects } from "./playfulEffects";
 import { loadPlayfulMedia } from "./playfulMedia";
 import { setConfetti } from "./useConfetti";
@@ -526,6 +527,7 @@ function applyGlobalSettings(c: Record<string, unknown>, pinsMark: number, jobsM
   setUsageProbeIntervalMinutes(c.usageProbeIntervalMinutes);
   setPaletteSearchBox(c.paletteSearchBox);
   setRemoteServer(c.remoteServer);
+  setMissingDirMode(c.missingDir);
   setPlayfulEffects(c.playfulEffects);
   void loadPlayfulMedia();
   setConfetti(c.confetti);

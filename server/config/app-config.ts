@@ -8,7 +8,8 @@ import { isRecord } from "../../common/isRecord.js";
 import { SHOW_LOAD_AVERAGE_DEFAULT, sanitizeShowLoadAverage } from "../../common/showLoadAverage.js";
 import { DEFAULT_USAGE_PROBE_INTERVAL_MINUTES, USAGE_GAUGE_DEFAULT, sanitizeUsageGauge, sanitizeUsageProbeIntervalMinutes } from "../../common/usageGauge.js";
 import { PALETTE_SEARCH_BOX_DEFAULT, sanitizePaletteSearchBox } from "../../common/paletteSearchBox.js";
-import { REMOTE_SERVER_DEFAULT, sanitizeRemoteServer } from "../../common/remoteServer.js";
+import { sanitizeRemoteServer } from "../../common/remoteServer.js";
+import { sanitizeMissingDir, type MissingDirMode } from "../../common/missingDir.js";
 import { CONFETTI_DEFAULT, sanitizeConfetti, type Confetti } from "../../common/confetti.js";
 import { BOT_JOBS_DEFAULT, sanitizeBotJobs, type BotJobs } from "../../common/botJobs.js";
 import { PLAYFUL_EFFECTS_DEFAULT, sanitizePlayfulEffects, type PlayfulEffects } from "../../common/playfulEffects.js";
@@ -199,6 +200,8 @@ export interface AppConfig {
   // Experimental: the browser is on another machine (an SSH tunnel), so actions that act on this
   // machine's screen are withheld (#2669). Off by default.
   remoteServer: boolean;
+  /** What a start in a folder that does not exist does: ask, make it, make it with `git init`, or refuse (#4354). */
+  missingDir: MissingDirMode;
   // A little theatre on the terminal now and then. "off" switches it off; a picture name fixes the picture.
   playfulEffects: PlayfulEffects;
   // The user's own pictures and videos for it, beside the built-in ones; see common/playfulMedia.ts.
@@ -610,6 +613,23 @@ const publicSystemTaskSwitches = (config: AppConfig): SystemTaskSwitchFields => 
   repoInsightsRefreshEnabled: config.repoInsightsRefreshEnabled,
 });
 
+// What the launch form offers for a folder, read and merged together for the same length bound. The
+// sanitizers of a missing key are the defaults.
+type LaunchFormFields = Pick<AppConfig, "remoteServer" | "missingDir">;
+const sanitizeLaunchFormFields = (o: Record<string, unknown>): LaunchFormFields => ({
+  remoteServer: sanitizeRemoteServer(o.remoteServer),
+  missingDir: sanitizeMissingDir(o.missingDir),
+});
+const mergeLaunchFormFields = (base: AppConfig, body: Record<string, unknown>): LaunchFormFields =>
+  sanitizeLaunchFormFields({
+    remoteServer: body.remoteServer !== undefined ? body.remoteServer : base.remoteServer,
+    missingDir: body.missingDir !== undefined ? body.missingDir : base.missingDir,
+  });
+const publicLaunchFormFields = (config: AppConfig): LaunchFormFields => ({
+  remoteServer: config.remoteServer,
+  missingDir: config.missingDir,
+});
+
 export function sanitizeDecisionDigest(input: unknown): boolean {
   return input === true;
 }
@@ -689,7 +709,7 @@ export const emptyConfig = (): AppConfig => ({
   usageGauge: USAGE_GAUGE_DEFAULT,
   usageProbeIntervalMinutes: DEFAULT_USAGE_PROBE_INTERVAL_MINUTES,
   paletteSearchBox: PALETTE_SEARCH_BOX_DEFAULT,
-  remoteServer: REMOTE_SERVER_DEFAULT,
+  ...sanitizeLaunchFormFields({}),
   playfulEffects: PLAYFUL_EFFECTS_DEFAULT,
   playfulMedia: { ...PLAYFUL_MEDIA_DEFAULT, files: [] },
   confetti: CONFETTI_DEFAULT,
@@ -805,7 +825,7 @@ function sanitizeAppConfig(raw: unknown): AppConfig {
     usageGauge: sanitizeUsageGauge(o.usageGauge),
     usageProbeIntervalMinutes: sanitizeUsageProbeIntervalMinutes(o.usageProbeIntervalMinutes),
     paletteSearchBox: sanitizePaletteSearchBox(o.paletteSearchBox),
-    remoteServer: sanitizeRemoteServer(o.remoteServer),
+    ...sanitizeLaunchFormFields(o),
     playfulEffects: sanitizePlayfulEffects(o.playfulEffects),
     playfulMedia: sanitizePlayfulMediaWarning(o.playfulMedia),
     confetti: sanitizeConfetti(o.confetti),
@@ -945,7 +965,7 @@ export function mergeConfigUpdate(base: AppConfig, body: Record<string, unknown>
     usageGauge: updated("usageGauge", sanitizeUsageGauge, base.usageGauge),
     usageProbeIntervalMinutes: updated("usageProbeIntervalMinutes", sanitizeUsageProbeIntervalMinutes, base.usageProbeIntervalMinutes),
     paletteSearchBox: updated("paletteSearchBox", sanitizePaletteSearchBox, base.paletteSearchBox),
-    remoteServer: updated("remoteServer", sanitizeRemoteServer, base.remoteServer),
+    ...mergeLaunchFormFields(base, body),
     playfulEffects: updated("playfulEffects", sanitizePlayfulEffects, base.playfulEffects),
     playfulMedia: updated("playfulMedia", sanitizePlayfulMediaWarning, base.playfulMedia),
     confetti: updated("confetti", sanitizeConfetti, base.confetti),
@@ -1007,7 +1027,7 @@ export function toPublicAppConfig(config: AppConfig): AppConfig {
     usageGauge: config.usageGauge,
     usageProbeIntervalMinutes: config.usageProbeIntervalMinutes,
     paletteSearchBox: config.paletteSearchBox,
-    remoteServer: config.remoteServer,
+    ...publicLaunchFormFields(config),
     playfulEffects: config.playfulEffects,
     playfulMedia: config.playfulMedia,
     confetti: config.confetti,

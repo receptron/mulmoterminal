@@ -477,6 +477,7 @@ describe("loadAppConfig / saveAppConfig", () => {
     usageProbeIntervalMinutes: 10,
     paletteSearchBox: false,
     remoteServer: false,
+    missingDir: "ask",
     playfulEffects: PLAYFUL_EFFECTS_DEFAULT,
     playfulMedia: PLAYFUL_MEDIA_DEFAULT,
     confetti: CONFETTI_DEFAULT,
@@ -544,6 +545,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       usageProbeIntervalMinutes: 30, // not the default, so a dropped key would show
       paletteSearchBox: true, // opt-in (#2569): only `true` proves it persisted
       remoteServer: true, // experimental opt-in (#2669): only `true` proves it persisted
+      missingDir: "create-git" as const, // a non-default answer must round-trip through the file (#4354)
       playfulEffects: "off" as const, // defaults on, so only the opt-out proves it persisted
       playfulMedia: { builtIn: false, files: [{ file: "~/heat/fire.gif", finale: "./boom.webm" }] }, // both halves of an entry, and the opt-out
       confetti: { styles: ["sakura" as const], events: ["pr-merged" as const] }, // a narrowed list and an opted-in event
@@ -642,6 +644,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       usageProbeIntervalMinutes: 10,
       paletteSearchBox: false,
       remoteServer: false,
+      missingDir: "ask",
       playfulEffects: PLAYFUL_EFFECTS_DEFAULT, // same: absent means on
       playfulMedia: PLAYFUL_MEDIA_DEFAULT, // absent: the built-in pictures, none of the user's
       confetti: CONFETTI_DEFAULT, // absent: every style, no event
@@ -781,6 +784,7 @@ describe("#741 corrupt config is not silently wiped by a partial update", () => 
     usageProbeIntervalMinutes: 10,
     paletteSearchBox: false,
     remoteServer: false,
+    missingDir: "ask" as const,
     playfulEffects: PLAYFUL_EFFECTS_DEFAULT,
     playfulMedia: PLAYFUL_MEDIA_DEFAULT,
     confetti: CONFETTI_DEFAULT,
@@ -830,6 +834,13 @@ describe("#741 corrupt config is not silently wiped by a partial update", () => 
 });
 
 describe("mergeConfigUpdate", () => {
+  it("changes missingDir, keeps it through another field's update, and hands it to the page (#4354)", () => {
+    const next = mergeConfigUpdate(emptyConfig(), { missingDir: "create-git" });
+    expect(next.missingDir).toBe("create-git");
+    expect(mergeConfigUpdate(next, { pushEnabled: true }).missingDir).toBe("create-git");
+    expect(toPublicAppConfig(next).missingDir).toBe("create-git");
+  });
+
   // #2540. A POST replaces the palette's aliases and favorites like any list, sanitized on the way in.
   it("replaces the palette's aliases and favorites, sanitized, and keeps them when absent", () => {
     const next = mergeConfigUpdate(emptyConfig(), { paletteAliases: { " wk ": "screen:wiki", bad: 3 }, paletteFavorites: ["screen:wiki", 5, "screen:wiki"] });
@@ -888,6 +899,7 @@ describe("mergeConfigUpdate", () => {
     usageProbeIntervalMinutes: 10,
     paletteSearchBox: false,
     remoteServer: false,
+    missingDir: "ask",
     playfulEffects: PLAYFUL_EFFECTS_DEFAULT,
     playfulMedia: PLAYFUL_MEDIA_DEFAULT,
     confetti: CONFETTI_DEFAULT,

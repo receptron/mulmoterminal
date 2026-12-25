@@ -13,6 +13,7 @@ import {
   saveRepoInsightsRefreshEnabled,
 } from "../../composables/systemTasks";
 import SettingsStepper from "./SettingsStepper.vue";
+import MissingDirSetting from "./MissingDirSetting.vue";
 import { remoteServer, saveRemoteServer } from "../../composables/remoteServer";
 import { saveSwitch } from "./saveSwitch";
 
@@ -75,6 +76,8 @@ const onRemoteServerToggle = (e: Event) => saveSwitch(e, saveRemoteServer, remot
       @nudge="nudgeInterval"
     />
   </div>
+
+  <MissingDirSetting />
 
   <p class="mb-1.5 mt-4 text-[12px] font-semibold">{{ t("settings.sessions.systemTasks") }}</p>
   <p class="mb-2 text-[12px] text-dim">{{ t("settings.sessions.systemTasksHint") }}</p>
