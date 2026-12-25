@@ -22,6 +22,7 @@ import {
   tmuxClientUnsetNames,
   tmuxDiscardPaneExitRecord,
   tmuxHasSession,
+  tmuxSessionIsAlive,
   tmuxIsPsmux,
   tmuxNewSessionArgs,
   tmuxPsmuxVtInput,
@@ -131,6 +132,14 @@ export interface PtySpawnEnv {
 // startup. Must stay in lockstep with the branch below.
 export function ptyWouldReattach(sessionId: string, persistent: boolean): boolean {
   return persistent && tmuxAvailable() && tmuxHasSession(sessionId);
+}
+
+// `new-session -A` would attach all the same to one that is alive, and that must not be taken for a program started now.
+function attachesFor(sessionId: string, persistent: boolean): boolean {
+  const isAlive = persistent && tmuxAvailable() && tmuxSessionIsAlive(sessionId);
+  if (isAlive === null)
+    throw new SpawnRefusedError("tmux did not answer whether this session is still running, so nothing was started. Open it again in a moment.");
+  return isAlive;
 }
 
 /** A spawn refused before it was attempted, because something about it is already known not to
@@ -246,7 +255,7 @@ export function ptySpawn(
   const childEnv = ptyEnv(unset, env);
   // `new-session -A` ATTACHES a surviving session without running `file` at all, so a binary
   // that has gone missing since must not stand between the user and their running agent.
-  const reattached = ptyWouldReattach(sessionId, persistent);
+  const reattached = attachesFor(sessionId, persistent);
   if (!reattached) refuseBeforeStart(file, binEnvVar, childEnv, options.preflight);
   refuseUnusableCwd(cwd, reattached);
   if (persistent && tmuxAvailable()) {

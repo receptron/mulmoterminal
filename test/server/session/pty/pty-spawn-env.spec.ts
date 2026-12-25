@@ -19,6 +19,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   tmuxPsmuxVtInput: () => psmuxVtInput,
   tmuxIsPsmux: () => psmux,
   tmuxHasSession: (id: string) => liveTmuxSessions.has(id),
+  tmuxSessionIsAlive: (id: string) => (isTmuxSilent ? null : liveTmuxSessions.has(id)),
   // The real one turns `env` into `-e KEY=VALUE` pairs, which is the only way a variable
   // reaches a tmux PANE — so the fake has to carry it or the #1367 assertions below prove nothing.
   tmuxNewSessionArgs: (id: string, file: string, args: string[], cwd: string, env: Record<string, string> = {}) => {
@@ -51,6 +52,7 @@ vi.mock("../../../../server/infra/process/resolve-bin.js", async (importOriginal
 vi.mock("../../../../server/config/worktree/worktree-env.js", () => ({ reservedWorktreeEnv: () => reserved }));
 
 let tmuxOn = false;
+let isTmuxSilent = false;
 let psmuxVtInput = false;
 let psmux = false;
 // What ptySpawn handed tmuxNewSessionArgs as the PANE's directory (the `-c` the real one builds).
@@ -71,7 +73,7 @@ const EXISTING_CWD = process.cwd();
 const S1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const S2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
 
-const { spawnPty, ptySpawn, ptyWouldReattach, TMUX_CLIENT_CWD } = await import("../../../../server/session/pty/pty-spawn.js");
+const { spawnPty, ptySpawn, ptyWouldReattach, SpawnRefusedError, TMUX_CLIENT_CWD } = await import("../../../../server/session/pty/pty-spawn.js");
 type TmuxPaneLaunch = import("../../../../server/infra/process/resolve-bin.js").TmuxPaneLaunch;
 const { PORT } = await import("../../../../server/config/env.js");
 
@@ -86,6 +88,7 @@ beforeEach(() => {
   paneLaunch = null;
   newSessionProgram = null;
   tmuxOn = false;
+  isTmuxSilent = false;
   psmuxVtInput = false;
   psmux = false;
   reserved = {};
@@ -589,6 +592,22 @@ describe("ptySpawn — the preflight a caller hands it", () => {
 // Ids are reused (a restart, a reopen), so a record an earlier session left while no server was here
 // to read it must not be read for the next one (#3272). Only a NEW recording session clears it: on
 // an attach the record, if any, is the running session's own.
+describe("ptySpawn — a tmux that gives no answer", () => {
+  it("starts nothing, for what is still running would be attached to as if it were new", () => {
+    tmuxOn = true;
+    isTmuxSilent = true;
+    liveTmuxSessions.add(S1);
+    expect(() => ptySpawn(S1, process.execPath, [], EXISTING_CWD, true)).toThrow(SpawnRefusedError);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("is not asked for a program that is not kept in tmux", () => {
+    tmuxOn = true;
+    isTmuxSilent = true;
+    expect(ptySpawn(S1, process.execPath, [], EXISTING_CWD, false)).toMatchObject({ tmux: false, reattached: false });
+  });
+});
+
 describe("ptySpawn — a stale pane-exit record", () => {
   beforeEach(() => {
     tmuxOn = true;

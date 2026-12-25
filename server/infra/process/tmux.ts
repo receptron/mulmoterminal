@@ -511,10 +511,14 @@ export async function tmuxClearStartupMark(id: string): Promise<void> {
   if (tmuxAvailable()) await tmuxAsync(["set-environment", "-t", tmuxSessionTarget(id), "-u", STARTUP_MARK_ENV]);
 }
 
-// Is a persistent session for this id currently alive in our tmux server?
-export function tmuxHasSession(id: string): boolean {
-  return tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
+/** Whether a persistent session for this id is alive in our tmux server. Null when tmux ended without a word on it, as when it took too long. */
+export function tmuxSessionIsAlive(id: string): boolean | null {
+  const { status } = tmux(["has-session", "-t", tmuxSessionTarget(id)]);
+  if (status === 0) return true;
+  return status === TMUX_USAGE_ERROR_STATUS ? false : null;
 }
+
+export const tmuxHasSession = (id: string): boolean => tmuxSessionIsAlive(id) === true;
 
 // Longer than psmux's own bounded read and its one retry, so psmux decides what silence is.
 /** `tmuxHasSession` without blocking the event loop while tmux answers. */
