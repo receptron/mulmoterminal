@@ -63,8 +63,6 @@ interface World {
   isUnopened: boolean;
   /** Their agent has ended, and the user's shell goes on. */
   shells: Set<string>;
-  /** When a session was made. */
-  madeAt: Map<string, number>;
   /** The user has something open beside them, and they were started here. */
   beside: Set<string>;
   /** Runs while the pull request is read. */
@@ -105,7 +103,6 @@ const fresh = (): World => ({
   isUnopened: false,
   shells: new Set(),
   beside: new Set(),
-  madeAt: new Map(),
   isPrSlow: false,
   reopened: new Set(),
   authorHeld: false,
@@ -173,7 +170,7 @@ const terminals = (
 
 const host = (whileUp: WhileUp) =>
   ({
-    runsOn: (session, since = Infinity) => world.running.has(session) && !world.reopened.has(session) && (world.madeAt.get(session) ?? 0) <= since,
+    runsOn: (session) => world.running.has(session) && !world.reopened.has(session),
     isOpenedAnew: (session) => world.reopened.has(session),
     retireReviewer: (session) => world.retired.push(session),
     dirOf: (session) => `/dir/of/${session}`,

@@ -61,7 +61,7 @@ const SESSION_PREFIX = "mt-";
 const CONF_FILE = path.join(os.homedir(), ".mulmoterminal", "tmux.conf");
 
 const tmux = (args: string[]) => spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args]);
-export const tmuxAsync = (args: string[], timeoutMs?: number) =>
+const tmuxAsync = (args: string[], timeoutMs?: number) =>
   spawnCaptureAsync("tmux", ["-L", SERVER_SOCKET, ...args], timeoutMs === undefined ? {} : { timeoutMs });
 
 let cachedAvailable: boolean | null = null;

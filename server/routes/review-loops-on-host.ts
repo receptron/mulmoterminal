@@ -7,7 +7,6 @@ import { heldSessions, isGoneOnHost, isOpenedAnew, noteAgentKept } from "../sess
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
 import { tmuxAgentPaneAlone } from "../infra/process/tmux.js";
-import { tmuxSessionsMadeAt } from "../infra/process/tmux-sessions-made.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import {
   devTerminalCwdsHydrated,
@@ -128,7 +127,6 @@ export function reviewLoopsOnHost(): KeptDeps {
   keepForWork("saved-reviews", (session) => !isTakenUp && isSaved(session));
   const offers = offersOf(isSaved);
   const fromBefore = new Set<string>();
-  let madeAt: ReadonlyMap<string, number> = new Map();
   // A close ends all that is in the session. Without tmux that is the agent only.
   const isAlone = (session: string): boolean => ptys.get(session)?.tmux === false || tmuxAgentPaneAlone(session, true);
   const closeIfAlone: CloseIf = async (session, close) => {
@@ -149,16 +147,14 @@ export function reviewLoopsOnHost(): KeptDeps {
     isSettled: async () => {
       await devTerminalCwdsHydrated;
       // Now, whatever is known already: an agent can have ended since, and left its session to a shell beside it.
-      const [isKnown, made] = await Promise.all([heldSessions.look(), tmuxSessionsMadeAt()]);
-      isTakenUp = isKnown && made !== null;
-      madeAt = made ?? madeAt;
+      isTakenUp = await heldSessions.look();
       return isTakenUp;
     },
     lookAgain: () => heldSessions.look(),
     isTold: heldSessions.isCurrent,
     closeIfAlone,
     closeIfOurs: async (session, close) => (fromBefore.has(session) ? closeIfAlone(session, close) : close()),
-    runsOn: (session, since = Infinity) => heldSessions.hasPane(session) && !isOpenedAnew(session) && (madeAt.get(session) ?? 0) <= since,
+    runsOn: (session) => heldSessions.hasPane(session) && !isOpenedAnew(session),
     isOpenedAnew,
     retireReviewer: markSessionPlaced,
     dirOf: (session) => ptys.get(session)?.cwd ?? sessionCwd(session),

@@ -85,8 +85,8 @@ export interface ReviewLoopRouteDeps extends Omit<SessionAskRouteDeps, "isSettli
   closeIfOurs: CloseIf;
   /** The same, with one that was started here asked about too. */
   closeIfAlone: CloseIf;
-  /** It has run since before this server, rather than been opened again, and since before `since`. */
-  runsOn: (session: string, since?: number) => boolean;
+  /** It has run since before this server, rather than been opened again. */
+  runsOn: (session: string) => boolean;
   /** This server has opened it, or seen it opened, after its agent had ended. */
   isOpenedAnew: (session: string) => boolean;
   /** One that has ended is no session that still waits for a cell of its own. */
@@ -549,9 +549,7 @@ function recallReviewer(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, loop:
 
 /** Goes on with one the server before left: waits for the answer to its round again, or tells what it had not told yet. */
 function resumeLoop(deps: ReviewLoopRouteDeps, fromBefore: FromBefore, loop: ReviewLoop): void {
-  const { savedAt } = loop;
-  delete loop.savedAt;
-  const runsOn = (session: string): boolean => deps.runsOn(session, savedAt) && !loop.openedAnew?.includes(session);
+  const runsOn = (session: string): boolean => deps.runsOn(session) && !loop.openedAnew?.includes(session);
   if (runsOn(loop.reviewer)) {
     // This server's own again: to be moved to the next head, and closed.
     deps.workspaces.adopt(loop);

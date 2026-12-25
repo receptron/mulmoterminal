@@ -5,6 +5,7 @@ import type { SessionAgent } from "../../common/sessionAgent.js";
 import { endingAgents, hasEnded, isEnding } from "./pty/ending-ptys.js";
 import { ptys } from "./registry.js";
 import type { PtyEntry } from "./types.js";
+import { isStartedHere } from "./pty/started-here.js";
 
 // What a new session takes to show its agent in tmux, on a machine under load.
 const START_GRACE_MS = 10_000;
@@ -116,14 +117,14 @@ export function isAtWorkOnHost(session: string): boolean {
 /** It runs in tmux with no terminal here to type into. */
 export const runsUnopenedOnHost = (session: string): boolean => !ptys.has(session) && heldSessions.has(session);
 
-type AgentHere = Pick<PtyEntry, "cwd" | "reattached"> & { agent: SessionAgent };
+type AgentHere = Pick<PtyEntry, "cwd" | "reattached" | "mayHaveAttached"> & { agent: SessionAgent };
 const agentsWithoutClient = new Map<string, AgentHere>();
 
 /** Its terminal here is gone, and tmux still holds it. The terminal has to be given once it is forgotten. */
 export function noteClientLost(session: string, client: AgentHere | undefined = ptys.get(session)): void {
   if (client !== undefined) {
     // A later terminal only reattaches to what an earlier one has opened anew.
-    const reattached = client.reattached === true && !isOpenedAnew(session);
+    const reattached = !isStartedHere(client) && !isOpenedAnew(session);
     agentsWithoutClient.set(session, { agent: client.agent, cwd: client.cwd, ...(reattached && { reattached }) });
   }
   heldSessions.note(session);
@@ -136,7 +137,7 @@ export function noteAgentKept(session: string, agent: AgentHere): void {
 
 /** This server has opened the session again after it had ended, also when it has lost its terminal since. */
 export const isOpenedAnew = (session: string): boolean =>
-  [ptys.get(session), agentsWithoutClient.get(session)].some((client) => client !== undefined && client.reattached !== true);
+  [ptys.get(session), agentsWithoutClient.get(session)].some((client) => client !== undefined && isStartedHere(client));
 
 /** Where it works, while it runs with no terminal here. */
 export const dirOfUnopened = (session: string): string | undefined => (runsUnopenedOnHost(session) ? agentsWithoutClient.get(session)?.cwd : undefined);

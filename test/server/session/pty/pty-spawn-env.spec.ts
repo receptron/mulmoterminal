@@ -73,7 +73,7 @@ const EXISTING_CWD = process.cwd();
 const S1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const S2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
 
-const { spawnPty, ptySpawn, ptyWouldReattach, SpawnRefusedError, TMUX_CLIENT_CWD } = await import("../../../../server/session/pty/pty-spawn.js");
+const { spawnPty, ptySpawn, ptyWouldReattach, TMUX_CLIENT_CWD } = await import("../../../../server/session/pty/pty-spawn.js");
 type TmuxPaneLaunch = import("../../../../server/infra/process/resolve-bin.js").TmuxPaneLaunch;
 const { PORT } = await import("../../../../server/config/env.js");
 
@@ -593,12 +593,14 @@ describe("ptySpawn — the preflight a caller hands it", () => {
 // to read it must not be read for the next one (#3272). Only a NEW recording session clears it: on
 // an attach the record, if any, is the running session's own.
 describe("ptySpawn — a tmux that gives no answer", () => {
-  it("starts nothing, for what is still running would be attached to as if it were new", () => {
+  it("starts as before, and says that it may have attached to what was running", () => {
     tmuxOn = true;
     isTmuxSilent = true;
     liveTmuxSessions.add(S1);
-    expect(() => ptySpawn(S1, process.execPath, [], EXISTING_CWD, true)).toThrow(SpawnRefusedError);
-    expect(spawn).not.toHaveBeenCalled();
+    expect(ptySpawn(S1, process.execPath, [], EXISTING_CWD, true)).toMatchObject({ reattached: false, mayHaveAttached: true });
+    isTmuxSilent = false;
+    expect(ptySpawn(S1, process.execPath, [], EXISTING_CWD, true)).not.toHaveProperty("mayHaveAttached");
+    expect(ptySpawn(S2, process.execPath, [], EXISTING_CWD, true)).not.toHaveProperty("mayHaveAttached");
   });
 
   it("is not asked for a program that is not kept in tmux", () => {

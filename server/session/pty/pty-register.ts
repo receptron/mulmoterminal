@@ -4,6 +4,7 @@ import { forgetSessionClosed } from "../closed-sessions.js";
 import { ptys } from "../registry.js";
 import { forgetTerminalLost } from "./lost-terminals.js";
 import type { PtyEntry } from "../types.js";
+import { isStartedHere } from "./started-here.js";
 import { messageOf } from "../../errors.js";
 
 type PtyRegisteredListener = (sessionId: string, entry: PtyEntry) => void;
@@ -35,6 +36,6 @@ export function registerPty(sessionId: string, entry: PtyEntry): void {
   ptys.set(sessionId, entry);
   forgetSessionClosed(sessionId);
   forgetTerminalLost(sessionId);
-  if (entry.reattached !== true) announce(sessionId, () => anewListener?.(sessionId));
+  if (isStartedHere(entry)) announce(sessionId, () => anewListener?.(sessionId));
   announce(sessionId, () => listener?.(sessionId, entry));
 }

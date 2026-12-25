@@ -47,6 +47,8 @@ export interface PtyEntry {
   // lifetime says nothing about whether that program got going (an exit soon after is not a launch
   // failure).
   reattached?: boolean;
+  /** Tmux did not say whether that program was running already. */
+  mayHaveAttached?: boolean;
   // The program runs under the exit recorder (#3272), so an exit that left no record is unexplained.
   recordsExit?: boolean;
   /** Told once the first prompt it was started with has been typed and submitted. */

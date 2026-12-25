@@ -53,6 +53,7 @@ describe("registerPty", () => {
     onSessionOpenedAnew((sessionId) => anew.push(sessionId));
     registerPty("s1", { ...entry("/w/a"), reattached: true });
     registerPty("s2", { ...entry("/w/b"), reattached: false });
+    registerPty("s3", { ...entry("/w/c"), reattached: false, mayHaveAttached: true });
     expect(anew).toEqual(["s2"]);
   });
 

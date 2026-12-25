@@ -2,11 +2,10 @@
 // What tmux, or psmux, says of one session: that it is there, that it is not, or nothing that can be gone by.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ isPsmux: false, status: 0 as number | null, stdout: "", stderr: "" }));
+const world = vi.hoisted(() => ({ isPsmux: false, status: 0 as number | null, stderr: "" }));
 const captured = (args: readonly string[]) => {
   if (args[0] === "-V") return { status: 0, stdout: world.isPsmux ? "tmux 3.4.0\npsmux 3.4.0 (20aa1d7)\n" : "tmux 3.4\n", stderr: "" };
-  const { status, stdout, stderr } = world;
-  return { status, stdout, stderr };
+  return { status: world.status, stdout: "", stderr: world.stderr };
 };
 vi.mock("../../../../server/infra/process/spawnCapture.js", () => ({
   spawnCapture: (_bin: string, args: string[]) => captured(args),
@@ -22,7 +21,7 @@ const load = async (answer: Partial<typeof world>) => {
 };
 beforeEach(() => {
   vi.resetModules();
-  Object.assign(world, { isPsmux: false, status: 0, stdout: "", stderr: "" });
+  Object.assign(world, { isPsmux: false, status: 0, stderr: "" });
 });
 
 describe("tmuxSessionIsAlive", () => {
@@ -40,20 +39,5 @@ describe("tmuxSessionIsAlive", () => {
   ])("reads %s", async (_what, answer, isAlive) => {
     const { tmuxHasSession, tmuxSessionIsAlive } = await load(answer);
     expect([tmuxSessionIsAlive(ID), tmuxHasSession(ID)]).toEqual([isAlive, isAlive === true]);
-  });
-});
-
-describe("tmuxSessionsMadeAt", () => {
-  it.each([
-    ["each of ours, in ms", { stdout: `mt-${ID} 1798231322\nother 5\n` }, [[ID, 1798231322000]]],
-    ["none without a server", { status: 1, stderr: "no server running on /tmp/x" }, []],
-    ["none with psmux", { isPsmux: true, stdout: `mt-${ID} 1798231322\n` }, []],
-    ["none where no tmux is installed", { status: null, stderr: "spawn tmux ENOENT" }, []],
-    ["nothing when it did not answer", { status: null }, null],
-  ])("says %s", async (_what, answer, expected) => {
-    await load(answer);
-    const { tmuxSessionsMadeAt } = await import("../../../../server/infra/process/tmux-sessions-made.js");
-    const made = await tmuxSessionsMadeAt();
-    expect(made && [...made]).toEqual(expected);
   });
 });

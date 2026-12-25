@@ -82,27 +82,27 @@ async function paneCwdsOrUnknown(): Promise<readonly string[] | null> {
   return [...inTmux, ...direct, ...endingAgents().map(([, { cwd }]) => cwd), ...commandDirs()];
 }
 
-async function usageFacts(): Promise<UsageFacts> {
+async function agentSessionLook(): Promise<UsageFacts["inAgentSession"]> {
   const [tmuxCounts, running] = await Promise.all([tmuxAttachedCountsAsync(), survivorSnapshot()]);
   const now = Date.now();
-  return {
-    paneCwds: await paneCwdsOrUnknown(),
-    // dirSession also answers with a finished conversation that could be resumed; only a RUNNING
-    // one holds the worktree.
-    inAgentSession: async (dir) => {
-      const session = await dirSession(dir, tmuxCounts, now, running);
-      return session !== null && (session.attached || running.has(session.id));
-    },
+  // dirSession also answers with a finished conversation that could be resumed; only a RUNNING
+  // one holds the worktree.
+  return async (dir) => {
+    const session = await dirSession(dir, tmuxCounts, now, running);
+    return session !== null && (session.attached || running.has(session.id));
   };
 }
+
+const usageFacts = async (): Promise<UsageFacts> => ({ inAgentSession: await agentSessionLook(), paneCwds: await paneCwdsOrUnknown() });
 
 const holdsPane = (paneCwds: readonly string[] | null, worktree: string): boolean =>
   paneCwds === null || paneCwds.some((cwd) => isWithin(canonicalPath(worktree), canonicalPath(cwd)));
 
 /** Whether anybody works in it, a shell too. True when that cannot be told. */
 export async function isWorktreeInUse(worktree: string): Promise<boolean> {
-  const { paneCwds, inAgentSession } = await usageFacts();
-  return holdsPane(paneCwds, worktree) || (await inAgentSession(worktree));
+  const inAgentSession = await agentSessionLook();
+  // Last, for that takes its time and whoever comes meanwhile counts.
+  return (await inAgentSession(worktree)) || holdsPane(await paneCwdsOrUnknown(), worktree);
 }
 
 /** Every managed worktree of the repos behind `cwds`. */

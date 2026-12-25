@@ -71,28 +71,7 @@ it("leaves nothing of before where it could not write what is so now, and writes
   await vi.waitFor(() => expect(setAside).toHaveBeenCalledTimes(1));
   await kept.idle();
   await kept.idle();
-  const savedNow = { ...loop, savedAt: expect.any(Number) };
-  expect(write.mock.calls.map(([records]) => records)).toEqual([[savedNow], [savedNow]]);
-});
-
-it("says when it saved a review, and leaves what the server before said of one until it is taken up", async () => {
-  const write = vi.fn<(records: readonly ReviewLoop[]) => Promise<void>>().mockResolvedValue(undefined);
-  const loop: ReviewLoop = { ...TARGET, author: AUTHOR, reviewer: "", workspace: null, rounds: [], running: false, launches: 1 };
-  const kept = keepReviewLoops({
-    setAside: NOT_MOVED,
-    read: async () => [
-      { ...loop, savedAt: 5 },
-      { ...loop, pr: 9, savedAt: "x" },
-    ],
-    write,
-  });
-  expect(await kept.restore()).toEqual([{ ...loop, savedAt: 5 }]);
-  const before = Date.now();
-  kept.loops.set("new", { ...loop, pr: 8 });
-  kept.save();
-  await kept.idle();
-  const [old, made] = write.mock.calls[0]?.[0] ?? [];
-  expect([old?.savedAt, (made?.savedAt ?? 0) >= before]).toEqual([5, true]);
+  expect(write.mock.calls.map(([records]) => records)).toEqual([[loop], [loop]]);
 });
 
 it("saves no review whose first round has not gone out, and goes on after a write that failed", async () => {
