@@ -34,8 +34,9 @@ The pane's own process has to be there still, and a parent that is not listed is
 owner of the number would pass for the pane's child. A process whose start is unknown is
 left out with all below it, so only those are listed whose descent is certain.
 
-For a session that is opened again or has lost its terminal, nothing below its codex counts: a `codex exec` that the agent
-itself starts writes a conversation of its own.
+For a session that is opened again or has lost its terminal, only what the pane reaches through `cmd` and `node` counts, which
+is how an installed codex is started. Whatever else is on the way may be the agent itself, under any name, and a `codex exec`
+that the agent starts writes a conversation of its own.
 
 When a codex outside the session has the file open too, nothing is answered: which of the two only reads is not known.
 
@@ -45,6 +46,9 @@ PowerShell. A session without a terminal looks once a minute there for the same 
 ## Not covered
 
 - codex through its shared background server, as elsewhere.
-- A Windows that lets PowerShell compile no C# (Constrained Language Mode), or a codex whose program has another name: by
-  time, as before.
+- A Windows that lets PowerShell compile no C# (Constrained Language Mode), a codex whose program has another name, or one that
+  is started through a program other than `cmd` and `node`: by time, as before.
+- A batch file of the user's own as `CODEX_BIN` that runs `codex exec` before the interactive codex: a session recovered during
+  that command is tied to its conversation, as elsewhere. That a conversation began with `exec` does not refuse it, since a
+  person can resume such a one.
 - Muse and Antigravity on Windows.

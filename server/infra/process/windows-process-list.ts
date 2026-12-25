@@ -1,6 +1,5 @@
 // Every process with its parent and command line on Windows, which has no `ps`. Asked only when one question needs it: each
 // listing starts a PowerShell, too much for what polls `listProcessRows`.
-import path from "node:path";
 import { isRecord } from "../../../common/isRecord.js";
 import { runWindowsScript, UNIX_EPOCH_IN_FILETIME_MS } from "./windows-powershell.js";
 
@@ -14,9 +13,6 @@ export interface WindowsProcess {
   image: string;
   startedMs: number;
 }
-
-/** What the file of each codex program is named by, in any case. */
-export const CODEX_IMAGE_PREFIX = "codex";
 
 type Listed = Omit<WindowsProcess, "startedMs"> & { startedMs: number | null };
 
@@ -67,14 +63,14 @@ export function parseWindowsProcesses(stdout: string): WindowsProcess[] | null {
   );
 }
 
-const programName = (file: string): string => path.win32.parse(file).name.toLowerCase();
+// What stands between a pane and its codex: cmd for a batch file, and node for the script that npm installs.
+const LAUNCHER_IMAGES: ReadonlySet<string> = new Set(["cmd.exe", "node.exe"]);
 
-/** The same with nothing below a codex: what a codex starts, another codex included, is not that codex.
- *  `binary` is what the user has codex started by, which can have another name. */
-export function cutBelowCodex(rows: readonly WindowsProcess[], binary: string): WindowsProcess[] {
-  const isCodex = (image: string): boolean => image.toLowerCase().startsWith(CODEX_IMAGE_PREFIX) || programName(image) === programName(binary);
-  const codexes = new Set(rows.filter((row) => isCodex(row.image)).map((row) => row.pid));
-  return rows.map((row) => (codexes.has(row.ppid) ? { ...row, ppid: 0 } : row));
+/** The same with nothing below a program other than those. What an agent starts, another codex included, is not that agent,
+ *  and an agent can have any name. A codex that is started in another way is not found below its pane at all, on purpose. */
+export function cutBelowAgents(rows: readonly WindowsProcess[]): WindowsProcess[] {
+  const launchers = new Set(rows.filter((row) => LAUNCHER_IMAGES.has(row.image.toLowerCase())).map((row) => row.pid));
+  return rows.map((row) => (launchers.has(row.ppid) ? row : { ...row, ppid: 0 }));
 }
 
 /** Null too when one of `roots` is not there any more, or only its number is: whoever named them knew them at `knownAtMs`. */

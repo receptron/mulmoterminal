@@ -40,13 +40,17 @@ const NONE = new Set<string>();
 
 // As measured on psmux with an npm codex: the pane's cmd, node, codex. The other was started outside.
 const [PANE, NODE, OWN, OUTSIDE, HIDDEN] = [9444, 9448, 10012, 10264, 77];
+const IMAGES = new Map([
+  [PANE, "cmd.exe"],
+  [NODE, "node.exe"],
+]);
 const ROWS = [
   { pid: PANE, ppid: 9712, command: '"cmd.exe" /c codex' },
   { pid: NODE, ppid: PANE, command: "node codex.js" },
   { pid: OWN, ppid: NODE, command: '"C:\\npm\\codex.exe"' },
   { pid: OUTSIDE, ppid: 1, command: '"C:\\npm\\codex.exe"' },
   { pid: HIDDEN, ppid: 1, command: null },
-].map((row) => ({ ...row, image: row.pid === OWN || row.pid === OUTSIDE ? "codex.exe" : "other.exe", startedMs: 1 }));
+].map((row) => ({ ...row, image: IMAGES.get(row.pid) ?? "codex.exe", startedMs: 1 }));
 
 beforeEach(() => {
   asked.panes.mockReset().mockResolvedValue(new Map([[SID, [PANE]]]));
@@ -71,15 +75,13 @@ describe("the rollout that a session's codex has open", () => {
   });
 
   it.each([findOpenCodexRollout, findRolloutOfAgentPane])("is not asked of one started below a codex of another name (%o)", async (find) => {
-    vi.stubEnv("CODEX_BIN", "C:\\tools\\agent.exe");
     asked.processes.mockResolvedValue([
       { pid: PANE, ppid: 0, image: "cmd.exe", command: null, startedMs: 1 },
-      { pid: NODE, ppid: PANE, image: "agent.exe", command: null, startedMs: 1 },
+      { pid: NODE, ppid: PANE, image: "agent.v2.exe", command: null, startedMs: 1 },
       { pid: OWN, ppid: NODE, image: "codex.exe", command: "codex exec hi", startedMs: 1 },
     ]);
     await find(SID, ROOT, NONE);
     expect(asked.files.mock.calls[0]?.[0]).toEqual([PANE, NODE]);
-    vi.unstubAllEnvs();
   });
 
   it("is refused when another cell has it", async () => {

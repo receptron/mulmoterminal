@@ -109,6 +109,7 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
     ];
     const early = await holding("codex.exe", [files.shared]);
     betweenSharingMs = Date.now();
+    await vi.waitUntil(() => Date.now() > betweenSharingMs + 10);
     sharing = [early, await holding("codex-indexer.exe", [files.shared])];
   }, LIVE_TIMEOUT_MS);
 

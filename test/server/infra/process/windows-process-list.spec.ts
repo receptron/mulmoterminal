@@ -8,7 +8,7 @@ vi.mock("../../../../server/infra/process/windows-powershell.js", async (importO
   const actual = await importOriginal<typeof WindowsPowershell>();
   return { ...actual, runWindowsScript: (script: string) => answered() ?? actual.runWindowsScript(script) };
 });
-const { cutBelowCodex, listWindowsProcesses, parseWindowsProcesses } = await import("../../../../server/infra/process/windows-process-list.js");
+const { cutBelowAgents, listWindowsProcesses, parseWindowsProcesses } = await import("../../../../server/infra/process/windows-process-list.js");
 
 const parse = (rows: unknown) => parseWindowsProcesses(JSON.stringify(rows));
 
@@ -68,24 +68,18 @@ describe("parseWindowsProcesses", () => {
   });
 });
 
-describe("cutBelowCodex", () => {
-  it("leaves nothing below a codex, and what is above it as it is", () => {
-    const row = (pid: number, ppid: number, image: string) => ({ pid, ppid, image, command: null, startedMs: 1 });
-    const rows = [
-      row(1, 0, "cmd.exe"),
-      row(2, 1, "node.exe"),
-      row(3, 2, "Codex.exe"),
-      row(4, 3, "powershell.exe"),
-      row(5, 4, "codex.exe"),
-      row(6, 3, "codex.exe"),
-    ];
-    expect(cutBelowCodex(rows, "codex").map((cut) => cut.ppid)).toEqual([0, 1, 2, 0, 4, 0]);
-  });
+describe("cutBelowAgents", () => {
+  const cut = (...images: string[]) =>
+    cutBelowAgents(images.map((image, i) => ({ pid: i + 1, ppid: i, image, command: null, startedMs: 1 }))).map((row) => row.ppid);
 
-  it.each(["agent", "agent.exe", "C:\\tools\\AGENT.exe"])("knows a codex by the name the user has it started by (%s)", (binary) => {
-    const row = (pid: number, ppid: number, image: string) => ({ pid, ppid, image, command: null, startedMs: 1 });
-    const rows = [row(1, 0, "cmd.exe"), row(2, 1, "agent.exe"), row(3, 2, "powershell.exe"), row(4, 3, "agent-2.exe")];
-    expect(cutBelowCodex(rows, binary).map((cut) => cut.ppid)).toEqual([0, 1, 0, 3]);
+  it.each([
+    { how: "by npm", chain: ["cmd.exe", "Node.exe", "codex.exe"], parents: [0, 1, 2] },
+    { how: "by its own program", chain: ["codex.exe", "powershell.exe", "codex.exe"], parents: [0, 0, 0] },
+    { how: "by npm, with one that it started", chain: ["cmd.exe", "node.exe", "codex.exe", "cmd.exe", "codex.exe"], parents: [0, 1, 2, 0, 4] },
+    { how: "under another name, with one that it started", chain: ["CMD.EXE", "agent.v2.exe", "powershell.exe", "codex.exe"], parents: [0, 1, 0, 0] },
+    { how: "in a way that is not known", chain: ["launcher.exe", "codex.exe"], parents: [0, 0] },
+  ])("goes from the pane only through what starts an agent: $how", ({ chain, parents }) => {
+    expect(cut(...chain)).toEqual(parents);
   });
 });
 
