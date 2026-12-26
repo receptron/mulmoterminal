@@ -8,11 +8,12 @@ import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
 import { isAgentPaneAlone } from "../../../server/infra/process/tmux-key-route.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
-const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[], panes: "", asListed: () => {} }));
+const tmux = vi.hoisted(() => ({ held: null as string[] | null, sessions: [] as string[], panes: "", isPsmux: false, asListed: () => {} }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxAgentsHeld: async () => tmux.held,
   tmuxAgentPaneAlone: (_session: string, isRecorded: boolean) => isAgentPaneAlone(tmux.panes, isRecorded),
+  tmuxIsPsmux: () => tmux.isPsmux,
   tmuxHeldIfInstalled: async () => {
     tmux.asListed();
     return tmux.sessions;
@@ -177,6 +178,16 @@ it.each<[string, { panes: string; left?: boolean; terminal?: object }, boolean]>
   [tmux.panes, tmux.sessions] = [panes, left ? [reviewer] : []];
   expect(await reviewLoopsOnHost().closeIfAlone(reviewer, () => "closed")).toBe(isClosed ? "closed" : null);
   [tmux.panes, tmux.sessions] = ["", []];
+});
+
+it.each([
+  ["1|1|0", "closed"],
+  ["2|1|0", null],
+])("knows an agent that is alone under psmux by the count of panes alone: %s", async (panes, answer) => {
+  const reviewer = "c1d2e3f4-aaaa-4bbb-8ccc-ddddeeee0001";
+  [tmux.panes, tmux.sessions, tmux.isPsmux] = [panes, [reviewer], true];
+  expect(await reviewLoopsOnHost().closeIfAlone(reviewer, () => "closed")).toBe(answer);
+  [tmux.panes, tmux.sessions, tmux.isPsmux] = ["", [], false];
 });
 
 it("closes one that was started here as it is told", async () => {

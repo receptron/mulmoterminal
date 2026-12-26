@@ -6,7 +6,7 @@ import { perServerFile, readWhole, savedJsonFile } from "../infra/fs/saved-map.j
 import { heldSessions, isGoneOnHost, isOpenedAnew, noteAgentKept } from "../session/agents-at-work.js";
 import { turnReaderOf } from "../session/live-last-turn.js";
 import { keepForWork } from "../session/kept-for-work.js";
-import { tmuxAgentPaneAlone } from "../infra/process/tmux.js";
+import { tmuxAgentPaneAlone, tmuxIsPsmux } from "../infra/process/tmux.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import {
   devTerminalCwdsHydrated,
@@ -128,7 +128,8 @@ export function reviewLoopsOnHost(): KeptDeps {
   const offers = offersOf(isSaved);
   const fromBefore = new Set<string>();
   // A close ends all that is in the session. Without tmux that is the agent only.
-  const isAlone = (session: string): boolean => ptys.get(session)?.tmux === false || tmuxAgentPaneAlone(session, true);
+  // psmux starts no pane under the recorder, and only the count of panes tells there.
+  const isAlone = (session: string): boolean => ptys.get(session)?.tmux === false || tmuxAgentPaneAlone(session, !tmuxIsPsmux());
   const closeIfAlone: CloseIf = async (session, close) => {
     // Nothing is waited for between what allows a close and the close: that can change at any moment.
     if (!(fromBefore.has(session) && isOpenedAnew(session)) && isAlone(session)) return close();

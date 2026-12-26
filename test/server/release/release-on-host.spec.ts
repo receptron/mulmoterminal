@@ -101,19 +101,21 @@ it("writes down that the user ended the session of a release", async () => {
   await vi.waitFor(() => expect(JSON.parse(readFileSync(FILE, "utf8"))[0].overAtMs).toEqual(expect.any(Number)));
 });
 
-it.each<[string, boolean, boolean | null, number]>([
-  ["is in a turn", true, true, 0],
-  ["may be the user's", false, null, 0],
-  ["is idle and alone", false, true, 1],
-])("begins the next one beside the last session only once that is closed: it %s", async (_what, working, closed, spawns) => {
+it.each<[string, object, boolean | null, number, number]>([
+  ["is in a turn", { working: true }, true, 0, 0],
+  ["has left something running", { working: false, background: 1 }, true, 0, 0],
+  ["may be in a turn", { working: false, presumedIdle: true }, true, 0, 0],
+  ["may be the user's", { working: false }, null, 0, 1],
+  ["is idle and alone", { working: false }, true, 1, 1],
+])("begins the next one beside the last session only once that is closed: it %s", async (_what, state, closed, spawns, closes) => {
   writeFileSync(FILE, JSON.stringify([saved("o/r", "last", 0)]));
-  activity.set("last", { working } as never);
+  activity.set("last", state as never);
   closeIfAlone.mockResolvedValue(closed);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   startWith([]);
   await firstPass();
   expect(spawnIssueSession).toHaveBeenCalledTimes(spawns);
-  expect(closeIfAlone).toHaveBeenCalledTimes(working ? 0 : 1);
+  expect(closeIfAlone).toHaveBeenCalledTimes(closes);
 });
 
 it("does not wait for a turn that was cut short with its agent", async () => {

@@ -73,7 +73,7 @@ Then end your turn. The answer arrives as your next message.
 
 1. Check that the pull request's head is the one that was reviewed and passed. When it is another one, go back to step 3, and ask again. Then merge it the way the repository does
    (`gh pr merge <PR> -R <repo> --merge --match-head-commit <sha>` without a rule). When the default branch got other changes after you asked, they go out too: say so
-   in what you report, and when one of them changes what the user agreed to, ask again before the tag.
+   in what you report, and when one of them changes what the user agreed to, ask again before the tag. After a no there, do as after a no in step 1: the pull request is merged already.
 2. `git fetch`, check out the merge commit in your worktree, and tag it in the form of the earlier tags. Push the tag alone.
 3. When a workflow publishes it on the merge or the tag, there is nothing to hand over: watch that workflow, and go on with 4. When it publishes on the GitHub release, do 5 first, then 4.
    Otherwise, when the repository publishes a package: build what is needed, then ask with `askUser` for the publish. Give the exact command and

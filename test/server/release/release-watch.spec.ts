@@ -28,7 +28,7 @@ const world = () => {
     isClosed: (session: string) => closed.has(session),
     isQueueBusy: vi.fn(async () => false),
     newSessionId: () => `s${spawns() + 1}`,
-    close: vi.fn(async (session: string) => {
+    close: vi.fn<ReleaseWatchDeps["close"]>(async (session) => {
       running.delete(session);
       closed.add(session);
       return true;
@@ -304,4 +304,18 @@ it("keeps the session of a published release while it waits for an answer, also 
   deps.hasOpenQuestion.mockResolvedValue(false);
   await watch.pass();
   expect(watch.isAtRelease("s1")).toBe(false);
+});
+
+it("still takes the closing of a session for a not yet that it had to leave open before", async () => {
+  const { deps, boot, running, given, disk } = world();
+  await boot().pass();
+  given[0]?.assign();
+  running.clear();
+  const watch = boot();
+  deps.close.mockResolvedValueOnce(null);
+  await watch.pass();
+  expect(disk.runs?.[0]).toMatchObject({ session: "s1", isReplacing: false, overAtMs: null });
+  watch.noteEnded("s1");
+  await watch.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
 });

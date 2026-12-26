@@ -46,7 +46,11 @@ export interface ReleasesHost {
 }
 
 const hasTakenPrompt = (session: string): boolean => (promptCounts.get(session) ?? 0) > 0;
-const isInTurn = (session: string): boolean => isAtWorkOnHost(session) && activity.get(session)?.working === true;
+/** In a turn, or with something running that a turn has left, or it cannot be told. */
+const isBusy = (session: string): boolean => {
+  const now = activity.get(session);
+  return isAtWorkOnHost(session) && (now?.working === true || (now?.background ?? 0) > 0 || now?.presumedIdle === true);
+};
 
 const spawnOnHost =
   ({ spawnIssueSession }: ReleasesHost): ReleaseWatchDeps["spawn"] =>
@@ -93,7 +97,7 @@ export function releasesOnHost(host: ReleasesHost): () => void {
       isClosed: isSessionClosed,
       isQueueBusy: async (repo) => (await host.issues()).some((item) => item.repo.toLowerCase() === repo.toLowerCase() && AT_WORK.includes(item.state)),
       newSessionId: randomUUID,
-      close: async (session) => !isInTurn(session) && (await host.closeIfAlone(session)) === true,
+      close: async (session) => (isBusy(session) ? null : host.closeIfAlone(session)),
       spawn: spawnOnHost(host),
       now: () => Date.now(),
     },

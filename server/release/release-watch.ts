@@ -36,8 +36,8 @@ export interface ReleaseWatchDeps {
   isClosed: (session: string) => boolean;
   isQueueBusy: (repo: string) => Promise<boolean>;
   newSessionId: () => string;
-  /** Ends a session for good, with its cell and its question. False when it was left, for the user may be at work there, or it is not certain. */
-  close: (session: string) => Promise<boolean>;
+  /** Ends a session for good, with its cell and its question. Null when it was left, for somebody may be at work there; false when it is not certain. */
+  close: (session: string) => Promise<boolean | null>;
   /** `onAssigned` once its agent has said that it took the task. */
   spawn: (session: string, turn: string, onAssigned: () => void) => Promise<void>;
   now: () => number;
@@ -67,6 +67,8 @@ export function releaseTurn({ repo, dir }: DeclaredRelease, facts: ReleaseFacts,
   return `Use the ${RELEASE_SKILL} skill to prepare the next release of ${repo}. Its clone on this machine: ${dir}. ${last}${interrupted}`;
 }
 
+const noteUnsaved = (err: unknown): void => console.error(`[release] could not note what became of a session: ${messageOf(err)}`);
+
 type SavedRun = Pick<ReleaseRun, "session" | "overAtMs">;
 
 /** The sessions of releases that are not over, or still wait for an answer. */
@@ -94,14 +96,21 @@ function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, ses
     await saved.change((runs) => runs.set(key, run));
     sessions.kept.add(run.session);
     const goesOn = run.tries > 1;
-    await deps.spawn(run.session, releaseTurn(release, facts, goesOn), () => void change(key, run.session, (now) => ({ ...now, isAssigned: true })));
+    await deps.spawn(
+      run.session,
+      releaseTurn(release, facts, goesOn),
+      () => void change(key, run.session, (now) => ({ ...now, isAssigned: true })).catch(noteUnsaved),
+    );
     console.log(`[release] ${goesOn ? "goes on with" : "prepares"} the next release of ${release.repo} in session ${run.session}`);
   };
 
   // Two sessions on the one branch would each ask the user, and one could undo what the other does.
   const end = async (run: ReleaseRun): Promise<void> => {
-    if (!(await deps.close(run.session))) throw new Error(`its session ${run.session} could not be ended`);
-    sessions.letGo(run.session);
+    const isEnded = await deps.close(run.session);
+    if (isEnded) return sessions.letGo(run.session);
+    // One that was left is as before: it may go on, and the user may close it.
+    if (isEnded === null) await change(runKey(run.repo), run.session, (now) => ({ ...now, isReplacing: false }));
+    throw new Error(`its session ${run.session} ${isEnded === null ? "was left open, for somebody may be at work there" : "could not be ended"}`);
   };
 
   const begin = async (release: DeclaredRelease, state: ReleaseState): Promise<void> => {
@@ -173,11 +182,13 @@ export function createReleaseWatch(deps: ReleaseWatchDeps, savedRuns: readonly S
     },
     isAtRelease: (session) => sessions.kept.has(session),
     mayComeBack: async (session) => sessions.unsettled.has(session),
-    noteEnded: (session) =>
-      void saved.record((runs) => {
+    noteEnded: (session) => {
+      const noted = saved.record((runs) => {
         const [key, run] = [...runs].find(([, one]) => one.session === session && one.overAtMs === null && !one.isReplacing) ?? [];
         if (key !== undefined && run) runs.set(key, { ...run, overAtMs: deps.now() });
-      }),
+      });
+      noted.catch(noteUnsaved);
+    },
     stop: () => {
       isStopping = true;
       return saved.idle();
