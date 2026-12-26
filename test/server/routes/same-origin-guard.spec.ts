@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import type { NextFunction, Request, Response } from "express";
-import { needsSameOrigin, requestOriginAllowed, sameOriginGuard } from "../../../server/routes/same-origin-guard.js";
+import { needsSameOrigin, refuseForeignOrigin, requestOriginAllowed, sameOriginGuard } from "../../../server/routes/same-origin-guard.js";
 
 describe("needsSameOrigin", () => {
   it("gates every state-changing method", () => {
@@ -123,5 +123,31 @@ describe("requestOriginAllowed", () => {
     const predicate = vi.fn(() => true);
     requestOriginAllowed(request("POST", "/api/config"), predicate);
     expect(predicate).toHaveBeenCalledWith("http://evil.example", LAN_PEER);
+  });
+});
+
+describe("refuseForeignOrigin", () => {
+  const ask = (method: string, allowed: boolean) => {
+    const json = vi.fn();
+    const status = vi.fn(() => ({ json }));
+    const req = { method, path: "/api/config", headers: { origin: "http://evil.example" }, socket: {} } as unknown as Request;
+    const refused = refuseForeignOrigin(req, { status } as unknown as Response, () => allowed);
+    return { refused, status, json };
+  };
+
+  it("answers 403 and says the route must stop when the origin is refused", () => {
+    const { refused, status, json } = ask("POST", false);
+    expect(refused).toBe(true);
+    expect(status).toHaveBeenCalledWith(403);
+    expect(json).toHaveBeenCalledWith({ error: "forbidden origin" });
+  });
+
+  it.each([
+    ["an allowed origin", "POST", true],
+    ["a safe method", "GET", false],
+  ])("sends nothing for %s", (_what, method, allowed) => {
+    const { refused, status } = ask(method, allowed);
+    expect(refused).toBe(false);
+    expect(status).not.toHaveBeenCalled();
   });
 });

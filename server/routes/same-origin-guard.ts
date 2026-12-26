@@ -48,9 +48,15 @@ export function requestOriginAllowed(req: Request, isAllowedOrigin: OriginPredic
   return isAllowedOrigin(req.headers.origin, req.socket?.remoteAddress);
 }
 
+/** The same verdict, with the refusal sent: true when the request was answered with a 403 and the route must stop. */
+export function refuseForeignOrigin(req: Request, res: Response, isAllowedOrigin: OriginPredicate): boolean {
+  if (requestOriginAllowed(req, isAllowedOrigin)) return false;
+  res.status(403).json({ error: "forbidden origin" });
+  return true;
+}
+
 export function sameOriginGuard(isAllowedOrigin: OriginPredicate) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    if (requestOriginAllowed(req, isAllowedOrigin)) return next();
-    res.status(403).json({ error: "forbidden origin" });
+    if (!refuseForeignOrigin(req, res, isAllowedOrigin)) next();
   };
 }

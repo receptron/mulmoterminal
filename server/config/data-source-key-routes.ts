@@ -5,7 +5,7 @@ import { isRecord } from "../../common/isRecord.js";
 import { isDataSourceId } from "../../common/dataSources.js";
 import { checkDataSourceKeyInput } from "../../common/dataSourceKeys.js";
 import { requestBody } from "../routes/requestBody.js";
-import { requestOriginAllowed, type OriginPredicate } from "../routes/same-origin-guard.js";
+import { refuseForeignOrigin, type OriginPredicate } from "../routes/same-origin-guard.js";
 import type { DataSourceKeyStore } from "./data-source-keys.js";
 
 export const DATA_SOURCE_KEYS_API = "/api/data-source-keys";
@@ -22,11 +22,7 @@ function failed(res: Response, cause: unknown, what: string): void {
 }
 
 export function mountDataSourceKeyRoutes(app: Express, { isAllowedOrigin, store }: DataSourceKeyRouteOptions): void {
-  const forbidden = (req: Request, res: Response): boolean => {
-    if (requestOriginAllowed(req, isAllowedOrigin)) return false;
-    res.status(403).json({ error: "forbidden origin" });
-    return true;
-  };
+  const forbidden = (req: Request, res: Response): boolean => refuseForeignOrigin(req, res, isAllowedOrigin);
   const sendStatuses = async (res: Response): Promise<void> => {
     res.json({ sources: await store.statuses() });
   };

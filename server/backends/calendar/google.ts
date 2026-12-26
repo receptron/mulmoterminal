@@ -24,7 +24,7 @@ import {
   type GoogleAuthFlow,
 } from "@mulmoclaude/core/google";
 import { hostLogger } from "../hostLogger.js";
-import { requestOriginAllowed } from "../../routes/same-origin-guard.js";
+import { refuseForeignOrigin } from "../../routes/same-origin-guard.js";
 
 export function initGoogleBackend(): void {
   configureGoogleHost({ log: hostLogger });
@@ -82,11 +82,7 @@ async function readStatus(deps: GoogleRouteDeps): Promise<GoogleStatus> {
 // it, any site the user visits could POST /unlink and silently drop their account link.
 // GET /status is exempt via requestOriginAllowed — see #1094.
 export function mountGoogleRoutes(app: Express, { isAllowedOrigin }: GoogleRouteOptions, deps: GoogleRouteDeps = liveDeps): void {
-  const forbidden = (req: Request, res: Response): boolean => {
-    if (requestOriginAllowed(req, isAllowedOrigin)) return false;
-    res.status(403).json({ error: "forbidden origin" });
-    return true;
-  };
+  const forbidden = (req: Request, res: Response): boolean => refuseForeignOrigin(req, res, isAllowedOrigin);
 
   app.get("/api/google/status", async (req: Request, res: Response) => {
     if (forbidden(req, res)) return;
