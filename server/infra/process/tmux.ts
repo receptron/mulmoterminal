@@ -53,13 +53,13 @@ import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "..
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
 import { readTextOrNull } from "./readTextOrNull.js";
 import { captureHistory, HISTORY_LIMIT_LINES } from "./tmux-history.js";
+import { panesBySession, parseTmuxPanePids, SESSION_PREFIX } from "./tmux-pane-pids.js";
 import { PANE_MODE_FORMAT, parsePaneModeState, type PaneModeState } from "./tmux-pane-mode.js";
 import { WINDOWS_POWERSHELL_SEGMENTS, windowsSystemTool } from "./windows-powershell.js";
 import { PANE_EXIT_DIR_SEGMENTS, SESSION_AGENT_ENV, paneExitWrapped } from "./tmux-pane-exit.js";
 
 // Per HOME, so a server started on another one never sweeps or reconfigures this one's sessions (#3039).
 const SERVER_SOCKET = `mulmoterminal${HOME_SCOPE_SUFFIX}`;
-const SESSION_PREFIX = "mt-";
 const CONF_FILE = path.join(os.homedir(), ".mulmoterminal", "tmux.conf");
 
 const tmux = (args: string[]) => spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args]);
@@ -939,19 +939,6 @@ export async function tmuxSessionActivityAsync(): Promise<Map<string, number> | 
   return r.status === 0 ? parseTmuxSessionActivity(r.stdout) : null;
 }
 
-/** Parse `#{pane_pid} #{session_name}` rows into pane pid -> our session id. Split out so the
- *  format, which is the one thing that can silently change under us, is asserted by a spec. */
-export function parseTmuxPanePids(stdout: string): Map<number, string> {
-  const panes = new Map<number, string>();
-  for (const line of stdout.split("\n")) {
-    const [pid, name] = line.trim().split(/\s+/, 2);
-    const numeric = Number(pid);
-    if (!Number.isInteger(numeric) || numeric <= 0 || !name?.startsWith(SESSION_PREFIX)) continue;
-    panes.set(numeric, name.slice(SESSION_PREFIX.length));
-  }
-  return panes;
-}
-
 /**
  * The root process of every pane, keyed to the session it belongs to.
  *
@@ -978,10 +965,7 @@ export async function tmuxPanePidsAsync(): Promise<Map<number, string> | null> {
 async function panePidsBySession(format: string, linesOf = (stdout: string): string => stdout): Promise<Map<string, number[]> | null> {
   const r = await tmuxAsync(["list-panes", "-a", "-F", format]);
   if (tmuxHoldsNothing(r)) return new Map<string, number[]>();
-  if (r.status !== 0) return null;
-  const bySession = new Map([...parseTmuxPanePids(r.stdout).values()].map((id): [string, number[]] => [id, []]));
-  parseTmuxPanePids(linesOf(r.stdout)).forEach((id, pid) => bySession.get(id)?.push(pid));
-  return bySession;
+  return r.status === 0 ? panesBySession(r.stdout, linesOf(r.stdout)) : null;
 }
 
 /** The same listing grouped by session. `ofAgents` leaves out a shell that the user has beside the agent. */
