@@ -204,6 +204,7 @@ npx mulmoterminal@latest    # → http://localhost:34567 が開く
 1. [はじめに — 起動するまで](getting-started.html)（**インストールと起動はここだけで完結**）
 2. [基本編 — グリッドで今できること](basics.html)
    - [セルの並び順](ordering.html)（対応待ちを先に・手動・プロジェクトの優先度）
+   - [MulmoOffice](office.html)（ターミナルを使わずに、文書・表・スライドを作る）
 3. [よくある質問（FAQ）](faq.html)（既存セッション・Windows・トークン代・他ツールとの違い）
 4. [応用編 — シナリオ別の使い方](scenarios.html)
 5. [機能一覧](features.html)（4 本柱で整理）
@@ -213,6 +214,7 @@ npx mulmoterminal@latest    # → http://localhost:34567 が開く
 7. [git worktree で作業を分ける](worktree.html)（1 つのリポジトリを、ぶつからずに複数のエージェントで）
    - [issue をエージェントに渡して merge まで](issue-to-merge.html)（一つでもいくつでも。実装、別のセッションでのレビュー、merge）
    - [「まとめ」の画面だけで進める](overview.html)（やってほしいことを書き、聞かれたことに答える。あとはマージまで進む）
+   - [エージェントが作ったファイルを見る](agent-files.html)（直前の返答、成果物のボタン、プレビュー）
 8. [セル同士を会話させる](conversation.html)（1往復の受け渡し・円卓・部屋）
 9. [設定方法](config.html)（設定画面・`config.json`・`.mulmoterminal.json`）
    - [ヘッダーをカスタマイズする](header.html)（自分のボタンとチップを最初から）と、[ヘッダーのリファレンス](header-reference.html)（変数・`when`・マージ）
@@ -224,7 +226,9 @@ npx mulmoterminal@latest    # → http://localhost:34567 が開く
     - [設計図（試験中）](blueprints.html)（試してくれる人向けの案内）
     - [MulmoCast の動画](mulmocast.html)（Remotion の場面）
     - [プラグインを入れる](installed-plugins.html)（npm や GitHub の gui-chat-protocol プラグインを足す。MulmoClaude と共有）
+    - [決まった時刻に動かす](automations.html)（スキルに一行足して、毎朝のまとめや点検を自動で）
 14. [GitHub — PR / Issue 横断ビュー](github.html)（登録リポの未マージ PR と Issue を 1 画面で）
+    - [インサイト](insights.html)（リポジトリの状態を月ごとのグラフで見て、ボトルネックを調べる）
 15. [OpenRouter で別のモデルを使う](providers.html)（Kimi / DeepSeek / Gemini などを実測データつきで選ぶ）
 16. [複数の契約を並べて使う](accounts.html)（ベータ: 一部のセルを 2 つ目の Claude Code / Codex のログインで動かし、その使用枠もツールバーに出す）
     - [$200 の契約を複数使って、止まらずにバイブコーディング](token-rotation.html)（複数の Claude の契約を登録し、新しいセッションをいちばん余裕のある契約で始め、動いているセッションも自分で移せる）

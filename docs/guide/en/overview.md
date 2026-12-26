@@ -174,12 +174,12 @@ shows up as issues. Nothing moves while the computer sleeps or MulmoTerminal is 
 | What you see | What to do |
 |---|---|
 | You sent a request and no issues appear | If it said "Received", wait a little and look for a card at the top. If your text is still in the box, look at the Claude cell that started. When it asks something, such as whether you trust the folder, answer. See that no issues have appeared, then send again |
-| You are asked about missing review settings | Step 3 of [the setup](#setup) is not done. Say that they may be added, or write them yourself. If you have written them, see whether they are in another folder of the same repository, or whether **Settings → Directory settings** shows `review` under "Dropped as invalid" |
+| You are asked about missing review settings | Step 3 of [the setup](#setup) is not done. Say that they may be added, or write them yourself. If you have written them, see whether they are in another folder of the same repository, or whether **Settings → Directory settings** shows anything under "Dropped as invalid" or "Not settings this app reads" |
 | An issue stays at "Next, once a place is free" | It waits for the ones before it. See whether one of them has a card at the top and waits for you. When there is a reason under the issue, read that too |
 | "Your answer was not typed in" | That terminal is scrolled back, split, has another question open, or is not running. Put it right through **Open the terminal**, then answer again |
 | An agent asks something in its text, and there is no card | A question that is only written at the end of a reply is not listed here. Answer it in its cell |
 | You want to take a request back | Before it starts, ask for it in a cell you newly open in the workspace: "Take #15 out of the queue". When it is in progress, close its cell, then press **Take it off the list** on the card that appears after about a minute. The issue and any pull request on GitHub, and the working folder, stay: close or delete them yourself if you do not want them |
-| No release is prepared | It looks every 30 minutes, and only at repositories you may push to. It mostly waits while the queue works on that repository. See also whether **Settings → Directory settings** shows `release` under "Dropped as invalid" |
+| No release is prepared | It looks every 30 minutes, and only at repositories you may push to. It mostly waits while the queue works on that repository. See also whether **Settings → Directory settings** shows anything under "Dropped as invalid" or "Not settings this app reads" |
 
 ## More {#more}
 
