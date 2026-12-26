@@ -65,6 +65,7 @@ import type { SessionOccupancy } from "../../common/sessionOccupancy.js";
 import type { SessionRunning } from "../../common/sessionRunning.js";
 import { tmuxAttachedCountsAsync, tmuxHeldSessionIdsAsync } from "../infra/process/tmux.js";
 import { listCodexSessions } from "../agents/codex/codex-sessions.js";
+import { codexSessionName } from "../agents/codex/codex-session-name.js";
 import { listCopilotSessionsForCwd } from "../agents/copilot/copilot-sessions.js";
 import { listCursorSessionsForCwd } from "../agents/cursor/cursor-sessions.js";
 import { antigravityBrainRoot } from "../agents/antigravity/antigravity-session.js";
@@ -138,11 +139,12 @@ async function agentTitleFields(cwd: string, id: string, agent: SessionAgent): P
   return { agentTitle: title, agentTitleKind: title === null ? null : agentTitleKind(agent) };
 }
 
-// The name `/rename` gave the session: claude's came out of the fold, agy's is in a file of its own.
-// agy also writes its own title there, and nothing marks which is which, so both are shown as the name.
-// `undefined` is agy's "could not tell", which the response carries by leaving the field out.
+// The name `/rename` gave the session: claude's came out of the fold, codex's and agy's are in files of their own.
+// Those two also write a title of their own there, and nothing marks which is which, so both are shown as the name.
+// `undefined` is their "could not tell", which the response carries by leaving the field out.
 async function renamedTitle(id: string, agent: SessionAgent, claudeSummary: SessionSummary): Promise<string | null | undefined> {
   if (agent === "claude") return claudeSummary.customTitle;
+  if (agent === "codex") return codexSessionName(id);
   if (agent !== "antigravity") return null;
   await antigravityConversationsHydrated;
   return antigravityConversationName(antigravityBrainRoot(), antigravityConversations.get(id)?.conversationId ?? id);

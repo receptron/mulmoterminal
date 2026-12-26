@@ -107,6 +107,7 @@ import RoundTableMenu from "./RoundTableMenu.vue";
 import { outcomeMessage } from "../composables/exchangeRules";
 import { worktreeFailureMessage, worktreeRequestFailure } from "./cellChromeRules";
 import { isRecord } from "../../common/isRecord";
+import { isSessionNameEvent, SESSION_NAME_CHANNEL } from "../../common/sessionNameChannel";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
@@ -422,6 +423,7 @@ const cellChips = computed<CellChipView[]>(() => {
 
 const { subscribe, onReconnect } = usePubSub();
 let unsubscribe: (() => void) | null = null;
+let unsubscribeName: (() => void) | undefined;
 let offReconnect: (() => void) | null = null;
 
 interface ActivityMsg {
@@ -441,9 +443,9 @@ const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "object" &&
 let activityGen = 0;
 // Bumped by the pushes that say what the prompt is, "there is none" (null) included. Not all of them do.
 let promptGen = 0;
-// Bumped when a `/clear` ends the conversation. A detail read that began before it describes the
-// ended conversation, so its name must not be applied after it.
-let clearGen = 0;
+// Bumped when the name changes under a detail read: a `/clear` ends the conversation it was given to,
+// or the server says what it is now. The name a read began before that carries must not be applied.
+let nameGen = 0;
 // Seeds also overlap each other — mount racing a reconnect, or reconnect flaps. Only the
 // newest may apply; an older one, even resolving last, describes a moment already overtaken.
 let latestSeed = 0;
@@ -458,7 +460,7 @@ function applyActivity(d: ActivityPush) {
   // `/clear` publishes an empty prompt (hook-routes.ts), and the name was given to the conversation
   // it ended. Waiting for the next fetch would leave the old name on an idle cell.
   if (d.lastPrompt === "") {
-    clearGen++;
+    nameGen++;
     customTitle.value = null;
   }
   const next = applyActivityPush(
@@ -570,7 +572,7 @@ async function loadInitial(id: string) {
   clearTimeout(peerRetryTimer);
   const badgeReq = ++latestBadgeReq;
   const genBeforeFetch = activityGen;
-  const clearGenBeforeFetch = clearGen;
+  const nameGenBeforeFetch = nameGen;
   const promptGenBeforeFetch = promptGen;
   const data = await fetchSessionDetail(id);
   // A newer seed superseded this one while it was in flight: its answer is the current one,
@@ -587,7 +589,7 @@ async function loadInitial(id: string) {
     applyBadges(data);
     // The name is read off the transcript like the badges, and can change between two reads, so it
     // follows their token: an older read resolving late must not put a name back.
-    if (clearGen === clearGenBeforeFetch) applyCustomTitle(data);
+    if (nameGen === nameGenBeforeFetch) applyCustomTitle(data);
     applyPeerName(data);
   }
   // Not guarded by either token: it is a fact about how the session began, so every answer for
@@ -601,11 +603,11 @@ async function refreshUsage() {
   const id = sessionId.value;
   if (!id) return;
   const badgeReq = ++latestBadgeReq;
-  const clearGenBeforeFetch = clearGen;
+  const nameGenBeforeFetch = nameGen;
   const data = await fetchSessionDetail(id);
   if (!data || badgeReq !== latestBadgeReq) return;
   applyBadges(data);
-  if (clearGen === clearGenBeforeFetch) applyCustomTitle(data);
+  if (nameGen === nameGenBeforeFetch) applyCustomTitle(data);
   applyPeerName(data);
 }
 
@@ -665,6 +667,11 @@ let badgePoll: ReturnType<typeof setInterval> | null = null;
 if (isRemote && props.remoteHost) useRemoteCellActivity(props.remoteHost, sessionId, applyActivity);
 
 onMounted(() => {
+  unsubscribeName = subscribe(SESSION_NAME_CHANNEL, (d) => {
+    if (isRemote || !isSessionNameEvent(d) || d.sessionId !== sessionId.value) return;
+    nameGen++;
+    customTitle.value = d.name;
+  });
   unsubscribe = subscribe("sessions", (d) => {
     if (isRemote || !isActivityMsg(d) || d.id !== sessionId.value) return;
     applyActivity(d);
@@ -687,6 +694,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   unsubscribe?.();
+  unsubscribeName?.();
   unsubscribeCanvas?.();
   offReconnect?.();
   if (badgePoll) clearInterval(badgePoll);

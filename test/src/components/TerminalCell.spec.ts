@@ -17,11 +17,13 @@ import { launchMcpGroupsEn } from "../../../src/i18n/launchMcpGroups/en";
 // Capture the "sessions" pub/sub callback and the reconnect handler so tests can push
 // activity and simulate a dropped-then-restored socket directly.
 let captured: ((data: unknown) => void) | null = null;
+let capturedName: ((data: unknown) => void) | null = null;
 let reconnect: (() => void) | null = null;
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({
-    subscribe: (_channel: string, cb: (data: unknown) => void) => {
-      captured = cb;
+    subscribe: (channel: string, cb: (data: unknown) => void) => {
+      if (channel === "session-name") capturedName = cb;
+      else captured = cb;
       return () => {};
     },
     onReconnect: (cb: () => void) => {
@@ -1403,6 +1405,67 @@ describe("TerminalCell", () => {
     await flushPromises();
     await nextTick();
     expect(promptText(w)).toBe(id.slice(0, 8));
+  });
+
+  // #4367: a codex `/rename` starts and ends no turn, so the server says it on a channel of its own.
+  it("takes a new name from the name channel, over a detail read that began before it, and drops a removed one", async () => {
+    const id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    const gate = deferred<boolean>();
+    globalThis.fetch = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes("/api/sessions")) return { ok: true, json: async () => ({ sessions: [] }) };
+      if (u.includes(`/api/session/${id}`)) {
+        await gate.promise;
+        return { ok: true, json: async () => ({ working: false, waiting: false, lastPrompt: "p", customTitle: "Old name" }) };
+      }
+      return { ok: true, json: async () => ({ working: false, waiting: false, lastPrompt: null }) };
+    }) as unknown as typeof fetch;
+
+    const w = mountCell(id, { initialAgent: "codex" }); // the seed is in flight
+    capturedName?.({ sessionId: id, name: "New name" });
+    gate.resolve(true);
+    await flushPromises();
+    await nextTick();
+    expect(promptText(w)).toBe("New name");
+
+    capturedName?.({ sessionId: "cccccccc-cccc-cccc-cccc-cccccccccccc", name: "Someone else's" });
+    capturedName?.({ sessionId: id, name: 7 });
+    capturedName?.({ sessionId: id });
+    await nextTick();
+    expect(promptText(w)).toBe("New name");
+
+    capturedName?.({ sessionId: id, name: null });
+    await nextTick();
+    expect(promptText(w)).toBe("p");
+  });
+
+  it("keeps a pushed name over the read a turn's end began before it", async () => {
+    const id = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+    const turnEnd = deferred<boolean>();
+    let reads = 0;
+    globalThis.fetch = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes("/api/sessions")) return { ok: true, json: async () => ({ sessions: [] }) };
+      if (u.includes(`/api/session/${id}`)) {
+        reads += 1;
+        if (reads > 1) await turnEnd.promise;
+        return { ok: true, json: async () => ({ working: false, waiting: false, lastPrompt: "p", customTitle: "Old name" }) };
+      }
+      return { ok: true, json: async () => ({ working: false, waiting: false, lastPrompt: null }) };
+    }) as unknown as typeof fetch;
+
+    const w = mountCell(id, { initialAgent: "codex" });
+    await flushPromises();
+    captured?.({ id, working: true, waiting: false, lastPrompt: "p" });
+    await nextTick();
+    captured?.({ id, working: false, waiting: false, lastPrompt: "p" });
+    await nextTick();
+    expect(reads).toBeGreaterThan(1);
+    capturedName?.({ sessionId: id, name: "New name" });
+    turnEnd.resolve(true);
+    await flushPromises();
+    await nextTick();
+    expect(promptText(w)).toBe("New name");
   });
 
   it("does not let an older detail read put back a name a newer one removed", async () => {

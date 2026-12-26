@@ -11,13 +11,13 @@ import { invalidateDirConfig } from "../../../src/composables/useDirConfig";
 import { dirKeyOf } from "../../../src/composables/dirAddress";
 import { requestCellAction } from "../../../src/composables/useCellAction";
 
-const subscribedTo = vi.hoisted(() => ({ channels: [] as string[], handlers: new Map<string, (data: unknown) => void>() }));
+const subscribedTo = vi.hoisted(() => ({ channels: [] as string[], ended: [] as string[], handlers: new Map<string, (data: unknown) => void>() }));
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({
     subscribe: (channel: string, handler: (data: unknown) => void) => {
       subscribedTo.channels.push(channel);
       subscribedTo.handlers.set(channel, handler);
-      return () => {};
+      return () => void subscribedTo.ended.push(channel);
     },
     onReconnect: () => () => {},
   }),
@@ -101,7 +101,10 @@ beforeEach(() => {
 
 const runSend = (): boolean => requestCellAction("cell-1", "terminal-send-turn");
 
-const mountCell = (remoteHost: string | null, launch: { initialSessionId: string | null; autoStart?: boolean } = { initialSessionId: SESSION }) =>
+const mountCell = (
+  remoteHost: string | null,
+  launch: { initialSessionId: string | null; autoStart?: boolean; initialAgent?: "codex" } = { initialSessionId: SESSION },
+) =>
   mount(TerminalCell, {
     props: {
       ...launch,
@@ -441,5 +444,30 @@ describe("a cell whose remote host is no longer configured", () => {
     await flushPromises();
     expect(requested.filter((url) => url.includes("/api/remote-hosts"))).toEqual([]);
     expect(passed.remoteHost).toEqual([null]);
+  });
+});
+
+// #4367: this server's names are about its own sessions, whatever id a remote cell carries.
+describe("the name channel", () => {
+  const CODEX_CELL = { initialSessionId: SESSION, initialAgent: "codex" } as const;
+
+  it.each([
+    ["lx", false],
+    [null, true],
+  ])("of this server, for a cell on %s: applied %s", async (host, applied) => {
+    const w = mountCell(host, CODEX_CELL);
+    await flushPromises();
+    subscribedTo.handlers.get("session-name")?.({ sessionId: SESSION, name: "Named here" });
+    await nextTick();
+    expect(w.text().includes("Named here")).toBe(applied);
+    w.unmount();
+  });
+
+  it("is left when the cell goes", async () => {
+    const w = mountCell(null, CODEX_CELL);
+    await flushPromises();
+    subscribedTo.ended = [];
+    w.unmount();
+    expect(subscribedTo.ended).toContain("session-name");
   });
 });

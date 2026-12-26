@@ -2799,7 +2799,9 @@ preference:
 2. else the name the user gave with `/rename` (the latest `custom-title` record; an
    empty one clears it). An Antigravity cell's comes from agy's own
    `annotations/<conversationId>.pbtxt` instead, which agy also fills with a title of its own
-   after the first reply — the two cannot be told apart, so either is shown,
+   after the first reply — the two cannot be told apart, so either is shown. A Codex cell's comes
+   from `$CODEX_HOME/session_index.jsonl` (the last entry for its thread), which Codex also fills
+   with a name of its own; that one is shown too,
 3. else a live **AI title** the server generated for the session this run (see below),
 4. else the latest `ai-title` record's `aiTitle` (e.g. written by MulmoClaude),
 5. else the latest `last-prompt` record's `lastPrompt`,

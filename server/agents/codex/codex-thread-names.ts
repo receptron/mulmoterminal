@@ -1,7 +1,7 @@
-// The name a user gave a codex session with `/rename`.
+// The name of a codex session: what the user gave it with `/rename`, or what codex named it itself.
 //
 // It is not in the rollout. codex appends it to `$CODEX_HOME/session_index.jsonl`, one
-// `{id, thread_name, updated_at}` per rename, and resolves a name by taking the LAST non-empty
+// `{id, thread_name, updated_at}` per naming, and resolves a name by taking the LAST non-empty
 // entry for an id (`find_thread_names_by_ids` in codex-rs/rollout/src/session_index.rs). Clearing
 // a name is not an empty entry — codex rewrites the file without those lines — so this file is
 // append-only nearly always and occasionally SHORTER than it was.
@@ -12,6 +12,7 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { forEachJsonlRecord } from "../../infra/fs/jsonl-file.js";
+import { presenceOfStatError } from "../../session/transcript/mark-prune.js";
 
 const SESSION_INDEX_FILE = "session_index.jsonl";
 
@@ -43,45 +44,74 @@ export function foldThreadNames(docs: readonly Record<string, unknown>[]): Map<s
  *  root, as `join(home, "sessions")`, so the parent IS the home — pinned by a spec next door. */
 export const codexHomeOf = (sessionsRoot: string): string => path.dirname(sessionsRoot);
 
-// Re-read only when the file itself changed. The listing this feeds is polled while a user is
-// picking a session, and a rename is rare enough that almost every one of those requests can be
-// answered by a single stat.
-let cached: { file: string; size: number; mtime_ms: number; names: ReadonlyMap<string, string> } | null = null;
+// Re-read only when the file itself changed. The listing and the name watch both poll this, and a
+// rename is rare enough that almost every one of those reads can be answered by a single stat.
+// One entry per codex home: with a second login configured, sessions of both are read in turn.
+interface IndexStamp {
+  size: number;
+  mtime_ms: number;
+}
+const cache = new Map<string, IndexStamp & { names: ReadonlyMap<string, string> }>();
+// The scan under way per file, shared by everyone who saw the same file: the watch asks for every
+// running session at once.
+const scans = new Map<string, IndexStamp & { names: Promise<ReadonlyMap<string, string> | undefined> }>();
 
 const EMPTY: ReadonlyMap<string, string> = new Map();
 
-/** Every `/rename` codex has recorded, by thread id. Empty when the file is absent — a codex old
- *  enough not to write one, or a user who has never renamed anything. */
-export async function readThreadNames(codexHome: string): Promise<ReadonlyMap<string, string>> {
+/** The names in one home's index: empty when there is no such file, undefined when it could not be
+ *  read and no earlier read of it is left. */
+async function readIndex(codexHome: string): Promise<ReadonlyMap<string, string> | undefined> {
   const file = path.join(codexHome, SESSION_INDEX_FILE);
-  const stamp = await statOf(file);
-  if (!stamp) {
-    if (cached?.file === file) cached = null;
+  const stamp = await stampOf(file);
+  if (stamp === "absent") {
+    cache.delete(file);
     return EMPTY;
   }
-  if (cached && cached.file === file && cached.size === stamp.size && cached.mtime_ms === stamp.mtime_ms) return cached.names;
+  const cached = cache.get(file);
+  if (stamp === "unknown") return cached?.names;
+  if (cached && cached.size === stamp.size && cached.mtime_ms === stamp.mtime_ms) return cached.names;
+  const running = scans.get(file);
+  if (running && running.size === stamp.size && running.mtime_ms === stamp.mtime_ms) return running.names;
+  const scan = { ...stamp, names: scanIndex(file, stamp, cached?.names) };
+  scans.set(file, scan);
+  try {
+    return await scan.names;
+  } finally {
+    if (scans.get(file) === scan) scans.delete(file);
+  }
+}
+
+async function scanIndex(file: string, stamp: IndexStamp, before: ReadonlyMap<string, string> | undefined): Promise<ReadonlyMap<string, string> | undefined> {
   const names = new Map<string, string>();
   try {
     await forEachJsonlRecord(file, (doc) => foldThreadName(names, doc));
   } catch {
     // Unreadable mid-scan: keep whatever the last complete read said rather than blanking every
     // renamed row until the next change to the file.
-    return cached?.file === file ? cached.names : EMPTY;
+    return before;
   }
-  cached = { file, ...stamp, names };
+  cache.set(file, { ...stamp, names });
   return names;
 }
 
-/** Forgets the memoised index. For specs, which write a new one per temp directory. */
-export const resetThreadNameCache = (): void => {
-  cached = null;
-};
+/** Every name codex has recorded, by thread id. Empty when the file is absent — a codex old
+ *  enough not to write one, or a user who has never renamed anything — or cannot be read. */
+export const readThreadNames = async (codexHome: string): Promise<ReadonlyMap<string, string>> => (await readIndex(codexHome)) ?? EMPTY;
 
-async function statOf(file: string): Promise<{ size: number; mtime_ms: number } | null> {
+/** One thread's name: null when it has none, undefined when the index could not be read. */
+export async function readThreadName(codexHome: string, threadId: string): Promise<string | null | undefined> {
+  const names = await readIndex(codexHome);
+  return names && (names.get(threadId) ?? null);
+}
+
+/** Forgets the memoised indexes. For specs, which write a new one per temp directory. */
+export const resetThreadNameCache = (): void => cache.clear();
+
+async function stampOf(file: string): Promise<IndexStamp | "absent" | "unknown"> {
   try {
     const { size, mtimeMs } = await stat(file);
     return { size, mtime_ms: mtimeMs };
-  } catch {
-    return null;
+  } catch (err) {
+    return presenceOfStatError(err) === "absent" ? "absent" : "unknown";
   }
 }

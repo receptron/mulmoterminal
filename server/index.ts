@@ -86,6 +86,8 @@ import { initScheduling } from "./backends/scheduler/scheduler-boot.js";
 import { listProjectRoots } from "./infra/fs/project-root.js";
 import { createSessionLifecycle, holdsWidthNow, SESSIONS_CHANNEL } from "./session/lifecycle.js";
 import { PROMPT_SUBMITTED_CHANNEL, type PromptSubmittedEvent } from "../common/promptChannel.js";
+import { SESSION_NAME_CHANNEL } from "../common/sessionNameChannel.js";
+import { startCodexNameWatch } from "./session/activity/codex-name-watch.js";
 import { PTY_OPENED_CHANNEL, type PtyOpenedEvent } from "../common/ptyOpenedChannel.js";
 import { onPtyRegistered } from "./session/pty/pty-register.js";
 import { publishCellClosesOn } from "./session/cell-close-announce.js";
@@ -493,6 +495,7 @@ pubsub = createPubSub(listeners, isAllowedOrigin);
 onPtyRegistered((sessionId, entry) => pubsub?.publish(PTY_OPENED_CHANNEL, { sessionId, cwd: entry.cwd } satisfies PtyOpenedEvent));
 publishCellClosesOn((channel, data) => pubsub?.publish(channel, data));
 publishUnplacedOn((channel, data) => pubsub?.publish(channel, data));
+startCodexNameWatch((event) => pubsub?.publish(SESSION_NAME_CHANNEL, event));
 // The remote hosts' session rows onto this pub/sub (#3506), for the dots and sounds of remote cells.
 const remoteSessionsRelay = configuredRemoteSessionsRelay((channel, data) => pubsub?.publish(channel, data));
 followRemoteSessionChannels(pubsub, remoteSessionsRelay);
