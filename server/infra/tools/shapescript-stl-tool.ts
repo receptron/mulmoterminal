@@ -10,18 +10,11 @@
 //
 // A HOST tool rather than a plugins.json entry for the reason the USDZ tool is:
 // it needs the workspace artifacts root, which a plugin is not handed.
-import path from "node:path";
-import {
-  executeExportShapeScriptStl,
-  EXPORT_STL_DESCRIPTION,
-  EXPORT_STL_PROMPT,
-  EXPORT_STL_SCHEMA,
-  EXPORT_STL_TOOL_NAME,
-  toArtifactsRelative,
-} from "@gui-chat-plugin/shapescript";
+import { executeExportShapeScriptStl, EXPORT_STL_DESCRIPTION, EXPORT_STL_PROMPT, EXPORT_STL_SCHEMA, EXPORT_STL_TOOL_NAME } from "@gui-chat-plugin/shapescript";
 import type { ToolDefinition } from "gui-chat-protocol";
-import { artifactsFileOps, artifactsRoot } from "../../backends/plugins/artifacts.js";
+import { artifactsFileOps } from "../../backends/plugins/artifacts.js";
 import { shapeScriptByPath } from "../../backends/files/openPath.js";
+import { withAbsolutePath, type ExportedFile } from "./shapescript-exported-file.js";
 
 export const EXPORT_SHAPE_SCRIPT_STL: ToolDefinition = {
   type: "function",
@@ -38,11 +31,6 @@ export const EXPORT_SHAPE_SCRIPT_STL: ToolDefinition = {
  *  directories, where the package's workspace-relative `artifacts/shapes/x.stl`
  *  names nothing. Only the path in the package's message is replaced, so the agent
  *  sees one path and everything else the package reports. */
-export async function runExportShapeScriptStl(args: Record<string, unknown>): Promise<{ message: string; filePath: string }> {
-  const { filePath, message } = await executeExportShapeScriptStl({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args);
-  const absolute = path.join(artifactsRoot(), ...toArtifactsRelative(filePath).split("/"));
-  return {
-    message: message.replace(filePath, () => absolute),
-    filePath: absolute,
-  };
+export async function runExportShapeScriptStl(args: Record<string, unknown>): Promise<ExportedFile> {
+  return withAbsolutePath(await executeExportShapeScriptStl({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args));
 }

@@ -1,8 +1,10 @@
+import type { ActivityEffectDeps } from "../activity/apply-activity-effects.js";
 import type { TokenAssignment } from "../../agents/token/token-assignment.js";
 // What index.ts still owns after the PTY machinery moved out (#548 step 3c). The json
 // builders read config it holds; `reap` and `setWorking` drive a session lifecycle that
-// reaches well beyond spawning, so they arrive as deps rather than as imports.
-export interface SpawnDeps {
+// reaches well beyond spawning, so they arrive as deps rather than as imports. The activity setters
+// come whole: a finished codex turn flags its cell exactly as claude's Stop hook does (codex-activity-watch).
+export interface SpawnDeps extends ActivityEffectDeps {
   claudeBin: string;
   codexBin: string;
   codexModel: string | null;
@@ -27,14 +29,6 @@ export interface SpawnDeps {
   hookSettingsJson: (host: string, sessionId: string, env?: Record<string, string>) => string;
   mcpConfigJson: (sessionId: string, host?: string) => string;
   reap: (id: string) => void;
-  setWorking: (id: string, working: boolean, event?: string) => void;
-  /** Needed alongside setWorking because a finished codex turn flags the cell for attention,
-   *  exactly as claude's Stop hook does — see codex-activity-watch. */
-  setWaiting: (id: string, waiting: boolean, event?: string) => void;
-  /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
-  raiseDialog: (id: string) => void;
-  /** How many background tasks a turn left running (#3977); codex reports none today. */
-  setBackground: (id: string, count: number, event?: string) => void;
   /** Which port this host's UI answers on, so a codex completion notification can open it. */
   uiPort: string;
   /** Surface a brand-new session in the sidebar before it is persisted. */
