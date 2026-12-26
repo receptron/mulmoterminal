@@ -1981,6 +1981,11 @@
   dependencies:
     "@mermaid-js/core" "13.0.0"
 
+"@mermaid-js/plugin-math@^13.0.0":
+  version "13.0.0"
+  resolved "https://registry.yarnpkg.com/@mermaid-js/plugin-math/-/plugin-math-13.0.0.tgz#04094b2f838b46c1396677c7c8c36ba5c79f0bdd"
+  integrity sha512-apcVIOPwJk7DCNhQHU3U0FHKwVvazHmNFErZ2XykETLRlujIWwOKDpRjueDncBzi1uZgENf4hxMmnT9Pfo0PSQ==
+
 "@mermaid-js/shared@13.0.0":
   version "13.0.0"
   resolved "https://registry.yarnpkg.com/@mermaid-js/shared/-/shared-13.0.0.tgz#3e5e171d71aa13d02f211a6c98c7f790af8db9a8"
@@ -2063,10 +2068,10 @@
   resolved "https://registry.yarnpkg.com/@mulmochat-plugin/ui-image/-/ui-image-0.4.1.tgz#8fd3b1c4ffe21e6bc22761ff48eac03306e0d345"
   integrity sha512-I3AqTIuQPsSMNxDON9UTxT2KO57HV6uUVotCIFskV0UqBMQrQ3FUu8J+qXRWDdjPyYaHoC8AJsi91TbNrOMwng==
 
-"@mulmoclaude/accounting-plugin@^6.1.1":
-  version "6.1.1"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/accounting-plugin/-/accounting-plugin-6.1.1.tgz#1430b80522b41ec10eea46144ae733a4be52ed2b"
-  integrity sha512-CZyIWDKaJexFSRLJqzkZMk/73W7KzVjCa6XR4DrWXAlTlodYRm1PUJRPCogwaExiRzZPwq0dVB8yz5HD60eWzg==
+"@mulmoclaude/accounting-plugin@^6.2.0":
+  version "6.2.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/accounting-plugin/-/accounting-plugin-6.2.0.tgz#e36bfa39c0f550f52698f488a04e5f4236610e85"
+  integrity sha512-UCLHQsVIT/oYeIwXNfn9+iBEydClZZLqecyprrLntnb+s/0G6siWBvevfLRJFZE4H+5Sz3kkGrMHCTtOlGdjYw==
 
 "@mulmoclaude/chart-plugin@^6.0.3":
   version "6.0.3"
@@ -2090,7 +2095,7 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.1.tgz#3879bbfaefb4fa349e12bf0a472dcdfed820109b"
   integrity sha512-GrRQbc8ZtyzLjoqF1qaTX11jLJEpLGCOuk3oXKfb6Y335B7XRIBsHw8jGPyR79UdsNQ0DlmtnUK8PdFbQpl1CA==
 
-"@mulmoclaude/core@^7.15.1":
+"@mulmoclaude/core@^7.16.0":
   version "7.16.0"
   resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.16.0.tgz#3f3fdd900e6d00da9f2acd37d836d79186b6d4bf"
   integrity sha512-YaUYxEgdjSUT+iTBf6yR6t4Xz9bCTOwUtlPGpBI+dl+R3tiDQDmWFCo9l00gVw50MrZmLmubau7P1+dW/hKDcA==
@@ -2122,32 +2127,33 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/html-plugin/-/html-plugin-7.1.1.tgz#2b2c69f382d12836c024bb30636e79a7dc599df7"
   integrity sha512-zOrh9+FaDZ+DRfmZ/7jaD7lEjwdLdkN2AgcAglzwoXcFfqXxd50mmOlr3MIsu8Smcu2bhRxl4eu6hB2/J5ObxQ==
 
-"@mulmoclaude/markdown-plugin@^9.0.3":
-  version "9.0.3"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-9.0.3.tgz#2d13a38969d0461f3cd8b12057467dff2abcc0bf"
-  integrity sha512-ib7eIsoEyPgYeyo5tNv0EpPgUOUQtzdCUFgBLvaDsrdCvH6y9CHmvu9+QVKp2uzivffctxUIMbJkptxxg7uSDg==
+"@mulmoclaude/markdown-plugin@^9.1.0":
+  version "9.1.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-9.1.0.tgz#654f4fb68df866b8a89939c23fe6edb83b3d3561"
+  integrity sha512-46WYYO0lBtFyiXjAbQCgvzoEL9C7sLk7FiEdERrRQQjZWoqmLt6wD3BdrxMky2p8qmIlV7GOYfC82asBwA31Ow==
   dependencies:
     "@marp-team/marp-core" "^4.4.0"
-    "@mulmoclaude/markdown-utils" "^4.2.0"
+    "@mulmoclaude/markdown-utils" "^4.3.0"
     js-yaml "^5.5.1"
     marked "^18.4.4"
     mathjax-full "^3.2.2"
     mermaid "^13.0.0"
 
-"@mulmoclaude/markdown-utils@^4.0.2", "@mulmoclaude/markdown-utils@^4.2.0":
-  version "4.2.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-utils/-/markdown-utils-4.2.0.tgz#c122cb962bd1721b9748e8b5891354cfc86acf78"
-  integrity sha512-3O42/fAoppVfVCoN0Dpsw8NoHX+lAwUyILvy25IKSlc/1rrYJvg3thexUIiPbmyafrNtuly0skpIrWKtssXxUQ==
+"@mulmoclaude/markdown-utils@^4.0.2", "@mulmoclaude/markdown-utils@^4.3.0":
+  version "4.3.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-utils/-/markdown-utils-4.3.0.tgz#336cb9e0293813dd3b09c2993b6a16e2b7b88cc7"
+  integrity sha512-1FjYRXLYXjE1OE60H3svUWoPoIHPpgSuBhUCOJj7q2utl6vVi0tXWuPBZQN+QOQ/o2BLDEAjm1RMvjSdgmFS6w==
   dependencies:
+    "@mermaid-js/plugin-math" "^13.0.0"
     "@mulmoclaude/common" "^1.6.1"
     dompurify "^3.4.18"
     js-yaml "^5.5.1"
     marked "^18.4.4"
 
-"@mulmoclaude/mulmoscript-plugin@^8.1.0":
-  version "8.1.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-8.1.0.tgz#4fab3d400227cb048b63c494eb1aa3414a65754e"
-  integrity sha512-AquVblGd/6Jy3BTpWcqRKrTenb43Y7+myVBoMCcpi0ACppPWz8dGjKg2lN3uYn8eoasOtusPqxF+tQ2JcyJXpw==
+"@mulmoclaude/mulmoscript-plugin@^8.2.0":
+  version "8.2.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-8.2.0.tgz#76fca3bacf8a03c8af975e334c9024c6233ef8bb"
+  integrity sha512-T9nunlkjtteorwF3d/w95jXz1OGAzBueiDFnSBPfOuXho5DxE4+GPUMTh22dkqoRuRga31Un4QalLGLLzLxVYw==
 
 "@mulmoclaude/x-plugin@^1.0.6":
   version "1.0.6"
