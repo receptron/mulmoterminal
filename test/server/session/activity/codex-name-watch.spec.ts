@@ -8,6 +8,7 @@ import { CODEX_NAME_POLL_MS, CODEX_NAME_REPEAT_PASSES, createCodexNameCheck, sta
 import { ptys } from "../../../../server/session/registry";
 import { accountSessions } from "../../../../server/session/accounts/account-sessions";
 import { accountSessionKey } from "../../../../server/session/accounts/account-log";
+import { setAccountsProvider } from "../../../../server/session/session-home";
 import { fakePtyEntry } from "../../../helpers/fakePtyEntry";
 
 function fixture(initial: Record<string, string | null | undefined>) {
@@ -94,6 +95,7 @@ describe("startCodexNameWatch", () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+    setAccountsProvider(() => []);
     ALL.forEach((id) => ptys.delete(id));
     accountSessions.delete(accountSessionKey("codex", SECOND_LOGIN));
     await fs.rm(home, { recursive: true, force: true });
@@ -106,6 +108,13 @@ describe("startCodexNameWatch", () => {
     accountSessions.set(accountSessionKey("codex", SECOND_LOGIN), { agent: "codex", sessionId: SECOND_LOGIN, accountId: "work", home: second });
     await Promise.all(ALL.map((id) => appendName(path.join(home, ".codex"), id, `default ${id}`)));
     await appendName(second, SECOND_LOGIN, "second");
+    // What looking for the default session's rollout in every home would find instead of its own login:
+    // the walk a running session must not pay for on every pass.
+    setAccountsProvider(() => [{ id: "work", agent: "codex", label: "Work", home: second }]);
+    const day = path.join(second, "sessions", "2026", "12", "27");
+    await fs.mkdir(day, { recursive: true });
+    await fs.writeFile(path.join(day, `rollout-2026-12-27T00-00-00-${DEFAULT_LOGIN}.jsonl`), "{}\n");
+    await appendName(second, DEFAULT_LOGIN, "found by looking for a rollout");
     const told: SessionNameEvent[] = [];
     startCodexNameWatch((event) => void told.push(event));
 

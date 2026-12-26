@@ -1421,7 +1421,7 @@ describe("TerminalCell", () => {
       return { ok: true, json: async () => ({ working: false, waiting: false, lastPrompt: null }) };
     }) as unknown as typeof fetch;
 
-    const w = mountCell(id); // the seed is in flight
+    const w = mountCell(id, { initialAgent: "codex" }); // the seed is in flight
     capturedName?.({ sessionId: id, name: "New name" });
     gate.resolve(true);
     await flushPromises();
@@ -1454,7 +1454,7 @@ describe("TerminalCell", () => {
       return { ok: true, json: async () => ({ working: false, waiting: false, lastPrompt: null }) };
     }) as unknown as typeof fetch;
 
-    const w = mountCell(id);
+    const w = mountCell(id, { initialAgent: "codex" });
     await flushPromises();
     captured?.({ id, working: true, waiting: false, lastPrompt: "p" });
     await nextTick();

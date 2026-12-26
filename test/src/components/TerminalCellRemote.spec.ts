@@ -101,7 +101,10 @@ beforeEach(() => {
 
 const runSend = (): boolean => requestCellAction("cell-1", "terminal-send-turn");
 
-const mountCell = (remoteHost: string | null, launch: { initialSessionId: string | null; autoStart?: boolean } = { initialSessionId: SESSION }) =>
+const mountCell = (
+  remoteHost: string | null,
+  launch: { initialSessionId: string | null; autoStart?: boolean; initialAgent?: "codex" } = { initialSessionId: SESSION },
+) =>
   mount(TerminalCell, {
     props: {
       ...launch,
@@ -446,11 +449,13 @@ describe("a cell whose remote host is no longer configured", () => {
 
 // #4367: this server's names are about its own sessions, whatever id a remote cell carries.
 describe("the name channel", () => {
+  const CODEX_CELL = { initialSessionId: SESSION, initialAgent: "codex" } as const;
+
   it.each([
     ["lx", false],
     [null, true],
   ])("of this server, for a cell on %s: applied %s", async (host, applied) => {
-    const w = mountCell(host);
+    const w = mountCell(host, CODEX_CELL);
     await flushPromises();
     subscribedTo.handlers.get("session-name")?.({ sessionId: SESSION, name: "Named here" });
     await nextTick();
@@ -459,7 +464,7 @@ describe("the name channel", () => {
   });
 
   it("is left when the cell goes", async () => {
-    const w = mountCell(null);
+    const w = mountCell(null, CODEX_CELL);
     await flushPromises();
     subscribedTo.ended = [];
     w.unmount();
