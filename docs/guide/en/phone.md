@@ -138,6 +138,16 @@ session you were looking at, and the phone never sends a path — that's deliber
 
 The new terminal appears on the Mac's grid and in the phone's session list.
 
+## Closing a session {#close}
+
+When a session is done, tap the **×** on its row in the terminal list, then **Close** to confirm. The agent
+ends, the row goes, and so does its cell on the Mac. No browser tab has to be open there.
+
+- A session that is **still working** can be closed too. The confirmation says so, because its work stops.
+- **A worktree is kept.** To remove one, close its cell on the Mac, where you are asked about unsaved work.
+- The conversation stays on the Mac's disk, so you can resume it there later.
+- There is no **×** while the Mac is offline, or when its MulmoTerminal is too old to close sessions from the phone.
+
 ## Notifications
 
 Getting pinged when a task finishes — and the iOS/Android setup — is its own page:

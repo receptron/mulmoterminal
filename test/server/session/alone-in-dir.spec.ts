@@ -3,10 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { TERMINAL_AGENTS } from "../../../common/sessionAgent.js";
 import { takeScratchHome } from "../../support/scratchHome.js";
 
+const tmuxHeld = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
 vi.mock("../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: () => false }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxHeldIfInstalled: async () => [],
+  tmuxHeldIfInstalled: tmuxHeld,
   tmuxAgentsHeld: async () => [],
 }));
 
@@ -70,6 +71,16 @@ it("sees one that was told to end until it has, and waits for that before it is 
   expect(isAtWorkOnHost("slow")).toBe(false);
   expect(agentHereIn(DIR)).toBeUndefined();
   expect(await gone).toBe(true);
+});
+
+it("does not take for gone one that is told to end while tmux answers", async () => {
+  enter("midway", DIR);
+  tmuxHeld.mockImplementationOnce(async () => {
+    ptys.delete("midway");
+    noteEnding("midway", { agent: "codex", cwd: DIR, term: {} } as never);
+    return [];
+  });
+  expect(await isGoneOnHost("midway")).toBe(false);
 });
 
 it("sees the first of two that were told to end under one session", () => {

@@ -7,6 +7,7 @@
 // reference host, forced by where the state lives rather than by taste.
 import type { WriteOutcome } from "../../../infra/process/write-outcome.js";
 import type { CommandHandler } from "@mulmoclaude/core/remote-host";
+import type { CloseRequest, CloseTerminalSessionResult } from "../closeTerminalSession.js";
 import type { TerminalInputDeps } from "../terminalInput.js";
 import type { SessionAgent, TerminalAgent } from "../../../../common/sessionAgent.js";
 import type { SpawnedSession } from "../../../git/issue-work.js";
@@ -86,6 +87,8 @@ export interface RemoteHostHandlerDeps {
   // (#831). Answered in server/index.ts, which owns the PTY table and the pub/sub the
   // grid listens on. Resolves to an error string when it could not be started.
   launchTerminal: (agent: unknown, sessionId: unknown) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** End a session and close its cell (#4360). Resolves to an error string when it came too late or its end could not be confirmed. */
+  closeTerminalSession: (request: CloseRequest) => Promise<CloseTerminalSessionResult>;
   // Python a remote bot submitted through mulmoserver's submitBotJob, run in a cell after the user
   // approves it (backends/botJobs). Built in hostBindings.ts, which holds the shell spawner.
   botJob: CommandHandler;

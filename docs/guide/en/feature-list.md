@@ -140,6 +140,7 @@ More: [From your phone](phone.html) · [Notifications](notifications.html)
 - Read a conversation back from the start, and answer Claude's questions on a card and its permission dialogs
 - The terminal list shows names taken from the conversation, project icons, and the issue and PR each is on, with a link to GitHub
 - List issues and start work from one; open a new terminal in the directory you are looking at
+- Close a session you are done with; its cell on the computer goes too
 - List and read past sessions in a directory
 - List and open the files a project chose (md, html, pdf, images)
 - Connect several machines to one Google account and pick one on the phone; offline machines can be removed, and long-unused ones expire
