@@ -2,7 +2,7 @@
 // answer carries a key — once saved it is only ever read by the server, for the fetch it is for.
 import type { Express, NextFunction, Request, Response } from "express";
 import { isRecord } from "../../common/isRecord.js";
-import { isDataSourceId } from "../../common/dataSources.js";
+import { isDataSourceId, type DataSourceId } from "../../common/dataSources.js";
 import { checkDataSourceKeyInput } from "../../common/dataSourceKeys.js";
 import { requestBody } from "../routes/requestBody.js";
 import { requestOriginAllowed, type OriginPredicate } from "../routes/same-origin-guard.js";
@@ -19,6 +19,14 @@ function failed(res: Response, cause: unknown, what: string): void {
   // The store's errors name a file and an fs reason, never a key; a route error never echoes the body.
   console.error(`[data-source-keys] ${what}:`, cause instanceof Error ? cause.message : String(cause));
   res.status(500).json({ error: what });
+}
+
+/** The data source the route names, or null after answering 404 for an id nothing declares. */
+function namedDataSource(req: Request, res: Response): DataSourceId | null {
+  const { id } = req.params;
+  if (isDataSourceId(id)) return id;
+  res.status(404).json({ error: "unknown data source" });
+  return null;
 }
 
 export function mountDataSourceKeyRoutes(app: Express, { isAllowedOrigin, store }: DataSourceKeyRouteOptions): void {
@@ -42,11 +50,8 @@ export function mountDataSourceKeyRoutes(app: Express, { isAllowedOrigin, store 
 
   app.post(`${DATA_SOURCE_KEYS_API}/:id`, async (req: Request, res: Response) => {
     if (forbidden(req, res)) return;
-    const { id } = req.params;
-    if (!isDataSourceId(id)) {
-      res.status(404).json({ error: "unknown data source" });
-      return;
-    }
+    const id = namedDataSource(req, res);
+    if (id === null) return;
     const input = checkDataSourceKeyInput(requestBody(req.body).value);
     if (!input.ok) {
       res.status(400).json({ error: input.error });
@@ -62,11 +67,8 @@ export function mountDataSourceKeyRoutes(app: Express, { isAllowedOrigin, store 
 
   app.delete(`${DATA_SOURCE_KEYS_API}/:id`, async (req: Request, res: Response) => {
     if (forbidden(req, res)) return;
-    const { id } = req.params;
-    if (!isDataSourceId(id)) {
-      res.status(404).json({ error: "unknown data source" });
-      return;
-    }
+    const id = namedDataSource(req, res);
+    if (id === null) return;
     try {
       await store.remove(id);
       await sendStatuses(res);

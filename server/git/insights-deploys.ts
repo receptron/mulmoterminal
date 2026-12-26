@@ -4,18 +4,15 @@
 import type { InsightsDeploys } from "../../common/repoInsights.js";
 import { fetchBounded, jsonBody, type Fetch } from "../backends/dataSources/fetchBounded.js";
 import { packumentUrlOf } from "../npm/npm-package-name.js";
-import { GH_MISSING_STDERR } from "./gh.js";
 import { GITHUB_HOST } from "./forge-host.js";
 import { npmHistoryOf, publishedNameOf, releaseDatesOf, tagDatesOf } from "./insights-deploys-parse.js";
-import { spawnCollect } from "./spawn-collect.js";
+import { insightsGh, insightsGhError } from "./insights-gh.js";
 
-const GH_TIMEOUT_MS = 90_000;
 const NPM_TIMEOUT_MS = 30_000;
 // A packument carries every version's manifest and README; a long-lived package's runs to tens of MB.
 const PACKUMENT_MAX_BYTES = 64 * 1024 * 1024;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const STDERR_LIMIT = 300;
 const NOT_FOUND = "(HTTP 404)";
 
 export type DeploysResult = { ok: true; deploys: InsightsDeploys } | { ok: false; error: string };
@@ -31,16 +28,12 @@ export interface DeploySources {
   tags: (repo: string) => Promise<SourceAnswer>;
 }
 
-const gh = (args: string[]) => spawnCollect("gh", args, { errorStderr: GH_MISSING_STDERR, timeoutMs: GH_TIMEOUT_MS });
-
-const ghError = (stderr: string, what: string): string => (stderr.trim() || `gh could not read ${what}`).slice(0, STDERR_LIMIT);
-
 // The raw media type, because the default answer carries no content for a file over 1 MB.
 const RAW_CONTENT = "Accept: application/vnd.github.raw+json";
 
 export async function packageJsonOf(repo: string): Promise<{ text: string | null } | { error: string }> {
-  const run = await gh(["api", "--hostname", GITHUB_HOST, "-H", RAW_CONTENT, `repos/${repo}/contents/package.json`]);
-  if (!run.ok) return run.stderr.includes(NOT_FOUND) ? { text: null } : { error: ghError(run.stderr, `the package.json of ${repo}`) };
+  const run = await insightsGh(["api", "--hostname", GITHUB_HOST, "-H", RAW_CONTENT, `repos/${repo}/contents/package.json`]);
+  if (!run.ok) return run.stderr.includes(NOT_FOUND) ? { text: null } : { error: insightsGhError(run.stderr, `the package.json of ${repo}`) };
   return { text: run.stdout };
 }
 
@@ -60,8 +53,8 @@ export async function npmDates(name: string, repo: string, fetchImpl: Fetch = fe
 }
 
 const listed = async (args: string[], what: string, parse: (stdout: string) => string[] | null): Promise<SourceAnswer> => {
-  const run = await gh(args);
-  if (!run.ok) return { error: ghError(run.stderr, what) };
+  const run = await insightsGh(args);
+  if (!run.ok) return { error: insightsGhError(run.stderr, what) };
   const dates = parse(run.stdout);
   if (dates === null) return { error: `gh returned ${what} in an unexpected shape` };
   return dates.length === 0 ? { absent: true } : { found: dates };
