@@ -119,7 +119,14 @@ function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, ses
   };
 
   const goOn = async (release: DeclaredRelease, facts: ReleaseFacts, run: ReleaseRun): Promise<void> => {
-    await saved.change((runs) => runs.set(runKey(release.repo), { ...run, isReplacing: true }));
+    const isStillOn = await saved.change((runs) => {
+      const now = runs.get(runKey(release.repo));
+      // Its cell may have been closed since it was looked at.
+      if (now?.session !== run.session || now.overAtMs !== null) return false;
+      runs.set(runKey(release.repo), { ...now, isReplacing: true });
+      return true;
+    });
+    if (!isStillOn) return;
     await end(run);
     if (!isStopping()) await spawn(release, facts, nextTry(run, deps.newSessionId(), deps.now()));
   };

@@ -120,6 +120,15 @@ describe("a release that was begun here", () => {
     expect(step(other)).toBe("wait");
   });
 
+  it.each<[string, number]>([
+    ["released or turned down", STARTED + DAY],
+    ["released by hand", 0],
+  ])("leaves a pull request alone that was opened by hand after the last one was %s", (_how, overAtMs) => {
+    const byHand = facts({ prep: prep("OPEN", STARTED + 8 * DAY), mergedAtMs: merges(20, STARTED + 8 * DAY) });
+    expect(step({ run: run({ overAtMs }), facts: byHand, nowMs: STARTED + 99 * DAY })).toBe("wait");
+    expect(step({ run: run({ overAtMs }), facts: { ...byHand, prep: null }, nowMs: STARTED + 99 * DAY })).toBe("start");
+  });
+
   it.each<[string, Partial<ReleaseFacts>, number | null]>([
     ["it is published", { publishedAtMs: STARTED + 9, prep: prep("MERGED") }, STARTED + 2],
     ["it is published as a pre-release", { prep: { ...prep("MERGED"), releasedAtMs: STARTED + 9 } }, STARTED + 2],

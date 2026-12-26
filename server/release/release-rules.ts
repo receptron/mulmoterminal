@@ -99,6 +99,10 @@ function isDue({ facts, settings, isQueueBusy, nowMs }: ReleaseState, overAtMs: 
   return changes >= settings.afterPrs || (sinceMs > 0 && nowMs - sinceMs >= settings.afterDays * DAY_MS);
 }
 
+/** The user closed the cell and left its pull request open: the next session takes it up. A later one is of somebody who prepares one by hand. */
+const isLeftOpen = (prep: ReleasePrep, run: ReleaseRun | null, overAtMs: number): boolean =>
+  run !== null && prep.createdAtMs >= run.startedAtMs && prep.createdAtMs <= overAtMs;
+
 export function releaseStep(state: ReleaseState): ReleaseStep {
   const { facts, run, isRunning, nowMs } = state;
   if (!facts.mayPush) return "wait";
@@ -107,9 +111,7 @@ export function releaseStep(state: ReleaseState): ReleaseStep {
     const mayTry = run.tries < MAX_RELEASE_TRIES || nowMs - run.triedAtMs >= DAY_MS;
     return !isRunning && mayTry ? "goOn" : "wait";
   }
-  // The user closed the cell and left the pull request open: the next session takes it up.
-  const isOurs = run !== null && facts.prep !== null && facts.prep.createdAtMs >= run.startedAtMs;
-  const isElsewhere = facts.prep?.state === "OPEN" && !isOurs;
+  const isElsewhere = facts.prep?.state === "OPEN" && !isLeftOpen(facts.prep, run, overAtMs ?? 0);
   return !isElsewhere && isDue(state, overAtMs ?? 0) ? "start" : "wait";
 }
 

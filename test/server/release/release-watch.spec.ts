@@ -25,7 +25,7 @@ const world = () => {
     hasTakenPrompt: (session: string) => prompted.has(session),
     hasOpenQuestion: vi.fn(async () => false),
     isRunning: (session: string) => running.has(session),
-    isClosed: (session: string) => closed.has(session),
+    isClosed: vi.fn((session: string) => closed.has(session)),
     isQueueBusy: vi.fn(async () => false),
     newSessionId: () => `s${spawns() + 1}`,
     close: vi.fn<ReleaseWatchDeps["close"]>(async (session) => {
@@ -330,4 +330,20 @@ it("puts the time right that the closed cell of a finished release gave", async 
   watch.noteEnded("s1");
   await watch.pass();
   expect(disk.runs?.[0]?.overAtMs).toBe(102);
+});
+
+it("does not go on with one whose cell is closed while it looks", async () => {
+  const { deps, boot, running, given, disk } = world();
+  await boot().pass();
+  given[0]?.assign();
+  running.clear();
+  const watch = boot();
+  deps.isClosed.mockImplementationOnce((session) => {
+    watch.noteEnded(session);
+    return false;
+  });
+  await watch.pass();
+  expect(disk.runs?.[0]).toMatchObject({ session: "s1", isReplacing: false, overAtMs: expect.any(Number) });
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+  expect(deps.close).not.toHaveBeenCalled();
 });

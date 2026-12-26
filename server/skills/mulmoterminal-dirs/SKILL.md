@@ -526,7 +526,7 @@ Two consequences for this skill:
 `buttons` / `chips` → `mulmoterminal-header`. `provider` / `model` → `mulmoterminal-model`.
 `sound` / `sounds` → `mulmoterminal-notify`. `skills` (the header Skill menu's allowlist and order),
 `decks` (the header Mulmo menu's decks), `outputs` (the header Outputs menu's folders), `mobileFiles` (files the phone may open), `appendSystemPrompt`
-(this directory's closing-summary override) `review` (how its PRs are reviewed) and `release` (when its next release is prepared) → `mulmoterminal-config`.
+(this directory's closing-summary override), `review` (how its PRs are reviewed) and `release` (when its next release is prepared) → `mulmoterminal-config`.
 **Preserve them when you merge** — this skill writes appearance keys and must not drop the rest.
 
 ## Example — continuing a convention
