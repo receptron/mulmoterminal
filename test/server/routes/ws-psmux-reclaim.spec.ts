@@ -193,7 +193,7 @@ describe("every agent connection", () => {
     const wrapped = mounts.filter((mounted) => /^\s*void connectSession\(ws, req, \(\) =>\s*handle\w+Connection\(/.test(mounted));
     expect(wrapped).toHaveLength(8);
     const guard = readFileSync(new URL("../../../server/routes/ws-closed-session.ts", import.meta.url), "utf8");
-    expect(guard).toMatch(/const connectSession = [^;]*=>\s*unlessClosed\(ws, req, \(\) => onePerPsmuxSession\(ws, req, connect\)\);/);
+    expect(guard).toMatch(/const connectNow = [^;]*=>\s*unlessClosed\(ws, req, \(\) => onePerPsmuxSession\(ws, req, connect\)\);/);
     expect(mounts.filter((mounted) => mounted.trimStart().startsWith("handleRunConnection("))).toHaveLength(1);
   });
 

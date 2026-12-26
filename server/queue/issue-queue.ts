@@ -60,6 +60,8 @@ export interface IssueQueueOnHost extends StartRecords {
   noteClosed: (entry: IssueSession, left: string | null) => Promise<void>;
   /** Its work is about to go on in that session. */
   goesOnIn: (session: string) => Promise<boolean>;
+  /** It is about to go on in that session, or may be, as long as it is not known which of them still run. */
+  mayComeBack: (session: string) => Promise<boolean>;
   /** The work of an implementer after this one is in its worktree, and is not done. */
   isWorktreeNeeded: (entry: IssueSession) => Promise<boolean>;
   /** Starts what is next, and looks at what stopped. One at a time. */
@@ -98,6 +100,16 @@ function recovery(deps: IssueQueueDeps, saved: SavedMap<QueuedIssue>, isStopping
     return null;
   };
   return { notReady, isRecovered: () => isRecovered };
+}
+
+function comingBack(saved: SavedMap<QueuedIssue>, isRecovered: () => boolean): Pick<IssueQueueOnHost, "goesOnIn" | "mayComeBack"> {
+  const isOneIn = async (session: string, isSo: (item: QueuedIssue) => boolean): Promise<boolean> =>
+    [...(await saved.current()).values()].some((item) => item.run?.session === session && isSo(item));
+  const goesOn = (item: QueuedIssue): boolean => isToGoOn(item) || item.state === "starting";
+  return {
+    goesOnIn: (session) => isOneIn(session, goesOn),
+    mayComeBack: (session) => isOneIn(session, (item) => goesOn(item) || (item.state === "running" && !isRecovered())),
+  };
 }
 
 /** What becomes of an implementer, noted for its issue. */
@@ -223,8 +235,7 @@ export function createIssueQueue(deps: IssueQueueDeps): IssueQueueOnHost {
     isRecovered: recovered.isRecovered,
     ...{ claim: claims.claim, claimGoOn: claims.claimGoOn, workOf: claims.workOf, ...notes(saved, () => isStopping) },
     idle: saved.idle,
-    goesOnIn: async (session) =>
-      [...(await saved.current()).values()].some((item) => item.run?.session === session && (isToGoOn(item) || item.state === "starting")),
+    ...comingBack(saved, recovered.isRecovered),
     isWorktreeNeeded: async (entry) => [...(await saved.current()).values()].some((item) => worksIn(item, entry)),
     async stop() {
       isStopping = true;

@@ -488,6 +488,20 @@ it("knows the session in which it is about to go on, until it has", async () => 
   expect(await world.queue.goesOnIn("s-7")).toBe(true);
 });
 
+it("may come back in a session until it is known that it runs, or has gone on, or is held", async () => {
+  expect(await world.queue.mayComeBack("s-7")).toBe(false);
+  world.canLook = false;
+  interrupted();
+  await settled();
+  expect([await world.queue.mayComeBack("s-7"), await world.queue.mayComeBack("s-8")]).toEqual([true, false]);
+  [world.canLook, world.limit] = [true, 0];
+  await settled();
+  expect(await world.queue.mayComeBack("s-7")).toBe(true);
+  world.limit = 1;
+  await settled();
+  expect([stateOf(7), await world.queue.mayComeBack("s-7")]).toEqual(["running", false]);
+});
+
 it("is another card each time it stopped", async () => {
   const stopped = async (): Promise<void> => {
     world.running.delete("s-7");

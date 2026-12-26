@@ -15,6 +15,7 @@ import type { EarlyFrames } from "../session/pty/early-frames.js";
 import { ptys } from "../session/registry.js";
 import { sendFrame } from "../session/ws-frames.js";
 import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js";
+import { onceBack } from "./ws-coming-back.js";
 import { onePerPsmuxSession } from "./ws-psmux-reclaim.js";
 
 const isRunning = async (id: string): Promise<boolean> => ptys.has(id) || (await tmuxHasSessionAsync(id));
@@ -60,8 +61,12 @@ export async function unlessClosed(ws: WebSocket, req: WsUpgradeRequest, connect
 }
 
 /** What every endpoint that can resume a session connects through. */
-export const connectSession = (ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> =>
-  unlessClosed(ws, req, () => onePerPsmuxSession(ws, req, connect));
+export function connectSession(ws: WebSocket, req: WsUpgradeRequest, connect: () => Promise<void>): Promise<void> {
+  const { searchParams } = acceptTerminalConnection(ws, req).url;
+  const connectNow = (): Promise<void> => unlessClosed(ws, req, () => onePerPsmuxSession(ws, req, connect));
+  // What the user opens is not kept waiting.
+  return goesOn(searchParams) ? onceBack(ws, req, connectNow) : connectNow();
+}
 
 /** The same for a close that came while the connection was being prepared, of the session asked for or of the one it is
  *  about to start. Asked last, with nothing awaited between the answer and the start, since the start would take the
