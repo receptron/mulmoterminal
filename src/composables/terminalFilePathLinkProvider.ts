@@ -20,6 +20,7 @@ import { SOURCE_CODE_EXTENSIONS } from "../../common/sourceExtensions";
 import { browserDisplays } from "../../common/rawContentType";
 import type { FilePathLinkOptions } from "../../common/filePathLinks";
 import { computeRowLinks, MAX_JOINED_ROWS, type TerminalCell, type TerminalRow } from "./terminalWrappedRows";
+import { drawnRowLink } from "./terminalRowLink";
 import type { FileLocation } from "../../common/filePathLocation";
 import { isWindowsRoot, pathWithinCwd, rebaseOutsideCwd, underRootAsWritten } from "./pathWithinCwd";
 import { joinedPath } from "./grantedTab";
@@ -244,9 +245,7 @@ export function createFilePathLinkProvider(term: Terminal, getCwd: () => string 
       const links: ILink[] = found.map((link) => {
         const hovered: HoveredLink = { text: link.text, cwd, location: link.location };
         return {
-          text: link.text,
-          range: { start: { x: link.start.x, y: firstLine + link.start.row }, end: { x: link.end.x, y: firstLine + link.end.row } },
-          decorations: { pointerCursor: true, underline: true },
+          ...drawnRowLink(link, firstLine),
           activate: (event: MouseEvent) => {
             // xterm activates a link on any button's mouseup; a right-click is the menu's (#3238).
             if (event.button !== MAIN_BUTTON) return;

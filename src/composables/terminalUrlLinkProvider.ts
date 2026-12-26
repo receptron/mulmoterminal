@@ -5,6 +5,7 @@
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { readRowsAround } from "./terminalFilePathLinkProvider";
+import { drawnRowLink } from "./terminalRowLink";
 import { wrappedUrlLinks } from "./terminalUrlRows";
 
 const MAIN_BUTTON = 0;
@@ -26,9 +27,7 @@ export function createWrappedUrlLinkProvider(term: Terminal, open: (url: string)
       if (!around) return callback(undefined);
       const { rows, at, firstLine } = around;
       const links: ILink[] = wrappedUrlLinks(rows, at).map((link) => ({
-        text: link.text,
-        range: { start: { x: link.start.x, y: firstLine + link.start.row }, end: { x: link.end.x, y: firstLine + link.end.row } },
-        decorations: { pointerCursor: true, underline: true },
+        ...drawnRowLink(link, firstLine),
         activate: (event: MouseEvent) => {
           if (event.button === MAIN_BUTTON) open(link.text);
         },

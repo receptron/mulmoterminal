@@ -13,6 +13,7 @@ import { useResumableSessions, type ResumableSession } from "../composables/useD
 import { dirKeyOf } from "../composables/dirAddress";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { LAUNCH_ROW } from "./launchFormClasses";
+import LaunchCancelButton from "./LaunchCancelButton.vue";
 import { usePresetChipFilter } from "../composables/usePresetChipFilter";
 import RemoteWorktrees from "./RemoteWorktrees.vue";
 import type { OnScreen } from "../composables/onScreen";
@@ -90,16 +91,7 @@ function resume(session: ResumableSession): void {
 
 <template>
   <form data-testid="remote-launch" class="flex flex-col items-center gap-3 p-4" @submit.prevent="start">
-    <button
-      type="button"
-      data-testid="cell-launch-cancel"
-      class="absolute right-1.5 top-1.5 inline-flex h-[26px] w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-[16px] leading-none text-secondary hover:bg-[var(--err-hover-bg)] hover:text-err-text"
-      :data-tip="t('tips.launch.cancel')"
-      :aria-label="t('tips.launch.cancel')"
-      @click="emit('close')"
-    >
-      <span class="material-symbols-outlined" aria-hidden="true">close</span>
-    </button>
+    <LaunchCancelButton @close="emit('close')" />
     <!-- The panel's close button sits over the form's top-right corner, and this is the first row under
          it: the right padding keeps the box out from under it. -->
     <div v-if="showPresetFilter" data-testid="remote-chip-filter-row" class="flex flex-col items-center gap-1.5 pr-8" :class="LAUNCH_ROW">
