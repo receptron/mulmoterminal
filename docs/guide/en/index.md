@@ -224,6 +224,7 @@ installing Node.js / Claude Code / git / gh on macOS and Windows, the
 6. [Which coding agent](agents.html) (Claude Code, Codex, Antigravity, Grok, Muse, Copilot and Cursor: what each needs and how each resumes)
 7. [Isolating work in a git worktree](worktree.html) (several agents on one repository without colliding)
    - [Hand an issue to agents and get it merged](issue-to-merge.html) (one issue or several: implement, review in another session, merge)
+   - [Work from the Overview alone](overview.html) (write what you want done, answer what you are asked, and the rest goes on until merged)
 8. [Making the cells talk to each other](conversation.html) (one-turn handoffs, round tables, the room)
 9. [Configuration](config.html) (the Settings screen · `config.json` · `.mulmoterminal.json`)
    - [Customizing the header](header.html) (your own buttons and chips, from the beginning) and the [header reference](header-reference.html) (variables, `when`, merging)
