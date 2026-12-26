@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createRemoteHostHandlers } from "./handlers/index.js";
+import type { CloseRequest, CloseTerminalSessionResult } from "./closeTerminalSession.js";
 import type { SessionScreen } from "./terminalScreen.js";
 import type { TranscriptView } from "../../../common/transcriptView.js";
 import { initCollectionsBackend } from "../collections/collections.js";
@@ -25,6 +26,7 @@ const unusedTerminalDeps = {
   submitSequence: () => "\r",
   sessionAgent: () => "claude" as const,
   launchTerminal: async () => ({ ok: true }) as const,
+  closeTerminalSession: async () => ({ ok: true }) as const,
   openQuestion: async () => null,
   answerQuestion: async (): Promise<AnswerResult> => ({ ok: true }),
   openPermission: async () => null,
@@ -493,5 +495,41 @@ describe("launchTerminal", () => {
   it("reports a session that is gone with the host's own wording", async () => {
     const handlers = handlersFor(async () => ({ ok: false, error: "session 's1' is no longer running here" }));
     await expect(handlers.launchTerminal({ agent: "shell", sessionId: "s1" })).rejects.toThrow(/no longer running here/);
+  });
+});
+
+describe("closeTerminalSession", () => {
+  const ID = "01234567-89ab-cdef-0123-456789abcdef";
+  const handlersFor = (closeTerminalSession: (request: CloseRequest) => Promise<CloseTerminalSessionResult>) =>
+    createRemoteHostHandlers({
+      workspace: "/nowhere",
+      spawnChat: () => ({ chatId: "x" }),
+      ingest: async () => ({ attachments: [], cleanupStaging: async () => {} }),
+      ...unusedTerminalDeps,
+      closeTerminalSession,
+    });
+
+  it("closes the session it names and answers ok", async () => {
+    const close = vi.fn(async (): Promise<CloseTerminalSessionResult> => ({ ok: true }));
+    expect(await handlersFor(close).closeTerminalSession({ sessionId: ID, expiresAt: 7 })).toEqual({ ok: true });
+    expect(close.mock.calls).toEqual([[{ sessionId: ID, expiresAt: 7 }]]);
+  });
+
+  it.each([[undefined], ["7"], [null], [Number.NaN]])("ends nothing without a time until which it may: %j", async (expiresAt) => {
+    const close = vi.fn(async (): Promise<CloseTerminalSessionResult> => ({ ok: true }));
+    const params = expiresAt === undefined ? { sessionId: ID } : { sessionId: ID, expiresAt };
+    await expect(handlersFor(close).closeTerminalSession(params)).rejects.toThrow(/expiresAt/);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("turns a refusal into a throw carrying the host's reason", async () => {
+    const handlers = handlersFor(async () => ({ ok: false, error: "still there" }));
+    await expect(handlers.closeTerminalSession({ sessionId: ID, expiresAt: 7 })).rejects.toThrow("still there");
+  });
+
+  it.each([[{}], [{ sessionId: "" }], [{ sessionId: 7 }], [{ sessionId: "../x" }], [{ sessionId: "a b" }]])("ends nothing for %j", async (params) => {
+    const close = vi.fn(async (): Promise<CloseTerminalSessionResult> => ({ ok: true }));
+    await expect(handlersFor(close).closeTerminalSession(params)).rejects.toThrow(/sessionId/);
+    expect(close).not.toHaveBeenCalled();
   });
 });
