@@ -1,9 +1,8 @@
 // The marked instance this app's own markdown renderers use (`markdownProse.ts`, `wikiMarkdown.ts`).
 //
-// An instance of its own rather than the global `marked`, because the global one is not ours: the
-// markdown plugin's View calls `marked.use(...)` on it every time it mounts (copy buttons, maths,
-// mermaid). Rendering through the global made a reply render one way before a document had been
-// opened on the canvas and another way after it.
+// An instance of its own rather than the global `marked`, because the global one is not ours: any
+// package in the bundle can call `marked.use(...)` on it. The markdown plugin did until 9.1.0, and a
+// reply then rendered one way before a document had been opened on the canvas and another way after it.
 //
 // What it adds is the code-block copy button MulmoClaude ships (#2998), plus the raw-HTML rule that
 // goes with that button: an author's `class` / `style` could lay a decoy over a block, so the reader
