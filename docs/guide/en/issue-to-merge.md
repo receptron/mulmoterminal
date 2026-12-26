@@ -181,7 +181,7 @@ would say it: one thing or many, for any of your projects. Press **Send**.
   Remember that issues in a public repository can be read by anybody.
 - What you wrote stays in the box until Claude has said that it took it. When the page says that Claude was not ready, look at its cell: in a folder that is new to it, Claude
   first asks whether you trust it. Answer there, then send again. When the page says that it is not certain, look
-  whether issues appear, and at the cell: when Claude shows a login or another question there, what you wrote is lost to it, so answer and send again.
+  whether issues appear, and at the cell: when Claude shows a login or another question there and what you wrote is nowhere in the conversation, it is lost to it, so answer and send again.
 
 ## Leave issues to the queue {#queue}
 

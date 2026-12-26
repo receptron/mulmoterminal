@@ -144,7 +144,6 @@ import {
   guiGroupRestriction,
   guiGroupRestrictionsHydrated,
   sessionCwd,
-  promptCounts,
 } from "../session/registry.js";
 import { mountShortcutsRoutes } from "../backends/shortcuts.js";
 import { mountDecisionRoutes } from "./decision-routes.js";
@@ -154,10 +153,7 @@ import { mountHelpRoutes } from "../help/routes.js";
 import { mountRoomRoutes } from "./room-routes.js";
 import { mountSkillCatalogRoutes } from "./skill-catalog-routes.js";
 import { mountLibraryRoutes } from "./library-routes.js";
-import { mountWorkRequestRoute } from "./work-request-routes.js";
-import { noteUserSession } from "../session/user-sessions.js";
-import { showQuietly } from "../session/unplaced-announce.js";
-import { githubRepoName } from "../../common/repoEntry.js";
+import { mountWorkRequests } from "./work-request-on-host.js";
 import { mountTranslationRoutes } from "../backends/media/translation.js";
 import { mountHtmlDispatchRoute, mountHtmlFileRoute, mountHtmlPreviewRoute } from "../backends/plugins/html.js";
 import { mountShapeScriptDispatchRoute } from "../backends/plugins/shapescript.js";
@@ -292,25 +288,7 @@ const ASK_NONCE_CHARS = 8;
 // The routes an agent runs a review through: talking to a session it started (#3404), and reading
 // how a repository wants reviews done (#3407).
 /** The clone work on `repo` starts in, as the issue start picks it. */
-const reposHere = (): ReturnType<typeof repoDirsFromPresets> => repoDirsFromPresets(getCwdPresets(), getRepoDirs());
-const cloneOfRepo = async (repo: string): Promise<string | null> => defaultCloneOf(await reposHere(), repo);
-/** The issue queue works on GitHub alone. */
-const githubReposHere = async (): Promise<string[]> => (await reposHere()).flatMap(({ repo }) => githubRepoName(repo) ?? []);
-
-const hasTakenPrompt = (session: string): boolean => (promptCounts.get(session) ?? 0) > 0;
-
-/** What the user writes on the Overview (#4361). */
-function mountWorkRequests(app: Express, { isAllowedOrigin, spawnIssueSession }: Pick<AppRouteDeps, "isAllowedOrigin" | "spawnIssueSession">): void {
-  mountWorkRequestRoute(app, {
-    isAllowedOrigin,
-    workspace: CLAUDE_CWD,
-    repos: githubReposHere,
-    spawnSession: spawnIssueSession,
-    noteUserSession,
-    showQuietly,
-    hasTakenPrompt,
-  });
-}
+const cloneOfRepo = async (repo: string): Promise<string | null> => defaultCloneOf(await repoDirsFromPresets(getCwdPresets(), getRepoDirs()), repo);
 
 function mountDevUiRedirectIfNeeded(app: Express): void {
   if (process.env.CLIENT_PORT !== undefined) mountDevUiRedirect(app, clientPort(process.env));

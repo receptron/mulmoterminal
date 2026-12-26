@@ -6,7 +6,9 @@ import { MAX_REQUEST_CHARS, readRequestText } from "../../../common/workRequest"
 import { forgetSent, sendWorkRequest, workRequest } from "../../composables/workRequest";
 
 const { t } = useI18n();
-const [boxId, noteId] = [useId(), useId()];
+const [boxId, noteId, tooLongId] = [useId(), useId(), useId()];
+const length = computed(() => workRequest.text.trim().length);
+const isTooLong = computed(() => length.value > MAX_REQUEST_CHARS);
 const isSendable = computed(() => !workRequest.isSending && readRequestText(workRequest.text) !== null);
 </script>
 
@@ -17,14 +19,17 @@ const isSendable = computed(() => !workRequest.isSending && readRequestText(work
       :id="boxId"
       v-model="workRequest.text"
       rows="3"
-      :maxlength="MAX_REQUEST_CHARS"
       :readonly="workRequest.isSending"
       :placeholder="t('overview.request.placeholder')"
-      :aria-describedby="noteId"
+      :aria-describedby="isTooLong ? `${tooLongId} ${noteId}` : noteId"
+      :aria-invalid="isTooLong"
       class="w-full resize-y rounded-md border border-border bg-base px-3 py-2 text-[14px] text-fg placeholder:text-dim"
       data-testid="request-text"
       @input="forgetSent"
     />
+    <p v-if="isTooLong" :id="tooLongId" class="m-0 text-[13px] text-err-text" data-testid="request-too-long">
+      {{ t("overview.request.tooLong", { length, max: MAX_REQUEST_CHARS }) }}
+    </p>
     <div class="flex flex-wrap items-center gap-3">
       <button
         type="submit"

@@ -60,6 +60,7 @@ export const overviewEn = {
       send: "Send",
       sending: "Sending…",
       note: "It is split into issues, which are worked on one after another. You are asked here when something is yours to decide.",
+      tooLong: "This is {length} characters long, and up to {max} can be sent at once. Send it in parts.",
       sent: "Received. The issues appear in the list below in a while.",
       refused: "This could not be started. What you wrote is still here.",
       unsure: "It is not certain that Claude took this. Before you send it again, see whether the issues appear below, and what its cell shows.",

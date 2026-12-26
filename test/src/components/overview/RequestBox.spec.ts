@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import RequestBox from "../../../../src/components/overview/RequestBox.vue";
+import { MAX_REQUEST_CHARS } from "../../../../common/workRequest";
 import { workRequest } from "../../../../src/composables/workRequest";
 
 const fetched = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
@@ -70,4 +71,21 @@ it("sends nothing that is empty, and nothing twice", async () => {
   await wrapper.get("form").trigger("submit");
   expect(fetched).toHaveBeenCalledTimes(1);
   expect(wrapper.get("[data-testid=request-send]").attributes("aria-disabled")).toBe("true");
+});
+
+it("keeps the whole of a text that is too long, says so, and sends it once it is short enough", async () => {
+  const { send, text, wrapper } = box();
+  const note = () => wrapper.find("[data-testid=request-too-long]");
+  const longest = "a".repeat(MAX_REQUEST_CHARS);
+  await send(`${longest}END`);
+  expect(fetched).not.toHaveBeenCalled();
+  expect(text().attributes("maxlength")).toBeUndefined();
+  expect(text().element.value).toBe(`${longest}END`);
+  expect(note().text()).toContain(String(MAX_REQUEST_CHARS + "END".length));
+  expect(text().attributes("aria-describedby")).toContain(note().attributes("id"));
+  expect(wrapper.get("[data-testid=request-send]").attributes("aria-disabled")).toBe("true");
+  await text().setValue(` ${longest} `);
+  expect(note().exists()).toBe(false);
+  await send(` ${longest} `);
+  expect(fetched).toHaveBeenCalledTimes(1);
 });
