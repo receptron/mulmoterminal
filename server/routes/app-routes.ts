@@ -368,7 +368,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     reviewSettingsIn,
     areReviewsSettling: reviews.isSettling,
   });
-  const startReleases = releasesOnHost({ spawnIssueSession: deps.spawnIssueSession, issues: work.queue.items, close: closeForGood });
+  const startReleases = releasesOnHost({ ...deps, issues: work.queue.items, closeIfAlone: (id) => kept.closeIfAlone(id, () => closeForGood(id)) });
   onSessionOpenedAnew(reviews.openedAnew);
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.

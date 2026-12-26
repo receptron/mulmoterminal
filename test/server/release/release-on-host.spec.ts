@@ -21,25 +21,26 @@ vi.mock("../../../server/release/release-facts.js", () => ({ fetchReleaseFacts: 
 vi.mock("../../../server/session/unplaced-announce.js", () => ({ showQuietly }));
 vi.mock("../../../server/session/agents-at-work.js", () => ({
   heldSessions: { look: async () => true, noteRecorded: vi.fn() },
-  isAtWorkOnHost: () => true,
+  isAtWorkOnHost: (session: string) => session !== "gone",
 }));
 
 const { BIND_HOST, CLAUDE_CWD, MULMOTERMINAL_HOME, PORT } = await import("../../../server/config/env.js");
 const { perServerFile } = await import("../../../server/infra/fs/saved-map.js");
 const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
 const { isComingBack } = await import("../../../server/session/coming-back.js");
-const { promptCounts } = await import("../../../server/session/registry.js");
+const { noteEndedForGood } = await import("../../../server/session/ended-for-good.js");
+const { activity, promptCounts } = await import("../../../server/session/registry.js");
 const { releasesOnHost } = await import("../../../server/release/release-on-host.js");
 
 const FILE = perServerFile(MULMOTERMINAL_HOME, "releases", BIND_HOST, PORT);
 const spawnIssueSession = vi.fn<(...args: unknown[]) => Promise<{ sessionId: string }>>(async () => ({ sessionId: "s" }));
 const queued = (repo: string, state: QueuedIssue["state"]) => [{ repo, state }] as unknown as QueuedIssue[];
+const closeIfAlone = vi.fn<(session: string) => Promise<boolean | null>>(async () => true);
 const saved = (repo: string, session: string, overAtMs: number | null) => ({
   ...{ repo, session, overAtMs, startedAtMs: 1, triedAtMs: 1 },
   ...{ tries: 1, isAssigned: true, isReplacing: false },
 });
-const startWith = (issues: QueuedIssue[]) =>
-  releasesOnHost({ spawnIssueSession: spawnIssueSession as never, issues: async () => issues, close: async () => true })();
+const startWith = (issues: QueuedIssue[]) => releasesOnHost({ spawnIssueSession: spawnIssueSession as never, issues: async () => issues, closeIfAlone })();
 const firstPass = async () => {
   vi.advanceTimersByTime(60_000);
   vi.useRealTimers();
@@ -86,9 +87,40 @@ it.each(["queued", "starting", "running"] as const)("waits while an issue of the
 
 it("keeps the sessions of before from its very start, and has their pages wait", async () => {
   writeFileSync(FILE, JSON.stringify([saved("o/r", "before", null), saved("o/other", "over", 5)]));
-  releasesOnHost({ spawnIssueSession: spawnIssueSession as never, issues: async () => [], close: async () => true });
+  releasesOnHost({ spawnIssueSession: spawnIssueSession as never, issues: async () => [], closeIfAlone });
   expect(isKeptForWork("before")).toBe(true);
-  expect(isKeptForWork("over")).toBe(false);
   expect([await isComingBack("before"), await isComingBack("over")]).toEqual([true, false]);
   expect(isKeptForWork("another")).toBe(false);
+});
+
+it("writes down that the user ended the session of a release", async () => {
+  writeFileSync(FILE, JSON.stringify([saved("o/r", "ended", null)]));
+  vi.useRealTimers();
+  releasesOnHost({ spawnIssueSession: spawnIssueSession as never, issues: async () => [], closeIfAlone });
+  noteEndedForGood("ended");
+  await vi.waitFor(() => expect(JSON.parse(readFileSync(FILE, "utf8"))[0].overAtMs).toEqual(expect.any(Number)));
+});
+
+it.each<[string, boolean, boolean | null, number]>([
+  ["is in a turn", true, true, 0],
+  ["may be the user's", false, null, 0],
+  ["is idle and alone", false, true, 1],
+])("begins the next one beside the last session only once that is closed: it %s", async (_what, working, closed, spawns) => {
+  writeFileSync(FILE, JSON.stringify([saved("o/r", "last", 0)]));
+  activity.set("last", { working } as never);
+  closeIfAlone.mockResolvedValue(closed);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  startWith([]);
+  await firstPass();
+  expect(spawnIssueSession).toHaveBeenCalledTimes(spawns);
+  expect(closeIfAlone).toHaveBeenCalledTimes(working ? 0 : 1);
+});
+
+it("does not wait for a turn that was cut short with its agent", async () => {
+  writeFileSync(FILE, JSON.stringify([saved("o/r", "gone", null)]));
+  activity.set("gone", { working: true } as never);
+  closeIfAlone.mockResolvedValue(true);
+  startWith([]);
+  await firstPass();
+  expect(spawnIssueSession).toHaveBeenCalledTimes(1);
 });

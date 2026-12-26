@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { onEndedForGood } from "../../../../server/session/ended-for-good.js";
 import { describe, it, expect, vi } from "vitest";
 import type { Express } from "express";
 import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../../../../server/infra/process/tmux-routes.js";
@@ -81,6 +82,20 @@ it.each<[string, Partial<TmuxRouteDeps>, boolean, boolean]>([
   ["the kill was refused", { hasTmux: () => true, killTmux: () => false }, false, false],
 ])("tells an end from a session that is only not seen: %s", (_what, over, ended, wasKilled) => {
   expect(endTmuxSession(baseDeps({ reapSession: () => false, ...over }), UUID, "stop")).toMatchObject({ ended, wasKilled });
+});
+
+describe("a session that is ended for good", () => {
+  it.each<[string, "terminate" | "close", unknown, boolean, boolean]>([
+    ["by its cell's button", "terminate", { closing: true }, false, true],
+    ["by asking for the close", "close", undefined, false, true],
+    ["not by a restart", "terminate", undefined, false, false],
+    ["not when tmux still holds it", "terminate", { closing: true }, true, false],
+  ])("is told to who keeps a record of its work, %s", async (_how, route, body, isHeld, isTold) => {
+    const told: string[] = [];
+    onEndedForGood((id) => told.push(id));
+    await mountAndCapture(baseDeps({ hasTmux: () => isHeld }))[route]({ headers: {}, params: { id: UUID }, body }, makeRes());
+    expect(told).toEqual(isTold ? [UUID] : []);
+  });
 });
 
 describe("what the session has asked the user", () => {

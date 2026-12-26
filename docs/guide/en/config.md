@@ -805,7 +805,7 @@ What happens then: a Claude session reads every change, chooses the version, wri
 - **Release it**: it merges, tags, and gives you the publish command to run. Publishing is yours, unless a workflow of your repository does it on the merge, the tag or the GitHub release: then the question says so. When it sees the version on the registry, it writes the GitHub release.
 - **Not yet**: the pull request is closed. You are asked again once as much has gathered **after your answer**. Closing the session's cell says the same, except that the pull request stays open and the next session takes it up.
 - While the [issue queue](issue-to-merge.html#queue) has work on the repository it waits, but not beyond twice `afterPrs`.
-- After a restart it goes on where it was, in a new session when the one before is gone. Whenever a new session begins, the cell of the one before is closed. When Claude is not signed in it tries three times, then once a day.
+- After a restart it goes on where it was, in a new session when the one before is gone. Whenever a new session begins, the cell of the one before is closed, once nobody is at work there: while its agent works, or you have another pane open in it, the new one waits. When Claude is not signed in it tries three times, then once a day.
 
 ### Closing summary for this directory (`appendSystemPrompt`)
 

@@ -3,6 +3,7 @@ import { requestOriginAllowed } from "../../routes/same-origin-guard.js";
 import { isRecord } from "../../../common/isRecord.js";
 import type { SurvivingSession } from "../../../common/survivingSessions.js";
 import { announceOnceTmuxLacks } from "../../session/cell-close-announce.js";
+import { noteEndedForGood } from "../../session/ended-for-good.js";
 import type { ReapSweepResult } from "../../session/reaping/reap-idle-sessions.js";
 
 // Deps injected from index.ts so the origin guard, session-id validation, and the
@@ -64,7 +65,10 @@ export function endTmuxSession(deps: EndSessionDeps, id: string, how: SessionEnd
   else withdraw?.();
   // In this same turn: the reap has published the sessions, and a cell can connect before the announcement is out.
   if (closeCell && ended) deps.rememberClosed(id);
-  if (how !== "stop" && ended) deps.forgetQuestion(id);
+  if (how !== "stop" && ended) {
+    deps.forgetQuestion(id);
+    noteEndedForGood(id);
+  }
   // tmux still holding the id after the kill outranks any later answer, a failed list included.
   return { ended, wasKilled, announced: closeCell && ended ? announceOnceTmuxLacks(id, deps.heldSessionIds, deps.announceCellClose) : Promise.resolve() };
 }

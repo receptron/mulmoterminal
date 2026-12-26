@@ -14,6 +14,7 @@ const world = () => {
   const running = new Set<string>();
   const closed = new Set<string>();
   const given: { assign: () => void }[] = [];
+  const prompted = new Set<string>();
   const clock = { ms: 100 };
   const spawns = (): number => deps.spawn.mock.calls.length;
   const deps = {
@@ -21,6 +22,8 @@ const world = () => {
     declared: vi.fn(async () => [release]),
     factsOf: vi.fn<ReleaseWatchDeps["factsOf"]>(async () => DUE),
     lookAtSessions: vi.fn(async () => true),
+    hasTakenPrompt: (session: string) => prompted.has(session),
+    hasOpenQuestion: vi.fn(async () => false),
     isRunning: (session: string) => running.has(session),
     isClosed: (session: string) => closed.has(session),
     isQueueBusy: vi.fn(async () => false),
@@ -36,12 +39,8 @@ const world = () => {
     }),
     now: () => clock.ms,
   };
-  const boot = () =>
-    createReleaseWatch(
-      deps,
-      (disk.runs ?? []).map(({ session }) => session),
-    );
-  return { clock, deps, disk, running, closed, given, boot };
+  const boot = () => createReleaseWatch(deps, disk.runs ?? []);
+  return { prompted, clock, deps, disk, running, closed, given, boot };
 };
 
 beforeEach(() => {
@@ -123,12 +122,12 @@ it.each<[string, (made: ReturnType<typeof world>) => void]>([
   const made = world();
   await made.boot().pass();
   happens(made);
-  made.clock.ms += 50;
+  made.clock.ms += TASK_GIVEN_WITHIN_MS;
   await made.boot().pass();
   expect(made.deps.spawn).toHaveBeenCalledTimes(2);
   expect(made.deps.spawn.mock.calls[1]?.[1]).toContain("interrupted");
   expect(made.disk.runs).toEqual([
-    { repo: "o/r", session: "s2", startedAtMs: 100, tries: 2, triedAtMs: 150, isAssigned: false, isReplacing: false, overAtMs: null },
+    { repo: "o/r", session: "s2", startedAtMs: 100, tries: 2, triedAtMs: 100 + TASK_GIVEN_WITHIN_MS, isAssigned: false, isReplacing: false, overAtMs: null },
   ]);
   expect(made.deps.close.mock.calls).toEqual([["s1"]]);
 });
@@ -248,4 +247,61 @@ it("keeps a session again when the key was away for one look", async () => {
   await watch.pass();
   expect(watch.isAtRelease("s1")).toBe(true);
   expect(deps.spawn).toHaveBeenCalledTimes(1);
+});
+
+it("takes a session that was ended for good for a not yet, at once and over a restart", async () => {
+  const { deps, boot, running, given, disk, clock } = world();
+  const watch = boot();
+  await watch.pass();
+  given[0]?.assign();
+  running.clear();
+  clock.ms = 300;
+  watch.noteEnded("another");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(disk.runs?.[0]?.overAtMs).toBeNull();
+  watch.noteEnded("s1");
+  await watch.stop();
+  expect(disk.runs?.[0]?.overAtMs).toBe(300);
+  await boot().pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+});
+
+it("does not take its own closing of a session for a not yet, also when that is not certain at once", async () => {
+  const { deps, boot, running, given, disk } = world();
+  await boot().pass();
+  given[0]?.assign();
+  running.clear();
+  const watch = boot();
+  deps.close.mockImplementationOnce(async (session) => (watch.noteEnded(session), false));
+  await watch.pass();
+  expect(disk.runs?.[0]).toMatchObject({ session: "s1", overAtMs: null });
+  await watch.pass();
+  expect(disk.runs?.[0]).toMatchObject({ session: "s2", tries: 2, overAtMs: null });
+});
+
+it("leaves a session alone that took a prompt long after its task was typed", async () => {
+  const { deps, boot, clock, prompted } = world();
+  const watch = boot();
+  await watch.pass();
+  clock.ms += 9 * TASK_GIVEN_WITHIN_MS;
+  prompted.add("s1");
+  await watch.pass();
+  expect(deps.close).not.toHaveBeenCalled();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the session of a published release while it waits for an answer, also over a restart", async () => {
+  const { deps, boot, given } = world();
+  await boot().pass();
+  given[0]?.assign();
+  deps.factsOf.mockResolvedValue({ ...DUE, prep: { state: "MERGED", createdAtMs: 101, closedAtMs: 102, releasedAtMs: 103 } });
+  deps.hasOpenQuestion.mockResolvedValue(true);
+  await boot().pass();
+  const watch = boot();
+  expect([watch.isAtRelease("s1"), await watch.mayComeBack("s1")]).toEqual([true, false]);
+  await watch.pass();
+  expect(watch.isAtRelease("s1")).toBe(true);
+  deps.hasOpenQuestion.mockResolvedValue(false);
+  await watch.pass();
+  expect(watch.isAtRelease("s1")).toBe(false);
 });

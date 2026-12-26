@@ -11,14 +11,16 @@ import { repoDirsFromPresets } from "../git/repo-dirs.js";
 import { perServerFile, readWhole, strictJsonFile } from "../infra/fs/saved-map.js";
 import { heldSessions, isAtWorkOnHost } from "../session/agents-at-work.js";
 import { setComingBack } from "../session/coming-back.js";
+import { askedQuestions } from "../session/asked/asked-on-host.js";
+import { onEndedForGood } from "../session/ended-for-good.js";
 import { closedSessionsHydrated, isSessionClosed } from "../session/closed-sessions.js";
 import { keepForWork } from "../session/kept-for-work.js";
-import { promptCounts } from "../session/registry.js";
+import { activity, promptCounts } from "../session/registry.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import { showQuietly } from "../session/unplaced-announce.js";
 import { fetchReleaseFacts } from "./release-facts.js";
-import { isSavedRuns, restoredRuns } from "./release-rules.js";
+import { isSavedRuns, restoredRuns, type ReleaseRun } from "./release-rules.js";
 import { createReleaseWatch, TASK_GIVEN_WITHIN_MS, type DeclaredRelease, type ReleaseWatchDeps } from "./release-watch.js";
 
 const FIRST_PASS_MS = 60_000;
@@ -39,8 +41,12 @@ async function declaredHere(): Promise<DeclaredRelease[]> {
 export interface ReleasesHost {
   spawnIssueSession: SpawnIssueSession;
   issues: () => Promise<QueuedIssue[]>;
-  close: ReleaseWatchDeps["close"];
+  /** Closes it when nothing but its agent is in it. Null when it was left. */
+  closeIfAlone: (session: string) => Promise<boolean | null>;
 }
+
+const hasTakenPrompt = (session: string): boolean => (promptCounts.get(session) ?? 0) > 0;
+const isInTurn = (session: string): boolean => isAtWorkOnHost(session) && activity.get(session)?.working === true;
 
 const spawnOnHost =
   ({ spawnIssueSession }: ReleasesHost): ReleaseWatchDeps["spawn"] =>
@@ -51,15 +57,16 @@ const spawnOnHost =
     showQuietly(sessionId, "claude", CLAUDE_CWD);
     // What is typed at a login is lost, so only the agent's own word counts.
     const look = setInterval(() => {
-      const isTaken = (promptCounts.get(sessionId) ?? 0) > 0;
+      const isTaken = hasTakenPrompt(sessionId);
       if (isTaken) onAssigned();
-      if (isTaken || Date.now() > typeSeedUntilMs) clearInterval(look);
+      // Also long after the task was typed: the user may sign in, and go on from there.
+      if (isTaken || !isAtWorkOnHost(sessionId)) clearInterval(look);
     }, LOOK_AGAIN_MS).unref();
   };
 
-function savedSessions(file: string): string[] {
+function savedRuns(file: string): ReleaseRun[] {
   try {
-    return [...restoredRuns(readWhole(file, isSavedRuns)).values()].flatMap(({ session, overAtMs }) => (overAtMs === null ? [session] : []));
+    return [...restoredRuns(readWhole(file, isSavedRuns)).values()];
   } catch (err) {
     console.error(`[release] ${messageOf(err)}`);
     return [];
@@ -69,8 +76,8 @@ function savedSessions(file: string): string[] {
 /** Answers what starts it. Its sessions are kept from now on, for the sweep of idle ones comes before that. */
 export function releasesOnHost(host: ReleasesHost): () => void {
   const file = perServerFile(MULMOTERMINAL_HOME, "releases", BIND_HOST, PORT);
-  const before = savedSessions(file);
-  before.forEach(heldSessions.noteRecorded);
+  const before = savedRuns(file);
+  before.forEach(({ session }) => heldSessions.noteRecorded(session));
   const watch = createReleaseWatch(
     {
       file: strictJsonFile(file, isSavedRuns),
@@ -81,10 +88,12 @@ export function releasesOnHost(host: ReleasesHost): () => void {
         return heldSessions.look();
       },
       isRunning: isAtWorkOnHost,
+      hasTakenPrompt,
+      hasOpenQuestion: async (session) => (await askedQuestions.of(session)) !== null,
       isClosed: isSessionClosed,
       isQueueBusy: async (repo) => (await host.issues()).some((item) => item.repo.toLowerCase() === repo.toLowerCase() && AT_WORK.includes(item.state)),
       newSessionId: randomUUID,
-      close: host.close,
+      close: async (session) => !isInTurn(session) && (await host.closeIfAlone(session)) === true,
       spawn: spawnOnHost(host),
       now: () => Date.now(),
     },
@@ -92,6 +101,7 @@ export function releasesOnHost(host: ReleasesHost): () => void {
   );
   keepForWork("release", watch.isAtRelease);
   setComingBack("release", watch.mayComeBack);
+  onEndedForGood(watch.noteEnded);
   trackPersistQueue(watch.stop);
   const pass = (): void => {
     void watch.pass().finally(() => setTimeout(pass, PASS_INTERVAL_MS).unref());

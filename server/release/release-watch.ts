@@ -30,10 +30,13 @@ export interface ReleaseWatchDeps {
   /** False while it cannot be told which sessions run. */
   lookAtSessions: () => Promise<boolean>;
   isRunning: (session: string) => boolean;
+  /** Its agent has taken a prompt since this server started. */
+  hasTakenPrompt: (session: string) => boolean;
+  hasOpenQuestion: (session: string) => Promise<boolean>;
   isClosed: (session: string) => boolean;
   isQueueBusy: (repo: string) => Promise<boolean>;
   newSessionId: () => string;
-  /** Ends the session of an interrupted release for good, with its cell and its question. False while that is not certain. */
+  /** Ends a session for good, with its cell and its question. False when it was left, for the user may be at work there, or it is not certain. */
   close: (session: string) => Promise<boolean>;
   /** `onAssigned` once its agent has said that it took the task. */
   spawn: (session: string, turn: string, onAssigned: () => void) => Promise<void>;
@@ -46,11 +49,13 @@ export interface ReleaseWatch {
   isAtRelease: (session: string) => boolean;
   /** It belongs to a release that may be about to go on in another session: a page that shows it waits. */
   mayComeBack: (session: string) => Promise<boolean>;
+  /** Somebody ended the session for good: the user says "not yet". */
+  noteEnded: (session: string) => void;
   /** Resolves once nothing is being saved, and starts nothing more. */
   stop: () => Promise<void>;
 }
 
-/** After this a session is not given its task any more. Less than the time between two looks. */
+/** After this a session is not typed its task any more. Less than the time between two looks. */
 export const TASK_GIVEN_WITHIN_MS = 10 * 60_000;
 
 export const RELEASE_SKILL = "mulmoterminal-release-prep";
@@ -62,11 +67,13 @@ export function releaseTurn({ repo, dir }: DeclaredRelease, facts: ReleaseFacts,
   return `Use the ${RELEASE_SKILL} skill to prepare the next release of ${repo}. Its clone on this machine: ${dir}. ${last}${interrupted}`;
 }
 
-/** The sessions of releases that are not over. */
-function sessionsOf(savedSessions: readonly string[]) {
-  const kept = new Set(savedSessions);
+type SavedRun = Pick<ReleaseRun, "session" | "overAtMs">;
+
+/** The sessions of releases that are not over, or still wait for an answer. */
+function sessionsOf(savedRuns: readonly SavedRun[]) {
+  const kept = new Set(savedRuns.map(({ session }) => session));
   /** Of the server before this one, and not looked at yet. */
-  const unsettled = new Set(savedSessions);
+  const unsettled = new Set(savedRuns.flatMap(({ session, overAtMs }) => (overAtMs === null ? [session] : [])));
   const letGo = (session: string): void => {
     kept.delete(session);
     unsettled.delete(session);
@@ -75,8 +82,6 @@ function sessionsOf(savedSessions: readonly string[]) {
 }
 
 function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, sessions: ReturnType<typeof sessionsOf>, isStopping: () => boolean) {
-  const startedHereAtMs = new Map<string, number>();
-
   const change = (key: string, session: string, next: (run: ReleaseRun) => ReleaseRun): Promise<void> =>
     saved.record((runs) => {
       const run = runs.get(key);
@@ -88,7 +93,6 @@ function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, ses
     const key = runKey(release.repo);
     await saved.change((runs) => runs.set(key, run));
     sessions.kept.add(run.session);
-    startedHereAtMs.set(run.session, deps.now());
     const goesOn = run.tries > 1;
     await deps.spawn(run.session, releaseTurn(release, facts, goesOn), () => void change(key, run.session, (now) => ({ ...now, isAssigned: true })));
     console.log(`[release] ${goesOn ? "goes on with" : "prepares"} the next release of ${release.repo} in session ${run.session}`);
@@ -113,17 +117,17 @@ function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, ses
 
   const isAtWork = (run: ReleaseRun): boolean => {
     // One that never took its task waits at an empty prompt, or at a login, for good.
-    const isBeingGiven = deps.now() - (startedHereAtMs.get(run.session) ?? -Infinity) < TASK_GIVEN_WITHIN_MS;
-    return !run.isReplacing && deps.isRunning(run.session) && (run.isAssigned || isBeingGiven);
+    const isBeingGiven = deps.now() - run.triedAtMs < TASK_GIVEN_WITHIN_MS;
+    return !run.isReplacing && deps.isRunning(run.session) && (run.isAssigned || deps.hasTakenPrompt(run.session) || isBeingGiven);
   };
 
   return { change, begin, goOn, isAtWork };
 }
 
-export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readonly string[]): ReleaseWatch {
+export function createReleaseWatch(deps: ReleaseWatchDeps, savedRuns: readonly SavedRun[]): ReleaseWatch {
   const saved = createSavedMap<ReleaseRun>({ file: deps.file, restore: restoredRuns, unsaved: "[release] could not save which releases are being prepared" });
   let isStopping = false;
-  const sessions = sessionsOf(savedSessions);
+  const sessions = sessionsOf(savedRuns);
   const { change, begin, goOn, isAtWork } = sessionStarter(deps, saved, sessions, () => isStopping);
 
   const look = async (release: DeclaredRelease): Promise<void> => {
@@ -137,7 +141,8 @@ export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readon
     const overAtMs = run && releaseOverAtMs(run, state);
     if (run && overAtMs !== null) {
       await change(runKey(release.repo), run.session, (now) => ({ ...now, overAtMs }));
-      sessions.letGo(run.session);
+      // The user may still have to say that it is published.
+      if (!(await deps.hasOpenQuestion(run.session))) sessions.letGo(run.session);
     } else if (run) {
       // Also after a look that found the key missing, as on another branch of the clone.
       sessions.kept.add(run.session);
@@ -168,6 +173,11 @@ export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readon
     },
     isAtRelease: (session) => sessions.kept.has(session),
     mayComeBack: async (session) => sessions.unsettled.has(session),
+    noteEnded: (session) =>
+      void saved.record((runs) => {
+        const [key, run] = [...runs].find(([, one]) => one.session === session && one.overAtMs === null && !one.isReplacing) ?? [];
+        if (key !== undefined && run) runs.set(key, { ...run, overAtMs: deps.now() });
+      }),
     stop: () => {
       isStopping = true;
       return saved.idle();
