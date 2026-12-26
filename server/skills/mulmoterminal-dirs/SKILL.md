@@ -505,7 +505,7 @@ default and renders nothing where no `worktreeEnv` is declared, so there is noth
 A managed git worktree (`~/.mulmoterminal/worktrees/<repo>-<hash>/<task>`) gets its own
 `.mulmoterminal.local.json` when MulmoTerminal creates it, derived from the project's: identity keys
 (`name` / `icon` / `theme` / `colors` / `fontSize` / `fontFamily` / `provider` / `model` /
-`worktreeEnv` / `review`) as written, the seven chrome colours rotated **12° further per worktree**, and
+`worktreeEnv` / `review` / `release`) as written, the seven chrome colours rotated **12° further per worktree**, and
 `orderPriority` at the project's rank **+ 1**. `sound` / `sounds` / `addDirs` are not carried.
 
 Two consequences for this skill:
