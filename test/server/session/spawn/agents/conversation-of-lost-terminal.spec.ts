@@ -58,6 +58,7 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
   isUserScheduledSession: () => false,
 }));
 
+const { noteOwnCodexRollout } = await import("../../../../../server/session/codex-rollout-claims.js");
 const { claimedCodexRollouts, ptys } = await import("../../../../../server/session/registry.js");
 const { createCodexSpawner } = await import("../../../../../server/session/spawn/agents/spawn-codex.js");
 
@@ -87,8 +88,10 @@ const lost = async (): Promise<string> => {
   await giveUp(look);
   return id;
 };
+// Each look starts PowerShell on Windows, so they are further apart there.
+const UNTIL_NEXT_LOOK_MS = process.platform === "win32" ? 60_000 : 10_000;
 const later = async (): Promise<void> => {
-  await vi.advanceTimersByTimeAsync(10_000);
+  await vi.advanceTimersByTimeAsync(UNTIL_NEXT_LOOK_MS);
   await settle();
 };
 
@@ -155,6 +158,17 @@ it.each([
   take();
   await lost();
   expect(remembered).toEqual([]);
+});
+
+it("takes the one that the look had already known for its own, which no other session may", async () => {
+  const { id, look, exit } = await started();
+  claimedCodexRollouts.add(FILE);
+  noteOwnCodexRollout(id, FILE);
+  exit();
+  await giveUp(look);
+  expect(remembered).toEqual([[id, FOUND, DIR]]);
+  await lost();
+  expect(remembered).toHaveLength(1);
 });
 
 it("asks once more who has it after it has read whose it is", async () => {

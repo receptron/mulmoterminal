@@ -1,6 +1,8 @@
 // @vitest-environment node
 // Whose a new rollout is, from the process that writes it (#4345). True only when it is known to be another's.
 import { describe, it, expect, vi } from "vitest";
+import * as openFiles from "../../../../../server/infra/process/open-files.js";
+import * as processList from "../../../../../server/infra/process/process-list.js";
 import { isWrittenByAnother, type WriterProbe } from "../../../../../server/session/spawn/agents/codex-rollout-writer.js";
 
 vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: vi.fn() }));
@@ -29,6 +31,7 @@ const ROWS = [
 const probeWith = (writers: number[] | null, overrides: Partial<WriterProbe> = {}): WriterProbe => ({
   writers: async () => writers,
   listProcesses: async () => ROWS,
+  tellsOwnCodex: false,
   panePids: async (ofAgents) => new Map([[SID, ofAgents ? [AGENT_PANE] : [AGENT_PANE, OTHER_PANE]]]),
   ...overrides,
 });
@@ -118,5 +121,25 @@ describe("isWrittenByAnother", () => {
     expect(await ask(probeWith([OWN_CODEX], { panePids }), direct)).toBe(false);
     expect(await ask(probeWith([OUTSIDE_CODEX], { panePids }), direct)).toBe(true);
     expect(panePids).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(process.platform === "win32")("asks lsof and ps on macOS and Linux", async () => {
+    const writers = vi.spyOn(openFiles, "writersOf").mockResolvedValue([OUTSIDE_CODEX]);
+    const listed = vi.spyOn(processList, "listProcessDetails").mockResolvedValue(ROWS);
+    expect(await isWrittenByAnother(SID, { tmux: false, term: { pid: AGENT_PANE } }, FILE)).toBe(true);
+    expect(writers).toHaveBeenCalledWith(FILE);
+    expect(listed).toHaveBeenCalledWith();
+    vi.restoreAllMocks();
+  });
+
+  it("lists the processes without waiting for the panes, as a writer that ends meanwhile would be missing", async () => {
+    let writerRuns = true;
+    const listProcesses = async () => (writerRuns ? ROWS : ROWS.filter((row) => row.pid !== OUTSIDE_CODEX));
+    const panePids = async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      writerRuns = false;
+      return new Map([[SID, [AGENT_PANE]]]);
+    };
+    expect(await isWrittenByAnother(SID, { tmux: true, term: { pid: 1 } }, FILE, probeWith([OUTSIDE_CODEX], { listProcesses, panePids }))).toBe(true);
   });
 });

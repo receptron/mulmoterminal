@@ -78,3 +78,12 @@ export function psmuxStartupNote(version: PsmuxVersion | null): string {
   if (isAtLeast(version, PSMUX_VT_INPUT_SINCE)) return `[tmux] running on psmux ${found}`;
   return `[tmux] psmux ${found} is older than ${wanted}: an auto-run prompt may stay unsent and Esc may be dropped — upgrade with \`winget upgrade -e --id marlocarlo.psmux\``;
 }
+
+// Each psmux session has a server of its own, whose first pane is this one. The number is not given again once it has ended.
+const PSMUX_FIRST_PANE = " %1";
+
+/** Of lines that end with a pane's id, those of the pane that its session was created with. */
+export const psmuxFirstPaneLines = (stdout: string): string =>
+  splitLines(stdout)
+    .filter((line) => line.endsWith(PSMUX_FIRST_PANE))
+    .join("\n");

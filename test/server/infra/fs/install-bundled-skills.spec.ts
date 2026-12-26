@@ -213,8 +213,9 @@ describe("mulmoterminal-config routes to skills that exist", () => {
     // `mulmoterminal-review` with a pull request's review, and `mulmoterminal-skill-eval` with a skill's test tasks,
     // and `mulmoterminal-plugin-create` with the user's own plugin (installing it is the plugin command's job),
     // and `mulmoterminal-app` with nothing at all: it calls an app the user named,
-    // and `mulmoterminal-repo-report` with the issues the user picks from a report,
-    // and `mulmoterminal-release-prep` with a repository's release.
+    // and `mulmoterminal-release-prep` with a repository's release,
+    // and `mulmoterminal-repo-report` with the issues the user picks from a report, and `mulmoterminal-request` with
+    // those that what the user asked for is split into.
     const notSettings = [
       "mulmoterminal-config",
       "mulmoterminal-bug-report",
@@ -235,6 +236,7 @@ describe("mulmoterminal-config routes to skills that exist", () => {
       "mulmoterminal-app",
       "mulmoterminal-repo-report",
       "mulmoterminal-release-prep",
+      "mulmoterminal-request",
     ];
     const writers = BUNDLED_SKILL_NAMES.filter((name) => !notSettings.some((excluded) => excluded === name));
     expect(writers.filter((name) => !routed().includes(name))).toEqual([]);

@@ -54,6 +54,19 @@ export const overviewEn = {
         "session-ended": "The agent working on it stopped before the work was merged. It can go on from where it stopped.",
       },
     },
+    request: {
+      title: "What would you like done?",
+      placeholder: "Write it as you would say it. One or many things, for any of your projects.",
+      send: "Send",
+      sending: "Sending…",
+      note: "It is split into issues, which are worked on one after another. You are asked here when something is yours to decide.",
+      tooLong: "This is {length} characters long, and up to {max} can be sent at once. Send it in parts.",
+      sent: "Received. The issues appear in the list below in a while.",
+      refused: "This could not be started. What you wrote is still here.",
+      unsure: "It is not certain that Claude took this. Before you send it again, see whether the issues appear below, and what its cell shows.",
+      waiting:
+        "Claude has started but was not ready to take this, so it was not given it. Look at its cell, where it may be asking something first, then send this again.",
+    },
     asked: {
       recommended: "Recommended",
       why: "Why",

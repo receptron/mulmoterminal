@@ -1,11 +1,12 @@
 // @vitest-environment node
 // The walk from a session to the rollout its processes hold open (#3283), with the three listings
 // injected: which pids are asked about, and that a listing nobody could take attributes nothing.
+import { posix } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { findOpenCodexRollout, findRolloutOfAgentPane, type OpenRolloutProbe } from "../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js";
 
 const listPanePids = vi.hoisted(() => vi.fn(async () => new Map<string, number[]>()));
-vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: listPanePids }));
+vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: listPanePids, tmuxHasSessionAsync: vi.fn() }));
 
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01";
 const ROOT = "/home/.codex/sessions";
@@ -20,8 +21,10 @@ const ROWS = [
 
 const probeWith = (overrides: Partial<OpenRolloutProbe> = {}): OpenRolloutProbe => ({
   listPanePids: async () => new Map([[SID, [100]]]),
+  isUnlistedThere: async () => false,
   listProcesses: async () => ROWS,
   openFiles: async () => ["/dev/ttys004", ROLLOUT],
+  paths: posix,
   canonical: (dir) => dir,
   ...overrides,
 });
@@ -61,10 +64,19 @@ describe("findOpenCodexRollout", () => {
     const probe = probeWith({ canonical: () => "/private/home/.codex/sessions", openFiles: async () => [ROLLOUT.replace("/home", "/private/home")] });
     expect(await findOpenCodexRollout(SID, ROOT, new Set(), probe)).toBe(ROLLOUT);
   });
+
+  it("refuses one under a root that leads elsewhere by the time of the answer", async () => {
+    let leadsTo = "/private/a";
+    const openFiles = async () => {
+      leadsTo = "/private/b";
+      return [ROLLOUT.replace(ROOT, "/private/a")];
+    };
+    expect(await findOpenCodexRollout(SID, ROOT, new Set(), probeWith({ canonical: () => leadsTo, openFiles }))).toBeNull();
+  });
 });
 
 describe("findRolloutOfAgentPane", () => {
-  it("asks tmux for the agents' own panes, where opening a session again asks for all of them", async () => {
+  it.skipIf(process.platform === "win32")("asks tmux for the agents' own panes, where opening a session again asks for all of them", async () => {
     await findRolloutOfAgentPane(SID, ROOT, new Set());
     expect(listPanePids).toHaveBeenLastCalledWith(true);
     await findOpenCodexRollout(SID, ROOT, new Set());
