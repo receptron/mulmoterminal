@@ -12,6 +12,7 @@ const { platform, asked } = vi.hoisted(() => {
     platform: real,
     asked: {
       panes: vi.fn<() => Promise<Map<string, number[]> | null>>(),
+      hasSession: vi.fn<(id: string) => Promise<boolean>>(),
       processes:
         vi.fn<
           (
@@ -24,7 +25,11 @@ const { platform, asked } = vi.hoisted(() => {
     },
   };
 });
-vi.mock("../../../../../server/infra/process/tmux.js", () => ({ psmuxFirstPanePidsAsync: asked.panes, tmuxPanePidsBySessionAsync: vi.fn() }));
+vi.mock("../../../../../server/infra/process/tmux.js", () => ({
+  psmuxFirstPanePidsAsync: asked.panes,
+  tmuxHasSessionAsync: asked.hasSession,
+  tmuxPanePidsBySessionAsync: vi.fn(),
+}));
 vi.mock("../../../../../server/infra/process/windows-process-list.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   listWindowsProcesses: asked.processes,
@@ -60,6 +65,7 @@ const ROWS = [
 
 beforeEach(() => {
   asked.panes.mockReset().mockResolvedValue(new Map([[SID, [PANE]]]));
+  asked.hasSession.mockReset().mockResolvedValue(false);
   asked.processes.mockReset().mockResolvedValue(ROWS);
   asked.files.mockReset().mockResolvedValue([OPEN]);
   asked.codexes.mockReset();
@@ -118,6 +124,15 @@ describe("the rollout that a session's codex has open", () => {
     expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeUndefined();
     asked.panes.mockResolvedValue(null);
     expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeNull();
+  });
+
+  it("does not take a session that psmux left out of its listing for one that has ended", async () => {
+    asked.panes.mockResolvedValue(new Map([["another", [1]]]));
+    asked.hasSession.mockResolvedValue(true);
+    expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeNull();
+    expect(asked.hasSession).toHaveBeenCalledWith(SID);
+    asked.panes.mockResolvedValue(new Map([[SID, []]]));
+    expect(await findRolloutOfAgentPane(SID, ROOT, NONE)).toBeUndefined();
   });
 
   it("tells an agent that ended after its pane was listed from processes that could not be listed", async () => {

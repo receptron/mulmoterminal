@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from "vitest";
 import { findOpenCodexRollout, findRolloutOfAgentPane, type OpenRolloutProbe } from "../../../../../server/session/spawn/agents/codex-open-rollout-recovery.js";
 
 const listPanePids = vi.hoisted(() => vi.fn(async () => new Map<string, number[]>()));
-vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: listPanePids }));
+vi.mock("../../../../../server/infra/process/tmux.js", () => ({ tmuxPanePidsBySessionAsync: listPanePids, tmuxHasSessionAsync: vi.fn() }));
 
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01";
 const ROOT = "/home/.codex/sessions";
@@ -21,6 +21,7 @@ const ROWS = [
 
 const probeWith = (overrides: Partial<OpenRolloutProbe> = {}): OpenRolloutProbe => ({
   listPanePids: async () => new Map([[SID, [100]]]),
+  isUnlistedThere: async () => false,
   listProcesses: async () => ROWS,
   openFiles: async () => ["/dev/ttys004", ROLLOUT],
   paths: posix,

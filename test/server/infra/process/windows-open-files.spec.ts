@@ -9,6 +9,8 @@ import type * as SpawnCapture from "../../../../server/infra/process/spawnCaptur
 
 const spawnCaptureAsync = vi.hoisted(() => vi.fn<typeof SpawnCapture.spawnCaptureAsync>());
 vi.mock("../../../../server/infra/process/spawnCapture.js", () => ({ spawnCaptureAsync }));
+// As Windows resolves a mapped drive.
+vi.mock("../../../../server/infra/fs/canonical-path.js", () => ({ canonicalPath: (target: string) => target.replace(/^Z:/, "\\\\srv\\home") }));
 const { windowsCodexesWithOpen, windowsFilesOpenInCodex } = await import("../../../../server/infra/process/windows-open-files.js");
 
 const answer = (stdout: string, status = 0) => spawnCaptureAsync.mockResolvedValue({ status, stdout, stderr: "" });
@@ -36,6 +38,18 @@ describe("what is asked of PowerShell", () => {
     answer("12\r\n", 1);
     expect(await windowsCodexesWithOpen("a")).toBeNull();
     expect(await windowsFilesOpenInCodex([1], 0, "d", "*")).toBeNull();
+  });
+
+  it.each([
+    { on: "a share", at: "\\\\srv\\home\\.codex", asked: 0 },
+    { on: "a drive mapped to one", at: "Z:\\.codex", asked: 0 },
+    { on: "a disk", at: "C:\\s", asked: 2 },
+  ])("is not asked about a file on $on: $asked of 2", async ({ at, asked }) => {
+    answer("");
+    const none = asked === 0 ? null : [];
+    expect(await windowsCodexesWithOpen(`${at}\\rollout-a.jsonl`)).toEqual(none);
+    expect(await windowsFilesOpenInCodex([1], 0, at, "*")).toEqual(none);
+    expect(spawnCaptureAsync).toHaveBeenCalledTimes(asked);
   });
 
   it("ends the here-string at the start of a line, without which PowerShell reads no script", async () => {

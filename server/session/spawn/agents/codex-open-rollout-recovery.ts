@@ -5,7 +5,7 @@
 // The listings are injected so the walk is tested without tmux or lsof; the rule is pickOpenRollout.
 import { posix, win32 } from "node:path";
 import { canonicalPath } from "../../../infra/fs/canonical-path.js";
-import { psmuxFirstPanePidsAsync, tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
+import { psmuxFirstPanePidsAsync, tmuxHasSessionAsync, tmuxPanePidsBySessionAsync } from "../../../infra/process/tmux.js";
 import { listProcessRows, type ProcessRow } from "../../../infra/process/process-list.js";
 import { writableFilesOf } from "../../../infra/process/open-files.js";
 import { windowsFilesOpenInCodex } from "../../../infra/process/windows-open-files.js";
@@ -15,6 +15,8 @@ import { pickOpenRollout } from "../../../agents/codex/codex-open-rollout.js";
 
 export interface OpenRolloutProbe {
   listPanePids: () => Promise<Map<string, number[]> | null>;
+  /** Whether a session that is not listed is there all the same. */
+  isUnlistedThere: (sessionId: string) => Promise<boolean>;
   /** "ended" when none of `roots`, known at `knownAtMs`, runs any more, where that is told. */
   listProcesses: (roots: readonly number[], knownAtMs: number) => Promise<Pick<ProcessRow, "pid" | "ppid">[] | "ended" | null>;
   /** At least those under `root`, of processes that ran at `knownAtMs`. */
@@ -26,6 +28,7 @@ export interface OpenRolloutProbe {
 
 const POSIX_PROBE: OpenRolloutProbe = {
   listPanePids: () => tmuxPanePidsBySessionAsync(),
+  isUnlistedThere: async () => false,
   listProcesses: () => listProcessRows(),
   openFiles: (pids) => writableFilesOf(pids),
   paths: posix,
@@ -34,6 +37,8 @@ const POSIX_PROBE: OpenRolloutProbe = {
 
 const WINDOWS_PROBE: OpenRolloutProbe = {
   listPanePids: () => psmuxFirstPanePidsAsync(),
+  // Each session has a server of its own, and psmux leaves out one that is slow to answer without a word.
+  isUnlistedThere: tmuxHasSessionAsync,
   listProcesses: async (roots, knownAtMs) => {
     const rows = await listWindowsProcesses(roots, knownAtMs);
     return Array.isArray(rows) ? cutBelowAgents(rows) : rows;
@@ -78,8 +83,9 @@ export async function findRolloutOfAgentPane(
   const panes = await probe.listPanePids();
   if (panes === null) return null;
   const own = panes.get(sessionId);
+  if (own === undefined) return (await probe.isUnlistedThere(sessionId)) ? null : undefined;
   // On psmux a session can go on in a pane beside the agent's.
-  if (own === undefined || own.length === 0) return undefined;
+  if (own.length === 0) return undefined;
   return rolloutOpenUnder(own, askedAtMs, root, claimed, probe);
 }
 

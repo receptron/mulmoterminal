@@ -1,6 +1,8 @@
 // Which codex has a file open on Windows, where there is no lsof. The Restart Manager, which installers ask what to close,
 // names the processes that use a file. It answers for a file, not for a process, and does not say who only reads: so only a
 // codex counts here, and not this server or an editor that has a conversation open.
+import path from "node:path";
+import { canonicalPath } from "../fs/canonical-path.js";
 import { CODEX_IMAGE_PREFIX } from "./windows-process-list.js";
 import { runWindowsScript, UNIX_EPOCH_IN_FILETIME_MS } from "./windows-powershell.js";
 
@@ -104,8 +106,13 @@ $given | Select-Object -Skip 3 | ForEach-Object { [void]$pids.Add([int]$_) }
 
 const linesOf = (stdout: string): string[] => stdout.split(/\r?\n/).filter((line) => line !== "");
 
+// Whether Windows names who uses a file on a share is not known, and "nobody" would be taken for an answer. A mapped drive
+// resolves to its share.
+const isOnShare = (target: string): boolean => path.win32.parse(canonicalPath(target)).root.startsWith("\\\\");
+
 /** The codex processes that have the file open, or null when Windows could not be asked. */
 export async function windowsCodexesWithOpen(file: string): Promise<number[] | null> {
+  if (isOnShare(file)) return null;
   const stdout = await runWindowsScript(CODEXES_OF_FILE, [file]);
   return stdout === null ? null : linesOf(stdout).map(Number);
 }
@@ -113,6 +120,7 @@ export async function windowsCodexesWithOpen(file: string): Promise<number[] | n
 /** The files under `dir` that match `filter` and that a codex among `pids` has open, or null when Windows could not be asked
  *  or another codex has one of them open too. One that started after `startedByMs` only got the number of a process that was listed by then. */
 export async function windowsFilesOpenInCodex(pids: readonly number[], startedByMs: number, dir: string, filter: string): Promise<string[] | null> {
+  if (isOnShare(dir)) return null;
   const stdout = await runWindowsScript(FILES_OF_PROCESSES, [dir, filter, String(startedByMs), ...pids.map(String)]);
   return stdout === null ? null : linesOf(stdout);
 }

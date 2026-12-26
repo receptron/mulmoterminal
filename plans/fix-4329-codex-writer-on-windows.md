@@ -49,6 +49,9 @@ that knows it for its own takes it at once, and keeps it when its terminal is lo
 of that session alone finds it then. One that a session asked about and went before it took it may have been that session's,
 so nobody takes it by timing.
 
+psmux asks the server of each session for its panes and leaves out, without a word, one that is slow to answer. So for a session
+that lost its terminal, one that is missing from the list has ended only when `has-session` does not find it either.
+
 `listProcessRows` and `listProcessDetails` stay without an answer on Windows: they are polled, and each listing would start a
 PowerShell. A session without a terminal looks once a minute there for the same reason.
 
@@ -60,4 +63,6 @@ PowerShell. A session without a terminal looks once a minute there for the same 
 - A batch file of the user's own as `CODEX_BIN` that runs `codex exec` before the interactive codex: a session recovered during
   that command is tied to its conversation, as elsewhere. That a conversation began with `exec` does not refuse it, since a
   person can resume such a one.
+- A codex folder on a network share or a drive mapped to one: whether Windows names who uses a file there is not known. By
+  time, as before.
 - Muse and Antigravity on Windows.
