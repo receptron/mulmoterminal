@@ -168,6 +168,8 @@ the PR and how it ended.
 
 ## Say what you want done {#request}
 
+For a first walk through it, with pictures, see [Work from the Overview alone](overview.html).
+
 You need no issue and no terminal for it. Open the **Overview** and write under **What would you like done?** as you
 would say it: one thing or many, for any of your projects. Press **Send**.
 
