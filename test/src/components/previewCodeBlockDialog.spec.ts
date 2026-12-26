@@ -12,6 +12,7 @@ const inBody = (testId: string) => document.body.querySelector<HTMLElement>(`[da
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -118,10 +119,15 @@ describe("PreviewCodeBlockDialog", () => {
   });
 
   it("starts the reader at the top, whatever the browser does on focus", async () => {
+    // The browser scrolls somewhere on focus; jsdom does not, so the stub does.
+    vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(1000);
+    vi.spyOn(HTMLTextAreaElement.prototype, "focus").mockImplementation(function (this: HTMLTextAreaElement) {
+      this.scrollTop = 500;
+    });
     dialogFor({ status: "found", block: BLOCK });
     await flushPromises();
     const box = inBody("preview-code-block-text");
-    expect(box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd] : null).toEqual([0, 0]);
+    expect(box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd, box.scrollTop] : null).toEqual([0, 0, 0]);
   });
 
   it("drops the note a moment after the LAST copy, not the first", async () => {

@@ -28,6 +28,7 @@ afterEach(() => {
   wrapper = null;
   fetchMock.mockReset();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -41,10 +42,15 @@ describe("TerminalHistoryButton", () => {
   });
 
   it("starts the reader at the end, where the latest output is", async () => {
+    // The browser scrolls somewhere on focus; jsdom does not, so the stub does.
+    vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(1000);
+    vi.spyOn(HTMLTextAreaElement.prototype, "focus").mockImplementation(function (this: HTMLTextAreaElement) {
+      this.scrollTop = 500;
+    });
     answer({ text: OUTPUT });
     await press();
     const box = inBody("terminal-history-text");
-    expect(box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd] : null).toEqual([OUTPUT.length, OUTPUT.length]);
+    expect(box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd, box.scrollTop] : null).toEqual([OUTPUT.length, OUTPUT.length, 1000]);
   });
 
   it("shows the browser's own buffer for a session without tmux", async () => {
