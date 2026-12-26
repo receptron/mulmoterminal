@@ -2,6 +2,7 @@
 // What a review round types says what to do next, so it is typed only while that is still what to do.
 import type { Express } from "express";
 import { beforeEach, expect, it, vi } from "vitest";
+import { noLoopsKept } from "../../support/noLoopsKept.js";
 import { mountReviewLoopRoutes, type ReviewLoopRouteDeps } from "../../../server/routes/review-loop-routes.js";
 import { DELIVERY_RETRY_MS } from "../../../server/routes/deliverWhenFree.js";
 import type { ReviewLoop } from "../../../server/routes/reviewLoop.js";
@@ -73,13 +74,12 @@ beforeEach(async () => {
     send,
     openQuestion: async () => null,
     permissionPending: (session) => session === REVIEWER && reviewerHeld,
-    holdMark: () => "",
-    textLeft: () => false,
     turnReader: () => (unreadable ? "no reader" : async () => (reply === null ? { prompt: null, reply: null } : { prompt: asked, reply })),
     sleep: (ms) => (ms !== DELIVERY_RETRY_MS && nextLook) || new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
     now: () => 0,
     nonce: () => "nonce000",
     loops,
+    ...noLoopsKept,
     settingsOf: async () => ({ reviewer: "codex", ci: "ignore", maxRounds: 3, requiredLgtm: 1, skill: "s", merge: "ask" }),
     prState: async () => {
       await lookAtPr();
@@ -92,7 +92,7 @@ beforeEach(async () => {
       return hasNoTerminal ? undefined : "codex";
     },
     close: (session) => close(session),
-    workspaces: { start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
+    workspaces: { adopt: () => undefined, start: (...of) => startReviewer(...of), move: async () => null, drop: async () => {} },
   };
   const app = { post: (path: string, handler: Handler) => (routes[path] = handler) } as unknown as Express;
   mountReviewLoopRoutes(app, deps);
@@ -217,7 +217,7 @@ it.each([
   reviewerGone = true;
   await vi.waitFor(() => expect(loops.get("owner/repo#7")).toMatchObject({ running: false, rounds: [] }));
   unreadable = starts;
-  startReviewer = async () => (starts ? { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w" } : "no worktree");
+  startReviewer = async () => (starts ? { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w", clone: "/c" } : "no worktree");
   let message = "";
   await routes["/api/plugin/requestReview"]?.({ body: TARGET, get: () => AUTHOR }, { json: (body) => (message = body.message) });
   expect(message).toMatch(/no worktree|no reader/);
@@ -252,7 +252,7 @@ it("ends a reviewer that no review waits for any more before the next one is sta
     order.push("start");
     if (order.length > 1) return "no more";
     await new Promise<void>((resolve) => (started = resolve));
-    return { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w" };
+    return { session: "1c8e3d2f-3333-4333-8444-a55566667777", workspace: "/w", clone: "/c" };
   };
   close = async () => {
     await aWhile();

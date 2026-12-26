@@ -52,6 +52,7 @@ const nonces: string[] = [];
 // Advances on every read, so a wait that never sees its reply reaches its deadline.
 const TICK_MS = 1000;
 let clock_ms = 0;
+let settling = false;
 
 function routes(): { sendRoute: Handler; waitRoute: Handler } {
   const map: Record<string, Handler> = {};
@@ -63,6 +64,7 @@ function routes(): { sendRoute: Handler; waitRoute: Handler } {
     permissionPending: () => permissionPending,
     turnReader: () => turnReader(),
     sleep: async () => undefined,
+    isSettling: () => settling,
     now: () => (clock_ms += TICK_MS),
     nonce: () => nonces.shift() ?? "nonce000",
   });
@@ -217,4 +219,15 @@ describe("waitForSessionReply", () => {
     expect(res.payload).toBeUndefined();
     readTurn.mockImplementation(async () => turns.shift() ?? { prompt: null, reply: null });
   });
+});
+
+it("asks to be called again while it is not known yet who started a session, and says at once what cannot change", async () => {
+  settling = true;
+  const { sendRoute, waitRoute } = routes();
+  const unknown = "5d0c1c52-9999-4999-8999-999999999999";
+  expect(await call(sendRoute, request({ session: unknown, message: "hi" }))).toMatch(/Call this again/);
+  expect(await call(waitRoute, request({ session: unknown }))).toMatch(/Call this again/);
+  expect(await call(waitRoute, request({ session: CALLER }))).toMatch(/your own session/);
+  settling = false;
+  expect(await call(waitRoute, request({ session: unknown }))).toMatch(/not started by you/);
 });

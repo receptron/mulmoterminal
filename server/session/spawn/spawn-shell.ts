@@ -54,7 +54,7 @@ export function createShellSpawners(deps: SpawnDeps) {
   function spawnLauncherPty(sessionId: string, ws: WebSocket, target: LaunchTarget, cwd: string): PtyEntry {
     // Persistent: reattaches a surviving tmux session (target ignored) or creates one.
     const { shell, args } = launchInvocation(target, process.platform, process.env.SHELL);
-    const { term, tmux, reattached } = ptySpawn(sessionId, shell, args, cwd, true);
+    const { term, tmux, reattached, ...unsure } = ptySpawn(sessionId, shell, args, cwd, true);
     const spawnedAtMs = Date.now();
     // The command is only what a FRESH session runs — an attach picked up whatever was already
     // there — so naming it on that line would describe a program nobody started.
@@ -64,7 +64,7 @@ export function createShellSpawners(deps: SpawnDeps) {
     // this app does not read it: it once recorded `codex` for a command that started with the word
     // codex (#1208), which is a guess about someone else's text and the same guess that made a chip
     // indistinguishable from the Agent Picker. The Agent Picker is what records a real agent.
-    const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent: "shell" };
+    const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, ...unsure, active: false, agent: "shell" };
     registerPty(sessionId, entry);
     // Persistent and tmux-backed like an agent cell, so its exit is read the same way (#1496).
     wireAgentPtyRelay(entry, sessionId, spawnedAtMs, deps, { loggedAs: "launcher" });
@@ -76,10 +76,10 @@ export function createShellSpawners(deps: SpawnDeps) {
   // created so it can adopt it (the caller marks it unplaced as "shell"). `file` and `args` are run
   // directly, never through a shell's parser: the job directory's path is not text anyone wrote.
   function spawnBotJobPty(sessionId: string, file: string, args: string[], cwd: string): PtyEntry {
-    const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true);
+    const { term, tmux, reattached, ...unsure } = ptySpawn(sessionId, file, args, cwd, true);
     const spawnedAtMs = Date.now();
     console.log(ptyStartLine({ agent: "bot-job", pid: term.pid, cwd, tmux, reattached, sessionId, note: null }));
-    const entry: PtyEntry = { term, ws: null, buffer: "", cwd, tmux, reattached, active: false, agent: "shell" };
+    const entry: PtyEntry = { term, ws: null, buffer: "", cwd, tmux, reattached, ...unsure, active: false, agent: "shell" };
     registerPty(sessionId, entry);
     wireAgentPtyRelay(entry, sessionId, spawnedAtMs, deps, { loggedAs: "bot-job" });
     deps.publishSessionCreated(sessionId);

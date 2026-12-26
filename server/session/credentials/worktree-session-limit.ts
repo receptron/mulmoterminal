@@ -51,23 +51,27 @@ export async function certainOccupancy(cwd: string): Promise<WorktreeOccupancy> 
   return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), new Set([...held, ...ptys.keys()]), certainCopilotSessionsForCwd) };
 }
 
-/** Rejects unless it is certain that no agent works in `dir`, for a start that no user watches. By where each is, so that one
+/** Rejects unless it is certain that no agent, or none but `except`, works in `dir`, for a start that no user watches. By where each is, so that one
  *  counts too that no list of conversations shows. */
-export async function requireNoAgentIn(dir: string): Promise<void> {
+export async function requireNoAgentIn(dir: string, except?: string): Promise<void> {
   // Looked at anew: one that was just closed may still be known as running.
   const [inTmux] = await Promise.all([tmuxAgentDirs(), heldSessions.look(), devTerminalCwdsHydrated]);
-  if (inTmux === null) throw new Error("tmux did not say where its agents work");
-  const worker = agentHereIn(dir) ?? [...inTmux].find(([id, dirs]) => (dirs.length > 0 ? dirs : rememberedDir(id)).some((cwd) => isIn(dir, cwd)))?.[0];
+  // Who is there for certain comes first: what cannot be told of others must not hide it.
+  const others = [...(inTmux ?? [])].filter(([id]) => id !== except).map(([id, dirs]) => ({ id, dirs: dirs.length > 0 ? dirs : rememberedDirs(id) }));
+  const worker = agentHereIn(dir, except) ?? others.find(({ dirs }) => dirs?.some((cwd) => isIn(dir, cwd)))?.id;
   if (worker !== undefined) throw worksAlready(worker, dir);
+  if (inTmux === null) throw new Error("tmux did not say where its agents work");
+  // One that nothing is known of could be anywhere, so nobody can be said to be alone while it is there.
+  const unknown = others.find(({ dirs }) => dirs === null);
+  if (unknown !== undefined) throw new Error(`it is not known where session ${unknown.id} works; it has to end first`);
 }
 
-/** Where a session is that the terminal multiplexer names no directory for; nowhere when its terminal here has been asked. One
- *  that nothing is known of could be anywhere, so nobody can be said to be alone while it is there. */
-function rememberedDir(id: string): string[] {
+/** Where a session is that the terminal multiplexer names no directory for; nowhere when its terminal here has been asked, null when
+ *  that is not known. */
+function rememberedDirs(id: string): string[] | null {
   if (ptys.has(id)) return [];
   const known = sessionCwd(id);
-  if (known === null) throw new Error(`it is not known where session ${id} works; it has to end first`);
-  return [known];
+  return known === null ? null : [known];
 }
 
 // Launches on their way into a directory but not yet visible as a pty, counted by canonical path.
