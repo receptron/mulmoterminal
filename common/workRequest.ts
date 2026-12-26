@@ -1,4 +1,5 @@
 // What the user writes into the Overview's request box (#4361).
+import { isRecord } from "./isRecord.js";
 import type { BundledSkillName } from "./bundledSkills.js";
 
 export const MAX_REQUEST_CHARS = 8000;
@@ -11,3 +12,10 @@ export function readRequestText(value: unknown): string | null {
   const text = typeof value === "string" ? value.trim() : "";
   return text !== "" && text.length <= MAX_REQUEST_CHARS ? text : null;
 }
+
+/** What the server says became of a request. `waiting`: its session is there, but was not ready to be given the text, and is not
+ *  given it any more. */
+const ANSWERS = ["sent", "refused", "waiting"] as const;
+export type RequestAnswer = (typeof ANSWERS)[number];
+
+export const readRequestAnswer = (body: unknown): RequestAnswer | null => (isRecord(body) ? (ANSWERS.find((known) => known === body.answer) ?? null) : null);

@@ -63,6 +63,8 @@ export const overviewEn = {
       sent: "Received. The issues appear in the list below in a while.",
       refused: "This could not be started. What you wrote is still here.",
       unsure: "It is not certain that this arrived. See whether the issues appear below before you send it again.",
+      waiting:
+        "Claude has started but was not ready to take this, so it was not given it. Look at its cell, where it may be asking something first, then send this again.",
     },
     asked: {
       recommended: "Recommended",

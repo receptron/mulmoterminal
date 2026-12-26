@@ -176,10 +176,11 @@ would say it: one thing or many, for any of your projects. Press **Send**.
   [issue queue](#queue), which takes each one to merge.
 - What is really yours to decide is asked on the same page, with a recommendation. The rest it settles itself, and writes
   it into the issue.
-- The issues appear in the list on the Overview. The session's cell can be closed once they are there.
+- The issues appear in the list on the Overview. They are filed one after another: close the session's cell only when it has listed them all and asks nothing.
 - Only repositories on GitHub that are among your directory presets are worked on, with the same [setup](#setup) as for a single issue.
   Remember that issues in a public repository can be read by anybody.
-- What you wrote stays in the box until it has arrived. When the page says that it is not certain that it did, look whether
+- What you wrote stays in the box until Claude has been given it. When the page says that Claude was not ready, look at its cell: in a folder that is new to it, Claude
+  first asks whether you trust it. Answer there, then send again. When the page says that it is not certain that it did, look whether
   issues appear before you send it again.
 
 ## Leave issues to the queue {#queue}

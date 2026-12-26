@@ -9,6 +9,7 @@ import { afterAll, expect, it, vi } from "vitest";
 import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 import type { QueuedIssue } from "../../../common/issueQueue.js";
+import type { SpawnIssueSession } from "../../../server/session/spawn/issue-session-spawn.js";
 import type { ToolCall } from "../../../server/session/types.js";
 
 const home = vi.hoisted(() => ({ dir: "" }));
@@ -81,7 +82,10 @@ function serve() {
   const deps = {
     publish: (channel: string, data: unknown) => void published.push([channel, data]),
     isAllowedOrigin: (origin?: string) => origin !== "https://elsewhere.example",
-    spawnIssueSession: async () => ({ sessionId: "spawned", agent: "claude" as const, seedRuns: true }),
+    spawnIssueSession: async (...[, , , , , options]: Parameters<SpawnIssueSession>) => {
+      options?.onSeedSent?.();
+      return { sessionId: "spawned", agent: "claude" as const, seedRuns: true };
+    },
     toolStores: { toolCallsStore: { get: async (session: string) => (session === S ? calls : []) } },
   };
   mountPaneAndAskTools(app, deps);

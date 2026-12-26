@@ -10,5 +10,6 @@ Child 4 of #4224. Until now an issue got into the queue only by asking an agent 
 - **In the permission mode the server starts agents in**, as an implementer is. Nothing more is allowed to it.
 - **It gets a cell quietly**, and the page stays where it is.
 - **Only this machine's own pages may send** (the origin check of the other writing routes), and it is not offered through the gateway to other hosts.
-- **The text is kept until it has arrived**, over leaving the page too. When no answer came it says that it is not certain, since a second session would file the same again.
+- **The text is kept until Claude was given it**, over leaving the page too. The route answers once the prompt was submitted. When the agent is not ready in time (it asks
+  whether to trust the folder, or to log in), the prompt is never typed, so sending again files nothing twice. When no answer came it says that it is not certain, since a second session would file the same again.
 - Not done: tidying up a session that is through; attachments; sending from the phone.

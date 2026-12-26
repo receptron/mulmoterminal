@@ -3,7 +3,7 @@
 import { computed, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { MAX_REQUEST_CHARS, readRequestText } from "../../../common/workRequest";
-import { sendWorkRequest, workRequest } from "../../composables/workRequest";
+import { forgetSent, sendWorkRequest, workRequest } from "../../composables/workRequest";
 
 const { t } = useI18n();
 const [boxId, noteId] = [useId(), useId()];
@@ -23,13 +23,14 @@ const isSendable = computed(() => !workRequest.isSending && readRequestText(work
       :aria-describedby="noteId"
       class="w-full resize-y rounded-md border border-border bg-base px-3 py-2 text-[14px] text-fg placeholder:text-dim"
       data-testid="request-text"
+      @input="forgetSent"
     />
     <div class="flex flex-wrap items-center gap-3">
       <button
         type="submit"
-        :disabled="!isSendable"
+        :aria-disabled="!isSendable"
         data-testid="request-send"
-        class="cursor-pointer rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover disabled:cursor-default disabled:opacity-50"
+        class="cursor-pointer rounded-md border border-border bg-base px-3 py-1.5 text-[13px] text-fg hover:bg-hover aria-disabled:cursor-default aria-disabled:text-dim"
       >
         {{ t(workRequest.isSending ? "overview.request.sending" : "overview.request.send") }}
       </button>
@@ -39,7 +40,7 @@ const isSendable = computed(() => !workRequest.isSending && readRequestText(work
       v-if="workRequest.outcome"
       class="m-0 text-[13px]"
       :class="workRequest.outcome === 'sent' ? 'text-secondary' : 'text-err-text'"
-      role="status"
+      :role="workRequest.outcome === 'sent' ? 'status' : 'alert'"
       data-testid="request-outcome"
     >
       {{ t(`overview.request.${workRequest.outcome}`) }}

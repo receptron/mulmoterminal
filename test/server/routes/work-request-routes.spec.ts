@@ -11,9 +11,13 @@ const noteUserSession = vi.fn<WorkRequestDeps["noteUserSession"]>();
 const showQuietly = vi.fn<WorkRequestDeps["showQuietly"]>();
 const repos = vi.fn<WorkRequestDeps["repos"]>();
 const URL = "/api/work-request";
+const SPAWNED = { sessionId: "s-1", agent: "claude" as const, seedRuns: true };
 
 beforeEach(() => {
-  spawnSession.mockReset().mockResolvedValue({ sessionId: "s-1", agent: "claude", seedRuns: true });
+  spawnSession.mockReset().mockImplementation(async (...args) => {
+    args[5]?.onSeedSent?.();
+    return SPAWNED;
+  });
   repos.mockReset().mockResolvedValue(["o/app", "o/site"]);
   [noteUserSession, showQuietly].forEach((mock) => mock.mockReset());
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -23,14 +27,14 @@ function served() {
   const app = express();
   app.use(express.json());
   const isAllowedOrigin = (origin?: string): boolean => origin !== "https://elsewhere.example";
-  mountWorkRequestRoute(app, { isAllowedOrigin, workspace: "/ws", repos, spawnSession, noteUserSession, showQuietly });
+  mountWorkRequestRoute(app, { isAllowedOrigin, workspace: "/ws", repos, spawnSession, noteUserSession, showQuietly, readyWithinMs: 50 });
   return routeCall(app);
 }
 
 it("starts a session of the user's in the workspace, with the request as written and the repositories here", async () => {
   expect((await served()(URL, jsonPost({ text: "  Make it dark.\nAnd fast. " }))).status).toBe(200);
   const [agent, cwd, turn, run, account, options] = spawnSession.mock.calls[0] ?? [];
-  expect([agent, cwd, run, account, options]).toEqual(["claude", "/ws", true, null, { allTools: true }]);
+  expect([agent, cwd, run, account, options?.allTools]).toEqual(["claude", "/ws", true, null, true]);
   expect(turn).toMatch(/^Use the mulmoterminal-request skill /);
   expect(turn).toContain("o/app, o/site");
   expect(turn?.endsWith(": Make it dark.\nAnd fast.")).toBe(true);
@@ -56,6 +60,18 @@ it("takes none from a page elsewhere", async () => {
 
 it("says that it could not be started", async () => {
   spawnSession.mockRejectedValue(new Error("no claude"));
-  expect((await served()(URL, jsonPost({ text: "x" }))).status).toBe(500);
+  const answer = await served()(URL, jsonPost({ text: "x" }));
+  expect([answer.status, answer.body]).toEqual([500, { answer: "refused" }]);
   expect(noteUserSession).not.toHaveBeenCalled();
+});
+
+it("does not say that it arrived when the agent was never ready for it, which then has a cell to look at and is not given it later", async () => {
+  spawnSession.mockResolvedValue(SPAWNED);
+  const before = Date.now();
+  const answer = await served()(URL, jsonPost({ text: "x" }));
+  expect([answer.status, answer.body]).toEqual([503, { answer: "waiting" }]);
+  expect(showQuietly).toHaveBeenCalledWith("s-1", "claude", "/ws");
+  const until = spawnSession.mock.calls[0]?.[5]?.typeSeedUntilMs ?? 0;
+  expect(until).toBeGreaterThanOrEqual(before);
+  expect(until).toBeLessThanOrEqual(Date.now());
 });

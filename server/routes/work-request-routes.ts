@@ -2,7 +2,7 @@
 // a session in the workspace, with the bundled skill that files the issues and queues them.
 import type { Express } from "express";
 import { isRecord } from "../../common/isRecord.js";
-import { MAX_REQUEST_CHARS, readRequestText, REQUEST_SKILL } from "../../common/workRequest.js";
+import { MAX_REQUEST_CHARS, readRequestText, REQUEST_SKILL, type RequestAnswer } from "../../common/workRequest.js";
 import { messageOf } from "../errors.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
@@ -17,14 +17,34 @@ export interface WorkRequestDeps {
   noteUserSession: (session: string) => void;
   /** It gets a cell, and the user stays where they are. */
   showQuietly: (session: string, agent: "claude", cwd: string) => void;
+  /** How long its agent may take to be ready for the text. */
+  readyWithinMs?: number;
 }
 
-const HTTP = { badRequest: 400, forbidden: 403, failed: 500 } as const;
+const HTTP = { ok: 200, badRequest: 400, forbidden: 403, failed: 500, notReady: 503 } as const;
+
+/** With the start itself, less than the page waits for an answer (SLOW_COMMAND_TIMEOUT_MS). */
+const READY_WITHIN_MS = 45_000;
 
 /** Names the skill in words, for it is pasted, and a pasted `/command` need not be taken for one. It arrives as a single line. */
 export function requestTurn(text: string, repos: readonly string[]): string {
   const known = repos.length > 0 ? repos.join(", ") : "none";
   return `Use the ${REQUEST_SKILL} skill for the request at the end. Repositories with a clone on this machine: ${known}. The request, as the user wrote it: ${text}`;
+}
+
+/** Claude is given the text a while after its start, and not at all while it asks something of its own first. */
+async function handOver(text: string, deps: WorkRequestDeps): Promise<boolean> {
+  const untilMs = Date.now() + (deps.readyWithinMs ?? READY_WITHIN_MS);
+  const turn = requestTurn(text, await deps.repos());
+  let onSeedSent = (): void => undefined;
+  const isSent = new Promise<boolean>((resolve) => {
+    onSeedSent = () => resolve(true);
+    setTimeout(() => resolve(false), untilMs - Date.now());
+  });
+  const { sessionId } = await deps.spawnSession("claude", deps.workspace, turn, true, null, { allTools: true, onSeedSent, typeSeedUntilMs: untilMs });
+  deps.noteUserSession(sessionId);
+  deps.showQuietly(sessionId, "claude", deps.workspace);
+  return isSent;
 }
 
 export function mountWorkRequestRoute(app: Express, deps: WorkRequestDeps): void {
@@ -33,15 +53,12 @@ export function mountWorkRequestRoute(app: Express, deps: WorkRequestDeps): void
     const body: unknown = req.body;
     const text = readRequestText(isRecord(body) ? body.text : undefined);
     if (text === null) return res.status(HTTP.badRequest).json({ error: `a request of 1 to ${MAX_REQUEST_CHARS} characters is required` });
+    const say = (status: number, answer: RequestAnswer) => res.status(status).json({ answer });
     try {
-      const turn = requestTurn(text, await deps.repos());
-      const { sessionId } = await deps.spawnSession("claude", deps.workspace, turn, true, null, { allTools: true });
-      deps.noteUserSession(sessionId);
-      deps.showQuietly(sessionId, "claude", deps.workspace);
-      return res.json({ session: sessionId });
+      return (await handOver(text, deps)) ? say(HTTP.ok, "sent") : say(HTTP.notReady, "waiting");
     } catch (err) {
       console.error(`[work-request] could not start a session for a request: ${messageOf(err)}`);
-      return res.status(HTTP.failed).json({ error: "the session could not be started" });
+      return say(HTTP.failed, "refused");
     }
   });
 }
