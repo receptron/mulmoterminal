@@ -69,7 +69,10 @@ export const isLeft = ({ implementerClosed, kept, reviewersLeft, worktree }: Clo
 function reviewerText(result: CloseResult): string[] {
   const lines: string[] = [];
   if (result.reviewersClosed.length > 0) lines.push(`Closed its reviewer sessions ${result.reviewersClosed.join(", ")}.`);
-  if (result.reviewersLeft.length > 0) lines.push(`Could not close reviewer sessions ${result.reviewersLeft.join(", ")}: close their cells by hand.`);
+  if (result.reviewersLeft.length > 0)
+    lines.push(
+      `Could not close reviewer sessions ${result.reviewersLeft.join(", ")}: ask the user whether their cells can be closed, for the user may be at work in them.`,
+    );
   return lines;
 }
 

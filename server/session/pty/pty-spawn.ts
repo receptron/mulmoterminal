@@ -12,6 +12,7 @@ import { resolvePtyLaunchForEnv, resolveTmuxPaneLaunchForEnv } from "../../infra
 import { binaryProblemMessage, diagnoseBinary, type BinaryDiagnosis } from "../../infra/process/has-binary.js";
 import { cwdProblemMessage, diagnoseSpawnCwd, type CwdDiagnosis } from "../../infra/process/spawn-cwd.js";
 import { withoutUnset } from "../spawn/setup/provider-env.js";
+import type { PtyEntry } from "../types.js";
 import { trackPtyExit } from "./pty-kill.js";
 import { PORT, SESSION_ID_RE } from "../../config/env.js";
 import { reservedWorktreeEnv } from "../../config/worktree/worktree-env.js";
@@ -22,6 +23,7 @@ import {
   tmuxClientUnsetNames,
   tmuxDiscardPaneExitRecord,
   tmuxHasSession,
+  tmuxSessionIsAlive,
   tmuxIsPsmux,
   tmuxNewSessionArgs,
   tmuxPsmuxVtInput,
@@ -223,14 +225,13 @@ function refuseUnusableCwd(cwd: string, reattached: boolean): void {
 // `binEnvVar` names the override that would fix a bad `file` (CODEX_BIN); passing it opts this
 // spawn into the pre-flight check. A caller that omits it — one whose `file` is a shell, or a
 // user's own command line — keeps the old behaviour of letting the child report its own failure.
-export function ptySpawn(
-  sessionId: string,
-  file: string,
-  args: string[],
-  cwd: string,
-  persistent: boolean,
-  options: PtySpawnEnv = {},
-): { term: IPty; tmux: boolean; reattached: boolean } {
+interface SpawnedPty extends Pick<PtyEntry, "mayHaveAttached"> {
+  term: IPty;
+  tmux: boolean;
+  reattached: boolean;
+}
+
+export function ptySpawn(sessionId: string, file: string, args: string[], cwd: string, persistent: boolean, options: PtySpawnEnv = {}): SpawnedPty {
   // The id names everything the session leaves behind — the tmux session (`mt-<id>`), the settings
   // and seed files — so an unset one poisons a SHARED name: a live `mt-undefined` was found on a
   // machine (#1533), and every spawn with the same defect would have attached that same pane, each
@@ -246,7 +247,8 @@ export function ptySpawn(
   const childEnv = ptyEnv(unset, env);
   // `new-session -A` ATTACHES a surviving session without running `file` at all, so a binary
   // that has gone missing since must not stand between the user and their running agent.
-  const reattached = ptyWouldReattach(sessionId, persistent);
+  const isAlive = persistent && tmuxAvailable() && tmuxSessionIsAlive(sessionId);
+  const reattached = isAlive === true;
   if (!reattached) refuseBeforeStart(file, binEnvVar, childEnv, options.preflight);
   refuseUnusableCwd(cwd, reattached);
   if (persistent && tmuxAvailable()) {
@@ -296,6 +298,7 @@ export function ptySpawn(
       ),
       tmux: true,
       reattached,
+      ...(isAlive === null && { mayHaveAttached: true }),
     };
   }
   return { term: spawnPty(file, args, cwd, unset, env), tmux: false, reattached };

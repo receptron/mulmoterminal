@@ -36,6 +36,7 @@ it("sees an agent with a terminal in the directory or below it, but no shell, no
   expect(agentHereIn(DIR)).toBeUndefined();
   enter("below", `${DIR}/server`, "codex");
   expect(agentHereIn(DIR)).toBe("below");
+  expect(agentHereIn(DIR, "below")).toBeUndefined();
   const over = vi.spyOn(heldSessions, "isAgentOver").mockImplementation((session) => session === "below");
   expect(agentHereIn(DIR)).toBeUndefined();
   over.mockRestore();

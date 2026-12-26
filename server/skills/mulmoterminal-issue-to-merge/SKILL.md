@@ -73,8 +73,8 @@ it: from a terminal they opened it goes in as their request. Without that tool, 
    user's instruction. Fix the real ones, all of them in one push, and sweep each finding's pattern
    across the codebase rather than fixing one site. If you disagree with a finding, say why in the PR
    (a comment) and let the next round answer it. Then push and call `requestReview` again.
-5. On a reply with **no verdict line**, or **no answer**: look at the reviewer's cell, then ask again
-   with `requestReview` or ask the user.
+5. On a reply with **no verdict line**, or **no answer**: look at the reviewer's cell, unless the message says that it has ended,
+   then ask again with `requestReview` or ask the user.
 6. On **LGTM**: the message says whether the merge condition is met — the declared number of LGTMs
    on the current head AND every CI check passing. When the LGTMs are there but CI is still running,
    the message says so instead; do not call `requestReview` again (it refuses a head that already has

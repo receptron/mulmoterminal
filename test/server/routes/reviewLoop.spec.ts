@@ -111,6 +111,8 @@ describe("roundRefusal", () => {
     ["another author's loop", loopWith([], { author: OTHER }), /Another session/],
     ["another reviewer on the PR", loopWith([], { reviewer: OTHER }), /one reviewer stays with one PR/],
     ["a round still running", loopWith([], { running: true }), /still running/],
+    ["a round of a reviewer that has ended, whoever is named", loopWith([], { running: true, reviewer: "" }), /Round 1 of .* is still running/],
+    ["a round that is being described", loopWith([{ head: HEAD, verdict: "lgtm" }], { running: true, describing: true }), /Round 1 of .* has just ended/],
     [
       "the round limit",
       loopWith([
@@ -227,7 +229,17 @@ describe("roundEndMessage", () => {
     now: { open?: boolean; head: string; ci: "passing" | "pending" | "failing" | "none" } | null,
     timedOut = false,
     settings = SETTINGS,
-  ) => roundEndMessage({ loop: loopWith(rounds), settings, now: now && { open: true, ...now }, timedOut });
+    reviewer = loopWith([]).reviewer,
+  ) => roundEndMessage({ loop: { ...loopWith(rounds), reviewer }, settings, now: now && { open: true, ...now }, timedOut });
+
+  it("sends the author to the PR's comments for the review of a reviewer that has ended", () => {
+    const now = { head: HEAD, ci: "passing" } as const;
+    const rounds: ReviewRound[] = [{ head: HEAD, verdict: "changes" }];
+    expect(ended(rounds, now)).toMatch(/waitForSessionReply/);
+    const message = ended(rounds, now, false, SETTINGS, "");
+    expect(message).toContain(`gh pr view ${loopWith([]).pr} -R github.com/${loopWith([]).repo} --comments`);
+    expect(message).not.toMatch(/waitForSessionReply/);
+  });
 
   it("never invites a merge of a PR that closed or merged during the round", () => {
     const message = ended([{ head: HEAD, verdict: "lgtm" }], { open: false, head: HEAD, ci: "passing" });

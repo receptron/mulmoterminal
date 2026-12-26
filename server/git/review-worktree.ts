@@ -48,13 +48,23 @@ export function reviewWorktreeDir(root: string, repo: string, pr: number): strin
   return path.join(root, `${repo.replace("/", "-").replace(SLUG_UNSAFE, "_")}-pr${pr}`);
 }
 
+/** Why the directory may not be overwritten after all, asked last: fetching takes its time. */
+type WhyNot = () => Promise<string | null>;
+
 /** Fetches the PR's head into the clone, then puts the worktree on it — made when absent, moved
  *  when present. The reviewer's own edits there are thrown away: it is told never to keep any. */
-export async function checkoutReviewHead(deps: ReviewWorktreeDeps, clone: string, dir: string, pr: number, head: string): Promise<string | null> {
+export async function checkoutReviewHead(
+  deps: ReviewWorktreeDeps,
+  clone: string,
+  dir: string,
+  pr: number,
+  head: string,
+  whyNot: WhyNot = async () => null,
+): Promise<string | null> {
   const fetched = await deps.git(["fetch", "--quiet", "origin", `pull/${pr}/head`], clone);
   if (!fetched.ok) return `could not fetch pull/${pr}/head into ${clone}`;
   const present = deps.exists(dir) || deps.isSymlink(dir);
-  const refusal = present ? await ownedWorktree(deps, clone, dir) : null;
+  const refusal = present ? ((await ownedWorktree(deps, clone, dir)) ?? (await whyNot())) : null;
   if (refusal !== null) return refusal;
   const placed = present
     ? await deps.git(["checkout", "--quiet", "--force", "--detach", head], dir)

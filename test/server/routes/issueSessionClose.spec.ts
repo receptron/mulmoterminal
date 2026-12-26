@@ -108,7 +108,7 @@ describe("closeSummary", () => {
   it("names the reviewers closed and the ones left", () => {
     const text = closeSummary(entry(), { ...closed, reviewersClosed: ["r-1"], reviewersLeft: ["r-2"] });
     expect(text).toContain("Closed its reviewer sessions r-1.");
-    expect(text).toContain("Could not close reviewer sessions r-2");
+    expect(text).toContain("Could not close reviewer sessions r-2: ask the user whether");
   });
 
   it("asks for the cell to be closed by hand, and leaves the worktree, when the implementer did not close", () => {

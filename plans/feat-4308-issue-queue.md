@@ -44,7 +44,7 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
   PR: merged is done and its cells and worktree go, closed is held, none or an open one is gone on with (part 3), and an answer that cannot be read is asked for again.
 - **An issue is at work until its implementer was closed.** A merge is written down only when the cells and the worktree were seen to, with what is
   left of them. Until then the issue cannot be started, taken out or forgotten, and a server that stops in between leaves it as one at work: the next one
-  finds the merge and does the clean-up again. Reviewers of such an implementer are not known to it: review loops are in memory.
+  finds the merge and does the clean-up again. Reviewers of such an implementer are not known to it: review loops are in memory until part 4.
 - **An implementer that stopped is not followed again.** Its issue is held, and whoever opens the conversation again does so as the user: it takes no
   place and nobody closes it, until the user has the queue go on with it (part 3). A session that comes and goes has no moment at which it is certainly one or the other.
 - **An end is saved before anybody is told of it**, so a server that stops in between tells it once, not twice, unless the disk refuses the write.
@@ -141,8 +141,32 @@ The server keeps the queue on its own disk (`issue-queue-<port>.json`) and works
 - **No other start on such an issue**: `startIssueSession` is told that the queue goes on with it.
 - Not offered for a pull request that was closed without merging: somebody decided that.
 
+## Part 4: reviews go on after a restart of the server
+
+An implementer waits for its review with its turn ended. The loop was in memory only, so after a restart nobody waited for the reviewer's answer, and a new request was refused, for the old reviewer was still at work in the review worktree.
+
+- **The loops are saved** (`review-loops-kept.ts`), one file for each address like the queue, whenever a round goes to the reviewer, ends, is told of, or a loop is over. Written after the fact: what cannot be saved is lost at a restart, as all of it was before.
+- **A round is awaited again by what was sent**, which is how its answer is known anyway. An answer given while no server ran is found the same way, also when the reviewer has ended since.
+- **How a round ended is kept until the author was told**, for that can take as long as the author is busy or has no terminal here.
+- **An author that ended takes its loop along**, with its reviewer and worktree: the rule of a running server. An implementer the queue goes on with is told to ask again (`goOnSeed`), and any review of its session is ended before it starts, for it may have ended only after the reviews were taken up.
+- **The reviews are taken up before the queue does anything**: they go by which implementers have ended, and the queue starts those again under the same session. Until then the queue answers that it cannot tell which sessions run, so nothing is started or closed either.
+- **A reviewer that did not run on is taken off its loop**, for the user may have opened its session again: it is not addressed, moved or closed any more, and its worktree stays for the next reviewer of the pull request. Its review is read in its comment on the pull request.
+- **Two moments are as they are for every session**: a dialog that opened while no server ran is not on record, and an agent that names its conversation itself (Codex) and was started a second before the stop has no name on record. The round then ends with its time limit, or as one whose reviewer is gone.
+- **The author may be told twice** when the server stops while the line is on its way, or of a reviewer held on the user, once by each server. The line says what to check first, so a second one does no harm; one that is lost would leave the work standing still.
+- **A request that was not typed yet is no round**: a reviewer started for it gets it only once it is ready. When the server stops before that, the next one closes that reviewer and has its author ask again.
+- **A round ends in one step**: it is counted, awaited no more and to be told, all in one save. The author's line is written only as it is typed, so it names no reviewer that has ended by then.
+- **Only an agent whose own pane tmux holds has run on.** A shell that is left of it has not.
+- **An ended reviewer is offered to no page.** For a review that goes on without it, that it is not to be is written before the review stops naming it; when that write fails, the page may open it, as with every mark of that kind. Until it is known who runs on, the grid is not told of the reviewers that were saved.
+- **A session that was opened again is a new agent**, the author too, whether that was before the reviews were taken up or later: its review ends, for the one that asked for it is gone. A server goes on with the reviews it was asked for itself, as before, but saves which of their sessions were opened again, for the next one.
+- **A reviewer from before a restart is closed only while it is alone in its session** (`tmuxAgentPaneAlone`), asked at the very moment of the close, for a close ends the whole session: a pane or window beside it, a shell left after it, an agent opened there since, and one that tmux says nothing of may be the user's. Neither that session nor the worktree is touched then, and it is named as not closed. A close that is forced closes it all the same. psmux cannot tell whose pane is left, so on Windows such a reviewer is never closed by itself while its session is there.
+- **While tmux does not answer**, a reviewer with no terminal here is neither sent to, spoken of nor offered to a page.
+- **A file that cannot be written anew is moved aside too**, and written once more when the server stops.
+- **A file that cannot be read is moved aside**, for the sessions in it can change hands before a server reads it. When it cannot be moved either, it is left as it is, and nothing is saved until the next start.
+- **Nothing is decided before tmux has said which sessions run**: until then both would look gone. A request is refused for that moment.
+- A reviewer still being started when the server stops is not known afterwards, as before.
+
 ## Left for the next parts
 
 - `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
-- Waking an implementer that still runs after a stop of the server, but whose review round was lost with it, or that was opened again by a page before the server had looked for the first time.
+- Keeping a page from opening an interrupted session before the queue has looked for the first time.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.
