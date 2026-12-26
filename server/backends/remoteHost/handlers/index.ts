@@ -13,6 +13,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 import type { CommandHandlers } from "@mulmoclaude/core/remote-host";
 import { googleCalendarColors, googleCalendarCreateEvent, googleCalendarListCalendars, googleCalendarListEvents } from "../googleCalendar.js";
+import { createCloseTerminalSession } from "./closeTerminalSession.js";
 import { getCollection } from "./getCollection.js";
 import { getFeedFor } from "./getFeed.js";
 import { getRemoteView } from "./getRemoteView.js";
@@ -69,6 +70,7 @@ export function createRemoteHostHandlers(deps: RemoteHostHandlerDeps): CommandHa
     ...createIssueWorkHandlers(deps),
 
     ...createTerminalSessionHandlers(deps),
+    closeTerminalSession: createCloseTerminalSession(deps),
     // Earlier sessions of an open terminal's directory, read as conversations (#2999).
     ...createPastSessionHandlers(deps),
 
