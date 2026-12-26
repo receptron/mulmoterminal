@@ -166,6 +166,23 @@ declares, independently.
 When the queue is empty and every implementer has finished, the dispatcher reports one line per issue:
 the PR and how it ended.
 
+## Say what you want done {#request}
+
+You need no issue and no terminal for it. Open the **Overview** and write under **What would you like done?** as you
+would say it: one thing or many, for any of your projects. Press **Send**.
+
+- MulmoTerminal starts a Claude session in the workspace, in a cell of its own, and you stay where you are. It looks
+  whether an issue asks for the same already, splits what you wrote into issues, files them on GitHub and puts them in the
+  [issue queue](#queue), which takes each one to merge.
+- What is really yours to decide is asked on the same page, with a recommendation. The rest it settles itself, and writes
+  it into the issue.
+- The issues appear in the list on the Overview. They are filed one after another: close the session's cell only when it has listed them all and asks nothing.
+- Only repositories on GitHub that are among your directory presets are worked on, with the same [setup](#setup) as for a single issue.
+  Remember that issues in a public repository can be read by anybody.
+- What you wrote stays in the box until Claude has said that it took it. When the page says that Claude was not ready, look at its cell: in a folder that is new to it, Claude
+  first asks whether you trust it. Answer there, then send again. When the page says that it is not certain, look
+  whether issues appear, and at the cell: when Claude shows a login or another question there and what you wrote is nowhere in the conversation, it is lost to it, so answer and send again.
+
 ## Leave issues to the queue {#queue}
 
 A dispatcher keeps its list in its own conversation, so the list ends with that cell. The **issue queue** is

@@ -153,6 +153,7 @@ import { mountHelpRoutes } from "../help/routes.js";
 import { mountRoomRoutes } from "./room-routes.js";
 import { mountSkillCatalogRoutes } from "./skill-catalog-routes.js";
 import { mountLibraryRoutes } from "./library-routes.js";
+import { mountWorkRequests } from "./work-request-on-host.js";
 import { mountTranslationRoutes } from "../backends/media/translation.js";
 import { mountHtmlDispatchRoute, mountHtmlFileRoute, mountHtmlPreviewRoute } from "../backends/plugins/html.js";
 import { mountShapeScriptDispatchRoute } from "../backends/plugins/shapescript.js";
@@ -892,11 +893,12 @@ export function mountPaneAndAskTools(app: Express, deps: Pick<AppRouteDeps, "pub
   mountAskUserTool(app, askUserDeps(deps));
 }
 
-interface OverviewDeps extends Pick<AppRouteDeps, "publish" | "isAllowedOrigin"> {
+interface OverviewDeps extends Pick<AppRouteDeps, "publish" | "isAllowedOrigin" | "spawnIssueSession"> {
   toolStores: { toolCallsStore: Pick<AppRouteDeps["toolStores"]["toolCallsStore"], "get"> };
   issueQueue: IssueQueuePage;
 }
 export function mountOverview(app: Express, deps: OverviewDeps): void {
+  mountWorkRequests(app, deps);
   mountOverviewOnHost(app, (session) => deps.toolStores.toolCallsStore.get(session), deps.issueQueue.items);
   mountIssueQueuePage(app, { queue: deps.issueQueue, isAllowedOrigin: deps.isAllowedOrigin });
   mountAskAnswerRoutes(app, askUserDeps(deps));

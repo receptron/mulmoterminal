@@ -43,7 +43,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   },
   tmuxCaptureAgentScreenAsync: async () => pane.shows,
 }));
-const { activity, ptys } = await import("../../../server/session/registry.js");
+const { activity, promptCounts, ptys } = await import("../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../server/session/activity/dialog-record.js");
 const { mountOverview, mountPaneAndAskTools } = await import("../../../server/routes/app-routes.js");
 const { askedQuestions } = await import("../../../server/session/asked/asked-on-host.js");
@@ -81,6 +81,10 @@ function serve() {
   const deps = {
     publish: (channel: string, data: unknown) => void published.push([channel, data]),
     isAllowedOrigin: (origin?: string) => origin !== "https://elsewhere.example",
+    spawnIssueSession: async () => {
+      promptCounts.set("spawned", 1);
+      return { sessionId: "spawned", agent: "claude" as const, seedRuns: true };
+    },
     toolStores: { toolCallsStore: { get: async (session: string) => (session === S ? calls : []) } },
   };
   mountPaneAndAskTools(app, deps);
@@ -108,6 +112,10 @@ function serve() {
   ptys.set(S, fakePtyEntry({ agent: "claude" }));
   return routeCall(app);
 }
+
+it("takes what the user wants done there too", async () => {
+  expect((await serve()("/api/work-request", jsonPost({ text: "Make it dark" }))).status).toBe(200);
+});
 
 it("shows the questions also when the issue queue cannot be read, and says that of the queue alone", async () => {
   const call = serve();

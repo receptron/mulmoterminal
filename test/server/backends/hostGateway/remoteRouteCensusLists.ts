@@ -130,6 +130,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/issue-queue/drop",
     "POST /api/issue-queue/seen",
     "POST /api/issue-queue/start",
+    "POST /api/work-request",
   ],
   "The chat view is not offered on a remote cell, which keeps its terminal.": [
     "POST /api/terminal/:sessionId/chat",
