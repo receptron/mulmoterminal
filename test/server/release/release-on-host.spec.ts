@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The preparing of releases on this server's own clones and sessions (#4365).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { QueuedIssue } from "../../../common/issueQueue.js";
 import type { ReleaseFacts } from "../../../server/release/release-rules.js";
@@ -27,6 +27,7 @@ vi.mock("../../../server/session/agents-at-work.js", () => ({
 const { BIND_HOST, CLAUDE_CWD, MULMOTERMINAL_HOME, PORT } = await import("../../../server/config/env.js");
 const { perServerFile } = await import("../../../server/infra/fs/saved-map.js");
 const { isKeptForWork } = await import("../../../server/session/kept-for-work.js");
+const { promptCounts } = await import("../../../server/session/registry.js");
 const { releasesOnHost } = await import("../../../server/release/release-on-host.js");
 
 const FILE = perServerFile(MULMOTERMINAL_HOME, "releases", BIND_HOST, PORT);
@@ -34,9 +35,9 @@ const spawnIssueSession = vi.fn<(...args: unknown[]) => Promise<{ sessionId: str
 const queued = (repo: string, state: QueuedIssue["state"]) => [{ repo, state }] as unknown as QueuedIssue[];
 const startWith = (issues: QueuedIssue[]) => releasesOnHost({ spawnIssueSession: spawnIssueSession as never, issues: async () => issues })();
 const firstPass = async () => {
-  await vi.advanceTimersByTimeAsync(60_000);
-  await vi.waitFor(() => expect(factsOf).toHaveBeenCalled());
+  vi.advanceTimersByTime(60_000);
   vi.useRealTimers();
+  await vi.waitFor(() => expect(factsOf).toHaveBeenCalled());
   await new Promise((resolve) => setTimeout(resolve, 50));
 };
 
@@ -64,6 +65,10 @@ it("prepares one in the workspace for a repository on GitHub that declares it, a
   const session = String(showQuietly.mock.calls[0]?.[0]);
   expect(options).toMatchObject({ sessionId: session });
   expect(isKeptForWork(session)).toBe(true);
+  const isAssigned = () => JSON.parse(readFileSync(FILE, "utf8"))[0].isAssigned;
+  expect(isAssigned()).toBe(false);
+  promptCounts.set(session, 1);
+  await vi.waitFor(() => expect(isAssigned()).toBe(true), { timeout: 3000 });
 });
 
 it.each(["queued", "starting", "running"] as const)("waits while an issue of the repository is %s", async (state) => {

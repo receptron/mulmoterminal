@@ -12,15 +12,17 @@ import { perServerFile, readWhole, strictJsonFile } from "../infra/fs/saved-map.
 import { heldSessions, isAtWorkOnHost } from "../session/agents-at-work.js";
 import { closedSessionsHydrated, isSessionClosed } from "../session/closed-sessions.js";
 import { keepForWork } from "../session/kept-for-work.js";
+import { promptCounts } from "../session/registry.js";
 import { trackPersistQueue } from "../session/reaping/persist-drain.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
 import { showQuietly } from "../session/unplaced-announce.js";
 import { fetchReleaseFacts } from "./release-facts.js";
 import { isSavedRuns, restoredRuns } from "./release-rules.js";
-import { createReleaseWatch, type DeclaredRelease, type ReleaseWatchDeps } from "./release-watch.js";
+import { createReleaseWatch, TASK_GIVEN_WITHIN_MS, type DeclaredRelease, type ReleaseWatchDeps } from "./release-watch.js";
 
 const FIRST_PASS_MS = 60_000;
 const PASS_INTERVAL_MS = 30 * 60_000;
+const LOOK_AGAIN_MS = 1000;
 const AT_WORK: readonly QueuedIssue["state"][] = ["queued", "starting", "running"];
 
 async function declaredHere(): Promise<DeclaredRelease[]> {
@@ -40,9 +42,16 @@ export interface ReleasesHost {
 
 const spawnOnHost =
   ({ spawnIssueSession }: ReleasesHost): ReleaseWatchDeps["spawn"] =>
-  async (sessionId, turn, onSeedSent) => {
-    await spawnIssueSession("claude", CLAUDE_CWD, turn, true, null, { sessionId, allTools: true, onSeedSent });
+  async (sessionId, turn, onAssigned) => {
+    const typeSeedUntilMs = Date.now() + TASK_GIVEN_WITHIN_MS;
+    await spawnIssueSession("claude", CLAUDE_CWD, turn, true, null, { sessionId, allTools: true, typeSeedUntilMs });
     showQuietly(sessionId, "claude", CLAUDE_CWD);
+    // What is typed at a login is lost, so only the agent's own word counts.
+    const look = setInterval(() => {
+      const isTaken = (promptCounts.get(sessionId) ?? 0) > 0;
+      if (isTaken) onAssigned();
+      if (isTaken || Date.now() > typeSeedUntilMs) clearInterval(look);
+    }, LOOK_AGAIN_MS).unref();
   };
 
 function savedSessions(file: string): string[] {

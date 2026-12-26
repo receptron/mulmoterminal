@@ -24,7 +24,7 @@ export interface ReleaseRun {
   startedAtMs: number;
   /** Sessions started for it so far. */
   tries: number;
-  /** The session was given its task. A server that stops before that leaves an agent waiting at an empty prompt. */
+  /** Its agent has said that it took the task. */
   isAssigned: boolean;
 }
 

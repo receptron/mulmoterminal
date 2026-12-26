@@ -2,7 +2,7 @@
 // The watch that has releases prepared (#4365), over restarts of the server.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BUNDLED_SKILL_NAMES } from "../../../common/bundledSkills.js";
-import { createReleaseWatch, RELEASE_SKILL, type ReleaseWatchDeps } from "../../../server/release/release-watch.js";
+import { createReleaseWatch, RELEASE_SKILL, TASK_GIVEN_WITHIN_MS, type ReleaseWatchDeps } from "../../../server/release/release-watch.js";
 import type { ReleaseFacts, ReleaseRun } from "../../../server/release/release-rules.js";
 
 const DUE: ReleaseFacts = { mayPush: true, tag: { name: "1.0.0", atMs: 10 }, publishedAtMs: 10, mergedAtMs: [11, 12], prep: null };
@@ -14,6 +14,7 @@ const world = () => {
   const running = new Set<string>();
   const closed = new Set<string>();
   const given: { assign: () => void }[] = [];
+  const clock = { ms: 100 };
   const spawns = (): number => deps.spawn.mock.calls.length;
   const deps = {
     file: { read: async () => disk.runs, write: async (runs: readonly ReleaseRun[]) => Object.assign(disk, { runs }) && undefined },
@@ -28,14 +29,14 @@ const world = () => {
       running.add(session);
       given.push({ assign });
     }),
-    now: () => 100,
+    now: () => clock.ms,
   };
   const boot = () =>
     createReleaseWatch(
       deps,
       (disk.runs ?? []).map(({ session }) => session),
     );
-  return { deps, disk, running, closed, given, boot };
+  return { clock, deps, disk, running, closed, given, boot };
 };
 
 beforeEach(() => {
@@ -115,10 +116,27 @@ it.each<[string, (made: ReturnType<typeof world>) => void]>([
   const made = world();
   await made.boot().pass();
   happens(made);
+  made.clock.ms += 50;
   await made.boot().pass();
   expect(made.deps.spawn).toHaveBeenCalledTimes(2);
   expect(made.deps.spawn.mock.calls[1]?.[1]).toContain("interrupted");
   expect(made.disk.runs).toEqual([{ repo: "o/r", session: "s2", startedAtMs: 100, tries: 2, isAssigned: false }]);
+});
+
+it("starts another when the first did not take its task in time", async () => {
+  const { deps, boot, clock, given } = world();
+  const watch = boot();
+  await watch.pass();
+  clock.ms += TASK_GIVEN_WITHIN_MS - 1;
+  await watch.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+  clock.ms += 1;
+  await watch.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(2);
+  given[1]?.assign();
+  clock.ms += TASK_GIVEN_WITHIN_MS;
+  await watch.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(2);
 });
 
 it("asks no second time after a not yet, also after a restart, and lets its session go", async () => {

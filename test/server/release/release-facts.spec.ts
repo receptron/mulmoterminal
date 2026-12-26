@@ -14,7 +14,7 @@ const answer = (over: Record<string, unknown> = {}): string =>
         viewerPermission: "WRITE",
         defaultBranchRef: { name: "main" },
         tags: { nodes: [{ name: "1.0.0", target: commit("a", 1) }] },
-        releases: { nodes: [{ isDraft: false, isPrerelease: false, publishedAt: at(2) }] },
+        releases: { nodes: [{ isPrerelease: false, publishedAt: at(2) }] },
         merged: { nodes: [] },
         prep: { nodes: [] },
         ...over,
@@ -50,9 +50,9 @@ it("counts what was merged into the default branch, without the merge that was t
 
 it("takes neither a draft nor a pre-release for a release", () => {
   const releases = [
-    { isDraft: true, isPrerelease: false, publishedAt: null },
-    { isDraft: false, isPrerelease: true, publishedAt: at(9) },
-    { isDraft: false, isPrerelease: false, publishedAt: at(4) },
+    { isPrerelease: false, publishedAt: null },
+    { isPrerelease: true, publishedAt: at(9) },
+    { isPrerelease: false, publishedAt: at(4) },
   ];
   expect(parseReleaseFacts(answer({ releases: { nodes: releases } }))?.publishedAtMs).toBe(ms(4));
   expect(parseReleaseFacts(answer({ releases: { nodes: [] } }))?.publishedAtMs).toBeNull();

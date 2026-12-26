@@ -23,6 +23,7 @@ export interface ReleaseWatchDeps {
   isClosed: (session: string) => boolean;
   isQueueBusy: (repo: string) => Promise<boolean>;
   newSessionId: () => string;
+  /** `onAssigned` once its agent has said that it took the task. */
   spawn: (session: string, turn: string, onAssigned: () => void) => Promise<void>;
   now: () => number;
 }
@@ -34,6 +35,9 @@ export interface ReleaseWatch {
   /** Resolves once nothing is being saved, and starts nothing more. */
   stop: () => Promise<void>;
 }
+
+/** After this a session is not given its task any more. Less than the time between two looks. */
+export const TASK_GIVEN_WITHIN_MS = 10 * 60_000;
 
 export const RELEASE_SKILL = "mulmoterminal-release-prep";
 
@@ -47,7 +51,7 @@ export function releaseTurn({ repo, dir }: DeclaredRelease, facts: ReleaseFacts,
 export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readonly string[]): ReleaseWatch {
   const saved = createSavedMap<ReleaseRun>({ file: deps.file, restore: restoredRuns, unsaved: "[release] could not save which releases are being prepared" });
   const kept = new Set(savedSessions);
-  const startedHere = new Set<string>();
+  const startedHereAtMs = new Map<string, number>();
   let isStopping = false;
 
   const noteAssigned = (key: string, session: string): Promise<void> =>
@@ -63,7 +67,7 @@ export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readon
     const run = { repo: release.repo, session, startedAtMs: before?.startedAtMs ?? deps.now(), tries: (before?.tries ?? 0) + 1, isAssigned: false };
     await saved.change((runs) => runs.set(key, run));
     kept.add(session);
-    startedHere.add(session);
+    startedHereAtMs.set(session, deps.now());
     await deps.spawn(session, releaseTurn(release, facts, before !== null), () => void noteAssigned(key, session));
     console.log(`[release] ${before ? "goes on with" : "prepares"} the next release of ${release.repo} in session ${session}`);
   };
@@ -71,10 +75,11 @@ export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readon
   const look = async (release: DeclaredRelease): Promise<void> => {
     const facts = await deps.factsOf(release.repo);
     const run = (await saved.current()).get(runKey(release.repo)) ?? null;
-    if (facts === null || isStopping) return;
+    if (facts === null) return;
     const isClosed = run !== null && deps.isClosed(run.session);
-    // One that never got its task waits at an empty prompt for good, unless this server is still to give it.
-    const isRunning = run !== null && deps.isRunning(run.session) && (run.isAssigned || startedHere.has(run.session));
+    // One that never took its task waits at an empty prompt, or at a login, for good.
+    const isBeingGiven = run !== null && deps.now() - (startedHereAtMs.get(run.session) ?? -Infinity) < TASK_GIVEN_WITHIN_MS;
+    const isRunning = run !== null && deps.isRunning(run.session) && (run.isAssigned || isBeingGiven);
     const step = releaseStep({
       facts,
       settings: release.settings,

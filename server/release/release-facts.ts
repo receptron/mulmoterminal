@@ -15,7 +15,7 @@ const QUERY = `query($owner: String!, $name: String!, $branch: String!) {
     tags: refs(refPrefix: "refs/tags/", first: 50, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
       nodes { name target { oid ... on Commit { committedDate } ... on Tag { target { oid ... on Commit { committedDate } } } } }
     }
-    releases(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { isDraft isPrerelease publishedAt } }
+    releases(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { isPrerelease publishedAt } }
     merged: pullRequests(states: MERGED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes { mergedAt baseRefName mergeCommit { oid } }
     }
@@ -75,7 +75,8 @@ export function parseReleaseFacts(stdout: string): ReleaseFacts | null {
   const [tags, releases, merged, prep] = [repository.tags, repository.releases, repository.merged, repository.prep].map(rowsOf);
   if (!tags || !releases || !merged || !prep) return null;
   const tag = newestTag(tags);
-  const published = releases.flatMap((row) => (row.isDraft === false && row.isPrerelease === false ? (msOf(row.publishedAt) ?? []) : []));
+  // A draft has no such date.
+  const published = releases.flatMap((row) => (row.isPrerelease === false ? (msOf(row.publishedAt) ?? []) : []));
   const changes = merged.filter(({ baseRefName, mergeCommit }) => baseRefName === branch && !(tag && isRecord(mergeCommit) && mergeCommit.oid === tag.oid));
   return {
     mayPush: MAY_PUSH.includes(repository.viewerPermission),
