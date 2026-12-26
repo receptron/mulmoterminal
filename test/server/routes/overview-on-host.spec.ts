@@ -9,7 +9,6 @@ import { afterAll, expect, it, vi } from "vitest";
 import { fakePty, fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 import type { QueuedIssue } from "../../../common/issueQueue.js";
-import type { SpawnIssueSession } from "../../../server/session/spawn/issue-session-spawn.js";
 import type { ToolCall } from "../../../server/session/types.js";
 
 const home = vi.hoisted(() => ({ dir: "" }));
@@ -44,7 +43,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (original) => ({
   },
   tmuxCaptureAgentScreenAsync: async () => pane.shows,
 }));
-const { activity, ptys } = await import("../../../server/session/registry.js");
+const { activity, promptCounts, ptys } = await import("../../../server/session/registry.js");
 const { noteDialogHook } = await import("../../../server/session/activity/dialog-record.js");
 const { mountOverview, mountPaneAndAskTools } = await import("../../../server/routes/app-routes.js");
 const { askedQuestions } = await import("../../../server/session/asked/asked-on-host.js");
@@ -82,8 +81,8 @@ function serve() {
   const deps = {
     publish: (channel: string, data: unknown) => void published.push([channel, data]),
     isAllowedOrigin: (origin?: string) => origin !== "https://elsewhere.example",
-    spawnIssueSession: async (...[, , , , , options]: Parameters<SpawnIssueSession>) => {
-      options?.onSeedSent?.();
+    spawnIssueSession: async () => {
+      promptCounts.set("spawned", 1);
       return { sessionId: "spawned", agent: "claude" as const, seedRuns: true };
     },
     toolStores: { toolCallsStore: { get: async (session: string) => (session === S ? calls : []) } },

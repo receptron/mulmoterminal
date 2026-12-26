@@ -14,8 +14,8 @@ export function readRequestText(value: unknown): string | null {
 }
 
 /** What the server says became of a request. `waiting`: its session is there, but was not ready to be given the text, and is not
- *  given it any more. */
-const ANSWERS = ["sent", "refused", "waiting"] as const;
+ *  given it any more. `unsure`: it was typed, and the agent has not said that it took it. */
+const ANSWERS = ["sent", "refused", "waiting", "unsure"] as const;
 export type RequestAnswer = (typeof ANSWERS)[number];
 
 export const readRequestAnswer = (body: unknown): RequestAnswer | null => (isRecord(body) ? (ANSWERS.find((known) => known === body.answer) ?? null) : null);

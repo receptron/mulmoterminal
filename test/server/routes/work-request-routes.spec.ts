@@ -13,9 +13,13 @@ const repos = vi.fn<WorkRequestDeps["repos"]>();
 const URL = "/api/work-request";
 const SPAWNED = { sessionId: "s-1", agent: "claude" as const, seedRuns: true };
 
+let hasTaken = false;
+
 beforeEach(() => {
+  hasTaken = false;
   spawnSession.mockReset().mockImplementation(async (...args) => {
     args[5]?.onSeedSent?.();
+    hasTaken = true;
     return SPAWNED;
   });
   repos.mockReset().mockResolvedValue(["o/app", "o/site"]);
@@ -27,7 +31,16 @@ function served() {
   const app = express();
   app.use(express.json());
   const isAllowedOrigin = (origin?: string): boolean => origin !== "https://elsewhere.example";
-  mountWorkRequestRoute(app, { isAllowedOrigin, workspace: "/ws", repos, spawnSession, noteUserSession, showQuietly, readyWithinMs: 50 });
+  mountWorkRequestRoute(app, {
+    isAllowedOrigin,
+    workspace: "/ws",
+    repos,
+    spawnSession,
+    noteUserSession,
+    showQuietly,
+    hasTakenPrompt: (session) => hasTaken && session === "s-1",
+    readyWithinMs: 50,
+  });
   return routeCall(app);
 }
 
@@ -74,4 +87,21 @@ it("does not say that it arrived when the agent was never ready for it, which th
   const until = spawnSession.mock.calls[0]?.[5]?.typeSeedUntilMs ?? 0;
   expect(until).toBeGreaterThanOrEqual(before);
   expect(until).toBeLessThanOrEqual(Date.now());
+});
+
+it("is not certain when the text was typed and the agent did not say that it took it: it may have been at its login", async () => {
+  spawnSession.mockImplementation(async (...args) => {
+    args[5]?.onSeedSent?.();
+    return SPAWNED;
+  });
+  const answer = await served()(URL, jsonPost({ text: "x" }));
+  expect([answer.status, answer.body]).toEqual([503, { answer: "unsure" }]);
+});
+
+it("waits for the agent to say so", async () => {
+  spawnSession.mockImplementation(async () => {
+    setTimeout(() => (hasTaken = true), 10);
+    return SPAWNED;
+  });
+  expect((await served()(URL, jsonPost({ text: "x" }))).body).toEqual({ answer: "sent" });
 });

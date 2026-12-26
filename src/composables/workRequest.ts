@@ -3,15 +3,13 @@ import { reactive } from "vue";
 import { readRequestAnswer, readRequestText, type RequestAnswer } from "../../common/workRequest";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 
-/** `unsure` when no answer of this server's came back: the session may have been started. */
-export type RequestOutcome = RequestAnswer | "unsure";
-
 const CLIENT_ERROR = 400;
 const SERVER_ERROR = 500;
 
-export const workRequest = reactive<{ text: string; isSending: boolean; outcome: RequestOutcome | null }>({ text: "", isSending: false, outcome: null });
+export const workRequest = reactive<{ text: string; isSending: boolean; outcome: RequestAnswer | null }>({ text: "", isSending: false, outcome: null });
 
-async function post(text: string): Promise<RequestOutcome> {
+/** `unsure` too when no answer of this server's came back: the session may have been started. */
+async function post(text: string): Promise<RequestAnswer> {
   try {
     const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) };
     const res = await fetchWithTimeout("/api/work-request", init, SLOW_COMMAND_TIMEOUT_MS);

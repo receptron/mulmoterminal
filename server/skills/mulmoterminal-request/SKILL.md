@@ -44,7 +44,7 @@ For each issue, in the order they should be done:
    where they fit; when it is finished, so that it can be checked; what is left out; your assumptions. In the language the
    repository's issues are written in. An issue may be public: leave out names, addresses, paths on this machine, keys, and
    anything about other projects.
-2. `manageIssueQueue { action: "add", repo, issue }`. Its answer says whether it is in.
+2. `manageIssueQueue { action: "add", repo, issue }`. Its answer says whether it is in; one that was in already is as good as added.
 
 When it is refused because the repository declares no review settings, ask with `askUser` whether to add them (`"review": {}`
 in its `.mulmoterminal.json`, which the `mulmoterminal-config` skill describes) or to leave the issue unqueued. When it is held,

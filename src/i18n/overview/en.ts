@@ -62,7 +62,7 @@ export const overviewEn = {
       note: "It is split into issues, which are worked on one after another. You are asked here when something is yours to decide.",
       sent: "Received. The issues appear in the list below in a while.",
       refused: "This could not be started. What you wrote is still here.",
-      unsure: "It is not certain that this arrived. See whether the issues appear below before you send it again.",
+      unsure: "It is not certain that Claude took this. Before you send it again, see whether the issues appear below, and what its cell shows.",
       waiting:
         "Claude has started but was not ready to take this, so it was not given it. Look at its cell, where it may be asking something first, then send this again.",
     },

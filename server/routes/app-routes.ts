@@ -142,6 +142,7 @@ import {
   guiGroupRestriction,
   guiGroupRestrictionsHydrated,
   sessionCwd,
+  promptCounts,
 } from "../session/registry.js";
 import { mountShortcutsRoutes } from "../backends/shortcuts.js";
 import { mountDecisionRoutes } from "./decision-routes.js";
@@ -293,9 +294,19 @@ const cloneOfRepo = async (repo: string): Promise<string | null> => defaultClone
 /** The issue queue works on GitHub alone. */
 const githubReposHere = async (): Promise<string[]> => (await reposHere()).flatMap(({ repo }) => githubRepoName(repo) ?? []);
 
+const hasTakenPrompt = (session: string): boolean => (promptCounts.get(session) ?? 0) > 0;
+
 /** What the user writes on the Overview (#4361). */
 function mountWorkRequests(app: Express, { isAllowedOrigin, spawnIssueSession }: Pick<AppRouteDeps, "isAllowedOrigin" | "spawnIssueSession">): void {
-  mountWorkRequestRoute(app, { isAllowedOrigin, workspace: CLAUDE_CWD, repos: githubReposHere, spawnSession: spawnIssueSession, noteUserSession, showQuietly });
+  mountWorkRequestRoute(app, {
+    isAllowedOrigin,
+    workspace: CLAUDE_CWD,
+    repos: githubReposHere,
+    spawnSession: spawnIssueSession,
+    noteUserSession,
+    showQuietly,
+    hasTakenPrompt,
+  });
 }
 
 function mountDevUiRedirectIfNeeded(app: Express): void {
