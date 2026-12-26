@@ -8063,7 +8063,7 @@ vue-eslint-parser@^10.5.1:
     esquery "^1.6.0"
     semver "^7.6.3"
 
-vue-i18n@^11.5.3:
+vue-i18n@^11.6.0:
   version "11.6.0"
   resolved "https://registry.yarnpkg.com/vue-i18n/-/vue-i18n-11.6.0.tgz#d7e6a30f7e8f7140b8eeae5fa81b03be7e940341"
   integrity sha512-iTzg0Wzy1GNCY4uW0IgmsKGx/qzsHrFbQalo2pLGZ9b8IQLftIhiOJRfEP5Q3jSsmvwfNKoB7VHlQMZnkP6ZXg==
