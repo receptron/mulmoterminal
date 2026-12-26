@@ -2,8 +2,8 @@
 // (#3283). codex keeps its own rollout open for as long as the process lives, idle between turns
 // included (measured on codex-cli 0.156.1), so this is the conversation the process is writing, not
 // a guess among the rollouts in the same directory (#1533). Exactly one, or nothing.
-// POSIX paths on purpose: the open files come from lsof, which exists only on macOS and Linux.
-import { posix as path } from "node:path";
+// The paths' rules are given by who listed the open files, not taken from the platform: lsof's are POSIX.
+import { posix } from "node:path";
 
 const ROLLOUT_NAME = /^rollout-.*\.jsonl$/;
 
@@ -16,7 +16,7 @@ export interface RolloutRoot {
 }
 
 // An open path under the root, re-spelled under `listed`, or null when it is not a rollout of this root.
-function asListedRollout(openPath: string, root: RolloutRoot): string | null {
+function asListedRollout(openPath: string, root: RolloutRoot, path: typeof posix): string | null {
   const relative = path.relative(root.canonical, openPath);
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return null;
   if (!ROLLOUT_NAME.test(path.basename(relative))) return null;
@@ -28,8 +28,8 @@ function asListedRollout(openPath: string, root: RolloutRoot): string | null {
  * ambiguous and attributes neither; a single one already claimed by another session is refused
  * rather than shared, since one conversation mapped to two cells would be resumed from both.
  */
-export function pickOpenRollout(openPaths: readonly string[], root: RolloutRoot, claimed: ReadonlySet<string>): string | null {
-  const rollouts = new Set(openPaths.flatMap((openPath) => asListedRollout(openPath, root) ?? []));
+export function pickOpenRollout(openPaths: readonly string[], root: RolloutRoot, claimed: ReadonlySet<string>, rules: typeof posix = posix): string | null {
+  const rollouts = new Set(openPaths.flatMap((openPath) => asListedRollout(openPath, root, rules) ?? []));
   if (rollouts.size !== 1) return null;
   const [sole] = rollouts;
   return sole === undefined || claimed.has(sole) ? null : sole;

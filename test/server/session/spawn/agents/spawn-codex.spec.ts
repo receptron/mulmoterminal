@@ -6,6 +6,7 @@
 // restart. Claude survives the same restart via its HTTP hooks; codex has only this tail.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createCodexSpawner } from "../../../../../server/session/spawn/agents/spawn-codex.js";
+import { codexRolloutsOfOthers, noteOwnCodexRollout } from "../../../../../server/session/codex-rollout-claims.js";
 import { claimedCodexRollouts, ptys } from "../../../../../server/session/registry.js";
 import type { SpawnDeps } from "../../../../../server/session/spawn/spawn-deps.js";
 import { codexPermissionHookOverride } from "../../../../../server/agents/codex/codex-hook.js";
@@ -91,7 +92,8 @@ vi.mock("../../../../../server/session/spawn/agents/codex-open-rollout-recovery.
 }));
 
 const isWrittenByAnother = vi.hoisted(() => vi.fn(async () => true));
-vi.mock("../../../../../server/session/spawn/agents/codex-rollout-writer.js", () => ({ isWrittenByAnother }));
+const tellsOwnRollout = vi.hoisted(() => vi.fn(() => false));
+vi.mock("../../../../../server/session/spawn/agents/codex-rollout-writer.js", () => ({ isWrittenByAnother, tellsOwnRollout }));
 
 vi.mock("../../../../../server/agents/codex/codex-sessions.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../server/agents/codex/codex-sessions.js")>()),
@@ -185,6 +187,18 @@ describe("createCodexSpawner", () => {
     const entry = spawn()(SID, null, null, "/w", false);
     expect(await vi.mocked(watchForCodexSession).mock.calls.at(-1)?.[2]?.isAnothers?.(OPEN_ROLLOUT)).toBe(true);
     expect(isWrittenByAnother).toHaveBeenLastCalledWith(SID, entry, OPEN_ROLLOUT);
+  });
+
+  it("has the watch note this session's own rollout only where the answers can tell it", async () => {
+    const { watchForCodexSession } = await import("../../../../../server/agents/codex/codex-session.js");
+    const noteOwn = () => vi.mocked(watchForCodexSession).mock.calls.at(-1)?.[2]?.noteOwn;
+    spawn()(SID, null, null, "/w", false);
+    expect(noteOwn()).toBeUndefined();
+    tellsOwnRollout.mockReturnValueOnce(true);
+    spawn()(SID, null, null, "/w", false);
+    claimedCodexRollouts.add("/codex-root/own.jsonl");
+    noteOwn()?.("/codex-root/own.jsonl");
+    expect([codexRolloutsOfOthers(SID).size, codexRolloutsOfOthers("other").size]).toEqual([0, 1]);
   });
 
   // #3464: a cold resume reconnects with nothing but the session id, so the grants a server-started
@@ -309,6 +323,18 @@ describe("createCodexSpawner", () => {
       expect(mocks.tracked).toEqual([]);
       expect(mocks.remembered).toEqual([]);
       expect(mocks.watcherRuns).toBe(1);
+    });
+
+    it.each([
+      { whose: "this session's", owner: SID, adopted: 1 },
+      { whose: "another's", owner: "other", adopted: 0 },
+    ])("adopts one that is already known for $whose: $adopted", async ({ owner, adopted }) => {
+      mocks.openRollout = OPEN_ROLLOUT;
+      claimedCodexRollouts.add(OPEN_ROLLOUT);
+      noteOwnCodexRollout(owner, OPEN_ROLLOUT);
+      spawn()(SID, null, null, "/w", false);
+      await settle();
+      expect(mocks.remembered).toHaveLength(adopted);
     });
 
     it("adopts nothing for a pty replaced while the probe ran", async () => {

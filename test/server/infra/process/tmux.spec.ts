@@ -25,12 +25,12 @@ import {
   redrawTargets,
   planMsOverride,
   MS_OVERRIDE_ENTRY,
-  parseTmuxPanePids,
   parseTmuxPaneCwds,
   isScrubbedGlobalEnvEntry,
   tmuxClientUnsetNames,
   tmuxClientDroppedNames,
 } from "../../../../server/infra/process/tmux";
+import { parseTmuxPanePids } from "../../../../server/infra/process/tmux-pane-pids.js";
 
 describe("tmuxSessionName", () => {
   it("prefixes the session id", () => {
