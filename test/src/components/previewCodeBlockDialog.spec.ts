@@ -12,6 +12,7 @@ const inBody = (testId: string) => document.body.querySelector<HTMLElement>(`[da
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -115,6 +116,42 @@ describe("PreviewCodeBlockDialog", () => {
     dialogFor({ status: "found", block: BLOCK });
     await flushPromises();
     expect(inBody("preview-code-block-below")).toBeNull();
+  });
+
+  it("starts the reader at the top, whatever the browser does on focus", async () => {
+    // The browser scrolls somewhere on focus; jsdom does not, so the stub does.
+    vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(1000);
+    vi.spyOn(HTMLTextAreaElement.prototype, "focus").mockImplementation(function (this: HTMLTextAreaElement) {
+      this.scrollTop = 500;
+    });
+    dialogFor({ status: "found", block: BLOCK });
+    await flushPromises();
+    const box = inBody("preview-code-block-text");
+    expect(box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd, box.scrollTop] : null).toEqual([0, 0, 0]);
+  });
+
+  it("drops the note a moment after the LAST copy, not the first", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } });
+      dialogFor({ status: "found", block: BLOCK });
+      await flushPromises();
+      const copyAfter = async (ms: number) => {
+        vi.advanceTimersByTime(ms);
+        inBody("preview-code-block-copy")?.click();
+        await flushPromises();
+      };
+      await copyAfter(0);
+      await copyAfter(100);
+      vi.advanceTimersByTime(2450);
+      await flushPromises();
+      expect(inBody("preview-code-block")?.textContent).toContain("Copied");
+      vi.advanceTimersByTime(50);
+      await flushPromises();
+      expect(inBody("preview-code-block")?.textContent).not.toContain("Copied");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closes on Escape", async () => {
