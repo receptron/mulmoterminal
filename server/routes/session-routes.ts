@@ -5,6 +5,7 @@
 // `freshenRosterTitle` is the one thing still injected: re-titling a viewed session spawns
 // a summarizer, which belongs to the title machinery index.ts still owns.
 import type { Express, Request, Response } from "express";
+import { heldSessions, runsUnopenedOnHost } from "../session/agents-at-work.js";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import { SESSION_ID_RE } from "../config/env.js";
@@ -732,6 +733,8 @@ export function mountSessionRoutes(app: Express, deps: SessionRouteDeps): void {
   // same until someone adds a caller.
   app.get("/api/sessions/unplaced", async (_req, res) => {
     await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated, devTerminalCwdsHydrated]);
+    // A reviewer that ended with no terminal here is known only by asking. The others do not wait for tmux.
+    if (unplacedSessionRows().some(({ id }) => runsUnopenedOnHost(id))) await heldSessions.look();
     const sessions = unplacedSessionRows().map(({ id, agent, reveal }) => {
       const entry = ptys.get(id);
       // A session whose PTY is gone (the server restarted, tmux ended) is still worth adopting —

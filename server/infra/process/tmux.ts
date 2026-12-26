@@ -513,10 +513,15 @@ export async function tmuxClearStartupMark(id: string): Promise<void> {
   if (tmuxAvailable()) await tmuxAsync(["set-environment", "-t", tmuxSessionTarget(id), "-u", STARTUP_MARK_ENV]);
 }
 
-// Is a persistent session for this id currently alive in our tmux server?
-export function tmuxHasSession(id: string): boolean {
-  return tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
+/** Whether a persistent session for this id is alive in our tmux server. Null when tmux did not say, as when it took too long. */
+export function tmuxSessionIsAlive(id: string): boolean | null {
+  const result = tmux(["has-session", "-t", tmuxSessionTarget(id)]);
+  if (result.status === 0) return true;
+  // psmux has no words of its own for one that is not there.
+  return saysNoSession(result) || (tmuxIsPsmux() && result.status === TMUX_USAGE_ERROR_STATUS) ? false : null;
 }
+
+export const tmuxHasSession = (id: string): boolean => tmuxSessionIsAlive(id) === true;
 
 // Longer than psmux's own bounded read and its one retry, so psmux decides what silence is.
 /** `tmuxHasSession` without blocking the event loop while tmux answers. */
@@ -574,10 +579,13 @@ export const tmuxKillSession = (id: string): boolean => tmuxKill(id) === "ended"
 
 const NO_SUCH_SESSION = /^can't find session\b/im;
 
+const saysNoSession = (result: { status: number | null; stderr: string }): boolean =>
+  tmuxHoldsNothing(result) || (result.status === TMUX_USAGE_ERROR_STATUS && NO_SUCH_SESSION.test(result.stderr));
+
 /** "absent" when tmux said that it holds no such session, "unknown" when it did not end it and that is all there is to know. */
 export function tmuxKillFrom(result: { status: number | null; stderr: string }): "ended" | "absent" | "unknown" {
   if (result.status === 0) return "ended";
-  return tmuxHoldsNothing(result) || (result.status === TMUX_USAGE_ERROR_STATUS && NO_SUCH_SESSION.test(result.stderr)) ? "absent" : "unknown";
+  return saysNoSession(result) ? "absent" : "unknown";
 }
 
 export const tmuxKill = (id: string): ReturnType<typeof tmuxKillFrom> => tmuxKillFrom(tmux(["kill-session", "-t", tmuxSessionTarget(id)]));

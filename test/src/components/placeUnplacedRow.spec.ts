@@ -1,8 +1,8 @@
 // What placing a waiting session does about keyboard focus (#4046). A cell added with
 // `reveal: false` still mounts, and attaching a terminal focuses it; its terminal is marked, before
 // it can render, to leave focus where it is on its first attach.
-import { describe, it, expect } from "vitest";
-import { placeUnplacedRow } from "../../../src/components/placeUnplacedRow";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { placeUnplacedRow, unplacedRows } from "../../../src/components/placeUnplacedRow";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { MAX_TERMINALS, type Cell, type GridState } from "../../../src/components/gridTabs";
 import { takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
@@ -11,6 +11,28 @@ const S = (n: number) => `${String(n % 10).repeat(8)}-bbbb-bbbb-bbbb-${String(n)
 const cellsOf = (count: number): Cell[] => Array.from({ length: count }, (_, i) => ({ uid: i, id: `cell-${i}`, session: S(i), cwd: "/w" }));
 const grid = (count = 1): GridState => ({ cells: cellsOf(count), expanded: 0, page: 0, nextUid: count, sortMode: "manual" });
 const keyOfUid = (state: GridState, uid: number): string => cellSlotKey(state.cells.find((c) => c.uid === uid)?.id ?? "missing");
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("waits for a server that has to ask tmux first, for as long as that may take", async () => {
+  vi.useFakeTimers();
+  const TMUX_TIMEOUT_MS = 15_000;
+  const answer = (): Response => new Response(JSON.stringify({ sessions: [{ id: S(904) }] }));
+  vi.stubGlobal(
+    "fetch",
+    (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise<Response>((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("given up")));
+        setTimeout(() => resolve(answer()), TMUX_TIMEOUT_MS);
+      }),
+  );
+  const rows = unplacedRows();
+  await vi.advanceTimersByTimeAsync(TMUX_TIMEOUT_MS);
+  expect(await rows).toEqual([{ id: S(904) }]);
+});
 
 describe("placeUnplacedRow", () => {
   it("holds focus for the terminal of a cell placed unrevealed, once", () => {

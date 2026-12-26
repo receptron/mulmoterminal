@@ -782,7 +782,7 @@ under `~/.mulmoterminal/review-worktrees/` (never your own checkout). Each round
 into that session: the verdict, the rounds left, and whether the merge condition is met. The reviewer
 opens its reply and its comment on the PR with `REVIEW VERDICT: LGTM (head <sha>)` or
 `REVIEW VERDICT: CHANGES REQUESTED (head <sha>)`. MulmoTerminal never merges; the session does. The
-round count is kept in memory, so a restart starts it again. How the rounds run, step by step:
+round count is kept over a restart of the server for as long as that session goes on running. How the rounds run, step by step:
 [Hand an issue to agents and get it merged](issue-to-merge.html).
 
 ### Closing summary for this directory (`appendSystemPrompt`)

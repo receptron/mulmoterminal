@@ -2,7 +2,7 @@ import { insertFor, unplacedCell, type GridState } from "./gridTabs";
 import { cellSlotKey } from "./cellSlotKey";
 import { isRecord } from "../../common/isRecord";
 import { SESSION_UNPLACED_CHANNEL } from "../../common/sessionUnplacedChannel";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { holdFocusOnNextAttach } from "../composables/useTerminalConnections";
 
 /** A row of /api/sessions/unplaced, as far as placing it goes. */
@@ -32,7 +32,8 @@ export function afterArrival(cameByLink: () => boolean, place: () => void): (isF
 }
 
 export async function unplacedRows(): Promise<UnplacedRow[]> {
-  const res = await fetchWithTimeout("/api/sessions/unplaced");
+  // The server may ask tmux first, and nobody asks again when this gives up.
+  const res = await fetchWithTimeout("/api/sessions/unplaced", undefined, SLOW_COMMAND_TIMEOUT_MS);
   if (!res.ok) return [];
   const body: unknown = await res.json();
   return isRecord(body) && Array.isArray(body.sessions) ? body.sessions.filter(isUnplacedRow) : [];

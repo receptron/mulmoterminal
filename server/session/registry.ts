@@ -207,15 +207,16 @@ function hydrateIdLog(file: string, into: Set<string>): Promise<void> {
 // loses whichever of the two finishes first however small the window is made. An append
 // needs no read, and nothing here is ever removed. Each log gets its own chain so its
 // writes stay ordered and a failure is logged without stopping the next one.
-function idLogAppender(file: string, label: string): (id: string) => void {
+function idLogAppender(file: string, label: string): ((id: string) => void) & { idle: () => Promise<void> } {
   let persist: Promise<void> = Promise.resolve();
   trackPersistQueue(() => persist);
-  return (id: string) => {
+  const append = (id: string): void => {
     persist = persist
       .then(() => fs.mkdir(MULMOTERMINAL_HOME, { recursive: true }))
       .then(() => fs.appendFile(file, sessionIdLogLine(id)))
       .catch((e) => console.error(`[${label}] failed to persist: ${messageOf(e)}`));
   };
+  return Object.assign(append, { idle: () => persist });
 }
 
 // Session ids that belong to the multi-terminal GRID — dev terminals, spawned with
@@ -385,6 +386,8 @@ export function unmarkPlaced(id: string): void {
 const PLACED_SESSIONS_FILE = path.join(MULMOTERMINAL_HOME, "placed-sessions.json");
 export const placedSessionsHydrated = hydrateIdLog(PLACED_SESSIONS_FILE, placedSessions);
 const appendPlacedSession = idLogAppender(PLACED_SESSIONS_FILE, "placed-sessions");
+/** Resolves when every mark made so far is on disk. */
+export const placedSessionsSaved = appendPlacedSession.idle;
 
 /**
  * A viewer now has this session, so it stops waiting for a home (see the unplaced marker).
@@ -417,8 +420,14 @@ export function unpinSession(id: string): void {
 }
 export const isPinnedSession = (id: string): boolean => pinnedSessions.has(id);
 
+let isWithheld: ((id: string) => boolean) | null = null;
+/** Sessions that no page is to give a cell yet. Whoever withholds them says when to ask again (`SESSION_UNPLACED_CHANNEL`). */
+export function withholdUnplaced(rule: ((id: string) => boolean) | null): void {
+  isWithheld = rule;
+}
+
 export function unplacedSessionRows(): { id: string; agent: UnplacedKind; reveal: boolean }[] {
-  return [...unplacedSessions].filter(([id]) => !placedSessions.has(id)).map(([id, { agent, reveal }]) => ({ id, agent, reveal }));
+  return [...unplacedSessions].filter(([id]) => !placedSessions.has(id) && !isWithheld?.(id)).map(([id, { agent, reveal }]) => ({ id, agent, reveal }));
 }
 
 /** Whether the phone may list this session: a grid cell, or one on its way to being one.

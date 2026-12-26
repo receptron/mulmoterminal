@@ -60,14 +60,16 @@ import { mountIssueSessions, type SavedIssueWork } from "./issue-sessions-on-hos
 import { mountIssueQueuePage, type IssueQueuePage } from "./issue-queue-routes.js";
 import { agentAtWorkOnHost, isAtWorkOnHost, isGoneOnHost, runsUnopenedOnHost } from "../session/agents-at-work.js";
 import { requireNoAgentIn } from "../session/credentials/worktree-session-limit.js";
+import { reviewLoopsOnHost } from "./review-loops-on-host.js";
+import { messageOf } from "../errors.js";
 import { mountReviewLoopRoutes, type ReviewWorkspaces } from "./review-loop-routes.js";
-import type { ReviewLoop } from "./reviewLoop.js";
 import { fetchPrReviewState } from "../git/pr-review-state.js";
 import { defaultCloneOf } from "../../common/repoDirs.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import { liveTurnReader } from "../session/live-last-turn.js";
 import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
+import { onSessionOpenedAnew } from "../session/pty/pty-register.js";
 import { captureTerminalHistory } from "../session/pty/terminal-history-on-host.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { agentScreenText } from "../session/permissionPane.js";
@@ -185,6 +187,7 @@ import { mountLoadRoute } from "./load-routes.js";
 import { startEventLoopLag } from "../infra/process/event-loop-lag.js";
 import { workspaceForRoute } from "./routeParams.js";
 import { reviewWorkspaces } from "./review-workspaces.js";
+import { isWorktreeInUse } from "../git/worktree-cleanup.js";
 import { git } from "../git/worktrees.js";
 import { reviewWorktreesRootDir } from "../config/worktree/worktree-task.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
@@ -319,13 +322,19 @@ function reviewerWorkspaces(deps: AppRouteDeps): ReviewWorkspaces {
     recordSpawn: (child, parent) => spawnedSessions.recordSpawn(child, parent),
     markVisible: (session, agent) => markUnplacedSession(session, agent, true, ptys.get(session)?.cwd),
     requireNoAgentIn,
+    isInUse: isWorktreeInUse,
   });
 }
 
 export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueWork {
   mountReviewSettingsRoute(app, { cloneOf: cloneOfRepo, reviewOf: (dir) => loadDirConfig(dir).review });
+  const { noteSent, offerReviewers, ...kept } = reviewLoopsOnHost();
+  const rememberSent = (child: string, text: string): void => {
+    spawnedSessions.rememberSent(child, text);
+    noteSent(child, text);
+  };
   const ask = {
-    spawned: spawnedSessions,
+    spawned: { ...spawnedSessions, rememberSent },
     send: (sessionId: string, text: string, options: SendOptions) => sendToSession(sessionId, text, options),
     openQuestion: openQuestionIn(deps),
     ...holdOnHost(agentScreenText),
@@ -335,13 +344,11 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     now: () => Date.now(),
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
   };
-  mountSessionAskRoutes(app, ask);
-  const loops = new Map<string, ReviewLoop>();
   const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
   const workspaces = reviewerWorkspaces(deps);
-  mountReviewLoopRoutes(app, {
+  const reviews = mountReviewLoopRoutes(app, {
     ...ask,
-    loops,
+    ...kept,
     settingsOf: reviewSettingsOf,
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
@@ -349,13 +356,27 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     close: async (session) => closeSessionAndCell(deps, session) && (await isGoneOnHost(session)),
     workspaces,
   });
-  return mountIssueSessions(app, {
+  mountSessionAskRoutes(app, { ...ask, isSettling: reviews.isSettling });
+  const work = mountIssueSessions(app, {
     spawnIssueSession: deps.spawnIssueSession,
     ask,
-    review: { loops, close, dropWorkspace: (loop) => workspaces.drop(loop) },
+    review: { loops: kept.loops, close, closeIfOurs: kept.closeIfOurs, closeIfAlone: kept.closeIfAlone, dropWorkspace: (loop) => workspaces.drop(loop) },
     cloneOf: cloneToWorkIn(cloneOfRepo),
     reviewSettingsIn,
+    areReviewsSettling: reviews.isSettling,
   });
+  onSessionOpenedAnew(reviews.openedAnew);
+  const start = (): void => {
+    // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
+    reviews
+      .resume()
+      .catch((err: unknown) => console.error(`[requestReview] the reviews of before could not go on: ${messageOf(err)}`))
+      .finally(() => {
+        offerReviewers();
+        work.start();
+      });
+  };
+  return { queue: work.queue, start };
 }
 
 // Ahead of express.json, each carrying its own raw parser: an uploaded file is bytes under its own

@@ -19,6 +19,7 @@ const world = vi.hoisted(() => ({
   dirs: new Map<string, string[]>(),
   worktreeOf: [] as unknown[][],
   replaced: null as Error | null,
+  settling: false,
   reviewSettings: {} as object | string,
   clone: "/clone" as string | null,
   occupancyOf: undefined as ((dir: string) => Promise<unknown>) | undefined,
@@ -143,9 +144,16 @@ async function server({
       },
       ...{ sleep: async () => undefined, runsUnopened: () => false, holdMark: () => "" },
     },
-    review: { loops, close: (session) => endedIf(close(session)), dropWorkspace },
+    review: {
+      loops,
+      close: (session) => endedIf(close(session)),
+      closeIfOurs: async (_session, close) => close(),
+      closeIfAlone: async (_session, close) => close(),
+      dropWorkspace,
+    },
     cloneOf: async () => world.clone,
     reviewSettingsIn: () => world.reviewSettings as never,
+    areReviewsSettling: () => world.settling,
   });
   if (isListening) startSavedWork();
   if (isUserHere) noteUserSession(USER);
@@ -177,7 +185,7 @@ beforeEach(() => {
   vi.stubEnv("USERPROFILE", home);
   vi.stubEnv("MULMOTERMINAL_HOST", "127.0.0.1");
   [world.held, world.prs, world.spawned, world.savedAtSpawn, world.shells, world.worktreeOf, world.dirs] = [[], [], [], [], [], [], new Map()];
-  world.replaced = null;
+  [world.replaced, world.settling] = [null, false];
   [world.reviewSettings, world.clone] = [{}, "/clone"];
   [world.prAsks, world.factsAsks, world.canView, world.titles] = [0, 0, true, []];
   world.issue = { title: "Fix it", state: "open", author_association: "OWNER", created_at: "2026-12-01T00:00:00Z" };
@@ -192,6 +200,14 @@ afterEach(async () => {
 const ISSUE = { repo: "o/r", issue: 7 };
 // The machine can be slow, so this waits longer than the default.
 const soon = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 10_000 });
+
+it("starts and closes nothing while the reviews of the server before are being taken up", async () => {
+  world.settling = true;
+  const { call } = await server();
+  await call("manageIssueQueue", { ...ISSUE, action: "add" }, USER);
+  expect(await call("closeIssueSession", { session: STRANGER, force: true }, USER)).toMatch(/cannot tell yet/);
+  expect(world.spawned).toEqual([]);
+});
 
 it("starts what the user queued on the agent they chose, writes down its session first, and follows it over a restart", async () => {
   const first = await server();
@@ -490,6 +506,17 @@ it("starts the session of one that was interrupted again, where it was, and tell
   expect(seed).toContain("was interrupted");
   expect(options).toMatchObject({ sessionId: session, goesOn: true, alone: true, allTools: true, neverAsk: true, networkAccess: true });
   expect(world.worktreeOf.at(-1)).toEqual([{ clone: "/clone", repo: "o/r", branch: "issue/7" }, "/wt/7"]);
+});
+
+it("ends the reviews that the last agent of the session had asked for before it starts the next", async () => {
+  const session = await interrupted();
+  const dropped = vi.fn(async () => expect(world.spawned).toEqual([]));
+  const made = await server({ dropWorkspace: dropped });
+  made.loops.set("o/r#3", { ...loopOf(session), workspace: "/wt/review" });
+  made.loops.set("o/r#4", { ...loopOf(USER), pr: 4 });
+  await passed(() => expect(world.spawned).toHaveLength(1));
+  expect(dropped).toHaveBeenCalledTimes(1);
+  expect([...made.loops.keys()]).toEqual(["o/r#4"]);
 });
 
 it("leaves the session to the user when they have opened it again first, and types nothing into it", async () => {

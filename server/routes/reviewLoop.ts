@@ -5,7 +5,7 @@ import type { CiState } from "../../common/ghItems.js";
 import type { CodexVerdict } from "../../common/githubBoard.js";
 import { isRecord } from "../../common/isRecord.js";
 import { GITHUB_HOST, githubRepoName, isRepoEntry } from "../../common/repoEntry.js";
-import type { ReviewSettings } from "../../common/reviewSettings.js";
+import type { ReviewerAgent, ReviewSettings } from "../../common/reviewSettings.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { parseVerdictLine } from "../git/codexVerdict.js";
 import type { Parsed } from "./sessionAsk.js";
@@ -26,18 +26,50 @@ export interface ReviewRound {
   verdict: CodexVerdict | null;
 }
 
+/** A round that is with the reviewer, as much as it takes to wait for its answer again. */
+export interface AwaitedRound {
+  head: string;
+  /** Whose replies hold the answer, also once it is no reviewer of the loop any more. */
+  askedOf: string;
+  /** What the reviewer was sent, by which its answer is known. */
+  sent: string;
+  settings: ReviewSettings;
+}
+
+/** How a round ended. Kept rather than the author's line about it, which is written as it is typed: by then the reviewer may have ended
+ *  too. Only the first two are counted as rounds. */
+export type RoundOutcome = { kind: "answered" | "unanswered"; settings: ReviewSettings } | { kind: "gone" } | { kind: "unread"; reason: string };
+
 export interface ReviewLoop {
   repo: string;
   pr: number;
   /** The session that asked: the author, told how each round ended. */
   author: string;
+  /** "" while there is none: it is still to be started, or did not live to see this server. */
   reviewer: string;
   /** The worktree MulmoTerminal checked the PR's head out in for a reviewer it started, else null. */
   workspace: string | null;
   rounds: ReviewRound[];
   running: boolean;
+  /** Its last round is over, and the pull request is being read for the author's line about it. Not for a later server. */
+  describing?: true;
+  /** Its author or reviewer, once another agent was started in that session. This server goes on with it; one after it is not to take that
+   *  agent for the one that was asked. */
+  openedAnew?: string[];
   /** Rounds that went to a reviewer, those that ended with no verdict to record too. */
   launches: number;
+  /** The clone `workspace` was made from. */
+  clone?: string;
+  /** The reviewer's agent, and where it works. */
+  agent?: ReviewerAgent;
+  dir?: string;
+  /** What the author sent the reviewer last, in a round or between two. */
+  lastSent?: string;
+  awaited?: AwaitedRound;
+  /** The first request to a reviewer started for it is typed once that is ready, which has not happened yet. */
+  seedDue?: true;
+  /** How the last round ended, until the author was told. */
+  untold?: RoundOutcome;
 }
 
 /** One MulmoTerminal started that still runs, whose author is there to ask for the next round. */
@@ -95,10 +127,16 @@ export function reviewerRefusal(loops: Iterable<ReviewLoop>, target: ReviewTarge
   return other === undefined ? null : `Session ${reviewer} is already reviewing ${other.repo}#${other.pr}; start another reviewer for this PR.`;
 }
 
+const hasReviewer = ({ reviewer }: ReviewLoop): boolean => reviewer !== "";
+
+/** Where the review of a reviewer that has ended is read. */
+const readInComments = ({ repo, pr }: ReviewTarget): string =>
+  `The reviewer has ended: read its review in its comment on the PR (gh pr view ${pr} -R ${ghRepo(repo)} --comments).`;
+
 /** What the author is told when the reviewer session stops running mid-round. */
 export const reviewerGoneMessage = (loop: ReviewLoop): string =>
-  `[requestReview] ${loop.repo}#${loop.pr}: reviewer session ${loop.reviewer} is no longer running, so round ${loop.rounds.length + 1} did not finish and was not counted. ${
-    loop.workspace === null
+  `[requestReview] ${loop.repo}#${loop.pr}: ${hasReviewer(loop) ? "reviewer session " + loop.reviewer : "the reviewer"} is no longer running, so round ${loop.rounds.length + 1} did not finish and was not counted. ${
+    loop.workspace === null && hasReviewer(loop)
       ? "Call endReview, start a new reviewer, and call requestReview with it — or ask the user."
       : "Call requestReview again without `reviewer` and MulmoTerminal starts a new one — or ask the user."
   }`;
@@ -119,14 +157,21 @@ export interface RoundRequest {
   head: string;
 }
 
+const stillRunning = ({ rounds, repo, pr }: ReviewLoop): string =>
+  `Round ${rounds.length + 1} of ${repo}#${pr} is still running; you will be told when it ends.`;
+
 /** Why this round may not start, or null when it may. Checked against the loop already running on
  *  the PR, so one reviewer stays with one PR and a head that was turned down is not asked about again. */
 export function roundRefusal(loop: ReviewLoop | undefined, request: RoundRequest, settings: ReviewSettings): string | null {
   if (loop === undefined) return null;
   if (loop.author !== request.author) return `Another session is running the review of ${loop.repo}#${loop.pr}.`;
+  if (loop.describing) return `Round ${loop.rounds.length} of ${loop.repo}#${loop.pr} has just ended; you will be told how in a moment.`;
+  if (!hasReviewer(loop) && loop.running) return stillRunning(loop);
+  if (!hasReviewer(loop) && request.reviewer !== "")
+    return `The reviewer of ${loop.repo}#${loop.pr} has ended. Call requestReview without \`reviewer\` to have one started, or endReview first to name another.`;
   if (loop.reviewer !== request.reviewer)
     return `${loop.repo}#${loop.pr} is reviewed by session ${loop.reviewer}; one reviewer stays with one PR. Call endReview first to start over with another.`;
-  if (loop.running) return `Round ${loop.rounds.length + 1} of ${loop.repo}#${loop.pr} is still running; you will be told when it ends.`;
+  if (loop.running) return stillRunning(loop);
   if (loop.rounds.length >= settings.maxRounds)
     return `${loop.repo}#${loop.pr} has had ${loop.rounds.length} review rounds, the most this repository allows. Ask the user how to go on.`;
   const last = loop.rounds.at(-1);
@@ -209,7 +254,9 @@ function nextStep(end: RoundEnd, round: ReviewRound, readIt: string): string {
   const left = settings.maxRounds - loop.rounds.length;
   const retry = left > 0 ? `${left} rounds left.` : LAST_ROUND;
   if (timedOut)
-    return `The reviewer has not answered in ${REVIEW_WAIT_MINUTES} minutes. Look at its cell, then call requestReview again or ask the user. ${retry}`;
+    return hasReviewer(loop)
+      ? `The reviewer has not answered in ${REVIEW_WAIT_MINUTES} minutes. Look at its cell, then call requestReview again or ask the user. ${retry}`
+      : `The reviewer had not answered in ${REVIEW_WAIT_MINUTES} minutes, and has ended since. Call requestReview again without \`reviewer\` to have another one started, or ask the user. ${retry}`;
   if (round.verdict === null) return `Its reply has no REVIEW VERDICT line. ${readIt} Then call requestReview again or ask the user. ${retry}`;
   if (round.verdict === "changes") return `${readIt} Fix them, push, then call requestReview again. ${retry}`;
   return lgtmNext(loop, settings, now);
@@ -226,12 +273,20 @@ export function roundEndMessage(end: RoundEnd): string {
   const { loop, settings, now, timedOut } = end;
   const round = loop.rounds.at(-1);
   if (round === undefined) return "";
-  const readIt = `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).`;
+  const readIt = hasReviewer(loop) ? `Read the review with waitForSessionReply {"session":"${loop.reviewer}"} (it answers at once).` : readInComments(loop);
   const parts = [
-    `[requestReview] ${loop.repo}#${loop.pr} round ${loop.rounds.length}/${settings.maxRounds}, reviewer ${settings.reviewer} (session ${loop.reviewer}):`,
+    `[requestReview] ${loop.repo}#${loop.pr} round ${loop.rounds.length}/${settings.maxRounds}, reviewer ${settings.reviewer} (${hasReviewer(loop) ? "session " + loop.reviewer : "ended"}):`,
     `${verdictPhrase(round, timedOut)} on head ${short(round.head)}.`,
   ];
   if (now !== null && now.head !== round.head) parts.push(`The PR has moved to ${short(now.head)} since; that head is not reviewed yet.`);
   parts.push(nextStep(end, round, readIt));
   return parts.join(" ");
+}
+
+/** The author's line about a round, as things are now. `now` is null when the PR could not be read. */
+export function outcomeMessage(loop: ReviewLoop, outcome: RoundOutcome, now: PrNow | null, isReviewerThere: boolean): string {
+  if (outcome.kind === "unread") return `[requestReview] ${loop.repo}#${loop.pr}: could not read the reviewer's reply: ${outcome.reason}`;
+  if (outcome.kind === "gone") return reviewerGoneMessage(loop);
+  const seen = isReviewerThere ? loop : { ...loop, reviewer: "" };
+  return roundEndMessage({ loop: seen, settings: outcome.settings, now, timedOut: outcome.kind === "unanswered" });
 }

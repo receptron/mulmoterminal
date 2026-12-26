@@ -82,10 +82,17 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const isOnlyToConnect = beside !== null && isTerminalAgent(agent);
   if (isOnlyToConnect && !ptyWouldReattach(sessionId, true)) throw new SpawnRefusedError(beside);
   const program = isOnlyToConnect ? NO_PROGRAM : { file, args };
-  const { term, tmux, reattached } = ptySpawn(sessionId, program.file, program.args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook));
+  const { term, tmux, reattached, ...unsure } = ptySpawn(
+    sessionId,
+    program.file,
+    program.args,
+    cwd,
+    true,
+    recordingSpawnEnv(spawnEnv, agent, sessionId, awaitsHook),
+  );
   const spawnedAtMs = Date.now();
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
-  const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
+  const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, ...unsure, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
   // It may lose this terminal before anything has looked at its pane.
   if (entry.recordsExit && !reattached) heldSessions.noteRecorded(sessionId);

@@ -36,7 +36,8 @@ vi.mock("node:fs", async (importOriginal) => {
 
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
 const { runCompletionHook } = await import("../../../server/session/activity/completion-hooks.js");
-const { isFailedWorker, sessionCwd, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { isFailedWorker, markSessionPlaced, markUnplacedSession, sessionCwd, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { heldSessions, noteClientLost } = await import("../../../server/session/agents-at-work.js");
 const { mountSessionRoutes } = await import("../../../server/routes/session-routes.js");
 
 const app = express();
@@ -53,6 +54,7 @@ mountPluginRoutes(app, {
 });
 mountSessionRoutes(app, { freshenRosterTitle: () => {}, publishActivity: () => {}, agentOfSession: () => null });
 const call = routeCall(app);
+const look = vi.spyOn(heldSessions, "look").mockResolvedValue(true);
 
 /** Spawn through the real route and hand back the id it minted. */
 async function spawn(hidden: boolean, agent = "claude"): Promise<string> {
@@ -87,6 +89,19 @@ describe("what a spawn leaves waiting for a cell", () => {
     expect(rowOf(unrevealedId)?.reveal).toBe(false);
     expect(rowOf(ordinaryId)?.reveal).toBe(true);
   });
+});
+
+it("asks what runs before it says who waits for a cell only when one runs with no terminal here", async () => {
+  await spawn(false);
+  look.mockClear();
+  await call("/api/sessions/unplaced");
+  expect(look).not.toHaveBeenCalled();
+  const unopened = "bf82d7c9-cccc-4ddd-8eee-efff00001111";
+  markUnplacedSession(unopened, "codex");
+  noteClientLost(unopened, { agent: "codex", cwd: "/review/7" });
+  await call("/api/sessions/unplaced");
+  expect(look).toHaveBeenCalledOnce();
+  markSessionPlaced(unopened);
 });
 
 describe("a hidden worker that ends badly", () => {

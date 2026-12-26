@@ -20,6 +20,7 @@ interface SpawnCall {
 const spawnCalls: SpawnCall[] = [];
 const order: string[] = [];
 const outcome = { tmux: true, reattached: false, pid: 1, throws: false, psmux: false };
+let unsure: { mayHaveAttached?: true } = {};
 
 vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
   ptyWouldReattach: () => outcome.reattached,
@@ -28,7 +29,7 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
     order.push("ptySpawn");
     spawnCalls.push({ sessionId, file, args, cwd, persistent, options });
     if (outcome.throws) throw new Error("spawn refused");
-    return { term: { pid: outcome.pid, onData }, tmux: outcome.tmux, reattached: outcome.reattached };
+    return { term: { pid: outcome.pid, onData }, tmux: outcome.tmux, reattached: outcome.reattached, ...unsure };
   },
 }));
 
@@ -261,6 +262,15 @@ describe("startAgentPty", () => {
 });
 
 // "Not attached" is also what a tmux that did not answer in time gives, and the session may be there after all.
+it("keeps it of a terminal that it may have attached", () => {
+  Object.assign(outcome, { tmux: true, reattached: false, throws: false, psmux: false });
+  unsure = { mayHaveAttached: true };
+  const start = { sessionId: "unsure", ws: null, cwd: "/w", agent: "codex", file: "codex", args: [], spawnEnv: { env: {} }, note: null } as never;
+  expect(startAgentPty(start).entry.mayHaveAttached).toBe(true);
+  unsure = {};
+  expect(startAgentPty(start).entry).not.toHaveProperty("mayHaveAttached");
+});
+
 it.each([[false], [true]])("does not take a start (attached: %s) for the end of text that was left in the box under this id", (reattached) => {
   Object.assign(outcome, { tmux: true, reattached, throws: false, psmux: false });
   const start = generateStart(1);

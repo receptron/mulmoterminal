@@ -18,7 +18,7 @@ import type { ReviewSettings } from "../../common/reviewSettings.js";
 import { deliverWhenFree, inputHeld, until } from "./deliverWhenFree.js";
 import { tellOfHold, type HoldNoticeDeps } from "./holdNotice.js";
 import { mountIssueQueueTool } from "./issue-queue-routes.js";
-import { closeImplementer, mountIssueSessionCloseRoute, type CloseHow, type IssueSessionCloseDeps } from "./issue-session-close.js";
+import { closeImplementer, endReviewsOf, mountIssueSessionCloseRoute, type CloseHow, type IssueSessionCloseDeps } from "./issue-session-close.js";
 import { implementerSpawn, mountIssueSessionRoutes, type IssueSessionRouteDeps } from "./issue-session-routes.js";
 import { closeFinished, startIssueSessionWatch, tellStarter, type IssueSessionWatchDeps } from "./issue-session-watch.js";
 import { keepIssueWork } from "./issue-work-kept.js";
@@ -36,10 +36,12 @@ import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js"
 export interface IssueSessionsHost {
   spawnIssueSession: SpawnIssueSession;
   ask: HoldNoticeDeps;
-  review: Pick<IssueSessionCloseDeps, "loops" | "close" | "dropWorkspace">;
+  review: Pick<IssueSessionCloseDeps, "loops" | "close" | "closeIfOurs" | "closeIfAlone" | "dropWorkspace">;
   cloneOf: (repo: string) => Promise<string | null>;
   /** The review settings a repository's clone declares, or why there are none. */
   reviewSettingsIn: (repo: string, dir: string) => ReviewSettings | string;
+  /** The reviews of the server before are not taken up yet. They go by which implementers have ended, so none is started or closed. */
+  areReviewsSettling: () => boolean;
 }
 
 export interface SavedIssueWork {
@@ -78,7 +80,7 @@ const markVisible: IssueSessionRouteDeps["markVisible"] = (session, agent, isAsk
 
 /** Only once nothing of the session is left: a shell beside its agent would be given the prompt instead of a new agent. */
 const goOnOnHost =
-  ({ spawnIssueSession }: Pick<IssueSessionsHost, "spawnIssueSession">): IssueSessionRouteDeps["goOn"] =>
+  ({ spawnIssueSession }: Pick<IssueSessionsHost, "spawnIssueSession">, endReviews: (session: string) => Promise<void>): IssueSessionRouteDeps["goOn"] =>
   async ({ repo, agent, run, clone }, seed, onSeedSent, typeSeedUntilMs) => {
     const { session, worktree, branch } = run;
     const claim = claimLaunch(worktree);
@@ -88,6 +90,7 @@ const goOnOnHost =
         throw new Error(`something of session ${session} may still be there, such as a shell in its cell.${CLOSE_CELL_FIRST}`);
       await requireWorktreeOf({ clone, repo, branch }, worktree);
       await requireNoAgentIn(worktree);
+      await endReviews(session);
       await implementerSpawn(spawnIssueSession, worktreeGitRoots, true)(agent, worktree, seed, session, onSeedSent, typeSeedUntilMs);
       // Its cell may have been closed: an open grid gives it one again.
       await placedSessionsHydrated;
@@ -125,12 +128,12 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     repoRefusal: (repo) => queueRefusal(repo, host),
     closing,
     ends: () => absentEnds(closeDeps, watch),
+    lookAtSessions: async () => !host.areReviewsSettling() && heldSessions.look(),
   });
   const closeDeps: IssueSessionCloseDeps = {
-    ...{ sessions: issueSessions, closing, leaving, ...review },
+    ...{ sessions: issueSessions, closing, leaving, ...review, takeStock: queue.notReady },
     ...{ isGone: isGoneOnHost, isEnding, lookAtSessions: heldSessions.look, noteClosed: queue.noteClosed, goesOnIn: queue.goesOnIn },
     isWorktreeNeeded: queue.isWorktreeNeeded,
-    takeStock: queue.notReady,
     isTakenOver: (entry) =>
       starter.isStarting(entry) || [...issueSessions.values()].some((other) => other.finished === null && isSameRealPath(other.worktree, entry.worktree)),
     removeWorktree: (of) => removeImplementerWorktree(of, { isInUse: isWorktreeInUse, repoOf: repoForDir }),
@@ -148,7 +151,7 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     newSessionId: randomUUID,
     startWork: startWorkOnHost,
     spawn: implementerSpawn(host.spawnIssueSession, worktreeGitRoots),
-    goOn: goOnOnHost(host),
+    goOn: goOnOnHost(host, (session) => endReviewsOf(closeDeps, session)),
     recordSpawn: spawnedSessions.recordSpawn,
     markVisible,
     records: queue,
@@ -161,7 +164,9 @@ export function mountIssueSessions(app: Express, host: IssueSessionsHost): Saved
     lookAtSessions: heldSessions.look,
     prOf: fetchBranchPr,
     blocked: (session) => inputHeld(ask, session),
-    deliver: (parent, text, ended) => deliverWhenFree(ask, parent, text, until(ended), "startIssueSession"),
+    deliver: async (parent, text, ended) => {
+      await deliverWhenFree(ask, parent, text, until(ended), "startIssueSession");
+    },
     tellHeld: (notice) => tellOfHold(ask, notice, "startIssueSession"),
     noteEnded: queue.noteEnded,
     closeFinished: (entry) => closedAs(closeDeps, entry, { holdsPlace: true }),

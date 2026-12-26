@@ -96,6 +96,7 @@ async function notice(
     loop,
     async () => "turn",
     () => false,
+    { refresh: async () => undefined, isKnown: () => true },
   )();
   await settle();
   const again = (): Promise<void> => {

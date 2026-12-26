@@ -15,8 +15,12 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   tmuxPaneCwdsAsync: async () => paneCwds.value?.map((cwd) => ({ session: "s", cwd: cwd || null })) ?? null,
   tmuxHeldIfInstalled: async () => (paneCwds.tmuxInstalled ? paneCwds.held : []),
 }));
+const agents = vi.hoisted(() => ({ asLooked: (): void => undefined }));
 vi.mock("../../../server/session/dir-session.js", () => ({
-  dirSession: async () => null,
+  dirSession: async () => {
+    agents.asLooked();
+    return null;
+  },
   survivorSnapshot: async () => new Set<string>(),
 }));
 const known = vi.hoisted(() => ({ cwd: null as string | null }));
@@ -303,6 +307,12 @@ describe("isWorktreeInUse", () => {
     expect([await isWorktreeInUse("/wt/7"), await isWorktreeInUse("/wt/8")]).toEqual([true, false]);
     exit();
     expect(await isWorktreeInUse("/wt/7")).toBe(false);
+  });
+
+  it("by one that came while it was looked for agents", async () => {
+    agents.asLooked = () => (paneCwds.value = ["/wt/7"]);
+    expect(await isWorktreeInUse("/wt/7")).toBe(true);
+    agents.asLooked = () => undefined;
   });
 
   it("while tmux holds a session and does not say where", async () => {
