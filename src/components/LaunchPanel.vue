@@ -20,10 +20,9 @@ import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import type { AgentPick, CustomAgent } from "../../common/customAgents";
 import type { AgentAccount } from "../../common/agentAccounts";
 import type { CwdPreset } from "./presets";
-import type { Launcher, LaunchPick } from "./launchers";
+import type { Launcher } from "./launchers";
 import type { LaunchChoice } from "./wsUrl";
-import type { RunCommand } from "./runCommand";
-import type { ResumeRequest } from "./resumeRequest";
+import type { LaunchEmits } from "./launchEmits";
 import type { OnScreen } from "../composables/onScreen";
 import { useI18n } from "vue-i18n";
 
@@ -43,20 +42,19 @@ const props = defineProps<{
   openCwds?: string[] | undefined;
 }>();
 
-const emit = defineEmits<{
-  // The Agent Picker's value and the model pick ride along, which the form's own `start` does not
-  // carry: in a cell both WERE the cell's own state, and here the host has to be told. Dropping
-  // `choice` is silent — the cell starts on the directory's default and nothing says the pick went.
-  (e: "start", value: { dir: string | null; pick: AgentPick; choice: LaunchChoice | null; account: string | null }, asked?: OnScreen): void;
-  (e: "resume", value: ResumeRequest, asked?: OnScreen): void;
-  (e: "run", value: RunCommand): void;
-  (e: "launch", value: LaunchPick, asked?: OnScreen): void;
-  (e: "start-remote", value: RemoteStart, asked?: OnScreen): void;
-  (e: "resume-remote", value: RemoteResume): void;
-  (e: "remove-preset", value: string): void;
-  // A directory can be deleted while the app is open, so the host re-checks the saved ones on every open.
-  (e: "close" | "retry-config" | "opened"): void;
-}>();
+const emit = defineEmits<
+  LaunchEmits & {
+    // The Agent Picker's value and the model pick ride along, which the form's own `start` does not
+    // carry: in a cell both WERE the cell's own state, and here the host has to be told. Dropping
+    // `choice` is silent — the cell starts on the directory's default and nothing says the pick went.
+    (e: "start", value: { dir: string | null; pick: AgentPick; choice: LaunchChoice | null; account: string | null }, asked?: OnScreen): void;
+    (e: "start-remote", value: RemoteStart, asked?: OnScreen): void;
+    (e: "resume-remote", value: RemoteResume): void;
+    (e: "remove-preset", value: string): void;
+    // A directory can be deleted while the app is open, so the host re-checks the saved ones on every open.
+    (e: "close" | "retry-config" | "opened"): void;
+  }
+>();
 
 const dir = ref(props.initialDir ?? props.defaultCwd ?? "");
 // The handed-in dir can move after the panel opens — its own missing-directory check may hide the

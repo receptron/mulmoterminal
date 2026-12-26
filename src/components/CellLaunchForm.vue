@@ -22,16 +22,16 @@ import { customAgentIdOf, type AgentPick, type CustomAgent } from "../../common/
 import { pickCarriesFullGuiMcp } from "../../common/guiMcpAgents";
 import { agentBadge, isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { launchChips, type CwdPreset, type LaunchChip } from "./presets";
-import type { Launcher, LaunchPick } from "./launchers";
+import type { Launcher } from "./launchers";
 import type { LaunchChoice } from "./wsUrl";
-import type { RunCommand } from "./runCommand";
-import type { ResumeRequest } from "./resumeRequest";
+import type { LaunchEmits } from "./launchEmits";
 import LaunchChipList from "./LaunchChipList.vue";
 import AgentMark from "./AgentMark.vue";
 import ModelPicker from "./ModelPicker.vue";
 import AccountPicker from "./AccountPicker.vue";
 import { accountLabel, accountsForAgent, type AgentAccount } from "../../common/agentAccounts";
 import { LAUNCH_ROW } from "./launchFormClasses";
+import LaunchCancelButton from "./LaunchCancelButton.vue";
 import { jsonBody } from "../jsonBody";
 import { isRecord } from "../../common/isRecord";
 import { filePickerOpen, pickPaths } from "../composables/pickPaths";
@@ -91,31 +91,24 @@ const props = defineProps<{
   cancellable?: boolean | undefined;
 }>();
 
-const emit = defineEmits<{
-  // `update:dir`: the field's new path. `remove-preset`: the path to drop from the shared list.
-  (e: "update:dir" | "remove-preset", value: string): void;
-  (e: "update:agent", value: AgentPick): void;
-  (e: "update:choice", value: LaunchChoice | null): void;
-  // `update:account`: the account a new session starts on, null for the default login (#2215).
-  // `start`: start what the Agent Picker picked, in this dir. EVERY launch in this form goes through
-  // here — the dir field, a preset chip and a worktree alike — so the cell decides once what the
-  // picked agent means (a shell replaces the cell; an agent runs in it).
-  // `asked` is the screen when it was asked for, where that was before a wait.
-  (e: "start", value: string | null, asked?: OnScreen): void;
-  (e: "update:account", value: string | null): void;
-  // Attach to an existing session, in the cwd its row was listed for. `agent` says which endpoint
-  // that session speaks — a worktree row reads it off the session it found, a resume row is one of
-  // the picked agent's own conversations (#1417). Resuming a codex conversation as Claude would
-  // connect the wrong endpoint to a live id, so neither row may leave it out.
-  // `account` is the login the row was found under, so the cell can say so; the server keeps the
-  // session on that login whatever is sent.
-  (e: "resume", value: ResumeRequest, asked?: OnScreen): void;
-  (e: "run", value: RunCommand): void;
-  (e: "launch", value: LaunchPick, asked?: OnScreen): void;
-  // `retry-config`: read the config again after it could not be read at all — the button on the
-  // notice below. The shell owns the read; this only asks for another one.
-  (e: "close" | "retry-config"): void;
-}>();
+const emit = defineEmits<
+  LaunchEmits & {
+    // `update:dir`: the field's new path. `remove-preset`: the path to drop from the shared list.
+    (e: "update:dir" | "remove-preset", value: string): void;
+    (e: "update:agent", value: AgentPick): void;
+    (e: "update:choice", value: LaunchChoice | null): void;
+    // `update:account`: the account a new session starts on, null for the default login (#2215).
+    // `start`: start what the Agent Picker picked, in this dir. EVERY launch in this form goes through
+    // here — the dir field, a preset chip and a worktree alike — so the cell decides once what the
+    // picked agent means (a shell replaces the cell; an agent runs in it).
+    // `asked` is the screen when it was asked for, where that was before a wait.
+    (e: "start", value: string | null, asked?: OnScreen): void;
+    (e: "update:account", value: string | null): void;
+    // `retry-config`: read the config again after it could not be read at all — the button on the
+    // notice below. The shell owns the read; this only asks for another one.
+    (e: "close" | "retry-config"): void;
+  }
+>();
 
 // An empty field means the server's workspace default — the placeholder is a hint, not a value.
 const dirFor = (value: string): string | null => value.trim() || props.defaultCwd;
@@ -785,17 +778,7 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
     class="flex min-h-0 flex-1 flex-col items-center justify-start gap-2 overflow-y-auto p-4"
     @keydown.enter.capture="ignoreUnmeantEnter"
   >
-    <button
-      v-if="cancellable"
-      type="button"
-      data-testid="cell-launch-cancel"
-      class="absolute right-1.5 top-1.5 inline-flex h-[26px] w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-[16px] leading-none text-secondary hover:bg-[var(--err-hover-bg)] hover:text-err-text"
-      :data-tip="t('tips.launch.cancel')"
-      :aria-label="t('tips.launch.cancel')"
-      @click="emit('close')"
-    >
-      <span class="material-symbols-outlined" aria-hidden="true">close</span>
-    </button>
+    <LaunchCancelButton v-if="cancellable" @close="emit('close')" />
     <!-- Not a chip: a chip launches somewhere, and there is nowhere to launch here. It sits where
        the chips would be because that is the emptiness it explains. -->
     <p v-if="configUnavailable" data-testid="cell-config-unavailable" class="flex w-full items-center justify-center gap-1.5 text-[11px] opacity-70">
