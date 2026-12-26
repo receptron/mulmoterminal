@@ -248,6 +248,8 @@ branch stays).
 **PR そのもの。** 往復ごとの判定は PR へのコメントになり、`REVIEW VERDICT: LGTM (head <sha>)` か
 `REVIEW VERDICT: CHANGES REQUESTED (head <sha>)` で始まって、指摘が続きます。後から人が読む記録は PR です。
 
+マージがたまったら次のリリースの準備まで任せるときは、[リリースの準備を自動で進める](config.html#dir-release)を見てください。
+
 ## 人が要るとき {#when-needed}
 
 - **質問。** 実装役は自分のセルで聞きます。選択肢の画面が使えるエージェントなら、それで聞きます。

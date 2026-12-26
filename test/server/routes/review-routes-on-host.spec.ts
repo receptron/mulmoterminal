@@ -15,6 +15,7 @@ const given = vi.hoisted(() => ({
   settling: false,
   resume: vi.fn(async () => undefined),
   start: vi.fn(),
+  startReleases: vi.fn(),
   openedAnew: vi.fn(),
 }));
 vi.mock("../../../server/routes/review-loop-routes.js", () => ({
@@ -26,9 +27,10 @@ vi.mock("../../../server/routes/review-loop-routes.js", () => ({
 vi.mock("../../../server/routes/issue-sessions-on-host.js", () => ({
   mountIssueSessions: (_app: unknown, deps: object) => {
     given.issues = deps;
-    return { start: given.start };
+    return { start: given.start, queue: { items: async () => [] } };
   },
 }));
+vi.mock("../../../server/release/release-on-host.js", () => ({ releasesOnHost: () => given.startReleases }));
 vi.mock("../../../server/routes/review-workspaces.js", () => ({ reviewWorkspaces: (deps: object) => (given.workspaces = deps) }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -111,9 +113,11 @@ it("goes on with the reviews of before once the server has its address, and with
   expect(given.resume).toHaveBeenCalledTimes(1);
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(given.start).not.toHaveBeenCalled();
+  expect(given.startReleases).not.toHaveBeenCalled();
   expect([unplacedSessionRows(), announced]).toEqual([[], []]);
   resumed.fail?.(new Error("no"));
   await vi.waitFor(() => expect(given.start).toHaveBeenCalledTimes(1));
+  expect(given.startReleases).toHaveBeenCalledTimes(1);
   expect(unplacedSessionRows()).toHaveLength(1);
   expect(announced).toHaveLength(1);
   publishUnplacedOn(null);

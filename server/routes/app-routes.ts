@@ -152,6 +152,7 @@ import { mountFeatureListRoutes } from "../featureList/routes.js";
 import { mountHelpRoutes } from "../help/routes.js";
 import { mountRoomRoutes } from "./room-routes.js";
 import { mountSkillCatalogRoutes } from "./skill-catalog-routes.js";
+import { releasesOnHost } from "../release/release-on-host.js";
 import { mountLibraryRoutes } from "./library-routes.js";
 import { mountWorkRequests } from "./work-request-on-host.js";
 import { mountTranslationRoutes } from "../backends/media/translation.js";
@@ -346,6 +347,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
   };
   const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
+  const closeForGood = async (session: string): Promise<boolean> => closeSessionAndCell(deps, session) && (await isGoneOnHost(session));
   const workspaces = reviewerWorkspaces(deps);
   const reviews = mountReviewLoopRoutes(app, {
     ...ask,
@@ -354,7 +356,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
     agentOf: agentAtWorkOnHost,
-    close: async (session) => closeSessionAndCell(deps, session) && (await isGoneOnHost(session)),
+    close: closeForGood,
     workspaces,
   });
   mountSessionAskRoutes(app, { ...ask, isSettling: reviews.isSettling });
@@ -366,6 +368,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     reviewSettingsIn,
     areReviewsSettling: reviews.isSettling,
   });
+  const startReleases = releasesOnHost({ ...deps, issues: work.queue.items, closeIfAlone: (id) => kept.closeIfAlone(id, () => closeForGood(id)) });
   onSessionOpenedAnew(reviews.openedAnew);
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
@@ -375,6 +378,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
       .finally(() => {
         offerReviewers();
         work.start();
+        startReleases();
       });
   };
   return { queue: work.queue, start };

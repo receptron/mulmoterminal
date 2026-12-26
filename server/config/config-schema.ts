@@ -13,6 +13,7 @@
 import path from "node:path";
 import { DIR_BACKGROUND_FITS } from "../../common/dirBackground.js";
 import { z } from "zod";
+import { releaseSchema } from "./release-schema.js";
 import { reviewSchema } from "./review-schema.js";
 // Shared with the client dir-config parser so the two can't drift — see common/themeColors.ts.
 import { THEME_COLOR_KEYS, PALETTE_COLOR_RE } from "../../common/themeColors.js";
@@ -641,6 +642,8 @@ const writableDirConfigSchema = z.object({
   // How this repository wants its changes reviewed (#3407): the reviewer agent, the round cap and
   // the LGTMs a head needs. Read by the reviewSettings tool; omit and nothing reviews automatically.
   review: reviewSchema.optional(),
+  // When its next release is prepared by itself (#4365). Omit and none is.
+  release: releaseSchema.optional(),
 });
 
 /** Whether `value` is one the file may hold under `key` — the same rule the Files pane's editor marks. */

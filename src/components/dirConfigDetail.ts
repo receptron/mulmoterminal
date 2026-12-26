@@ -131,6 +131,11 @@ function describeBackground(background: PublicDirBackground): string {
 
 const stringList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
 
+const summaryRow = (key: string, label: string, summary: unknown): DirConfigRow[] => {
+  const value = asString(summary);
+  return value ? [{ key, label, value, color: null }] : [];
+};
+
 // The settings a running terminal has no use for, which therefore aren't in the per-cell
 // config: what the sessions here run on, and what they may reach. Named rather than counted —
 // "provider: openrouter" is the answer someone came to this screen for.
@@ -166,9 +171,7 @@ function extraRows(extras: Record<string, unknown>): DirConfigRow[] {
   if (commands.length) rows.push({ key: "commands", label: "Palette commands", value: commands.join(", "), color: null });
   const worktreeEnv = stringList(extras.worktreeEnvNames);
   if (worktreeEnv.length) rows.push({ key: "worktreeEnv", label: "Per-worktree env", value: worktreeEnv.join(", "), color: null });
-  const review = asString(extras.reviewSummary);
-  if (review) rows.push({ key: "review", label: "Review", value: review, color: null });
-  return rows;
+  return [...rows, ...summaryRow("review", "Review", extras.reviewSummary), ...summaryRow("release", "Release", extras.releaseSummary)];
 }
 
 // Every row here comes from ONE directory's own file — the server resolves `.mulmoterminal.json`

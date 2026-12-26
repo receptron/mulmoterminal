@@ -66,7 +66,9 @@ import {
   resolveOutputDirs,
 } from "../config-schema.js";
 
+import { dirReleaseField } from "../release-schema.js";
 import { dirReviewField } from "../review-schema.js";
+import { releaseSummary, type ReleaseSettings } from "../../../common/releaseSettings.js";
 import { reviewSummary, type ReviewSettings } from "../../../common/reviewSettings.js";
 
 export const DIR_CONFIG_FILE = ".mulmoterminal.json";
@@ -125,6 +127,8 @@ export interface DirConfig extends DirChrome {
   // How this repository wants its changes reviewed (#3407), defaults filled in; null when the file
   // declares none or the block does not validate.
   review: ReviewSettings | null;
+  // When its next release is prepared (#4365), defaults filled in; null for never.
+  release: ReleaseSettings | null;
 }
 
 // What the browser receives: the raw sound path stays server-side (streamed via
@@ -214,6 +218,7 @@ const EMPTY: DirConfig = {
   appendSystemPrompt: null,
   worktreeEnv: null,
   review: null,
+  release: null,
 };
 
 /** Every layer as ONE object, the more specific winning per top-level key.
@@ -312,6 +317,7 @@ export function loadDirConfig(cwd: string): DirConfig {
       appendSystemPrompt: dirAppendSystemPromptField.parse(raw.appendSystemPrompt),
       worktreeEnv: dirWorktreeEnvField.parse(raw.worktreeEnv),
       review: dirReviewField.parse(raw.review),
+      release: dirReleaseField.parse(raw.release),
     };
   } catch {
     return EMPTY;
@@ -421,7 +427,7 @@ export interface DirConfigDetail {
 const chipLabel = (chip: HeaderChip): string => (typeof chip === "string" ? chip : chip.label);
 
 function dirConfigExtras(cwd: string): DirConfigExtras {
-  const { provider, model, skills, decks, mobileFiles, addDirs, outputs, appendSystemPrompt, buttons, chips, commands, icon, worktreeEnv, review } =
+  const { provider, model, skills, decks, mobileFiles, addDirs, outputs, appendSystemPrompt, buttons, chips, commands, icon, worktreeEnv, review, release } =
     loadDirConfig(cwd);
   return {
     provider,
@@ -439,6 +445,7 @@ function dirConfigExtras(cwd: string): DirConfigExtras {
     autoIcon: autoIconRef(cwd, icon),
     worktreeEnvNames: Object.keys(worktreeEnv ?? {}),
     reviewSummary: review ? reviewSummary(review) : null,
+    releaseSummary: release ? releaseSummary(release) : null,
   };
 }
 
