@@ -10,6 +10,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Features
 
+- **A session can be closed from the phone** (#4360): the **×** on its row in the terminal list, then a confirmation. The agent ends and its cell on the computer goes too, with no browser tab needed there. A worktree is kept. Before, sessions started on the move could only be cleared away at the computer.
 - **Starting in a folder that does not exist offers to create it** (#4354), with `git init` if you like. A box remembers the answer, which Settings → Sessions and background tasks changes again (`missingDir`: `ask`, `create`, `create-git` or `refuse`). A launch command of the form asks too. Before, the form refused such a folder.
 - **The Files pane opens a remote file's Preview in a browser tab of its own** (#4211), as it does for a file on this machine: Markdown, JSON, CSV/TSV, a gatecrasher policy and SVG. An HTML page still has no Preview there.
 - **The conversation pane opens beside the terminal** instead of over it (#4244), so it can be read while typing. The expand button still gives it the whole width. `conversationPaneCoversTerminal: true`, or the checkbox in Settings → Terminal keys, opens it over the terminal every time as before.
@@ -23,6 +24,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
+- A shell or launcher cell whose session was closed through `POST /api/session/:id/close` stayed on the page, disconnected, until it was reloaded (#4360). It now goes, as an agent's cell does. One whose program ended by itself still keeps its output and **Relaunch**.
 - A click on a task checkbox in a Markdown document on the Canvas could check a different line of the file, for example one inside an indented code block (receptron/mulmoclaude#3920). The click now changes only the task that was clicked, and is taken back when that cannot be made sure of. This comes from `@mulmoclaude/markdown-plugin` 9.0.3.
 - Escape in a dialog over a full-screen view, such as a collection's form or Settings over Collections, closed the view as well (#4338). It is now for the dialog alone. Escape that takes back a conversion while typing Japanese, for example, no longer closes the view.
 - What was half typed was lost when its screen was left (#4336). In Accounting it is now still there when you come back, until the page is reloaded; a change to the same book elsewhere can still drop a journal entry being typed. A form of a collection with something typed in it now asks before the browser's back or forward button closes it, and is never carried into the next collection.
