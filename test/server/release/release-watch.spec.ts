@@ -1,0 +1,144 @@
+// @vitest-environment node
+// The watch that has releases prepared (#4365), over restarts of the server.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { BUNDLED_SKILL_NAMES } from "../../../common/bundledSkills.js";
+import { createReleaseWatch, RELEASE_SKILL, type ReleaseWatchDeps } from "../../../server/release/release-watch.js";
+import type { ReleaseFacts, ReleaseRun } from "../../../server/release/release-rules.js";
+
+const DUE: ReleaseFacts = { mayPush: true, tag: { name: "1.0.0", atMs: 10 }, publishedAtMs: 10, mergedAtMs: [11, 12], prep: null };
+const release = { repo: "o/r", dir: "/clones/r", settings: { afterPrs: 2, afterDays: 9 } };
+
+/** What outlasts a server, and what it is asked. */
+const world = () => {
+  const disk: { runs: readonly ReleaseRun[] | null } = { runs: null };
+  const running = new Set<string>();
+  const closed = new Set<string>();
+  const given: { assign: () => void }[] = [];
+  const spawns = (): number => deps.spawn.mock.calls.length;
+  const deps = {
+    file: { read: async () => disk.runs, write: async (runs: readonly ReleaseRun[]) => Object.assign(disk, { runs }) && undefined },
+    declared: vi.fn(async () => [release]),
+    factsOf: vi.fn<ReleaseWatchDeps["factsOf"]>(async () => DUE),
+    lookAtSessions: vi.fn(async () => true),
+    isRunning: (session: string) => running.has(session),
+    isClosed: (session: string) => closed.has(session),
+    isQueueBusy: vi.fn(async () => false),
+    newSessionId: () => `s${spawns() + 1}`,
+    spawn: vi.fn<ReleaseWatchDeps["spawn"]>(async (session, _turn, assign) => {
+      running.add(session);
+      given.push({ assign });
+    }),
+    now: () => 100,
+  };
+  const boot = () =>
+    createReleaseWatch(
+      deps,
+      (disk.runs ?? []).map(({ session }) => session),
+    );
+  return { deps, disk, running, closed, given, boot };
+};
+
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
+
+it("starts one session when it is time, and no second one while that works", async () => {
+  const { deps, boot, disk } = world();
+  const watch = boot();
+  await watch.pass();
+  await watch.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+  const turn = deps.spawn.mock.calls[0]?.[1];
+  expect(turn).toContain(RELEASE_SKILL);
+  expect(turn).toContain("/clones/r");
+  expect(turn).toContain("1.0.0");
+  expect(turn).not.toContain("interrupted");
+  expect(BUNDLED_SKILL_NAMES).toContain(RELEASE_SKILL);
+  expect(watch.isAtRelease("s1")).toBe(true);
+  expect(disk.runs).toEqual([{ repo: "o/r", session: "s1", startedAtMs: 100, tries: 1, isAssigned: false }]);
+});
+
+it.each<[string, (deps: ReturnType<typeof world>["deps"]) => unknown]>([
+  ["nobody declares one", (deps) => deps.declared.mockResolvedValue([])],
+  ["GitHub does not answer", (deps) => deps.factsOf.mockResolvedValue(null)],
+  ["it cannot be told which sessions run", (deps) => deps.lookAtSessions.mockResolvedValue(false)],
+  ["the queue works on it", (deps) => deps.isQueueBusy.mockResolvedValue(true)],
+  ["the queue cannot be read", (deps) => deps.isQueueBusy.mockRejectedValue(new Error("unreadable"))],
+])("starts nothing when %s", async (_what, happens) => {
+  const { deps, boot } = world();
+  happens(deps);
+  await boot().pass();
+  expect(deps.spawn).not.toHaveBeenCalled();
+});
+
+it("starts nothing once the server stops", async () => {
+  const { deps, boot } = world();
+  const watch = boot();
+  const passing = watch.pass();
+  await watch.stop();
+  await passing;
+  expect(deps.spawn).not.toHaveBeenCalled();
+});
+
+it("starts nothing that it could not write down", async () => {
+  const { deps, boot } = world();
+  deps.file.write = async () => Promise.reject(new Error("disk full"));
+  await boot().pass();
+  expect(deps.spawn).not.toHaveBeenCalled();
+});
+
+it("sees to the other repositories when one fails", async () => {
+  const { deps, boot } = world();
+  deps.declared.mockResolvedValue([release, { ...release, repo: "o/other" }]);
+  deps.factsOf.mockRejectedValueOnce(new Error("gone"));
+  await boot().pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+  expect(deps.spawn.mock.calls[0]?.[1]).toContain("o/other");
+});
+
+it("waits for a session that goes on over a restart of the server", async () => {
+  const { deps, boot, given } = world();
+  await boot().pass();
+  given[0]?.assign();
+  const next = boot();
+  expect(next.isAtRelease("s1")).toBe(true);
+  await next.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+});
+
+it.each<[string, (made: ReturnType<typeof world>) => void]>([
+  ["is gone", ({ running, given }) => (given[0]?.assign(), running.clear())],
+  ["was never given its task", () => undefined],
+])("goes on with the same release after a restart when its session %s", async (_what, happens) => {
+  const made = world();
+  await made.boot().pass();
+  happens(made);
+  await made.boot().pass();
+  expect(made.deps.spawn).toHaveBeenCalledTimes(2);
+  expect(made.deps.spawn.mock.calls[1]?.[1]).toContain("interrupted");
+  expect(made.disk.runs).toEqual([{ repo: "o/r", session: "s2", startedAtMs: 100, tries: 2, isAssigned: false }]);
+});
+
+it("asks no second time after a not yet, also after a restart, and lets its session go", async () => {
+  const { deps, boot, given, running } = world();
+  const watch = boot();
+  await watch.pass();
+  given[0]?.assign();
+  deps.factsOf.mockResolvedValue({ ...DUE, prep: { state: "CLOSED", createdAtMs: 101 } });
+  await watch.pass();
+  expect(watch.isAtRelease("s1")).toBe(false);
+  running.clear();
+  await boot().pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+});
+
+it("does not go on in a release whose cell the user closed", async () => {
+  const { deps, boot, closed, running } = world();
+  await boot().pass();
+  running.clear();
+  closed.add("s1");
+  await boot().pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+});

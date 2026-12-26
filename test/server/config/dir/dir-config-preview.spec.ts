@@ -48,6 +48,7 @@ const FIXTURES: Record<string, unknown> = {
   appendSystemPrompt: false,
   worktreeEnv: { PORT: { kind: "port", base: 3000 } },
   review: { reviewer: "codex" },
+  release: { afterDays: 7 },
 };
 
 const dirs: string[] = [];

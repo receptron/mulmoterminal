@@ -42,7 +42,8 @@ describe("DIR_FORM_FIELDS", () => {
 // `mobileFiles` decides what leaves this machine for the phone (#2911); it is written in the file
 // on purpose, where a reviewer of the repository sees it, rather than clicked on in a form.
 // `review` (#3407) for the same reason: it picks which agent reviews and when a PR counts as mergeable.
-const NOT_IN_FORM = ["mobileFiles", "review"];
+// `release` (#4365) too: it has a session start by itself.
+const NOT_IN_FORM = ["mobileFiles", "review", "release"];
 
 describe("DIR_FORM_KEYS", () => {
   it("is every key the loader reads", () => {

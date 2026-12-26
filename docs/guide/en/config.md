@@ -190,7 +190,7 @@ Or change it without opening the file:
 1. Open the directory's row. From a terminal, click the directory path in its header and choose
    **This directory's settings**; or go to **Settings → Directory settings** and expand the row.
 2. Under the values, **Change here** has a field for every key the file can hold, except
-   `mobileFiles` and `review` (those are set in the file only). That covers the name, the colours,
+   `mobileFiles`, `review` and `release` (those are set in the file only). That covers the name, the colours,
    the header's status colours, the terminal theme and palette, font and size, grid priority, the
    model, the closing summary, extra directories, the icon, the background, the sounds, the header's
    buttons, chips and commands, the Skill menu, the Mulmo menu's decks, the Outputs menu's folders and the per-worktree variables.
@@ -541,7 +541,7 @@ is written to **`.mulmoterminal.local.json`** ([above](#local-config)), so it la
 config the repository committed and leaves the worktree's `git status` clean:
 
 - **The identity is copied as written** — `name`, `icon`, `theme`, `colors`, `fontSize`,
-  `fontFamily`, `provider`, `model`, `headerStatusTint`, `backgroundImage`, [`review`](#dir-review). Same project, same terminal, same model. `icon` is carried as
+  `fontFamily`, `provider`, `model`, `headerStatusTint`, `backgroundImage`, [`review`](#dir-review), [`release`](#dir-release). Same project, same terminal, same model. `icon` is carried as
   the path you typed rather than the file it resolved to, so a logo committed to the repository is
   found again inside the worktree; one that is gitignored simply doesn't appear there.
 - **The chrome colours are rotated a little around the colour wheel** — `badgeColor`,
@@ -784,6 +784,28 @@ opens its reply and its comment on the PR with `REVIEW VERDICT: LGTM (head <sha>
 `REVIEW VERDICT: CHANGES REQUESTED (head <sha>)`. MulmoTerminal never merges; the session does. The
 round count is kept over a restart of the server for as long as that session goes on running. How the rounds run, step by step:
 [Hand an issue to agents and get it merged](issue-to-merge.html).
+
+### Releases that are prepared by themselves (`release`) {#dir-release}
+
+MulmoTerminal watches how much has been merged since the last release, and prepares the next one when it is time. Nothing happens until the key is set.
+
+```json
+{ "release": { "afterPrs": 20, "afterDays": 14 } }
+```
+
+- **`afterPrs`** — how many pull requests merged since the last version tag are enough, 1 to 100. Default 20.
+- **`afterDays`** — after how many days since the last release a single one is enough, 1 to 365. Default 14. A repository that never had a release goes by `afterPrs` alone.
+- Omit any field for its default; `"release": {}` takes both. If a field is wrong the **whole key** is ignored, and Settings → Directory settings lists it under *ignored*.
+- It is read from the clone that work on the repository starts in, for repositories on GitHub that you may push to. When several people work on the repository with MulmoTerminal, put it in **one** person's
+  `.mulmoterminal.local.json`, or more than one machine prepares the release.
+
+What happens then: a Claude session reads every change, chooses the version, writes what the repository's own rules ask for, opens a pull request from the branch `mulmoterminal/release-prep` and has it
+[reviewed](#dir-review). Then the [Overview](issue-to-merge.html) asks you whether it goes out.
+
+- **Release it**: it merges, tags, and gives you the publish command to run. Publishing is always yours. When it sees the version on the registry, it writes the GitHub release.
+- **Not yet**: the pull request is closed. You are asked again once as much has gathered **since then**. Closing the session's cell says the same.
+- While the [issue queue](issue-to-merge.html#queue) has work on the repository it waits, but not beyond twice `afterPrs`.
+- After a restart it goes on where it was.
 
 ### Closing summary for this directory (`appendSystemPrompt`)
 

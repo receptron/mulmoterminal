@@ -146,7 +146,7 @@ State these when they matter; they are the ones that cost people an afternoon.
 
 ## The settings that live here
 
-None is big enough to warrant its own skill. **All of them but `mobileFiles`, `review` and `maxIssueSessions` also have a Settings control** (`skills`, `decks` and `outputs` per project, in Settings → Directory settings → Change here) — offer that first, and use these when the user would rather be told the key, or is
+None is big enough to warrant its own skill. **All of them but `mobileFiles`, `review`, `release` and `maxIssueSessions` also have a Settings control** (`skills`, `decks` and `outputs` per project, in Settings → Directory settings → Change here) — offer that first, and use these when the user would rather be told the key, or is
 setting up a machine without opening the browser.
 
 ### `skills` — the header's Skill menu, per project
@@ -247,6 +247,18 @@ Read by a session that drives a review, through the `reviewSettings` tool (given
 - With it set, `requestReview { repo, pr }` runs one round at a time: MulmoTerminal starts the
   reviewer (the declared agent, in a worktree of the PR's head, network allowed for codex) and types
   each round's result into the caller; `endReview` closes the reviewer and removes the worktree. Verdicts are `REVIEW VERDICT: …` lines, counted by the board like `CODEX VERDICT:`.
+
+### `release` — when the next release is prepared by itself
+
+```json
+{ "release": { "afterPrs": 20, "afterDays": 14 } }
+```
+
+- Without the key nothing is prepared. `afterPrs` (1-100, default 20): merged pull requests since the last version tag that are enough.
+  `afterDays` (1-365, default 14): days since then after which one is enough.
+- A wrong field drops the **whole key**. No Settings control; Settings shows it as **Release**. GitHub repositories the login may push to only.
+- When several people use MulmoTerminal on the repository, write it to one person's `.mulmoterminal.local.json`: each machine that reads it prepares a release.
+- A session with the `mulmoterminal-release-prep` skill does it, asks on the Overview before it merges or tags, and never publishes.
 
 ### `maxIssueSessions` — how many issues run at once
 

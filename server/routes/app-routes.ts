@@ -152,6 +152,7 @@ import { mountFeatureListRoutes } from "../featureList/routes.js";
 import { mountHelpRoutes } from "../help/routes.js";
 import { mountRoomRoutes } from "./room-routes.js";
 import { mountSkillCatalogRoutes } from "./skill-catalog-routes.js";
+import { releasesOnHost } from "../release/release-on-host.js";
 import { mountLibraryRoutes } from "./library-routes.js";
 import { mountTranslationRoutes } from "../backends/media/translation.js";
 import { mountHtmlDispatchRoute, mountHtmlFileRoute, mountHtmlPreviewRoute } from "../backends/plugins/html.js";
@@ -365,6 +366,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     reviewSettingsIn,
     areReviewsSettling: reviews.isSettling,
   });
+  const startReleases = releasesOnHost({ spawnIssueSession: deps.spawnIssueSession, issues: work.queue.items });
   onSessionOpenedAnew(reviews.openedAnew);
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
@@ -374,6 +376,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
       .finally(() => {
         offerReviewers();
         work.start();
+        startReleases();
       });
   };
   return { queue: work.queue, start };

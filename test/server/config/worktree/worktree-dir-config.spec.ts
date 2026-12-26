@@ -81,6 +81,7 @@ describe("every directory setting is inherited or deliberately not", () => {
       skills: ["review"],
       appendSystemPrompt: false,
       review: { reviewer: "claude" },
+      release: { afterPrs: 5 },
     };
     const inherited = Object.keys(inheritedFrom(everything, 1));
     const unaccounted = [...DIR_CONFIG_KEYS].filter((key) => !inherited.includes(key) && !DELIBERATELY_NOT_INHERITED.includes(key));

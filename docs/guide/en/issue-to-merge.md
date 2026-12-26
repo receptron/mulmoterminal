@@ -239,6 +239,8 @@ PR is not a draft — the same rule the review rounds use, plus the draft check.
 `REVIEW VERDICT: LGTM (head <sha>)` or `REVIEW VERDICT: CHANGES REQUESTED (head <sha>)`, followed by the
 findings. The PR is the record a human reads afterwards.
 
+To have the next release prepared too, once enough of this has been merged, see [Releases that are prepared by themselves](config.html#dir-release).
+
 ## When you are needed {#when-needed}
 
 - **A question.** An implementer asks in its own cell, with a choice dialog where it has one. When a
