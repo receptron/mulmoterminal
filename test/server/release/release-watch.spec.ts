@@ -319,3 +319,15 @@ it("still takes the closing of a session for a not yet that it had to leave open
   await watch.pass();
   expect(deps.spawn).toHaveBeenCalledTimes(1);
 });
+
+it("puts the time right that the closed cell of a finished release gave", async () => {
+  const { deps, boot, given, clock, disk } = world();
+  const watch = boot();
+  await watch.pass();
+  given[0]?.assign();
+  deps.factsOf.mockResolvedValue({ ...DUE, prep: { state: "MERGED", createdAtMs: 101, closedAtMs: 102, releasedAtMs: 103 } });
+  clock.ms = 500;
+  watch.noteEnded("s1");
+  await watch.pass();
+  expect(disk.runs?.[0]?.overAtMs).toBe(102);
+});

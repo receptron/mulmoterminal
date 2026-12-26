@@ -164,3 +164,26 @@ it("restores what was saved, and nothing it does not know", () => {
   expect(isSavedRuns([{ ...run(), tries: "1" }])).toBe(false);
   expect(isSavedRuns({})).toBe(false);
 });
+
+describe("a release that is decided on, whose cell is closed afterwards", () => {
+  const MERGED_AT = STARTED + 5;
+  const CLICKED_AT = STARTED + 50;
+  const prepOf = (state: "MERGED" | "CLOSED" | "OPEN", releasedAtMs: number | null) => ({
+    state,
+    createdAtMs: STARTED + 1,
+    closedAtMs: state === "OPEN" ? null : MERGED_AT,
+    releasedAtMs,
+  });
+  it.each<[string, Partial<ReleaseFacts>, number]>([
+    ["released", { prep: prepOf("MERGED", STARTED + 9) }, MERGED_AT],
+    ["released with a tag elsewhere", { prep: prepOf("MERGED", null), publishedAtMs: STARTED + 9 }, MERGED_AT],
+    ["turned down", { prep: prepOf("CLOSED", null) }, MERGED_AT],
+    ["merged alone", { prep: prepOf("MERGED", null), publishedAtMs: null }, CLICKED_AT],
+    ["still open", { prep: prepOf("OPEN", null) }, CLICKED_AT],
+    ["one of before", { prep: { state: "MERGED", createdAtMs: 1, closedAtMs: 2, releasedAtMs: 3 } }, CLICKED_AT],
+  ])("counts from the right day when it is %s", (_what, over, atMs) => {
+    const seen = { facts: facts(over), isRunning: false, nowMs: CLICKED_AT };
+    expect(releaseOverAtMs(run({ overAtMs: CLICKED_AT }), { ...seen, isClosed: false })).toBe(atMs);
+    expect(releaseOverAtMs(run(), { ...seen, isClosed: true })).toBe(atMs);
+  });
+});

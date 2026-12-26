@@ -258,7 +258,7 @@ Read by a session that drives a review, through the `reviewSettings` tool (given
   `afterDays` (1-365, default 14): days since then after which one is enough.
 - A wrong field drops the **whole key**. No Settings control; Settings shows it as **Release**. GitHub repositories the login may push to only.
 - When several people use MulmoTerminal on the repository, write it to one person's `.mulmoterminal.local.json`: each machine, and each MulmoTerminal server on one machine, that reads it prepares a release.
-- A session with the `mulmoterminal-release-prep` skill does it, asks on the Overview before it merges or tags, and never publishes.
+- A session with the `mulmoterminal-release-prep` skill does it, asks on the Overview before it merges or tags, and never publishes itself. A workflow of the repository may, on the merge, the tag or the release.
 
 ### `maxIssueSessions` — how many issues run at once
 

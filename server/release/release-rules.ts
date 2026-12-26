@@ -64,23 +64,29 @@ const BUSY_FACTOR = 2;
 
 type Watched = Pick<ReleaseState, "facts" | "isRunning" | "isClosed" | "nowMs">;
 
+const isSince = (run: ReleaseRun, atMs: number | null | undefined): boolean => typeof atMs === "number" && atMs >= run.startedAtMs;
+
+/** When the pull request of this release was merged, once that is released, or closed. Null while neither is so. */
+function decidedAtMs(run: ReleaseRun, { prep, publishedAtMs }: ReleaseFacts): number | null {
+  if (!prep || prep.state === "OPEN") return null;
+  if (prep.state === "MERGED" && isSince(run, prep.releasedAtMs)) return prep.closedAtMs ?? 0;
+  if (prep.closedAtMs === null || !isSince(run, prep.closedAtMs)) return null;
+  return prep.state === "CLOSED" || (publishedAtMs ?? 0) >= prep.closedAtMs ? prep.closedAtMs : null;
+}
+
 /** From when on changes count for the next release, or null while there is something left to do for this one. */
 export function releaseOverAtMs(run: ReleaseRun, { facts, isRunning, isClosed, nowMs }: Watched): number | null {
+  // Before a closed cell: the user also closes that of a finished release, and what was merged until then is in no release.
+  const decided = decidedAtMs(run, facts);
+  if (decided !== null) return decided;
   if (run.overAtMs !== null) return run.overAtMs;
-  const isLater = (atMs: number | null | undefined): boolean => typeof atMs === "number" && atMs >= run.startedAtMs;
   if (isClosed && !run.isReplacing) return nowMs;
-  const { prep } = facts;
-  // An open one is still to be decided on, whatever else was released meanwhile.
-  if (prep?.state === "OPEN") return null;
-  if (prep?.state === "MERGED" && isLater(prep.releasedAtMs)) return prep.closedAtMs ?? 0;
-  if (prep && prep.closedAtMs !== null && isLater(prep.closedAtMs)) {
-    const isDecided = prep.state === "CLOSED" || (facts.publishedAtMs ?? 0) >= prep.closedAtMs;
-    return isDecided ? prep.closedAtMs : null;
-  }
+  // One that is open, or merged and not released, is still to be decided on, whatever else was released meanwhile.
+  if (facts.prep?.state === "OPEN" || isSince(run, facts.prep?.closedAtMs)) return null;
   // Without a pull request of its own yet, a tag or a release is somebody else's. Its session goes on, and is to ask.
   if (isRunning) return null;
   // Released by hand: the tag alone says from when on changes count.
-  return isLater(facts.publishedAtMs) || isLater(facts.tag?.atMs) ? 0 : null;
+  return isSince(run, facts.publishedAtMs) || isSince(run, facts.tag?.atMs) ? 0 : null;
 }
 
 function isDue({ facts, settings, isQueueBusy, nowMs }: ReleaseState, overAtMs: number): boolean {
