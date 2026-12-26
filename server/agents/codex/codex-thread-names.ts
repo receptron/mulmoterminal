@@ -47,12 +47,14 @@ export const codexHomeOf = (sessionsRoot: string): string => path.dirname(sessio
 // Re-read only when the file itself changed. The listing and the name watch both poll this, and a
 // rename is rare enough that almost every one of those reads can be answered by a single stat.
 // One entry per codex home: with a second login configured, sessions of both are read in turn.
-interface CachedNames {
+interface IndexStamp {
   size: number;
   mtime_ms: number;
-  names: ReadonlyMap<string, string>;
 }
-const cache = new Map<string, CachedNames>();
+const cache = new Map<string, IndexStamp & { names: ReadonlyMap<string, string> }>();
+// The scan under way per file, shared by everyone who saw the same file: the watch asks for every
+// running session at once.
+const scans = new Map<string, IndexStamp & { names: Promise<ReadonlyMap<string, string> | undefined> }>();
 
 const EMPTY: ReadonlyMap<string, string> = new Map();
 
@@ -68,13 +70,25 @@ async function readIndex(codexHome: string): Promise<ReadonlyMap<string, string>
   const cached = cache.get(file);
   if (stamp === "unknown") return cached?.names;
   if (cached && cached.size === stamp.size && cached.mtime_ms === stamp.mtime_ms) return cached.names;
+  const running = scans.get(file);
+  if (running && running.size === stamp.size && running.mtime_ms === stamp.mtime_ms) return running.names;
+  const scan = { ...stamp, names: scanIndex(file, stamp, cached?.names) };
+  scans.set(file, scan);
+  try {
+    return await scan.names;
+  } finally {
+    if (scans.get(file) === scan) scans.delete(file);
+  }
+}
+
+async function scanIndex(file: string, stamp: IndexStamp, before: ReadonlyMap<string, string> | undefined): Promise<ReadonlyMap<string, string> | undefined> {
   const names = new Map<string, string>();
   try {
     await forEachJsonlRecord(file, (doc) => foldThreadName(names, doc));
   } catch {
     // Unreadable mid-scan: keep whatever the last complete read said rather than blanking every
     // renamed row until the next change to the file.
-    return cached?.names;
+    return before;
   }
   cache.set(file, { ...stamp, names });
   return names;
@@ -93,7 +107,7 @@ export async function readThreadName(codexHome: string, threadId: string): Promi
 /** Forgets the memoised indexes. For specs, which write a new one per temp directory. */
 export const resetThreadNameCache = (): void => cache.clear();
 
-async function stampOf(file: string): Promise<{ size: number; mtime_ms: number } | "absent" | "unknown"> {
+async function stampOf(file: string): Promise<IndexStamp | "absent" | "unknown"> {
   try {
     const { size, mtimeMs } = await stat(file);
     return { size, mtime_ms: mtimeMs };

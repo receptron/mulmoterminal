@@ -11,13 +11,13 @@ import { invalidateDirConfig } from "../../../src/composables/useDirConfig";
 import { dirKeyOf } from "../../../src/composables/dirAddress";
 import { requestCellAction } from "../../../src/composables/useCellAction";
 
-const subscribedTo = vi.hoisted(() => ({ channels: [] as string[], handlers: new Map<string, (data: unknown) => void>() }));
+const subscribedTo = vi.hoisted(() => ({ channels: [] as string[], ended: [] as string[], handlers: new Map<string, (data: unknown) => void>() }));
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({
     subscribe: (channel: string, handler: (data: unknown) => void) => {
       subscribedTo.channels.push(channel);
       subscribedTo.handlers.set(channel, handler);
-      return () => {};
+      return () => void subscribedTo.ended.push(channel);
     },
     onReconnect: () => () => {},
   }),
@@ -441,5 +441,28 @@ describe("a cell whose remote host is no longer configured", () => {
     await flushPromises();
     expect(requested.filter((url) => url.includes("/api/remote-hosts"))).toEqual([]);
     expect(passed.remoteHost).toEqual([null]);
+  });
+});
+
+// #4367: this server's names are about its own sessions, whatever id a remote cell carries.
+describe("the name channel", () => {
+  it.each([
+    ["lx", false],
+    [null, true],
+  ])("of this server, for a cell on %s: applied %s", async (host, applied) => {
+    const w = mountCell(host);
+    await flushPromises();
+    subscribedTo.handlers.get("session-name")?.({ sessionId: SESSION, name: "Named here" });
+    await nextTick();
+    expect(w.text().includes("Named here")).toBe(applied);
+    w.unmount();
+  });
+
+  it("is left when the cell goes", async () => {
+    const w = mountCell(null);
+    await flushPromises();
+    subscribedTo.ended = [];
+    w.unmount();
+    expect(subscribedTo.ended).toContain("session-name");
   });
 });

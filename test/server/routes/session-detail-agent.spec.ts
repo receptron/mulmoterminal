@@ -19,8 +19,11 @@ import express from "express";
 import { routeCall } from "../../helpers/routeCall";
 import { mountSessionRoutes } from "../../../server/routes/session-routes";
 import { projectSessionsDir } from "../../../server/session/project-dir";
-import { antigravityConversations, codexRollouts, lastPrompts, lastResponses } from "../../../server/session/registry";
+import { antigravityConversations, codexRollouts, lastPrompts, lastResponses, ptys } from "../../../server/session/registry";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts";
+import { accountSessions } from "../../../server/session/accounts/account-sessions";
+import { accountSessionKey } from "../../../server/session/accounts/account-log";
+import { fakePtyEntry } from "../../helpers/fakePtyEntry";
 import { clearAgentTitleCache } from "../../../server/agents/agent-session-title";
 
 // A codex session is addressed by the id codex minted for itself — what the sidebar hands over for
@@ -283,6 +286,23 @@ describe("GET /api/session/:id — the exchange comes from the agent's own log",
       await appendName(SESSION, "the key's, never read");
       await appendName(THREAD, "the thread's");
       expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBe("the thread's");
+    });
+
+    it("reads the index of the login the session runs on, running or not", async () => {
+      const second = path.join(home, "second-login");
+      await fs.mkdir(second);
+      await fs.writeFile(path.join(second, "session_index.jsonl"), line({ id: SESSION, thread_name: "on the second login" }));
+      await appendName(SESSION, "on the default login");
+      const key = accountSessionKey("codex", SESSION);
+      accountSessions.set(key, { agent: "codex", sessionId: SESSION, accountId: "work", home: second });
+      try {
+        expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBe("on the second login");
+        ptys.set(SESSION, fakePtyEntry({ agent: "codex" }));
+        expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBe("on the second login");
+      } finally {
+        accountSessions.delete(key);
+        ptys.delete(SESSION);
+      }
     });
 
     it("answers none without a name, leaves it out when the index cannot be read, and never answers another agent", async () => {

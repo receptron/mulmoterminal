@@ -24,12 +24,14 @@ own.
   re-reads it at the end of a turn, and `/rename` is none. The server compares the names of running
   Codex sessions every few seconds and publishes a change on a channel of its own
   (`session-name`): the `sessions` rows are read as attention state by every consumer. An unchanged
-  index costs one `stat`. Polling rather than `fs.watch`, for the reason in `codex-activity-watch.ts`.
+  index costs a `stat` per running session, and a changed one is parsed once for all of them. Polling rather than `fs.watch`, for the reason in `codex-activity-watch.ts`.
 - **Unreadable is not "no name"**: the field is left out, or nothing is published, and the name shown stays.
 - The index cache is per home; a single slot would be re-read on every pass with two logins.
 
 ## Out of scope
 
+- A conversation switched inside a running Codex: the session-to-thread mapping is written at spawn,
+  resume and recovery, so the name follows it no sooner than the badges do.
 - A cell on a remote host: the relay carries only that host's `sessions` rows, so its header takes a
   new name at the end of the next turn or on a reload.
 - The phone's session list, which names a session from other sources.

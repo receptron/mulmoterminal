@@ -154,4 +154,11 @@ describe("readThreadNames", () => {
     mkdirSync(indexFile());
     expect(await readThreadName(home, UUID_B)).toBeUndefined();
   });
+
+  it("scans a changed index once for everyone who asks at the same time", async () => {
+    writeIndex([entry(UUID_A, "shared")]);
+    const answers = await Promise.all(Array.from({ length: 5 }, () => readThreadNames(home)));
+    expect(answers[0]).toEqual(new Map([[UUID_A, "shared"]]));
+    expect(new Set(answers).size).toBe(1);
+  });
 });

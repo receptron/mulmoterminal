@@ -1,11 +1,10 @@
 // Tells the open cells when codex's name for a running session changes (#4367).
 //
-// Polling, not fs.watch, for codex-activity-watch.ts's reason. An unchanged index costs one stat.
+// Polling, not fs.watch, for codex-activity-watch.ts's reason. An unchanged index costs a stat per session.
 import type { SessionNameEvent } from "../../../common/sessionNameChannel.js";
 import { codexSessionName } from "../../agents/codex/codex-session-name.js";
 import { messageOf } from "../../errors.js";
 import { ptys } from "../registry.js";
-import { codexSessionsUnder, sessionHome } from "../session-home.js";
 
 export const CODEX_NAME_POLL_MS = 3000;
 
@@ -16,13 +15,14 @@ export interface CodexNameWatchDeps {
   publish: (event: SessionNameEvent) => void;
 }
 
-/** One pass over the running sessions, telling only what differs from the pass before. */
+/** One pass over the running sessions, telling only what differs from the pass before. A session's
+ *  first is told even without a name: a cell may have read one that is gone since. */
 export function createCodexNameCheck(deps: CodexNameWatchDeps): () => Promise<void> {
   const told = new Map<string, string | null>();
 
   async function checkOne(sessionId: string): Promise<void> {
     const name = await deps.nameOf(sessionId);
-    if (name === undefined || name === (told.get(sessionId) ?? null)) return;
+    if (name === undefined || told.get(sessionId) === name) return;
     told.set(sessionId, name);
     deps.publish({ sessionId, name });
   }
@@ -36,11 +36,8 @@ export function createCodexNameCheck(deps: CodexNameWatchDeps): () => Promise<vo
 
 const runningCodexIds = (): string[] => [...ptys].filter(([, entry]) => entry.agent === "codex").map(([id]) => id);
 
-// A running session is bound to its login, so its home is known without looking for its rollout.
-const runningCodexName = (id: string) => codexSessionName(id, codexSessionsUnder(sessionHome("codex", id)));
-
 export function startCodexNameWatch(publish: CodexNameWatchDeps["publish"]): void {
-  const check = createCodexNameCheck({ runningIds: runningCodexIds, nameOf: runningCodexName, publish });
+  const check = createCodexNameCheck({ runningIds: runningCodexIds, nameOf: codexSessionName, publish });
   const scheduleNext = (): void => {
     setTimeout(() => {
       check()

@@ -59,7 +59,7 @@ import { readRelay } from "../session/transcript/relay-read.js";
 import { isRelayDest, type RelayMarkKey } from "../session/transcript/relay-marks.js";
 import { relayMarkOf, setRelayMark } from "../session/transcript/relay-mark-store.js";
 import { currentBranch } from "../git/git-status.js";
-import { agentHomeChoices, codexSessionRoot, codexSessionsUnder } from "../session/session-home.js";
+import { agentHomeChoices, codexSessionsUnder } from "../session/session-home.js";
 import { runningKeyOf, runningSessionKeys, sessionAttached, sessionOccupancyOf, survivorSnapshot } from "../session/dir-session.js";
 import type { SessionOccupancy } from "../../common/sessionOccupancy.js";
 import type { SessionRunning } from "../../common/sessionRunning.js";
@@ -144,7 +144,7 @@ async function agentTitleFields(cwd: string, id: string, agent: SessionAgent): P
 // `undefined` is their "could not tell", which the response carries by leaving the field out.
 async function renamedTitle(id: string, agent: SessionAgent, claudeSummary: SessionSummary): Promise<string | null | undefined> {
   if (agent === "claude") return claudeSummary.customTitle;
-  if (agent === "codex") return codexSessionName(id, codexSessionRoot(id));
+  if (agent === "codex") return codexSessionName(id);
   if (agent !== "antigravity") return null;
   await antigravityConversationsHydrated;
   return antigravityConversationName(antigravityBrainRoot(), antigravityConversations.get(id)?.conversationId ?? id);
