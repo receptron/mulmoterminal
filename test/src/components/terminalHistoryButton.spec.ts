@@ -40,6 +40,13 @@ describe("TerminalHistoryButton", () => {
     expect(document.activeElement).toBe(inBody("terminal-history-text"));
   });
 
+  it("starts the reader at the end, where the latest output is", async () => {
+    answer({ text: OUTPUT });
+    await press();
+    const box = inBody("terminal-history-text");
+    expect(box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd] : null).toEqual([OUTPUT.length, OUTPUT.length]);
+  });
+
   it("shows the browser's own buffer for a session without tmux", async () => {
     answer({ text: null });
     await press();

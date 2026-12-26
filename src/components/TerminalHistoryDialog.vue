@@ -1,57 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { modalKeydownHandler } from "../composables/useModalKeyboard";
-import { MODAL_FOCUSABLE } from "../utils/focusTrap";
-import { clipboardAvailable } from "./codeBlockCopy";
+import { useCopyTextDialog } from "../composables/useCopyTextDialog";
 
 /** `text` is null when the output could not be read. */
 const props = defineProps<{ text: string | null }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 
-const COPIED_NOTE_MS = 2500;
 const modalEl = ref<HTMLElement | null>(null);
 const box = ref<HTMLTextAreaElement>();
-const note = ref<"copied" | "manual" | null>(null);
-let noteTimer: ReturnType<typeof setTimeout> | undefined;
+const { note, copy } = useCopyTextDialog({ modalEl, box, text: () => props.text ?? "", startAt: "bottom", onClose: () => emit("close") });
 
 const message = computed(() => {
   if (props.text === null) return t("terminalHistory.failed");
   return props.text === "" ? t("terminalHistory.empty") : t("terminalHistory.hint");
 });
-
-const onKeydown = modalKeydownHandler({ modalEl, onClose: () => emit("close"), trapSelector: MODAL_FOCUSABLE });
-const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-onMounted(async () => {
-  document.addEventListener("keydown", onKeydown);
-  await nextTick();
-  if (!box.value) return modalEl.value?.focus();
-  box.value.focus();
-  box.value.setSelectionRange(box.value.value.length, box.value.value.length);
-  box.value.scrollTop = box.value.scrollHeight;
-});
-onUnmounted(() => {
-  document.removeEventListener("keydown", onKeydown);
-  clearTimeout(noteTimer);
-  opener?.focus();
-});
-
-// Without the Clipboard API (plain http from another machine) the text is selected for the user's own copy key.
-async function copyAll(): Promise<void> {
-  clearTimeout(noteTimer);
-  try {
-    if (!clipboardAvailable()) throw new Error("no clipboard");
-    await navigator.clipboard.writeText(props.text ?? "");
-    note.value = "copied";
-    noteTimer = setTimeout(() => (note.value = null), COPIED_NOTE_MS);
-  } catch {
-    note.value = "manual";
-    box.value?.focus();
-    box.value?.select();
-  }
-}
 </script>
 
 <template>
@@ -85,7 +49,7 @@ async function copyAll(): Promise<void> {
             type="button"
             data-testid="terminal-history-copy"
             class="cursor-pointer rounded border border-border bg-transparent px-3 py-1 text-[12px] text-fg hover:bg-hover"
-            @click="copyAll"
+            @click="copy"
           >
             {{ t("terminalHistory.copyAll") }}
           </button>

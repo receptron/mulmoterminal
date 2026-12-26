@@ -2,27 +2,22 @@
 // A code block from the Preview, shown by the app before it is copied (#2615). The Preview is a file
 // nobody sanitised, and its markup and styles can make a block look like something it is not; this
 // dialog is outside it, and shows exactly the text the Copy button puts on the clipboard.
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { clipboardAvailable } from "./codeBlockCopy";
 import { lineCountOf } from "./previewCodeCopy";
-import { MODAL_FOCUSABLE } from "../utils/focusTrap";
-import { modalKeydownHandler } from "../composables/useModalKeyboard";
 import type { CodeBlockLookup } from "./previewCodeBlockApi";
 import { revealHidden } from "../../common/hiddenCharacters";
 import { useContinuesBelow } from "../composables/useContinuesBelow";
+import { useCopyTextDialog } from "../composables/useCopyTextDialog";
 
 const props = defineProps<{ lookup: CodeBlockLookup }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 
-const COPIED_NOTE_MS = 2500;
+const block = computed(() => (props.lookup.status === "found" ? props.lookup.block : null));
 const modalEl = ref<HTMLElement | null>(null);
 const box = ref<HTMLTextAreaElement>();
-const note = ref<"copied" | "manual" | null>(null);
-let noteTimer: ReturnType<typeof setTimeout> | undefined;
-
-const block = computed(() => (props.lookup.status === "found" ? props.lookup.block : null));
+const { note, copy } = useCopyTextDialog({ modalEl, box, text: () => block.value?.text ?? null, startAt: "top", onClose: () => emit("close") });
 // What the box shows: the file's text, with anything a text box would not draw written out.
 const revealed = computed(() => revealHidden(block.value?.text ?? ""));
 // Blanks or newlines can put part of the block below the fold; say so until the reader has seen the end.
@@ -35,41 +30,6 @@ const noteText = computed(() => {
   if (note.value === "manual" && revealed.value.hidden > 0) return t("previewCodeCopy.manualMarked");
   return note.value ? t(`previewCodeCopy.${note.value}`) : "";
 });
-
-const onKeydown = modalKeydownHandler({ modalEl, onClose: () => emit("close"), trapSelector: MODAL_FOCUSABLE });
-// Where the press came from (the Preview's frame, for a button in it): the keyboard goes back there.
-const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-onMounted(async () => {
-  document.addEventListener("keydown", onKeydown);
-  await nextTick();
-  if (!box.value) return modalEl.value?.focus();
-  box.value.focus();
-  // Safari puts the caret at the end on focus and scrolls there; the reader starts at the top.
-  box.value.setSelectionRange(0, 0);
-  box.value.scrollTop = 0;
-});
-onUnmounted(() => {
-  document.removeEventListener("keydown", onKeydown);
-  opener?.focus();
-  if (noteTimer) clearTimeout(noteTimer);
-});
-
-// Without the Clipboard API (plain http from another machine) the text is selected for the user's
-// own copy key instead — the same fallback the cell's copy button uses.
-async function copy(): Promise<void> {
-  if (!block.value) return;
-  if (noteTimer) clearTimeout(noteTimer);
-  try {
-    if (!clipboardAvailable()) throw new Error("no clipboard");
-    await navigator.clipboard.writeText(block.value.text);
-    note.value = "copied";
-    noteTimer = setTimeout(() => (note.value = null), COPIED_NOTE_MS);
-  } catch {
-    note.value = "manual";
-    box.value?.focus();
-    box.value?.select();
-  }
-}
 </script>
 
 <template>
