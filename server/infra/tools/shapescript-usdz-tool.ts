@@ -12,18 +12,17 @@
 //
 // A HOST tool rather than a plugins.json entry for the reason renderShapeScript
 // is: it needs the workspace artifacts root, which a plugin is not handed.
-import path from "node:path";
 import {
   executeExportShapeScriptUsdz,
   EXPORT_USDZ_DESCRIPTION,
   EXPORT_USDZ_PROMPT,
   EXPORT_USDZ_SCHEMA,
   EXPORT_USDZ_TOOL_NAME,
-  toArtifactsRelative,
 } from "@gui-chat-plugin/shapescript";
 import type { ToolDefinition } from "gui-chat-protocol";
-import { artifactsFileOps, artifactsRoot } from "../../backends/plugins/artifacts.js";
+import { artifactsFileOps } from "../../backends/plugins/artifacts.js";
 import { shapeScriptByPath } from "../../backends/files/openPath.js";
+import { withAbsolutePath, type ExportedFile } from "./shapescript-exported-file.js";
 
 export const EXPORT_SHAPE_SCRIPT_USDZ: ToolDefinition = {
   type: "function",
@@ -42,11 +41,6 @@ export const EXPORT_SHAPE_SCRIPT_USDZ: ToolDefinition = {
  *  the cwd the agent is actually in — or to a different file that shares the name.
  *  Only the path in the package's message is replaced, so the agent sees one path
  *  and everything else the package reports. */
-export async function runExportShapeScriptUsdz(args: Record<string, unknown>): Promise<{ message: string; filePath: string }> {
-  const { filePath, message } = await executeExportShapeScriptUsdz({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args);
-  const absolute = path.join(artifactsRoot(), ...toArtifactsRelative(filePath).split("/"));
-  return {
-    message: message.replace(filePath, () => absolute),
-    filePath: absolute,
-  };
+export async function runExportShapeScriptUsdz(args: Record<string, unknown>): Promise<ExportedFile> {
+  return withAbsolutePath(await executeExportShapeScriptUsdz({ files: { artifacts: artifactsFileOps, byPath: shapeScriptByPath } }, args));
 }

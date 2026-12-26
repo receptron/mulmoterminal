@@ -2,7 +2,6 @@
 // `created` filter and 40000 unfiltered, so each day is asked for on its own, halved again and
 // again while a part holds more. Days older than FINAL_AFTER_DAYS are read once; the rest are read again every sync.
 import type { InsightsCi } from "../../common/repoInsights.js";
-import { GH_MISSING_STDERR } from "./gh.js";
 import { GITHUB_HOST } from "./forge-host.js";
 import {
   addDays,
@@ -22,10 +21,8 @@ import {
   type DayRead,
   type RunWindow,
 } from "./insights-ci-parse.js";
-import { spawnCollect } from "./spawn-collect.js";
+import { insightsGh, insightsGhError } from "./insights-gh.js";
 
-const GH_TIMEOUT_MS = 90_000;
-const STDERR_LIMIT = 300;
 const LISTING_LIMIT = 1000;
 // GitHub Actions opened in beta in August 2019; no run is older.
 const ACTIONS_FIRST_DAY = "2019-08-01";
@@ -42,10 +39,6 @@ export interface CiSource {
    *  further request may start (a rate limit seen elsewhere in the read), and is asked before each. */
   runsIn: (repo: string, window: string, refusal?: () => string | null) => Promise<{ total: number; runs: CiRun[] } | { error: string }>;
 }
-
-const gh = (args: string[]) => spawnCollect("gh", args, { errorStderr: GH_MISSING_STDERR, timeoutMs: GH_TIMEOUT_MS });
-
-const ghError = (stderr: string, what: string): string => (stderr.trim() || `gh could not read ${what}`).slice(0, STDERR_LIMIT);
 
 const PAGE_SIZE = 100;
 
@@ -69,22 +62,25 @@ export const runsArgs = (repo: string, window: string, page = 1): string[] => [
 ];
 
 async function listed(args: string[], what: string): Promise<{ total: number; runs: CiRun[] } | { error: string }> {
-  const run = await gh(args);
+  const run = await insightsGh(args);
   // Classified whole: gh can print diagnostics first, and the cut could drop the rate limit.
-  if (!run.ok) return { error: isRateLimited(run.stderr) ? `GitHub's rate limit refused ${what}: ${ghError(run.stderr, what)}` : ghError(run.stderr, what) };
+  if (!run.ok)
+    return {
+      error: isRateLimited(run.stderr) ? `GitHub's rate limit refused ${what}: ${insightsGhError(run.stderr, what)}` : insightsGhError(run.stderr, what),
+    };
   return runListingOf(run.stdout) ?? { error: `${what} did not read` };
 }
 
 export const githubCiSource: CiSource = {
   async defaultBranch(repo) {
-    const run = await gh(["api", "--hostname", GITHUB_HOST, `repos/${repo}`, "--jq", ".default_branch"]);
+    const run = await insightsGh(["api", "--hostname", GITHUB_HOST, `repos/${repo}`, "--jq", ".default_branch"]);
     const branch = run.stdout.trim();
-    return run.ok && branch !== "" ? { branch } : { error: ghError(run.stderr, `the default branch of ${repo}`) };
+    return run.ok && branch !== "" ? { branch } : { error: insightsGhError(run.stderr, `the default branch of ${repo}`) };
   },
   async anyBefore(repo, day) {
-    const run = await gh(["api", "--hostname", GITHUB_HOST, runsUrl(repo, `<${day}`, 1), "--jq", ".total_count"]);
+    const run = await insightsGh(["api", "--hostname", GITHUB_HOST, runsUrl(repo, `<${day}`, 1), "--jq", ".total_count"]);
     const count = run.stdout.trim();
-    if (!run.ok || !/^\d+$/.test(count)) return { error: ghError(run.stderr, `the workflow runs of ${repo}`) };
+    if (!run.ok || !/^\d+$/.test(count)) return { error: insightsGhError(run.stderr, `the workflow runs of ${repo}`) };
     return { any: Number(count) > 0 };
   },
   async runsIn(repo, window, refusal) {
