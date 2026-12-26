@@ -17,7 +17,7 @@ import type { RemoteHostLifecycle, RemoteHostStatus } from "@mulmoclaude/core/re
 import type { RunnerHealth } from "../../../common/remoteHostHealth.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { requireBodySession } from "../../routes/requiredSession.js";
-import { requestOriginAllowed } from "../../routes/same-origin-guard.js";
+import { refuseForeignOrigin } from "../../routes/same-origin-guard.js";
 
 interface StatusResponse {
   status: RemoteHostStatus;
@@ -57,10 +57,7 @@ export function mountRemoteHostRoutes(app: Express, deps: RemoteHostRouteDeps): 
   // only — a browser sends no Origin on a same-origin GET, so judging /status by it refused the
   // very page the operator had allowed (#1094).
   const guard = (req: Request, res: Response<RemoteHostResponse>): RemoteHostLifecycle | null => {
-    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) {
-      res.status(403).json({ error: "forbidden origin" });
-      return null;
-    }
+    if (refuseForeignOrigin(req, res, deps.isAllowedOrigin)) return null;
     const lifecycle = deps.getLifecycle();
     if (!lifecycle) res.status(503).json({ error: "remote host not initialized" });
     return lifecycle;
