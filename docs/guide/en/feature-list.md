@@ -265,7 +265,7 @@ More: [Configuration](config.html)
 More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.html) · [Spreadsheets and charts](spreadsheet.html) · [Shared apps](shared-apps.html)
 
 ### Canvas
-- Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell
+- Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell; formulas are drawn in documents, inside mermaid diagrams too
 - Open Markdown, HTML and MulmoScript files on the canvas without an agent
 - Edit a document on the canvas inside its card, and draft what you changed into the cell\'s input box as a diff with its Chat button (not sent)
 - Open any app (a GUI tool or an installed plugin) for any cell, whatever tools its folder switched on: name it and the agent opens it, press **Apps** on the canvas (or **Apps on the Canvas** in the command palette) to fill in its form yourself, or run `mulmoterminal app` from a shell
@@ -284,7 +284,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - A bundled guide skill for someone new to analysis turns a worry into a question the data can answer, and explains the result with a check for over-claiming
 
 ### 3D and sound
-- Build ShapeScript 3D models, with surface patterns written as small functions, and export them (USDZ, GLB, STL); publish to a public gallery
+- Build ShapeScript 3D models, with surface patterns written as small functions (on screen only), and export them (USDZ, GLB, STL); publish to a public gallery
 - Assemble solid models of parts, with an inspection report and STEP, STL and drawings
 - Write short jingles and sound effects, played with a waveform; save as MIDI
 
