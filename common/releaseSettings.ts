@@ -1,6 +1,7 @@
 // When MulmoTerminal prepares a repository's next release by itself (#4365), declared under `release` in its
 // `.mulmoterminal.json`. Without the key it never does.
-export const MAX_RELEASE_AFTER_PRS = 100;
+/** Twice as many have to fit, with room to spare, into the 100 merges that are read at once. */
+export const MAX_RELEASE_AFTER_PRS = 40;
 export const MAX_RELEASE_AFTER_DAYS = 365;
 
 export interface ReleaseSettings {

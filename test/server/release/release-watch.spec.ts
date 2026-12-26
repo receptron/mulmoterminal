@@ -25,6 +25,11 @@ const world = () => {
     isClosed: (session: string) => closed.has(session),
     isQueueBusy: vi.fn(async () => false),
     newSessionId: () => `s${spawns() + 1}`,
+    close: vi.fn(async (session: string) => {
+      running.delete(session);
+      closed.add(session);
+      return true;
+    }),
     spawn: vi.fn<ReleaseWatchDeps["spawn"]>(async (session, _turn, assign) => {
       running.add(session);
       given.push({ assign });
@@ -58,7 +63,9 @@ it("starts one session when it is time, and no second one while that works", asy
   expect(turn).not.toContain("interrupted");
   expect(BUNDLED_SKILL_NAMES).toContain(RELEASE_SKILL);
   expect(watch.isAtRelease("s1")).toBe(true);
-  expect(disk.runs).toEqual([{ repo: "o/r", session: "s1", startedAtMs: 100, tries: 1, isAssigned: false }]);
+  expect(disk.runs).toEqual([
+    { repo: "o/r", session: "s1", startedAtMs: 100, tries: 1, triedAtMs: 100, isAssigned: false, isReplacing: false, overAtMs: null },
+  ]);
 });
 
 it.each<[string, (deps: ReturnType<typeof world>["deps"]) => unknown]>([
@@ -120,7 +127,10 @@ it.each<[string, (made: ReturnType<typeof world>) => void]>([
   await made.boot().pass();
   expect(made.deps.spawn).toHaveBeenCalledTimes(2);
   expect(made.deps.spawn.mock.calls[1]?.[1]).toContain("interrupted");
-  expect(made.disk.runs).toEqual([{ repo: "o/r", session: "s2", startedAtMs: 100, tries: 2, isAssigned: false }]);
+  expect(made.disk.runs).toEqual([
+    { repo: "o/r", session: "s2", startedAtMs: 100, tries: 2, triedAtMs: 150, isAssigned: false, isReplacing: false, overAtMs: null },
+  ]);
+  expect(made.deps.close.mock.calls).toEqual([["s1"]]);
 });
 
 it("starts another when the first did not take its task in time", async () => {
@@ -144,7 +154,7 @@ it("asks no second time after a not yet, also after a restart, and lets its sess
   const watch = boot();
   await watch.pass();
   given[0]?.assign();
-  deps.factsOf.mockResolvedValue({ ...DUE, prep: { state: "CLOSED", createdAtMs: 101 } });
+  deps.factsOf.mockResolvedValue({ ...DUE, prep: { state: "CLOSED", createdAtMs: 101, closedAtMs: 102 } });
   await watch.pass();
   expect(watch.isAtRelease("s1")).toBe(false);
   running.clear();
@@ -159,4 +169,56 @@ it("does not go on in a release whose cell the user closed", async () => {
   closed.add("s1");
   await boot().pass();
   expect(deps.spawn).toHaveBeenCalledTimes(1);
+});
+
+it("starts no second session beside one that it could not end, and tries again at the next look", async () => {
+  const { deps, boot, running, disk, given } = world();
+  await boot().pass();
+  given[0]?.assign();
+  running.clear();
+  deps.close.mockResolvedValueOnce(false);
+  const watch = boot();
+  await watch.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+  running.add("s1");
+  await watch.pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(2);
+  expect(disk.runs?.[0]).toMatchObject({ session: "s2", isReplacing: false });
+  expect([watch.isAtRelease("s1"), watch.isAtRelease("s2")]).toEqual([false, true]);
+});
+
+it("remembers a not yet that was told by ending the session, when a restart has forgotten how it ended", async () => {
+  const { deps, boot, closed, running, disk, clock } = world();
+  const watch = boot();
+  await watch.pass();
+  running.clear();
+  closed.add("s1");
+  clock.ms = 500;
+  await watch.pass();
+  expect(disk.runs?.[0]?.overAtMs).toBe(500);
+  closed.clear();
+  clock.ms = 900;
+  await boot().pass();
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
+  expect(disk.runs?.[0]?.overAtMs).toBe(500);
+});
+
+it("has a page wait with a session of before until the first look, whatever that finds", async () => {
+  const { deps, boot } = world();
+  await boot().pass();
+  const watch = boot();
+  expect([await watch.mayComeBack("s1"), await watch.mayComeBack("other")]).toEqual([true, false]);
+  deps.lookAtSessions.mockResolvedValueOnce(false);
+  await watch.pass();
+  expect(await watch.mayComeBack("s1")).toBe(false);
+  expect(watch.isAtRelease("s1")).toBe(true);
+});
+
+it("lets the session go when the repository does not declare it any more", async () => {
+  const { deps, boot } = world();
+  const watch = boot();
+  await watch.pass();
+  deps.declared.mockResolvedValue([]);
+  await watch.pass();
+  expect(watch.isAtRelease("s1")).toBe(false);
 });

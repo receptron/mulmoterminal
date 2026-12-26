@@ -1,10 +1,12 @@
 // @vitest-environment node
 // When the next release of a repository is prepared (#4365).
 import { describe, expect, it } from "vitest";
+import { MAX_RELEASE_AFTER_PRS } from "../../../common/releaseSettings.js";
 import {
-  isReleaseOver,
+  begunRun,
   isSavedRuns,
   MAX_RELEASE_TRIES,
+  releaseOverAtMs,
   releaseStep,
   restoredRuns,
   type ReleaseFacts,
@@ -20,13 +22,27 @@ const facts = (over: Partial<ReleaseFacts> = {}): ReleaseFacts => ({
   ...{ mayPush: true, tag: { name: "1.0.0", atMs: TAGGED }, publishedAtMs: TAGGED, mergedAtMs: merges(3), prep: null },
   ...over,
 });
-const run = (over: Partial<ReleaseRun> = {}): ReleaseRun => ({ repo: "o/r", session: "s", startedAtMs: STARTED, tries: 1, isAssigned: true, ...over });
+const run = (over: Partial<ReleaseRun> = {}): ReleaseRun => ({
+  repo: "o/r",
+  session: "s",
+  startedAtMs: STARTED,
+  tries: 1,
+  triedAtMs: STARTED,
+  isAssigned: true,
+  isReplacing: false,
+  overAtMs: null,
+  ...over,
+});
 const step = (over: Partial<ReleaseState> = {}) =>
   releaseStep({
     ...{ facts: facts(), settings: { afterPrs: 3, afterDays: 10 }, run: null, isRunning: false, isClosed: false, isQueueBusy: false, nowMs: TAGGED + 2 * DAY },
     ...over,
   });
-const prep = (state: "OPEN" | "MERGED" | "CLOSED", createdAtMs = STARTED + 1) => ({ state, createdAtMs });
+const prep = (state: "OPEN" | "MERGED" | "CLOSED", createdAtMs = STARTED + 1) => ({
+  state,
+  createdAtMs,
+  closedAtMs: state === "OPEN" ? null : createdAtMs + 1,
+});
 
 describe("a repository with no release under way", () => {
   it.each<[string, Partial<ReleaseState>, string]>([
@@ -36,8 +52,8 @@ describe("a repository with no release under way", () => {
     ["a single one has waited long enough", { facts: facts({ mergedAtMs: merges(1) }), nowMs: TAGGED + 10 * DAY }, "start"],
     ["a single one has not", { facts: facts({ mergedAtMs: merges(1) }), nowMs: TAGGED + 10 * DAY - 1 }, "wait"],
     ["nothing was merged, however long ago the last one was", { facts: facts({ mergedAtMs: [] }), nowMs: TAGGED + 99 * DAY }, "wait"],
-    ["it never had one, and enough has been merged", { facts: facts({ tag: null }) }, "start"],
-    ["it never had one, and has no day to count from", { facts: facts({ tag: null, mergedAtMs: merges(2) }), nowMs: 999 * DAY }, "wait"],
+    ["it never had one, and enough has been merged", { facts: facts({ tag: null, publishedAtMs: null }) }, "start"],
+    ["it never had one, and has no day to count from", { facts: facts({ tag: null, publishedAtMs: null, mergedAtMs: merges(2) }), nowMs: 999 * DAY }, "wait"],
     ["the queue works on it", { isQueueBusy: true }, "wait"],
     ["the queue never stops working on it", { isQueueBusy: true, facts: facts({ mergedAtMs: merges(6) }) }, "start"],
     ["somebody else prepares one", { facts: facts({ prep: prep("OPEN") }) }, "wait"],
@@ -63,29 +79,67 @@ describe("a release that was begun here", () => {
     expect(step({ ...begun, facts: { ...enough, prep: is, tag: { name: "1.1.0", atMs: STARTED + 2 } } })).toBe("goOn");
   });
 
-  it("is gone on with a few times only", () => {
-    expect(step({ ...begun, run: run({ tries: MAX_RELEASE_TRIES - 1 }) })).toBe("goOn");
-    expect(step({ ...begun, run: run({ tries: MAX_RELEASE_TRIES }) })).toBe("wait");
+  it("is gone on with a few times, and then once a day", () => {
+    const tried = (tries: number, agoMs: number) => step({ ...begun, run: run({ tries, triedAtMs: begun.nowMs - agoMs }) });
+    expect(tried(MAX_RELEASE_TRIES - 1, 1)).toBe("goOn");
+    expect(tried(MAX_RELEASE_TRIES, DAY - 1)).toBe("wait");
+    expect(tried(MAX_RELEASE_TRIES, DAY)).toBe("goOn");
   });
 
-  it.each<[string, Partial<ReleaseState>]>([
-    ["not yet, which closes its pull request", { facts: { ...enough, prep: prep("CLOSED") } }],
-    ["nothing, and closed its cell", { isClosed: true }],
-  ])("is not asked about again after the user said %s", (_what, over) => {
-    expect(step({ ...begun, ...over })).toBe("wait");
-    expect(step({ ...begun, ...over, isRunning: true })).toBe("wait");
-    const later = [...merges(9), ...merges(2, STARTED + 1)];
-    expect(step({ ...begun, ...over, facts: { ...enough, ...over.facts, mergedAtMs: later } })).toBe("wait");
-    expect(step({ ...begun, ...over, facts: { ...enough, ...over.facts, mergedAtMs: [...later, STARTED + 1] } })).toBe("start");
+  it("is gone on with when its session was closed to make way for the next", () => {
+    expect(step({ ...begun, run: run({ isReplacing: true }), isClosed: true })).toBe("goOn");
   });
 
-  it.each<[string, Partial<ReleaseFacts>, boolean]>([
-    ["it is published", { publishedAtMs: STARTED + 1, prep: prep("MERGED") }, true],
-    ["the user released by hand", { tag: { name: "1.1.0", atMs: STARTED + 1 } }, true],
-    ["it is tagged and not published yet", { tag: { name: "1.1.0", atMs: STARTED + 1 }, prep: prep("MERGED") }, false],
-    ["an earlier pull request of the kind was closed", { prep: prep("CLOSED", STARTED - 1) }, false],
-    ["nothing has happened", {}, false],
-  ])("over when %s: %#", (_what, over, isOver) => expect(isReleaseOver(run(), facts(over), false)).toBe(isOver));
+  it("counts from the answer, not from the start, after a not yet", () => {
+    const closed = { ...prep("CLOSED"), closedAtMs: STARTED + 7 * DAY };
+    const after = (count: number) => facts({ prep: closed, mergedAtMs: [...merges(20, STARTED + DAY), ...merges(count, STARTED + 7 * DAY + 1)] });
+    expect(step({ run: run(), facts: after(0), nowMs: STARTED + 99 * DAY })).toBe("wait");
+    expect(step({ run: run(), facts: after(2), nowMs: STARTED + 8 * DAY })).toBe("wait");
+    expect(step({ run: run(), facts: after(2), nowMs: STARTED + 8 * DAY, isRunning: true })).toBe("wait");
+    expect(step({ run: run(), facts: after(3), nowMs: STARTED + 8 * DAY })).toBe("start");
+  });
+
+  it("takes a closed cell for a not yet of that moment, and the next one takes its open pull request up", () => {
+    const closing = { run: run(), isClosed: true, nowMs: STARTED + 7 * DAY, facts: facts({ prep: prep("OPEN"), mergedAtMs: merges(20, STARTED + DAY) }) };
+    expect(step(closing)).toBe("wait");
+    const over = run({ overAtMs: STARTED + 7 * DAY });
+    const later = {
+      ...closing,
+      isClosed: false,
+      run: over,
+      nowMs: STARTED + 9 * DAY,
+      facts: facts({ prep: prep("OPEN"), mergedAtMs: merges(3, STARTED + 8 * DAY) }),
+    };
+    expect(step(later)).toBe("start");
+    const next = begunRun("o/r", "s2", { ...later, settings: { afterPrs: 3, afterDays: 10 }, isRunning: false, isQueueBusy: false });
+    expect(next).toEqual(run({ session: "s2", triedAtMs: later.nowMs, isAssigned: false }));
+    expect(step({ ...later, run: next })).toBe("goOn");
+    const other = { ...later, facts: facts({ prep: prep("OPEN", STARTED - 1), mergedAtMs: merges(3, STARTED + 8 * DAY) }) };
+    expect(step(other)).toBe("wait");
+  });
+
+  it.each<[string, Partial<ReleaseFacts>, number | null]>([
+    ["it is published", { publishedAtMs: STARTED + 9, prep: prep("MERGED") }, STARTED],
+    ["another was published before it was merged", { publishedAtMs: STARTED + 1, prep: prep("MERGED") }, null],
+    ["another is published while it waits for an answer", { publishedAtMs: STARTED + 9, tag: { name: "1.0.1", atMs: STARTED + 9 }, prep: prep("OPEN") }, null],
+    ["the user released by hand", { tag: { name: "1.1.0", atMs: STARTED + 1 } }, STARTED],
+    ["it is tagged and not published yet", { tag: { name: "1.1.0", atMs: STARTED + 9 }, prep: prep("MERGED") }, null],
+    ["its pull request was closed", { prep: prep("CLOSED") }, STARTED + 2],
+    ["an earlier pull request of the kind was closed", { prep: prep("CLOSED", STARTED - 9) }, null],
+    ["nothing has happened", {}, null],
+  ])("when %s, is over from: %#", (_what, over, atMs) => {
+    expect(releaseOverAtMs(run(), { facts: facts(over), isClosed: false, nowMs: STARTED + 10 })).toBe(atMs);
+  });
+});
+
+it("goes by the last published release when no version tag is found", () => {
+  const untagged = facts({ tag: null, mergedAtMs: merges(9, TAGGED - 1) });
+  expect(step({ facts: untagged, nowMs: TAGGED + 99 * DAY })).toBe("wait");
+  expect(step({ facts: { ...untagged, mergedAtMs: merges(1) }, nowMs: TAGGED + 10 * DAY })).toBe("start");
+});
+
+it("has every number that may be set, twice over, fit into the merges that are read at once", () => {
+  expect(MAX_RELEASE_AFTER_PRS * 2).toBeLessThan(100);
 });
 
 it("restores what was saved, and nothing it does not know", () => {

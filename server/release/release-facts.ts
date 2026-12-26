@@ -12,7 +12,7 @@ const QUERY = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
     viewerPermission
     defaultBranchRef { name }
-    tags: refs(refPrefix: "refs/tags/", first: 50, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+    tags: refs(refPrefix: "refs/tags/", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
       nodes { name target { oid ... on Commit { committedDate } ... on Tag { target { oid ... on Commit { committedDate } } } } }
     }
     releases(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { isPrerelease publishedAt } }
@@ -20,7 +20,7 @@ const QUERY = `query($owner: String!, $name: String!, $branch: String!) {
       nodes { mergedAt baseRefName mergeCommit { oid } }
     }
     prep: pullRequests(headRefName: $branch, first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
-      nodes { state createdAt isCrossRepository }
+      nodes { state createdAt closedAt isCrossRepository }
     }
   }
 }`;
@@ -28,8 +28,8 @@ const QUERY = `query($owner: String!, $name: String!, $branch: String!) {
 type Row = Record<string, unknown>;
 
 const MAY_PUSH: readonly unknown[] = ["ADMIN", "MAINTAIN", "WRITE"];
-/** `1.2.3`, `v1.2.3`, `@scope/name@1.2.3`; a pre-release is none. */
-const VERSION_TAG = /(?:^|[^\d.])\d+\.\d+\.\d+$/;
+/** `1.2.3`, `v1.2.3`, `@scope/name@1.2.3`, `name.1.2.3`; a pre-release is none. */
+const VERSION_TAG = /(?:^|[^\d.]|\D\.)\d+\.\d+\.\d+$/;
 
 const rowsOf = (connection: unknown): Row[] | null => (isRecord(connection) && isUnknownArray(connection.nodes) ? connection.nodes.filter(isRecord) : null);
 
@@ -58,7 +58,7 @@ function newestPrep(rows: Row[]): ReleaseFacts["prep"] {
   const own = rows.find(({ isCrossRepository }) => isCrossRepository === false);
   const createdAtMs = msOf(own?.createdAt);
   const state = (["OPEN", "MERGED", "CLOSED"] as const).find((known) => known === own?.state);
-  return createdAtMs === null || state === undefined ? null : { state, createdAtMs };
+  return createdAtMs === null || state === undefined ? null : { state, createdAtMs, closedAtMs: msOf(own?.closedAt) };
 }
 
 /** Null when the answer is not whole. */

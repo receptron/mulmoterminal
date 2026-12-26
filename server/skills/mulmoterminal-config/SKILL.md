@@ -254,7 +254,7 @@ Read by a session that drives a review, through the `reviewSettings` tool (given
 { "release": { "afterPrs": 20, "afterDays": 14 } }
 ```
 
-- Without the key nothing is prepared. `afterPrs` (1-100, default 20): merged pull requests since the last version tag that are enough.
+- Without the key nothing is prepared. `afterPrs` (1-40, default 20): merged pull requests since the last version tag that are enough.
   `afterDays` (1-365, default 14): days since then after which one is enough.
 - A wrong field drops the **whole key**. No Settings control; Settings shows it as **Release**. GitHub repositories the login may push to only.
 - When several people use MulmoTerminal on the repository, write it to one person's `.mulmoterminal.local.json`: each machine that reads it prepares a release.

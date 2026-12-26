@@ -347,6 +347,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     nonce: () => randomUUID().slice(0, ASK_NONCE_CHARS),
   };
   const close = (session: string) => endTmuxSession(tmuxRouteDeps(deps), session, "close");
+  const closeForGood = async (session: string): Promise<boolean> => closeSessionAndCell(deps, session) && (await isGoneOnHost(session));
   const workspaces = reviewerWorkspaces(deps);
   const reviews = mountReviewLoopRoutes(app, {
     ...ask,
@@ -355,7 +356,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     prState: fetchPrReviewState,
     isRunning: isAtWorkOnHost,
     agentOf: agentAtWorkOnHost,
-    close: async (session) => closeSessionAndCell(deps, session) && (await isGoneOnHost(session)),
+    close: closeForGood,
     workspaces,
   });
   mountSessionAskRoutes(app, { ...ask, isSettling: reviews.isSettling });
@@ -367,7 +368,7 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     reviewSettingsIn,
     areReviewsSettling: reviews.isSettling,
   });
-  const startReleases = releasesOnHost({ spawnIssueSession: deps.spawnIssueSession, issues: work.queue.items });
+  const startReleases = releasesOnHost({ spawnIssueSession: deps.spawnIssueSession, issues: work.queue.items, close: closeForGood });
   onSessionOpenedAnew(reviews.openedAnew);
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.

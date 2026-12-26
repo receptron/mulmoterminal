@@ -21,7 +21,7 @@ vi.mock("../../../server/session/closed-sessions.js", () => ({
 const { connectSession } = await import("../../../server/routes/ws-closed-session.js");
 const { COMING_BACK_TEXT } = await import("../../../server/routes/ws-coming-back.js");
 const { acceptTerminalConnection } = await import("../../../server/routes/ws-accept.js");
-const { setComingBack } = await import("../../../server/session/coming-back.js");
+const { isComingBack, setComingBack } = await import("../../../server/session/coming-back.js");
 
 const comesBack = vi.fn<(session: string) => Promise<boolean>>();
 const socket = () => {
@@ -56,7 +56,7 @@ beforeEach(() => {
   ptys.clear();
   Object.assign(state, { tmuxHas: false, isClosed: false });
   comesBack.mockReset().mockResolvedValue(true);
-  setComingBack(comesBack);
+  setComingBack("test", comesBack);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
@@ -136,4 +136,15 @@ it("passes on what was typed when it did not have to wait", async () => {
   ws.says(TYPED);
   await done;
   expect(passedOn()).toEqual([TYPED]);
+});
+
+it("waits when any of those who start sessions again says so, also when another cannot tell", async () => {
+  comesBack.mockResolvedValue(false);
+  expect(await isComingBack(S)).toBe(false);
+  setComingBack("other", async () => true);
+  expect(await isComingBack(S)).toBe(true);
+  comesBack.mockRejectedValue(new Error("unreadable"));
+  expect(await isComingBack(S)).toBe(true);
+  setComingBack("other", async () => false);
+  expect(await isComingBack(S)).toBe(false);
 });

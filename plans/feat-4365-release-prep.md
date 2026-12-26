@@ -18,13 +18,17 @@ From GitHub, not from what an agent reports. Every release is prepared on one br
 
 | What GitHub shows since the start | What it means |
 |---|---|
-| a published release | done |
+| the pull request open | not over, whatever else was released meanwhile |
 | the pull request closed, not merged | the user said "not yet" |
+| a release published after the pull request was merged, or without one | done |
 | no pull request, and a newer tag | released by hand |
-| anything else | not over: it is waited for while its session runs, and gone on with by a new session when that is gone |
+| anything else | not over |
 
-The user closing the session's cell counts as "not yet" too. After either, only what was merged since the start counts for the next one, so the same thing is not
-asked twice, also over a restart. An interrupted release is gone on with twice at most.
+One that is not over is waited for while its session runs, and gone on with by a new session when that is gone. The old session is closed for good first, with its question, so that there are never two. After three
+sessions there is one a day, for Claude may be waiting at its login.
+
+The user closing the session's cell counts as "not yet" too. Its pull request stays open, and the next session takes it up. From when on changes count for the next one is written down when a
+release is first seen over: the time of the answer, not of the start.
 
 An open pull request from that branch that this server did not start holds the start back: somebody else prepares one.
 

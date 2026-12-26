@@ -76,7 +76,7 @@ export function issueQueueOnHost(host: QueueHost): IssueQueueOnHost {
   trackPersistQueue(queue.stop);
   const isSaved = savedImplementers(file);
   keepForWork("saved-issue-work", (session) => !queue.isRecovered() && isSaved(session));
-  setComingBack(queue.mayComeBack);
+  setComingBack("issues", queue.mayComeBack);
   return queue;
 }
 

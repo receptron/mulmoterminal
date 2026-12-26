@@ -2,8 +2,8 @@
 // the session that does it. That session asks the user before anything is merged or tagged.
 import type { ReleaseSettings } from "../../common/releaseSettings.js";
 import { messageOf } from "../errors.js";
-import { createSavedMap, type SavedFile } from "../infra/fs/saved-map.js";
-import { releaseStep, restoredRuns, runKey, isReleaseOver, type ReleaseFacts, type ReleaseRun } from "./release-rules.js";
+import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
+import { begunRun, nextTry, releaseOverAtMs, releaseStep, restoredRuns, runKey, type ReleaseFacts, type ReleaseRun } from "./release-rules.js";
 
 export interface DeclaredRelease {
   repo: string;
@@ -23,6 +23,8 @@ export interface ReleaseWatchDeps {
   isClosed: (session: string) => boolean;
   isQueueBusy: (repo: string) => Promise<boolean>;
   newSessionId: () => string;
+  /** Ends the session of an interrupted release for good, with its cell and its question. False while that is not certain. */
+  close: (session: string) => Promise<boolean>;
   /** `onAssigned` once its agent has said that it took the task. */
   spawn: (session: string, turn: string, onAssigned: () => void) => Promise<void>;
   now: () => number;
@@ -32,6 +34,8 @@ export interface ReleaseWatch {
   pass: () => Promise<void>;
   /** A session that works on a release that is not over. */
   isAtRelease: (session: string) => boolean;
+  /** It belongs to a release that may be about to go on in another session: a page that shows it waits. */
+  mayComeBack: (session: string) => Promise<boolean>;
   /** Resolves once nothing is being saved, and starts nothing more. */
   stop: () => Promise<void>;
 }
@@ -43,68 +47,105 @@ export const RELEASE_SKILL = "mulmoterminal-release-prep";
 
 /** Names the skill in words, for it is pasted, and a pasted `/command` need not be taken for one. */
 export function releaseTurn({ repo, dir }: DeclaredRelease, facts: ReleaseFacts, goesOn: boolean): string {
-  const last = facts.tag ? `The last version tag is ${facts.tag.name}.` : "It has no version tag yet.";
+  const last = facts.tag ? `The last version tag is ${facts.tag.name}.` : "No version tag was found.";
   const interrupted = goesOn ? " An earlier session on this release was interrupted: find out how far it got, and go on from there." : "";
   return `Use the ${RELEASE_SKILL} skill to prepare the next release of ${repo}. Its clone on this machine: ${dir}. ${last}${interrupted}`;
 }
 
-export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readonly string[]): ReleaseWatch {
-  const saved = createSavedMap<ReleaseRun>({ file: deps.file, restore: restoredRuns, unsaved: "[release] could not save which releases are being prepared" });
+/** The sessions of releases that are not over. */
+function sessionsOf(savedSessions: readonly string[]) {
   const kept = new Set(savedSessions);
-  const startedHereAtMs = new Map<string, number>();
-  let isStopping = false;
+  /** Of the server before this one, and not looked at yet. */
+  const unsettled = new Set(savedSessions);
+  const letGo = (session: string): void => {
+    kept.delete(session);
+    unsettled.delete(session);
+  };
+  return { kept, unsettled, letGo };
+}
 
-  const noteAssigned = (key: string, session: string): Promise<void> =>
+function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, sessions: ReturnType<typeof sessionsOf>, isStopping: () => boolean) {
+  const startedHereAtMs = new Map<string, number>();
+
+  const change = (key: string, session: string, next: (run: ReleaseRun) => ReleaseRun): Promise<void> =>
     saved.record((runs) => {
       const run = runs.get(key);
-      if (run?.session === session) runs.set(key, { ...run, isAssigned: true });
+      if (run?.session === session) runs.set(key, next(run));
     });
 
   // Written down before it is started: a server that stops in between starts no second one beside it.
-  const start = async (release: DeclaredRelease, facts: ReleaseFacts, before: ReleaseRun | null): Promise<void> => {
-    const session = deps.newSessionId();
+  const spawn = async (release: DeclaredRelease, facts: ReleaseFacts, run: ReleaseRun): Promise<void> => {
     const key = runKey(release.repo);
-    const run = { repo: release.repo, session, startedAtMs: before?.startedAtMs ?? deps.now(), tries: (before?.tries ?? 0) + 1, isAssigned: false };
     await saved.change((runs) => runs.set(key, run));
-    kept.add(session);
-    startedHereAtMs.set(session, deps.now());
-    await deps.spawn(session, releaseTurn(release, facts, before !== null), () => void noteAssigned(key, session));
-    console.log(`[release] ${before ? "goes on with" : "prepares"} the next release of ${release.repo} in session ${session}`);
+    sessions.kept.add(run.session);
+    startedHereAtMs.set(run.session, deps.now());
+    const goesOn = run.tries > 1;
+    await deps.spawn(run.session, releaseTurn(release, facts, goesOn), () => void change(key, run.session, (now) => ({ ...now, isAssigned: true })));
+    console.log(`[release] ${goesOn ? "goes on with" : "prepares"} the next release of ${release.repo} in session ${run.session}`);
   };
+
+  // Two sessions on one release would each ask the user, and one could undo what the other does.
+  const replace = async (release: DeclaredRelease, facts: ReleaseFacts, run: ReleaseRun): Promise<void> => {
+    await saved.change((runs) => runs.set(runKey(release.repo), { ...run, isReplacing: true }));
+    if (!(await deps.close(run.session))) throw new Error(`its session ${run.session} could not be ended`);
+    sessions.letGo(run.session);
+    if (!isStopping()) await spawn(release, facts, nextTry(run, deps.newSessionId(), deps.now()));
+  };
+
+  const isAtWork = (run: ReleaseRun): boolean => {
+    // One that never took its task waits at an empty prompt, or at a login, for good.
+    const isBeingGiven = deps.now() - (startedHereAtMs.get(run.session) ?? -Infinity) < TASK_GIVEN_WITHIN_MS;
+    return !run.isReplacing && deps.isRunning(run.session) && (run.isAssigned || isBeingGiven);
+  };
+
+  return { change, spawn, replace, isAtWork };
+}
+
+export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readonly string[]): ReleaseWatch {
+  const saved = createSavedMap<ReleaseRun>({ file: deps.file, restore: restoredRuns, unsaved: "[release] could not save which releases are being prepared" });
+  let isStopping = false;
+  const sessions = sessionsOf(savedSessions);
+  const { change, spawn, replace, isAtWork } = sessionStarter(deps, saved, sessions, () => isStopping);
 
   const look = async (release: DeclaredRelease): Promise<void> => {
     const facts = await deps.factsOf(release.repo);
-    const run = (await saved.current()).get(runKey(release.repo)) ?? null;
     if (facts === null) return;
-    const isClosed = run !== null && deps.isClosed(run.session);
-    // One that never took its task waits at an empty prompt, or at a login, for good.
-    const isBeingGiven = run !== null && deps.now() - (startedHereAtMs.get(run.session) ?? -Infinity) < TASK_GIVEN_WITHIN_MS;
-    const isRunning = run !== null && deps.isRunning(run.session) && (run.isAssigned || isBeingGiven);
-    const step = releaseStep({
-      facts,
-      settings: release.settings,
-      run,
-      isRunning,
-      isClosed,
-      isQueueBusy: await deps.isQueueBusy(release.repo),
-      nowMs: deps.now(),
-    });
-    if (run !== null && isReleaseOver(run, facts, isClosed)) kept.delete(run.session);
-    if (step !== "wait" && !isStopping) await start(release, facts, step === "goOn" ? run : null);
+    const isQueueBusy = await deps.isQueueBusy(release.repo);
+    const run = (await saved.current()).get(runKey(release.repo)) ?? null;
+    const about = { isRunning: run !== null && isAtWork(run), isClosed: run !== null && deps.isClosed(run.session) };
+    const state = { facts, settings: release.settings, run, ...about, isQueueBusy, nowMs: deps.now() };
+    const step = isStopping ? "wait" : releaseStep(state);
+    const overAtMs = run && releaseOverAtMs(run, state);
+    if (run && overAtMs !== null) {
+      await change(runKey(release.repo), run.session, (now) => ({ ...now, overAtMs }));
+      sessions.letGo(run.session);
+    }
+    if (step === "goOn" && run) await replace(release, facts, run);
+    if (step === "start") await spawn(release, facts, begunRun(release.repo, deps.newSessionId(), state));
+  };
+
+  /** Nobody asks for their releases any more. */
+  const letGoUndeclared = async (releases: readonly DeclaredRelease[]): Promise<void> => {
+    const declared = new Set(releases.map(({ repo }) => runKey(repo)));
+    [...(await saved.current())].filter(([key]) => !declared.has(key)).forEach(([, { session }]) => sessions.letGo(session));
+  };
+
+  const lookAtAll = async (): Promise<void> => {
+    const releases = await deps.declared();
+    await letGoUndeclared(releases);
+    if (releases.length === 0 || !(await deps.lookAtSessions())) return;
+    for (const release of releases)
+      await look(release).catch((err: unknown) => console.error(`[release] could not see to the next release of ${release.repo}: ${messageOf(err)}`));
   };
 
   return {
     async pass() {
-      try {
-        const releases = await deps.declared();
-        if (releases.length === 0 || !(await deps.lookAtSessions())) return;
-        for (const release of releases)
-          await look(release).catch((err: unknown) => console.error(`[release] could not see to the next release of ${release.repo}: ${messageOf(err)}`));
-      } catch (err) {
-        console.error(`[release] could not look for releases to prepare: ${messageOf(err)}`);
-      }
+      await lookAtAll().catch((err: unknown) => console.error(`[release] could not look for releases to prepare: ${messageOf(err)}`));
+      // Also when nothing could be told: a page does not wait for the next look.
+      sessions.unsettled.clear();
     },
-    isAtRelease: (session) => kept.has(session),
+    isAtRelease: (session) => sessions.kept.has(session),
+    mayComeBack: async (session) => sessions.unsettled.has(session),
     stop: () => {
       isStopping = true;
       return saved.idle();

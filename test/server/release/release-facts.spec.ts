@@ -23,6 +23,7 @@ const answer = (over: Record<string, unknown> = {}): string =>
   });
 
 it.each([
+  ["llm_agents.2.1.0", true],
   ["1.2.3", true],
   ["v1.2.3", true],
   ["@scope/name@10.20.30", true],
@@ -61,9 +62,9 @@ it("takes neither a draft nor a pre-release for a release", () => {
 it("leaves out a pull request from a fork", () => {
   const prep = [
     { state: "OPEN", createdAt: at(9), isCrossRepository: true },
-    { state: "CLOSED", createdAt: at(8), isCrossRepository: false },
+    { state: "CLOSED", createdAt: at(8), closedAt: at(9), isCrossRepository: false },
   ];
-  expect(parseReleaseFacts(answer({ prep: { nodes: prep } }))?.prep).toEqual({ state: "CLOSED", createdAtMs: ms(8) });
+  expect(parseReleaseFacts(answer({ prep: { nodes: prep } }))?.prep).toEqual({ state: "CLOSED", createdAtMs: ms(8), closedAtMs: ms(9) });
   expect(parseReleaseFacts(answer({ prep: { nodes: prep.slice(0, 1) } }))?.prep).toBeNull();
 });
 
