@@ -24,7 +24,9 @@ own.
   re-reads it at the end of a turn, and `/rename` is none. The server compares the names of running
   Codex sessions every few seconds and publishes a change on a channel of its own
   (`session-name`): the `sessions` rows are read as attention state by every consumer. An unchanged
-  index costs a `stat` per running session, and a changed one is parsed once for all of them. Polling rather than `fs.watch`, for the reason in `codex-activity-watch.ts`.
+  index costs a `stat` per running session, and a changed one is parsed once for all of them.
+  Every name is published again at a longer interval, so a cell that missed a message or read an
+  in-between name comes right without a turn. Polling rather than `fs.watch`, for the reason in `codex-activity-watch.ts`.
 - **Unreadable is not "no name"**: the field is left out, or nothing is published, and the name shown stays.
 - The index cache is per home; a single slot would be re-read on every pass with two logins.
 

@@ -4,7 +4,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SessionNameEvent } from "../../../../common/sessionNameChannel";
-import { CODEX_NAME_POLL_MS, createCodexNameCheck, startCodexNameWatch } from "../../../../server/session/activity/codex-name-watch";
+import { CODEX_NAME_POLL_MS, CODEX_NAME_REPEAT_PASSES, createCodexNameCheck, startCodexNameWatch } from "../../../../server/session/activity/codex-name-watch";
 import { ptys } from "../../../../server/session/registry";
 import { accountSessions } from "../../../../server/session/accounts/account-sessions";
 import { accountSessionKey } from "../../../../server/session/accounts/account-log";
@@ -59,13 +59,16 @@ describe("createCodexNameCheck", () => {
     expect(await pass()).toEqual([]);
   });
 
-  it("forgets a session that ended, so the same id is told anew", async () => {
-    const { names, pass } = fixture({ a: "first" });
-    await pass();
-    names.delete("a");
-    expect(await pass()).toEqual([]);
-    names.set("a", "first");
-    expect(await pass()).toEqual([{ sessionId: "a", name: "first" }]);
+  // A cell that read a name in between, or was not listening yet, has nothing else to correct it.
+  it("tells every name again at intervals, unchanged ones too", async () => {
+    const { pass } = fixture({ a: "first", b: null });
+    const everything = [
+      { sessionId: "a", name: "first" },
+      { sessionId: "b", name: null },
+    ];
+    expect(await pass()).toEqual(everything);
+    for (let quiet = 1; quiet < CODEX_NAME_REPEAT_PASSES; quiet += 1) expect(await pass()).toEqual([]);
+    expect(await pass()).toEqual(everything);
   });
 });
 

@@ -7,6 +7,7 @@ import { messageOf } from "../../errors.js";
 import { ptys } from "../registry.js";
 
 export const CODEX_NAME_POLL_MS = 3000;
+export const CODEX_NAME_REPEAT_PASSES = 10;
 
 export interface CodexNameWatchDeps {
   runningIds: () => string[];
@@ -15,10 +16,12 @@ export interface CodexNameWatchDeps {
   publish: (event: SessionNameEvent) => void;
 }
 
-/** One pass over the running sessions, telling only what differs from the pass before. A session's
- *  first is told even without a name: a cell may have read one that is gone since. */
+/** One pass over the running sessions, telling what differs from the last told. Everything is told
+ *  again at intervals: a cell also takes names from its own reads, and can miss a message, so what
+ *  was told is not what every cell shows. */
 export function createCodexNameCheck(deps: CodexNameWatchDeps): () => Promise<void> {
   const told = new Map<string, string | null>();
+  let passes = 0;
 
   async function checkOne(sessionId: string): Promise<void> {
     const name = await deps.nameOf(sessionId);
@@ -28,9 +31,9 @@ export function createCodexNameCheck(deps: CodexNameWatchDeps): () => Promise<vo
   }
 
   return async () => {
-    const running = new Set(deps.runningIds());
-    [...told.keys()].filter((id) => !running.has(id)).forEach((id) => told.delete(id));
-    await Promise.all([...running].map(checkOne));
+    if (passes % CODEX_NAME_REPEAT_PASSES === 0) told.clear();
+    passes += 1;
+    await Promise.all(deps.runningIds().map(checkOne));
   };
 }
 

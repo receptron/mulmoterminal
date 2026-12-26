@@ -137,9 +137,10 @@ describe("readThreadNames", () => {
     try {
       writeIndex([entry(UUID_A, "first login")]);
       writeFileSync(path.join(other, "session_index.jsonl"), `${JSON.stringify(entry(UUID_A, "second login"))}\n`);
-      expect(await readThreadName(home, UUID_A)).toBe("first login");
+      const first = await readThreadNames(home);
+      expect(first.get(UUID_A)).toBe("first login");
       expect(await readThreadName(other, UUID_A)).toBe("second login");
-      expect(await readThreadName(home, UUID_A)).toBe("first login");
+      expect(await readThreadNames(home)).toBe(first); // still remembered, not read again
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
