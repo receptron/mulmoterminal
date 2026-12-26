@@ -20,21 +20,36 @@ vi.mock("../../../server/session/closed-sessions.js", () => ({
 
 const { connectSession } = await import("../../../server/routes/ws-closed-session.js");
 const { COMING_BACK_TEXT } = await import("../../../server/routes/ws-coming-back.js");
+const { acceptTerminalConnection } = await import("../../../server/routes/ws-accept.js");
 const { setComingBack } = await import("../../../server/session/coming-back.js");
 
 const comesBack = vi.fn<(session: string) => Promise<boolean>>();
 const socket = () => {
   const sent: string[] = [];
-  return { sent, readyState: 1, OPEN: 1, send: (raw: string) => sent.push(raw), close: vi.fn(), on: vi.fn(), off: vi.fn() };
+  const listeners = new Set<(raw: Buffer) => void>();
+  return {
+    ...{ sent, readyState: 1, OPEN: 1, send: (raw: string) => sent.push(raw), close: vi.fn() },
+    on: vi.fn((event: string, listener: (raw: Buffer) => void) => (event === "message" ? listeners.add(listener) : listeners)),
+    off: vi.fn((_event: string, listener: (raw: Buffer) => void) => listeners.delete(listener)),
+    says: (frame: unknown) => listeners.forEach((listener) => listener(Buffer.from(JSON.stringify(frame)))),
+  };
 };
 const arrive = (query: string) => {
   const ws = socket();
   const connect = vi.fn(() => Promise.resolve());
-  const done = connectSession(ws as unknown as WebSocket, { url: `/ws?${query}` }, connect);
-  return { ws, connect, done, frames: () => ws.sent.map((raw) => JSON.parse(raw)) };
+  const req = { url: `/ws?${query}` };
+  const done = connectSession(ws as unknown as WebSocket, req, connect);
+  const passedOn = () => {
+    const passed: unknown[] = [];
+    acceptTerminalConnection(ws as unknown as WebSocket, req).early.release((raw) => passed.push(JSON.parse(raw.toString())));
+    return passed;
+  };
+  return { ws, connect, done, passedOn, frames: () => ws.sent.map((raw) => JSON.parse(raw)) };
 };
 const SHOWS_AGAIN = `session=${S}&continues=1`;
 const NOTICE = { type: "output", data: COMING_BACK_TEXT };
+const RESIZE = { type: "resize", cols: 90, rows: 30 };
+const TYPED = { type: "input", data: "a" };
 const waited = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 beforeEach(() => {
@@ -73,6 +88,16 @@ describe("a page that shows a session again", () => {
     expect(frames()).toEqual([NOTICE, { type: "closed" }]);
   });
 
+  it("passes on its size, and nothing that was typed while it waited", async () => {
+    const { ws, done, passedOn } = arrive(SHOWS_AGAIN);
+    await waited();
+    [{ type: "input", data: "\u0003" }, RESIZE, { type: "view" }, "broken"].forEach(ws.says);
+    ptys.set(S, {});
+    await done;
+    ws.says(TYPED);
+    expect(passedOn()).toEqual([RESIZE, { type: "view" }, TYPED]);
+  });
+
   it("starts nothing when it has gone meanwhile", async () => {
     const { ws, connect, done } = arrive(SHOWS_AGAIN);
     await waited();
@@ -104,4 +129,11 @@ it.each([
   await done;
   expect(connect).toHaveBeenCalledTimes(1);
   expect(frames()).toEqual([]);
+});
+
+it("passes on what was typed when it did not have to wait", async () => {
+  const { ws, done, passedOn } = arrive(`session=${S}`);
+  ws.says(TYPED);
+  await done;
+  expect(passedOn()).toEqual([TYPED]);
 });

@@ -168,7 +168,6 @@ An implementer waits for its review with its turn ended. The loop was in memory 
 ## Left for the next parts
 
 - `mulmoterminal-dispatch-issues` still keeps the list in a conversation. It becomes a way to fill the queue together with the request box (child 4 of #4224).
-- Keeping a page from opening an interrupted session before the queue has looked for the first time.
 - A notice for a starter that runs with no terminal attached waits until somebody opens it.
 
 ## Part 5: a page does not come before the queue
@@ -176,7 +175,8 @@ An implementer waits for its review with its turn ended. The loop was in memory 
 - **A page that only shows a session again waits** (`onceBack`) while the queue is about to go on in it: after a restart of the computer an open page would otherwise resume the
   session first, and the work would be the user's although nobody had opened anything.
 - **What the user opens is not kept waiting.** The page says which of the two it is (`opening`, `continues`, from #4216). An older page says neither and is let in as before.
-- **There is no time limit**, for each way out of the queue ends the wait: it goes on, it is held, its pull request had ended, or it is given up because GitHub never answers. The cell
+- **There is no time limit**, for each way out of the queue ends the wait, as long as tmux answers: it goes on, it is held, its pull request had ended, or it is given up because GitHub never answers. The cell
   says what it waits for.
+- **What is typed into the waiting cell is dropped** (`keepOnly`); the size of the page is kept. The keys would reach the agent as it starts, before its prompt to go on.
 - **Before the queue has seen which sessions run** (`mayComeBack`) one that was at work counts as one that may come back.
 - When the queue cannot be read the cell opens as before.

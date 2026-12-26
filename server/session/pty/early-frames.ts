@@ -10,12 +10,24 @@
 // So the socket is listened to from the start, into a buffer, and the buffer is replayed in
 // arrival order once there is a pty to give it to.
 import type { RawData, WebSocket } from "ws";
+import { isRecord } from "../../../common/isRecord.js";
 
 export interface EarlyFrames {
   /** Replay what arrived, in order, and stop buffering. Safe to call when nothing arrived. */
   release: (deliver: (raw: RawData) => void) => void;
+  /** Forget what arrived so far that is not of these types, and go on buffering. */
+  keepOnly: (types: readonly string[]) => void;
   /** Drop what arrived and stop buffering — for a connection that never gets its session. */
   discard: () => void;
+}
+
+function frameType(raw: { toString(): string }): string {
+  try {
+    const frame: unknown = JSON.parse(raw.toString());
+    return isRecord(frame) && typeof frame.type === "string" ? frame.type : "";
+  } catch {
+    return "";
+  }
 }
 
 // `RawData` rather than a generic: it is what the socket actually hands the listener, and an
@@ -34,6 +46,10 @@ export function bufferEarlyFrames(ws: Pick<WebSocket, "on" | "off">): EarlyFrame
       stop();
       for (const raw of pending) deliver(raw);
       pending.length = 0;
+    },
+    keepOnly(types) {
+      const kept = pending.filter((raw) => types.includes(frameType(raw)));
+      pending.splice(0, pending.length, ...kept);
     },
     discard() {
       stop();
