@@ -3,7 +3,17 @@
 import type { ReleaseSettings } from "../../common/releaseSettings.js";
 import { messageOf } from "../errors.js";
 import { createSavedMap, type SavedFile, type SavedMap } from "../infra/fs/saved-map.js";
-import { begunRun, nextTry, releaseOverAtMs, releaseStep, restoredRuns, runKey, type ReleaseFacts, type ReleaseRun } from "./release-rules.js";
+import {
+  begunRun,
+  nextTry,
+  releaseOverAtMs,
+  releaseStep,
+  restoredRuns,
+  runKey,
+  type ReleaseFacts,
+  type ReleaseRun,
+  type ReleaseState,
+} from "./release-rules.js";
 
 export interface DeclaredRelease {
   repo: string;
@@ -84,11 +94,20 @@ function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, ses
     console.log(`[release] ${goesOn ? "goes on with" : "prepares"} the next release of ${release.repo} in session ${run.session}`);
   };
 
-  // Two sessions on one release would each ask the user, and one could undo what the other does.
-  const replace = async (release: DeclaredRelease, facts: ReleaseFacts, run: ReleaseRun): Promise<void> => {
-    await saved.change((runs) => runs.set(runKey(release.repo), { ...run, isReplacing: true }));
+  // Two sessions on the one branch would each ask the user, and one could undo what the other does.
+  const end = async (run: ReleaseRun): Promise<void> => {
     if (!(await deps.close(run.session))) throw new Error(`its session ${run.session} could not be ended`);
     sessions.letGo(run.session);
+  };
+
+  const begin = async (release: DeclaredRelease, state: ReleaseState): Promise<void> => {
+    if (state.run) await end(state.run);
+    if (!isStopping()) await spawn(release, state.facts, begunRun(release.repo, deps.newSessionId(), state));
+  };
+
+  const goOn = async (release: DeclaredRelease, facts: ReleaseFacts, run: ReleaseRun): Promise<void> => {
+    await saved.change((runs) => runs.set(runKey(release.repo), { ...run, isReplacing: true }));
+    await end(run);
     if (!isStopping()) await spawn(release, facts, nextTry(run, deps.newSessionId(), deps.now()));
   };
 
@@ -98,14 +117,14 @@ function sessionStarter(deps: ReleaseWatchDeps, saved: SavedMap<ReleaseRun>, ses
     return !run.isReplacing && deps.isRunning(run.session) && (run.isAssigned || isBeingGiven);
   };
 
-  return { change, spawn, replace, isAtWork };
+  return { change, begin, goOn, isAtWork };
 }
 
 export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readonly string[]): ReleaseWatch {
   const saved = createSavedMap<ReleaseRun>({ file: deps.file, restore: restoredRuns, unsaved: "[release] could not save which releases are being prepared" });
   let isStopping = false;
   const sessions = sessionsOf(savedSessions);
-  const { change, spawn, replace, isAtWork } = sessionStarter(deps, saved, sessions, () => isStopping);
+  const { change, begin, goOn, isAtWork } = sessionStarter(deps, saved, sessions, () => isStopping);
 
   const look = async (release: DeclaredRelease): Promise<void> => {
     const facts = await deps.factsOf(release.repo);
@@ -113,15 +132,18 @@ export function createReleaseWatch(deps: ReleaseWatchDeps, savedSessions: readon
     const isQueueBusy = await deps.isQueueBusy(release.repo);
     const run = (await saved.current()).get(runKey(release.repo)) ?? null;
     const about = { isRunning: run !== null && isAtWork(run), isClosed: run !== null && deps.isClosed(run.session) };
-    const state = { facts, settings: release.settings, run, ...about, isQueueBusy, nowMs: deps.now() };
+    const state: ReleaseState = { facts, settings: release.settings, run, ...about, isQueueBusy, nowMs: deps.now() };
     const step = isStopping ? "wait" : releaseStep(state);
     const overAtMs = run && releaseOverAtMs(run, state);
     if (run && overAtMs !== null) {
       await change(runKey(release.repo), run.session, (now) => ({ ...now, overAtMs }));
       sessions.letGo(run.session);
+    } else if (run) {
+      // Also after a look that found the key missing, as on another branch of the clone.
+      sessions.kept.add(run.session);
     }
-    if (step === "goOn" && run) await replace(release, facts, run);
-    if (step === "start") await spawn(release, facts, begunRun(release.repo, deps.newSessionId(), state));
+    if (step === "goOn" && run) await goOn(release, facts, run);
+    if (step === "start") await begin(release, state);
   };
 
   /** Nobody asks for their releases any more. */

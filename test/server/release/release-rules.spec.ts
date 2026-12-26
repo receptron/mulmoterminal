@@ -42,6 +42,7 @@ const prep = (state: "OPEN" | "MERGED" | "CLOSED", createdAtMs = STARTED + 1) =>
   state,
   createdAtMs,
   closedAtMs: state === "OPEN" ? null : createdAtMs + 1,
+  releasedAtMs: null,
 });
 
 describe("a repository with no release under way", () => {
@@ -57,7 +58,8 @@ describe("a repository with no release under way", () => {
     ["the queue works on it", { isQueueBusy: true }, "wait"],
     ["the queue never stops working on it", { isQueueBusy: true, facts: facts({ mergedAtMs: merges(6) }) }, "start"],
     ["somebody else prepares one", { facts: facts({ prep: prep("OPEN") }) }, "wait"],
-    ["an old one was closed", { facts: facts({ prep: prep("CLOSED") }) }, "start"],
+    ["one was closed before all that was merged", { facts: facts({ prep: prep("CLOSED", TAGGED + 1) }) }, "start"],
+    ["one was closed after it, through another server", { facts: facts({ prep: prep("CLOSED", TAGGED + 1.5 * DAY) }), nowMs: TAGGED + 99 * DAY }, "wait"],
     ["this login may not push", { facts: facts({ mayPush: false }) }, "wait"],
   ])("%s", (_what, over, expected) => expect(step(over)).toBe(expected));
 });
@@ -119,16 +121,30 @@ describe("a release that was begun here", () => {
   });
 
   it.each<[string, Partial<ReleaseFacts>, number | null]>([
-    ["it is published", { publishedAtMs: STARTED + 9, prep: prep("MERGED") }, STARTED],
+    ["it is published", { publishedAtMs: STARTED + 9, prep: prep("MERGED") }, STARTED + 2],
+    ["it is published as a pre-release", { prep: { ...prep("MERGED"), releasedAtMs: STARTED + 9 } }, STARTED + 2],
+    ["one that was merged before is finished", { prep: { ...prep("MERGED", STARTED - 9), releasedAtMs: STARTED + 9 } }, STARTED - 8],
+    ["one that was merged before had been released", { prep: { ...prep("MERGED", STARTED - 9), releasedAtMs: STARTED - 1 } }, null],
     ["another was published before it was merged", { publishedAtMs: STARTED + 1, prep: prep("MERGED") }, null],
     ["another is published while it waits for an answer", { publishedAtMs: STARTED + 9, tag: { name: "1.0.1", atMs: STARTED + 9 }, prep: prep("OPEN") }, null],
-    ["the user released by hand", { tag: { name: "1.1.0", atMs: STARTED + 1 } }, STARTED],
+    ["the user released by hand", { tag: { name: "1.1.0", atMs: STARTED + 1 } }, 0],
+    ["the user published by hand", { publishedAtMs: STARTED + 1 }, 0],
     ["it is tagged and not published yet", { tag: { name: "1.1.0", atMs: STARTED + 9 }, prep: prep("MERGED") }, null],
     ["its pull request was closed", { prep: prep("CLOSED") }, STARTED + 2],
     ["an earlier pull request of the kind was closed", { prep: prep("CLOSED", STARTED - 9) }, null],
     ["nothing has happened", {}, null],
   ])("when %s, is over from: %#", (_what, over, atMs) => {
-    expect(releaseOverAtMs(run(), { facts: facts(over), isClosed: false, nowMs: STARTED + 10 })).toBe(atMs);
+    expect(releaseOverAtMs(run(), { facts: facts(over), isRunning: false, isClosed: false, nowMs: STARTED + 10 })).toBe(atMs);
+  });
+
+  it("is not ended by what others release while its session has no pull request yet", () => {
+    const others = facts({ tag: { name: "other@2.0.0", atMs: STARTED + 1 }, publishedAtMs: STARTED + 1 });
+    expect(releaseOverAtMs(run(), { facts: others, isRunning: true, isClosed: false, nowMs: STARTED + 9 })).toBeNull();
+  });
+
+  it("released by hand from an older commit, leaves what came after that for the next one", () => {
+    const older = facts({ tag: { name: "1.0.1", atMs: TAGGED + DAY }, publishedAtMs: STARTED + 1, mergedAtMs: merges(3, TAGGED + 2 * DAY) });
+    expect(step({ run: run(), facts: older, nowMs: STARTED + 2 })).toBe("start");
   });
 });
 

@@ -797,7 +797,7 @@ MulmoTerminal watches how much has been merged since the last release, and prepa
 - **`afterDays`** — after how many days since the last release a single one is enough, 1 to 365. Default 14. A repository that never had a release goes by `afterPrs` alone.
 - Omit any field for its default; `"release": {}` takes both. If a field is wrong the **whole key** is ignored, and Settings → Directory settings lists it under *ignored*.
 - It is read from the clone that work on the repository starts in, for repositories on GitHub that you may push to. When several people work on the repository with MulmoTerminal, put it in **one** person's
-  `.mulmoterminal.local.json`, or more than one machine prepares the release.
+  `.mulmoterminal.local.json`, or more than one machine prepares the release. The same goes for two MulmoTerminal servers on one machine: run only one while a clone declares it.
 
 What happens then: a Claude session reads every change, chooses the version, writes what the repository's own rules ask for, opens a pull request from the branch `mulmoterminal/release-prep` and has it
 [reviewed](#dir-review). Then the [Overview](issue-to-merge.html) asks you whether it goes out.
@@ -805,7 +805,7 @@ What happens then: a Claude session reads every change, chooses the version, wri
 - **Release it**: it merges, tags, and gives you the publish command to run. Publishing is yours, unless a workflow of your repository does it on the merge, the tag or the GitHub release: then the question says so. When it sees the version on the registry, it writes the GitHub release.
 - **Not yet**: the pull request is closed. You are asked again once as much has gathered **after your answer**. Closing the session's cell says the same, except that the pull request stays open and the next session takes it up.
 - While the [issue queue](issue-to-merge.html#queue) has work on the repository it waits, but not beyond twice `afterPrs`.
-- After a restart it goes on where it was, in a new session: the cell of the one before is closed. When Claude is not signed in it tries three times, then once a day.
+- After a restart it goes on where it was, in a new session when the one before is gone. Whenever a new session begins, the cell of the one before is closed. When Claude is not signed in it tries three times, then once a day.
 
 ### Closing summary for this directory (`appendSystemPrompt`)
 

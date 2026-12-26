@@ -64,7 +64,7 @@ it("leaves out a pull request from a fork", () => {
     { state: "OPEN", createdAt: at(9), isCrossRepository: true },
     { state: "CLOSED", createdAt: at(8), closedAt: at(9), isCrossRepository: false },
   ];
-  expect(parseReleaseFacts(answer({ prep: { nodes: prep } }))?.prep).toEqual({ state: "CLOSED", createdAtMs: ms(8), closedAtMs: ms(9) });
+  expect(parseReleaseFacts(answer({ prep: { nodes: prep } }))?.prep).toEqual({ state: "CLOSED", createdAtMs: ms(8), closedAtMs: ms(9), releasedAtMs: null });
   expect(parseReleaseFacts(answer({ prep: { nodes: prep.slice(0, 1) } }))?.prep).toBeNull();
 });
 
@@ -83,3 +83,15 @@ it.each(["", "[]", '{"data":{"repository":null}}', answer({ merged: null }), ans
   "does not guess from %s",
   (stdout) => expect(parseReleaseFacts(stdout)).toBeNull(),
 );
+
+it("knows the release of the commit that its pull request was merged as, a pre-release too", () => {
+  const prep = { nodes: [{ state: "MERGED", createdAt: at(3), closedAt: at(4), isCrossRepository: false, mergeCommit: { oid: "m" } }] };
+  const releasedAt = (release: object) => parseReleaseFacts(answer({ prep, releases: { nodes: [release] } }))?.prep?.releasedAtMs;
+  expect(releasedAt({ isPrerelease: true, publishedAt: at(5), tagCommit: { oid: "m" } })).toBe(ms(5));
+  expect(releasedAt({ isPrerelease: false, publishedAt: at(5), tagCommit: { oid: "other" } })).toBeNull();
+  expect(releasedAt({ isPrerelease: true, publishedAt: null, tagCommit: { oid: "m" } })).toBeNull();
+  const open = { nodes: [{ state: "OPEN", createdAt: at(3), closedAt: null, isCrossRepository: false, mergeCommit: null }] };
+  expect(
+    parseReleaseFacts(answer({ prep: open, releases: { nodes: [{ isPrerelease: true, publishedAt: at(5), tagCommit: null }] } }))?.prep?.releasedAtMs,
+  ).toBeNull();
+});

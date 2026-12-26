@@ -15,12 +15,12 @@ const QUERY = `query($owner: String!, $name: String!, $branch: String!) {
     tags: refs(refPrefix: "refs/tags/", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
       nodes { name target { oid ... on Commit { committedDate } ... on Tag { target { oid ... on Commit { committedDate } } } } }
     }
-    releases(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { isPrerelease publishedAt } }
+    releases(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { isPrerelease publishedAt tagCommit { oid } } }
     merged: pullRequests(states: MERGED, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes { mergedAt baseRefName mergeCommit { oid } }
     }
     prep: pullRequests(headRefName: $branch, first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
-      nodes { state createdAt closedAt isCrossRepository }
+      nodes { state createdAt closedAt isCrossRepository mergeCommit { oid } }
     }
   }
 }`;
@@ -53,12 +53,17 @@ function newestTag(rows: Row[]): { name: string; atMs: number; oid: unknown } | 
   return tags.reduce<(typeof tags)[number] | null>((newest, tag) => (newest === null || tag.atMs > newest.atMs ? tag : newest), null);
 }
 
-function newestPrep(rows: Row[]): ReleaseFacts["prep"] {
+const oidOf = (commit: unknown): unknown => (isRecord(commit) ? commit.oid : undefined);
+
+function newestPrep(rows: Row[], releases: Row[]): ReleaseFacts["prep"] {
   // Anybody can open one from a fork, on a branch of the same name.
   const own = rows.find(({ isCrossRepository }) => isCrossRepository === false);
   const createdAtMs = msOf(own?.createdAt);
   const state = (["OPEN", "MERGED", "CLOSED"] as const).find((known) => known === own?.state);
-  return createdAtMs === null || state === undefined ? null : { state, createdAtMs, closedAtMs: msOf(own?.closedAt) };
+  if (createdAtMs === null || state === undefined) return null;
+  const mergedAs = oidOf(own?.mergeCommit);
+  const release = releases.find(({ tagCommit }) => mergedAs !== undefined && oidOf(tagCommit) === mergedAs);
+  return { state, createdAtMs, closedAtMs: msOf(own?.closedAt), releasedAtMs: msOf(release?.publishedAt) };
 }
 
 /** Null when the answer is not whole. */
@@ -77,13 +82,13 @@ export function parseReleaseFacts(stdout: string): ReleaseFacts | null {
   const tag = newestTag(tags);
   // A draft has no such date.
   const published = releases.flatMap((row) => (row.isPrerelease === false ? (msOf(row.publishedAt) ?? []) : []));
-  const changes = merged.filter(({ baseRefName, mergeCommit }) => baseRefName === branch && !(tag && isRecord(mergeCommit) && mergeCommit.oid === tag.oid));
+  const changes = merged.filter(({ baseRefName, mergeCommit }) => baseRefName === branch && !(tag && oidOf(mergeCommit) === tag.oid));
   return {
     mayPush: MAY_PUSH.includes(repository.viewerPermission),
     tag: tag && { name: tag.name, atMs: tag.atMs },
     publishedAtMs: published.length > 0 ? Math.max(...published) : null,
     mergedAtMs: changes.flatMap(({ mergedAt }) => msOf(mergedAt) ?? []),
-    prep: newestPrep(prep),
+    prep: newestPrep(prep, releases),
   };
 }
 

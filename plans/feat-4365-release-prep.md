@@ -20,11 +20,11 @@ From GitHub, not from what an agent reports. Every release is prepared on one br
 |---|---|
 | the pull request open | not over, whatever else was released meanwhile |
 | the pull request closed, not merged | the user said "not yet" |
-| a release published after the pull request was merged, or without one | done |
-| no pull request, and a newer tag | released by hand |
+| a release of the commit the pull request was merged as, a pre-release too, or any release after that | done |
+| no pull request, its session gone, and a newer tag or release | released by hand |
 | anything else | not over |
 
-One that is not over is waited for while its session runs, and gone on with by a new session when that is gone. The old session is closed for good first, with its question, so that there are never two. After three
+One that is not over is waited for while its session runs, and gone on with by a new session when that is gone. The old session is closed for good first, with its question, so that there are never two. The same is done with the session of the release before, when the next one begins. After three
 sessions there is one a day, for Claude may be waiting at its login.
 
 The user closing the session's cell counts as "not yet" too. Its pull request stays open, and the next session takes it up. From when on changes count for the next one is written down when a

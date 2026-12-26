@@ -154,7 +154,7 @@ it("asks no second time after a not yet, also after a restart, and lets its sess
   const watch = boot();
   await watch.pass();
   given[0]?.assign();
-  deps.factsOf.mockResolvedValue({ ...DUE, prep: { state: "CLOSED", createdAtMs: 101, closedAtMs: 102 } });
+  deps.factsOf.mockResolvedValue({ ...DUE, prep: { state: "CLOSED", createdAtMs: 101, closedAtMs: 102, releasedAtMs: null } });
   await watch.pass();
   expect(watch.isAtRelease("s1")).toBe(false);
   running.clear();
@@ -221,4 +221,31 @@ it("lets the session go when the repository does not declare it any more", async
   deps.declared.mockResolvedValue([]);
   await watch.pass();
   expect(watch.isAtRelease("s1")).toBe(false);
+});
+
+it("ends the session of the last release, with its question, before the next one begins", async () => {
+  const { deps, boot, given, running, clock } = world();
+  const watch = boot();
+  await watch.pass();
+  given[0]?.assign();
+  const prep = { state: "CLOSED" as const, createdAtMs: 101, closedAtMs: 102, releasedAtMs: null };
+  deps.factsOf.mockResolvedValue({ ...DUE, mergedAtMs: [103, 104], prep });
+  clock.ms = 200;
+  deps.close.mockResolvedValueOnce(false);
+  await watch.pass();
+  expect([deps.spawn.mock.calls.length, ...running]).toEqual([1, "s1"]);
+  await watch.pass();
+  expect([deps.spawn.mock.calls.length, ...running]).toEqual([2, "s2"]);
+});
+
+it("keeps a session again when the key was away for one look", async () => {
+  const { deps, boot, given } = world();
+  const watch = boot();
+  await watch.pass();
+  given[0]?.assign();
+  deps.declared.mockResolvedValueOnce([]);
+  await watch.pass();
+  await watch.pass();
+  expect(watch.isAtRelease("s1")).toBe(true);
+  expect(deps.spawn).toHaveBeenCalledTimes(1);
 });

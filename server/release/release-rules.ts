@@ -9,12 +9,21 @@ export interface ReleaseFacts {
   mayPush: boolean;
   /** The newest tag that names a version. */
   tag: { name: string; atMs: number } | null;
-  /** When the newest release was published on GitHub: the last thing a release does. */
+  /** When the newest release was published on GitHub, pre-releases aside. */
   publishedAtMs: number | null;
   /** When each pull request was merged into the default branch, without the one that was tagged. The newest ones only. */
   mergedAtMs: number[];
   /** The newest pull request that prepares a release, from the one branch that is used for it. */
-  prep: { state: "OPEN" | "MERGED" | "CLOSED"; createdAtMs: number; closedAtMs: number | null } | null;
+  prep: ReleasePrep | null;
+}
+
+export interface ReleasePrep {
+  state: "OPEN" | "MERGED" | "CLOSED";
+  createdAtMs: number;
+  /** When it was merged, or closed without that. */
+  closedAtMs: number | null;
+  /** When a release of the very commit it was merged as was published, a pre-release too: the last thing a release does. */
+  releasedAtMs: number | null;
 }
 
 /** A release that was begun here, over all the sessions that worked on it. */
@@ -53,26 +62,31 @@ export const MAX_RELEASE_TRIES = 3;
 /** A queue that never empties holds a release up only until this many times the changes have gathered. */
 const BUSY_FACTOR = 2;
 
-type Watched = Pick<ReleaseState, "facts" | "isClosed" | "nowMs">;
+type Watched = Pick<ReleaseState, "facts" | "isRunning" | "isClosed" | "nowMs">;
 
 /** From when on changes count for the next release, or null while there is something left to do for this one. */
-export function releaseOverAtMs(run: ReleaseRun, { facts, isClosed, nowMs }: Watched): number | null {
+export function releaseOverAtMs(run: ReleaseRun, { facts, isRunning, isClosed, nowMs }: Watched): number | null {
   if (run.overAtMs !== null) return run.overAtMs;
   const isLater = (atMs: number | null | undefined): boolean => typeof atMs === "number" && atMs >= run.startedAtMs;
   if (isClosed && !run.isReplacing) return nowMs;
   const { prep } = facts;
   // An open one is still to be decided on, whatever else was released meanwhile.
   if (prep?.state === "OPEN") return null;
-  const decidedAtMs = isLater(prep?.closedAtMs) ? (prep?.closedAtMs ?? null) : null;
-  if (prep?.state === "CLOSED" && decidedAtMs !== null) return decidedAtMs;
-  // One published before this one was merged is another. The tag says from when on changes count.
-  if ((facts.publishedAtMs ?? 0) >= (decidedAtMs ?? run.startedAtMs)) return run.startedAtMs;
-  // A tag alone is one made by hand, unless this release was merged.
-  return decidedAtMs === null && isLater(facts.tag?.atMs) ? run.startedAtMs : null;
+  if (prep?.state === "MERGED" && isLater(prep.releasedAtMs)) return prep.closedAtMs ?? 0;
+  if (prep && prep.closedAtMs !== null && isLater(prep.closedAtMs)) {
+    const isDecided = prep.state === "CLOSED" || (facts.publishedAtMs ?? 0) >= prep.closedAtMs;
+    return isDecided ? prep.closedAtMs : null;
+  }
+  // Without a pull request of its own yet, a tag or a release is somebody else's. Its session goes on, and is to ask.
+  if (isRunning) return null;
+  // Released by hand: the tag alone says from when on changes count.
+  return isLater(facts.publishedAtMs) || isLater(facts.tag?.atMs) ? 0 : null;
 }
 
 function isDue({ facts, settings, isQueueBusy, nowMs }: ReleaseState, overAtMs: number): boolean {
-  const sinceMs = Math.max(facts.tag?.atMs ?? facts.publishedAtMs ?? 0, overAtMs);
+  // GitHub alone tells of a "not yet" that was said to another server.
+  const refusedAtMs = facts.prep?.state === "CLOSED" ? (facts.prep.closedAtMs ?? 0) : 0;
+  const sinceMs = Math.max(facts.tag?.atMs ?? facts.publishedAtMs ?? 0, overAtMs, refusedAtMs);
   const changes = facts.mergedAtMs.filter((atMs) => atMs > sinceMs).length;
   if (changes === 0 || (isQueueBusy && changes < settings.afterPrs * BUSY_FACTOR)) return false;
   // One that never had a release has no day to count from.
