@@ -4,6 +4,31 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
+## mulmoterminal@18.0.0 — 2026-12-27
+
+> **Setup guide:** [18.0.0 — Codex cells named by their conversation, and one 3D block gone](https://receptron.github.io/mulmoterminal/guide/en/v18.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v18.0.0.html))
+
+A small release, and a major one for a single reason: the 3D engine (`@gui-chat-plugin/shapescript` 8.43) no longer has its built-in `penguin` block, so a `.shape` file that uses it has to define the shape itself. Nothing else that worked in 17.x needs doing again.
+
+### Breaking
+
+- [#4381](https://github.com/receptron/mulmoterminal/pull/4381) — `penguin { … }` is no longer a built-in of ShapeScript (removed in receptron/gui-chat-plugins#167). `penguin { seed 1 }` is now a parse error (`Expected RBRACE but got SEED`), and `penguin` without a definition names no shape. A `define penguin { … }` of your own works as before. The range `^8.18.0` of 17.6.0 already allowed 8.43, so a recent install of 17.6.0 can have this change too.
+
+### Features
+
+- [#4375](https://github.com/receptron/mulmoterminal/pull/4375) — a Codex cell's header and roster row show the name Codex keeps for the conversation (#4367): the one from `/rename`, or the one Codex gives it itself. A `/rename` reaches the header of a running cell within a few seconds, without waiting for the turn to end. Read from `session_index.jsonl` in the Codex home of the login the session runs on. The file does not say which names are Codex's own, so both are shown; a header that showed the latest prompt now has it in the tooltip. A session note still comes first. In a remote cell a new name arrives at the end of the next turn or on a reload.
+- [#4381](https://github.com/receptron/mulmoterminal/pull/4381) — `@gui-chat-plugin/shapescript` 8.18 to 8.43. A material can take its colour, height, roughness and glow from a small GLSL function in the script, and be laid over another material; `noise` can draw cell edges for cracks and joints; surfaces can have cut-outs, thin-film colours and layered shells; a model can move as a flock (`swarm`). The definition of `presentShapeScript` grows by about a tenth. It also suggests the package's `mulmo3d` command, which a cell does not necessarily have.
+- [#4380](https://github.com/receptron/mulmoterminal/pull/4380) — formulas in the labels of a mermaid diagram are drawn in a presented document; before, the label showed `$$x^2$$`. `@mulmoclaude/accounting-plugin` 6.2, `markdown-plugin` 9.1, `markdown-utils` 4.3, `mulmoscript-plugin` 8.2, and `core` 7.16 as the lower bound.
+
+### Docs
+
+- [#4372](https://github.com/receptron/mulmoterminal/pull/4372), [#4376](https://github.com/receptron/mulmoterminal/pull/4376) — five new guide pages (#4370): working from the Overview, running things at set times, the files an agent made, Insights, and MulmoOffice.
+
+### Internal
+
+- [#4373](https://github.com/receptron/mulmoterminal/pull/4373), [#4377](https://github.com/receptron/mulmoterminal/pull/4377), [#4378](https://github.com/receptron/mulmoterminal/pull/4378), [#4379](https://github.com/receptron/mulmoterminal/pull/4379) — code that code scanning reported as duplicated is shared (#4371): the foreign-origin refusal, the `gh` calls of Insights, the export reply of the 3D tools, the two copy-a-text dialogs, the logos' frame, link drawing and the launch form's cancel button. No change in behaviour.
+- [#4374](https://github.com/receptron/mulmoterminal/pull/4374), [#4382](https://github.com/receptron/mulmoterminal/pull/4382) — dependencies updated (2026-12-27): `vue-router` 5.7.7, `vue-tsc` 3.4.5, `vue-i18n` 11.6 as the lower bound.
+
 ## mulmoterminal@17.6.0 — 2026-12-26
 
 > **Setup guide:** [17.6.0 — One screen for everything that waits for you, and work that goes on by itself](https://receptron.github.io/mulmoterminal/guide/en/v17.6.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.6.0.html))

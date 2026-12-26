@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.6.0 is out.** The new Overview gathers what every project waits for you to answer, and takes what you want done in your own words. Sessions can be closed from the phone. [Setup guide](v17.6.0.html) · 17.5.2: a remote host's launch form filters its directory chips as you type ([guide](v17.5.2.html))
+> **18.0.0 is out.** A Codex cell shows the name of its conversation, and 3D models get richer surfaces. A 3D file that uses the built-in `penguin` block needs a small fix. [Setup guide](v18.0.0.html) · 17.6.0: the Overview gathers what every project waits for you to answer ([guide](v17.6.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
