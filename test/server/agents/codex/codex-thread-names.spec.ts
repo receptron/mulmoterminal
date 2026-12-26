@@ -7,6 +7,7 @@ import {
   parseThreadNameEntry,
   foldThreadNames,
   codexHomeOf,
+  readThreadName,
   readThreadNames,
   resetThreadNameCache,
 } from "../../../../server/agents/codex/codex-thread-names.js";
@@ -129,5 +130,28 @@ describe("readThreadNames", () => {
     expect(await readThreadNames(home)).toEqual(new Map([[UUID_A, "first"]]));
     writeIndex([entry(UUID_A, "first"), entry(UUID_A, "renamed again")]);
     expect(await readThreadNames(home)).toEqual(new Map([[UUID_A, "renamed again"]]));
+  });
+
+  it("keeps two homes apart, so sessions on two logins do not answer for each other", async () => {
+    const other = mkdtempSync(path.join(tmpdir(), "mt-codex-names-other-"));
+    try {
+      writeIndex([entry(UUID_A, "first login")]);
+      writeFileSync(path.join(other, "session_index.jsonl"), `${JSON.stringify(entry(UUID_A, "second login"))}\n`);
+      expect(await readThreadName(home, UUID_A)).toBe("first login");
+      expect(await readThreadName(other, UUID_A)).toBe("second login");
+      expect(await readThreadName(home, UUID_A)).toBe("first login");
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it("tells no name apart from an index that could not be read", async () => {
+    expect(await readThreadName(home, UUID_A)).toBeNull(); // no file
+    writeIndex([entry(UUID_B, "someone else")]);
+    expect(await readThreadName(home, UUID_A)).toBeNull();
+    rmSync(indexFile());
+    expect(await readThreadName(home, UUID_B)).toBeNull(); // the file is gone, and its names with it
+    mkdirSync(indexFile());
+    expect(await readThreadName(home, UUID_B)).toBeUndefined();
   });
 });

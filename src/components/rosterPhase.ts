@@ -94,7 +94,7 @@ export const WORK_WORD: Record<WorkPhase, string> = { planning: "status.work.pla
 export interface SessionMetaView {
   lastPrompt: string | null;
   aiTitle: string | null;
-  /** The name the person gave with Claude Code's `/rename`; null for every other agent and for a cleared session. */
+  /** The conversation's name: what `/rename` gave it, or the one codex or agy wrote itself. Null for the other agents and for a cleared session. */
   customTitle: string | null;
   /** What the other Claude Code sessions on this machine call this one (#3237); null for every other agent. */
   peerName: string | null;

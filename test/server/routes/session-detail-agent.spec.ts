@@ -19,7 +19,7 @@ import express from "express";
 import { routeCall } from "../../helpers/routeCall";
 import { mountSessionRoutes } from "../../../server/routes/session-routes";
 import { projectSessionsDir } from "../../../server/session/project-dir";
-import { antigravityConversations, lastPrompts, lastResponses } from "../../../server/session/registry";
+import { antigravityConversations, codexRollouts, lastPrompts, lastResponses } from "../../../server/session/registry";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts";
 import { clearAgentTitleCache } from "../../../server/agents/agent-session-title";
 
@@ -259,6 +259,41 @@ describe("GET /api/session/:id — the exchange comes from the agent's own log",
       await writeAnnotation(SESSION, 'title:"agy only"');
       expect((await detail({ cwd, agent: "claude" })).body.customTitle).toBeNull();
       expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBeNull();
+    });
+  });
+
+  // #4367: codex keeps the name in an index beside its sessions, which it also fills with one of its own.
+  describe("codex's thread name", () => {
+    const THREAD = "9d3c2b1a-0f4e-4d6c-8b7a-1e2f3a4b5c6d";
+    const appendName = async (id: string, name: string): Promise<void> => {
+      await fs.mkdir(path.join(home, ".codex"), { recursive: true });
+      await fs.appendFile(path.join(home, ".codex", "session_index.jsonl"), line({ id, thread_name: name, updated_at: "2026-12-27T00:00:00Z" }));
+    };
+
+    it("answers it as the session's rename, and follows a later /rename", async () => {
+      await appendName(SESSION, "what codex called it");
+      expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBe("what codex called it");
+      await appendName(SESSION, "parser rewrite");
+      expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBe("parser rewrite");
+    });
+
+    it("reads the thread the session key is mapped to, not the key", async () => {
+      const mapped = { sessionId: SESSION, conversationId: THREAD, cwd, startedAt: 1 };
+      vi.spyOn(codexRollouts, "get").mockImplementation((key) => (key === SESSION ? mapped : undefined));
+      await appendName(SESSION, "the key's, never read");
+      await appendName(THREAD, "the thread's");
+      expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBe("the thread's");
+    });
+
+    it("answers none without a name, leaves it out when the index cannot be read, and never answers another agent", async () => {
+      expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBeNull();
+      await appendName(SESSION, "codex only");
+      expect((await detail({ cwd, agent: "claude" })).body.customTitle).toBeNull();
+      expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBeNull();
+      const file = path.join(home, ".codex", "session_index.jsonl");
+      await fs.rm(file);
+      await fs.mkdir(file); // opens, then fails to read (EISDIR)
+      expect((await detail({ cwd, agent: "codex" })).body).not.toHaveProperty("customTitle");
     });
   });
 
