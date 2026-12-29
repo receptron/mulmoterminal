@@ -23,7 +23,9 @@ export interface GeneratedImageStoreDeps {
 const DEFAULT_DEPS: GeneratedImageStoreDeps = {
   write: (rel, content) => artifactsFileOps.write(rel, content),
   now: () => new Date(),
-  id: () => randomUUID().slice(0, 8),
+  // The whole id: the writer replaces an existing file, so a clash would leave a path the agent
+  // was already given naming another picture.
+  id: () => randomUUID(),
 };
 
 /** Writes the picture and returns its workspace-relative path (`artifacts/images/...`), which is
