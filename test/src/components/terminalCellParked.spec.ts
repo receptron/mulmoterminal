@@ -1,9 +1,11 @@
 // The cell's rendering of "set aside" (#992). Its own file rather than more lines in
 // TerminalCell.spec.ts, which already trips the max-lines warning.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { SUNK_CELL } from "../../../src/components/cellParked";
+import { connView } from "../../../src/composables/useTerminalConnections";
+import { initialConnView } from "../../../src/composables/connViewFrames";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -14,7 +16,7 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
 }));
 
 const SESSION = "44444444-4444-4444-4444-444444444444";
-const PULSE = "animate-cell-pulse";
+const SWAY = "animate-burner-flame";
 
 interface Activity {
   working?: boolean;
@@ -50,9 +52,12 @@ function mountCell(props: { parked?: boolean; expanded?: boolean; zoomed?: boole
 }
 
 const innerClasses = (w: ReturnType<typeof mount>) => w.find(".cell-inner").classes();
-const dotClasses = (w: ReturnType<typeof mount>) => w.find(".cell-dot").classes();
+const burner = (w: ReturnType<typeof mount>) => w.get('[data-testid="cockpit-burner"]');
+const makeHot = () => connView.set("cell-1", { ...initialConnView(null), status: "connected", heatLevel: 4 });
 
 beforeEach(() => seed({}));
+
+afterEach(() => connView.clear());
 
 describe("TerminalCell parking", () => {
   it("leaves an unparked cell at full strength", async () => {
@@ -74,20 +79,27 @@ describe("TerminalCell parking", () => {
     expect(innerClasses(w)).not.toContain(SUNK_CELL);
   });
 
-  // Motion at the edge of vision is what parking is meant to stop paying for, so the dot that
-  // pulses while an agent works has to hold still — the colour stays, only the animation goes.
-  it("stops the working dot pulsing", async () => {
+  // Motion at the edge of vision is what parking is meant to stop paying for, so a strong flame has
+  // to hold still. The flame stays; only the movement goes.
+  it("holds a strong flame still, in the header and in the thumbnail", async () => {
     seed({ working: true });
-    const w = mountCell({ parked: true });
-    await flushPromises();
-    expect(dotClasses(w)).not.toContain(PULSE);
+    makeHot();
+    for (const zoomed of [false, true]) {
+      const w = mountCell({ parked: true, zoomed });
+      await flushPromises();
+      expect(burner(w).attributes("data-level")).toBe("burn");
+      expect(burner(w).html()).not.toContain(SWAY);
+    }
   });
 
-  it("still pulses when the same session is not parked", async () => {
+  it("lets it sway when the same session is not parked", async () => {
     seed({ working: true });
-    const w = mountCell();
-    await flushPromises();
-    expect(dotClasses(w)).toContain(PULSE);
+    makeHot();
+    for (const zoomed of [false, true]) {
+      const w = mountCell({ zoomed });
+      await flushPromises();
+      expect(burner(w).html()).toContain(SWAY);
+    }
   });
 
   // The accident this feature could cause: a session stopped for a permission prompt, hidden

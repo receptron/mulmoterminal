@@ -3,7 +3,14 @@ import { mount } from "@vue/test-utils";
 import { burnerOf, type Burner, type SessionEffort } from "../../../src/components/burner";
 import BurnerMark from "../../../src/components/BurnerMark.vue";
 
-const effort = (over: Partial<SessionEffort> = {}): SessionEffort => ({ status: "working", inBackground: false, activeAgents: 1, heatLevel: 0, ...over });
+const effort = (over: Partial<SessionEffort> = {}): SessionEffort => ({
+  status: "working",
+  isAgent: true,
+  inBackground: false,
+  activeAgents: 1,
+  heatLevel: 0,
+  ...over,
+});
 
 describe("burnerOf", () => {
   it.each(["idle", "blocked", "done"] as const)("shows no burner on a row that is %s, however hot", (status) => {
@@ -25,6 +32,17 @@ describe("burnerOf", () => {
   });
 });
 
+describe("burnerOf a program the user started", () => {
+  it.each([
+    [0, undefined],
+    [2, undefined],
+    [3, "burn"],
+    [4, "burn"],
+  ] as const)("shows a flame at heat %i only when it is hot", (heatLevel, level) => {
+    expect(burnerOf(effort({ isAgent: false, activeAgents: 0, heatLevel }))?.level).toBe(level);
+  });
+});
+
 describe("BurnerMark", () => {
   const mark = (burner: Burner) => mount(BurnerMark, { props: { burner } });
 
@@ -43,5 +61,24 @@ describe("BurnerMark", () => {
     const strong = mark({ level: "burn", agents: 5 }).html();
     expect(strong).toContain("animate-burner-flame");
     expect(strong).toContain("motion-reduce:animate-none");
+  });
+
+  it("holds the strong flame still for a session set aside", () => {
+    const parked = mount(BurnerMark, { props: { burner: { level: "burn", agents: 5 }, still: true } });
+    expect(parked.html()).not.toContain("animate-burner-flame");
+    expect(parked.attributes("data-level")).toBe("burn");
+  });
+
+  it("says the words it is given instead of its own", () => {
+    const named = mount(BurnerMark, { props: { burner: { level: "cook", agents: 1 }, label: "Missed" } });
+    expect([named.attributes("aria-label"), named.attributes("data-tip")]).toEqual(["Missed", "Missed"]);
+  });
+
+  it("is the flame alone where the place around it does the talking", () => {
+    const rail = mount(BurnerMark, { props: { burner: { level: "burn", agents: 30 }, decorative: true } });
+    expect(rail.attributes("aria-hidden")).toBe("true");
+    expect(rail.attributes()).not.toHaveProperty("aria-label");
+    expect(rail.attributes()).not.toHaveProperty("data-tip");
+    expect(rail.find('[data-testid="cockpit-agents"]').exists()).toBe(false);
   });
 });

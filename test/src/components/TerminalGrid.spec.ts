@@ -399,6 +399,21 @@ describe("TerminalGrid (page renderer)", () => {
       w.unmount();
     });
 
+    it("keeps the dot on an open program's row until it is hot, and holds a set-aside row's flame still", async () => {
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected" });
+      connView.set("cell-test-cell-1", { ...initialConnView(null), status: "connected", heatLevel: 4 });
+      const w = mountCockpit([cell(0, "s0"), cell(1, "s1")], 0, [
+        rosterRow(0, { status: "working", agent: "shell" }),
+        rosterRow(1, { status: "working", agent: "shell", parked: true }),
+      ]);
+      await nextTick();
+      const rows = w.findAll('[data-testid="cockpit-row"]');
+      expect(rows[0].find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+      expect(rows[0].find('[data-testid="cockpit-dot"]').exists()).toBe(true);
+      expect(rows[1].get('[data-testid="cockpit-burner"]').html()).not.toContain("animate-burner-flame");
+      w.unmount();
+    });
+
     it("follows the row's background work and its slot's CPU", async () => {
       connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected" });
       const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { status: "working", inBackground: true })]);
@@ -446,6 +461,22 @@ describe("TerminalGrid (page renderer)", () => {
       expect(w.emitted("toggle-expand")?.[0]).toEqual([1]);
       await items[0].trigger("click"); // already enlarged
       expect(w.emitted("toggle-expand")).toHaveLength(1);
+      w.unmount();
+    });
+
+    it("draws a working session's burner on its dot's place, and says it in the item's words", async () => {
+      localStorage.setItem("roster_collapsed", "1");
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", activeAgents: 30 });
+      const w = mountCockpit(cells, 0, [rosterRow(0, { status: "working", title: "first" }), rosterRow(1, { status: "blocked", title: "second" })]);
+      await nextTick();
+      const [working, blocked] = railItems(w);
+      expect(working.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
+      expect(working.find('[data-testid="cockpit-rail-dot"]').exists()).toBe(false);
+      expect(working.attributes("data-tip")).toMatch(/^first\n.*30 agents/);
+      expect(working.attributes("aria-label")).toContain("30 agents");
+      expect(blocked.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+      expect(blocked.find('[data-testid="cockpit-rail-dot"]').exists()).toBe(true);
+      connView.clear();
       w.unmount();
     });
 

@@ -19,8 +19,8 @@ import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./grid
 import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
-import { STATUS_DOT_CLASS } from "./statusDot";
-import { burnerOf, type Burner } from "./burner";
+import { burnerLabel, burnerOf, effortOfView, type Burner } from "./burner";
+import RosterRailMark from "./RosterRailMark.vue";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
 import type { RunCommand } from "./runCommand";
@@ -1906,10 +1906,14 @@ const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.
 // On the row, not on the name inside it: the row is what the keyboard focuses. The path comes first
 // because a name can be a whole prompt, and the tip clips what runs past its height.
 const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
-const rowBurner = (row: CockpitRow): Burner | null => {
-  const view = slotView(row.uid);
-  return burnerOf({ status: row.status, inBackground: row.inBackground, activeAgents: view?.activeAgents ?? 0, heatLevel: view?.heatLevel ?? 0 });
+const rowBurner = (row: CockpitRow): Burner | null =>
+  burnerOf({ status: row.status, isAgent: row.agent !== "shell", inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
+// Folded, the item itself is what the keyboard reaches, so its words carry the burner's too.
+const railStatus = (row: CockpitRow): string => {
+  const burner = rowBurner(row);
+  return burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
 };
+const railTip = (row: CockpitRow): string => (rowBurner(row) ? [row.title, railStatus(row)].filter(Boolean).join("\n") : row.title);
 
 const endRosterDrag = () => {
   dragUid.value = null;
@@ -2097,14 +2101,14 @@ function onRosterDragLeave(event: DragEvent) {
           data-testid="cockpit-rail-item"
           class="flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
-          :data-tip="row.title"
-          :aria-label="t('rowMenu.railItem', { title: row.title, status: t(rosterStatusKey(row.status, row.inBackground)) })"
+          :data-tip="railTip(row)"
+          :aria-label="t('rowMenu.railItem', { title: row.title, status: railStatus(row) })"
           @click="enlargeFromRow($event, row.uid)"
           @keydown.enter.self.prevent="enlargeFromRow($event, row.uid)"
           @keydown.space.self.prevent="enlargeFromRow($event, row.uid)"
           @contextmenu.prevent="rowMenuAt = { uid: row.uid, point: { top: $event.clientY, left: $event.clientX } }"
         >
-          <span class="h-2.5 w-2.5 rounded-full" :class="STATUS_DOT_CLASS[row.status]" aria-hidden="true" />
+          <RosterRailMark :status="row.status" :burner="rowBurner(row)" :still="row.parked" />
           <CockpitRowMenu
             hide-trigger
             :can-up="canMoveCell(cells, row.uid, -1)"
@@ -2152,6 +2156,7 @@ function onRosterDragLeave(event: DragEvent) {
             :status="row.status"
             :in-background="row.inBackground"
             :burner="rowBurner(row)"
+            :still="row.parked"
             :agent="row.agent"
             :cwd="row.cwd"
             :home="home"
