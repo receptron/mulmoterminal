@@ -1,0 +1,16 @@
+export const rosterStatusZhCN = {
+  attention: {
+    working: "运行中",
+    blocked: "等待输入",
+    done: "完成",
+    idle: "空闲",
+    background: "后台运行中",
+  },
+  /** How hard a working roster row is working (#4387). */
+  burner: {
+    simmer: "小火：只剩后台任务在运行",
+    cook: "中火：智能体正在工作",
+    burn: "大火：多个智能体同时工作，或 CPU 持续偏高",
+    withAgents: "{level}（最近一分钟活跃的智能体：{count}）",
+  },
+};

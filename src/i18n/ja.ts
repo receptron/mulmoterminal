@@ -14,6 +14,7 @@ import { screenTabsJa } from "./screenTabs/ja";
 import { requestTimeoutJa } from "./requestTimeout/ja";
 import { appLauncherJa } from "./appLauncher/ja";
 import { gridRestoreJa } from "./gridRestore/ja";
+import { rosterStatusJa } from "./rosterStatus/ja";
 import { noCellJa } from "./noCell/ja";
 import { gridDeepLinkJa } from "./gridDeepLink/ja";
 import { launchedBehindJa } from "./launchedBehind/ja";
@@ -517,13 +518,7 @@ export const ja: Messages = {
     },
   },
   status: {
-    attention: {
-      working: "実行中",
-      blocked: "入力待ち",
-      done: "完了",
-      idle: "待機",
-      background: "裏で作業中",
-    },
+    ...rosterStatusJa,
     work: {
       planning: "計画中",
       implementing: "編集中",

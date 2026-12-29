@@ -27,6 +27,7 @@ import { screenTabsEn } from "./screenTabs/en";
 import { requestTimeoutEn } from "./requestTimeout/en";
 import { appLauncherEn } from "./appLauncher/en";
 import { gridRestoreEn } from "./gridRestore/en";
+import { rosterStatusEn } from "./rosterStatus/en";
 import { noCellEn } from "./noCell/en";
 import { gridDeepLinkEn } from "./gridDeepLink/en";
 import { launchedBehindEn } from "./launchedBehind/en";
@@ -527,14 +528,7 @@ export const en = {
     },
   },
   status: {
-    /** The roster's one-word summary of a row. */
-    attention: {
-      working: "running",
-      blocked: "waiting",
-      done: "done",
-      idle: "idle",
-      background: "background",
-    },
+    ...rosterStatusEn,
     /** What a `working` row is doing right now. "editing" reads clearer than "implementing" in the
      *  tiny roster badge, which is why the word differs from the phase name. */
     work: {

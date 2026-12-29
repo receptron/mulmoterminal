@@ -19,6 +19,7 @@ import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
+import { burnerOf, type Burner } from "./burner";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
 import type { RunCommand } from "./runCommand";
@@ -1893,9 +1894,14 @@ const markAttention = (uid: number, waiting: boolean) => {
   const key = slotOf(uid);
   if (key !== null) conn.sendAttention(key, waiting);
 };
-const slotConnected = (uid: number) => {
+const slotView = (uid: number) => {
   const key = slotOf(uid);
-  return key !== null && conn.connView.get(key)?.status === "connected";
+  return key === null ? undefined : conn.connView.get(key);
+};
+const slotConnected = (uid: number) => slotView(uid)?.status === "connected";
+const rowBurner = (row: CockpitRow): Burner | null => {
+  const view = slotView(row.uid);
+  return burnerOf({ status: row.status, inBackground: row.inBackground, activeAgents: view?.activeAgents ?? 0, heatLevel: view?.heatLevel ?? 0 });
 };
 
 const endRosterDrag = () => {
@@ -2136,6 +2142,7 @@ function onRosterDragLeave(event: DragEvent) {
             :draggable="reorderable ? 'true' : undefined"
             :status="row.status"
             :in-background="row.inBackground"
+            :burner="rowBurner(row)"
             :agent="row.agent"
             :cwd="row.cwd"
             :home="home"

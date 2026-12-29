@@ -14,6 +14,7 @@ import { screenTabsZhTW } from "./screenTabs/zh-TW";
 import { requestTimeoutZhTW } from "./requestTimeout/zh-TW";
 import { appLauncherZhTW } from "./appLauncher/zh-TW";
 import { gridRestoreZhTW } from "./gridRestore/zh-TW";
+import { rosterStatusZhTW } from "./rosterStatus/zh-TW";
 import { noCellZhTW } from "./noCell/zh-TW";
 import { gridDeepLinkZhTW } from "./gridDeepLink/zh-TW";
 import { launchedBehindZhTW } from "./launchedBehind/zh-TW";
@@ -505,13 +506,7 @@ export const zhTW: Messages = {
     },
   },
   status: {
-    attention: {
-      working: "執行中",
-      blocked: "等待輸入",
-      done: "完成",
-      idle: "閒置",
-      background: "背景執行中",
-    },
+    ...rosterStatusZhTW,
     work: {
       planning: "規劃中",
       implementing: "編輯中",

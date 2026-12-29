@@ -18,6 +18,8 @@ import { textTip } from "./tipContent";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import AgentMark from "./AgentMark.vue";
+import BurnerMark from "./BurnerMark.vue";
+import type { Burner } from "./burner";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 
 const props = withDefaults(
@@ -38,10 +40,12 @@ const props = withDefaults(
     workPhase?: WorkPhase | null;
     // Working only because of the background tasks the last turn left (#3977).
     inBackground?: boolean;
+    // How hard a working session is working (#4387). Null keeps the status dot.
+    burner?: Burner | null;
     phase?: PrPhase;
     dirLength?: number;
   }>(),
-  { iconUrl: null, collection: null, workPhase: null, inBackground: false, phase: "none", dirLength: 44 },
+  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, phase: "none", dirLength: 44 },
 );
 
 const { t } = useI18n();
@@ -100,7 +104,8 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
   >
     <!-- Leads the bar, ahead of the status dot — the browser-tab position (see TerminalCell). -->
     <DirIcon :src="iconUrl" />
-    <span data-testid="cockpit-dot" class="h-2 w-2 flex-none rounded-full" :class="STATUS_DOT_CLASS[status]" aria-hidden="true" />
+    <BurnerMark v-if="burner" :burner="burner" />
+    <span v-else data-testid="cockpit-dot" class="h-2 w-2 flex-none rounded-full" :class="STATUS_DOT_CLASS[status]" aria-hidden="true" />
     <!-- Same place as the cell header's, so a row and its cell read as the same session. -->
     <CollectionMark :collection="collection" />
     <span data-testid="cockpit-badge" class="flex-none rounded-full px-1.5 py-px text-[10px] font-bold" :class="BADGE_CLASS[status]">{{ badgeWord }}</span>

@@ -75,6 +75,7 @@ import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
 import { agentScreenText } from "../session/permissionPane.js";
 import { holdOnHost } from "../session/overview/waitsOnDialog.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
+import type { AgentHook } from "../session/activity/active-agents.js";
 import { agentHeard, atStartupScreen } from "../session/agent-startup.js";
 import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
@@ -209,6 +210,7 @@ export interface AppRouteDeps extends SessionActivityDeps {
   onTurnEnded?: (sessionId: string) => void;
   /** The dialogs on record moved on from `previous` (see HookDeps). */
   noteDialogsMoved: (sessionId: string, previous: readonly OpenDialog[]) => void;
+  countAgentHook: (sessionId: string, hook: AgentHook) => void;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   /** How much of a session's output the screen capture reads (the PTY buffer's cap). */
   outputBufferLimit: number;
@@ -633,6 +635,9 @@ function mountOfficeRoutes(app: Express, deps: AppRouteDeps): void {
   mountOfficeDocumentRoutes(app, { documents: officeDocuments, isAllowedOrigin: deps.isAllowedOrigin, ...panes });
 }
 
+/** What follows a session's dialogs and its agents from its hooks. */
+const sessionWatchHooks = ({ noteDialogsMoved, countAgentHook }: AppRouteDeps) => ({ noteDialogsMoved, countAgentHook });
+
 /** What MulmoOffice's documents hear from a session's hooks, beside whoever else asked to hear. */
 function officeHooks(alsoOnTurnEnded: AppRouteDeps["onTurnEnded"]) {
   return {
@@ -694,7 +699,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
     setWaiting: deps.setWaiting,
     raiseDialog: deps.raiseDialog,
     setBackground: deps.setBackground,
-    noteDialogsMoved: deps.noteDialogsMoved,
+    ...sessionWatchHooks(deps),
     publishActivity: deps.publishActivity,
     forgetTitle: deps.forgetTitle,
     noteTitleTurn: deps.noteTitleTurn,

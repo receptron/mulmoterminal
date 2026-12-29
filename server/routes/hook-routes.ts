@@ -27,6 +27,7 @@ import {
   type TurnFacts,
 } from "../session/activity/activity-hook.js";
 import { hasTasksRunning } from "../session/activity/activity-transition.js";
+import type { AgentHook } from "../session/activity/active-agents.js";
 import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../session/activity/completion-hooks.js";
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
@@ -85,6 +86,8 @@ export interface HookDeps extends SessionActivityDeps {
   /** The dialogs on record moved on from `previous`. A dialog in a viewed cell is known only from
    *  this, since such a cell never raises `waiting` (#3895). Absent: nothing reacts to it. */
   noteDialogsMoved?: (sessionId: string, previous: readonly OpenDialog[]) => void;
+  /** Which agent of a live session a hook came from (#4387). Absent: nothing counts them. */
+  countAgentHook?: (sessionId: string, hook: AgentHook) => void;
 }
 
 // Activity hooks update a session's working / needs-attention flags. `active` (this
@@ -441,6 +444,7 @@ async function handleSessionHook(
   // pty — so tracking an id with no pty (any well-formed uuid may be posted here) would never be
   // reclaimed. A session whose pty is gone simply reports no phase, as it does before its first tool.
   if (entry) deps.noteWorkPhase(sessionId, event, toolName);
+  if (entry) deps.countAgentHook?.(sessionId, fields);
   // Cursor's token counts, taken off the RAW payload rather than the translated body: they are
   // cursor's own fields and claude has no counterpart for the translation to carry them in. The
   // only agent recorded here, because it is the only one that states its usage nowhere a badge
