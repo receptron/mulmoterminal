@@ -1915,7 +1915,8 @@ const railStatus = (row: CockpitRow): string => {
   const burner = rowBurner(row);
   return burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
 };
-const railTip = (row: CockpitRow): string => (rowBurner(row) ? [row.title, railStatus(row)].filter(Boolean).join("\n") : row.title);
+// The burner's words first: a title can be a whole prompt, and the tip clips what runs past its height.
+const railTip = (row: CockpitRow): string => (rowBurner(row) ? [railStatus(row), row.title].filter(Boolean).join("\n") : row.title);
 
 const endRosterDrag = () => {
   dragUid.value = null;
