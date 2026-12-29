@@ -417,6 +417,7 @@ export const zhCN: Messages = {
       blink: "让在等我的行闪烁",
       compact: "紧凑显示（只显示标题栏和会话名称）",
       idleOneLine: "把空闲的行缩成一行（只显示会话名称）",
+      stove: "在各行上方为每个项目显示一个炉灶（打开两个或更多项目时）",
       linesTitle: "每行的行数",
       linesHint: "每一行在截断之前显示多少。调高是拿屏幕上能放下多少个会话，去换在原地读完一个长的。",
       fields: {

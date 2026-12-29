@@ -15,4 +15,9 @@ export const rosterStatusJa = {
     burn: "強火: 多くのエージェントが同時に動いているか、CPU の高い状態が続いています",
     withAgents: "{level}(直近1分に動いたエージェント: {count})",
   },
+  /** One burner per project above the roster (#4387). */
+  stove: {
+    label: "プロジェクト",
+    needsYou: "入力待ち",
+  },
 };

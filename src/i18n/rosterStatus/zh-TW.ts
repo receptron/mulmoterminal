@@ -15,4 +15,9 @@ export const rosterStatusZhTW = {
     burn: "大火：多個代理程式同時工作，或 CPU 持續偏高",
     withAgents: "{level}（最近一分鐘活躍的代理程式：{count}）",
   },
+  /** One burner per project above the roster (#4387). */
+  stove: {
+    label: "專案",
+    needsYou: "等待你的輸入",
+  },
 };

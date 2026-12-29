@@ -15,4 +15,9 @@ export const rosterStatusKo = {
     burn: "센 불: 여러 에이전트가 동시에 작업 중이거나 CPU 사용량이 한동안 높습니다",
     withAgents: "{level} (최근 1분간 활동한 에이전트: {count})",
   },
+  /** One burner per project above the roster (#4387). */
+  stove: {
+    label: "프로젝트",
+    needsYou: "입력 대기",
+  },
 };

@@ -313,6 +313,10 @@ session's cell, in the grid and enlarged, in its thumbnail, and in the folded ro
 the tip only. A shell or a launcher keeps its dot while it is merely open and shows the red flame when it has used a lot of
 CPU for a while. A command cell always keeps its dot. The flame of a session you set aside does not move.
 
+**One burner per project.** With sessions of two or more projects open, a stove above the rows shows one burner per project,
+outlined in amber while one of its sessions waits for you. Click it to go there. See
+[One burner per project](config.html#cockpit-stove).
+
 **Gone quiet.** An hourglass beside a running session, in its row and in its cell's header, means MulmoTerminal has had no report from it for
 10 minutes or more: no tool use, no start or end of a turn. It may be stuck, or it may be waiting for something long, such as a build. It
 goes away with the next report. Restarting MulmoTerminal starts the count again.

@@ -6,6 +6,8 @@
 import type { Express, Request, Response } from "express";
 import { CLAUDE_CWD, SESSION_ID_RE } from "../config/env.js";
 import { existingWorkspaceFromQuery } from "../config/workspace.js";
+import { DIR_PROJECT_ROUTE } from "../../common/dirProject.js";
+import { projectOfDir } from "../git/dir-project.js";
 import { normalizeAgent, workspaceForRoute } from "./routeParams.js";
 import { getHeaderConfig, getIssueWorkComments } from "../config/config-routes.js";
 import { publicDirConfig, dirSoundFor, loadDirConfig, dirIconFor, dirConfigDetail, MISSING_DIR_CONFIG_DETAIL } from "../config/dir/dir-config.js";
@@ -240,6 +242,12 @@ export function mountDirRoutes(app: Express): void {
   // status. Resolves the branch's repo here (same as the header's PR button); a non-repo dir,
   // detached HEAD, or non-GitHub remote yields `none`. Read-only; the gh call is cached.
   app.get("/api/pr-phase", prPhaseHandler);
+
+  app.get(DIR_PROJECT_ROUTE, async (req, res) => {
+    const cwd = workspaceForRoute(req.query.cwd, res);
+    if (cwd === null) return;
+    res.json(await projectOfDir(cwd));
+  });
 
   app.post("/api/work-comment", workCommentHandler);
 

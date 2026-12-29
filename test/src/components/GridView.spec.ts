@@ -2990,6 +2990,37 @@ describe("GridView roster detail requests across a cell leaving and coming back"
     w.unmount();
   });
 
+  // The stove above the roster groups the rows by it (#4387).
+  it("gives each row the project of its directory, asking this machine about its own directories only", async () => {
+    localStorage.setItem(
+      "grid_v2",
+      JSON.stringify({
+        cells: [
+          { uid: 0, session: IDS.idleA, cwd: "/w" },
+          { uid: 1, session: IDS.idleB, cwd: "/w", remoteHost: "box" },
+        ],
+        expanded: 0,
+      }),
+    );
+    const asked: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+      const path = String(url);
+      if (!path.startsWith("/api/dir-project")) return realFetch(url, init);
+      asked.push(path);
+      return detailAnswer({ key: "acme/app", name: "Acme/App" });
+    }) as typeof fetch;
+    const w = mountActivated(GridView, { global: { stubs: { TerminalGrid: RelaunchStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } } });
+    await flushPromises();
+    const rows = w.findComponent(RelaunchStub).props("listRows") as Array<{ project: unknown }>;
+    expect(rows.map((row) => row.project)).toEqual([
+      { key: "acme/app", name: "Acme/App" },
+      { key: "box:/w", name: "box:/w" },
+    ]);
+    expect(asked).toEqual(["/api/dir-project?cwd=%2Fw"]);
+    w.unmount();
+  });
+
   // A settings edit announced for a directory no local cell is in fetches nothing: its colour would
   // be cached for no cell, with nothing left to retire it.
   it("fetches the colours of an edited directory only while a local cell is in it", async () => {

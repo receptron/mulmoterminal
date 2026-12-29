@@ -16,4 +16,9 @@ export const rosterStatusEn = {
     burn: "Burning: many agents at once, or high CPU for a while",
     withAgents: "{level} ({count} agents active in the last minute)",
   },
+  /** One burner per project above the roster (#4387). */
+  stove: {
+    label: "Projects",
+    needsYou: "waiting for you",
+  },
 };
