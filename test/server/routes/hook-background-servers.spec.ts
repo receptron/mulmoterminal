@@ -20,6 +20,7 @@ const { activity, ptys } = await import("../../../server/session/registry");
 const { nextActivity, nextBackgroundActivity, nextDialogActivity } = await import("../../../server/session/activity/activity-transition");
 const { endLeftoversOfOldProcess, forgetLeftovers, settleAtIdleNudge, watchLeftovers } = await import("../../../server/session/activity/turn-leftovers");
 const { buildActivitySnapshot, parseActivityState } = await import("../../../server/session/activity/activity-state");
+const { forgetClearedTranscript, forkedFromOf } = await import("../../../server/session/transcript/cleared-transcripts");
 const { activityStatus } = await import("../../../src/components/attentionStatus");
 const { notifyKindOf } = await import("../../../src/composables/notifyKind");
 type ActivityState = import("../../../src/composables/notifyKind").ActivityState;
@@ -95,7 +96,8 @@ beforeEach(async () => {
   lookAtShells.mockReset();
   await prompt();
 });
-afterEach(() => {
+afterEach(async () => {
+  await forgetClearedTranscript(ID);
   forgetLeftovers(ID);
   ptys.delete(ID);
   activity.delete(ID);
@@ -230,16 +232,21 @@ describe("a server left running", () => {
     ["compact", ["finished"]],
     ["startup", ["finished"]],
     ["fork", ["finished"]],
-  ])("tells of the turn unless the session moved to another conversation: %s", async (source, told) => {
+    ["fork, then back", ["finished"]],
+    ["resume of another", []],
+  ])("tells of the turn unless the session moved to another conversation: %s", async (how, told) => {
+    const move = (source: string, session_id: string) => post({ hook_event_name: "SessionStart", source, session_id });
     for (const unread of [false, true]) {
-      heard.length = 0;
+      await forgetClearedTranscript(ID);
       deps.setWaiting(ID, unread, "Stop");
       heard.length = 0;
       let answer: (verdicts: ShellVerdicts) => void = () => {};
       lookAtShells.mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await prompt();
       await stop([SHELL]);
-      await post({ hook_event_name: "SessionStart", source, session_id: OTHER });
+      await move(how.split(/,? /)[0] ?? "", OTHER);
+      expect(forkedFromOf(ID)).toBe(how.startsWith("fork") ? ID : undefined);
+      if (how === "fork, then back") await move("resume", ID);
       answer(SERVER);
       await settled();
       expect(now()).toMatchObject({ working: false, background: 0, unawaited: 1 });
@@ -373,10 +380,18 @@ describe("what cannot be told", () => {
     expect([status(), heard]).toEqual(["working", []]);
   });
 
-  it("is not told of again after a Stop that gives no list, which told of the turn itself", async () => {
+  it.each<[string, boolean, boolean]>([
+    ["unseen", false, false],
+    ["watched", true, false],
+    ["with an unread turn before", false, true],
+  ])("is not told of again after a Stop that gives no list, which told of the turn itself: a cell %s", async (_what, active, unread) => {
+    ptys.set(ID, fakePtyEntry({ active }));
     await stop([SHELL]);
+    if (unread) deps.setWaiting(ID, true, "Stop");
+    heard.length = 0;
     await prompt();
     await post({ hook_event_name: "Stop" });
+    expect(now()).toMatchObject({ background: 0, unawaited: 1 });
     await nudge();
     await settled();
     expect(heard).toEqual(["finished"]);

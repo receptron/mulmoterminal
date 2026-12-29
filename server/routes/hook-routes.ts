@@ -39,7 +39,7 @@ import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../s
 import { noteDialogHook, openDialogsOf } from "../session/activity/dialog-record.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
 import { SUBAGENT_STOP_EVENT, countOf, endsTurn, firedBySubagent, runningTasksOf, subagentIdOf } from "../session/activity/background-tasks.js";
-import { dropPendingResult, forgetLeftovers, settleAtIdleNudge, watchLeftovers } from "../session/activity/turn-leftovers.js";
+import { dropPendingResult, forgetLeftovers, settleAtIdleNudge, stopWaitingForEarlierTasks, watchLeftovers } from "../session/activity/turn-leftovers.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -50,7 +50,7 @@ import {
   transcriptIdOf,
   unfollowFork,
 } from "../session/transcript/cleared-transcripts.js";
-import { conversationMove, isAnotherConversation, type ConversationMove } from "../session/transcript/conversation-move.js";
+import { changesConversation, conversationMove, type ConversationMoveInput } from "../session/transcript/conversation-move.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { latestUserPrompt, readLatestResponse } from "../session/session-reads.js";
 import { notifyTaskFinished } from "../session/activity/task-push.js";
@@ -109,12 +109,13 @@ function followLeftovers(deps: HookDeps, sessionId: string, fields: HookFields, 
 function supersedeLeftovers(sessionId: string, { event, turn }: HookFields, body: Record<string, unknown>): void {
   const isTurnBoundary = startsOrEndsTurn(event, turn);
   if (isTurnBoundary) forgetLeftovers(sessionId);
-  if (isTurnBoundary || (event === "SessionStart" && isAnotherConversation(moveOf(sessionId, body)))) dropPendingResult(sessionId);
+  if (isTurnBoundary || (event === "SessionStart" && changesConversation(moveInputOf(sessionId, body)))) dropPendingResult(sessionId);
 }
 
 function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, active: boolean, fields: HookFields) {
   const { event } = fields;
   const facts: TurnFacts = { ...fields.turn, hasLeftovers: hasTasksRunning(activity.get(sessionId)) };
+  if (event === "Stop" && fields.tasks === undefined) stopWaitingForEarlierTasks(deps, sessionId);
   applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, facts), event);
   // Push regardless of `active` — the phone is elsewhere, unlike the attention beep.
   // A finished turn (Stop) and a blocked one (Notification) both reach here; the kind
@@ -279,22 +280,21 @@ async function applyHeaderHooks(deps: HookDeps, sessionId: string, event: string
   void deps.maybeGenerateTitle(sessionId, cwd);
 }
 
-const moveOf = (sessionId: string, body: Record<string, unknown>): ConversationMove =>
-  conversationMove({
-    source: body.source,
-    sessionId,
-    claudeId: claudeIdOf(body),
-    recordedSuccessor: clearedClaudeIdOf(sessionId),
-    marked: clearedTranscripts.has(sessionId),
-    recordedForkedFrom: forkedFromOf(sessionId),
-  });
+const moveInputOf = (sessionId: string, body: Record<string, unknown>): ConversationMoveInput => ({
+  source: body.source,
+  sessionId,
+  claudeId: claudeIdOf(body),
+  recordedSuccessor: clearedClaudeIdOf(sessionId),
+  marked: clearedTranscripts.has(sessionId),
+  recordedForkedFrom: forkedFromOf(sessionId),
+});
 
 // A `/clear` or an in-session `/resume` moved claude to another transcript, or a `/resume` brought
 // it back to ours (conversation-move.ts). Either way the header shows the conversation it is now in.
 async function applyConversationMove(deps: HookDeps, sessionId: string, body: Record<string, unknown>, cwd: string | undefined): Promise<void> {
   const claudeId = claudeIdOf(body);
-  const move = moveOf(sessionId, body);
-  if (isAnotherConversation(move)) deps.onConversationChanged?.(sessionId);
+  const move = conversationMove(moveInputOf(sessionId, body));
+  if (move === "mark" || move === "unmark") deps.onConversationChanged?.(sessionId);
   if (move === "mark") return clearHeaderPrompt(deps, sessionId, claudeId, cwd);
   // The same conversation under another id: the header and title still describe it (#3538). The
   // cell keeps reading what it reads now until the fork holds the conversation (#3860).

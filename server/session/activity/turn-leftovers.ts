@@ -30,9 +30,16 @@ export const LOOK_AFTER_MS: readonly number[] = [0, 5_000, 20_000, 120_000, 300_
 
 const leftovers = new Map<string, TurnLeftovers>();
 
-/** A new turn began, or the session is gone. */
+/** A new turn began. */
 export function forgetLeftovers(sessionId: string): void {
   leftovers.delete(sessionId);
+}
+
+/** The session is gone. Not persisted, as a reap persists nothing: it also runs while the server shuts down. */
+export function endLeftovers(sessionId: string): void {
+  forgetLeftovers(sessionId);
+  const record = activity.get(sessionId);
+  if (record?.resultPending) activity.set(sessionId, { ...record, resultPending: false });
 }
 
 function store(sessionId: string, record: Activity): void {
@@ -104,6 +111,12 @@ export async function settleAtIdleNudge(deps: LeftoverDeps, sessionId: string, p
   const left = leftovers.get(sessionId);
   if (left) return settle(deps, sessionId, left, true);
   finishTurn(deps, sessionId, push, background + unawaited);
+}
+
+/** A Stop that gives no list is told of at once, so what an earlier one left is not waited for any longer. */
+export function stopWaitingForEarlierTasks(deps: LeftoverDeps, sessionId: string): void {
+  const { background = 0, unawaited = 0 } = activity.get(sessionId) ?? {};
+  if (background > 0) deps.setBackground(sessionId, 0, "Stop", background + unawaited);
 }
 
 /** A new process was started under this id: the tasks of the old one are not its own. */

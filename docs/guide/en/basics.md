@@ -261,7 +261,7 @@ both ends.
 > dot that holds still instead of pulsing, and the dot's tooltip and the roster badge say **working in the
 > background**. The finished colour and the sound wait until the last of that work has reported back.
 > **A server is not waited for.** A background command that listens on a TCP port, such as a dev server, never reports
-> back, so with only servers left the cell turns to finished once they are up. Where a server cannot be told apart, as on
+> back, so with only servers left the cell turns to finished once they are up, unless one takes several minutes to start. Where a server cannot be told apart, as on
 > Windows, a cell with only background commands left turns to finished about a minute after the turn, server or not.
 > A comment watch on a claude.ai artifact is not such work: a cell with only that left reads finished.
 

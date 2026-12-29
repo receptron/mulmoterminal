@@ -33,8 +33,6 @@ export function runningTasksOf(value: unknown): RunningTasks | undefined {
   return { shells, others: running.length - shells.length };
 }
 
-export const NO_TASKS: RunningTasks = { shells: [], others: 0 };
-
 export const countOf = (tasks: RunningTasks | undefined): number | undefined => tasks && tasks.shells.length + tasks.others;
 
 /** What Claude Code calls the end of a subagent. */

@@ -39,6 +39,7 @@ Every running entry of a Stop's `background_tasks` is treated as work the user w
 ## Accepted
 
 - A test run that opens a port for a moment can read as done early. The turn that reports its result says done again.
+- A server that opens its port after the last timed look keeps its cell working until the next turn. Polling for ever was not worth it.
 - After a server restart what the Stop left is not known, subagents included, so the idle nudge reads as "cannot tell".
 - A turn that was left running by the version before this one has no `resultPending`: its cell goes idle at the nudge, once.
 

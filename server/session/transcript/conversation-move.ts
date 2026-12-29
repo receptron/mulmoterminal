@@ -18,9 +18,6 @@
 
 export type ConversationMove = "mark" | "follow" | "unfollow" | "unmark" | "none";
 
-/** The cell shows another conversation after it. A fork, and the way back from one, go on with the same. */
-export const isAnotherConversation = (move: ConversationMove): boolean => move === "mark" || move === "unmark";
-
 export interface ConversationMoveInput {
   /** The SessionStart payload's `source`, unchecked. */
   source: unknown;
@@ -55,4 +52,10 @@ export function conversationMove(input: ConversationMoveInput): ConversationMove
   if (input.source === "resume") return resumeMove(input);
   if (input.source === "fork") return forkMove(input);
   return "none";
+}
+
+/** Whether the cell shows another conversation after it. A fork, and the way back from one, go on with the same. */
+export function changesConversation(input: ConversationMoveInput): boolean {
+  const move = conversationMove(input);
+  return move === "mark" || (move === "unmark" && input.recordedForkedFrom !== input.sessionId);
 }
