@@ -7,7 +7,7 @@
 - **A project is a repository**, by the rule the Overview uses (`repoOfDir`): the remote names it, so clones and worktrees are one.
   With no remote on a git host, worktrees still count towards their clone, through the git directory they share. The Overview keeps
   treating those as separate; changing it is not part of this.
-- **The browser asks once per directory** (`GET /api/dir-project`). Until the answer comes the row is in no project, so worktrees do
+- **The browser asks once per directory** (`GET /api/dir-project`), and again when the answer is ten minutes old, as the server does. Until the answer comes the row is in no project, so worktrees do
   not appear as projects of their own and then merge. When the server cannot say, the directory stands for itself and is asked again.
 - **A click goes to the session waiting for the user, else the hottest, else one that finished, else the first.** Among equals it
   takes the one after the enlarged session, so a second click does not do nothing.

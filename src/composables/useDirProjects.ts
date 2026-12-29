@@ -1,11 +1,11 @@
 import { reactive, watch } from "vue";
-import { DIR_PROJECT_ROUTE, isProjectRepo, type ProjectRepo } from "../../common/dirProject";
+import { DIR_PROJECT_ROUTE, DIR_PROJECT_TTL_MS, isProjectRepo, type ProjectRepo } from "../../common/dirProject";
 import { latestRequests, staleCacheKeys } from "../components/rosterCache";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
-/** Which project each directory belongs to, asked once per directory: a repository's remote almost never changes. */
+/** Which project each directory belongs to, asked again only when the answer is old. */
 export function useDirProjects(dirsInUse: () => ReadonlySet<string>) {
-  const answered = reactive(new Map<string, ProjectRepo>());
+  const answered = reactive(new Map<string, { project: ProjectRepo; atMs: number }>());
   // Shown while the server cannot say, and asked again on the next refresh.
   const assumed = reactive(new Map<string, ProjectRepo>());
   const pending = new Set<string>();
@@ -21,15 +21,20 @@ export function useDirProjects(dirsInUse: () => ReadonlySet<string>) {
     }
   };
 
+  const isFresh = (cwd: string): boolean => {
+    const known = answered.get(cwd);
+    return known !== undefined && performance.now() - known.atMs < DIR_PROJECT_TTL_MS;
+  };
+
   const seed = async (cwd: string): Promise<void> => {
-    if (answered.has(cwd) || pending.has(cwd)) return;
+    if (isFresh(cwd) || pending.has(cwd)) return;
     const request = requests.begin(cwd);
     pending.add(cwd);
     const project = await ask(cwd);
     // First: one that left and came back is asked about again, and that request is the pending one.
     if (!requests.isLatest(cwd, request)) return;
     pending.delete(cwd);
-    if (project) answered.set(cwd, project);
+    if (project) answered.set(cwd, { project, atMs: performance.now() });
     else assumed.set(cwd, { key: cwd, name: cwd });
   };
 
@@ -44,5 +49,5 @@ export function useDirProjects(dirsInUse: () => ReadonlySet<string>) {
 
   const refresh = (): void => dirsInUse().forEach((cwd) => void seed(cwd));
 
-  return { of: (cwd: string): ProjectRepo | undefined => answered.get(cwd) ?? assumed.get(cwd), refresh };
+  return { of: (cwd: string): ProjectRepo | undefined => answered.get(cwd)?.project ?? assumed.get(cwd), refresh };
 }

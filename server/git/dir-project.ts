@@ -1,11 +1,10 @@
 // Which project a directory belongs to: clones and worktrees of one repository are one project.
 import path from "node:path";
-import type { ProjectRepo } from "../../common/dirProject.js";
+import { DIR_PROJECT_TTL_MS, type ProjectRepo } from "../../common/dirProject.js";
 import { repoForDir, type DirRepo } from "./forge-support.js";
 import { sharedGitDir } from "./worktree-identity.js";
 
-// A directory's remote almost never changes, and the overview is read every few seconds.
-const REPO_TTL_MS = 10 * 60_000;
+// Kept, for the overview is read every few seconds.
 const repos = new Map<string, { atMs: number; repo: Promise<ProjectRepo | null> }>();
 
 // A remote on a forge this app cannot act on still says which repository it is, but not whether that server
@@ -19,7 +18,7 @@ function projectRepoOf(found: DirRepo | null): ProjectRepo | null {
 
 export function forgetExpiredRepos(nowMs: number): void {
   repos.forEach(({ atMs }, dir) => {
-    if (nowMs - atMs >= REPO_TTL_MS) repos.delete(dir);
+    if (nowMs - atMs >= DIR_PROJECT_TTL_MS) repos.delete(dir);
   });
 }
 

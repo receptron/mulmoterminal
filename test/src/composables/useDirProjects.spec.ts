@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
 import { flushPromises } from "@vue/test-utils";
+import { DIR_PROJECT_TTL_MS } from "../../../common/dirProject";
 import { useDirProjects } from "../../../src/composables/useDirProjects";
 
 const APP = { key: "acme/app", name: "Acme/App" };
@@ -24,6 +25,7 @@ const inGrid = (...dirs: string[]) => {
 
 beforeEach(() => vi.stubGlobal("fetch", fetched));
 afterEach(() => {
+  vi.useRealTimers();
   scope?.stop();
   vi.unstubAllGlobals();
   fetched.mockReset();
@@ -89,5 +91,27 @@ describe("useDirProjects (#4387)", () => {
     answers[1]?.(OTHER);
     await flushPromises();
     expect(projects.of("/a")).toEqual(OTHER);
+  });
+
+  it("asks again once an answer is ten minutes old, and shows it until a newer one comes", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    answer(APP);
+    const { projects } = inGrid("/a");
+    projects.refresh();
+    await flushPromises();
+    answer({ error: "busy" }, false);
+    vi.advanceTimersByTime(DIR_PROJECT_TTL_MS - 1);
+    projects.refresh();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    projects.refresh();
+    expect(projects.of("/a")).toEqual(APP);
+    await flushPromises();
+    expect(projects.of("/a")).toEqual(APP);
+    answer(OTHER);
+    projects.refresh();
+    await flushPromises();
+    expect(projects.of("/a")).toEqual(OTHER);
+    expect(fetched).toHaveBeenCalledTimes(3);
   });
 });
