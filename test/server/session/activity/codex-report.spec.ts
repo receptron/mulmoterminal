@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("a codex rollout that grows", () => {
-  it("is reported for its session, and what it already held is not", async () => {
+  it("is reported for its session, with no turn boundary in it", async () => {
     const file = path.join(dir, "rollout.jsonl");
     writeFileSync(file, record);
     const noteReport = vi.fn();
@@ -39,10 +39,14 @@ describe("a codex rollout that grows", () => {
         hooksComeHere: () => true,
       },
     );
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    appendFileSync(file, record);
-    await vi.waitFor(() => expect(noteReport).toHaveBeenCalled(), { timeout: 5000 });
-    expect(noteReport.mock.calls).toEqual([[ID]]);
+    // Again and again: an append that comes before the watch has taken the file's size is skipped as history.
+    await vi.waitFor(
+      () => {
+        appendFileSync(file, record);
+        expect(noteReport).toHaveBeenCalledWith(ID);
+      },
+      { timeout: 5000, interval: 200 },
+    );
     expect(setWorking).not.toHaveBeenCalled();
   });
 });

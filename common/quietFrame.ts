@@ -1,5 +1,4 @@
-// The `quiet` frame: whether a session has reported nothing for a while (#4387). It says so whatever
-// the session is doing; the browser shows it only on one that reads as running.
+// The `quiet` frame: whether a running session has reported nothing for a while (#4387).
 import { isRecord } from "./isRecord.js";
 
 export const QUIET_AFTER_MINUTES = 10;

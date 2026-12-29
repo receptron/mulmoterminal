@@ -47,8 +47,23 @@ it("forgets them when another page takes the session over, which never measures 
   ws?.onmessage?.({ data: JSON.stringify({ type: "agents", count: 7 }) });
   ws?.onmessage?.({ data: JSON.stringify({ type: "quiet", quiet: true }) });
   ws?.onmessage?.({ data: JSON.stringify({ type: "superseded" }) });
+  expect(conn.connView.get(KEY)).toMatchObject({ heatLevel: 0, activeAgents: 0, isSilent: false });
   ws?.onclose?.();
   vi.advanceTimersByTime(RECONNECTED_MS);
   expect(FakeWebSocket.instances.at(-1)).toBe(ws);
   expect(conn.connView.get(KEY)).toMatchObject({ isElsewhere: true, heatLevel: 0, activeAgents: 0, isSilent: false });
+});
+
+it("starts them over for a socket the slot opens in place of one still connected", () => {
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  const target = { sessionId: "s", cwd: "/w", devTerminal: false, command: null, launcher: null };
+  conn.attach(KEY, target, {}, document.createElement("div"));
+  const ws = FakeWebSocket.instances.at(-1);
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify({ type: "heat", level: 4, finale: false }) });
+  ws?.onmessage?.({ data: JSON.stringify({ type: "agents", count: 7 }) });
+  ws?.onmessage?.({ data: JSON.stringify({ type: "quiet", quiet: true }) });
+  conn.retarget(KEY, { ...target, sessionId: "other" });
+  expect(FakeWebSocket.instances.at(-1)).not.toBe(ws);
+  expect(conn.connView.get(KEY)).toMatchObject({ heatLevel: 0, activeAgents: 0, isSilent: false });
 });

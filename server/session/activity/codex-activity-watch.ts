@@ -119,7 +119,8 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
       heldEnd = undefined;
       continue;
     }
-    deps.onAppended?.();
+    // Its session may have been closed and opened again during the read.
+    if (deps.isAlive()) deps.onAppended?.();
     const taken = takeCompleteLines(pending, slice);
     pending = taken.pending;
     offset = range.to;

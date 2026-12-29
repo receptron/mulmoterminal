@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createQuietWatch } from "../../../../server/session/activity/quiet-watch";
 import { QUIET_AFTER_MINUTES } from "../../../../common/quietFrame";
 
@@ -9,8 +9,11 @@ function harness() {
   const clock = { nowMs: 0 };
   const live = new Map<string, object | null>([["a", {}]]);
   const published: [string, boolean][] = [];
+  const facts = { running: true, unopened: false };
   const watch = createQuietWatch({
     liveSessions: () => live,
+    runsUnopened: () => facts.unopened,
+    isRunning: () => facts.running,
     publish: (id, quiet) => published.push([id, quiet]),
     now: () => clock.nowMs,
   });
@@ -19,7 +22,7 @@ function harness() {
     watch.tick();
     return published.at(-1)?.[1];
   };
-  return { watch, clock, live, published, tickAt };
+  return { watch, clock, live, facts, published, tickAt };
 }
 
 describe("quiet watch", () => {
@@ -87,5 +90,49 @@ describe("quiet watch", () => {
     expect(h.watch.trackedSessionCount()).toBe(0);
     h.live.set("a", {});
     expect(h.tickAt(LIMIT_MS + 1000)).toBe(false);
+  });
+
+  it("never calls a session quiet that is not running, and goes on counting for when it is", () => {
+    const h = harness();
+    h.watch.note("a");
+    h.facts.running = false;
+    expect(h.tickAt(LIMIT_MS)).toBe(false);
+    h.facts.running = true;
+    expect(h.tickAt(LIMIT_MS + 1000)).toBe(true);
+    h.facts.running = false;
+    expect(h.tickAt(LIMIT_MS + 2000)).toBe(false);
+  });
+
+  it("keeps counting for one that lost its terminal and runs on in tmux", () => {
+    const h = harness();
+    const socket = {};
+    h.watch.note("a");
+    h.live.delete("a");
+    h.facts.unopened = true;
+    h.tickAt(LIMIT_MS / 2);
+    h.live.set("a", socket);
+    h.facts.unopened = false;
+    expect(h.tickAt(LIMIT_MS)).toBe(true);
+  });
+});
+
+describe("the quiet watch's clock", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("looks by itself between start and stop, and does not follow the wall clock", () => {
+    vi.useFakeTimers();
+    const publish = vi.fn();
+    const socket = {};
+    const watch = createQuietWatch({ liveSessions: () => new Map([["a", socket]]), runsUnopened: () => false, isRunning: () => true, publish });
+    watch.start();
+    vi.advanceTimersByTime(LIMIT_MS);
+    vi.setSystemTime(0);
+    vi.advanceTimersByTime(10_000);
+    expect(publish.mock.calls).toEqual([
+      ["a", false],
+      ["a", true],
+    ]);
+    watch.stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

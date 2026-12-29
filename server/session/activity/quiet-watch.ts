@@ -1,4 +1,4 @@
-// Which sessions have reported nothing for a while (#4387), told to each session's browser when it changes.
+// Which running sessions have reported nothing for a while (#4387), told to each session's browser when it changes.
 // A report is a hook, or a record codex adds to its rollout. Terminal output is not one: an agent's
 // spinner writes for as long as it waits.
 import { QUIET_AFTER_MINUTES } from "../../../common/quietFrame.js";
@@ -10,13 +10,19 @@ const DEFAULT_INTERVAL_MS = 5000;
 export interface QuietWatchDeps {
   /** Every live session, with its browser's socket or null when none is attached. */
   liveSessions: () => ReadonlyMap<string, object | null>;
+  /** It goes on in tmux though its terminal here is gone. */
+  runsUnopened: (id: string) => boolean;
+  /** Whether it reads as running. Only then is it called quiet: its status reaches the browser another way, so a
+   *  turn could otherwise start there with the silence of the idle time before it. */
+  isRunning: (id: string) => boolean;
   publish: (id: string, quiet: boolean) => void;
   now?: () => number;
   intervalMs?: number;
 }
 
 export function createQuietWatch(deps: QuietWatchDeps) {
-  const now = deps.now ?? Date.now;
+  // Not the wall clock, which can be set back.
+  const now = deps.now ?? (() => performance.now());
   const lastReportAt = new Map<string, number>();
   const published = new Map<string, { socket: object; quiet: boolean }>();
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -26,14 +32,14 @@ export function createQuietWatch(deps: QuietWatchDeps) {
       published.delete(id);
       return;
     }
-    const quiet = nowMs - (lastReportAt.get(id) ?? nowMs) >= QUIET_AFTER_MS;
+    const quiet = deps.isRunning(id) && nowMs - (lastReportAt.get(id) ?? nowMs) >= QUIET_AFTER_MS;
     const last = published.get(id);
     if (last?.socket === socket && last.quiet === quiet) return;
     published.set(id, { socket, quiet });
     deps.publish(id, quiet);
   };
 
-  // Told at once: left to the next tick, a turn started after a long idle would show the mark.
+  // Told at once: left to the next tick, the mark would outlive the silence.
   const note = (id: string): void => {
     const nowMs = now();
     lastReportAt.set(id, nowMs);
@@ -43,7 +49,8 @@ export function createQuietWatch(deps: QuietWatchDeps) {
   function tick(): void {
     const nowMs = now();
     const live = deps.liveSessions();
-    [lastReportAt, published].forEach((record) => [...record.keys()].filter((id) => !live.has(id)).forEach((id) => record.delete(id)));
+    [...published.keys()].filter((id) => !live.has(id)).forEach((id) => published.delete(id));
+    [...lastReportAt.keys()].filter((id) => !live.has(id) && !deps.runsUnopened(id)).forEach((id) => lastReportAt.delete(id));
     live.forEach((socket, id) => {
       // First seen, after a restart included: when it last reported is not known, so it counts from here.
       if (!lastReportAt.has(id)) lastReportAt.set(id, nowMs);

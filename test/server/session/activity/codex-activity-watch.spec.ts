@@ -181,6 +181,20 @@ describe("watchCodexActivity", () => {
     expect(reads).toBe(2);
   });
 
+  it("does not say the rollout grew once its client was lost during the read", async () => {
+    let isAlive = true;
+    const h = harness("", false);
+    h.appendAt(1, complete());
+    let grew = 0;
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      isAlive = false;
+      return h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, isAlive: () => isAlive, onAppended: () => (grew += 1) });
+    expect(grew).toBe(0);
+    expect(h.boundaries).toEqual(["completed"]);
+  });
+
   // The read finds less than the size said, and by the next poll the file has grown past that size again.
   it.each([
     ["the skipped content", { initial: "\n".repeat(1000), atFirstPoll: null, failAt: 1, isReattach: true }, ["started"]],

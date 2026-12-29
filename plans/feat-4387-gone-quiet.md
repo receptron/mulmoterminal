@@ -7,10 +7,12 @@
 - **Every agent that can read as running reports one of the two.** Grok and muse report neither and never read as
   running, so there is nothing to mark. A shell or launcher reads as working while it is open and never reports, so it is
   left out by name (`isAgent`).
-- **The server says silence, the browser decides the mark**: the `quiet` frame ignores the status, and `hasGoneQuiet` shows
-  the mark only on a session that reads as running. A report is told at once rather than on the next tick, or a turn
-  started after a long idle would show the mark for a moment.
-- **Counted from when the server first saw the session**, since a restart forgets when it last reported.
+- **Only a session that reads as running is called quiet**, by the server as well as by `hasGoneQuiet` in the browser. The
+  status reaches the browser by another connection than the `quiet` frame, so silence said of an idle session could
+  still be there when its next turn starts. The count goes on while it is idle or its terminal is lost.
+- **A hook counts as it arrives**, before anything it sets off, and also for a session with no terminal here.
+- **Counted from when the server first saw the session**, since a restart of the server forgets when it last reported,
+  and afresh when the session's program is started anew.
 - **A hint**: an hourglass without a colour or motion of its own, and words that name the harmless reason too. Background work alone
   counts as running and can be marked.
 

@@ -58,7 +58,9 @@ import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
-import { ptys, publishedRowsHydrated } from "./session/registry.js";
+import { activity, ptys, publishedRowsHydrated } from "./session/registry.js";
+import { runsUnopenedOnHost } from "./session/agents-at-work.js";
+import { readsAsRunning } from "./session/activity/activity-transition.js";
 import { waitsOnDialog } from "./session/overview/waitsOnDialog.js";
 import { agentScreenText } from "./session/permissionPane.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
@@ -239,6 +241,8 @@ activeAgents.start();
 // Which sessions have reported nothing for a while, told to their browser (#4387).
 const quietWatch = createQuietWatch({
   liveSessions: () => new Map([...ptys].map(([id, entry]) => [id, entry.ws ?? null] as const)),
+  runsUnopened: runsUnopenedOnHost,
+  isRunning: (id) => readsAsRunning(activity.get(id)),
   publish: (id, quiet) => {
     const frame: QuietFrame = { type: "quiet", quiet };
     sendFrame(ptys.get(id)?.ws, frame);
@@ -500,10 +504,8 @@ const startSavedWork = mountAppRoutes(app, {
   raiseDialog,
   setBackground,
   noteDialogsMoved,
-  countAgentHook: (id, hook) => {
-    activeAgents.note(id, hook);
-    quietWatch.note(id);
-  },
+  countAgentHook: activeAgents.note,
+  noteReport: quietWatch.note,
   publishActivity,
 });
 
