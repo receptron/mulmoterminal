@@ -15,7 +15,6 @@ const { notifyTaskFinished, latestUserPrompt, failPendingTranslation } = vi.hois
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxKill: vi.fn(() => "ended"),
-  tmuxKillSession: vi.fn(() => true),
   tmuxClearStartupMark: vi.fn(async () => {}),
 }));
 // Its escalation would signal the process the spec runs in.
@@ -35,7 +34,7 @@ vi.mock("../../../server/session/session-reads.js", async (importOriginal) => ({
 
 const { mountHookRoute } = await import("../../../server/routes/hook-routes");
 const { endTmuxSession } = await import("../../../server/infra/process/tmux-routes");
-const { tmuxKill, tmuxKillSession } = await import("../../../server/infra/process/tmux.js");
+const { tmuxKill } = await import("../../../server/infra/process/tmux.js");
 const { createSessionLifecycle } = await import("../../../server/session/lifecycle");
 const { registerClaudeCompletionHook, unregisterCompletionHook } = await import("../../../server/session/activity/completion-hooks");
 const { noteRestoredWorking, restoredWorkingAt } = await import("../../../server/session/activity/restored-working");
@@ -350,8 +349,28 @@ describe("a session with no terminal here that is ended", () => {
     expect(openDialogsOf(ID)).toEqual([]);
   });
 
+  it("is ended too when it went just before the kill", async () => {
+    vi.mocked(tmuxKill).mockReturnValueOnce("absent");
+    await post(ASKED);
+    expect(endOrphan(ID)).toBe(false);
+    expect(openDialogsOf(ID)).toEqual([]);
+    activity.delete(ID);
+    lastPrompts.delete(ID);
+    forgetCalls();
+    await post(IDLE);
+    expectNothing();
+  });
+
+  // Prompts are looked up by the id Claude gave itself before the conversation the mark names.
+  it("is not read by the id of the claude that ran, once a fork moved it", async () => {
+    claudeSessionIds.set(ID, ID);
+    endOrphan(ID);
+    await post({ hook_event_name: "SessionStart", source: "fork", session_id: NEXT });
+    expect([clearedClaudeIdOf(ID), claudeSessionIds.has(ID)]).toEqual([NEXT, false]);
+  });
+
   it("keeps it, and its hooks count, when tmux did not end it", async () => {
-    vi.mocked(tmuxKillSession).mockReturnValueOnce(false);
+    vi.mocked(tmuxKill).mockReturnValueOnce("unknown");
     await post(ASKED);
     expect(endOrphan(ID)).toBe(false);
     expect(openDialogsOf(ID)).toHaveLength(1);

@@ -10,7 +10,6 @@ import { activity, activityStateHydrated, ptys } from "../../../server/session/r
 
 vi.mock("../../../server/infra/process/tmux.js", () => ({
   tmuxKill: vi.fn(() => "ended"),
-  tmuxKillSession: vi.fn(() => true),
   tmuxAgentsHeld: vi.fn(),
 }));
 vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({

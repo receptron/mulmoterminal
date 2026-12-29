@@ -274,7 +274,6 @@ async function clearHeaderPrompt(deps: HookDeps, sessionId: string, claudeId: st
 function forgetShownConversation(deps: HookDeps, sessionId: string): void {
   lastPrompts.delete(sessionId);
   lastResponses.delete(sessionId);
-  claudeSessionIds.delete(sessionId);
   deps.forgetTitle(sessionId);
 }
 
