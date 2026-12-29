@@ -4,6 +4,7 @@ import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import { h, nextTick, type VNode } from "vue";
 import TerminalGrid, { type CockpitRow } from "../../../src/components/TerminalGrid.vue";
 import { rosterRow } from "./rosterRow";
+import { rosterRow as buildRosterRow, type RosterLookups } from "../../../src/components/rosterRow";
 import type { Cell } from "../../../src/components/gridTabs.js";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import { setCockpitLines } from "../../../src/composables/cockpitLines";
@@ -1029,7 +1030,14 @@ describe("grid cockpit (list view)", () => {
       setCockpitIdleOneLine(false);
       setCockpitCompact(false);
     });
-    const texts = { memo: "mine", summary: "s", prompt: "p", response: "r", title: "mine", cwd: "/repo/shop" };
+    const NOTHING_KNOWN: RosterLookups = {
+      meta: () => undefined,
+      chrome: () => undefined,
+      phase: () => undefined,
+      status: () => undefined,
+      inBackground: () => undefined,
+    };
+    const texts = { memo: "mine", summary: "s", prompt: "p", response: "r", name: "mine", title: "mine", cwd: "/repo/shop" };
     const rowsFor = async (statuses: CockpitRow["status"][]) => {
       const uids = statuses.map((_, i) => i);
       const w = mountCockpit(
@@ -1048,9 +1056,11 @@ describe("grid cockpit (list view)", () => {
       setCockpitCompact(compact);
       const rows = await rowsFor(["idle", "idle", "working", "blocked", "done"]);
       expect(rows.map(isOneLine)).toEqual([true, true, false, false, false]);
-      const dir = (i: number) => rows[i].get('[data-testid="cockpit-dir"]').text();
-      expect(dir(1)).toBe("mine");
-      expect(dir(2)).toContain("shop");
+      expect(rows.map((row) => row.find('[data-testid="cockpit-name"]').exists())).toEqual([true, true, false, false, false]);
+      expect(rows[1].get('[data-testid="cockpit-name"]').text()).toBe("mine");
+      expect(rows[2].get('[data-testid="cockpit-dir"]').text()).toContain("shop");
+      // On the row itself, which is what the keyboard focuses.
+      expect(rows.map((row) => row.attributes("data-tip"))).toEqual(["mine\n/repo/shop", "mine\n/repo/shop", undefined, undefined, undefined]);
       expect(rows[1].get('[data-testid="cockpit-badge"]').text()).toBe("idle");
       expect(rows[1].get('[data-testid="cockpit-badge"]').classes()).toEqual(["sr-only"]);
     });
@@ -1069,8 +1079,10 @@ describe("grid cockpit (list view)", () => {
 
     it("shows the directory when the session has no name yet", async () => {
       setCockpitIdleOneLine(true);
-      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { ...texts, title: "", status: "idle" })]);
+      const w = mountCockpit([cell(0, "s0")], 0, [buildRosterRow(cell(0, "s0", "/repo/shop"), NOTHING_KNOWN)]);
       await nextTick();
+      expect(isOneLine(w.get('[data-testid="cockpit-row"]'))).toBe(true);
+      expect(w.find('[data-testid="cockpit-name"]').exists()).toBe(false);
       expect(w.get('[data-testid="cockpit-dir"]').text()).toContain("shop");
       expect(w.get('[data-testid="cockpit-badge"]').classes()).not.toContain("sr-only");
     });

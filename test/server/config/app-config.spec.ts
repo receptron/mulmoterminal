@@ -919,6 +919,12 @@ describe("mergeConfigUpdate", () => {
     ...over,
   });
 
+  it("keeps the roster-row settings through a save of something else, and changes one at a time", () => {
+    const set = { cockpitLines: { summary: 6, prompt: 1, response: 9 }, cockpitCompact: true, cockpitIdleOneLine: true };
+    expect(mergeConfigUpdate(baseConfig(set), { chips: ["git"] })).toMatchObject(set);
+    expect(mergeConfigUpdate(baseConfig(set), { cockpitIdleOneLine: false })).toMatchObject({ ...set, cockpitIdleOneLine: false });
+  });
+
   it("applies a field present in the body", () => {
     expect(mergeConfigUpdate(baseConfig(), { chips: ["git", "diff"] }).chips).toEqual(["git", "diff"]);
   });

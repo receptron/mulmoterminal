@@ -131,6 +131,7 @@ export interface CockpitRow {
   prompt: string | null; // current user prompt
   response: string | null; // tail of the agent's latest reply
   fallback: string | null; // label when there's no prompt/summary yet (launcher/command name)
+  name: string | null; // the session's name, or null when it has none yet
   title: string; // the one line a compact row keeps (#3270): the session's name, in the cell header's tiers
   phase: PrPhase; // the branch's PR workflow phase (`none` until a PR exists)
   workPhase: WorkPhase | null; // planning vs editing while working; null when unknown / not working
@@ -1902,6 +1903,8 @@ const slotView = (uid: number) => {
 const slotConnected = (uid: number) => slotView(uid)?.status === "connected";
 // The enlarged row too: its terminal is beside the list, and a row that grew when clicked would move the others.
 const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.status === "idle";
+// On the row, not on the name inside it: the row is what the keyboard focuses.
+const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.name, row.cwd].filter(Boolean).join("\n") : undefined);
 const rowBurner = (row: CockpitRow): Burner | null => {
   const view = slotView(row.uid);
   return burnerOf({ status: row.status, inBackground: row.inBackground, activeAgents: view?.activeAgents ?? 0, heatLevel: view?.heatLevel ?? 0 });
@@ -2127,6 +2130,7 @@ function onRosterDragLeave(event: DragEvent) {
           role="button"
           :tabindex="0"
           data-testid="cockpit-row"
+          :data-tip="oneLineTip(row)"
           class="flex shrink-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-lg border px-2.5 py-2 text-left text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4a9eff]"
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
           @click="enlargeFromRow($event, row.uid)"
@@ -2142,7 +2146,7 @@ function onRosterDragLeave(event: DragEvent) {
           <CockpitHeader
             class="-mx-2.5 -mt-2"
             :class="[isOneLine(row) ? '-mb-2' : '', reorderable ? 'cursor-grab active:cursor-grabbing' : '']"
-            :name="isOneLine(row) ? row.title : null"
+            :name="isOneLine(row) ? row.name : null"
             :draggable="reorderable ? 'true' : undefined"
             :status="row.status"
             :in-background="row.inBackground"

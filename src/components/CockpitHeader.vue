@@ -14,7 +14,7 @@ import { CELL_DIR_PATH, DIR_TRUNCATE_FRONT } from "./cellChromeClasses";
 import { headerStyleFor } from "./cellHeaderStyle";
 import { HOVER_TIP_ID, useHoverTipAnchor } from "../composables/useHoverTip";
 import { phaseDisplay, WORK_WORD, type PrPhase, type WorkPhase } from "./rosterPhase";
-import { textTip, type TipContent } from "./tipContent";
+import { textTip } from "./tipContent";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import AgentMark from "./AgentMark.vue";
@@ -44,8 +44,8 @@ const props = withDefaults(
     burner?: Burner | null;
     phase?: PrPhase;
     dirLength?: number;
-    // The session's name, shown in place of the directory by a row that is this bar alone (#4387).
-    // The directory then stays in the tint, the icon and the tip.
+    // The session's name, shown in place of the directory by a row that is this bar alone (#4387). The
+    // directory is then the row's to tell, in its tip.
     name?: string | null;
   }>(),
   { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, phase: "none", dirLength: 44, name: null },
@@ -83,11 +83,7 @@ const {
   show: showPhaseTip,
   hide: hidePhaseTip,
 } = useHoverTipAnchor(() => textTip(phaseInfo.value ? t(phaseInfo.value.title) : undefined));
-const {
-  described: dirDescribed,
-  show: showDirTip,
-  hide: hideDirTip,
-} = useHoverTipAnchor((): TipContent => (props.name ? [{ head: props.name, wrap: true, ...(props.cwd ? { note: props.cwd } : {}) }] : textTip(props.cwd)));
+const { described: dirDescribed, show: showDirTip, hide: hideDirTip } = useHoverTipAnchor(() => textTip(props.cwd));
 const agentMark = computed<TerminalAgent | null>(() => (props.agent !== null && isTerminalAgent(props.agent) ? props.agent : null));
 // Same non-agent icon as the Agent Picker. Anything else — an empty cell, a session kind this
 // build does not know — gets no mark at all: the status dot and the directory still identify the
@@ -144,17 +140,18 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
            here for the same reason the Agent Picker hides it, so only the aria-label is read. -->
       <span v-else class="material-symbols-outlined text-[13px]" aria-hidden="true">{{ agentSymbol }}</span>
     </span>
+    <span v-if="name" data-testid="cockpit-name" class="min-w-0 flex-auto truncate text-[12px] text-[var(--cell-header-fg,var(--text-dim))]">{{ name }}</span>
     <span
+      v-else
       data-testid="cockpit-dir"
-      class="min-w-0 flex-auto text-[var(--cell-header-fg,var(--text-dim))]"
-      :class="name ? 'truncate text-[12px]' : ['text-[11px]', DIR_TRUNCATE_FRONT]"
+      class="min-w-0 flex-auto text-[11px] text-[var(--cell-header-fg,var(--text-dim))]"
+      :class="DIR_TRUNCATE_FRONT"
       :aria-describedby="dirDescribed ? HOVER_TIP_ID : undefined"
       @pointerenter="showDirTip"
       @pointerleave="hideDirTip"
       @focusin="showDirTip"
       @focusout="hideDirTip"
-      ><template v-if="name">{{ name }}</template
-      ><span v-else :class="CELL_DIR_PATH">{{ dirText }}</span></span
+      ><span :class="CELL_DIR_PATH">{{ dirText }}</span></span
     >
     <slot />
   </div>

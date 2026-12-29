@@ -166,6 +166,7 @@ describe("rosterRow", () => {
       prompt: "fix the parser",
       response: "done",
       fallback: "starting…",
+      name: "before the demo",
       title: "before the demo",
       phase: "ready",
       workPhase: "implementing",
@@ -289,6 +290,17 @@ describe("rosterRow — the title a compact row keeps (#3270)", () => {
   it("falls back to what the cell runs, skipping empty tiers", () => {
     expect(titleOf({ memo: "", aiTitle: "", lastPrompt: null })).toBe("starting…");
     expect(rosterRow(cell({ session: null }), lookups()).title).toBe("empty");
+  });
+
+  it("is also the row's name, except where that would not tell it from another row", () => {
+    const nameOf = (over: Partial<Cell>, meta?: SessionMetaView) => rosterRow(cell(over), lookups({ meta: () => meta })).name;
+    expect(nameOf({}, META)).toBe("before the demo");
+    expect(nameOf({ command: { label: "Build" } } as Partial<Cell>)).toBe("Build");
+    expect(nameOf({ launcher: { label: "dev" } } as Partial<Cell>)).toBe("dev");
+    expect(nameOf({ launcher: { shell: true, label: "shell" } } as Partial<Cell>)).toBeNull();
+    expect(nameOf({ launcher: { shell: true, label: "shell" } } as Partial<Cell>, META)).toBe("before the demo");
+    expect(nameOf({})).toBeNull();
+    expect(nameOf({ session: null })).toBeNull();
   });
 });
 
