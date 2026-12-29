@@ -95,8 +95,34 @@ describe("the stove above the roster", () => {
   it("stays in view over the rows, and scrolls in itself rather than cover them", async () => {
     const w = mountRoster(TWO);
     await nextTick();
-    expect(w.get('[data-testid="roster-stove"]').classes()).toEqual(expect.arrayContaining(["sticky", "top-0", "max-h-28", "overflow-y-auto", "shrink-0"]));
+    expect(w.get('[data-testid="roster-stove"]').classes()).toEqual(expect.arrayContaining(["sticky", "-top-1.5", "shrink-0"]));
+    expect(w.get('[data-testid="stove-burners"]').classes()).toEqual(expect.arrayContaining(["max-h-28", "overflow-y-auto"]));
     w.unmount();
+  });
+
+  it("folds to its heading, which still counts who is waiting, and is remembered", async () => {
+    const w = mountRoster(TWO);
+    await nextTick();
+    const heading = w.get('[data-testid="stove-fold"]');
+    expect(heading.attributes("aria-expanded")).toBe("true");
+    await heading.trigger("click");
+    expect(burners(w)).toHaveLength(0);
+    expect(heading.attributes("aria-expanded")).toBe("false");
+    expect(w.get('[data-testid="stove-waiting"]').text()).toBe("1 waiting for you");
+    w.unmount();
+
+    const again = mountRoster(TWO);
+    await nextTick();
+    expect(burners(again)).toHaveLength(0);
+    await again.get('[data-testid="stove-fold"]').trigger("click");
+    expect(burners(again)).toHaveLength(2);
+    again.unmount();
+
+    const opened = mountRoster([rosterRow(0, { project: APP }), rosterRow(1, { project: DOCS })]);
+    await nextTick();
+    expect(burners(opened)).toHaveLength(2);
+    expect(opened.find('[data-testid="stove-waiting"]').exists()).toBe(false);
+    opened.unmount();
   });
 
   // `nearest` counts a row under the stove as in view, so the list is told how much of its top is covered.

@@ -19,5 +19,6 @@ export const rosterStatusZhCN = {
   stove: {
     label: "项目",
     needsYou: "等待你的输入",
+    waiting: "{count} 个等待你的输入",
   },
 };

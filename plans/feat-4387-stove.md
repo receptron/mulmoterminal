@@ -13,6 +13,9 @@
   takes the one after the enlarged session, so a second click does not do nothing.
 - **It stays in view while the rows scroll.** The list's scroll padding is set to its height before a row is scrolled to, or a
   row under it would count as visible.
+- **Its heading folds it to one line**, remembered per browser like the roster's own fold. The heading keeps the number of projects
+  waiting for the user, so folding hides no one who is.
+- **It is a band across the list, not a card**: a card looked like one more row, and rows showed through the gap above it.
 - **On by default, from the second project on**, with `cockpitStove` to turn it off.
 
 ## Not covered
