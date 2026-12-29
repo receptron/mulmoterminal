@@ -2100,7 +2100,7 @@ narrow and tall for one record you are discussing — and each position keeps it
   that file; changes to it take effect when MulmoTerminal restarts.
 - **Grid of parallel sessions** — the ＋ Terminal / grid view runs many sessions at once,
   auto-sizing by count across pages. Cell borders signal state at a glance — **working**
-  (blue, with a small burner), **blocked** (amber — needs a permission / answer), **done** (blue —
+  (blue, with a small burner), **blocked** (amber — needs a permission / answer), **done** (green —
   finished, output unreviewed), and **idle** — and the toolbar shows a tally across all
   pages so you notice an off-screen cell that needs you.
 - **Zoom & filmstrip** — a cell's **⤢** enlarges one agent while the rest shrink to

@@ -19,6 +19,7 @@ const SESSION = "44444444-4444-4444-4444-444444444444";
 const SWAY = "animate-burner-flame";
 
 interface Activity {
+  background?: number;
   working?: boolean;
   waiting?: boolean;
   event?: string;
@@ -97,6 +98,16 @@ describe("TerminalCell parking", () => {
     await flushPromises();
     expect(burner(w).attributes("data-level")).toBe("cook");
     expect(w.get('[data-testid="cockpit-agents"]').text()).toBe("2");
+  });
+
+  it("shows background work alone as a low flame, and says so in the thumbnail's badge", async () => {
+    seed({ working: false, background: 1 });
+    for (const zoomed of [false, true]) {
+      const w = mountCell({ zoomed });
+      await flushPromises();
+      expect(burner(w).attributes("data-level")).toBe("simmer");
+      if (zoomed) expect(w.get('[data-testid="cockpit-badge"]').text()).toBe("background");
+    }
   });
 
   // Motion at the edge of vision is what parking is meant to stop paying for, so a strong flame has

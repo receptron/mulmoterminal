@@ -259,7 +259,7 @@ both ends.
 > **Work left running in the background counts as working.** When Claude Code ends its turn but leaves a
 > background command (`run_in_background`) or a background agent running, the cell keeps the working colour with a
 > low flame in place of its dot, whose tooltip says that only background work is left (or the red one, when that work is heavy), and the roster badge says
-> **working in the background**. The finished colour and the sound wait until the last of that work has reported back.
+> **background**. The finished colour and the sound wait until the last of that work has reported back.
 > **A server is not waited for.** A background command that listens on a TCP port, such as a dev server, never reports
 > back, so with only servers left the cell turns to finished once they are up, unless one takes several minutes to start. Where a server cannot be told apart, as on
 > Windows, a cell with only background commands left turns to finished about a minute after the turn, server or not.
