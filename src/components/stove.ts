@@ -22,6 +22,8 @@ export interface StoveProject {
   /** What the burner's place shows when nothing is lit. */
   status: AttentionStatus;
   needsYou: boolean;
+  /** Rows of the project, whatever they are at: its clones and worktrees share the burner. */
+  sessions: number;
   /** The session a click enlarges. */
   uid: number;
 }
@@ -79,6 +81,7 @@ export function stoveOf(rows: readonly StoveRow[], expandedUid: number | null): 
       still: hottest.every((row) => row.parked),
       status: mostUrgent.status,
       needsYou: mostUrgent.status === "blocked",
+      sessions: own.length,
       uid,
     };
   });

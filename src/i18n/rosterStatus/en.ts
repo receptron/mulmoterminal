@@ -22,5 +22,7 @@ export const rosterStatusEn = {
     needsYou: "waiting for you",
     /** Projects, on the stove's own heading. */
     waiting: "{count} waiting for you",
+    /** Of one project, on its burner; never said for one. */
+    sessions: "{count} sessions",
   },
 };

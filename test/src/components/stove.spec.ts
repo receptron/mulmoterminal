@@ -38,6 +38,14 @@ describe("stoveOf — the burners", () => {
     expect(only([working(1, "burn"), row(2, { status: "blocked", parked: true })])).toMatchObject({ needsYou: true, burner: { level: "burn" } });
   });
 
+  it("counts every session of the project and no other's, whatever each is at", () => {
+    const rows = [working(1, "burn"), row(2, { parked: true }), row(3, { project: DOCS }), row(4, { status: "blocked" }), row(5, { project: null })];
+    expect(stoveOf(rows, null).map(({ key, sessions }) => [key, sessions])).toEqual([
+      ["acme/app", 3],
+      ["acme/docs", 1],
+    ]);
+  });
+
   it("holds still only when every session that hot is set aside", () => {
     expect(only([working(1, "burn", { parked: true })])?.still).toBe(true);
     expect(only([working(1, "burn", { parked: true }), working(2, "burn")])?.still).toBe(false);

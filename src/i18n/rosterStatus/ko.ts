@@ -20,5 +20,6 @@ export const rosterStatusKo = {
     label: "프로젝트",
     needsYou: "입력 대기",
     waiting: "입력 대기 {count}",
+    sessions: "세션 {count}개",
   },
 };

@@ -20,5 +20,6 @@ export const rosterStatusJa = {
     label: "プロジェクト",
     needsYou: "入力待ち",
     waiting: "入力待ち {count}",
+    sessions: "{count} セッション",
   },
 };

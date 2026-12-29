@@ -16,6 +16,8 @@
 - **Its heading folds it to one line**, remembered per browser like the roster's own fold. The heading keeps the number of projects
   waiting for the user, so folding hides no one who is.
 - **It is a band across the list, not a card**: a card looked like one more row, and rows showed through the gap above it.
+- **A burner says how many sessions it stands for**, from two on: clones and worktrees share it, so the name alone hides how many
+  terminals are behind it. The number counts rows, whatever state they are in.
 - **On by default, from the second project on**, with `cockpitStove` to turn it off.
 
 ## Not covered
