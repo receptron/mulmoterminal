@@ -41,6 +41,7 @@ export interface ActivityState {
   // flag publishes nothing, so a Stop can produce either row, or only one of them.
   event: string | null;
   announced: boolean;
+  background?: number;
 }
 
 export const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "object" && d !== null && "id" in d;
@@ -55,11 +56,13 @@ export const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "obj
 // A quiet session (#4046) also announces a dialog that opens while the flag is ALREADY up. For any
 // other session that flag is the unread mark of a finished turn the user was alerted to, so the two
 // are one alert; a quiet session's finished turn alerted nobody, so its dialog would go unheard.
-function rawKind(was: ActivityState, now: ActivityState, event: string | null, background: number, quiet: boolean): NotifyKind | null {
+function rawKind(was: ActivityState, now: ActivityState, event: string | null, quiet: boolean): NotifyKind | null {
   if (event === MARKED_UNREAD_EVENT || event === ENDED_WHILE_DOWN_EVENT) return null;
   const attentionRose = !was.waiting && now.waiting;
   const quietDialogOpened = quiet && event === DIALOG_EVENT && now.waiting && was.event !== DIALOG_EVENT;
-  const turnEnded = was.working && !now.working && background === 0;
+  // The background count alone drops when what was left running turns out to be a server (#4386).
+  const wasBusy = was.working || (was.background ?? 0) > 0;
+  const turnEnded = wasBusy && !now.working && (now.background ?? 0) === 0;
   if (event === "Stop") return attentionRose || turnEnded ? "finished" : null;
   if (turnEnded) return "finished";
   return attentionRose || quietDialogOpened ? "waiting" : null;
@@ -91,10 +94,10 @@ export function notifyKindOf(prev: Map<string, ActivityState>, msg: ActivityMsg)
   // A row carrying a different event starts a new moment, so it may be announced again. The
   // rows of ONE hook all carry that hook's name, which is what collapses them to a single beep.
   const announced = was?.event === event && (was?.announced ?? false);
-  const now: ActivityState = { working: msg.working ?? false, waiting: msg.waiting ?? false, event, announced };
+  const now: ActivityState = { working: msg.working ?? false, waiting: msg.waiting ?? false, event, announced, background: backgroundOf(msg.background) };
   prev.set(msg.id, now);
   if (!was) return null;
-  const kind = announced ? null : rawKind(was, now, event, backgroundOf(msg.background), msg.quiet === true);
+  const kind = announced ? null : rawKind(was, now, event, msg.quiet === true);
   if (kind) now.announced = true;
   return kind;
 }

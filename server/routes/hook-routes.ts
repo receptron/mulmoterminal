@@ -18,10 +18,13 @@ import { writtenFilePath } from "../files/tool-writes.js";
 import {
   activityHookEffects,
   claudeOwnSessionId,
+  isNudgeOverLeftovers,
   nextHookEvent,
   pushKindFor,
   resolveHookCwd,
   resolveHookSessionId,
+  startsOrEndsTurn,
+  type TurnFacts,
 } from "../session/activity/activity-hook.js";
 import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../session/activity/completion-hooks.js";
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
@@ -30,11 +33,12 @@ import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { noteTurnHeard } from "../session/activity/restored-working.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
-import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, permissionAsks, promptCounts, ptys } from "../session/registry.js";
+import { activity, claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, permissionAsks, promptCounts, ptys } from "../session/registry.js";
 import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { noteDialogHook, openDialogsOf } from "../session/activity/dialog-record.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
-import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../session/activity/background-tasks.js";
+import { NO_TASKS, countOf, firedBySubagent, runningTasksOf, subagentIdOf } from "../session/activity/background-tasks.js";
+import { forgetLeftovers, settleAtIdleNudge, watchLeftovers } from "../session/activity/turn-leftovers.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -91,9 +95,21 @@ interface HookTurn {
   turnPrompt: string | undefined;
 }
 
+// What the turn left running, from the hook that ends it to the one that starts the next.
+function followLeftovers(deps: HookDeps, sessionId: string, fields: HookFields, facts: TurnFacts): void {
+  const { event, tasks = NO_TASKS, lastAssistantMessage: reply } = fields;
+  const push = () => void notifyTaskFinished(sessionId, "finished", { message: "", reply }, deps.uiPort);
+  const left = { tasks, hasResult: event !== "StopFailure", push };
+  const onFailure = (err: unknown) => console.error(`[leftovers] ${sessionId}: ${messageOf(err)}`);
+  if (isNudgeOverLeftovers(event, fields.notificationType, facts)) return void settleAtIdleNudge(deps, sessionId, left).catch(onFailure);
+  if (startsOrEndsTurn(event, facts)) forgetLeftovers(sessionId);
+  if (facts.backgroundTasks) void watchLeftovers(deps, sessionId, left).catch(onFailure);
+}
+
 function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, active: boolean, fields: HookFields) {
   const { event } = fields;
-  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, fields.turn), event);
+  const facts: TurnFacts = { ...fields.turn, hasLeftovers: (activity.get(sessionId)?.background ?? 0) > 0 };
+  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, facts), event);
   // Push regardless of `active` — the phone is elsewhere, unlike the attention beep.
   // A finished turn (Stop) and a blocked one (Notification) both reach here; the kind
   // decides the wording. Stop is one event per finished turn, so this fires once even
@@ -102,8 +118,9 @@ function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, a
   // The payload is handed over whole: what a push can say about this moment is what the hook
   // reported about it, and reading either half back off disk is what put the user's own prompt
   // on their phone (#1696).
-  const kind = pushKindFor(event, fields.notificationType, fields.turn);
+  const kind = pushKindFor(event, fields.notificationType, facts);
   if (kind) void notifyTaskFinished(sessionId, kind, { message: fields.message, reply: fields.lastAssistantMessage }, deps.uiPort);
+  followLeftovers(deps, sessionId, fields, facts);
   // A finished turn is the ONLY success signal a PTY-hosted agent gives us (#1070). It is not
   // a process exit — `claude` sits at its prompt afterwards — so a worker that never reaches
   // Stop (blocked on a permission dialog nobody can answer, or dead before its first turn) is
@@ -302,6 +319,7 @@ async function returnToOwnConversation(deps: HookDeps, sessionId: string, cwd: s
 // below reads as flow. Every one is a string on a well-formed payload and anything at all on a
 // malformed one, which is why none of them is taken on trust.
 function hookFields(body: Record<string, unknown>) {
+  const tasks = runningTasksOf(body.background_tasks);
   return {
     event: typeof body.hook_event_name === "string" ? body.hook_event_name : "",
     toolName: typeof body.tool_name === "string" ? body.tool_name : undefined,
@@ -315,7 +333,8 @@ function hookFields(body: Record<string, unknown>) {
     notificationType: typeof body.notification_type === "string" ? body.notification_type : undefined,
     // What a StopFailure says the turn failed on (`rate_limit`, `overloaded`, …).
     errorType: typeof body.error_type === "string" ? body.error_type : undefined,
-    turn: { backgroundTasks: runningBackgroundTasks(body.background_tasks), subagent: firedBySubagent(body.agent_id) },
+    tasks,
+    turn: { backgroundTasks: countOf(tasks), subagent: firedBySubagent(body.agent_id) },
     agentId: subagentIdOf(body.agent_id),
   };
 }

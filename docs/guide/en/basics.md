@@ -260,6 +260,9 @@ both ends.
 > background command (`run_in_background`) or a background agent running, the cell keeps the working colour with a
 > dot that holds still instead of pulsing, and the dot's tooltip and the roster badge say **working in the
 > background**. The finished colour and the sound wait until the last of that work has reported back.
+> **A server is not waited for.** A background command that listens on a TCP port, such as a dev server, never reports
+> back, so with only servers left the cell turns to finished when the turn ends. On Windows a server cannot be told
+> apart, so such a cell turns to finished about a minute after the turn, whatever is still running.
 
 ## Tiling many, pages, and reordering
 

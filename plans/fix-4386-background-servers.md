@@ -1,0 +1,40 @@
+# fix: a background server is not work being waited for (#4386)
+
+## Problem
+
+Every running entry of a Stop's `background_tasks` is treated as work the user waits for.
+
+1. Claude Code sends `Notification` / `idle_prompt` about a minute after a Stop even while tasks run, so a cell whose review
+   is still running turns to "needs input".
+2. A dev server never ends, so its cell never says "done".
+
+(1) hides (2): the false nudge is all that calls the user back to a cell with a server. They ship together.
+
+## Measured (Claude Code 2.1.358, macOS)
+
+- `idle_prompt` carries no `background_tasks`: the decision has to come from what the Stop said.
+- A shell task's processes write to `…/tasks/<id>.output`, where `<id>` is the entry's `id` in the hook. So a task is matched to
+  its processes exactly, without its command text. The shell that wraps the command holds the file too, so a command that sends its own
+  output elsewhere is still found, as a child of that shell.
+- The `claude` process listens on a TCP port itself. Looking at the session's whole process tree would call every cell a server.
+
+## Design
+
+- The Stop is applied at once, as before: "working in the background". What it left running is looked at afterwards, so a prompt
+  that arrives meanwhile is never overtaken by the Stop before it. Looked at right away, twice more for a server slow to start, and
+  at the idle nudge. The next turn, or the end of the session, drops it.
+- A shell task with a process that listens on a TCP port is a server. When only servers are left the turn is finished: done, sound, push.
+- The idle nudge, while the last turn left something running: work is known to run -> nothing. Otherwise -> done. That includes "cannot
+  tell" (Windows has no `lsof`; the layout above may change): called early rather than never.
+- `servers` is kept apart from `background` in the activity record, and persisted: a detached session with either is not reaped, or
+  the server would be killed. This now holds for one that is marked done as well. One stopped on a dialog keeps the long grace (#541).
+- The beep: a cell being watched raises no attention flag, so the drop of the background count is what ends the turn there.
+
+## Accepted
+
+- A test run that opens a port for a moment can read as done early. The turn that reports its result says done again.
+- After a server restart what the Stop left is not known, so the idle nudge reads as "cannot tell".
+
+## Not here
+
+- A "server running" mark on the cell. Marking a task by hand, or by command pattern.

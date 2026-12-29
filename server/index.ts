@@ -330,7 +330,7 @@ const spawnDeps: SpawnDeps = {
   setWorking: (id, working, event) => setWorking(id, working, event),
   setWaiting: (id, waiting, event) => setWaiting(id, waiting, event),
   raiseDialog: (id) => raiseDialog(id),
-  setBackground: (id, count, event) => setBackground(id, count, event),
+  setBackground: (id, count, event, servers) => setBackground(id, count, event, servers),
   uiPort: String(process.env.CLIENT_PORT || PORT),
   publishSessionCreated: (sessionId) => pubsub?.publish(SESSIONS_CHANNEL, { id: sessionId, working: false, event: "created" }),
   publishActivity: (sessionId) => publishActivity(sessionId),

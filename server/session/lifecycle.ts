@@ -48,6 +48,7 @@ import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity
 import { noteTurnHeard } from "./activity/restored-working.js";
 import { sessionRow, shouldRefreshReply, type SessionRow } from "./activity/activity-transition.js";
 import { ENDED_WHILE_DOWN_EVENT } from "../../common/endedWhileDown.js";
+import { forgetLeftovers } from "./activity/turn-leftovers.js";
 import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { WorkPhase } from "./activity/workPhase.js";
 import { forgetHistoryMemo, readLatestResponse } from "./session-reads.js";
@@ -220,6 +221,7 @@ function reap(deps: SessionLifecycleDeps, id: string): boolean {
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
   noteTurnHeard(id);
+  forgetLeftovers(id);
   permissionAsks.delete(id);
   dropDialogs(id);
   forgetAgentStartup(id);
@@ -358,7 +360,8 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     setWaiting: (id: string, waiting: boolean, event?: string) => setFlag(deps, id, "waiting", waiting, event),
     /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
     raiseDialog: (id: string) => applyFlagEffect(deps, id, dialogEffect(activity.get(id), Date.now())),
-    setBackground: (id: string, count: number, event?: string) => applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now())),
+    setBackground: (id: string, count: number, event?: string, servers?: number) =>
+      applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now(), servers)),
     /** The dialogs on record moved on from `previous`; one that opened ends the width hold. */
     noteDialogsMoved: (id: string, previous: readonly OpenDialog[]) => {
       if (holdsWidth({ ...activity.get(id), dialogs: previous }) && !holdsWidthNow(id)) noteWidthHoldEnded(deps, id);

@@ -6,14 +6,28 @@
 import { isRecord } from "../../../common/isRecord.js";
 
 const RUNNING = "running";
+const SHELL = "shell";
 
-/** How many of the listed tasks are running, or undefined when the body has no list (an older
+export interface RunningTasks {
+  /** The ids of the background shells: any of them may be a server, which never ends. */
+  shells: readonly string[];
+  /** How many others run (subagents, a shell without an id): always work that ends. */
+  others: number;
+}
+
+/** The listed tasks that are running, or undefined when the body has no list (an older
  *  Claude Code, another agent) — which must leave the state as it was rather than clear it. An
  *  entry with any other status is not counted, so a status we do not know reads as today's idle. */
-export function runningBackgroundTasks(value: unknown): number | undefined {
+export function runningTasksOf(value: unknown): RunningTasks | undefined {
   if (!Array.isArray(value)) return undefined;
-  return value.filter((task) => isRecord(task) && task.status === RUNNING).length;
+  const running = value.filter(isRecord).filter((task) => task.status === RUNNING);
+  const shells = running.flatMap(({ type, id }) => (type === SHELL && typeof id === "string" && id !== "" ? [id] : []));
+  return { shells, others: running.length - shells.length };
 }
+
+export const NO_TASKS: RunningTasks = { shells: [], others: 0 };
+
+export const countOf = (tasks: RunningTasks | undefined): number | undefined => tasks && tasks.shells.length + tasks.others;
 
 /** The subagent a hook was fired inside: only those carry `agent_id`, so undefined is the main agent. */
 export const subagentIdOf = (agentId: unknown): string | undefined => (typeof agentId === "string" && agentId !== "" ? agentId : undefined);

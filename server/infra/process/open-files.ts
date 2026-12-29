@@ -43,3 +43,38 @@ export async function writableFilesOf(pids: readonly number[]): Promise<string[]
   const r = await spawnCaptureAsync("lsof", ["-n", "-P", "-w", "-F", "an", "-p", pids.join(",")], { timeoutMs: LSOF_TIMEOUT_MS });
   return r.status === 0 ? parseLsofWritableNames(r.stdout) : null;
 }
+
+const LSOF_MAX_BYTES = 16 * 1024 * 1024;
+
+/** The pid and name of every descriptor that `lsof -F pn` lists. */
+export function parseLsofNames(stdout: string): { pid: number; name: string }[] {
+  const files: { pid: number; name: string }[] = [];
+  let pid = 0;
+  stdout.split("\n").forEach((line) => {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("n") && line.length > 1 && Number.isInteger(pid) && pid > 0) files.push({ pid, name: line.slice(1) });
+  });
+  return files;
+}
+
+// Of this user alone: another user's processes are no session's, and lsof cannot read them.
+const lsofOfThisUser = (selection: readonly string[], fields: string) =>
+  spawnCaptureAsync("lsof", ["-n", "-P", "-w", "-a", "-u", String(process.getuid?.() ?? ""), ...selection, "-F", fields], {
+    timeoutMs: LSOF_TIMEOUT_MS,
+    maxBytes: LSOF_MAX_BYTES,
+  });
+
+/** Where every process of this user sends its standard output and error, or null when lsof could not say. */
+export async function standardOutputs(): Promise<{ pid: number; name: string }[] | null> {
+  if (process.platform === "win32") return null;
+  const r = await lsofOfThisUser(["-d", "1,2"], "pn");
+  return r.status === 0 ? parseLsofNames(r.stdout) : null;
+}
+
+/** This user's processes that listen on a TCP port, or null when lsof could not say. It exits non-zero alike when it finds none
+ *  and when it fails; this server listens itself, so none at all is a failure. */
+export async function listeningPids(): Promise<Set<number> | null> {
+  if (process.platform === "win32") return null;
+  const r = await lsofOfThisUser(["-iTCP", "-sTCP:LISTEN"], "pn");
+  return r.status === 0 ? new Set(parseLsofNames(r.stdout).map(({ pid }) => pid)) : null;
+}

@@ -49,7 +49,7 @@ const hasTakenPrompt = (session: string): boolean => (promptCounts.get(session) 
 /** In a turn, or with something running that a turn has left, or it cannot be told. */
 const isBusy = (session: string): boolean => {
   const now = activity.get(session);
-  return isAtWorkOnHost(session) && (now?.working === true || (now?.background ?? 0) > 0 || now?.presumedIdle === true);
+  return isAtWorkOnHost(session) && (now?.working === true || (now?.background ?? 0) + (now?.servers ?? 0) > 0 || now?.presumedIdle === true);
 };
 
 const spawnOnHost =

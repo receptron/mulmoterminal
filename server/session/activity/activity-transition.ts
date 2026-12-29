@@ -32,12 +32,12 @@ export function nextActivity(
   return next;
 }
 
-/** The record after a Stop reports `count` background tasks still running, or null when that is
- *  what it already says. */
-export function nextBackgroundActivity(prev: Activity | undefined, count: number, event: string | undefined, now: number): Activity | null {
+/** The record after a Stop reports `count` background tasks still running, or once `servers` of them are known to be servers and
+ *  `count` is the rest. Null when that is what it already says. */
+export function nextBackgroundActivity(prev: Activity | undefined, count: number, event: string | undefined, now: number, servers = 0): Activity | null {
   const current = prev ?? {};
-  if ((current.background ?? 0) === count) return null;
-  return { ...current, background: count, event: event ?? current.event ?? null, at: now };
+  if ((current.background ?? 0) === count && (current.servers ?? 0) === servers) return null;
+  return { ...current, background: count, servers, event: event ?? current.event ?? null, at: now };
 }
 
 /** Whether the session is stopped on a question or permission dialog, the state the UI calls blocked. */

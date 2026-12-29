@@ -16,6 +16,7 @@ export interface RestartActivity {
   event?: string | null;
   at?: number;
   background?: number;
+  servers?: number;
   dialogs?: readonly OpenDialog[];
   presumedIdle?: boolean;
 }
@@ -30,6 +31,8 @@ export interface PersistedActivity {
   // Background tasks the last turn left running (#3977). Absent when none: the tmux-hosted agent
   // keeps running across a server restart, and so does its background work.
   background?: number;
+  // Servers it left running (#4386), which a reap would kill. Absent when none.
+  servers?: number;
   // The dialogs it is stopped on (#4225): the agent does not announce one again. Absent when none.
   dialogs?: readonly OpenDialog[];
   // Idle by the agent's own record alone (presumed-idle.ts). Absent when not.
@@ -41,8 +44,11 @@ const persistedAt = (value: unknown): { at?: number } => {
   return at === null ? {} : { at };
 };
 
-const persistedBackground = (value: unknown): { background?: number } =>
-  typeof value === "number" && Number.isInteger(value) && value > 0 ? { background: value } : {};
+const isTaskCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0;
+
+const persistedBackground = (value: unknown): { background?: number } => (isTaskCount(value) ? { background: value } : {});
+
+const persistedServers = (value: unknown): { servers?: number } => (isTaskCount(value) ? { servers: value } : {});
 
 const persistedDialogs = (value: unknown): { dialogs?: readonly OpenDialog[] } => {
   const dialogs = readOpenDialogs(value);
@@ -55,7 +61,7 @@ const holdsDialog = (a: RestartActivity): boolean => (a.dialogs?.length ?? 0) > 
 
 // An idle session with no known time carries nothing a restart would lose.
 const worthPersisting = (a: RestartActivity): boolean =>
-  !!a.working || !!a.waiting || !!a.background || holdsDialog(a) || !!a.presumedIdle || changedAtOf(a.at) !== null;
+  !!a.working || !!a.waiting || !!a.background || !!a.servers || holdsDialog(a) || !!a.presumedIdle || changedAtOf(a.at) !== null;
 
 // The sessions to persist across a restart: those that are working OR waiting (blocked/done), and
 // idle ones whose change time is known, minus hidden translation workers (they flag waiting
@@ -73,6 +79,7 @@ export function buildActivitySnapshot(
         event: a.event ?? null,
         ...persistedAt(a.at),
         ...persistedBackground(a.background),
+        ...persistedServers(a.servers),
         ...persistedDialogs(a.dialogs),
         ...persistedPresumption(a.presumedIdle),
       };
@@ -84,7 +91,7 @@ export function buildActivitySnapshot(
 // restart needs), so an idle entry this instance never owned outlives its cell: keep only the newest.
 export const IDLE_ACTIVITY_KEEP_MAX = 200;
 
-const isIdle = (a: PersistedActivity): boolean => !a.working && !a.waiting && !a.background && !holdsDialog(a) && !a.presumedIdle;
+const isIdle = (a: PersistedActivity): boolean => !a.working && !a.waiting && !a.background && !a.servers && !holdsDialog(a) && !a.presumedIdle;
 
 /** `entries` with at most `max` idle ones, the newest `at` kept. Every other entry is
  *  always kept: those are what a restart must not lose. */
@@ -133,6 +140,7 @@ export function parseActivityState(raw: unknown, isValidId: (id: string) => bool
       event: typeof v.event === "string" ? v.event : null,
       ...persistedAt(v.at),
       ...persistedBackground(v.background),
+      ...persistedServers(v.servers),
       ...persistedDialogs(v.dialogs),
       ...persistedPresumption(v.presumedIdle),
     });

@@ -250,6 +250,14 @@ describe("the persisted background count", () => {
     expect(parseActivityState(snapshot, anyId)).toEqual([{ id: "a", ...P({ background: 2 }) }]);
   });
 
+  // A server is what a reap would kill too, and it outlives a restart as well (#4386).
+  it("is kept apart from the servers, which keep an idle session on record by themselves", () => {
+    const snapshot = buildActivitySnapshot([["a", { background: 0, servers: 1 }]], never);
+    expect(snapshot).toEqual({ a: P({ servers: 1 }) });
+    expect(parseActivityState(snapshot, anyId)).toEqual([{ id: "a", ...P({ servers: 1 }) }]);
+    expect(Object.keys(boundIdleActivity(snapshot, 0))).toEqual(["a"]);
+  });
+
   it("is not written when there is none", () => {
     expect(buildActivitySnapshot([["a", { working: true, background: 0 }]], never)).toEqual({ a: P({ working: true }) });
   });
