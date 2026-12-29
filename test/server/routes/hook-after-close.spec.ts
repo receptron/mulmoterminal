@@ -30,7 +30,7 @@ vi.mock("../../../server/session/session-reads.js", async (importOriginal) => ({
 
 const { mountHookRoute } = await import("../../../server/routes/hook-routes");
 const { endTmuxSession } = await import("../../../server/infra/process/tmux-routes");
-const { tmuxKill } = await import("../../../server/infra/process/tmux.js");
+const { tmuxKill, tmuxKillSession } = await import("../../../server/infra/process/tmux.js");
 const { createSessionLifecycle } = await import("../../../server/session/lifecycle");
 const { registerPty } = await import("../../../server/session/pty/pty-register");
 const { endOrphan } = await import("../../../server/session/end-orphan");
@@ -44,10 +44,11 @@ const ID = "44444444-4396-4555-8666-777777777777";
 const NEXT = "55555555-4396-4555-8666-777777777777";
 const nothing = vi.fn();
 const publish = vi.fn();
+const publishToPhone = vi.fn();
 const lifecycle = createSessionLifecycle({
   publish,
   forgetTitle: nothing,
-  sessionActivityPublisher: { publish: nothing, forget: nothing },
+  sessionActivityPublisher: { publish: publishToPhone, forget: nothing },
   workPhaseOf: () => null,
   forgetWorkPhase: nothing,
   forgetTerminalSize: nothing,
@@ -103,6 +104,7 @@ const turnSeen = async () => {
 };
 const SPIES = [
   publish,
+  publishToPhone,
   notifyTaskFinished,
   latestUserPrompt,
   recordToolCallStart,
@@ -118,6 +120,7 @@ const expectNothing = () => {
   expect(openDialogsOf(ID)).toEqual([]);
   expect(lastPrompts.has(ID)).toBe(false);
   expect(publish).not.toHaveBeenCalled();
+  expect(publishToPhone).not.toHaveBeenCalled();
   expect(notifyTaskFinished).not.toHaveBeenCalled();
   expect(noteTitleTurn).not.toHaveBeenCalled();
   expect(publishPromptSubmitted).not.toHaveBeenCalled();
@@ -162,10 +165,23 @@ describe("a hook that comes after its session was closed", () => {
     await post({ hook_event_name: "UserPromptSubmit", prompt: "go" });
     lifecycle.reap(ID);
     expect(activity.get(ID)?.working).toBe(true);
+    forgetCalls();
     await post({ ...STOP, hook_event_name: event });
     expect(activity.get(ID)).toMatchObject({ working: false });
     expect(activity.get(ID)?.waiting ?? false).toBe(false);
-    expect(notifyTaskFinished).not.toHaveBeenCalled();
+    expect([publish, publishToPhone, notifyTaskFinished].flatMap((spy) => spy.mock.calls)).toEqual([]);
+  });
+
+  it("keeps the unread mark of a turn that ends late, and does not bring its row back", async () => {
+    await post({ hook_event_name: "UserPromptSubmit", prompt: "go" });
+    await post(PERMISSION);
+    lifecycle.setBackground(ID, 1);
+    lifecycle.reap(ID);
+    expect(activity.get(ID)).toMatchObject({ working: true, waiting: true });
+    forgetCalls();
+    await post(STOP);
+    expect(activity.get(ID)).toMatchObject({ working: false, waiting: true, background: 0 });
+    expect([publish, publishToPhone, notifyTaskFinished].flatMap((spy) => spy.mock.calls)).toEqual([]);
   });
 
   it("still says which conversation the next start resumes", async () => {
@@ -254,6 +270,28 @@ describe("a hook that comes after its session was closed", () => {
     expect(endTmuxSession(deps, ID, "stop").wasKilled).toBe(true);
     await post(IDLE);
     expectNothing();
+  });
+});
+
+describe("a session with no terminal here that is ended", () => {
+  const ASKED = { hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1", tool_input: {} };
+  beforeEach(() => ptys.delete(ID));
+
+  it("takes its open dialog with it", async () => {
+    await post(ASKED);
+    expect(openDialogsOf(ID)).toHaveLength(1);
+    expect(endOrphan(ID)).toBe(true);
+    expect(openDialogsOf(ID)).toEqual([]);
+  });
+
+  it("keeps it, and its hooks count, when tmux did not end it", async () => {
+    vi.mocked(tmuxKillSession).mockReturnValueOnce(false);
+    await post(ASKED);
+    expect(endOrphan(ID)).toBe(false);
+    expect(openDialogsOf(ID)).toHaveLength(1);
+    await post(IDLE);
+    expect(activity.get(ID)?.waiting).toBe(true);
+    expect(notifyTaskFinished).toHaveBeenCalledTimes(1);
   });
 });
 

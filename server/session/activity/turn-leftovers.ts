@@ -119,6 +119,13 @@ export function stopWaitingForEarlierTasks(deps: LeftoverDeps, sessionId: string
   if (background > 0) deps.setBackground(sessionId, 0, "Stop", background + unawaited);
 }
 
+/** The end of a turn, heard after its session was closed. Told to nobody: a row published now would bring the closed session back. */
+export function endTurnOfClosed(sessionId: string): void {
+  const record = activity.get(sessionId);
+  if (!record || !(record.working || hasTasksRunning(record))) return;
+  store(sessionId, { ...record, working: false, background: 0, unawaited: 0, resultPending: false });
+}
+
 /** A new process was started under this id: the tasks of the old one are not its own. */
 export function endLeftoversOfOldProcess(sessionId: string): void {
   forgetLeftovers(sessionId);

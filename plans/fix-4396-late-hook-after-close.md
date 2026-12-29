@@ -20,7 +20,7 @@ The same happens inside the route: the header hooks read the transcript, and the
 A late hook makes no mark and sends no push. What is true whoever is left still counts:
 
 - `SessionStart`: which conversation the session is in. Its next start resumes by that.
-- `Stop` / `StopFailure`: a turn on record as running is over.
+- `Stop` / `StopFailure`: a turn on record as running is over. Written silently: a published row would bring the closed session back.
 - `PostToolUse`: its tool call is closed, and the file it wrote is told of.
 
 ### Why not `isSessionClosed`

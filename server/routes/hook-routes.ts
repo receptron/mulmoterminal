@@ -41,7 +41,14 @@ import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../s
 import { noteDialogHook, openDialogsOf } from "../session/activity/dialog-record.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
 import { SUBAGENT_STOP_EVENT, countOf, endsTurn, firedBySubagent, runningTasksOf, subagentIdOf } from "../session/activity/background-tasks.js";
-import { dropPendingResult, forgetLeftovers, settleAtIdleNudge, stopWaitingForEarlierTasks, watchLeftovers } from "../session/activity/turn-leftovers.js";
+import {
+  dropPendingResult,
+  endTurnOfClosed,
+  forgetLeftovers,
+  settleAtIdleNudge,
+  stopWaitingForEarlierTasks,
+  watchLeftovers,
+} from "../session/activity/turn-leftovers.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -414,10 +421,7 @@ async function handleLateHook(deps: HookDeps, sessionId: string, body: Record<st
 
 // Then that a turn on record as running is over, and what a finished tool call did.
 async function settleAfterEnd(deps: HookDeps, sessionId: string, body: Record<string, unknown>, { event }: HookFields): Promise<void> {
-  if (endsTurn(event)) {
-    deps.setWorking(sessionId, false);
-    deps.setBackground(sessionId, 0);
-  }
+  if (endsTurn(event)) endTurnOfClosed(sessionId);
   const payload = toolPayload(body);
   if (toolHookRecord(event, payload)?.phase === "end") {
     await handleToolHook(deps, sessionId, event, payload, resolveHookCwd(body.cwd, undefined));
