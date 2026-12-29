@@ -8,7 +8,7 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **18.0.0 is out.** A Codex cell shows the name of its conversation, and 3D models get richer surfaces. A 3D file that uses the built-in `penguin` block needs a small fix. [Setup guide](v18.0.0.html) · 17.6.0: the Overview gathers what every project waits for you to answer ([guide](v17.6.0.html))
+> **18.1.0 is out.** A flame shows how hard each session works, and a stove above the list has one burner per project. [Setup guide](v18.1.0.html) · 18.0.0: a Codex cell shows the name of its conversation ([guide](v18.0.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
