@@ -2100,7 +2100,7 @@ narrow and tall for one record you are discussing — and each position keeps it
   that file; changes to it take effect when MulmoTerminal restarts.
 - **Grid of parallel sessions** — the ＋ Terminal / grid view runs many sessions at once,
   auto-sizing by count across pages. Cell borders signal state at a glance — **working**
-  (pulsing blue), **blocked** (amber — needs a permission / answer), **done** (blue —
+  (blue, with a small burner), **blocked** (amber — needs a permission / answer), **done** (green —
   finished, output unreviewed), and **idle** — and the toolbar shows a tally across all
   pages so you notice an off-screen cell that needs you.
 - **Zoom & filmstrip** — a cell's **⤢** enlarges one agent while the rest shrink to
@@ -2119,7 +2119,7 @@ narrow and tall for one record you are discussing — and each position keeps it
 ![Zoom — one agent enlarged, the others as a filmstrip along the bottom](https://raw.githubusercontent.com/receptron/mulmoterminal/main/docs/guide/images/grid-zoom.png)
 
 - **Set a terminal aside** — the bed button (a person asleep) in a cell's header **sinks** it: the tile, its
-  filmstrip thumbnail and its cockpit-roster row all fade, and the working dot stops pulsing.
+  filmstrip thumbnail and its cockpit-roster row all fade, and the flame of a busy session stops moving.
   The session stays **connected and keeps its whole history** — this is what to reach for
   instead of `/clear`-ing a cell you are done with for now, which resets the conversation just
   to change how the cell looks. The setting survives a reload. **Enlarging it keeps it faded** —

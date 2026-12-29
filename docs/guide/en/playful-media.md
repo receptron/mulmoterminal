@@ -114,7 +114,7 @@ To leave the nine built-in pictures out, add `"builtIn": false`:
 | one built-in name, such as `"kettle"` | that picture everywhere; your files are not used |
 | `"off"` | nothing, your files included |
 
-The small burner on a working roster row is not one of these pictures and stays on with `"off"`.
+The small burner a working session shows in the roster and in its cell header is not one of these pictures and stays on with `"off"`.
 
 ## Checking that it worked
 

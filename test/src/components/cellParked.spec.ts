@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isCellSunk, SUNK_CELL, SUNK_DOT_STATUS } from "../../../src/components/cellParked";
-import { CELL_DOT_WORKING } from "../../../src/components/cellChromeClasses";
+import { isCellSunk, SUNK_CELL } from "../../../src/components/cellParked";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
 
 const STATUSES = ["blocked", "done", "working", "idle"] satisfies AttentionStatus[];
@@ -37,20 +36,5 @@ describe("the sunk look", () => {
   // utilities setting one property are resolved by Tailwind's output order rather than by intent.
   it("uses only a property no status branch sets", () => {
     expect(SUNK_CELL).toMatch(/^opacity-\d+$/);
-  });
-
-  // What a parked cell stops paying for is MOTION at the edge of vision, so the working dot has
-  // to hold still. Pinned against the live class, not a copy of it: the point is that the two
-  // differ by exactly the animation.
-  it("drops the pulse from the working dot and keeps its colour", () => {
-    expect(CELL_DOT_WORKING).toContain("animate-cell-pulse");
-    expect(SUNK_DOT_STATUS.working).not.toContain("animate-cell-pulse");
-    expect(CELL_DOT_WORKING.split(" ")).toContain(SUNK_DOT_STATUS.working);
-  });
-
-  it("names a value for every status, so no caller has to handle an absence", () => {
-    for (const status of STATUSES) {
-      expect(SUNK_DOT_STATUS[status]).toBeTruthy();
-    }
   });
 });

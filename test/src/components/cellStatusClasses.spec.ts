@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
 import { CELL_STATUS, DOT_STATUS, HEADER_STATUS } from "../../../src/components/cellStatusClasses";
-import { SUNK_DOT_STATUS } from "../../../src/components/cellParked";
 import { rosterAlertClass } from "../../../src/components/rosterAlertClasses";
 import CockpitHeader from "../../../src/components/CockpitHeader.vue";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
@@ -67,11 +66,10 @@ describe("cellStatusClasses", () => {
 // a TerminalCell — docs/grid-view-modes.md). What they may NOT do is disagree about what a state
 // looks like, which is what happened to `done` for as long as nothing could compare them.
 describe("done reads the same in every view", () => {
-  it("names the token in the cell frame, header and dot, and in a sunk cell's dot", () => {
+  it("names the token in the cell frame, header and dot", () => {
     expect(namesDone(CELL_STATUS.done)).toBe(true);
     expect(namesDone(HEADER_STATUS.done)).toBe(true);
     expect(namesDone(DOT_STATUS.done)).toBe(true);
-    expect(namesDone(SUNK_DOT_STATUS.done)).toBe(true);
   });
 
   it("names the token in the roster row's ring and wash", () => {

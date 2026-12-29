@@ -42,13 +42,15 @@ const props = withDefaults(
     inBackground?: boolean;
     // How hard a working session is working (#4387). Null keeps the status dot.
     burner?: Burner | null;
+    // Set aside by the user, so its burner must not move.
+    still?: boolean;
     phase?: PrPhase;
     dirLength?: number;
     // The session's name, shown in place of the directory by a row that is this bar alone (#4387). The
     // directory is then the row's to tell, in its tip.
     name?: string | null;
   }>(),
-  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, phase: "none", dirLength: 44, name: null },
+  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, still: false, phase: "none", dirLength: 44, name: null },
 );
 
 const { t } = useI18n();
@@ -107,7 +109,7 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
   >
     <!-- Leads the bar, ahead of the status dot — the browser-tab position (see TerminalCell). -->
     <DirIcon :src="iconUrl" />
-    <BurnerMark v-if="burner" :burner="burner" />
+    <BurnerMark v-if="burner" :burner="burner" :still="still" />
     <span v-else data-testid="cockpit-dot" class="h-2 w-2 flex-none rounded-full" :class="STATUS_DOT_CLASS[status]" aria-hidden="true" />
     <!-- Same place as the cell header's, so a row and its cell read as the same session. -->
     <CollectionMark :collection="collection" />

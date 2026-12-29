@@ -7,7 +7,6 @@
 // rule covers both. The cockpit roster draws its own rows and has its own branch for this in
 // rosterAlertClasses.
 import type { AttentionStatus } from "./attentionStatus";
-import { CELL_DOT_IDLE, CELL_DOT_WORKING_STILL } from "./cellChromeClasses";
 
 // One state breaks the parking: `blocked` — nothing proceeds until the user answers, and missing
 // a permission prompt because the cell was set aside is the accident this feature must not cause.
@@ -29,15 +28,3 @@ export function isCellSunk(parked: boolean, status: AttentionStatus): boolean {
 // none of them touch. That rule is why a cell being REMOVED (#1551) shares this one class rather
 // than adding a second opacity of its own: same property, so one caller has to win.
 export const SUNK_CELL = "opacity-40";
-
-// The dot while sunk. A second complete map rather than a conditional edit of DOT_STATUS, so
-// every state still names its own value in one place: `working` loses `animate-cell-pulse`,
-// because the cost a parked cell is meant to stop paying is MOTION in the corner of the eye.
-// `blocked` cannot reach here (isCellSunk excludes it) but is named anyway — a partial map would
-// make the caller handle an absence that the type system would then have to model.
-export const SUNK_DOT_STATUS = {
-  idle: CELL_DOT_IDLE,
-  working: CELL_DOT_WORKING_STILL,
-  done: "bg-done",
-  blocked: "bg-amber",
-} as const satisfies Record<AttentionStatus, string>;

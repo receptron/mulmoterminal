@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import LauncherCell from "../../../src/components/LauncherCell.vue";
 import { sessionExitOf } from "../../../src/composables/serverMessage";
+import { connView } from "../../../src/composables/useTerminalConnections";
+import { initialConnView } from "../../../src/composables/connViewFrames";
 import { setRemoteServer } from "../../../src/composables/remoteServer";
 
 // Stub the terminal so no xterm/WebSocket is needed; it just forwards the props the
@@ -241,5 +243,21 @@ describe("LauncherCell thumbnail row menu", () => {
     expect(w.emitted("close")).toHaveLength(1);
     expect(document.body.querySelector('[data-testid="row-park"]')).toBeNull();
     w.unmount();
+  });
+});
+
+// #4387: an open program is not at work until its CPU says so.
+describe("LauncherCell burner", () => {
+  it("shows the dot while it is open, and a flame once it is hot", async () => {
+    connView.set("cell-7", { ...initialConnView(null), status: "connected" });
+    const w = mountCell();
+    expect(w.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+    connView.set("cell-7", { ...initialConnView(null), status: "connected", heatLevel: 3 });
+    await flushPromises();
+    expect(w.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
+    w.getComponent({ name: "TerminalView" }).vm.$emit("exit", 0, sessionExitOf({ ended: true }));
+    await flushPromises();
+    expect(w.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+    connView.clear();
   });
 });
