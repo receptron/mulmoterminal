@@ -14,6 +14,7 @@ import { screenTabsKo } from "./screenTabs/ko";
 import { requestTimeoutKo } from "./requestTimeout/ko";
 import { appLauncherKo } from "./appLauncher/ko";
 import { gridRestoreKo } from "./gridRestore/ko";
+import { rosterStatusKo } from "./rosterStatus/ko";
 import { noCellKo } from "./noCell/ko";
 import { gridDeepLinkKo } from "./gridDeepLink/ko";
 import { launchedBehindKo } from "./launchedBehind/ko";
@@ -425,6 +426,7 @@ export const ko: Messages = {
       finished: "끝나기만 한",
       blink: "나를 기다리는 행을 깜박이게 하기",
       compact: "간단히 표시 (머리줄과 세션 이름만)",
+      idleOneLine: "대기 행을 한 줄로 줄이기 (세션 이름만)",
       linesTitle: "행당 줄 수",
       linesHint: "각 행을 어디까지 보여 주고 자를지. 올릴수록 화면에 들어가는 세션 수를 내주고, 긴 것 하나를 그 자리에서 읽게 됩니다.",
       fields: {
@@ -513,13 +515,7 @@ export const ko: Messages = {
     },
   },
   status: {
-    attention: {
-      working: "실행 중",
-      blocked: "입력 대기",
-      done: "완료",
-      idle: "대기",
-      background: "백그라운드 실행 중",
-    },
+    ...rosterStatusKo,
     work: {
       planning: "계획 중",
       implementing: "편집 중",

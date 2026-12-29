@@ -44,10 +44,11 @@ import {
 import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
-import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
+import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity, type ReapDecision } from "./reaping/reap-policy.js";
 import { noteTurnHeard } from "./activity/restored-working.js";
 import { sessionRow, shouldRefreshReply, type SessionRow } from "./activity/activity-transition.js";
 import { ENDED_WHILE_DOWN_EVENT } from "../../common/endedWhileDown.js";
+import { endLeftovers } from "./activity/turn-leftovers.js";
 import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { WorkPhase } from "./activity/workPhase.js";
 import { forgetHistoryMemo, readLatestResponse } from "./session-reads.js";
@@ -59,6 +60,7 @@ import { tmuxKill } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { noteBox } from "./left-in-box.js";
+import { noteJustEnded } from "./just-ended.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { isKeptForWork } from "./kept-for-work.js";
@@ -67,6 +69,7 @@ import { noteEnding } from "./pty/ending-ptys.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
 import type { OpenDialog } from "./activity/open-dialogs.js";
+import type { PtyEntry } from "./types.js";
 
 // The channel every session row is published on.
 export const SESSIONS_CHANNEL = "sessions";
@@ -126,6 +129,8 @@ function cancelReap(id: string) {
   }
 }
 
+const reapDecisionNow = (id: string): ReapDecision => reapDecisionFor(activity.get(id), { idleMs: REAP_GRACE_MS, waitingMs: WAIT_REAP_GRACE_MS });
+
 function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = REAP_GRACE_MS) {
   // null => never auto-reap; the session stays until reattached or explicitly
   // terminated (see reapTimerDelay for why a bad value must not reach setTimeout).
@@ -138,8 +143,8 @@ function scheduleReap(deps: SessionLifecycleDeps, id: string, delayMs: number = 
       reapTimers.delete(id);
       const entry = ptys.get(id);
       if (!entry || entry.ws) return;
-      if (isKeptForWork(id))
-        armReapForDetached(deps, id); // nothing reports that its work is over: asked again then
+      // Nothing reports that kept work is over, nor that a subagent's dialog closed over running tasks: asked again then.
+      if (isKeptForWork(id) || reapDecisionNow(id).kind === "keep") armReapForDetached(deps, id);
       else reap(deps, id); // still detached after the grace window
     }, delay),
   );
@@ -164,7 +169,7 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   // last arm, and a stale short timer must not survive to reap a session that now
   // needs the user. cancelReap clears it so scheduleReap re-arms with the right grace.
   cancelReap(id);
-  const decision = reapDecisionFor(activity.get(id), { idleMs: REAP_GRACE_MS, waitingMs: WAIT_REAP_GRACE_MS });
+  const decision = reapDecisionNow(id);
   if (decision.kind === "keep") {
     console.log(`[pty] keeping session ${id} alive (detached)`);
     return;
@@ -172,9 +177,18 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   scheduleReap(deps, id, decision.delayMs);
 }
 
+function noteTmuxKill(id: string, entry: PtyEntry, kill: ReturnType<typeof tmuxKill>): void {
+  if (kill === "ended") noteBox(id, false);
+  // It may work on where it was, and its hooks count. tmux is not asked here, for it may not answer: the next look at the
+  // sessions tells.
+  if (kill === "unknown") noteClientLost(id, entry);
+  else noteJustEnded(id);
+}
+
 /** Whether what ran under it was told to end, and took it: false when it had no terminal here, or tmux did not end it. */
 function reap(deps: SessionLifecycleDeps, id: string): boolean {
   cancelReap(id);
+  endLeftovers(id); // also of one that has no terminal here
   const entry = ptys.get(id);
   if (!entry) return false; // already reaped
   ptys.delete(id);
@@ -244,15 +258,14 @@ function reap(deps: SessionLifecycleDeps, id: string): boolean {
     // One that may have survived still has its input box, and the text in it.
     const kill = tmuxKill(id);
     wasEnded = kill === "ended";
-    if (wasEnded) noteBox(id, false);
-    // It may work on where it was. tmux is not asked here, for it may not answer: the next look at the sessions tells.
-    else if (kill === "unknown") noteClientLost(id, entry);
+    noteTmuxKill(id, entry, kill);
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).
     noteEnding(id, entry);
     killPty(entry.term, { label: `session ${id}` });
     noteBox(id, false);
+    noteJustEnded(id);
   }
   // A provider session's settings file holds its token — drop it with the session (#579).
   cleanupSessionSettings(id);
@@ -358,10 +371,12 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     setWaiting: (id: string, waiting: boolean, event?: string) => setFlag(deps, id, "waiting", waiting, event),
     /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
     raiseDialog: (id: string) => applyFlagEffect(deps, id, dialogEffect(activity.get(id), Date.now())),
-    setBackground: (id: string, count: number, event?: string) => applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now())),
-    /** The dialogs on record moved on from `previous`; one that opened ends the width hold. */
+    setBackground: (id: string, count: number, event?: string, unawaited?: number) =>
+      applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now(), unawaited)),
+    /** The dialogs on record moved on from `previous`: one that opened ends the width hold, and each has a grace of its own. */
     noteDialogsMoved: (id: string, previous: readonly OpenDialog[]) => {
       if (holdsWidth({ ...activity.get(id), dialogs: previous }) && !holdsWidthNow(id)) noteWidthHoldEnded(deps, id);
+      armReapForDetached(deps, id);
     },
   };
 }

@@ -32,7 +32,8 @@ import { claudeTrusts } from "./trust.js";
 import { registerClaudeCompletionHook } from "../session/activity/completion-hooks.js";
 import { forgetQuestionOf } from "../session/asked/asked-on-host.js";
 import { markSessionPlaced } from "../session/registry.js";
-import { tmuxHasSession, tmuxKillSession } from "../infra/process/tmux.js";
+import { tmuxHasSession } from "../infra/process/tmux.js";
+import { endOrphan } from "../session/end-orphan.js";
 import { CLAUDE_CWD, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { getCwdPresets } from "../config/config-routes.js";
 import { packagePath } from "../infra/fs/package-root.js";
@@ -85,7 +86,7 @@ export function endStepSession(sessionId: string, end: (sessionId: string) => vo
 }
 
 const killOrphan = (sessionId: string): void => {
-  if (tmuxHasSession(sessionId)) tmuxKillSession(sessionId);
+  if (tmuxHasSession(sessionId)) endOrphan(sessionId);
 };
 
 export function mountBlueprints(app: Express, spawnClaudePty: SpawnClaude, reap: (sessionId: string) => void): void {

@@ -53,3 +53,9 @@ export function conversationMove(input: ConversationMoveInput): ConversationMove
   if (input.source === "fork") return forkMove(input);
   return "none";
 }
+
+/** Whether the cell shows another conversation after it. A fork, and the way back from one, go on with the same. */
+export function changesConversation(input: ConversationMoveInput): boolean {
+  const move = conversationMove(input);
+  return move === "mark" || (move === "unmark" && input.recordedForkedFrom !== input.sessionId);
+}

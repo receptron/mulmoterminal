@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import type { Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRosterAlert } from "../../composables/useRosterAlert";
 import { cockpitLines, saveCockpitLines } from "../../composables/cockpitLines";
 import { COCKPIT_LINES_MIN, COCKPIT_LINES_MAX, type CockpitLines } from "../../../common/cockpitLines";
 import { cockpitCompact, saveCockpitCompact } from "../../composables/cockpitCompact";
+import { cockpitIdleOneLine, saveCockpitIdleOneLine } from "../../composables/cockpitIdleOneLine";
 import SettingsStepper from "./SettingsStepper.vue";
 
 // Whether a roster row waiting on the user blinks (#1131) — per browser for the same reason the
@@ -29,11 +31,13 @@ function nudgeLines(key: keyof CockpitLines, delta: number) {
   void saveCockpitLines({ ...cockpitLines.value, [key]: cockpitLines.value[key] + delta });
 }
 // A refused save puts the box back, as the grid header's switches do.
-async function onCompactToggle(e: Event) {
+async function saveToggle(e: Event, save: (on: boolean) => Promise<boolean>, saved: Readonly<Ref<boolean>>) {
   const input = e.target;
   if (!(input instanceof HTMLInputElement)) return;
-  if (!(await saveCockpitCompact(input.checked))) input.checked = cockpitCompact.value;
+  if (!(await save(input.checked))) input.checked = saved.value;
 }
+const onCompactToggle = (e: Event) => saveToggle(e, saveCockpitCompact, cockpitCompact);
+const onIdleOneLineToggle = (e: Event) => saveToggle(e, saveCockpitIdleOneLine, cockpitIdleOneLine);
 </script>
 
 <template>
@@ -63,6 +67,17 @@ async function onCompactToggle(e: Event) {
       @change="onCompactToggle"
     />
     <span class="text-[13px]">{{ t("settings.waitingRows.compact") }}</span>
+  </label>
+  <label class="mb-2 flex cursor-pointer items-center gap-2">
+    <input
+      type="checkbox"
+      data-testid="cockpit-idle-one-line"
+      class="cursor-pointer"
+      :checked="cockpitIdleOneLine"
+      :aria-label="t('settings.waitingRows.idleOneLine')"
+      @change="onIdleOneLineToggle"
+    />
+    <span class="text-[13px]">{{ t("settings.waitingRows.idleOneLine") }}</span>
   </label>
   <div v-for="field in LINE_FIELDS" :key="field" class="mb-1.5 flex items-center gap-3">
     <span class="min-w-[92px] text-[12px] text-fg">{{ t(`settings.waitingRows.fields.${field}`) }}</span>

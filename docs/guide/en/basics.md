@@ -260,6 +260,9 @@ both ends.
 > background command (`run_in_background`) or a background agent running, the cell keeps the working colour with a
 > dot that holds still instead of pulsing, and the dot's tooltip and the roster badge say **working in the
 > background**. The finished colour and the sound wait until the last of that work has reported back.
+> **A server is not waited for.** A background command that listens on a TCP port, such as a dev server, never reports
+> back, so with only servers left the cell turns to finished once they are up, unless one takes several minutes to start. Where a server cannot be told apart, as on
+> Windows, a cell with only background commands left turns to finished about a minute after the turn, server or not.
 > A comment watch on a claude.ai artifact is not such work: a cell with only that left reads finished.
 
 ## Tiling many, pages, and reordering
@@ -299,6 +302,13 @@ everyone else is doing and how far along it is — this is the main screen for r
 > title, which those two rewrite as the conversation goes.
 
 ![The cockpit roster — a summary list of every session on the left, one agent enlarged on the right](../images/cockpit-roster.png)
+
+**How hard a session is working.** While a session works, its row shows a small burner instead of the status
+dot. A low blue flame means only background work is left, a blue flame means the agent is working, and a red
+flame means a lot is going on: five or more agents used a tool in the last minute, or the session has
+used a lot of CPU for a while. With more than one agent, their number is beside the flame. Hover it to read the
+same in words. Subagents are counted for Claude Code. An agent that stays silent for more than a minute, thinking
+or waiting for one long command, is left out until it uses a tool again.
 
 **Folding the roster.** When the terminal needs the width, choose **Collapse the roster** at the top of any
 row's ⋮ menu. The roster becomes a narrow rail with one status dot per session, in the same order and with the

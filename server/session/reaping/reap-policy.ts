@@ -6,11 +6,17 @@
 // there, so a working-first check would refuse to reap it forever — which is how
 // scheduled background sessions (nobody there to answer) leaked tmux sessions (#541).
 
+import { hasTasksRunning } from "../activity/activity-transition.js";
+
 export interface ReapActivity {
   working?: boolean;
   waiting?: boolean;
   // Background tasks the last turn left running (#3977): reaping would kill them.
   background?: number;
+  // Tasks that run on with nobody waiting for them (#4386): reaping would kill those too.
+  unawaited?: number;
+  // The dialogs it is stopped on now. Not the row's label, which outlives an answered one and is replaced over an open one.
+  dialogs?: readonly unknown[];
   // Idle by the agent's own record alone (activity/presumed-idle.ts): it may be in a turn nobody here has heard of.
   presumedIdle?: boolean;
 }
@@ -26,8 +32,11 @@ export type ReapDecision = { kind: "keep" } | { kind: "arm"; delayMs: number };
 
 export function reapDecisionFor(activity: ReapActivity | undefined, graces: ReapGraces): ReapDecision {
   if (activity?.presumedIdle) return { kind: "keep" };
+  // What still runs is only ever ended over a dialog nobody answers (#541). In doubt it is kept.
+  const isAsking = (activity?.dialogs?.length ?? 0) > 0;
+  if (hasTasksRunning(activity) && !(activity?.waiting && isAsking)) return { kind: "keep" };
   if (activity?.waiting) return { kind: "arm", delayMs: graces.waitingMs };
-  if (activity?.working || (activity?.background ?? 0) > 0) return { kind: "keep" }; // clearly working, don't close it
+  if (activity?.working) return { kind: "keep" }; // clearly working, don't close it
   return { kind: "arm", delayMs: graces.idleMs };
 }
 

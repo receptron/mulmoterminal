@@ -18,6 +18,8 @@ import { textTip } from "./tipContent";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import AgentMark from "./AgentMark.vue";
+import BurnerMark from "./BurnerMark.vue";
+import type { Burner } from "./burner";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 
 const props = withDefaults(
@@ -38,10 +40,15 @@ const props = withDefaults(
     workPhase?: WorkPhase | null;
     // Working only because of the background tasks the last turn left (#3977).
     inBackground?: boolean;
+    // How hard a working session is working (#4387). Null keeps the status dot.
+    burner?: Burner | null;
     phase?: PrPhase;
     dirLength?: number;
+    // The session's name, shown in place of the directory by a row that is this bar alone (#4387). The
+    // directory is then the row's to tell, in its tip.
+    name?: string | null;
   }>(),
-  { iconUrl: null, collection: null, workPhase: null, inBackground: false, phase: "none", dirLength: 44 },
+  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, phase: "none", dirLength: 44, name: null },
 );
 
 const { t } = useI18n();
@@ -100,10 +107,14 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
   >
     <!-- Leads the bar, ahead of the status dot — the browser-tab position (see TerminalCell). -->
     <DirIcon :src="iconUrl" />
-    <span data-testid="cockpit-dot" class="h-2 w-2 flex-none rounded-full" :class="STATUS_DOT_CLASS[status]" aria-hidden="true" />
+    <BurnerMark v-if="burner" :burner="burner" />
+    <span v-else data-testid="cockpit-dot" class="h-2 w-2 flex-none rounded-full" :class="STATUS_DOT_CLASS[status]" aria-hidden="true" />
     <!-- Same place as the cell header's, so a row and its cell read as the same session. -->
     <CollectionMark :collection="collection" />
-    <span data-testid="cockpit-badge" class="flex-none rounded-full px-1.5 py-px text-[10px] font-bold" :class="BADGE_CLASS[status]">{{ badgeWord }}</span>
+    <!-- Beside a name the dot is enough for the eye; the word stays for a screen reader. -->
+    <span data-testid="cockpit-badge" :class="name ? 'sr-only' : ['flex-none rounded-full px-1.5 py-px text-[10px] font-bold', BADGE_CLASS[status]]">{{
+      badgeWord
+    }}</span>
     <span
       v-if="phaseInfo"
       data-testid="cockpit-phase"
@@ -129,7 +140,9 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
            here for the same reason the Agent Picker hides it, so only the aria-label is read. -->
       <span v-else class="material-symbols-outlined text-[13px]" aria-hidden="true">{{ agentSymbol }}</span>
     </span>
+    <span v-if="name" data-testid="cockpit-name" class="min-w-0 flex-auto truncate text-[12px] text-[var(--cell-header-fg,var(--text-dim))]">{{ name }}</span>
     <span
+      v-else
       data-testid="cockpit-dir"
       class="min-w-0 flex-auto text-[11px] text-[var(--cell-header-fg,var(--text-dim))]"
       :class="DIR_TRUNCATE_FRONT"

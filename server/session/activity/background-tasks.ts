@@ -6,6 +6,7 @@
 import { isRecord } from "../../../common/isRecord.js";
 
 const RUNNING = "running";
+const SHELL = "shell";
 
 const ARTIFACT_WATCH_PREFIX = "live updates for artifact ";
 
@@ -15,13 +16,32 @@ const ARTIFACT_WATCH_PREFIX = "live updates for artifact ";
 const isArtifactWatch = (task: Record<string, unknown>): boolean =>
   task.type === "monitor" && task.command === undefined && typeof task.description === "string" && task.description.startsWith(ARTIFACT_WATCH_PREFIX);
 
-/** How many of the listed tasks are running work the agent waits for, or undefined when the body has no list (an older
+export interface RunningTasks {
+  /** The ids of the background shells, "" for one that gives none: any of them may be a server, which never ends. */
+  shells: readonly string[];
+  /** How many others run (subagents, monitors): always work that ends. */
+  others: number;
+}
+
+/** The listed tasks that are running work or servers, or undefined when the body has no list (an older
  *  Claude Code, another agent) — which must leave the state as it was rather than clear it. An
  *  entry with any other status is not counted, so a status we do not know reads as today's idle. */
-export function runningBackgroundTasks(value: unknown): number | undefined {
+export function runningTasksOf(value: unknown): RunningTasks | undefined {
   if (!Array.isArray(value)) return undefined;
-  return value.filter((task) => isRecord(task) && task.status === RUNNING && !isArtifactWatch(task)).length;
+  const running = value.filter(isRecord).filter((task) => task.status === RUNNING && !isArtifactWatch(task));
+  const shells = running.flatMap(({ type, id }) => (type === SHELL ? [typeof id === "string" ? id : ""] : []));
+  return { shells, others: running.length - shells.length };
 }
+
+export const countOf = (tasks: RunningTasks | undefined): number | undefined => tasks && tasks.shells.length + tasks.others;
+
+/** What Claude Code calls the end of a subagent. */
+export const SUBAGENT_STOP_EVENT = "SubagentStop";
+
+const ENDS_TURN: ReadonlySet<unknown> = new Set(["Stop", "StopFailure"]);
+
+/** Whether a hook ends the turn of the agent that fired it. */
+export const endsTurn = (event: unknown): boolean => ENDS_TURN.has(event);
 
 /** The subagent a hook was fired inside: only those carry `agent_id`, so undefined is the main agent. */
 export const subagentIdOf = (agentId: unknown): string | undefined => (typeof agentId === "string" && agentId !== "" ? agentId : undefined);

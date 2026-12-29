@@ -30,7 +30,6 @@ import { type CwdPreset, type Launcher, type Provider, type UserMcpServer } from
 import type { QuickCommand } from "../../common/quickCommands.js";
 import type { CustomAgent } from "../../common/customAgents.js";
 import type { AgentAccount } from "../../common/agentAccounts.js";
-import type { PlayfulEffects } from "../../common/playfulEffects.js";
 import type { PlayfulMedia } from "../../common/playfulMedia.js";
 import { systemTaskSettingsChanged } from "./system-task-settings.js";
 import { setAccountsProvider } from "../session/session-home.js";
@@ -130,10 +129,6 @@ export function getAccounts(): AgentAccount[] {
 // Read live: each new session is assigned a token from the current list (#2919).
 export function getTokenRotation(): TokenRotation {
   return config.tokenRotation;
-}
-
-export function getPlayfulEffects(): PlayfulEffects {
-  return config.playfulEffects;
 }
 
 // Read live like playfulEffects, so Reload config file reaches the next list the browser asks for.

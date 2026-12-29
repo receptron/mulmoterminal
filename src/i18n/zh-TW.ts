@@ -14,6 +14,7 @@ import { screenTabsZhTW } from "./screenTabs/zh-TW";
 import { requestTimeoutZhTW } from "./requestTimeout/zh-TW";
 import { appLauncherZhTW } from "./appLauncher/zh-TW";
 import { gridRestoreZhTW } from "./gridRestore/zh-TW";
+import { rosterStatusZhTW } from "./rosterStatus/zh-TW";
 import { noCellZhTW } from "./noCell/zh-TW";
 import { gridDeepLinkZhTW } from "./gridDeepLink/zh-TW";
 import { launchedBehindZhTW } from "./launchedBehind/zh-TW";
@@ -418,6 +419,7 @@ export const zhTW: Messages = {
       finished: "結束了",
       blink: "讓正在等我的列閃爍",
       compact: "精簡顯示（只顯示標題列和工作階段名稱）",
+      idleOneLine: "把閒置的列縮成一行（只顯示工作階段名稱）",
       linesTitle: "每列的行數",
       linesHint: "每一列在截斷之前顯示多少。調高是拿螢幕上能放下多少個工作階段，去換在原地讀完一個長的。",
       fields: {
@@ -505,13 +507,7 @@ export const zhTW: Messages = {
     },
   },
   status: {
-    attention: {
-      working: "執行中",
-      blocked: "等待輸入",
-      done: "完成",
-      idle: "閒置",
-      background: "背景執行中",
-    },
+    ...rosterStatusZhTW,
     work: {
       planning: "規劃中",
       implementing: "編輯中",

@@ -4,6 +4,8 @@ import { currentGitlabHosts, useAppConfig } from "../../../src/composables/useAp
 import { noteConfigWriteTaken } from "../../../src/composables/configWrites";
 import { arrivesOverTerminal, setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { paletteSearchBox, setPaletteSearchBox } from "../../../src/composables/paletteSearchBox";
+import { cockpitIdleOneLine, setCockpitIdleOneLine } from "../../../src/composables/cockpitIdleOneLine";
+import { cockpitCompact } from "../../../src/composables/cockpitCompact";
 import { globalHeaderStatusColors, globalHeaderStatusTint } from "../../../src/composables/headerStatusColors";
 import { DEFAULT_HEADER_STATUS_TINT } from "../../../common/headerStatusColors";
 import { adoptLateTerminalWidthTable } from "../../../src/composables/lateTerminalWidthTable";
@@ -106,6 +108,18 @@ describe("useAppConfig — the search box switch", () => {
     await loadConfig();
     expect(paletteSearchBox.value).toBe(true);
     setPaletteSearchBox(false);
+  });
+});
+
+describe("useAppConfig — idle roster rows on one line (#4387)", () => {
+  afterEach(() => setCockpitIdleOneLine(false));
+
+  it("takes a saved choice from the config it loads, apart from compact rows", async () => {
+    mockServer([], { get: { cockpitIdleOneLine: true, cockpitCompact: false } });
+    expect(cockpitIdleOneLine.value).toBe(false);
+    await useAppConfig().loadConfig();
+    expect(cockpitIdleOneLine.value).toBe(true);
+    expect(cockpitCompact.value).toBe(false);
   });
 });
 

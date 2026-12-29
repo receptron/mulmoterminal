@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { conversationMove, type ConversationMoveInput } from "../../../../server/session/transcript/conversation-move.js";
+import { changesConversation, conversationMove, type ConversationMoveInput } from "../../../../server/session/transcript/conversation-move.js";
 
 const OWN = "11111111-2222-4333-8444-555555555555";
 const SUCCESSOR = "22222222-3333-4444-8555-666666666666";
@@ -112,6 +112,29 @@ describe("conversationMove", () => {
 
     it.each([["fork"], ["clear"], ["startup"]])("is only a resume, not %s", (source) => {
       expect(conversationMove(forked({ source, claudeId: BEFORE }))).not.toBe("unfollow");
+    });
+  });
+
+  describe("whether it is another conversation", () => {
+    it.each<[string, Partial<ConversationMoveInput>, boolean]>([
+      ["a /clear", { source: "clear" }, true],
+      ["a /resume of another", { source: "resume", claudeId: PICKED }, true],
+      ["a /resume back after a /clear", { source: "resume", claudeId: OWN, marked: true, recordedSuccessor: SUCCESSOR }, true],
+      ["a fork", { source: "fork", claudeId: SUCCESSOR }, false],
+      [
+        "the way back to our own transcript from a fork",
+        { source: "resume", claudeId: OWN, marked: true, recordedSuccessor: SUCCESSOR, recordedForkedFrom: OWN },
+        false,
+      ],
+      [
+        "the way back to another from a fork",
+        { source: "resume", claudeId: PICKED, marked: true, recordedSuccessor: SUCCESSOR, recordedForkedFrom: PICKED },
+        false,
+      ],
+      ["a compaction", { source: "compact", claudeId: OWN }, false],
+      ["a spare that starts", { source: "startup", claudeId: SUCCESSOR }, false],
+    ])("%s", (_what, over, expected) => {
+      expect(changesConversation(input(over))).toBe(expected);
     });
   });
 

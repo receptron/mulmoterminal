@@ -284,7 +284,7 @@ it.each([[false], [true]])("does not take a start (attached: %s) for the end of 
 describe("a dialog open under this id", () => {
   const start = (reattached: boolean): void => {
     Object.assign(outcome, { reattached, throws: false });
-    activity.set("left", { working: true, presumedIdle: true, dialogs: [{ kind: "question", at: 1, toolUseId: "q1" }] });
+    activity.set("left", { working: true, presumedIdle: true, background: 1, unawaited: 2, dialogs: [{ kind: "question", at: 1, toolUseId: "q1" }] });
     permissionAsks.set("left", { toolName: "Bash", toolInput: {} });
     watchOtherWrites("left", "q1");
     noteOtherWrite("left");
@@ -297,14 +297,21 @@ describe("a dialog open under this id", () => {
   it("stays when the running agent is attached to", () => {
     start(true);
     expect(activity.get("left")?.dialogs).toHaveLength(1);
-    expect(activity.get("left")?.presumedIdle).toBe(true);
+    expect(activity.get("left")).toMatchObject({ presumedIdle: true, background: 1, unawaited: 2 });
     expect(watchedDialog("left")).toBe("q1");
   });
 
   it("goes with everything an answer to it would be checked against when a new one is started", () => {
     start(false);
     // Not that it is idle by its record alone: tmux may not have answered in time, and it is the old process after all.
-    expect(activity.get("left")).toEqual({ working: true, presumedIdle: true });
+    expect(activity.get("left")).toEqual({
+      working: true,
+      presumedIdle: true,
+      background: 0,
+      unawaited: 0,
+      resultPending: false,
+      event: "LeftoversDropped",
+    });
     expect([permissionAsks.has("left"), watchedDialog("left"), otherWriteCount("left")]).toEqual([false, undefined, 0]);
   });
 });

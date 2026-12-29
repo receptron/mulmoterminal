@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createPubSub } from "./infra/async/pubsub.js";
 import { hideErrorStacks } from "./infra/http/hide-error-stacks.js";
 import { allowedToolNames, autoAllowedToolNames, toolSummaries } from "./infra/tools/plugins-registry.js";
-import { getPlayfulEffects, getUserMcpServers, getTokenRotation, APP_CONFIG_FILE } from "./config/config-routes.js";
+import { getUserMcpServers, getTokenRotation, APP_CONFIG_FILE } from "./config/config-routes.js";
 import { rotateNearLimit, rotateOnLimit, type LimitRotationDeps, type LimitRotationOutcome } from "./session/credentials/limit-rotation.js";
 import { noteMovedFrom } from "./session/credentials/rotation-notice.js";
 import { sessionToken } from "./session/credentials/token-sessions.js";
@@ -49,7 +49,9 @@ import { groupsForDirectoryConfig } from "./infra/process/gui-mcp-registration.j
 import { syncCursorDirectoryMcp } from "./agents/cursor/cursor-mcp.js";
 import { ensureWorktreeEnv } from "./config/worktree/worktree-env.js";
 import { startPaneModeWatch } from "./session/pty/pane-mode-on-host.js";
+import { createActiveAgents } from "./session/activity/active-agents.js";
 import { createHeatWatch } from "./session/activity/heat-watch.js";
+import type { AgentsFrame } from "../common/activeAgents.js";
 import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
@@ -208,10 +210,11 @@ const paneModeWatch = startPaneModeWatch({
   isShown: tmuxClientShows,
 });
 
-// playfulEffects: how hard each watched session is working, told to its browser.
+const watchedSessions = () => new Map([...ptys].flatMap(([id, entry]) => (entry.ws ? [[id, entry.ws] as const] : [])));
+
+// How much CPU each watched session uses, told to its browser.
 const heatWatch = createHeatWatch({
-  enabled: () => getPlayfulEffects() !== "off",
-  connectedSessions: () => new Map([...ptys].flatMap(([id, entry]) => (entry.ws ? [[id, entry.ws] as const] : []))),
+  connectedSessions: watchedSessions,
   listProcesses: () => listProcessRows(),
   listPanePids: tmuxPanePidsBySessionAsync,
   publish: (id, level, finale) => {
@@ -220,6 +223,16 @@ const heatWatch = createHeatWatch({
   },
 });
 heatWatch.start();
+
+// How many of each watched session's agents are active, told to its browser (#4387).
+const activeAgents = createActiveAgents({
+  connectedSessions: watchedSessions,
+  publish: (id, count) => {
+    const frame: AgentsFrame = { type: "agents", count };
+    sendFrame(ptys.get(id)?.ws, frame);
+  },
+});
+activeAgents.start();
 
 // Per-connection plumbing (session/pty/pty-connection.ts). The reap decisions stay here —
 // they read activity state and schedule timers that outlive any one connection.
@@ -330,7 +343,7 @@ const spawnDeps: SpawnDeps = {
   setWorking: (id, working, event) => setWorking(id, working, event),
   setWaiting: (id, waiting, event) => setWaiting(id, waiting, event),
   raiseDialog: (id) => raiseDialog(id),
-  setBackground: (id, count, event) => setBackground(id, count, event),
+  setBackground: (id, count, event, unawaited) => setBackground(id, count, event, unawaited),
   uiPort: String(process.env.CLIENT_PORT || PORT),
   publishSessionCreated: (sessionId) => pubsub?.publish(SESSIONS_CHANNEL, { id: sessionId, working: false, event: "created" }),
   publishActivity: (sessionId) => publishActivity(sessionId),
@@ -474,6 +487,7 @@ const startSavedWork = mountAppRoutes(app, {
   raiseDialog,
   setBackground,
   noteDialogsMoved,
+  countAgentHook: activeAgents.note,
   publishActivity,
 });
 
