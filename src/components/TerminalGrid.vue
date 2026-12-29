@@ -1903,8 +1903,9 @@ const slotView = (uid: number) => {
 const slotConnected = (uid: number) => slotView(uid)?.status === "connected";
 // The enlarged row too: its terminal is beside the list, and a row that grew when clicked would move the others.
 const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.status === "idle";
-// On the row, not on the name inside it: the row is what the keyboard focuses.
-const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.name, row.cwd].filter(Boolean).join("\n") : undefined);
+// On the row, not on the name inside it: the row is what the keyboard focuses. The path comes first
+// because a name can be a whole prompt, and the tip clips what runs past its height.
+const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
 const rowBurner = (row: CockpitRow): Burner | null => {
   const view = slotView(row.uid);
   return burnerOf({ status: row.status, inBackground: row.inBackground, activeAgents: view?.activeAgents ?? 0, heatLevel: view?.heatLevel ?? 0 });

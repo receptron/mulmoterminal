@@ -1060,7 +1060,7 @@ describe("grid cockpit (list view)", () => {
       expect(rows[1].get('[data-testid="cockpit-name"]').text()).toBe("mine");
       expect(rows[2].get('[data-testid="cockpit-dir"]').text()).toContain("shop");
       // On the row itself, which is what the keyboard focuses.
-      expect(rows.map((row) => row.attributes("data-tip"))).toEqual(["mine\n/repo/shop", "mine\n/repo/shop", undefined, undefined, undefined]);
+      expect(rows.map((row) => row.attributes("data-tip"))).toEqual(["/repo/shop\nmine", "/repo/shop\nmine", undefined, undefined, undefined]);
       expect(rows[1].get('[data-testid="cockpit-badge"]').text()).toBe("idle");
       expect(rows[1].get('[data-testid="cockpit-badge"]').classes()).toEqual(["sr-only"]);
     });

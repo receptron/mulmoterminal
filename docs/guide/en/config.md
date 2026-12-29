@@ -1859,7 +1859,8 @@ line** in **Settings → Waiting rows**, or set `cockpitIdleOneLine`:
 ```
 
 A row marked **idle** is then its header bar alone, with the session's name where the directory was.
-The bar keeps the directory's colour and icon, and hovering the name shows the full name and the path.
+The bar keeps the directory's colour and icon, and pointing at the row,
+or moving to it with the keyboard, shows the path and more of the name.
 A row that is working, waiting on you or done keeps its lines, and an idle row gets them back as soon
 as its session starts working. It works with or without **Compact rows**, and the default is off.
 
