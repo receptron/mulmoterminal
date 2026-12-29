@@ -18,7 +18,7 @@ import path from "path";
 import { renderMarpDeck, fillImagePlaceholders } from "@mulmoclaude/markdown-plugin";
 import type { MarkdownHostApp, ExportPdfOptions } from "@mulmoclaude/markdown-plugin";
 import { publishFileChange } from "../files/fileChange.js";
-import { generateImage } from "../media/image-gen.js";
+import { dataUriOf, generateImageData } from "../media/image-gen.js";
 import { buildDocPath, newDocId, DOCS_DIR } from "../files/docPath.js";
 import { hasErrnoCode } from "../../errors.js";
 import { markdownByPath } from "../files/openPath.js";
@@ -96,11 +96,11 @@ export const markdownHostApp: MarkdownHostApp = {
 
   async fillImages(markdown) {
     const { markdown: filled } = await fillImagePlaceholders(markdown, {
-      // Gemini returns a base64 data URI in result.data.imageData; inline it
-      // directly (no image store). null → the package leaves a text marker.
+      // Inline the picture as a data URI (no image store: generateImageData writes no
+      // file, unlike the generateImage tool). null → the package leaves a text marker.
       resolveImage: async (prompt) => {
-        const result = await generateImage(prompt);
-        return "data" in result && result.data ? result.data.imageData : null;
+        const image = await generateImageData(prompt);
+        return image.ok ? dataUriOf(image) : null;
       },
     });
     return { markdown: filled };
