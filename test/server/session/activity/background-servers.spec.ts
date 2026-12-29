@@ -34,6 +34,7 @@ describe("judgeShells", () => {
   it("cannot tell a task that no process is found for", () => {
     expect(judgeShells(["gone"], machine())).toEqual({ servers: 0, work: 0, unknown: 1 });
     expect(judgeShells(["erver"], machine())).toMatchObject({ unknown: 1 });
+    expect(judgeShells([""], machine({ outputs: [output(31, "")] }))).toMatchObject({ unknown: 1 });
   });
 
   it("calls a server that does not listen yet work", () => {

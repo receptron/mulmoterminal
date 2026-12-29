@@ -360,8 +360,8 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     setWaiting: (id: string, waiting: boolean, event?: string) => setFlag(deps, id, "waiting", waiting, event),
     /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
     raiseDialog: (id: string) => applyFlagEffect(deps, id, dialogEffect(activity.get(id), Date.now())),
-    setBackground: (id: string, count: number, event?: string, servers?: number) =>
-      applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now(), servers)),
+    setBackground: (id: string, count: number, event?: string, unawaited?: number) =>
+      applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now(), unawaited)),
     /** The dialogs on record moved on from `previous`; one that opened ends the width hold. */
     noteDialogsMoved: (id: string, previous: readonly OpenDialog[]) => {
       if (holdsWidth({ ...activity.get(id), dialogs: previous }) && !holdsWidthNow(id)) noteWidthHoldEnded(deps, id);

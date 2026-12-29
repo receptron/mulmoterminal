@@ -26,6 +26,7 @@ import {
   startsOrEndsTurn,
   type TurnFacts,
 } from "../session/activity/activity-hook.js";
+import { hasTasksRunning } from "../session/activity/activity-transition.js";
 import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../session/activity/completion-hooks.js";
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
@@ -37,8 +38,8 @@ import { activity, claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, 
 import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { noteDialogHook, openDialogsOf } from "../session/activity/dialog-record.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
-import { NO_TASKS, countOf, firedBySubagent, runningTasksOf, subagentIdOf } from "../session/activity/background-tasks.js";
-import { forgetLeftovers, settleAtIdleNudge, watchLeftovers } from "../session/activity/turn-leftovers.js";
+import { countOf, firedBySubagent, runningTasksOf, subagentIdOf } from "../session/activity/background-tasks.js";
+import { dropLeftoverResult, forgetLeftovers, settleAtIdleNudge, watchLeftovers } from "../session/activity/turn-leftovers.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -97,18 +98,22 @@ interface HookTurn {
 
 // What the turn left running, from the hook that ends it to the one that starts the next.
 function followLeftovers(deps: HookDeps, sessionId: string, fields: HookFields, facts: TurnFacts): void {
-  const { event, tasks = NO_TASKS, lastAssistantMessage: reply } = fields;
+  const { event, tasks, lastAssistantMessage: reply } = fields;
   const push = () => void notifyTaskFinished(sessionId, "finished", { message: "", reply }, deps.uiPort);
-  const left = { tasks, hasResult: event !== "StopFailure", push };
   const onFailure = (err: unknown) => console.error(`[leftovers] ${sessionId}: ${messageOf(err)}`);
-  if (isNudgeOverLeftovers(event, fields.notificationType, facts)) return void settleAtIdleNudge(deps, sessionId, left).catch(onFailure);
-  if (startsOrEndsTurn(event, facts)) forgetLeftovers(sessionId);
-  if (facts.backgroundTasks) void watchLeftovers(deps, sessionId, left).catch(onFailure);
+  if (isNudgeOverLeftovers(event, fields.notificationType, facts)) void settleAtIdleNudge(deps, sessionId, push).catch(onFailure);
+  if (tasks && facts.backgroundTasks) void watchLeftovers(deps, sessionId, { tasks, hasResult: event === "Stop", push }).catch(onFailure);
+}
+
+// Before anything is awaited: a look that ends meanwhile must not speak for a turn or a conversation that is over.
+function supersedeLeftovers(sessionId: string, { event, turn }: HookFields, source: unknown): void {
+  if (startsOrEndsTurn(event, turn)) forgetLeftovers(sessionId);
+  if (event === "SessionStart" && source !== "compact") dropLeftoverResult(sessionId);
 }
 
 function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, active: boolean, fields: HookFields) {
   const { event } = fields;
-  const facts: TurnFacts = { ...fields.turn, hasLeftovers: (activity.get(sessionId)?.background ?? 0) > 0 };
+  const facts: TurnFacts = { ...fields.turn, hasLeftovers: hasTasksRunning(activity.get(sessionId)) };
   applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, facts), event);
   // Push regardless of `active` — the phone is elsewhere, unlike the attention beep.
   // A finished turn (Stop) and a blocked one (Notification) both reach here; the kind
@@ -319,7 +324,10 @@ async function returnToOwnConversation(deps: HookDeps, sessionId: string, cwd: s
 // below reads as flow. Every one is a string on a well-formed payload and anything at all on a
 // malformed one, which is why none of them is taken on trust.
 function hookFields(body: Record<string, unknown>) {
-  const tasks = runningTasksOf(body.background_tasks);
+  const subagent = firedBySubagent(body.agent_id);
+  // Only the hook that ends the main agent's turn says what the turn left.
+  const endsTurn = !subagent && (body.hook_event_name === "Stop" || body.hook_event_name === "StopFailure");
+  const tasks = endsTurn ? runningTasksOf(body.background_tasks) : undefined;
   return {
     event: typeof body.hook_event_name === "string" ? body.hook_event_name : "",
     toolName: typeof body.tool_name === "string" ? body.tool_name : undefined,
@@ -334,7 +342,7 @@ function hookFields(body: Record<string, unknown>) {
     // What a StopFailure says the turn failed on (`rate_limit`, `overloaded`, …).
     errorType: typeof body.error_type === "string" ? body.error_type : undefined,
     tasks,
-    turn: { backgroundTasks: countOf(tasks), subagent: firedBySubagent(body.agent_id) },
+    turn: { backgroundTasks: countOf(tasks), subagent },
     agentId: subagentIdOf(body.agent_id),
   };
 }
@@ -410,6 +418,7 @@ async function handleSessionHook(
   // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
   if (entry) noteHookEvent(sessionId, fields);
   else noteUnattachedHook(sessionId);
+  supersedeLeftovers(sessionId, fields, body.source);
   const active = !!(entry && entry.active);
   const cwd = resolveHookCwd(body.cwd, entry?.cwd);
   await applyHeaderHooks(deps, sessionId, event, body, cwd);

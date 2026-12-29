@@ -9,9 +9,9 @@ const RUNNING = "running";
 const SHELL = "shell";
 
 export interface RunningTasks {
-  /** The ids of the background shells: any of them may be a server, which never ends. */
+  /** The ids of the background shells, "" for one that gives none: any of them may be a server, which never ends. */
   shells: readonly string[];
-  /** How many others run (subagents, a shell without an id): always work that ends. */
+  /** How many others run (subagents, monitors): always work that ends. */
   others: number;
 }
 
@@ -21,7 +21,7 @@ export interface RunningTasks {
 export function runningTasksOf(value: unknown): RunningTasks | undefined {
   if (!Array.isArray(value)) return undefined;
   const running = value.filter(isRecord).filter((task) => task.status === RUNNING);
-  const shells = running.flatMap(({ type, id }) => (type === SHELL && typeof id === "string" && id !== "" ? [id] : []));
+  const shells = running.flatMap(({ type, id }) => (type === SHELL ? [typeof id === "string" ? id : ""] : []));
   return { shells, others: running.length - shells.length };
 }
 

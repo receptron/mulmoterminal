@@ -10,6 +10,7 @@ import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/l
 import { noteFinishedTurn } from "../../../server/session/activity/finished-while-down.js";
 import { buildActivitySnapshot, parseActivityState } from "../../../server/session/activity/activity-state.js";
 import { noteRestoredWorking, noteTurnHeard, restoredWorkingAt } from "../../../server/session/activity/restored-working.js";
+import { watchLeftovers } from "../../../server/session/activity/turn-leftovers.js";
 import type { OpenDialog } from "../../../server/session/activity/open-dialogs.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
@@ -458,6 +459,32 @@ describe("publishActivity's reply refresh", () => {
 });
 
 describe("the reap timer", () => {
+  // Reaping it would end the server too (#4386).
+  it("is not started over a turn that turns out to have left only a server", () => {
+    vi.useFakeTimers();
+    const lifecycle = createSessionLifecycle(makeDeps());
+    ptys.set(ID, fakeEntry());
+    lifecycle.setBackground(ID, 1, "Stop");
+    lifecycle.setBackground(ID, 0, "Stop", 1);
+    lifecycle.setWaiting(ID, true, "Stop");
+    lifecycle.setWaiting(ID, false);
+    expect(vi.getTimerCount()).toBe(0);
+    lifecycle.setBackground(ID, 0, "Stop");
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("leaves nothing to say of what a reaped session had running", async () => {
+    const lifecycle = createSessionLifecycle(makeDeps());
+    const push = vi.fn();
+    ptys.set(ID, fakeEntry());
+    const look = async () => ({ servers: 1, work: 0, unknown: 0 });
+    const watched = watchLeftovers({ ...lifecycle, look }, ID, { tasks: { shells: ["b1"], others: 0 }, hasResult: true, push });
+    lifecycle.reap(ID);
+    await watched;
+    expect(push).not.toHaveBeenCalled();
+    expect(activity.get(ID)?.waiting).not.toBe(true);
+  });
+
   // A session the user is looking at must never be reaped out from under them.
   // Two independent guards protect an attached session: arming skips it, and the timer
   // re-checks when it fires. Asserting only "the session survived" cannot tell them apart —

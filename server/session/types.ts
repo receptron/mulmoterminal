@@ -16,8 +16,8 @@ export interface Activity {
   at?: number;
   // How many background tasks the last turn left running (#3977). Absent reads as none.
   background?: number;
-  // How many more of them are servers, which nobody waits for (#4386). Absent reads as none.
-  servers?: number;
+  // How many more of them run on with nobody waiting for them (#4386): servers, and what could not be told from one. Absent reads as none.
+  unawaited?: number;
   // Idle by the agent's own record alone (activity/presumed-idle.ts). Absent when not.
   presumedIdle?: boolean;
   // The dialogs it is stopped on (activity/open-dialogs.ts). Absent when none.

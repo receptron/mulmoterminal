@@ -26,7 +26,7 @@ export interface MachineView {
 
 type Verdict = keyof ShellVerdicts;
 
-const isOutputOf = (id: string, name: string): boolean => name.endsWith(`/tasks/${id}.output`);
+const isOutputOf = (id: string, name: string): boolean => id !== "" && name.endsWith(`/tasks/${id}.output`);
 
 export function judgeShells(ids: readonly string[], { outputs, listeners, processes }: MachineView): ShellVerdicts {
   const children = childrenByParent(processes);

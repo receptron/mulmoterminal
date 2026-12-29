@@ -262,7 +262,7 @@ both ends.
 > background**. The finished colour and the sound wait until the last of that work has reported back.
 > **A server is not waited for.** A background command that listens on a TCP port, such as a dev server, never reports
 > back, so with only servers left the cell turns to finished when the turn ends. On Windows a server cannot be told
-> apart, so such a cell turns to finished about a minute after the turn, whatever is still running.
+> apart, so a cell with only background commands left turns to finished about a minute after the turn, server or not.
 
 ## Tiling many, pages, and reordering
 

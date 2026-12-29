@@ -35,9 +35,9 @@ const deps = {
   setWorking: (...of: unknown[]) => void calls.push(["working", ...of]),
   setWaiting: (...of: unknown[]) => void calls.push(["waiting", ...of]),
   // As the real one does, it moves the record's time on and puts its own label there.
-  setBackground: (id: string, count: number, event?: string) => {
+  setBackground: (id: string, count: number, event?: string, unawaited = 0) => {
     calls.push(["background", id, count, event]);
-    activity.set(id, { ...activity.get(id), background: count, event: event ?? null, at: END + 60_000 });
+    activity.set(id, { ...activity.get(id), background: count, unawaited, event: event ?? null, at: END + 60_000 });
   },
 };
 mkdirSync(path.dirname(claudeTranscriptFile(CWD, ID)), { recursive: true });
@@ -90,6 +90,11 @@ it("is given the agents it left running first, since an idle session with none c
 
 it("keeps a count that is known already", async () => {
   expect(await settle([end({ pendingBackgroundAgentCount: 1 })], { working: true, at: END - 1000, background: 3 })).toEqual([OVER]);
+});
+
+it("keeps what is known to run on with nobody waiting, which the transcript does not tell of (#4386)", async () => {
+  await settle([end({ pendingBackgroundAgentCount: 1 })], { working: true, at: END - 1000, background: 0, unawaited: 2 });
+  expect(activity.get(ID)).toMatchObject({ background: 1, unawaited: 2 });
 });
 
 it.each([

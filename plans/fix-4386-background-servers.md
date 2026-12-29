@@ -21,13 +21,17 @@ Every running entry of a Stop's `background_tasks` is treated as work the user w
 ## Design
 
 - The Stop is applied at once, as before: "working in the background". What it left running is looked at afterwards, so a prompt
-  that arrives meanwhile is never overtaken by the Stop before it. Looked at right away, twice more for a server slow to start, and
+  that arrives meanwhile is never overtaken by the Stop before it. Looked at right away, a few more times for a server slow to start, and
   at the idle nudge. The next turn, or the end of the session, drops it.
 - A shell task with a process that listens on a TCP port is a server. When only servers are left the turn is finished: done, sound, push.
-- The idle nudge, while the last turn left something running: work is known to run -> nothing. Otherwise -> done. That includes "cannot
+- The idle nudge over what the last turn left: a turn runs, work is known to run, or the user was told already -> nothing. Otherwise -> done. That includes "cannot
   tell" (Windows has no `lsof`; the layout above may change): called early rather than never.
-- `servers` is kept apart from `background` in the activity record, and persisted: a detached session with either is not reaped, or
-  the server would be killed. This now holds for one that is marked done as well. One stopped on a dialog keeps the long grace (#541).
+- `background` counts what is waited for, and is what the UI and the overview show as busy. `unawaited` counts what runs on with nobody
+  waiting: servers, and what the nudge gave up on. The split is made once nothing is waited for; until then `background` is the total.
+- Both are persisted, and a detached session with either is not reaped, marked done or not. One stopped on a dialog keeps the long grace
+  (#541). A new process under the same id starts from none. The user's own `sessionIdleReapDays` sweep is as before: it ends what nobody
+  has attached to for days.
+- A turn that failed, one left by `/clear` or `/resume`, and one with a dialog open are settled without a mark, a sound or a push.
 - The beep: a cell being watched raises no attention flag, so the drop of the background count is what ends the turn there.
 
 ## Accepted

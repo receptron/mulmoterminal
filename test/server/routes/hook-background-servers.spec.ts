@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
-// What a cell shows after a turn that left something running (#4386), from the hooks Claude Code posts through the real route and
-// lifecycle. Only the look at the machine and the phone are stood in for.
+// What a cell shows after a turn that left something running (#4386), from the hooks Claude Code posts through the real route,
+// with the server's own transitions and the client's own status and beep. lifecycle.spec.ts covers what the lifecycle adds.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import express from "express";
 import type { ShellVerdicts } from "../../../server/session/activity/background-servers";
@@ -18,7 +18,7 @@ vi.mock("../../../server/session/activity/task-push.js", () => ({ notifyTaskFini
 const { mountHookRoute } = await import("../../../server/routes/hook-routes");
 const { activity, ptys } = await import("../../../server/session/registry");
 const { nextActivity, nextBackgroundActivity, nextDialogActivity } = await import("../../../server/session/activity/activity-transition");
-const { forgetLeftovers, LOOK_AFTER_MS } = await import("../../../server/session/activity/turn-leftovers");
+const { endLeftoversOfOldProcess, forgetLeftovers, LOOK_AFTER_MS, watchLeftovers } = await import("../../../server/session/activity/turn-leftovers");
 const { activityStatus } = await import("../../../src/components/attentionStatus");
 const { notifyKindOf } = await import("../../../src/composables/notifyKind");
 type ActivityState = import("../../../src/composables/notifyKind").ActivityState;
@@ -40,7 +40,7 @@ const deps = {
   setWorking: (_id: string, working: boolean, event?: string) => store(nextActivity(now(), { working }, event, 1)),
   setWaiting: (_id: string, waiting: boolean, event?: string) => store(nextActivity(now(), { waiting }, event, 1)),
   raiseDialog: () => store(nextDialogActivity(now(), 1)),
-  setBackground: (_id: string, count: number, event?: string, servers?: number) => store(nextBackgroundActivity(now(), count, event, 1, servers)),
+  setBackground: (_id: string, count: number, event?: string, unawaited?: number) => store(nextBackgroundActivity(now(), count, event, 1, unawaited)),
   publishActivity: nothing,
   forgetTitle: nothing,
   noteTitleTurn: nothing,
@@ -141,7 +141,7 @@ describe("a server left running", () => {
     await stop([SHELL]);
     await settled();
     expect(status()).toBe("done");
-    expect(now()).toMatchObject({ background: 0, servers: 1 });
+    expect(now()).toMatchObject({ background: 0, unawaited: 1 });
     expect(heard).toEqual(["finished"]);
     expect(notifyTaskFinished.mock.calls).toEqual([[ID, "finished", { message: "", reply: "started it" }, "34567"]]);
   });
@@ -172,55 +172,171 @@ describe("a server left running", () => {
     answer(SERVER);
     await settled();
     expect(status()).toBe("working");
-    expect(now()?.servers).toBe(0);
+    expect(now()?.unawaited).toBe(0);
     expect(heard).toEqual([]);
   });
 
   it("leaves a failed turn unmarked", async () => {
     await stop([SHELL], { hook_event_name: "StopFailure" });
     await settled();
-    expect(now()).toMatchObject({ background: 0, servers: 1 });
+    expect(now()).toMatchObject({ background: 0, unawaited: 1 });
     expect(status()).toBe("idle");
     expect(pushes()).toEqual([]);
+    expect(heard).toEqual([]);
+    await nudge();
+    await settled();
+    expect(status()).toBe("idle");
+    expect(heard).toEqual([]);
+  });
+
+  it.each([false, true])("is not told of again by the idle nudge (active: %s)", async (active) => {
+    ptys.set(ID, fakePtyEntry({ active }));
+    await stop([SHELL]);
+    await settled();
+    deps.setWaiting(ID, false);
+    ptys.set(ID, fakePtyEntry());
+    await nudge();
+    await settled();
+    expect(status()).toBe("idle");
+    expect(heard).toEqual(["finished"]);
+    expect(pushes()).toEqual(["finished"]);
+  });
+
+  it("gives way to a dialog that opened while it was being looked at", async () => {
+    let answer: (verdicts: ShellVerdicts) => void = () => {};
+    lookAtShells.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await stop([SHELL]);
+    await post({ hook_event_name: "Notification", notification_type: "permission_prompt", message: "allow?" });
+    answer(SERVER);
+    await settled();
+    expect(status()).toBe("blocked");
+    expect(now()).toMatchObject({ background: 0, unawaited: 1 });
+    expect(heard).toEqual(["waiting"]);
+    expect(pushes()).toEqual(["waiting"]);
+  });
+
+  it("says nothing of the turn once /clear moved the session on, and does over a compaction", async () => {
+    for (const [source, told] of [
+      ["clear", []],
+      ["compact", ["finished"]],
+    ] as const) {
+      heard.length = 0;
+      let answer: (verdicts: ShellVerdicts) => void = () => {};
+      lookAtShells.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await prompt();
+      await stop([SHELL]);
+      await post({ hook_event_name: "SessionStart", source });
+      answer(SERVER);
+      await settled();
+      expect(now()).toMatchObject({ working: false, background: 0, unawaited: 1 });
+      expect(heard).toEqual(told);
+    }
+  });
+});
+
+describe("a hook that did not end the main agent's turn", () => {
+  it.each([
+    ["PostToolUse", {}],
+    ["Notification", { notification_type: "agent_completed" }],
+    ["Stop", { agent_id: "a1" }],
+  ])("starts no look, whatever list it carries: %s", async (hook_event_name, over) => {
+    await post({ hook_event_name, background_tasks: [SHELL], ...over });
+    await settled();
+    expect(lookAtShells).not.toHaveBeenCalled();
   });
 });
 
 describe("a server that is slow to start", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("is found by a later look", async () => {
-    const { watchLeftovers } = await import("../../../server/session/activity/turn-leftovers");
+  it.each(LOOK_AFTER_MS.map((ms, looks) => [ms, looks]))("is found by the look after %i ms", async (ms, looksBefore) => {
     vi.useFakeTimers();
-    lookAtShells.mockResolvedValueOnce(WORK).mockResolvedValue(SERVER);
+    Array.from({ length: looksBefore }).forEach(() => lookAtShells.mockResolvedValueOnce(WORK));
+    lookAtShells.mockResolvedValue(SERVER);
     const push = vi.fn();
     const watched = watchLeftovers(deps, ID, { tasks: { shells: ["b1"], others: 0 }, hasResult: true, push });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(push).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(LOOK_AFTER_MS[1] ?? 0);
+    await vi.advanceTimersByTimeAsync(Math.max(0, ms - 1));
+    expect(push).toHaveBeenCalledTimes(ms === 0 ? 1 : 0);
+    await vi.advanceTimersByTimeAsync(1);
     await watched;
     expect(push).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("what cannot be told", () => {
-  it("waits for the idle nudge, then is done rather than needing input", async () => {
-    lookAtShells.mockResolvedValue(UNKNOWN);
+  beforeEach(() => lookAtShells.mockResolvedValue(UNKNOWN));
+
+  it.each([false, true])("waits for the idle nudge, then is done for good, told once (active: %s)", async (active) => {
+    ptys.set(ID, fakePtyEntry({ active }));
     await stop([SHELL]);
     await settled();
     expect(status()).toBe("working");
     await nudge();
     await settled();
-    expect(status()).toBe("done");
-    expect(now()?.background).toBe(1);
+    expect(status()).toBe(active ? "idle" : "done");
+    expect(now()).toMatchObject({ background: 0, unawaited: 1 });
+    deps.setWaiting(ID, false);
+    await nudge();
+    await settled();
+    expect(status()).toBe("idle");
     expect(heard).toEqual(["finished"]);
     expect(pushes()).toEqual(["finished"]);
   });
 
-  it("is so for a turn that ended before this server started", async () => {
-    activity.set(ID, { working: false, waiting: false, event: "Stop", background: 1 });
+  it("shares the look under way with every nudge that comes meanwhile", async () => {
+    let answer: (verdicts: ShellVerdicts) => void = () => {};
+    lookAtShells.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await stop([SHELL]);
+    await nudge();
+    await nudge();
+    answer(UNKNOWN);
+    await settled();
+    expect(lookAtShells).toHaveBeenCalledTimes(1);
+    expect(status()).toBe("done");
+    expect(pushes()).toEqual(["finished"]);
+  });
+
+  it("is so of a shell without an id, but not beside a subagent", async () => {
+    await stop([{ type: "shell", status: "running" }]);
     await nudge();
     await settled();
     expect(status()).toBe("done");
+    await prompt();
+    await stop([{ type: "shell", status: "running" }, AGENT]);
+    await nudge();
+    await settled();
+    expect(now()?.background).toBe(2);
+  });
+
+  it.each([
+    ["Stop", "done", ["finished"]],
+    ["StopFailure", "idle", []],
+  ])("is so for a turn that ended before this server started, by %s", async (event, shown, told) => {
+    activity.set(ID, { working: false, waiting: false, event, background: 1 });
+    seen.set(ID, { working: false, waiting: false, event, announced: false, background: 1 });
+    await nudge();
+    await settled();
+    expect(status()).toBe(shown);
+    expect(heard).toEqual(told);
+    expect(pushes()).toEqual(told);
     expect(lookAtShells).not.toHaveBeenCalled();
+  });
+
+  it("is not settled by a nudge that comes late, in the next turn", async () => {
+    await stop([SHELL]);
+    await prompt();
+    await nudge();
+    await settled();
+    expect(status()).toBe("working");
+    expect(now()?.working).toBe(true);
+    expect(pushes()).toEqual([]);
+  });
+});
+
+describe("a new process under the same id", () => {
+  it("starts from no tasks, and keeps the unread mark", () => {
+    activity.set(ID, { waiting: true, event: "Stop", background: 1, unawaited: 1 });
+    endLeftoversOfOldProcess(ID);
+    expect(now()).toEqual({ waiting: true, event: "Stop", background: 0, unawaited: 0 });
   });
 });

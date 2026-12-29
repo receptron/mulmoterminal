@@ -104,6 +104,7 @@ it("writes down that the user ended the session of a release", async () => {
 it.each<[string, object, boolean | null, number, number]>([
   ["is in a turn", { working: true }, true, 0, 0],
   ["has left something running", { working: false, background: 1 }, true, 0, 0],
+  ["has left a server running", { working: false, background: 0, unawaited: 1 }, true, 0, 0],
   ["may be in a turn", { working: false, presumedIdle: true }, true, 0, 0],
   ["may be the user's", { working: false }, null, 0, 1],
   ["is idle and alone", { working: false }, true, 1, 1],

@@ -31,10 +31,10 @@ describe("runningTasksOf", () => {
 });
 
 describe("runningTasksOf, by what may be a server", () => {
-  it("names the shells and counts everything else as work", () => {
-    expect(runningTasksOf([shell, agent, { ...shell, id: "" }, { type: "monitor", id: "m1", status: "running" }])).toEqual({
-      shells: ["bar6swzcj"],
-      others: 3,
+  it("names the shells, one without an id as well, and counts everything else as work", () => {
+    expect(runningTasksOf([shell, agent, { ...shell, id: 7 }, { type: "monitor", id: "m1", status: "running" }])).toEqual({
+      shells: ["bar6swzcj", ""],
+      others: 2,
     });
   });
 });

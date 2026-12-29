@@ -60,10 +60,11 @@ function rawKind(was: ActivityState, now: ActivityState, event: string | null, q
   if (event === MARKED_UNREAD_EVENT || event === ENDED_WHILE_DOWN_EVENT) return null;
   const attentionRose = !was.waiting && now.waiting;
   const quietDialogOpened = quiet && event === DIALOG_EVENT && now.waiting && was.event !== DIALOG_EVENT;
-  // The background count alone drops when what was left running turns out to be a server (#4386).
-  const wasBusy = was.working || (was.background ?? 0) > 0;
-  const turnEnded = wasBusy && !now.working && (now.background ?? 0) === 0;
-  if (event === "Stop") return attentionRose || turnEnded ? "finished" : null;
+  const isBusy = now.working || (now.background ?? 0) > 0;
+  const turnEnded = was.working && !isBusy;
+  // The background count drops alone when what a turn left running is no longer waited for (#4386).
+  const leftoversEnded = (was.background ?? 0) > 0 && !isBusy;
+  if (event === "Stop") return attentionRose || turnEnded || leftoversEnded ? "finished" : null;
   if (turnEnded) return "finished";
   return attentionRose || quietDialogOpened ? "waiting" : null;
 }

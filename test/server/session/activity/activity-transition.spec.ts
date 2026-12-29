@@ -248,7 +248,7 @@ describe("nextBackgroundActivity", () => {
       working: true,
       event: "Stop",
       background: 2,
-      servers: 0,
+      unawaited: 0,
       at: 5,
     });
   });
@@ -260,13 +260,13 @@ describe("nextBackgroundActivity", () => {
   });
 
   it("records a drop to none", () => {
-    expect(nextBackgroundActivity({ background: 1, event: "Stop" }, 0, undefined, 9)).toEqual({ background: 0, servers: 0, event: "Stop", at: 9 });
+    expect(nextBackgroundActivity({ background: 1, event: "Stop" }, 0, undefined, 9)).toEqual({ background: 0, unawaited: 0, event: "Stop", at: 9 });
   });
 
-  it("records tasks that turn out to be servers, even when the count of the rest stays", () => {
-    expect(nextBackgroundActivity({ background: 1, event: "Stop" }, 0, undefined, 9, 1)).toMatchObject({ background: 0, servers: 1 });
-    expect(nextBackgroundActivity({ background: 0, servers: 1 }, 0, "Stop", 9)).toMatchObject({ servers: 0 });
-    expect(nextBackgroundActivity({ background: 0, servers: 1 }, 0, "Stop", 9, 1)).toBeNull();
+  it("records tasks that turn out to be unawaited, even when the count of the rest stays", () => {
+    expect(nextBackgroundActivity({ background: 1, event: "Stop" }, 0, undefined, 9, 1)).toMatchObject({ background: 0, unawaited: 1 });
+    expect(nextBackgroundActivity({ background: 0, unawaited: 1 }, 0, "Stop", 9)).toMatchObject({ unawaited: 0 });
+    expect(nextBackgroundActivity({ background: 0, unawaited: 1 }, 0, "Stop", 9, 1)).toBeNull();
   });
 });
 

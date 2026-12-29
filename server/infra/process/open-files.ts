@@ -66,7 +66,6 @@ const lsofOfThisUser = (selection: readonly string[], fields: string) =>
 
 /** Where every process of this user sends its standard output and error, or null when lsof could not say. */
 export async function standardOutputs(): Promise<{ pid: number; name: string }[] | null> {
-  if (process.platform === "win32") return null;
   const r = await lsofOfThisUser(["-d", "1,2"], "pn");
   return r.status === 0 ? parseLsofNames(r.stdout) : null;
 }
@@ -74,7 +73,6 @@ export async function standardOutputs(): Promise<{ pid: number; name: string }[]
 /** This user's processes that listen on a TCP port, or null when lsof could not say. It exits non-zero alike when it finds none
  *  and when it fails; this server listens itself, so none at all is a failure. */
 export async function listeningPids(): Promise<Set<number> | null> {
-  if (process.platform === "win32") return null;
   const r = await lsofOfThisUser(["-iTCP", "-sTCP:LISTEN"], "pn");
   return r.status === 0 ? new Set(parseLsofNames(r.stdout).map(({ pid }) => pid)) : null;
 }

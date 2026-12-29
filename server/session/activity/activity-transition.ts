@@ -32,13 +32,17 @@ export function nextActivity(
   return next;
 }
 
-/** The record after a Stop reports `count` background tasks still running, or once `servers` of them are known to be servers and
+/** The record after a Stop reports `count` background tasks still running, or once `unawaited` of them are nothing to wait for and
  *  `count` is the rest. Null when that is what it already says. */
-export function nextBackgroundActivity(prev: Activity | undefined, count: number, event: string | undefined, now: number, servers = 0): Activity | null {
+export function nextBackgroundActivity(prev: Activity | undefined, count: number, event: string | undefined, now: number, unawaited = 0): Activity | null {
   const current = prev ?? {};
-  if ((current.background ?? 0) === count && (current.servers ?? 0) === servers) return null;
-  return { ...current, background: count, servers, event: event ?? current.event ?? null, at: now };
+  if ((current.background ?? 0) === count && (current.unawaited ?? 0) === unawaited) return null;
+  return { ...current, background: count, unawaited, event: event ?? current.event ?? null, at: now };
 }
+
+/** Whether tasks of the session's last turn run on, waited for or not: ending the session would end them. */
+export const hasTasksRunning = (activity: Pick<Activity, "background" | "unawaited"> | undefined): boolean =>
+  (activity?.background ?? 0) + (activity?.unawaited ?? 0) > 0;
 
 /** Whether the session is stopped on a question or permission dialog, the state the UI calls blocked. */
 export function blockedOnDialog(activity: Activity | undefined): boolean {

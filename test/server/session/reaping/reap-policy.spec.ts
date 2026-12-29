@@ -23,12 +23,12 @@ describe("reapDecisionFor", () => {
     expect(reapDecisionFor({ working: false, background: 0 }, graces)).toEqual({ kind: "arm", delayMs: 30_000 });
   });
 
-  it.each([{ background: 1 }, { servers: 1 }])("still arms the long grace when such a session is stopped on a dialog: %j", (left) => {
+  it.each([{ background: 1 }, { unawaited: 1 }])("still arms the long grace when such a session is stopped on a dialog: %j", (left) => {
     expect(reapDecisionFor({ waiting: true, event: "Notification", ...left }, graces)).toEqual({ kind: "arm", delayMs: 1_800_000 });
   });
 
   // Reaping would stop the server with the session (#4386).
-  it.each([{ background: 1 }, { servers: 1 }])("keeps a finished session that left something running, unread or not: %j", (left) => {
+  it.each([{ background: 1 }, { unawaited: 1 }])("keeps a finished session that left something running, unread or not: %j", (left) => {
     expect(reapDecisionFor({ waiting: true, event: "Stop", ...left }, graces)).toEqual({ kind: "keep" });
     expect(reapDecisionFor({ waiting: false, event: "Stop", ...left }, graces)).toEqual({ kind: "keep" });
   });

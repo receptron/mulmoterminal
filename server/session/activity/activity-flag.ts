@@ -31,8 +31,8 @@ export function flagEffect(prev: Activity | undefined, flag: ActivityFlag, value
 
 // background: re-arm on every change. Work starting must cancel an idle timer armed before it (the
 // reap would kill the build), and work ending must arm one even when no working edge follows.
-export function backgroundEffect(prev: Activity | undefined, count: number, event: string | undefined, now: number, servers = 0): FlagEffect {
-  const next = nextBackgroundActivity(prev, count, event, now, servers);
+export function backgroundEffect(prev: Activity | undefined, count: number, event: string | undefined, now: number, unawaited = 0): FlagEffect {
+  const next = nextBackgroundActivity(prev, count, event, now, unawaited);
   return { next, rearmReap: next !== null };
 }
 

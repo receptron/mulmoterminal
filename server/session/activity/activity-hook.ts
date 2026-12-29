@@ -24,7 +24,7 @@ export type ActivityEffect = { kind: "working" | "waiting"; value: boolean } | {
 export interface TurnFacts {
   backgroundTasks?: number | undefined;
   subagent?: boolean;
-  /** The session's last turn is on record as having left tasks running. Those decide what the idle nudge means (turn-leftovers.ts). */
+  /** The session's last turn is on record as having left tasks running, waited for or not. turn-leftovers.ts decides what the idle nudge means then. */
   hasLeftovers?: boolean;
 }
 
