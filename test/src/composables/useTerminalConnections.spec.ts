@@ -777,6 +777,21 @@ describe("copy-mode state and exit", () => {
     expect(conn.connView.get(KEY)?.inCopyMode).toBe(true);
   });
 
+  it("hands the heat and the active agents to the view, and starts both over on a reconnect", () => {
+    vi.useFakeTimers();
+    const ws = attachOpenSlot();
+    ws.onmessage?.({ data: JSON.stringify({ type: "heat", level: 3, finale: false }) });
+    ws.onmessage?.({ data: JSON.stringify({ type: "agents", count: 30 }) });
+    expect(conn.connView.get(KEY)).toMatchObject({ heatLevel: 3, activeAgents: 30, status: "connected" });
+    try {
+      ws.onclose?.();
+      vi.advanceTimersByTime(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(conn.connView.get(KEY)).toMatchObject({ heatLevel: 0, activeAgents: 0 });
+  });
+
   // The new socket's server re-sends the real state; a banner kept from the old one could be stale.
   it("clears the state when the slot reconnects", () => {
     vi.useFakeTimers();

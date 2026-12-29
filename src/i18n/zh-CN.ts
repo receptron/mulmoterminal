@@ -14,6 +14,7 @@ import { screenTabsZhCN } from "./screenTabs/zh-CN";
 import { requestTimeoutZhCN } from "./requestTimeout/zh-CN";
 import { appLauncherZhCN } from "./appLauncher/zh-CN";
 import { gridRestoreZhCN } from "./gridRestore/zh-CN";
+import { rosterStatusZhCN } from "./rosterStatus/zh-CN";
 import { noCellZhCN } from "./noCell/zh-CN";
 import { gridDeepLinkZhCN } from "./gridDeepLink/zh-CN";
 import { launchedBehindZhCN } from "./launchedBehind/zh-CN";
@@ -500,13 +501,7 @@ export const zhCN: Messages = {
     },
   },
   status: {
-    attention: {
-      working: "运行中",
-      blocked: "等待输入",
-      done: "完成",
-      idle: "空闲",
-      background: "后台运行中",
-    },
+    ...rosterStatusZhCN,
     work: {
       planning: "规划中",
       implementing: "编辑中",

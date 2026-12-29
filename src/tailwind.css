@@ -112,3 +112,18 @@
     }
   }
 }
+
+/* The roster burner's strong flame (BurnerMark.vue). */
+@theme {
+  --animate-burner-flame: burner-flame 0.9s ease-in-out infinite;
+
+  @keyframes burner-flame {
+    0%,
+    100% {
+      transform: scaleY(1);
+    }
+    50% {
+      transform: scaleY(0.78);
+    }
+  }
+}

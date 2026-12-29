@@ -33,6 +33,7 @@ export interface TurnFacts {
 // reads idle until it finally stops — unless each tool call puts `working` back. nextActivity
 // no-ops when the flag is already true, so this re-asserts only after a loss, never spams.
 const WORKING_EVENTS = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure"]);
+export const isWorkingEvent = (event: string): boolean => WORKING_EVENTS.has(event);
 
 // Notification types that report something that ALREADY HAPPENED rather than something the user
 // must answer. `agent_completed` is the one this was written for: a subagent finishing fires it,
@@ -104,7 +105,7 @@ const stopEffects = (active: boolean, turn: TurnFacts): ActivityEffect[] =>
 
 export function activityHookEffects(event: string, active: boolean, notificationType?: string, turn: TurnFacts = {}): ActivityEffect[] {
   // A subagent's tool call is not the main turn working: a background agent's arrive after its Stop.
-  if (WORKING_EVENTS.has(event)) return turn.subagent ? [] : [{ kind: "working", value: true }];
+  if (isWorkingEvent(event)) return turn.subagent ? [] : [{ kind: "working", value: true }];
   if (event === "Stop") return [...backgroundEffect(turn), ...stopEffects(active, turn)];
   // A paused turn (Notification) waits on the user, unless it's the actively-viewed pane.
   if (event === "Notification") return active || !isActionableNotification(notificationType) ? [] : [notificationEffect(notificationType)];

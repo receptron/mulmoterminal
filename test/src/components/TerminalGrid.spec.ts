@@ -10,6 +10,7 @@ import { setCockpitLines } from "../../../src/composables/cockpitLines";
 import { setCockpitCompact } from "../../../src/composables/cockpitCompact";
 import { setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { connView } from "../../../src/composables/useTerminalConnections";
+import { initialConnView } from "../../../src/composables/connViewFrames";
 import { oneFile } from "./filesPaneFixture";
 import type { FilesPaneState } from "../../../src/components/filesPaneState";
 
@@ -316,6 +317,7 @@ describe("TerminalGrid (page renderer)", () => {
         scrolledUpInApp: false,
         heatLevel: 0,
         heatFinales: 0,
+        activeAgents: 0,
         sessionEnded: false,
         commandExited: false,
       });
@@ -375,6 +377,23 @@ describe("TerminalGrid (page renderer)", () => {
       expect(document.querySelectorAll('[data-testid="cockpit-row-menu-panel"]')).toHaveLength(1);
       await menuItem("row-mark-unread").trigger("click");
       expect(sendAttention).toHaveBeenCalledWith("cell-test-cell-1", true);
+      w.unmount();
+    });
+  });
+
+  // #4387: what the cell's own connection reports becomes the row's burner.
+  describe("row burner", () => {
+    afterEach(() => connView.clear());
+    it("draws a working row's burner from its slot, and leaves the other rows their dot", async () => {
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", activeAgents: 30 });
+      connView.set("cell-test-cell-1", { ...initialConnView(null), status: "connected", activeAgents: 30, heatLevel: 4 });
+      const w = mountCockpit([cell(0, "s0"), cell(1, "s1")], 0, [rosterRow(0, { status: "working" }), rosterRow(1, { status: "blocked" })]);
+      await nextTick();
+      const rows = w.findAll('[data-testid="cockpit-row"]');
+      expect(rows[0].get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
+      expect(rows[0].get('[data-testid="cockpit-agents"]').text()).toBe("30");
+      expect(rows[1].find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+      expect(rows[1].find('[data-testid="cockpit-dot"]').exists()).toBe(true);
       w.unmount();
     });
   });

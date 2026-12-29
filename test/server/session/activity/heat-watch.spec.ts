@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The watcher's promises: nothing is measured while nobody watches or the setting is off, a
+// The watcher's promises: nothing is measured while nobody watches, a
 // browser hears only when its session's level CHANGES (plus each finale), a new socket is told
 // the current state, and a session tmux no longer lists takes its history with it.
 import { describe, it, expect, vi } from "vitest";
@@ -9,18 +9,16 @@ import type { ProcessRow } from "../../../../server/infra/process/process-list";
 const STEP_MS = 5000;
 const STEP_SECONDS = 5;
 
-function harness(options: { enabled?: boolean; percent?: () => number } = {}) {
+function harness(options: { percent?: () => number } = {}) {
   const clock = { nowMs: 0 };
   const cpu = { seconds: 0 };
   const socketA = {};
   const connected = new Map<string, object>([["a", socketA]]);
   const panes = new Map<string, number[]>([["a", [100]]]);
-  const state = { enabled: options.enabled ?? true };
   const percent = options.percent ?? (() => 250);
   const published: { id: string; level: number; finale: boolean }[] = [];
   const listProcesses = vi.fn(async (): Promise<ProcessRow[]> => [{ pid: 100, ppid: 1, cpuSeconds: cpu.seconds }]);
   const deps: HeatWatchDeps = {
-    enabled: () => state.enabled,
     connectedSessions: () => connected,
     listProcesses,
     listPanePids: async () => panes,
@@ -40,16 +38,10 @@ function harness(options: { enabled?: boolean; percent?: () => number } = {}) {
       await step();
     }, Promise.resolve());
   };
-  return { watch, step, steps, state, connected, panes, published, listProcesses, socketA };
+  return { watch, step, steps, connected, panes, published, listProcesses, socketA };
 }
 
 describe("heat watch", () => {
-  it("does not run ps while the setting is off", async () => {
-    const h = harness({ enabled: false });
-    await h.steps(3);
-    expect(h.listProcesses).not.toHaveBeenCalled();
-  });
-
   it("does not run ps while no browser is attached", async () => {
     const h = harness();
     h.connected.clear();
@@ -97,9 +89,9 @@ describe("heat watch", () => {
   it("starts from a fresh listing after a pause, rather than billing the pause", async () => {
     const h = harness();
     await h.watch.tick();
-    h.state.enabled = false;
+    h.connected.clear();
     await h.steps(40);
-    h.state.enabled = true;
+    h.connected.set("a", h.socketA);
     await h.step();
     expect(h.published).toEqual([]);
   });
@@ -141,7 +133,7 @@ describe("heat watch", () => {
     await h.watch.tick();
     await h.step();
     expect(h.watch.trackedSessionCount()).toBe(1);
-    h.state.enabled = false;
+    h.connected.clear();
     await h.step();
     expect(h.watch.trackedSessionCount()).toBe(0);
   });
