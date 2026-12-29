@@ -6,10 +6,17 @@
 // generateImage tool resolves to a real Gemini call here.
 //
 // We return the image as a base64 data URI in `data.imageData`; ui-image's ImageView
-// binds that straight into `<img src>`, so MulmoTerminal needs no image storage or
-// serving route. Mirrors MulmoClaude's server/utils/gemini.ts (same model + config).
+// binds that straight into `<img src>`, so the card needs no serving route. The tool ALSO
+// saves the picture under artifacts/images and names that path in its message, because the
+// message is all the agent is told. Mirrors MulmoClaude's server/utils/gemini.ts (same model
+// + config) and the "Saved image to <path>" wording of its server/api/routes/image.ts.
+//
+// Deliberate divergence from MulmoClaude: its `data.imageData` is the saved path, ours stays
+// the data URI. The card is also drawn on a remote host (`drawnAsIs` in src/plugins-registry.ts),
+// which has the result and not this machine's files.
 import { GoogleGenAI } from "@google/genai";
 import { extractImageResult } from "./imageResult.js";
+import { saveGeneratedImage } from "./generatedImageStore.js";
 
 // Mirrors MulmoClaude's default. This is a PREVIEW model Google schedules for
 // retirement (~mid-2026); override with GEMINI_IMAGE_MODEL to pin a stable model
@@ -36,11 +43,14 @@ function getClient() {
   return client;
 }
 
-// gui-chat-protocol ToolContext.app.generateImage contract: (prompt) -> ToolResult.
-export async function generateImage(prompt: string) {
+export type GeneratedImage = { ok: true; base64: string; mimeType: string; text?: string | undefined } | { ok: false; message: string };
+
+/** The picture alone, written nowhere. A document's image placeholders use this: they inline the
+ *  bytes, and a file per placeholder would only fill the folder. */
+export async function generateImageData(prompt: string): Promise<GeneratedImage> {
   const ai = getClient();
   if (!ai) {
-    return { message: "Image generation is unavailable on this server (set GEMINI_API_KEY)." };
+    return { ok: false, message: "Image generation is unavailable on this server (set GEMINI_API_KEY)." };
   }
   let response;
   const controller = new AbortController();
@@ -54,7 +64,7 @@ export async function generateImage(prompt: string) {
   } catch (e) {
     const cause = e instanceof Error ? e.message : String(e);
     const reason = controller.signal.aborted ? `timed out after ${IMAGE_TIMEOUT_MS / 1000}s` : cause;
-    return { message: `Image generation failed: ${reason}` };
+    return { ok: false, message: `Image generation failed: ${reason}` };
   } finally {
     clearTimeout(timer);
   }
@@ -63,10 +73,31 @@ export async function generateImage(prompt: string) {
   const { imageData, mimeType, text } = extractImageResult(parts);
 
   if (!imageData) {
-    return { message: text || "Gemini returned no image (the prompt may have been filtered)." };
+    return { ok: false, message: text || "Gemini returned no image (the prompt may have been filtered)." };
   }
+  return { ok: true, base64: imageData, mimeType, text };
+}
+
+export const dataUriOf = (image: { base64: string; mimeType: string }): string => `data:${image.mimeType};base64,${image.base64}`;
+
+/** What the agent is told. A failed save still returns the picture: the user asked for one and
+ *  the card can draw it, so the message says only that there is no file. */
+export function generatedImageMessage(prompt: string, text: string | undefined, saved: { path: string } | { error: string }): string {
+  const caption = text || `Generated an image for: ${prompt}`;
+  if ("path" in saved) return `Saved image to ${saved.path}\n${caption}`;
+  return `${caption}\nThe image is shown to the user but could not be saved to a file: ${saved.error}`;
+}
+
+// gui-chat-protocol ToolContext.app.generateImage contract: (prompt) -> ToolResult.
+export async function generateImage(prompt: string) {
+  const image = await generateImageData(prompt);
+  if (!image.ok) return { message: image.message };
+  const saved = await saveGeneratedImage(image.base64, image.mimeType).then(
+    (path) => ({ path }),
+    (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
+  );
   return {
-    message: text || `Generated an image for: ${prompt}`,
-    data: { imageData: `data:${mimeType};base64,${imageData}`, prompt },
+    message: generatedImageMessage(prompt, image.text, saved),
+    data: { imageData: dataUriOf(image), prompt },
   };
 }
