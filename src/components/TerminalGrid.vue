@@ -21,6 +21,8 @@ import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDra
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { burnerLabel, burnerOf, burnerOfProgram, effortOfView, type Burner } from "./burner";
 import RosterRailMark from "./RosterRailMark.vue";
+import { hasGoneQuiet } from "./quietSession";
+import { QUIET_AFTER_MINUTES } from "../../common/quietFrame";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
 import type { RunCommand } from "./runCommand";
@@ -1906,6 +1908,8 @@ const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.
 // On the row, not on the name inside it: the row is what the keyboard focuses. The path comes first
 // because a name can be a whole prompt, and the tip clips what runs past its height.
 const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
+const rowQuiet = (row: CockpitRow): boolean =>
+  hasGoneQuiet({ status: row.status, isAgent: row.agent !== "shell", isSilent: slotView(row.uid)?.isSilent ?? false });
 // An agent started by hand inside a shell can still wait for the user, and that outranks the heat.
 const programRowBurner = (row: CockpitRow): Burner | null => (row.status === "blocked" || row.status === "done" ? null : burnerOfProgram(slotView(row.uid)));
 const rowBurner = (row: CockpitRow): Burner | null =>
@@ -1913,7 +1917,8 @@ const rowBurner = (row: CockpitRow): Burner | null =>
 // Folded, the item itself is what the keyboard reaches, so its words carry the burner's too.
 const railStatus = (row: CockpitRow): string => {
   const burner = rowBurner(row);
-  return burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
+  const said = burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
+  return rowQuiet(row) ? [said, t("status.quiet", { minutes: QUIET_AFTER_MINUTES })].join("\n") : said;
 };
 // The burner's words first: a title can be a whole prompt, and the tip clips what runs past its height.
 const railTip = (row: CockpitRow): string => (rowBurner(row) ? [railStatus(row), row.title].filter(Boolean).join("\n") : row.title);
@@ -2160,6 +2165,7 @@ function onRosterDragLeave(event: DragEvent) {
             :in-background="row.inBackground"
             :burner="rowBurner(row)"
             :still="row.parked"
+            :quiet="rowQuiet(row)"
             :agent="row.agent"
             :cwd="row.cwd"
             :home="home"
