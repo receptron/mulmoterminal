@@ -6,8 +6,11 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
+import { heldSessions } from "../../../server/session/agents-at-work";
+import { forgetTerminalLost, noteTerminalLost } from "../../../server/session/pty/lost-terminals";
 import { antigravityConfirmedConversations, ptys } from "../../../server/session/registry";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../server/session/activity/completion-hooks";
+import { forgetJustEnded, noteJustEnded } from "../../../server/session/just-ended";
 import { antigravityRunOwnsTurn } from "../../../server/session/scheduled/scheduled-antigravity";
 
 // A hook naming its conversation maps the session to it, and the mapping is appended to the real
@@ -69,6 +72,8 @@ const liveCell = (active: boolean) => {
 
 beforeEach(() => {
   ptys.delete(ID);
+  forgetJustEnded(ID);
+  forgetTerminalLost(ID);
   antigravityConfirmedConversations.clear();
   remembered.length = 0;
   scheduledRun.is = false;
@@ -101,6 +106,16 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     await postAgy("Stop", BASE);
     expect(deps.setWaiting).not.toHaveBeenCalled();
     expect(deps.setWorking).toHaveBeenCalledWith(ID, false, "Stop");
+  });
+
+  it("still maps a session that lost its terminal and was then ended, for its next start, and shows nothing of it", async () => {
+    vi.spyOn(heldSessions, "has").mockReturnValue(true);
+    noteTerminalLost(ID, { agent: "antigravity", cwd: "/tmp/probe" } as unknown as Parameters<typeof noteTerminalLost>[1]);
+    noteJustEnded(ID);
+    await postAgy("Stop", BASE);
+    expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
+    expect(deps.publishActivity).not.toHaveBeenCalled();
+    expect(deps.setWaiting).not.toHaveBeenCalled();
   });
 
   it("does nothing without x-mt-session, though agy's own id is a well-formed uuid", async () => {

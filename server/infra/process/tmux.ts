@@ -569,14 +569,6 @@ export function tmuxReclaimUnansweringSession(id: string, cell: PsmuxReclaimCell
   return reclaimUnansweringPsmuxSession(id, psmuxReclaimDeps, cell);
 }
 
-// End a persistent session (explicit close / reap). Killing the pty only detaches our
-// client — the session (and its program) would otherwise keep running.
-// Whether tmux actually ended it. Callers that just want it gone can ignore the answer; the boot
-// sweep cannot — it reports what it ended, and `server/index.ts` then deletes the settings file of
-// every session it was told about. A kill that failed silently would take a live session's file,
-// which can hold a provider's API token (CodeRabbit on #1486).
-export const tmuxKillSession = (id: string): boolean => tmuxKill(id) === "ended";
-
 const NO_SUCH_SESSION = /^can't find session\b/im;
 
 const saysNoSession = (result: { status: number | null; stderr: string }): boolean =>
@@ -588,6 +580,8 @@ export function tmuxKillFrom(result: { status: number | null; stderr: string }):
   return saysNoSession(result) ? "absent" : "unknown";
 }
 
+// End a persistent session (explicit close / reap). Killing the pty only detaches our
+// client — the session (and its program) would otherwise keep running.
 export const tmuxKill = (id: string): ReturnType<typeof tmuxKillFrom> => tmuxKillFrom(tmux(["kill-session", "-t", tmuxSessionTarget(id)]));
 
 // The rendered contents of a session's pane — the visible screen plus `historyLines` of

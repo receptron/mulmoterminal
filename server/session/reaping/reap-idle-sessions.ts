@@ -13,12 +13,12 @@ import {
   reapableTmuxSession,
   tmuxAttachedCounts,
   tmuxAttachedCountsAsync,
-  tmuxKillSession,
   tmuxListSessionIds,
   tmuxListSessionIdsAsync,
   tmuxSessionActivity,
   tmuxSessionActivityAsync,
 } from "../../infra/process/tmux.js";
+import { endOrphan } from "../end-orphan.js";
 import { reapIdleSeconds, reapSweepEnabled } from "../../../common/sessionReap.js";
 import { SESSION_ID_RE } from "../../config/env.js";
 import { isKeptForWork } from "../kept-for-work.js";
@@ -130,7 +130,7 @@ function liveSweep(reads: TmuxReads, nowMs: number, idleDays: number): ReapSweep
     // whenever it runs, so a later caller (a timer, a button) cannot turn it into a session killer.
     liveHere: (id) => ptys.has(id) || isKeptForWork(id),
     validId: (id) => SESSION_ID_RE.test(id),
-    kill: tmuxKillSession,
+    kill: endOrphan,
   });
 }
 

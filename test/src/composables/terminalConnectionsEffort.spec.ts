@@ -31,7 +31,24 @@ it("hands the heat, the active agents and the silence to the view, and starts th
   ws?.onmessage?.({ data: JSON.stringify({ type: "quiet", quiet: true }) });
   expect(conn.connView.get(KEY)).toMatchObject({ heatLevel: 3, activeAgents: 30, isSilent: true, status: "connected" });
   ws?.onclose?.();
+  expect(conn.connView.get(KEY)).toMatchObject({ status: "disconnected", heatLevel: 0, activeAgents: 0, isSilent: false });
   vi.advanceTimersByTime(RECONNECTED_MS);
   expect(FakeWebSocket.instances.at(-1)).not.toBe(ws);
   expect(conn.connView.get(KEY)).toMatchObject({ heatLevel: 0, activeAgents: 0, isSilent: false });
+});
+
+it("forgets them when another page takes the session over, which never measures here again", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  conn.attach(KEY, { sessionId: "s", cwd: "/w", devTerminal: false, command: null, launcher: null }, {}, document.createElement("div"));
+  const ws = FakeWebSocket.instances.at(-1);
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify({ type: "heat", level: 4, finale: false }) });
+  ws?.onmessage?.({ data: JSON.stringify({ type: "agents", count: 7 }) });
+  ws?.onmessage?.({ data: JSON.stringify({ type: "quiet", quiet: true }) });
+  ws?.onmessage?.({ data: JSON.stringify({ type: "superseded" }) });
+  ws?.onclose?.();
+  vi.advanceTimersByTime(RECONNECTED_MS);
+  expect(FakeWebSocket.instances.at(-1)).toBe(ws);
+  expect(conn.connView.get(KEY)).toMatchObject({ isElsewhere: true, heatLevel: 0, activeAgents: 0, isSilent: false });
 });

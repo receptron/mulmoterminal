@@ -1,10 +1,19 @@
 <script setup lang="ts">
-// The burner a working roster row shows in place of its status dot (#4387).
+// The burner a working session shows in place of its status dot: its roster row, its dot in the folded
+// roster and its cell's header (#4387).
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { BURNER_LEVEL_KEY, showsAgentCount, type Burner, type BurnerLevel } from "./burner";
+import { burnerLabel, showsAgentCount, type Burner, type BurnerLevel } from "./burner";
 
-const props = defineProps<{ burner: Burner }>();
+const props = defineProps<{
+  burner: Burner;
+  // A session the user set aside must not move, however hard it works (cellParked.ts).
+  still?: boolean;
+  // Said instead of the burner's own words, by a header with more to say.
+  label?: string;
+  // The flame alone, for a place too narrow for the number whose own tip says it all.
+  decorative?: boolean;
+}>();
 const { t } = useI18n();
 
 // Its own dark background in every theme: the bar behind it is the directory's colour, which may be
@@ -27,25 +36,23 @@ const SWAY = "origin-bottom animate-burner-flame [transform-box:fill-box] motion
 
 const level = computed(() => props.burner.level);
 const flameHeight = (side: boolean): number => HEIGHT[level.value][side ? "side" : "middle"];
-const label = computed(() => {
-  const levelText = t(BURNER_LEVEL_KEY[level.value]);
-  return showsAgentCount(props.burner) ? t("status.burner.withAgents", { level: levelText, count: props.burner.agents }) : levelText;
-});
+const words = computed(() => props.label ?? burnerLabel(props.burner, t));
+const said = computed(() => (props.decorative ? { "aria-hidden": true } : { role: "img", "aria-label": words.value, "data-tip": words.value }));
+const showsCount = computed(() => !props.decorative && showsAgentCount(props.burner));
+const sways = computed(() => level.value === "burn" && !props.still);
 </script>
 
 <template>
-  <span data-testid="cockpit-burner" :data-level="level" :class="[CHIP, COLOR[level]]" role="img" :aria-label="label" :data-tip="label">
+  <span data-testid="cockpit-burner" :data-level="level" :class="[CHIP, COLOR[level]]" v-bind="said">
     <svg viewBox="0 0 20 16" class="h-4 w-5" aria-hidden="true">
       <g v-for="flame in FLAMES" :key="flame.x" :transform="`translate(${flame.x} 13.5) scale(1 ${flameHeight(flame.side)})`">
-        <g :class="level === 'burn' ? [SWAY, flame.delay] : ''">
+        <g :class="sways ? [SWAY, flame.delay] : ''">
           <path :d="FLAME" fill="currentColor" />
           <path :d="FLAME" fill="#fff" fill-opacity="0.65" transform="scale(0.5)" />
         </g>
       </g>
       <path d="M1 15h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
     </svg>
-    <span v-if="showsAgentCount(burner)" data-testid="cockpit-agents" class="pr-0.5 text-[11px] font-bold tabular-nums" aria-hidden="true">{{
-      burner.agents
-    }}</span>
+    <span v-if="showsCount" data-testid="cockpit-agents" class="pr-0.5 text-[11px] font-bold tabular-nums" aria-hidden="true">{{ burner.agents }}</span>
   </span>
 </template>

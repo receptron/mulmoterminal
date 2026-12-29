@@ -16,4 +16,4 @@
 
 ## Not covered
 
-- Items 5 and 7 of #4387. The folded roster does not show the mark.
+- Item 5 of #4387. The folded roster has no room for the mark, so it says it in the item's words.

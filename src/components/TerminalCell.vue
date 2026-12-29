@@ -60,11 +60,13 @@ import TimelineOverlay from "./TimelineOverlay.vue";
 import CopyCodeBlock from "./CopyCodeBlock.vue";
 import { pickFileInto, revealDir } from "../composables/useHeaderAction";
 import CockpitHeader from "./CockpitHeader.vue";
+import BurnerMark from "./BurnerMark.vue";
+import { burnerLabel, burnerOf, effortOfView } from "./burner";
 import QuietMark from "./QuietMark.vue";
 import { hasGoneQuiet } from "./quietSession";
 import CockpitRowMenu from "./CockpitRowMenu.vue";
 import CellChromeButtons from "./CellChromeButtons.vue";
-import { isCellSunk, SUNK_CELL, SUNK_DOT_STATUS } from "./cellParked";
+import { isCellSunk, SUNK_CELL } from "./cellParked";
 import { cellChromeBinding } from "./cellChromeBinding";
 import type { CwdPreset } from "./presets";
 import type { Launcher, LaunchPick } from "./launchers";
@@ -1659,8 +1661,8 @@ const onTerminalInput = (): void => {
   // and the remembered Stop would then show the NEW turn as idle, with no Stop button of its own.
   chatStoppedAt.value = null;
 };
-// Background work holds the dot still: the pulse is the main turn working, which it is not (#3977).
-const dotStatusClass = computed(() => (sunk.value || inBackground.value ? SUNK_DOT_STATUS : DOT_STATUS)[status.value]);
+const dotStatusClass = computed(() => DOT_STATUS[status.value]);
+const burner = computed(() => burnerOf({ status: status.value, inBackground: inBackground.value, ...effortOfView(connView.get(slotKey.value)) }));
 const quiet = computed(() => hasGoneQuiet({ status: status.value, isAgent: true, isSilent: connView.get(slotKey.value)?.isSilent ?? false }));
 // This session raised a notification nothing announced — the audio was still locked, or the row
 // arrived as the page's first sighting and was swallowed as baseline (#1152). A ring on the dot
@@ -1671,8 +1673,9 @@ const { isMissed, acknowledge: acknowledgeMissed } = useMissedAttention();
 const attentionId = computed(() => activityKeyOf({ session: sessionId.value, remoteHost: props.remoteHost ?? undefined }));
 const missedNotify = computed(() => isMissed(attentionId.value));
 const dotMissedClass = computed(() => (missedNotify.value ? "ring-2 ring-amber ring-offset-2 ring-offset-[var(--cell-header-bg,var(--bg-panel))]" : ""));
+const plainStatusLabel = computed(() => t(inBackground.value ? CELL_BACKGROUND_KEY : CELL_STATUS_KEY[status.value]));
 const statusLabel = computed(() => {
-  const label = t(inBackground.value ? CELL_BACKGROUND_KEY : CELL_STATUS_KEY[status.value]);
+  const label = burner.value ? burnerLabel(burner.value, t) : plainStatusLabel.value;
   // Interpolated rather than concatenated: where the qualifier goes relative to the word is not
   // the same in every language, so the sentence has to be one message.
   return missedNotify.value ? t("status.cellMissedNotify", { label }) : label;
@@ -1969,6 +1972,9 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           class="cell-header flex-none border-b"
           :class="[statusClass, expanded ? '' : `is-zoomable ${CELL_HEADER_ZOOMABLE}`]"
           :status="status"
+          :in-background="inBackground"
+          :burner="burner"
+          :still="sunk"
           :quiet="quiet"
           :agent="agent"
           :cwd="cwd"
@@ -2015,14 +2021,16 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           <!-- All the info lives in one shrinkable, clipping track. The chips (badge / git /
              model / tokens / custom) don't shrink, so without this they would overflow and
              push the actions past the cell's `overflow: hidden` edge — the buttons must
-             stay reachable no matter how much a dir's config crams in here. -->
-          <div data-testid="cell-header-main" class="flex min-w-0 flex-auto items-center gap-2 overflow-hidden">
+             stay reachable no matter how much a dir's config crams in here.
+             Full height, and padded on the left, so the clip leaves the missed ring around the burner whole. -->
+          <div data-testid="cell-header-main" class="-ml-1 flex min-w-0 flex-auto items-center gap-2 self-stretch overflow-hidden pl-1">
             <!-- Leading the row, ahead of the status dot: this is the browser-tab position, and a
                  project icon is read the way a favicon is — you find the tab by its picture before
                  you read anything. Everything after it says what the cell is DOING; the icon says
                  which project it is, and that is the first question. -->
             <DirIcon :src="dirConfig.iconUrl" />
-            <span class="cell-dot" :class="[CELL_DOT, statusClass, dotStatusClass, dotMissedClass]" :data-tip="statusLabel" />
+            <BurnerMark v-if="burner" class="cell-dot" :class="[statusClass, dotMissedClass]" :burner="burner" :still="sunk" :label="statusLabel" />
+            <span v-else class="cell-dot" :class="[CELL_DOT, statusClass, dotStatusClass, dotMissedClass]" :data-tip="statusLabel" />
             <QuietMark v-if="quiet" :class="CELL_HEADER_INK_DIM" />
             <!-- After the dot, not instead of the picture before it: the icon says which PROJECT,
                  this says which COLLECTION, and a chat started from one runs in the workspace — so

@@ -59,7 +59,7 @@ import { readableSlot, type SlotCandidate, type SlotInfo } from "./readableSlot"
 import { makeEnterHandler, makeSendHandler } from "./terminalKeyHandlers";
 import { exitCodeOf, frameEffect, parseServerFrame, sessionExitOf } from "./serverMessage";
 import { applyScrolledUpInApp, applySessionExit, endedHere, initialConnView, applySessionOutput, applyViewFrame, type ConnViewState } from "./connViewFrames";
-import { freshSocketView } from "./freshSocketView";
+import { applyConnStatus, freshSocketView } from "./freshSocketView";
 import { enterSubmits, submitSequence, submittableLine, DEFAULT_TERMINAL_SUBMIT_MODE, type TerminalSubmitMode } from "../../common/terminalSubmit";
 import { TERMINAL_FONT_SIZE_DEFAULT } from "../../common/terminalFontSize";
 import { TERMINAL_FONT_FAMILY_DEFAULT } from "../../common/terminalFontFamily";
@@ -251,8 +251,7 @@ function watchOnScreen(c: Conn): void {
 export const connView = reactive(new Map<string, ConnViewState>());
 
 function setStatus(c: Conn, s: ConnStatus) {
-  const v = connView.get(c.key);
-  if (v) v.status = s;
+  applyConnStatus(connView.get(c.key), s);
   if (s !== "connected") c.holdsSession = false;
 }
 

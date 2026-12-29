@@ -19,9 +19,10 @@ import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./grid
 import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
-import { STATUS_DOT_CLASS } from "./statusDot";
-import { burnerOf, type Burner } from "./burner";
+import { burnerLabel, burnerOf, burnerOfProgram, effortOfView, type Burner } from "./burner";
+import RosterRailMark from "./RosterRailMark.vue";
 import { hasGoneQuiet } from "./quietSession";
+import { QUIET_AFTER_MINUTES } from "../../common/quietFrame";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
 import type { RunCommand } from "./runCommand";
@@ -1909,10 +1910,18 @@ const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.
 const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
 const rowQuiet = (row: CockpitRow): boolean =>
   hasGoneQuiet({ status: row.status, isAgent: row.agent !== "shell", isSilent: slotView(row.uid)?.isSilent ?? false });
-const rowBurner = (row: CockpitRow): Burner | null => {
-  const view = slotView(row.uid);
-  return burnerOf({ status: row.status, inBackground: row.inBackground, activeAgents: view?.activeAgents ?? 0, heatLevel: view?.heatLevel ?? 0 });
+// An agent started by hand inside a shell can still wait for the user, and that outranks the heat.
+const programRowBurner = (row: CockpitRow): Burner | null => (row.status === "blocked" || row.status === "done" ? null : burnerOfProgram(slotView(row.uid)));
+const rowBurner = (row: CockpitRow): Burner | null =>
+  row.agent === "shell" ? programRowBurner(row) : burnerOf({ status: row.status, inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
+// Folded, the item itself is what the keyboard reaches, so its words carry the burner's too.
+const railStatus = (row: CockpitRow): string => {
+  const burner = rowBurner(row);
+  const said = burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
+  return rowQuiet(row) ? [said, t("status.quiet", { minutes: QUIET_AFTER_MINUTES })].join("\n") : said;
 };
+// The burner's words first: a title can be a whole prompt, and the tip clips what runs past its height.
+const railTip = (row: CockpitRow): string => (rowBurner(row) ? [railStatus(row), row.title].filter(Boolean).join("\n") : row.title);
 
 const endRosterDrag = () => {
   dragUid.value = null;
@@ -2100,14 +2109,14 @@ function onRosterDragLeave(event: DragEvent) {
           data-testid="cockpit-rail-item"
           class="flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
-          :data-tip="row.title"
-          :aria-label="t('rowMenu.railItem', { title: row.title, status: t(rosterStatusKey(row.status, row.inBackground)) })"
+          :data-tip="railTip(row)"
+          :aria-label="t('rowMenu.railItem', { title: row.title, status: railStatus(row) })"
           @click="enlargeFromRow($event, row.uid)"
           @keydown.enter.self.prevent="enlargeFromRow($event, row.uid)"
           @keydown.space.self.prevent="enlargeFromRow($event, row.uid)"
           @contextmenu.prevent="rowMenuAt = { uid: row.uid, point: { top: $event.clientY, left: $event.clientX } }"
         >
-          <span class="h-2.5 w-2.5 rounded-full" :class="STATUS_DOT_CLASS[row.status]" aria-hidden="true" />
+          <RosterRailMark :status="row.status" :burner="rowBurner(row)" :still="row.parked" />
           <CockpitRowMenu
             hide-trigger
             :can-up="canMoveCell(cells, row.uid, -1)"
@@ -2155,6 +2164,7 @@ function onRosterDragLeave(event: DragEvent) {
             :status="row.status"
             :in-background="row.inBackground"
             :burner="rowBurner(row)"
+            :still="row.parked"
             :quiet="rowQuiet(row)"
             :agent="row.agent"
             :cwd="row.cwd"
