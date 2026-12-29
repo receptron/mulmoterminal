@@ -4,6 +4,7 @@
 // registration. tmux, the kill and the push are stood in for.
 import path from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import path from "node:path";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry";
