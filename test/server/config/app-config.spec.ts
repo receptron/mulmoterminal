@@ -486,6 +486,7 @@ describe("loadAppConfig / saveAppConfig", () => {
     cockpitLines: { ...DEFAULT_COCKPIT_LINES },
     cockpitCompact: false,
     cockpitIdleOneLine: false,
+    cockpitStove: true,
     headerStatusColors: {},
     headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
     fontFamily: null,
@@ -555,6 +556,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       cockpitLines: { summary: 6, prompt: 2, response: 3 }, // a raised clamp must survive it too
       cockpitCompact: true, // opt-in (#3270): only `true` proves it persisted
       cockpitIdleOneLine: true, // opt-in (#4387), the same
+      cockpitStove: false, // on by default (#4387)
       headerStatusColors: { working: { background: "#6d28d9", text: null } }, // a per-status header colour must round-trip too
       headerStatusTint: "none" as const, // non-default, so only "none" proves it persisted
       fontFamily: "Cica, monospace", // already normalized, so it must come back byte-identical
@@ -614,6 +616,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       cockpitLines: { ...DEFAULT_COCKPIT_LINES },
       cockpitCompact: false,
       cockpitIdleOneLine: false,
+      cockpitStove: true,
       headerStatusColors: {},
       headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
       buttons: null,
@@ -796,6 +799,7 @@ describe("#741 corrupt config is not silently wiped by a partial update", () => 
     cockpitLines: { ...DEFAULT_COCKPIT_LINES },
     cockpitCompact: false,
     cockpitIdleOneLine: false,
+    cockpitStove: true,
     headerStatusColors: {},
     headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
     fontFamily: null,
@@ -912,6 +916,7 @@ describe("mergeConfigUpdate", () => {
     cockpitLines: { ...DEFAULT_COCKPIT_LINES },
     cockpitCompact: false,
     cockpitIdleOneLine: false,
+    cockpitStove: true,
     headerStatusColors: {},
     headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
     fontFamily: null,
@@ -928,6 +933,25 @@ describe("mergeConfigUpdate", () => {
     const saved = baseConfig({ cockpitCompact: true, cockpitIdleOneLine: true });
     const merged = mergeConfigUpdate(saved, { cockpitCompact: "false", cockpitIdleOneLine: "false" });
     expect(merged).toMatchObject({ cockpitCompact: false, cockpitIdleOneLine: false });
+  });
+
+  it.each([true, false].flatMap((stove) => [true, false, undefined].map((sent) => ({ stove, sent }))))(
+    "carries the stove's switch through a save: %o",
+    ({ stove, sent }) => {
+      const expected = { cockpitStove: sent ?? stove, cockpitCompact: true, cockpitIdleOneLine: false };
+      const merged = mergeConfigUpdate(baseConfig({ cockpitStove: stove, cockpitCompact: true }), { cockpitStove: sent });
+      expect(merged).toMatchObject(expected);
+      expect(toPublicAppConfig(merged)).toMatchObject(expected);
+      const dir = tmp();
+      const file = path.join(dir, "config.json");
+      expect(saveAppConfig(file, merged, {})).toBe(true);
+      expect(loadAppConfig(file)).toMatchObject(expected);
+      rmSync(dir, { recursive: true, force: true });
+    },
+  );
+
+  it("reads a stove switch that is not a boolean as on, its default", () => {
+    expect(mergeConfigUpdate(baseConfig({ cockpitStove: false }), { cockpitStove: "false" }).cockpitStove).toBe(true);
   });
 
   // Every saved pair against every body, a missing key included: saved, answered and read back, the two

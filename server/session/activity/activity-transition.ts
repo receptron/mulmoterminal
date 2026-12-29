@@ -46,6 +46,10 @@ export function nextBackgroundActivity(prev: Activity | undefined, count: number
 export const hasTasksRunning = (activity: Pick<Activity, "background" | "unawaited"> | undefined): boolean =>
   (activity?.background ?? 0) + (activity?.unawaited ?? 0) > 0;
 
+/** Whether the session reads as running, as the browser's activityStatus decides it. */
+export const readsAsRunning = (activity: Pick<Activity, "working" | "waiting" | "background"> | undefined): boolean =>
+  activity?.waiting !== true && (activity?.working === true || (activity?.background ?? 0) > 0);
+
 /** Whether the session is stopped on a question or permission dialog, the state the UI calls blocked. */
 export function blockedOnDialog(activity: Activity | undefined): boolean {
   return activity?.waiting === true && activity.event === DIALOG_EVENT;

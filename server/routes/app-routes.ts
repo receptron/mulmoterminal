@@ -212,6 +212,7 @@ export interface AppRouteDeps extends SessionActivityDeps {
   /** The dialogs on record moved on from `previous` (see HookDeps). */
   noteDialogsMoved: (sessionId: string, previous: readonly OpenDialog[]) => void;
   countAgentHook: (sessionId: string, hook: AgentHook) => void;
+  noteReport: (sessionId: string) => void;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   /** How much of a session's output the screen capture reads (the PTY buffer's cap). */
   outputBufferLimit: number;
@@ -372,7 +373,8 @@ export function mountReviewRoutes(app: Express, deps: AppRouteDeps): SavedIssueW
     areReviewsSettling: reviews.isSettling,
   });
   const startReleases = releasesOnHost({ ...deps, issues: work.queue.items, closeIfAlone: (id) => kept.closeIfAlone(id, () => closeForGood(id)) });
-  onSessionOpenedAnew(reviews.openedAnew);
+  // The program is new, so the silence of the one before it is not its own.
+  onSessionOpenedAnew((id) => [deps.noteReport, reviews.openedAnew].forEach((tell) => tell(id)));
   const start = (): void => {
     // The reviews first: they go by which implementers have ended, and the queue starts those again under the same session.
     reviews
@@ -636,8 +638,8 @@ function mountOfficeRoutes(app: Express, deps: AppRouteDeps): void {
   mountOfficeDocumentRoutes(app, { documents: officeDocuments, isAllowedOrigin: deps.isAllowedOrigin, ...panes });
 }
 
-/** What follows a session's dialogs and its agents from its hooks. */
-const sessionWatchHooks = ({ noteDialogsMoved, countAgentHook }: AppRouteDeps) => ({ noteDialogsMoved, countAgentHook });
+/** What follows a session's dialogs, its agents and its silence from its hooks. */
+const sessionWatchHooks = ({ noteDialogsMoved, countAgentHook, noteReport }: AppRouteDeps) => ({ noteDialogsMoved, countAgentHook, noteReport });
 
 /** What MulmoOffice's documents hear from a session's hooks, beside whoever else asked to hear. */
 function officeHooks(alsoOnTurnEnded: AppRouteDeps["onTurnEnded"]) {

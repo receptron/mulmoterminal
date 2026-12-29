@@ -26,6 +26,7 @@ import { refreshTheme } from "./useTheme";
 import { setActiveKeymap } from "./activeKeymap";
 import { setCockpitLines } from "./cockpitLines";
 import { setCockpitCompact } from "./cockpitCompact";
+import { setCockpitStove } from "./cockpitStove";
 import { setCockpitIdleOneLine } from "./cockpitIdleOneLine";
 import { setHeaderStatusDefaults } from "./headerStatusColors";
 import { setConversationPaneCoversTerminal } from "./conversationPaneCover";
@@ -541,6 +542,7 @@ function applyGlobalSettings(c: Record<string, unknown>, pinsMark: number, jobsM
   setCockpitLines(c.cockpitLines);
   setCockpitCompact(c.cockpitCompact);
   setCockpitIdleOneLine(c.cockpitIdleOneLine);
+  setCockpitStove(c.cockpitStove);
   // What a header shows once a status replaces the directory's colour (#1617). The default for
   // every directory; a `.mulmoterminal.json` naming either key outranks it per cell.
   setHeaderStatusDefaults(c.headerStatusColors, c.headerStatusTint);

@@ -420,6 +420,7 @@ export const zhTW: Messages = {
       blink: "讓正在等我的列閃爍",
       compact: "精簡顯示（只顯示標題列和工作階段名稱）",
       idleOneLine: "把閒置的列縮成一行（只顯示工作階段名稱）",
+      stove: "在各列上方為每個專案顯示一個爐灶（開啟兩個以上專案時）",
       linesTitle: "每列的行數",
       linesHint: "每一列在截斷之前顯示多少。調高是拿螢幕上能放下多少個工作階段，去換在原地讀完一個長的。",
       fields: {

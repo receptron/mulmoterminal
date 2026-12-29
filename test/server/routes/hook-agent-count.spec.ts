@@ -9,6 +9,7 @@ import { fakePtyEntry } from "../../helpers/fakePtyEntry";
 
 const ID = "33333333-4444-4555-8666-777777777788";
 const countAgentHook = vi.fn();
+const noteReport = vi.fn();
 const app = express();
 app.use(express.json());
 mountHookRoute(app, {
@@ -29,11 +30,12 @@ mountHookRoute(app, {
   publishQuestion: vi.fn(),
   uiPort: "34567",
   countAgentHook,
+  noteReport,
 });
 const call = routeCall(app);
 const postHook = (body: Record<string, unknown>) => call("/api/hook", jsonPost({ session_id: ID, ...body }, { "x-mt-session": ID }));
 
-beforeEach(() => countAgentHook.mockClear());
+beforeEach(() => [countAgentHook, noteReport].forEach((mock) => mock.mockClear()));
 afterEach(() => ptys.delete(ID));
 
 describe("counting agents (#4387)", () => {
@@ -51,4 +53,16 @@ describe("counting agents (#4387)", () => {
     await postHook({ hook_event_name: "PreToolUse", agent_id: "agent-7" });
     expect(countAgentHook).not.toHaveBeenCalled();
   });
+});
+
+describe("hearing from a session (#4387)", () => {
+  it.each(["UserPromptSubmit", "PreToolUse", "PermissionRequest", "Notification", "Stop"])(
+    "counts %s, with a pty here or without one",
+    async (hook_event_name) => {
+      await postHook({ hook_event_name, tool_name: "Bash" });
+      ptys.set(ID, fakePtyEntry());
+      await postHook({ hook_event_name, tool_name: "Bash" });
+      expect(noteReport.mock.calls).toEqual([[ID], [ID]]);
+    },
+  );
 });

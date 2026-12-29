@@ -321,6 +321,7 @@ describe("TerminalGrid (page renderer)", () => {
         heatLevel: 0,
         heatFinales: 0,
         activeAgents: 0,
+        isSilent: false,
         sessionEnded: false,
         commandExited: false,
       });
@@ -418,6 +419,30 @@ describe("TerminalGrid (page renderer)", () => {
       const folded = await faces();
       localStorage.removeItem("roster_collapsed");
       expect(folded).toEqual([true, false]);
+    });
+
+    it("marks a running agent's row that has gone quiet, not an open program's or a waiting one", async () => {
+      [0, 1, 2].forEach((uid) => connView.set(`cell-test-cell-${uid}`, { ...initialConnView(null), status: "connected", isSilent: true }));
+      const w = mountCockpit([cell(0, "s0"), cell(1, "s1"), cell(2, "s2")], 0, [
+        rosterRow(0, { status: "working" }),
+        rosterRow(1, { status: "working", agent: "shell" }),
+        rosterRow(2, { status: "blocked" }),
+      ]);
+      await nextTick();
+      expect(w.findAll('[data-testid="cockpit-row"]').map((row) => row.find('[data-testid="quiet-mark"]').exists())).toEqual([true, false, false]);
+      w.unmount();
+    });
+
+    it("says it in the folded roster's words, where there is no room for the mark", async () => {
+      localStorage.setItem("roster_collapsed", "1");
+      connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", isSilent: true });
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { status: "working", title: "first" })]);
+      await nextTick();
+      const item = w.get('[data-testid="cockpit-rail-item"]');
+      expect(item.attributes("data-tip")).toMatch(/^Cooking.*\nNothing reported for 10 minutes.*\nfirst$/);
+      expect(item.attributes("aria-label")).toContain("Nothing reported for 10 minutes");
+      localStorage.removeItem("roster_collapsed");
+      w.unmount();
     });
 
     // The server knows no status for a program, so its row reads as idle however long it has been open.
@@ -1111,6 +1136,7 @@ describe("grid cockpit (list view)", () => {
       meta: () => undefined,
       chrome: () => undefined,
       phase: () => undefined,
+      project: () => undefined,
       status: () => undefined,
       inBackground: () => undefined,
     };

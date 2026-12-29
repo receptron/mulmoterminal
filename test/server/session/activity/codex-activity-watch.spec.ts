@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { watchCodexActivity, type CodexActivityDeps } from "../../../../server/session/activity/codex-activity-watch.js";
 import type { CodexTurnBoundary } from "../../../../server/agents/codex/codex-activity.js";
 
@@ -40,6 +40,37 @@ function harness(initial: string, startAtEnd: boolean, restoreOpenTurn = false) 
 }
 
 describe("watchCodexActivity", () => {
+  it("says the rollout grew for any record, before the boundary in it, and not for what it skipped", async () => {
+    const h = harness(started("old"), true, true);
+    const told: string[] = [];
+    h.deps.onAppended = () => told.push("grew");
+    h.deps.onBoundary = (boundary) => told.push(boundary);
+    h.appendAt(2, `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`);
+    h.appendAt(4, complete("old"));
+    await h.run();
+    expect(told).toEqual(["started", "grew", "grew", "completed"]);
+  });
+
+  it("does not take an emptied rollout for one that grew", async () => {
+    const h = harness(started("old"), true);
+    const onAppended = vi.fn();
+    const sizes = [100, 100, 0];
+    await watchCodexActivity({ ...h.deps, fileSize: async () => sizes.shift() ?? 0, readSlice: async (from, to) => "x".repeat(to - from), onAppended });
+    expect(onAppended).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["on a reattach, once it is known where it starts", true, ["size", "skipping"]],
+    ["not on a cold resume", false, ["size"]],
+  ])("says it passes over what is there %s", async (_name, restoreOpenTurn, expected) => {
+    const h = harness(started("old"), true, restoreOpenTurn);
+    const told: string[] = [];
+    const { fileSize } = h.deps;
+    await watchCodexActivity({ ...h.deps, fileSize: () => (told.push("size"), fileSize()), onSkipping: () => told.push("skipping") });
+    expect(told.slice(0, expected.length)).toEqual(expected);
+    expect(told.filter((what) => what === "skipping")).toHaveLength(expected.length - 1);
+  });
+
   it("reports the boundaries appended while it runs", async () => {
     const h = harness("", false);
     h.appendAt(1, started());
@@ -168,6 +199,20 @@ describe("watchCodexActivity", () => {
     await watchCodexActivity({ ...h.deps, readSlice, isAlive: () => isAlive });
     expect(h.boundaries).toEqual(["started", "completed"]);
     expect(reads).toBe(2);
+  });
+
+  it("does not say the rollout grew once its client was lost during the read", async () => {
+    let isAlive = true;
+    const h = harness("", false);
+    h.appendAt(1, complete());
+    let grew = 0;
+    const readSlice: CodexActivityDeps["readSlice"] = async (from, to) => {
+      isAlive = false;
+      return h.deps.readSlice(from, to);
+    };
+    await watchCodexActivity({ ...h.deps, readSlice, isAlive: () => isAlive, onAppended: () => (grew += 1) });
+    expect(grew).toBe(0);
+    expect(h.boundaries).toEqual(["completed"]);
   });
 
   // The read finds less than the size said, and by the next poll the file has grown past that size again.

@@ -439,6 +439,7 @@ export const en = {
       blink: "Blink a row that is waiting on me",
       compact: "Compact rows: the header and the session name only",
       idleOneLine: "Shrink idle rows to one line: the session name",
+      stove: "Show one burner per project above the rows, when two or more projects are open",
       linesTitle: "Lines per row",
       linesHint: "how much of each row is shown before it clamps. Raising these trades how many sessions fit on screen for reading a long one in place.",
       fields: {

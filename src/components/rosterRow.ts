@@ -10,11 +10,12 @@
 // while the caller keeps its reactive maps.
 import { AGENT_TITLE_MAX, type AgentTitleKind } from "../../common/agentTitle";
 import { sessionDisplayName } from "../../common/sessionMemo";
+import type { ProjectRepo } from "../../common/dirProject";
 import { isShellLauncher, type Cell } from "./gridTabs";
 import type { CockpitRow } from "./TerminalGrid.vue";
 import type { AttentionStatus } from "./attentionStatus";
 import { rosterAgent } from "./rosterAgent";
-import { activityKeyOf, onThisMachine } from "./remoteCell";
+import { activityKeyOf, isRemoteHost, onThisMachine } from "./remoteCell";
 import { EMPTY_SESSION_META, type PrPhase, type SessionMetaView } from "./rosterPhase";
 
 /** The directory's own look, as the roster row and the filmstrip thumbnail both wear it. */
@@ -37,6 +38,8 @@ export interface RosterLookups {
   meta: (sessionKey: string) => SessionMetaView | undefined;
   chrome: (cwd: string) => RowChrome | undefined;
   phase: (cwd: string) => PrPhase | undefined;
+  /** Undefined until the server has said. */
+  project: (cwd: string) => ProjectRepo | undefined;
   status: (uid: number) => AttentionStatus | undefined;
   inBackground: (uid: number) => boolean | undefined;
 }
@@ -90,6 +93,21 @@ const runLabel = (c: Cell): string | null => c.command?.label || (c.launcher && 
 const rowName = (c: Cell, meta: SessionMetaView): string | null =>
   sessionDisplayName(meta.memo, meta.customTitle, meta.aiTitle, meta.lastPrompt) || runLabel(c);
 
+// A command cell has no directory of its own: its command names the one it runs in.
+const workingDir = (c: Cell): string | null => c.command?.cwd ?? c.cwd;
+
+/** The directories of this machine whose project a row wants to know. */
+export const projectDirs = (cells: readonly Cell[]): ReadonlySet<string> => new Set(cells.flatMap((c) => onThisMachine(c.remoteHost, workingDir(c)) ?? []));
+
+/** Null while it is not known, and for a cell that runs nothing. This server cannot ask a remote directory for its repository, so that one is its own. */
+const rowProject = (c: Cell, look: RosterLookups): ProjectRepo | null => {
+  const cwd = workingDir(c);
+  if (!cwd || !(c.session || c.command || c.launcher)) return null;
+  if (!isRemoteHost(c.remoteHost)) return look.project(cwd) ?? null;
+  const name = `${c.remoteHost}:${cwd}`;
+  return { key: name, name };
+};
+
 export function rosterRow(c: Cell, look: RosterLookups): CockpitRow {
   const metaKey = activityKeyOf(c);
   const meta = (metaKey ? look.meta(metaKey) : undefined) ?? EMPTY_SESSION_META;
@@ -120,6 +138,7 @@ export function rosterRow(c: Cell, look: RosterLookups): CockpitRow {
     phase: (localCwd ? look.phase(localCwd) : undefined) ?? NO_PR_PHASE,
     workPhase: meta.workPhase,
     collection: meta.collection,
+    project: rowProject(c, look),
     headerColor: chrome.headerColor,
     headerTextColor: chrome.headerTextColor,
     iconUrl: chrome.iconUrl,

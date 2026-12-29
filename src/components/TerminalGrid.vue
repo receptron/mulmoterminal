@@ -21,6 +21,12 @@ import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDra
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { burnerLabel, burnerOf, burnerOfProgram, effortOfView, type Burner } from "./burner";
 import RosterRailMark from "./RosterRailMark.vue";
+import RosterStove from "./RosterStove.vue";
+import { showsStove, stoveOf, type StoveProject } from "./stove";
+import type { ProjectRepo } from "../../common/dirProject";
+import { cockpitStove } from "../composables/cockpitStove";
+import { hasGoneQuiet } from "./quietSession";
+import { QUIET_AFTER_MINUTES } from "../../common/quietFrame";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
 import type { RunCommand } from "./runCommand";
@@ -135,6 +141,7 @@ export interface CockpitRow {
   title: string; // the one line a compact row keeps (#3270): the session's name, in the cell header's tiers
   phase: PrPhase; // the branch's PR workflow phase (`none` until a PR exists)
   workPhase: WorkPhase | null; // planning vs editing while working; null when unknown / not working
+  project: ProjectRepo | null; // what the stove groups the row by (#4387); null while unknown
   collection: SessionCollection | null; // the collection this chat was started from (#2020), or null
   headerColor: string | null; // the directory's configured header background, tinting the row
   headerTextColor: string | null; // and its text colour, so the row stays legible on that tint
@@ -1841,7 +1848,11 @@ watch(
   (uid) => {
     if (uid === null) return;
     void nextTick(() => {
-      const row = rosterRoot.value?.querySelector(`[data-uid="${uid}"]`);
+      const aside = rosterRoot.value;
+      const row = aside?.querySelector(`[data-uid="${uid}"]`);
+      // The stove covers the top of the list, and `nearest` would count a row under it as in view.
+      const stoveHeight = aside?.querySelector<HTMLElement>('[data-testid="roster-stove"]')?.offsetHeight ?? 0;
+      aside?.style.setProperty("scroll-padding-top", `${stoveHeight}px`);
       // `nearest` so a row already in view is left alone — re-centring on every step would
       // make the list jump under a user who can already see what they picked.
       row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -1907,6 +1918,8 @@ const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.
 // because a name can be a whole prompt, and the tip clips what runs past its height.
 const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
 const sessionOf = (uid: number): string | null => cellOf(uid)?.session ?? null;
+const rowQuiet = (row: CockpitRow): boolean =>
+  hasGoneQuiet({ status: row.status, isAgent: row.agent !== "shell", isSilent: slotView(row.uid)?.isSilent ?? false });
 // An agent started by hand inside a shell can still wait for the user, and that outranks the heat.
 const programRowBurner = (row: CockpitRow): Burner | null =>
   row.status === "blocked" || row.status === "done" ? null : burnerOfProgram(slotView(row.uid), sessionOf(row.uid));
@@ -1914,10 +1927,19 @@ const rowBurner = (row: CockpitRow): Burner | null =>
   row.agent === "shell"
     ? programRowBurner(row)
     : burnerOf({ sessionId: sessionOf(row.uid), status: row.status, inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
+const stove = computed<StoveProject[]>(() => {
+  if (!cockpitStove.value || rosterCollapsed.value) return [];
+  const projects = stoveOf(
+    props.listRows.map((row) => ({ ...row, burner: rowBurner(row) })),
+    props.expandedUid,
+  );
+  return showsStove(projects) ? projects : [];
+});
 // Folded, the item itself is what the keyboard reaches, so its words carry the burner's too.
 const railStatus = (row: CockpitRow): string => {
   const burner = rowBurner(row);
-  return burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
+  const said = burner ? burnerLabel(burner, t) : t(rosterStatusKey(row.status, row.inBackground));
+  return rowQuiet(row) ? [said, t("status.quiet", { minutes: QUIET_AFTER_MINUTES })].join("\n") : said;
 };
 // The burner's words first: a title can be a whole prompt, and the tip clips what runs past its height.
 const railTip = (row: CockpitRow): string => (rowBurner(row) ? [railStatus(row), row.title].filter(Boolean).join("\n") : row.title);
@@ -2076,6 +2098,7 @@ function onRosterDragLeave(event: DragEvent) {
       @drop="onRosterDrop"
       @dragleave="onRosterDragLeave"
     >
+      <RosterStove v-if="stove.length > 0" :projects="stove" @enlarge="enlargeFromRow" />
       <!-- No `tag`, so this renders a fragment and the rows stay direct children of the aside's
            flex column. Its only job is `move-class`: Vue FLIPs a re-ordered list for us, which is
            what makes a drag look like the rows sliding past each other instead of teleporting.
@@ -2164,6 +2187,7 @@ function onRosterDragLeave(event: DragEvent) {
             :in-background="row.inBackground"
             :burner="rowBurner(row)"
             :still="row.parked"
+            :quiet="rowQuiet(row)"
             :agent="row.agent"
             :cwd="row.cwd"
             :home="home"

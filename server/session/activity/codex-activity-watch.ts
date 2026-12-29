@@ -18,6 +18,10 @@ export interface CodexActivityDeps {
   fileSize: () => Promise<number | null>;
   /** The rollout's bytes in [from, to), or null when it does not hold all of them. */
   readSlice: (from: number, to: number) => Promise<string | null>;
+  /** Something was added to the rollout. Before the boundaries in it are reported. */
+  onAppended?: () => void;
+  /** Reattach only: what the rollout already holds is passed over from here. All that comes later is read. */
+  onSkipping?: () => void;
   onBoundary: (boundary: CodexTurnBoundary, atMs: number | null) => void;
   /** Reattach only: the turn the skipped content ends on is over. Not a boundary to act on again, but what
    *  was open in that turn is over with it. */
@@ -101,8 +105,15 @@ async function startOfTail(deps: CodexActivityDeps, offset: number): Promise<Tai
   return startOfTail(deps, Math.min(offset, await startingOffset(deps)));
 }
 
+async function openTail(deps: CodexActivityDeps): Promise<TailState> {
+  const offset = deps.startAtEnd ? await startingOffset(deps) : 0;
+  // Not before the offset is known: what is written between the two would be neither passed over nor read.
+  if (deps.restoreOpenTurn) deps.onSkipping?.();
+  return startOfTail(deps, offset);
+}
+
 export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void> {
-  let { offset, pending, heldEnd } = await startOfTail(deps, deps.startAtEnd ? await startingOffset(deps) : 0);
+  let { offset, pending, heldEnd } = await openTail(deps);
   while (deps.isAlive()) {
     await deps.sleep(CODEX_ACTIVITY_POLL_MS);
     if (!deps.isAlive()) return;
@@ -117,6 +128,8 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
       heldEnd = undefined;
       continue;
     }
+    // Its session may have been closed and opened again during the read. Emptied, the rollout has nothing new.
+    if (slice && deps.isAlive()) deps.onAppended?.();
     const taken = takeCompleteLines(pending, slice);
     pending = taken.pending;
     offset = range.to;
