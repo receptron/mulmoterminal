@@ -7,7 +7,7 @@ import { repoForDir } from "./forge-support.js";
 import { git } from "./worktrees.js";
 
 /** The git directory that all worktrees of a clone share; null when git does not say. */
-async function sharedGitDir(dir: string): Promise<string | null> {
+export async function sharedGitDir(dir: string): Promise<string | null> {
   const asked = await git(["rev-parse", "--git-common-dir"], dir);
   return asked.ok ? canonicalPath(path.resolve(dir, asked.stdout.trim())) : null;
 }

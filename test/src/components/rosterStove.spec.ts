@@ -1,0 +1,99 @@
+// The stove above the cockpit roster (#4387), mounted in the grid that feeds it.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
+import { mount } from "@vue/test-utils";
+import TerminalGrid from "../../../src/components/TerminalGrid.vue";
+import type { CockpitRow } from "../../../src/components/TerminalGrid.vue";
+import { initialConnView } from "../../../src/composables/connViewFrames";
+import { setCockpitStove } from "../../../src/composables/cockpitStove";
+import { connView } from "../../../src/composables/useTerminalConnections";
+import { rosterRow } from "./rosterRow";
+
+vi.mock("../../../src/components/TerminalCell.vue", () => ({ default: { name: "TerminalCell", template: "<div />" } }));
+
+const APP = { key: "acme/app", name: "Acme/App" };
+const DOCS = { key: "acme/docs", name: "Acme/docs" };
+const mountRoster = (listRows: CockpitRow[], expandedUid = 0) =>
+  mount(TerminalGrid, {
+    props: {
+      cells: listRows.map(({ uid }) => ({ uid, id: `test-cell-${uid}`, session: `s${uid}`, cwd: "/work" })),
+      expandedUid,
+      listRows,
+      defaultCwd: "/work",
+      presets: [],
+      launchers: [],
+      home: "/work",
+      openSessionIds: [],
+      openCwds: [],
+      reorderable: false,
+      listMode: true,
+    },
+  });
+const TWO = [
+  rosterRow(0, { project: APP, status: "working" }),
+  rosterRow(1, { project: DOCS, status: "blocked" }),
+  rosterRow(2, { project: APP, status: "working" }),
+];
+const burners = (w: ReturnType<typeof mountRoster>) => w.findAll('[data-testid="stove-burner"]');
+
+beforeEach(() => {
+  [0, 1, 2].forEach((uid) => connView.set(`cell-test-cell-${uid}`, { ...initialConnView(null), status: "connected", activeAgents: uid === 2 ? 9 : 1 }));
+});
+afterEach(() => {
+  connView.clear();
+  setCockpitStove(true);
+  localStorage.clear();
+});
+
+describe("the stove above the roster", () => {
+  it("lights one burner per project, and outlines and names the one that needs the user", async () => {
+    const w = mountRoster(TWO);
+    await nextTick();
+    const [app, docs] = burners(w);
+    expect(burners(w).map((burner) => burner.text())).toEqual(["App", "docs"]);
+    expect(app?.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
+    expect(app?.attributes("aria-label")).toMatch(/^Acme\/App, Burning/);
+    expect(app?.attributes("data-needs-you")).toBe("false");
+    expect(docs?.find('[data-testid="cockpit-rail-dot"]').exists()).toBe(true);
+    expect(docs?.attributes("data-tip")).toBe("Acme/docs\nwaiting for you");
+    expect(docs?.classes()).toContain("border-[#f59e0b]");
+    expect(app?.classes()).not.toContain("border-[#f59e0b]");
+    w.unmount();
+  });
+
+  it("enlarges the session a burner stands for", async () => {
+    const w = mountRoster(TWO);
+    await nextTick();
+    await burners(w)[0]?.trigger("click");
+    await burners(w)[1]?.trigger("click");
+    expect(w.emitted("toggle-expand")).toEqual([[2], [1]]);
+    w.unmount();
+  });
+
+  it("follows a row as its session starts and stops working", async () => {
+    const w = mountRoster(TWO);
+    await w.setProps({ listRows: [rosterRow(0, { project: APP }), rosterRow(1, { project: DOCS, status: "working" })] });
+    const [app, docs] = burners(w);
+    expect(app?.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+    expect(docs?.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("cook");
+    expect(docs?.attributes("data-needs-you")).toBe("false");
+    w.unmount();
+  });
+
+  it("is not there for one project, folded, or turned off", async () => {
+    const shown = async (rows: CockpitRow[]) => {
+      const w = mountRoster(rows);
+      await nextTick();
+      const there = w.find('[data-testid="roster-stove"]').exists();
+      w.unmount();
+      return there;
+    };
+    expect(await shown(TWO)).toBe(true);
+    expect(await shown(TWO.filter((row) => row.project === APP))).toBe(false);
+    setCockpitStove(false);
+    expect(await shown(TWO)).toBe(false);
+    setCockpitStove(true);
+    localStorage.setItem("roster_collapsed", "1");
+    expect(await shown(TWO)).toBe(false);
+  });
+});

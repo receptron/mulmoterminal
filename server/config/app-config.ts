@@ -57,6 +57,7 @@ import { MODEL_ID_ALLOWED } from "../../common/modelIds.js";
 import { sanitizeKeymap, unrecognisedKeymapEntries, type Keymap } from "../../common/keymap.js";
 import { sanitizeCockpitLines, type CockpitLines } from "../../common/cockpitLines.js";
 import { sanitizeCockpitCompact } from "../../common/cockpitCompact.js";
+import { sanitizeCockpitStove } from "../../common/cockpitStove.js";
 import { sanitizeCockpitIdleOneLine } from "../../common/cockpitIdleOneLine.js";
 import { sanitizeToolbarPins } from "../../common/toolbarPins.js";
 import {
@@ -188,6 +189,8 @@ export interface AppConfig {
   cockpitCompact: boolean;
   // An idle roster row cut to its header bar, naming the session (#4387). Off by default.
   cockpitIdleOneLine: boolean;
+  /** One burner per project above the cockpit roster (common/cockpitStove.ts, #4387). */
+  cockpitStove: boolean;
   // Draw this machine's load average beside the 5h / 7d usage gauges in the grid header (#1786).
   // ON unless explicitly disabled: it answers "may I start another agent right now?", which is a
   // question the grid screen poses and could not answer. A host that keeps no load average
@@ -634,22 +637,25 @@ const publicLaunchFormFields = (config: AppConfig): LaunchFormFields => ({
 });
 
 // How much of each cockpit-roster row is shown.
-type RosterRowFields = Pick<AppConfig, "cockpitLines" | "cockpitCompact" | "cockpitIdleOneLine">;
+type RosterRowFields = Pick<AppConfig, "cockpitLines" | "cockpitCompact" | "cockpitIdleOneLine" | "cockpitStove">;
 const sanitizeRosterRowFields = (o: Record<string, unknown>): RosterRowFields => ({
   cockpitLines: sanitizeCockpitLines(o.cockpitLines),
   cockpitCompact: sanitizeCockpitCompact(o.cockpitCompact),
   cockpitIdleOneLine: sanitizeCockpitIdleOneLine(o.cockpitIdleOneLine),
+  cockpitStove: sanitizeCockpitStove(o.cockpitStove),
 });
 const mergeRosterRowFields = (base: AppConfig, body: Record<string, unknown>): RosterRowFields =>
   sanitizeRosterRowFields({
     cockpitLines: body.cockpitLines !== undefined ? body.cockpitLines : base.cockpitLines,
     cockpitCompact: body.cockpitCompact !== undefined ? body.cockpitCompact : base.cockpitCompact,
     cockpitIdleOneLine: body.cockpitIdleOneLine !== undefined ? body.cockpitIdleOneLine : base.cockpitIdleOneLine,
+    cockpitStove: body.cockpitStove !== undefined ? body.cockpitStove : base.cockpitStove,
   });
 const publicRosterRowFields = (config: AppConfig): RosterRowFields => ({
   cockpitLines: config.cockpitLines,
   cockpitCompact: config.cockpitCompact,
   cockpitIdleOneLine: config.cockpitIdleOneLine,
+  cockpitStove: config.cockpitStove,
 });
 
 export function sanitizeDecisionDigest(input: unknown): boolean {

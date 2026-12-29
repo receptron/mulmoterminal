@@ -5,6 +5,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import WaitingRowsSection from "../../../../src/components/settings/WaitingRowsSection.vue";
 import { i18n } from "../../../../src/i18n";
 import { cockpitCompact, setCockpitCompact } from "../../../../src/composables/cockpitCompact";
+import { cockpitStove, setCockpitStove } from "../../../../src/composables/cockpitStove";
 import { cockpitIdleOneLine, setCockpitIdleOneLine } from "../../../../src/composables/cockpitIdleOneLine";
 
 const server = vi.hoisted(() => ({ ok: true, calls: [] as [string, unknown][] }));
@@ -68,6 +69,7 @@ describe("WaitingRowsSection — switching a saved choice off", () => {
   it.each([
     { key: "cockpitCompact", testid: "cockpit-compact", state: cockpitCompact, set: setCockpitCompact },
     { key: "cockpitIdleOneLine", testid: "cockpit-idle-one-line", state: cockpitIdleOneLine, set: setCockpitIdleOneLine },
+    { key: "cockpitStove", testid: "cockpit-stove", state: cockpitStove, set: setCockpitStove },
   ])("$key shows as on, stays on when the save is refused, and saves false", async ({ key, testid, state, set }) => {
     set(true);
     const wrapper = mountSection();

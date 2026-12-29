@@ -1087,6 +1087,7 @@ describe("grid cockpit (list view)", () => {
       meta: () => undefined,
       chrome: () => undefined,
       phase: () => undefined,
+      project: () => undefined,
       status: () => undefined,
       inBackground: () => undefined,
     };

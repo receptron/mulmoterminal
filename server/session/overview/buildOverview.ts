@@ -4,13 +4,8 @@ import type { AskedQuestion } from "../../../common/askUser.js";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
 import type { Overview, OverviewProject, OverviewWaiting } from "../../../common/overview.js";
 import { worktreeLabel } from "../../../common/worktreePath.js";
+import type { ProjectRepo } from "../../../common/dirProject.js";
 import { byCodeUnit } from "../../../common/byCodeUnit.js";
-
-/** `key` is equal exactly when two directories hold the same repository. */
-export interface ProjectRepo {
-  key: string;
-  name: string;
-}
 
 export interface ObservedSession {
   session: string;

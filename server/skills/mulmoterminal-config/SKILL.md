@@ -500,6 +500,9 @@ clamps. Defaults to 2 / 2 / 3.
   whose session is **idle** to one line, the header bar with the session's name in place of the
   directory — for someone with many sessions open who wants the busy ones to stand out. Working,
   waiting and done rows are unchanged. Independent of `cockpitCompact`. Also **Settings → Waiting rows**.
+- **`cockpitStove`** (a separate top-level boolean, default `true`): `false` takes away the stove above the
+  roster, one burner per project (clones and worktrees of a repository are one). It is there only while
+  sessions of two or more projects are open. Also **Settings → Waiting rows**.
 
 ### `usageGauge` and `usageProbeIntervalMinutes` — the usage gauge, and how often it measures
 

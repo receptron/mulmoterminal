@@ -5,7 +5,7 @@
 // review). A client written against the typed shape would read `undefined` from it, and nothing
 // in the type system says so, because the route hands express a plain object.
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -27,6 +27,20 @@ describe("GET /api/pr-phase", () => {
       expect(res.body).toEqual(EMPTY_WORK_ITEM);
       // Named individually so a future shape change has to face each field, not just a deep-equal.
       expect(Object.keys(res.body).sort()).toEqual(["blockedReason", "issue", "issueTitle", "issueUrl", "phase", "pr", "prTitle", "prUrl"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("GET /api/dir-project (#4387)", () => {
+  const ask = (cwd: string) => call(`/api/dir-project?${new URLSearchParams({ cwd })}`);
+
+  it("answers a directory's project, and refuses one that is not there", async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "mt-dirproject-")));
+    try {
+      expect(await ask(dir)).toMatchObject({ status: 200, body: { key: dir, name: dir } });
+      expect((await ask(path.join(dir, "gone"))).status).toBe(404);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

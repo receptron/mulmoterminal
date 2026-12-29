@@ -313,6 +313,10 @@ session's cell, in the grid and enlarged, in its thumbnail, and in the folded ro
 the tip only. A shell or a launcher keeps its dot while it is merely open and shows the red flame when it has used a lot of
 CPU for a while. A command cell always keeps its dot. The flame of a session you set aside does not move.
 
+**One burner per project.** With sessions of two or more projects open, a stove above the rows shows one burner per project,
+outlined in amber while one of its sessions waits for you. Click it to go there. See
+[One burner per project](config.html#cockpit-stove).
+
 **Folding the roster.** When the terminal needs the width, choose **Collapse the roster** at the top of any
 row's ⋮ menu. The roster becomes a narrow rail with one status dot (or burner) per session, in the same order and with the
 same rings: amber for waiting on you, green for finished. Hover a dot for the session's name, click it to

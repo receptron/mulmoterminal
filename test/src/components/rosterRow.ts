@@ -18,6 +18,7 @@ export const rosterRow = (uid: number, over: Partial<CockpitRow> = {}): CockpitR
   title: "",
   phase: "none",
   workPhase: null,
+  project: null,
   collection: null,
   headerColor: null,
   headerTextColor: null,

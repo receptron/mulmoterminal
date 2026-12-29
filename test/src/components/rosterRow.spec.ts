@@ -10,6 +10,7 @@ const lookups = (over: Partial<RosterLookups> = {}): RosterLookups => ({
   meta: () => undefined,
   chrome: () => undefined,
   phase: () => undefined,
+  project: () => undefined,
   status: () => undefined,
   inBackground: () => undefined,
   ...over,
@@ -30,6 +31,31 @@ const META: SessionMetaView = {
   collection: { slug: "invoices", icon: "receipt_long", title: "Invoices" },
 };
 const CHROME: RowChrome = { headerColor: "#111", headerTextColor: "#fff", iconUrl: "/logo.png" };
+
+const LAUNCHER: NonNullable<Cell["launcher"]> = { index: 0, label: "dev", icon: null };
+const PROJECT = { key: "acme/app", name: "Acme/App" };
+
+describe("rosterRow — the project the stove groups it by (#4387)", () => {
+  const known = lookups({ project: () => PROJECT });
+
+  it.each([
+    ["a session", cell(), PROJECT],
+    ["a launcher with no session yet", cell({ session: null, launcher: LAUNCHER }), PROJECT],
+    ["a cell that runs nothing", cell({ session: null }), null],
+    ["a cell with no directory", cell({ cwd: null }), null],
+  ])("%s", (_name, of, expected) => {
+    expect(rosterRow(of, known).project).toEqual(expected);
+  });
+
+  it("is null until the server has said", () => {
+    expect(rosterRow(cell(), lookups()).project).toBeNull();
+  });
+
+  it("is a remote cell's own directory, which this machine's answer for the same path does not name", () => {
+    const remote = { key: "box:/a", name: "box:/a" };
+    expect(rosterRow(cell({ remoteHost: "box" } as Partial<Cell>), known).project).toEqual(remote);
+  });
+});
 
 describe("rosterRow — the peer name (#3237)", () => {
   it("carries the name other Claude Code sessions message the cell by, or null", () => {
@@ -153,7 +179,7 @@ describe("rosterRow — the summary line (#2123)", () => {
 
 describe("rosterRow", () => {
   it("carries every field a row shows through from the four lookups", () => {
-    const row = rosterRow(cell(), lookups({ meta: () => META, chrome: () => CHROME, phase: () => "ready", status: () => "working" }));
+    const row = rosterRow(cell(), lookups({ meta: () => META, chrome: () => CHROME, phase: () => "ready", project: () => PROJECT, status: () => "working" }));
     expect(row).toEqual({
       uid: 1,
       cwd: "/a",
@@ -170,6 +196,7 @@ describe("rosterRow", () => {
       title: "before the demo",
       phase: "ready",
       workPhase: "implementing",
+      project: PROJECT,
       collection: { slug: "invoices", icon: "receipt_long", title: "Invoices" },
       headerColor: "#111",
       headerTextColor: "#fff",

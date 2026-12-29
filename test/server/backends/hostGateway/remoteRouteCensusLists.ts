@@ -47,6 +47,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/office/sessions",
   ],
   "The Overview gathers what this machine's own sessions are waiting for; each host answers for its own.": ["GET /api/overview"],
+  "The stove above the roster takes each directory of a remote host for a project of its own.": ["GET /api/dir-project"],
   "It is an agent's own channel back to its server, never a browser's.": [
     "DELETE /api/mcp/:group/:sessionId",
     "DELETE /api/mcp/:sessionId",

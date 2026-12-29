@@ -13,4 +13,9 @@ export const rosterStatusZhCN = {
     burn: "大火：多个智能体同时工作，或 CPU 持续偏高",
     withAgents: "{level}（最近一分钟活跃的智能体：{count}）",
   },
+  /** One burner per project above the roster (#4387). */
+  stove: {
+    label: "项目",
+    needsYou: "等待你的输入",
+  },
 };

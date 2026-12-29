@@ -15,6 +15,7 @@ import GridPageTabs from "./GridPageTabs.vue";
 import GuideLinks from "./GuideLinks.vue";
 import { startCollectionChat } from "../composables/useChatLauncher";
 import { skillSeed } from "./skillSeed";
+import { useDirProjects } from "../composables/useDirProjects";
 import { rosterRow, type RosterLookups, type RowChrome } from "./rosterRow";
 import { markUnreadSlot } from "./markUnreadKey";
 import type { BundledSkillName } from "../../common/bundledSkills";
@@ -240,7 +241,6 @@ async function seedChrome(cwd: string) {
 // The directories both per-directory caches describe: this machine's. A remote cell's cwd names a
 // directory on its host, so it neither asks for these nor keeps them.
 const localCwds = computed(() => new Set(localCells.value.map((c) => c.cwd).filter((c): c is string => c !== null)));
-const refreshAllChrome = () => localCwds.value.forEach((cwd) => void seedChrome(cwd));
 // A user editing .mulmoterminal.json is announced on the dir-config channel; re-fetch that
 // directory's chrome so an open roster recolours without a reload. The unsubscribe is kept
 // and called on unmount so a remounted grid doesn't stack duplicate handlers.
@@ -278,13 +278,13 @@ watch(
   { immediate: true },
 );
 
-const refreshAllPhases = () => localCwds.value.forEach((cwd) => void seedPhase(cwd));
+const projects = useDirProjects();
 
 const refreshRoster = () => {
   forgetClosedCells();
   refreshAllMeta();
-  refreshAllPhases();
-  refreshAllChrome();
+  localCwds.value.forEach((cwd) => void Promise.all([seedPhase(cwd), seedChrome(cwd)]));
+  projects.refresh(localCwds.value);
 };
 const ROSTER_POLL_MS = 4000;
 let rosterTimer: ReturnType<typeof setInterval> | null = null;
@@ -323,6 +323,7 @@ const rosterLookups = (): RosterLookups => ({
   meta: (key) => sessionMeta.get(key),
   chrome: (cwd) => chromeByCwd.get(cwd),
   phase: (cwd) => phaseByCwd.get(cwd),
+  project: (cwd) => projects.of(cwd),
   status: (uid) => statusForSort.value[uid],
   inBackground: (uid) => inBackground.value[uid],
 });
