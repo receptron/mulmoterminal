@@ -1,4 +1,5 @@
 // @vitest-environment node
+import path from "node:path";
 import { describe, it, expect } from "vitest";
 
 import { generatedImageRelPath, saveGeneratedImage } from "../../../../server/backends/media/generatedImageStore.js";
@@ -49,7 +50,9 @@ describe("generatedImageMessage", () => {
   // has to be able to find the path in this wording and make it absolute.
   it("is worded so the broker can make the path absolute", () => {
     const message = generatedImageMessage("a cat", undefined, { path: "artifacts/images/2026/12/abc.png" });
-    expect(absolutizeArtifactPaths(message, () => "/ws/artifacts")).toContain("Saved image to /ws/artifacts/images/2026/12/abc.png\n");
+    // path.join: the broker writes the platform's separators, so Windows gets backslashes.
+    const absolute = path.join("/ws/artifacts", "images", "2026", "12", "abc.png");
+    expect(absolutizeArtifactPaths(message, () => "/ws/artifacts")).toContain(`Saved image to ${absolute}\n`);
   });
 
   it("says there is no file when the save failed, without claiming a path", () => {
