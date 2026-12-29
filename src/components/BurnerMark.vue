@@ -3,7 +3,9 @@
 // roster and its cell's header (#4387).
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { burnerLabel, showsAgentCount, type Burner, type BurnerLevel } from "./burner";
+import BurnerEnma from "./BurnerEnma.vue";
+import { burnerLabel, showsAgentCount, showsEnma, type Burner, type BurnerLevel } from "./burner";
+import { playfulEffects } from "../composables/playfulEffects";
 
 const props = defineProps<{
   burner: Burner;
@@ -35,6 +37,9 @@ const COLOR: Record<BurnerLevel, string> = { simmer: "text-[#4a9eff]", cook: "te
 const SWAY = "origin-bottom animate-burner-flame [transform-box:fill-box] motion-reduce:animate-none";
 
 const level = computed(() => props.burner.level);
+const enma = computed(() => showsEnma(props.burner, playfulEffects.value));
+// He takes the middle flame's place.
+const flames = computed(() => FLAMES.filter((flame) => flame.side || !enma.value));
 const flameHeight = (side: boolean): number => HEIGHT[level.value][side ? "side" : "middle"];
 const words = computed(() => props.label ?? burnerLabel(props.burner, t));
 const said = computed(() => (props.decorative ? { "aria-hidden": true } : { role: "img", "aria-label": words.value, "data-tip": words.value }));
@@ -45,12 +50,13 @@ const sways = computed(() => level.value === "burn" && !props.still);
 <template>
   <span data-testid="cockpit-burner" :data-level="level" :class="[CHIP, COLOR[level]]" v-bind="said">
     <svg viewBox="0 0 20 16" class="h-4 w-5" aria-hidden="true">
-      <g v-for="flame in FLAMES" :key="flame.x" :transform="`translate(${flame.x} 13.5) scale(1 ${flameHeight(flame.side)})`">
+      <g v-for="flame in flames" :key="flame.x" :transform="`translate(${flame.x} 13.5) scale(1 ${flameHeight(flame.side)})`">
         <g :class="sways ? [SWAY, flame.delay] : ''">
           <path :d="FLAME" fill="currentColor" />
           <path :d="FLAME" fill="#fff" fill-opacity="0.65" transform="scale(0.5)" />
         </g>
       </g>
+      <BurnerEnma v-if="enma" />
       <path d="M1 15h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
     </svg>
     <span v-if="showsCount" data-testid="cockpit-agents" class="pr-0.5 text-[11px] font-bold tabular-nums" aria-hidden="true">{{ burner.agents }}</span>

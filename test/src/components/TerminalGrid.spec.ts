@@ -15,6 +15,7 @@ import { connView } from "../../../src/composables/useTerminalConnections";
 import { initialConnView } from "../../../src/composables/connViewFrames";
 import { oneFile } from "./filesPaneFixture";
 import type { FilesPaneState } from "../../../src/components/filesPaneState";
+import { ENMA_FACE, ENMA_SESSION, PLAIN_SESSION } from "./enmaSessions";
 
 // Stub the cells so the page renderer can be tested without Terminal/xterm/pub-sub.
 // The host drives the pane through reload()/confirmDiscard(); spies here are what let the
@@ -397,6 +398,26 @@ describe("TerminalGrid (page renderer)", () => {
       expect(rows[1].find('[data-testid="cockpit-burner"]').exists()).toBe(false);
       expect(rows[1].find('[data-testid="cockpit-dot"]').exists()).toBe(true);
       w.unmount();
+    });
+
+    it.each([null, "shell"] as const)("draws Enma by the session of each row, open and folded, on a row that runs %s", async (program) => {
+      const hot = { ...initialConnView(null), status: "connected" as const, heatLevel: 4 as const };
+      connView.set("cell-test-cell-0", { ...hot });
+      connView.set("cell-test-cell-1", { ...hot });
+      const agent = program ?? "claude";
+      const rows = [rosterRow(0, { status: "working", agent }), rosterRow(1, { status: "working", agent })];
+      const faces = async () => {
+        const w = mountCockpit([cell(0, ENMA_SESSION), cell(1, PLAIN_SESSION)], 0, rows);
+        await nextTick();
+        const shown = w.findAll('[data-testid="cockpit"] [data-testid="cockpit-burner"]').map((burner) => burner.find(ENMA_FACE).exists());
+        w.unmount();
+        return shown;
+      };
+      expect(await faces()).toEqual([true, false]);
+      localStorage.setItem("roster_collapsed", "1");
+      const folded = await faces();
+      localStorage.removeItem("roster_collapsed");
+      expect(folded).toEqual([true, false]);
     });
 
     // The server knows no status for a program, so its row reads as idle however long it has been open.

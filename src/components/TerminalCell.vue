@@ -1660,7 +1660,9 @@ const onTerminalInput = (): void => {
   chatStoppedAt.value = null;
 };
 const dotStatusClass = computed(() => DOT_STATUS[status.value]);
-const burner = computed(() => burnerOf({ status: status.value, inBackground: inBackground.value, ...effortOfView(connView.get(slotKey.value)) }));
+const burner = computed(() =>
+  burnerOf({ sessionId: sessionId.value, status: status.value, inBackground: inBackground.value, ...effortOfView(connView.get(slotKey.value)) }),
+);
 // This session raised a notification nothing announced — the audio was still locked, or the row
 // arrived as the page's first sighting and was swallowed as baseline (#1152). A ring on the dot
 // rather than a new element: it has to be legible in a filmstrip thumbnail, and the header track

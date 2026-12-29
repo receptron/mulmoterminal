@@ -5,6 +5,7 @@ import { sessionExitOf } from "../../../src/composables/serverMessage";
 import { connView } from "../../../src/composables/useTerminalConnections";
 import { initialConnView } from "../../../src/composables/connViewFrames";
 import { setRemoteServer } from "../../../src/composables/remoteServer";
+import { ENMA_FACE, ENMA_SESSION, PLAIN_SESSION } from "./enmaSessions";
 
 // Stub the terminal so no xterm/WebSocket is needed; it just forwards the props the
 // cell passes and can emit session/exit.
@@ -258,6 +259,13 @@ describe("LauncherCell burner", () => {
     w.getComponent({ name: "TerminalView" }).vm.$emit("exit", 0, sessionExitOf({ ended: true }));
     await flushPromises();
     expect(w.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
+    connView.clear();
+  });
+
+  it("draws Enma by the program's session", async () => {
+    connView.set("cell-7", { ...initialConnView(null), status: "connected", heatLevel: 4 });
+    const faceOf = (session: string) => mountCell({ session }).get('[data-testid="cockpit-burner"]').find(ENMA_FACE).exists();
+    expect([faceOf(ENMA_SESSION), faceOf(PLAIN_SESSION)]).toEqual([true, false]);
     connView.clear();
   });
 });

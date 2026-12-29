@@ -80,6 +80,8 @@ const props = defineProps<
     // The terminal slot the path menu's Insert a file path types into, or null when this cell takes
     // no inserts (see CellPathMenu).
     slotKey: string | null;
+    // The session running in it, once it has one.
+    sessionId?: string | null;
     // A filmstrip thumbnail's ⋮ (the roster row's menu), or null. Command and launcher cells cannot
     // be set aside or marked, so theirs holds moving and closing.
     rowMenu?: RowMenuModel | null | undefined;
@@ -103,7 +105,7 @@ const { config: dirConfig, cellStyle, headerStyle } = useCellChrome(toRef(() => 
 const dirDisplay = computed(() => formatCwd(props.cwd, props.home));
 
 // As its roster row does (burner.ts). Null for a command cell, which hands over no slot.
-const burner = computed(() => (props.slotKey === null || props.finished ? null : burnerOfProgram(connView.get(props.slotKey))));
+const burner = computed(() => (props.slotKey === null || props.finished ? null : burnerOfProgram(connView.get(props.slotKey), props.sessionId ?? null)));
 
 const isWorkspace = computed(() => isSameDirPath(props.cwd, props.defaultCwd));
 

@@ -6,6 +6,7 @@ import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { SUNK_CELL } from "../../../src/components/cellParked";
 import { connView } from "../../../src/composables/useTerminalConnections";
 import { initialConnView } from "../../../src/composables/connViewFrames";
+import { ENMA_FACE, ENMA_SESSION, PLAIN_SESSION } from "./enmaSessions";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -32,7 +33,7 @@ const seed = (activity: Activity) => {
   })) as unknown as typeof fetch;
 };
 
-function mountCell(props: { parked?: boolean; expanded?: boolean; zoomed?: boolean } = {}) {
+function mountCell(props: { parked?: boolean; expanded?: boolean; zoomed?: boolean; initialSessionId?: string } = {}) {
   return mount(TerminalCell, {
     props: {
       uid: 1,
@@ -78,6 +79,21 @@ describe("TerminalCell parking", () => {
     await flushPromises();
     await w.setProps({ parked: false });
     expect(innerClasses(w)).not.toContain(SUNK_CELL);
+  });
+
+  it.each([
+    ["tiled", {}],
+    ["enlarged", { expanded: true }],
+    ["thumbnail", { zoomed: true }],
+  ])("draws Enma by the cell's session: %s", async (_name, props) => {
+    seed({ working: true });
+    makeHot();
+    const faceOf = async (initialSessionId: string) => {
+      const w = mountCell({ ...props, initialSessionId });
+      await flushPromises();
+      return burner(w).find(ENMA_FACE).exists();
+    };
+    expect([await faceOf(ENMA_SESSION), await faceOf(PLAIN_SESSION)]).toEqual([true, false]);
   });
 
   it.each([
