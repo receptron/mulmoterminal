@@ -125,7 +125,7 @@
     "firebase": "13.5.1",
     "gatecrasher": "^0.1.0",
     "graphai": "^2.0.18",
-    "gui-chat-protocol": "^2.3.1",
+    "gui-chat-protocol": "^2.4.0",
     "jinglescript": "^1.9.0",
     "marked": "^18.4.4",
     "material-symbols": "^0.51.0",
