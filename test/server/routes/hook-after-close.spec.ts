@@ -7,7 +7,8 @@ import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry";
 
-const { notifyTaskFinished, latestUserPrompt } = vi.hoisted(() => ({
+const { notifyTaskFinished, latestUserPrompt, failPendingTranslation } = vi.hoisted(() => ({
+  failPendingTranslation: vi.fn(),
   notifyTaskFinished: vi.fn(async () => {}),
   latestUserPrompt: vi.fn<() => Promise<string | null>>(async () => null),
 }));
@@ -23,6 +24,10 @@ vi.mock("../../../server/session/pty/pty-kill.js", async (importOriginal) => ({
   killPty: vi.fn(),
 }));
 vi.mock("../../../server/session/activity/task-push.js", () => ({ notifyTaskFinished }));
+vi.mock("../../../server/session/scheduled/translation-worker.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../server/session/scheduled/translation-worker.js")>()),
+  failPendingTranslation,
+}));
 vi.mock("../../../server/session/session-reads.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/session-reads.js")>()),
   latestUserPrompt,
@@ -32,12 +37,14 @@ const { mountHookRoute } = await import("../../../server/routes/hook-routes");
 const { endTmuxSession } = await import("../../../server/infra/process/tmux-routes");
 const { tmuxKill, tmuxKillSession } = await import("../../../server/infra/process/tmux.js");
 const { createSessionLifecycle } = await import("../../../server/session/lifecycle");
+const { registerClaudeCompletionHook, unregisterCompletionHook } = await import("../../../server/session/activity/completion-hooks");
+const { noteRestoredWorking, restoredWorkingAt } = await import("../../../server/session/activity/restored-working");
 const { registerPty } = await import("../../../server/session/pty/pty-register");
 const { endOrphan } = await import("../../../server/session/end-orphan");
 const { clearedClaudeIdOf, forgetClearedTranscript } = await import("../../../server/session/transcript/cleared-transcripts");
 const { forgetJustEnded } = await import("../../../server/session/just-ended");
 const { openDialogsOf } = await import("../../../server/session/activity/dialog-record");
-const { activity, lastPrompts, ptys } = await import("../../../server/session/registry");
+const { activity, claudeSessionIds, lastPrompts, ptys } = await import("../../../server/session/registry");
 
 const ID = "44444444-4396-4555-8666-777777777777";
 // The conversation a `/clear` moves to.
@@ -58,13 +65,14 @@ const recordToolCallStart = vi.fn(async () => {});
 const recordToolCallEnd = vi.fn(async () => {});
 const publishFileWrite = vi.fn();
 const noteTitleTurn = vi.fn();
+const forgetTitle = vi.fn();
 const publishPromptSubmitted = vi.fn();
 const publishQuestion = vi.fn();
 const app = express();
 app.use(express.json());
 mountHookRoute(app, {
   ...lifecycle,
-  forgetTitle: nothing,
+  forgetTitle,
   noteTitleTurn,
   noteWorkPhase: nothing,
   maybeGenerateTitle: vi.fn(async () => {}),
@@ -138,6 +146,8 @@ afterEach(async () => {
   ptys.delete(ID);
   activity.delete(ID);
   lastPrompts.delete(ID);
+  claudeSessionIds.delete(ID);
+  unregisterCompletionHook(ID);
   forgetJustEnded(ID);
 });
 
@@ -180,7 +190,7 @@ describe("a hook that comes after its session was closed", () => {
     expect(activity.get(ID)).toMatchObject({ working: true, waiting: true });
     forgetCalls();
     await post(STOP);
-    expect(activity.get(ID)).toMatchObject({ working: false, waiting: true, background: 0 });
+    expect(activity.get(ID)).toMatchObject({ working: false, waiting: true, background: 0, event: "Stop" });
     expect([publish, publishToPhone, notifyTaskFinished].flatMap((spy) => spy.mock.calls)).toEqual([]);
   });
 
@@ -270,6 +280,62 @@ describe("a hook that comes after its session was closed", () => {
     expect(endTmuxSession(deps, ID, "stop").wasKilled).toBe(true);
     await post(IDLE);
     expectNothing();
+  });
+});
+
+describe("what waits for a hook that comes after the close", () => {
+  it("ends what a restored record presumed or had running, on the idle nudge too", async () => {
+    ptys.delete(ID);
+    endOrphan(ID);
+    forgetCalls();
+    activity.set(ID, { working: false, waiting: false, event: "Stop", background: 2, presumedIdle: true });
+    await post(IDLE);
+    expect(activity.get(ID)).toMatchObject({ waiting: false, background: 0, event: "Stop" });
+    expect(activity.get(ID)?.presumedIdle).toBeUndefined();
+    expect([publish, publishToPhone, notifyTaskFinished].flatMap((spy) => spy.mock.calls)).toEqual([]);
+  });
+
+  it("does not take a running turn for over on the idle nudge", async () => {
+    await post({ hook_event_name: "UserPromptSubmit", prompt: "go" });
+    lifecycle.reap(ID);
+    await post(IDLE);
+    expect(activity.get(ID)?.working).toBe(true);
+  });
+
+  it("no longer holds a turn that the restart restored for an old one", () => {
+    noteRestoredWorking([{ id: ID, working: true, at: 5 }]);
+    ptys.delete(ID);
+    endOrphan(ID);
+    expect(restoredWorkingAt(ID)).toBeNull();
+  });
+
+  // A terminal lost while its session went on: closing it later runs no teardown here.
+  it("hears once that the turn is done", async () => {
+    const done = vi.fn(async () => {});
+    registerClaudeCompletionHook(ID, done);
+    ptys.delete(ID);
+    endOrphan(ID);
+    await post(STOP);
+    await post(STOP);
+    expect(done.mock.calls).toEqual([[{ didError: false }]]);
+  });
+
+  it("hears that a translation will not come", async () => {
+    lifecycle.reap(ID);
+    failPendingTranslation.mockClear();
+    await post(STOP);
+    expect(failPendingTranslation).toHaveBeenCalledWith(ID, expect.any(String));
+  });
+
+  it("reads nothing of the conversation that was left", async () => {
+    ptys.delete(ID);
+    expect(lastPrompts.get(ID)).toBe("go");
+    claudeSessionIds.set(ID, ID);
+    endOrphan(ID);
+    forgetTitle.mockClear();
+    await post({ hook_event_name: "SessionStart", source: "clear", session_id: NEXT });
+    expect([lastPrompts.has(ID), claudeSessionIds.has(ID)]).toEqual([false, false]);
+    expect(forgetTitle).toHaveBeenCalledWith(ID);
   });
 });
 

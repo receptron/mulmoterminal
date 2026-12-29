@@ -17,10 +17,15 @@ The same happens inside the route: the header hooks read the transcript, and the
 - Taken back by `registerPty`, which every opening on this server goes through.
 - Asked by the hook route before anything else, and again after each wait that comes before a live effect.
 
-A late hook makes no mark and sends no push. What is true whoever is left still counts:
+A late hook does what it always does, less what would be shown: no mark, no push, no published row, and no
+tool call that starts, which would read as running for good. The rest is not a
+courtesy, because something waits for it:
 
 - `SessionStart`: which conversation the session is in. Its next start resumes by that.
-- `Stop` / `StopFailure`: a turn on record as running is over. Written silently: a published row would bring the closed session back.
+- `Stop` / `StopFailure`: a turn on record as running is over (written silently: a published row would bring the closed
+  session back). `Stop` also reports to the completion hook and to a pending translation, each of which acts once.
+- The idle nudge: tasks on record as running are over.
+- Any Antigravity hook: which conversation the session is in.
 - `PostToolUse`: its tool call is closed, and the file it wrote is told of.
 
 ### Why not `isSessionClosed`
@@ -39,3 +44,5 @@ The same id may go on outside this server, in the user's own terminal, and post 
   are missed until the note expires.
 - A push for a turn that ended before the close is still sent.
 - A session closed in the middle of a turn keeps `working` on its record when no `Stop` follows, as before.
+- What ending a session with no terminal here leaves behind when no hook follows: its completion hook, a title being made,
+  its phone row. `reap` does this work only for one that has a terminal.

@@ -120,10 +120,12 @@ export function stopWaitingForEarlierTasks(deps: LeftoverDeps, sessionId: string
 }
 
 /** The end of a turn, heard after its session was closed. Told to nobody: a row published now would bring the closed session back. */
-export function endTurnOfClosed(sessionId: string): void {
+export function endTurnOfClosed(sessionId: string, event?: string): void {
   const record = activity.get(sessionId);
-  if (!record || !(record.working || hasTasksRunning(record))) return;
-  store(sessionId, { ...record, working: false, background: 0, unawaited: 0, resultPending: false });
+  if (!record || !(record.working || record.presumedIdle || hasTasksRunning(record))) return;
+  const next: Activity = { ...record, working: false, background: 0, unawaited: 0, resultPending: false, event: event ?? record.event ?? null, at: Date.now() };
+  delete next.presumedIdle;
+  store(sessionId, next);
 }
 
 /** A new process was started under this id: the tasks of the old one are not its own. */
