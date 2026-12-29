@@ -1662,7 +1662,9 @@ const onTerminalInput = (): void => {
   chatStoppedAt.value = null;
 };
 const dotStatusClass = computed(() => DOT_STATUS[status.value]);
-const burner = computed(() => burnerOf({ status: status.value, inBackground: inBackground.value, ...effortOfView(connView.get(slotKey.value)) }));
+const burner = computed(() =>
+  burnerOf({ sessionId: sessionId.value, status: status.value, inBackground: inBackground.value, ...effortOfView(connView.get(slotKey.value)) }),
+);
 const quiet = computed(() => hasGoneQuiet({ status: status.value, isAgent: true, isSilent: connView.get(slotKey.value)?.isSilent ?? false }));
 // This session raised a notification nothing announced — the audio was still locked, or the row
 // arrived as the page's first sighting and was swallowed as baseline (#1152). A ring on the dot

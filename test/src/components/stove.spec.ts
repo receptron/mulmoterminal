@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { stoveOf, showsStove, type StoveRow } from "../../../src/components/stove";
 import type { BurnerLevel } from "../../../src/components/burner";
 
-const lit = (level: BurnerLevel, agents = 1) => ({ level, agents });
+const lit = (level: BurnerLevel, agents = 1) => ({ level, agents, sessionId: null });
 const APP = { key: "acme/app", name: "Acme/App" };
 const DOCS = { key: "acme/docs", name: "Acme/docs" };
 const row = (uid: number, over: Partial<StoveRow> = {}): StoveRow => ({ uid, project: APP, status: "idle", burner: null, parked: false, ...over });

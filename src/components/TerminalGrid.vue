@@ -1917,12 +1917,16 @@ const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.
 // On the row, not on the name inside it: the row is what the keyboard focuses. The path comes first
 // because a name can be a whole prompt, and the tip clips what runs past its height.
 const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
+const sessionOf = (uid: number): string | null => cellOf(uid)?.session ?? null;
 const rowQuiet = (row: CockpitRow): boolean =>
   hasGoneQuiet({ status: row.status, isAgent: row.agent !== "shell", isSilent: slotView(row.uid)?.isSilent ?? false });
 // An agent started by hand inside a shell can still wait for the user, and that outranks the heat.
-const programRowBurner = (row: CockpitRow): Burner | null => (row.status === "blocked" || row.status === "done" ? null : burnerOfProgram(slotView(row.uid)));
+const programRowBurner = (row: CockpitRow): Burner | null =>
+  row.status === "blocked" || row.status === "done" ? null : burnerOfProgram(slotView(row.uid), sessionOf(row.uid));
 const rowBurner = (row: CockpitRow): Burner | null =>
-  row.agent === "shell" ? programRowBurner(row) : burnerOf({ status: row.status, inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
+  row.agent === "shell"
+    ? programRowBurner(row)
+    : burnerOf({ sessionId: sessionOf(row.uid), status: row.status, inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
 const stove = computed<StoveProject[]>(() => {
   if (!cockpitStove.value || rosterCollapsed.value) return [];
   const projects = stoveOf(

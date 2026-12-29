@@ -91,6 +91,7 @@ function relaunch() {
     :label="launcher.label"
     move-noun="launcher"
     :slot-key="cellSlotKey(cellId)"
+    :session-id="session"
     v-on="shellEvents"
     @path-problem="(message) => void termRef?.showHint(message, 'folder_open')"
   >

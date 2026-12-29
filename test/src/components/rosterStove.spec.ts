@@ -7,16 +7,17 @@ import type { CockpitRow } from "../../../src/components/TerminalGrid.vue";
 import { initialConnView } from "../../../src/composables/connViewFrames";
 import { setCockpitStove } from "../../../src/composables/cockpitStove";
 import { connView } from "../../../src/composables/useTerminalConnections";
+import { ENMA_FACE, ENMA_SESSION, PLAIN_SESSION } from "./enmaSessions";
 import { rosterRow } from "./rosterRow";
 
 vi.mock("../../../src/components/TerminalCell.vue", () => ({ default: { name: "TerminalCell", template: "<div />" } }));
 
 const APP = { key: "acme/app", name: "Acme/App" };
 const DOCS = { key: "acme/docs", name: "Acme/docs" };
-const mountRoster = (listRows: CockpitRow[], expandedUid = 0) =>
+const mountRoster = (listRows: CockpitRow[], expandedUid = 0, sessionOf = (uid: number) => `s${uid}`) =>
   mount(TerminalGrid, {
     props: {
-      cells: listRows.map(({ uid }) => ({ uid, id: `test-cell-${uid}`, session: `s${uid}`, cwd: "/work" })),
+      cells: listRows.map(({ uid }) => ({ uid, id: `test-cell-${uid}`, session: sessionOf(uid), cwd: "/work" })),
       expandedUid,
       listRows,
       defaultCwd: "/work",
@@ -67,6 +68,16 @@ describe("the stove above the roster", () => {
     await burners(w)[0]?.trigger("click");
     await burners(w)[1]?.trigger("click");
     expect(w.emitted("toggle-expand")).toEqual([[2], [1]]);
+    w.unmount();
+  });
+
+  it.each([
+    [ENMA_SESSION, PLAIN_SESSION, true],
+    [PLAIN_SESSION, ENMA_SESSION, false],
+  ])("has Enma when its hottest session does, not a cooler one", async (hottest, cooler, there) => {
+    const w = mountRoster(TWO, 0, (uid) => (uid === 2 ? hottest : cooler));
+    await nextTick();
+    expect(burners(w)[0]?.find(ENMA_FACE).exists()).toBe(there);
     w.unmount();
   });
 
