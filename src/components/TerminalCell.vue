@@ -2017,8 +2017,9 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           <!-- All the info lives in one shrinkable, clipping track. The chips (badge / git /
              model / tokens / custom) don't shrink, so without this they would overflow and
              push the actions past the cell's `overflow: hidden` edge — the buttons must
-             stay reachable no matter how much a dir's config crams in here. -->
-          <div data-testid="cell-header-main" class="flex min-w-0 flex-auto items-center gap-2 overflow-hidden">
+             stay reachable no matter how much a dir's config crams in here.
+             Full height, and padded on the left, so the clip leaves the missed ring around the burner whole. -->
+          <div data-testid="cell-header-main" class="-ml-1 flex min-w-0 flex-auto items-center gap-2 self-stretch overflow-hidden pl-1">
             <!-- Leading the row, ahead of the status dot: this is the browser-tab position, and a
                  project icon is read the way a favicon is — you find the tab by its picture before
                  you read anything. Everything after it says what the cell is DOING; the icon says

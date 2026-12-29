@@ -485,7 +485,10 @@ describe("TerminalGrid (page renderer)", () => {
     it("draws a working session's burner on its dot's place, and says it in the item's words", async () => {
       localStorage.setItem("roster_collapsed", "1");
       connView.set("cell-test-cell-0", { ...initialConnView(null), status: "connected", activeAgents: 30 });
-      const w = mountCockpit(cells, 0, [rosterRow(0, { status: "working", title: "first" }), rosterRow(1, { status: "blocked", title: "second" })]);
+      const w = mountCockpit(cells, 0, [
+        rosterRow(0, { status: "working", title: "first\nof many lines" }),
+        rosterRow(1, { status: "blocked", title: "second" }),
+      ]);
       await nextTick();
       const [working, blocked] = railItems(w);
       expect(working.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
@@ -494,8 +497,8 @@ describe("TerminalGrid (page renderer)", () => {
       expect(working.find('[data-testid="cockpit-agents"]').exists()).toBe(false);
       expect(working.get('[data-testid="cockpit-burner"]').attributes("aria-hidden")).toBe("true");
       expect(working.get('[data-testid="cockpit-burner"]').attributes()).not.toHaveProperty("data-tip");
-      expect(working.attributes("data-tip")).toMatch(/^first\n.*30 agents/);
-      expect(working.attributes("aria-label")).toContain("30 agents");
+      expect(working.attributes("data-tip")).toMatch(/^Burning.*30 agents.*\nfirst\nof many lines$/);
+      expect(working.attributes("aria-label")).toMatch(/Burning.*30 agents/);
       expect(blocked.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
       expect(blocked.find('[data-testid="cockpit-rail-dot"]').exists()).toBe(true);
       connView.clear();
