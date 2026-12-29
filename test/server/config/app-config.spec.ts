@@ -485,6 +485,7 @@ describe("loadAppConfig / saveAppConfig", () => {
     toolbarPins: [],
     cockpitLines: { ...DEFAULT_COCKPIT_LINES },
     cockpitCompact: false,
+    cockpitIdleOneLine: false,
     headerStatusColors: {},
     headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
     fontFamily: null,
@@ -553,6 +554,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       toolbarPins: ["collection:works"], // opt-in (#1984): only a promoted pin proves it persisted
       cockpitLines: { summary: 6, prompt: 2, response: 3 }, // a raised clamp must survive it too
       cockpitCompact: true, // opt-in (#3270): only `true` proves it persisted
+      cockpitIdleOneLine: true, // opt-in (#4387), the same
       headerStatusColors: { working: { background: "#6d28d9", text: null } }, // a per-status header colour must round-trip too
       headerStatusTint: "none" as const, // non-default, so only "none" proves it persisted
       fontFamily: "Cica, monospace", // already normalized, so it must come back byte-identical
@@ -611,6 +613,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       keymap: { "zoom-next": "PageDown" },
       cockpitLines: { ...DEFAULT_COCKPIT_LINES },
       cockpitCompact: false,
+      cockpitIdleOneLine: false,
       headerStatusColors: {},
       headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
       buttons: null,
@@ -792,6 +795,7 @@ describe("#741 corrupt config is not silently wiped by a partial update", () => 
     toolbarPins: [],
     cockpitLines: { ...DEFAULT_COCKPIT_LINES },
     cockpitCompact: false,
+    cockpitIdleOneLine: false,
     headerStatusColors: {},
     headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
     fontFamily: null,
@@ -907,6 +911,7 @@ describe("mergeConfigUpdate", () => {
     toolbarPins: [],
     cockpitLines: { ...DEFAULT_COCKPIT_LINES },
     cockpitCompact: false,
+    cockpitIdleOneLine: false,
     headerStatusColors: {},
     headerStatusTint: DEFAULT_HEADER_STATUS_TINT,
     fontFamily: null,

@@ -26,6 +26,7 @@ import { refreshTheme } from "./useTheme";
 import { setActiveKeymap } from "./activeKeymap";
 import { setCockpitLines } from "./cockpitLines";
 import { setCockpitCompact } from "./cockpitCompact";
+import { setCockpitIdleOneLine } from "./cockpitIdleOneLine";
 import { setHeaderStatusDefaults } from "./headerStatusColors";
 import { setConversationPaneCoversTerminal } from "./conversationPaneCover";
 import { setCopyOnSelect } from "./copyOnSelect";
@@ -539,6 +540,7 @@ function applyGlobalSettings(c: Record<string, unknown>, pinsMark: number, jobsM
   // How far the cockpit roster clamps each line. Absent `cockpitLines` keeps 2/2/3.
   setCockpitLines(c.cockpitLines);
   setCockpitCompact(c.cockpitCompact);
+  setCockpitIdleOneLine(c.cockpitIdleOneLine);
   // What a header shows once a status replaces the directory's colour (#1617). The default for
   // every directory; a `.mulmoterminal.json` naming either key outranks it per cell.
   setHeaderStatusDefaults(c.headerStatusColors, c.headerStatusTint);

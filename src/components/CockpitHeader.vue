@@ -14,7 +14,7 @@ import { CELL_DIR_PATH, DIR_TRUNCATE_FRONT } from "./cellChromeClasses";
 import { headerStyleFor } from "./cellHeaderStyle";
 import { HOVER_TIP_ID, useHoverTipAnchor } from "../composables/useHoverTip";
 import { phaseDisplay, WORK_WORD, type PrPhase, type WorkPhase } from "./rosterPhase";
-import { textTip } from "./tipContent";
+import { textTip, type TipContent } from "./tipContent";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import AgentMark from "./AgentMark.vue";
@@ -44,8 +44,11 @@ const props = withDefaults(
     burner?: Burner | null;
     phase?: PrPhase;
     dirLength?: number;
+    // The session's name, shown in place of the directory by a row that is this bar alone (#4387).
+    // The directory then stays in the tint, the icon and the tip.
+    name?: string | null;
   }>(),
-  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, phase: "none", dirLength: 44 },
+  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, phase: "none", dirLength: 44, name: null },
 );
 
 const { t } = useI18n();
@@ -80,7 +83,11 @@ const {
   show: showPhaseTip,
   hide: hidePhaseTip,
 } = useHoverTipAnchor(() => textTip(phaseInfo.value ? t(phaseInfo.value.title) : undefined));
-const { described: dirDescribed, show: showDirTip, hide: hideDirTip } = useHoverTipAnchor(() => textTip(props.cwd));
+const {
+  described: dirDescribed,
+  show: showDirTip,
+  hide: hideDirTip,
+} = useHoverTipAnchor((): TipContent => (props.name ? [{ head: props.name, wrap: true, ...(props.cwd ? { note: props.cwd } : {}) }] : textTip(props.cwd)));
 const agentMark = computed<TerminalAgent | null>(() => (props.agent !== null && isTerminalAgent(props.agent) ? props.agent : null));
 // Same non-agent icon as the Agent Picker. Anything else — an empty cell, a session kind this
 // build does not know — gets no mark at all: the status dot and the directory still identify the
@@ -108,7 +115,10 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
     <span v-else data-testid="cockpit-dot" class="h-2 w-2 flex-none rounded-full" :class="STATUS_DOT_CLASS[status]" aria-hidden="true" />
     <!-- Same place as the cell header's, so a row and its cell read as the same session. -->
     <CollectionMark :collection="collection" />
-    <span data-testid="cockpit-badge" class="flex-none rounded-full px-1.5 py-px text-[10px] font-bold" :class="BADGE_CLASS[status]">{{ badgeWord }}</span>
+    <!-- Beside a name the dot is enough for the eye; the word stays for a screen reader. -->
+    <span data-testid="cockpit-badge" :class="name ? 'sr-only' : ['flex-none rounded-full px-1.5 py-px text-[10px] font-bold', BADGE_CLASS[status]]">{{
+      badgeWord
+    }}</span>
     <span
       v-if="phaseInfo"
       data-testid="cockpit-phase"
@@ -136,14 +146,15 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
     </span>
     <span
       data-testid="cockpit-dir"
-      class="min-w-0 flex-auto text-[11px] text-[var(--cell-header-fg,var(--text-dim))]"
-      :class="DIR_TRUNCATE_FRONT"
+      class="min-w-0 flex-auto text-[var(--cell-header-fg,var(--text-dim))]"
+      :class="name ? 'truncate text-[12px]' : ['text-[11px]', DIR_TRUNCATE_FRONT]"
       :aria-describedby="dirDescribed ? HOVER_TIP_ID : undefined"
       @pointerenter="showDirTip"
       @pointerleave="hideDirTip"
       @focusin="showDirTip"
       @focusout="hideDirTip"
-      ><span :class="CELL_DIR_PATH">{{ dirText }}</span></span
+      ><template v-if="name">{{ name }}</template
+      ><span v-else :class="CELL_DIR_PATH">{{ dirText }}</span></span
     >
     <slot />
   </div>

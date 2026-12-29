@@ -8,6 +8,7 @@ import type { Cell } from "../../../src/components/gridTabs.js";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import { setCockpitLines } from "../../../src/composables/cockpitLines";
 import { setCockpitCompact } from "../../../src/composables/cockpitCompact";
+import { setCockpitIdleOneLine } from "../../../src/composables/cockpitIdleOneLine";
 import { setConversationPaneCoversTerminal } from "../../../src/composables/conversationPaneCover";
 import { connView } from "../../../src/composables/useTerminalConnections";
 import { initialConnView } from "../../../src/composables/connViewFrames";
@@ -1021,6 +1022,58 @@ describe("grid cockpit (list view)", () => {
     await nextTick();
     expect(w.find('[data-testid="cockpit-title"]').exists()).toBe(false);
     expect(w.findAll('[data-testid="cockpit-line"]')).toHaveLength(3);
+  });
+
+  describe("idle rows on one line (#4387)", () => {
+    afterEach(() => {
+      setCockpitIdleOneLine(false);
+      setCockpitCompact(false);
+    });
+    const texts = { memo: "mine", summary: "s", prompt: "p", response: "r", title: "mine", cwd: "/repo/shop" };
+    const rowsFor = async (statuses: CockpitRow["status"][]) => {
+      const uids = statuses.map((_, i) => i);
+      const w = mountCockpit(
+        uids.map((i) => cell(i, `s${i}`)),
+        0,
+        uids.map((i) => rosterRow(i, { ...texts, status: statuses[i] })),
+      );
+      await nextTick();
+      return w.findAll('[data-testid="cockpit-row"]');
+    };
+    const isOneLine = (row: Pick<DOMWrapper<Element>, "find">) =>
+      !["cockpit-line", "cockpit-memo", "cockpit-title"].some((id) => row.find(`[data-testid="${id}"]`).exists());
+
+    it.each([false, true])("cuts the idle rows alone, the enlarged one included (compact rows: %s)", async (compact) => {
+      setCockpitIdleOneLine(true);
+      setCockpitCompact(compact);
+      const rows = await rowsFor(["idle", "idle", "working", "blocked", "done"]);
+      expect(rows.map(isOneLine)).toEqual([true, true, false, false, false]);
+      const dir = (i: number) => rows[i].get('[data-testid="cockpit-dir"]').text();
+      expect(dir(1)).toBe("mine");
+      expect(dir(2)).toContain("shop");
+      expect(rows[1].get('[data-testid="cockpit-badge"]').text()).toBe("idle");
+      expect(rows[1].get('[data-testid="cockpit-badge"]').classes()).toEqual(["sr-only"]);
+    });
+
+    it("leaves idle rows alone while off, and gives a row its lines back when its session starts", async () => {
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { ...texts, status: "idle" })]);
+      await nextTick();
+      const row = () => w.get('[data-testid="cockpit-row"]');
+      expect(isOneLine(row())).toBe(false);
+      setCockpitIdleOneLine(true);
+      await nextTick();
+      expect(isOneLine(row())).toBe(true);
+      await w.setProps({ listRows: [rosterRow(0, { ...texts, status: "working" })] });
+      expect(isOneLine(row())).toBe(false);
+    });
+
+    it("shows the directory when the session has no name yet", async () => {
+      setCockpitIdleOneLine(true);
+      const w = mountCockpit([cell(0, "s0")], 0, [rosterRow(0, { ...texts, title: "", status: "idle" })]);
+      await nextTick();
+      expect(w.get('[data-testid="cockpit-dir"]').text()).toContain("shop");
+      expect(w.get('[data-testid="cockpit-badge"]').classes()).not.toContain("sr-only");
+    });
   });
 
   // Truncation must never be the only way the text exists — the full line is one hover away.

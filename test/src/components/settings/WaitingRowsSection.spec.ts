@@ -5,6 +5,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import WaitingRowsSection from "../../../../src/components/settings/WaitingRowsSection.vue";
 import { i18n } from "../../../../src/i18n";
 import { cockpitCompact, setCockpitCompact } from "../../../../src/composables/cockpitCompact";
+import { cockpitIdleOneLine, setCockpitIdleOneLine } from "../../../../src/composables/cockpitIdleOneLine";
 
 const server = vi.hoisted(() => ({ ok: true, calls: [] as [string, unknown][] }));
 vi.mock("../../../../src/composables/postConfigField", () => ({
@@ -16,6 +17,7 @@ vi.mock("../../../../src/composables/postConfigField", () => ({
 
 afterEach(() => {
   setCockpitCompact(false);
+  setCockpitIdleOneLine(false);
   server.ok = true;
   server.calls.length = 0;
 });
@@ -57,6 +59,32 @@ describe("WaitingRowsSection — compact rows", () => {
     setCockpitCompact(false);
     await flushPromises();
     expect(enabledCount()).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+});
+
+describe("WaitingRowsSection — idle rows on one line", () => {
+  const idleInput = (wrapper: ReturnType<typeof mount>) => wrapper.get<HTMLInputElement>('[data-testid="cockpit-idle-one-line"]');
+
+  it("starts off, saves its own key alone, and leaves the line counts usable", async () => {
+    const wrapper = mountSection();
+    expect(idleInput(wrapper).element.checked).toBe(false);
+    await idleInput(wrapper).setValue(true);
+    await flushPromises();
+    expect(server.calls).toEqual([["cockpitIdleOneLine", true]]);
+    expect(cockpitIdleOneLine.value).toBe(true);
+    expect(cockpitCompact.value).toBe(false);
+    expect(stepperButtons(wrapper).some((button) => button.attributes("disabled") === undefined)).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("puts the box back when the save is refused", async () => {
+    server.ok = false;
+    const wrapper = mountSection();
+    await idleInput(wrapper).setValue(true);
+    await flushPromises();
+    expect(idleInput(wrapper).element.checked).toBe(false);
+    expect(cockpitIdleOneLine.value).toBe(false);
     wrapper.unmount();
   });
 });

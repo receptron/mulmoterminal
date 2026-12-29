@@ -55,8 +55,9 @@ import { DEFAULT_SOUND_KINDS, NOTIFY_KINDS, type NotifyKind } from "../../common
 import { parsePresetRef } from "../../common/notifySounds.js";
 import { MODEL_ID_ALLOWED } from "../../common/modelIds.js";
 import { sanitizeKeymap, unrecognisedKeymapEntries, type Keymap } from "../../common/keymap.js";
-import { sanitizeCockpitLines, DEFAULT_COCKPIT_LINES, type CockpitLines } from "../../common/cockpitLines.js";
-import { COCKPIT_COMPACT_DEFAULT, sanitizeCockpitCompact } from "../../common/cockpitCompact.js";
+import { sanitizeCockpitLines, type CockpitLines } from "../../common/cockpitLines.js";
+import { sanitizeCockpitCompact } from "../../common/cockpitCompact.js";
+import { sanitizeCockpitIdleOneLine } from "../../common/cockpitIdleOneLine.js";
 import { sanitizeToolbarPins } from "../../common/toolbarPins.js";
 import {
   sanitizeHeaderStatusColors,
@@ -185,6 +186,8 @@ export interface AppConfig {
   cockpitLines: CockpitLines;
   // Each roster row cut to its header and the session's name (#3270). Off by default.
   cockpitCompact: boolean;
+  // An idle roster row cut to its header bar, naming the session (#4387). Off by default.
+  cockpitIdleOneLine: boolean;
   // Draw this machine's load average beside the 5h / 7d usage gauges in the grid header (#1786).
   // ON unless explicitly disabled: it answers "may I start another agent right now?", which is a
   // question the grid screen poses and could not answer. A host that keeps no load average
@@ -630,6 +633,25 @@ const publicLaunchFormFields = (config: AppConfig): LaunchFormFields => ({
   missingDir: config.missingDir,
 });
 
+// How much of each cockpit-roster row is shown.
+type RosterRowFields = Pick<AppConfig, "cockpitLines" | "cockpitCompact" | "cockpitIdleOneLine">;
+const sanitizeRosterRowFields = (o: Record<string, unknown>): RosterRowFields => ({
+  cockpitLines: sanitizeCockpitLines(o.cockpitLines),
+  cockpitCompact: sanitizeCockpitCompact(o.cockpitCompact),
+  cockpitIdleOneLine: sanitizeCockpitIdleOneLine(o.cockpitIdleOneLine),
+});
+const mergeRosterRowFields = (base: AppConfig, body: Record<string, unknown>): RosterRowFields =>
+  sanitizeRosterRowFields({
+    cockpitLines: body.cockpitLines !== undefined ? body.cockpitLines : base.cockpitLines,
+    cockpitCompact: body.cockpitCompact !== undefined ? body.cockpitCompact : base.cockpitCompact,
+    cockpitIdleOneLine: body.cockpitIdleOneLine !== undefined ? body.cockpitIdleOneLine : base.cockpitIdleOneLine,
+  });
+const publicRosterRowFields = (config: AppConfig): RosterRowFields => ({
+  cockpitLines: config.cockpitLines,
+  cockpitCompact: config.cockpitCompact,
+  cockpitIdleOneLine: config.cockpitIdleOneLine,
+});
+
 export function sanitizeDecisionDigest(input: unknown): boolean {
   return input === true;
 }
@@ -715,8 +737,7 @@ export const emptyConfig = (): AppConfig => ({
   confetti: CONFETTI_DEFAULT,
   botJobs: BOT_JOBS_DEFAULT,
   toolbarPins: [],
-  cockpitLines: { ...DEFAULT_COCKPIT_LINES },
-  cockpitCompact: COCKPIT_COMPACT_DEFAULT,
+  ...sanitizeRosterRowFields({}),
   fontFamily: null,
   defaultAgent: null,
 });
@@ -831,8 +852,7 @@ function sanitizeAppConfig(raw: unknown): AppConfig {
     confetti: sanitizeConfetti(o.confetti),
     botJobs: sanitizeBotJobs(o.botJobs),
     toolbarPins: sanitizeToolbarPins(o.toolbarPins),
-    cockpitLines: sanitizeCockpitLines(o.cockpitLines),
-    cockpitCompact: sanitizeCockpitCompact(o.cockpitCompact),
+    ...sanitizeRosterRowFields(o),
     fontFamily: normalizeFontFamily(o.fontFamily),
     defaultAgent: sanitizeDefaultAgent(o.defaultAgent),
   };
@@ -971,8 +991,7 @@ export function mergeConfigUpdate(base: AppConfig, body: Record<string, unknown>
     confetti: updated("confetti", sanitizeConfetti, base.confetti),
     botJobs: updated("botJobs", sanitizeBotJobs, base.botJobs),
     toolbarPins: updated("toolbarPins", sanitizeToolbarPins, base.toolbarPins),
-    cockpitLines: updated("cockpitLines", sanitizeCockpitLines, base.cockpitLines),
-    cockpitCompact: updated("cockpitCompact", sanitizeCockpitCompact, base.cockpitCompact),
+    ...mergeRosterRowFields(base, body),
   };
 }
 
@@ -1033,8 +1052,7 @@ export function toPublicAppConfig(config: AppConfig): AppConfig {
     confetti: config.confetti,
     botJobs: config.botJobs,
     toolbarPins: config.toolbarPins,
-    cockpitLines: config.cockpitLines,
-    cockpitCompact: config.cockpitCompact,
+    ...publicRosterRowFields(config),
     fontFamily: config.fontFamily,
     defaultAgent: config.defaultAgent,
   };

@@ -12,6 +12,7 @@ import * as conn from "../composables/useTerminalConnections";
 import { trackStyle, layoutForCount } from "./gridLayout";
 import { cockpitLines } from "../composables/cockpitLines";
 import { cockpitCompact } from "../composables/cockpitCompact";
+import { cockpitIdleOneLine } from "../composables/cockpitIdleOneLine";
 import { dragSplitter } from "../composables/dragSplitter";
 import { flipKeyframes, flipPairs, onScreen, FLIP_MS, FLIP_EASING } from "./cellFlip";
 import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./gridTabs";
@@ -1899,6 +1900,8 @@ const slotView = (uid: number) => {
   return key === null ? undefined : conn.connView.get(key);
 };
 const slotConnected = (uid: number) => slotView(uid)?.status === "connected";
+// The enlarged row too: its terminal is beside the list, and a row that grew when clicked would move the others.
+const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.status === "idle";
 const rowBurner = (row: CockpitRow): Burner | null => {
   const view = slotView(row.uid);
   return burnerOf({ status: row.status, inBackground: row.inBackground, activeAgents: view?.activeAgents ?? 0, heatLevel: view?.heatLevel ?? 0 });
@@ -2138,7 +2141,8 @@ function onRosterDragLeave(event: DragEvent) {
              otherwise: auto and priority recompute the order themselves. -->
           <CockpitHeader
             class="-mx-2.5 -mt-2"
-            :class="reorderable ? 'cursor-grab active:cursor-grabbing' : ''"
+            :class="[isOneLine(row) ? '-mb-2' : '', reorderable ? 'cursor-grab active:cursor-grabbing' : '']"
+            :name="isOneLine(row) ? row.title : null"
             :draggable="reorderable ? 'true' : undefined"
             :status="row.status"
             :in-background="row.inBackground"
@@ -2175,7 +2179,8 @@ function onRosterDragLeave(event: DragEvent) {
               @dismissed="rowMenuAt = null"
             />
           </CockpitHeader>
-          <span v-if="cockpitCompact" data-testid="cockpit-title" class="truncate text-[12px] leading-[1.35]" :data-tip="row.title">{{ row.title }}</span>
+          <template v-if="isOneLine(row)" />
+          <span v-else-if="cockpitCompact" data-testid="cockpit-title" class="truncate text-[12px] leading-[1.35]" :data-tip="row.title">{{ row.title }}</span>
           <template v-else>
             <!-- The user's own note, above every line below it: those are what the AGENT said, and the
              memo is the user saying what the cell is FOR (#1084) — the same precedence the cell
