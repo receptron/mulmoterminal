@@ -13,19 +13,19 @@ The same happens inside the route: the header hooks read the transcript, and the
 `server/session/just-ended.ts` keeps, in memory and for a short while, the ids whose agent was ended.
 
 - Noted by `reap` when the agent was ended or tmux no longer holds it, and by `endOrphan` for a session with no terminal
-  here. Not noted when tmux could not say it ended: that agent may work on, and its hooks count.
+  here. The connection that ends an unanswering psmux server notes it too, for the cell may leave before it reopens. Not noted when tmux could not say it ended: that agent may work on, and its hooks count.
 - Taken back by `registerPty`, which every opening on this server goes through.
 - Asked by the hook route before anything else, and again after each wait that comes before a live effect.
 
-A late hook does what it always does, less what would be shown: no mark, no push, no published row, and no
-tool call that starts, which would read as running for good. The rest is not a
-courtesy, because something waits for it:
+A late hook does what it always does, less what would be shown: no mark, no push, no published row, and no tool
+call that starts, which would read as running for good. The rest is not a courtesy, because something waits for it:
 
 - `SessionStart`: which conversation the session is in. Its next start resumes by that.
 - `Stop` / `StopFailure`: a turn on record as running is over (written silently: a published row would bring the closed
   session back). `Stop` also reports to the completion hook and to a pending translation, each of which acts once.
 - The idle nudge: tasks on record as running are over.
-- Any Antigravity hook: which conversation the session is in.
+- An Antigravity hook of a session that lost its terminal: which conversation the session is in. One that `reap` closed has
+  given that up already.
 - `PostToolUse`: its tool call is closed, and the file it wrote is told of.
 
 ### Why not `isSessionClosed`

@@ -11,11 +11,12 @@ import { claudeSessionIds } from "./registry.js";
  *  and a live session's file can hold a provider's API token (CodeRabbit on #1486). */
 export function endOrphan(id: string): boolean {
   const kill = tmuxKill(id);
-  if (kill !== "unknown") forgetRun(id);
+  if (kill !== "unknown") forgetEndedOrphan(id);
   return kill === "ended";
 }
 
-function forgetRun(id: string): void {
+/** What follows the end of one that was ended by other means than `endOrphan`. */
+export function forgetEndedOrphan(id: string): void {
   noteJustEnded(id);
   noteTurnHeard(id);
   endLeftovers(id);

@@ -1,6 +1,7 @@
 import type { WebSocket } from "ws";
 import { tmuxHasSessionAsync, tmuxReclaimApplies, tmuxReclaimUnansweringSession } from "../infra/process/tmux.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
+import { forgetEndedOrphan } from "../session/end-orphan.js";
 import { ptys } from "../session/registry.js";
 import { foreignTmuxSurvivorReason } from "../session/reaping/survivor-agent-guard.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
@@ -36,5 +37,7 @@ async function reclaimIfUnanswering(ws: WebSocket, kind: TerminalWsKind, request
     authorized: async () => !(await foreignTmuxSurvivorReason(kind, requested, tmuxHasSessionAsync)),
     connected: () => ws.readyState === ws.OPEN,
   });
+  // Asked of the terminals again: one opened meanwhile is another run, and its hooks count.
+  if (reclaim === "ended" && !ptys.has(requested)) forgetEndedOrphan(requested);
   return reclaim === "skipped" || clientStillConnected(ws, kind, requested, early);
 }

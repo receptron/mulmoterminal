@@ -6,6 +6,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
+import { heldSessions } from "../../../server/session/agents-at-work";
+import { forgetTerminalLost, noteTerminalLost } from "../../../server/session/pty/lost-terminals";
 import { antigravityConfirmedConversations, ptys } from "../../../server/session/registry";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../server/session/activity/completion-hooks";
 import { forgetJustEnded, noteJustEnded } from "../../../server/session/just-ended";
@@ -71,6 +73,7 @@ const liveCell = (active: boolean) => {
 beforeEach(() => {
   ptys.delete(ID);
   forgetJustEnded(ID);
+  forgetTerminalLost(ID);
   antigravityConfirmedConversations.clear();
   remembered.length = 0;
   scheduledRun.is = false;
@@ -105,8 +108,9 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     expect(deps.setWorking).toHaveBeenCalledWith(ID, false, "Stop");
   });
 
-  it("still maps a closed session to its conversation, for its next start, and shows nothing of it", async () => {
-    liveCell(false);
+  it("still maps a session that lost its terminal and was then ended, for its next start, and shows nothing of it", async () => {
+    vi.spyOn(heldSessions, "has").mockReturnValue(true);
+    noteTerminalLost(ID, { agent: "antigravity", cwd: "/tmp/probe" } as unknown as Parameters<typeof noteTerminalLost>[1]);
     noteJustEnded(ID);
     await postAgy("Stop", BASE);
     expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
