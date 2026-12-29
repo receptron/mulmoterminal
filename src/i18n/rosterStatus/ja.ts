@@ -19,5 +19,6 @@ export const rosterStatusJa = {
   stove: {
     label: "プロジェクト",
     needsYou: "入力待ち",
+    waiting: "入力待ち {count}",
   },
 };

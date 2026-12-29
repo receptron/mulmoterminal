@@ -1869,6 +1869,8 @@ as its session starts working. It works with or without **Compact rows**, and th
 While sessions of two or more projects are open, the roster has a **stove** above its rows: one burner per
 project. It stays in place while the rows scroll.
 
+- **Click its heading** to fold it to one line, and again to open it. The heading keeps the number of projects waiting
+  for you, and the browser remembers which way you left it.
 - The flame is that of the project's **hottest** session. When none is working, a dot shows the project's status.
 - An **amber outline** means a session of the project is waiting for you.
 - **Click a burner** to enlarge the session waiting for you, else the one with the strongest flame. Click again for

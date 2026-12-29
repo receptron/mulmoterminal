@@ -1927,6 +1927,12 @@ const rowBurner = (row: CockpitRow): Burner | null =>
   row.agent === "shell"
     ? programRowBurner(row)
     : burnerOf({ sessionId: sessionOf(row.uid), status: row.status, inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
+const STOVE_FOLDED_KEY = "stove_folded";
+const stoveFolded = ref(stored(STOVE_FOLDED_KEY) === "1");
+const setStoveFolded = (folded: boolean): void => {
+  stoveFolded.value = folded;
+  remember(STOVE_FOLDED_KEY, folded ? "1" : "0");
+};
 const stove = computed<StoveProject[]>(() => {
   if (!cockpitStove.value || rosterCollapsed.value) return [];
   const projects = stoveOf(
@@ -2098,7 +2104,7 @@ function onRosterDragLeave(event: DragEvent) {
       @drop="onRosterDrop"
       @dragleave="onRosterDragLeave"
     >
-      <RosterStove v-if="stove.length > 0" :projects="stove" @enlarge="enlargeFromRow" />
+      <RosterStove v-if="stove.length > 0" :projects="stove" :folded="stoveFolded" @enlarge="enlargeFromRow" @fold="setStoveFolded" />
       <!-- No `tag`, so this renders a fragment and the rows stay direct children of the aside's
            flex column. Its only job is `move-class`: Vue FLIPs a re-ordered list for us, which is
            what makes a drag look like the rows sliding past each other instead of teleporting.
