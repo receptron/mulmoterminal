@@ -11,6 +11,7 @@
 // arrival order once there is a pty to give it to.
 import type { RawData, WebSocket } from "ws";
 import { isRecord } from "../../../common/isRecord.js";
+import { rawDataText } from "./raw-data-text.js";
 
 export interface EarlyFrames {
   /** Replay what arrived, in order, and stop buffering. Safe to call when nothing arrived. */
@@ -21,9 +22,9 @@ export interface EarlyFrames {
   discard: () => void;
 }
 
-function frameType(raw: { toString(): string }): string {
+function frameType(raw: RawData): string {
   try {
-    const frame: unknown = JSON.parse(raw.toString());
+    const frame: unknown = JSON.parse(rawDataText(raw));
     return isRecord(frame) && typeof frame.type === "string" ? frame.type : "";
   } catch {
     return "";
