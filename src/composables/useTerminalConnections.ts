@@ -634,7 +634,7 @@ function handleMessage(c: Conn, event: MessageEvent) {
   } else if (msg.type === "credential") {
     c.knownCredential = credentialOf(msg);
     c.handlers.onCredential?.(c.knownCredential);
-  } else if (msg.type === "paneMode" || msg.type === "heat" || msg.type === "agents") {
+  } else if (msg.type === "paneMode" || msg.type === "heat" || msg.type === "agents" || msg.type === "quiet") {
     if (applyViewFrame(connView.get(c.key), msg)) c.wheel.forgetScrollDebt();
   } else {
     applyTerminalFrame(c, msg);

@@ -855,6 +855,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
         heatLevel: 0,
         heatFinales: 0,
         activeAgents: 0,
+        isSilent: false,
         sessionEnded: false,
         commandExited: false,
       }),

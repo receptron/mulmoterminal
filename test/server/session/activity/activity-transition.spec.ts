@@ -4,6 +4,7 @@ import {
   nextActivity,
   nextBackgroundActivity,
   nextDialogActivity,
+  readsAsRunning,
   sessionRow,
   shouldRefreshReply,
 } from "../../../../server/session/activity/activity-transition.js";
@@ -288,5 +289,18 @@ describe("sessionRow background", () => {
     expect(sessionRow("s", { background: 3 }, null, {}).background).toBe(3);
     expect(sessionRow("s", {}, null, {}).background).toBe(0);
     expect(sessionRow("s", undefined, null, {}).background).toBe(0);
+  });
+});
+
+describe("readsAsRunning", () => {
+  it.each([
+    [undefined, false],
+    [{}, false],
+    [{ working: true }, true],
+    [{ background: 2 }, true],
+    [{ working: true, waiting: true }, false],
+    [{ waiting: true, background: 2 }, false],
+  ])("%o: %s", (record, expected) => {
+    expect(readsAsRunning(record)).toBe(expected);
   });
 });

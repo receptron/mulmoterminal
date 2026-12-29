@@ -113,5 +113,7 @@ describe("TerminalCell missed-notification mark", () => {
     expect(dotClass(w)).toContain(RING);
     expect(dotTitle(w)).toContain("missed");
     expect(dotTitle(w)).toContain("Cooking");
+    // The room the track's own clip has to leave, or it cuts the ring off. No layout here to measure it in.
+    expect(w.get('[data-testid="cell-header-main"]').classes()).toEqual(expect.arrayContaining(["self-stretch", "pl-1"]));
   });
 });

@@ -55,9 +55,11 @@ const { perServerFile } = await import("../../../server/infra/fs/saved-map.js");
 scratch.release();
 
 const app = { get: () => undefined, post: () => undefined } as unknown as Express;
+const noteReport = vi.fn();
 beforeEach(() => {
   ptys.clear();
-  mountReviewRoutes(app, {} as never);
+  noteReport.mockClear();
+  mountReviewRoutes(app, { noteReport } as never);
 });
 
 it("goes by what tmux holds too, for authors, reviewers and those a line is typed to", () => {
@@ -74,10 +76,11 @@ it("goes by what tmux holds too, for authors, reviewers and those a line is type
   expect(asked(loops.agentOf)).toEqual(["claude", "codex", undefined]);
 });
 
-it("tells the reviews which sessions are opened anew", () => {
+it("tells the reviews and the quiet watch which sessions are opened anew", () => {
   registerPty("attached", { agent: "codex", reattached: true } as never);
   registerPty("anew", { agent: "codex", reattached: false } as never);
   expect(given.openedAnew.mock.calls).toEqual([["anew"]]);
+  expect(noteReport.mock.calls).toEqual([["anew"]]);
 });
 
 it("tells the issue queue while the reviews of before are being taken up", () => {
@@ -95,7 +98,7 @@ it("goes on with the reviews of before once the server has its address, and with
   const announced: string[] = [];
   publishUnplacedOn((_channel, { sessionId }) => announced.push(sessionId));
   given.resume.mockReturnValueOnce(new Promise((_resolve, reject) => (resumed.fail = reject)));
-  const { start } = mountReviewRoutes(app, {} as never);
+  const { start } = mountReviewRoutes(app, { noteReport } as never);
   mkdirSync(MULMOTERMINAL_HOME, { recursive: true });
   const saved = {
     repo: "o/r",

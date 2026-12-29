@@ -6,6 +6,8 @@ export const rosterStatusJa = {
     idle: "待機",
     background: "裏で作業中",
   },
+  /** A session that reads as running and has gone quiet (#4387). */
+  quiet: "{minutes}分以上、何も報告がありません。止まっているか、ビルドのような長い処理を待っているのかもしれません。",
   /** How hard a working roster row is working (#4387). */
   burner: {
     simmer: "弱火: 裏で動く作業だけが残っています",

@@ -96,6 +96,8 @@ export interface HookDeps extends SessionActivityDeps {
   noteDialogsMoved?: (sessionId: string, previous: readonly OpenDialog[]) => void;
   /** Which agent of a live session a hook came from (#4387). Absent: nothing counts them. */
   countAgentHook?: (sessionId: string, hook: AgentHook) => void;
+  /** A session was heard from (#4387), attached or not. Absent: nothing watches for silence. */
+  noteReport?: (sessionId: string) => void;
 }
 
 // Activity hooks update a session's working / needs-attention flags. `active` (this
@@ -481,6 +483,8 @@ async function handleSessionHook(
 ) {
   const { event, toolName } = fields;
   const entry = ptys.get(sessionId);
+  // Before the awaited work and the early return below: whatever a hook says, the session is not silent.
+  deps.noteReport?.(sessionId);
   // As it arrives, for the reason given below, and attached or not: a session a restart left in tmux posts
   // before anything attaches to it, and nothing else may be known of it yet.
   const { tool_use_id: toolUseId } = toolPayload(body);

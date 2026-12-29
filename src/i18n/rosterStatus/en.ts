@@ -7,6 +7,8 @@ export const rosterStatusEn = {
     idle: "idle",
     background: "background",
   },
+  /** A session that reads as running and has gone quiet (#4387). */
+  quiet: "Nothing reported for {minutes} minutes or more. It may be stuck, or waiting for something long such as a build.",
   /** How hard a working roster row is working (#4387). */
   burner: {
     simmer: "Simmering: only background work is left",
