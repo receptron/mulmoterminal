@@ -16,7 +16,8 @@
 // which has the result and not this machine's files.
 import { GoogleGenAI } from "@google/genai";
 import { extractImageResult } from "./imageResult.js";
-import { saveGeneratedImage } from "./generatedImageStore.js";
+import { saveFailureReason, saveGeneratedImage } from "./generatedImageStore.js";
+import { messageOf } from "../../errors.js";
 
 // Mirrors MulmoClaude's default. This is a PREVIEW model Google schedules for
 // retirement (~mid-2026); override with GEMINI_IMAGE_MODEL to pin a stable model
@@ -88,14 +89,20 @@ export function generatedImageMessage(prompt: string, text: string | undefined, 
   return `${caption}\nThe image is shown to the user but could not be saved to a file: ${saved.error}`;
 }
 
+async function saveForAgent(image: { base64: string; mimeType: string }): Promise<{ path: string } | { error: string }> {
+  try {
+    return { path: await saveGeneratedImage(image.base64, image.mimeType) };
+  } catch (error) {
+    console.error(`[image-gen] saving the picture failed: ${messageOf(error)}`);
+    return { error: saveFailureReason(error) };
+  }
+}
+
 // gui-chat-protocol ToolContext.app.generateImage contract: (prompt) -> ToolResult.
 export async function generateImage(prompt: string) {
   const image = await generateImageData(prompt);
   if (!image.ok) return { message: image.message };
-  const saved = await saveGeneratedImage(image.base64, image.mimeType).then(
-    (path) => ({ path }),
-    (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
-  );
+  const saved = await saveForAgent(image);
   return {
     message: generatedImageMessage(prompt, image.text, saved),
     data: { imageData: dataUriOf(image), prompt },

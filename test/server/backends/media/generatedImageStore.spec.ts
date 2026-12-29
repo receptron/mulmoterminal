@@ -2,7 +2,7 @@
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 
-import { generatedImageRelPath, saveGeneratedImage } from "../../../../server/backends/media/generatedImageStore.js";
+import { generatedImageRelPath, saveFailureReason, saveGeneratedImage } from "../../../../server/backends/media/generatedImageStore.js";
 import { generatedImageMessage } from "../../../../server/backends/media/image-gen.js";
 import { absolutizeArtifactPaths } from "../../../../server/mcp/narration-artifact-paths.js";
 import { artifactImageRelPath } from "../../../../server/backends/files/artifactImagePath.js";
@@ -35,6 +35,31 @@ describe("saveGeneratedImage", () => {
     expect(written).toHaveLength(1);
     expect(written[0]?.rel).toBe("images/2026/12/abc.png");
     expect(Buffer.from(written[0]?.content ?? []).toString()).toBe("picture");
+  });
+});
+
+describe("saveFailureReason", () => {
+  const PATH = "/Users/someone/ws/artifacts/images/2026/12/abc.png";
+  const failure = (code: string) => Object.assign(new Error(`${code}: failed, open '${PATH}'`), { code });
+
+  it.each([
+    ["EACCES", "permission denied"],
+    ["EPERM", "permission denied"],
+    ["EROFS", "the disk is read-only"],
+    ["ENOSPC", "the disk is full"],
+    ["EDQUOT", "the disk quota is used up"],
+  ])("says what %s means", (code, reason) => {
+    expect(saveFailureReason(failure(code))).toBe(reason);
+  });
+
+  it.each([
+    ["a code it does not know", failure("EIO")],
+    ["an error with no code", new Error(`artifacts path escapes its root via symlink: ${PATH}`)],
+    ["a thrown string", PATH],
+    ["nothing", undefined],
+    ["null", null],
+  ])("gives one general reason, without the error's text, for %s", (_label, error) => {
+    expect(saveFailureReason(error)).toBe("the file could not be written");
   });
 });
 

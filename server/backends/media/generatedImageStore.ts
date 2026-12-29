@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { artifactsFileOps } from "../plugins/artifacts.js";
 import { extensionForMime, yearMonthUtc } from "../remoteHost/attachment-path.js";
+import { hasErrnoCode } from "../../errors.js";
 
 const IMAGES_DIR = "images";
 
@@ -36,3 +37,17 @@ export async function saveGeneratedImage(base64: string, mimeType: string, deps:
   await deps.write(rel, Buffer.from(base64, "base64"));
   return `artifacts/${rel}`;
 }
+
+const SAVE_FAILURE_REASONS: ReadonlyMap<string, string> = new Map([
+  ["EACCES", "permission denied"],
+  ["EPERM", "permission denied"],
+  ["EROFS", "the disk is read-only"],
+  ["ENOSPC", "the disk is full"],
+  ["EDQUOT", "the disk quota is used up"],
+]);
+const UNKNOWN_SAVE_FAILURE = "the file could not be written";
+
+/** Why a save failed, in words fit for the agent's message. Never the error's own text: a
+ *  filesystem error spells out the path, and the agent would take it for where the picture is. */
+export const saveFailureReason = (error: unknown): string =>
+  (hasErrnoCode(error) && error.code !== undefined && SAVE_FAILURE_REASONS.get(error.code)) || UNKNOWN_SAVE_FAILURE;
