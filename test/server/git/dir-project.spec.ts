@@ -11,7 +11,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 async function git(dir: string, ...args: string[]): Promise<void> {
   const ran = await runGit(["-c", "user.name=t", "-c", "user.email=t@t", ...args], dir);
-  if (!ran.ok) throw new Error(`git ${args.join(" ")}: ${ran.stderr}`);
+  if (!ran.ok) throw new Error(`git ${args.join(" ")} exited with ${ran.code}`);
 }
 async function clone(name: string, remote: string | null): Promise<string> {
   const dir = path.join(root, name);

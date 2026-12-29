@@ -32,7 +32,7 @@ const META: SessionMetaView = {
 };
 const CHROME: RowChrome = { headerColor: "#111", headerTextColor: "#fff", iconUrl: "/logo.png" };
 
-const LAUNCHER: NonNullable<Cell["launcher"]> = { index: 0, label: "dev", icon: null };
+const LAUNCHER: NonNullable<Cell["launcher"]> = { index: 0, label: "dev" };
 const PROJECT = { key: "acme/app", name: "Acme/App" };
 
 describe("rosterRow — the project the stove groups it by (#4387)", () => {

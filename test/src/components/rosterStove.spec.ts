@@ -80,6 +80,20 @@ describe("the stove above the roster", () => {
     w.unmount();
   });
 
+  // `nearest` counts a row under the stove as in view, so the list is told how much of its top is covered.
+  it("keeps the row the zoom moves to clear of itself", async () => {
+    const STOVE_PX = 42;
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === "roster-stove" ? STOVE_PX : 0;
+    });
+    const w = mountRoster(TWO);
+    await w.setProps({ expandedUid: 2 });
+    await nextTick();
+    expect(w.get<HTMLElement>('[data-testid="cockpit"]').element.style.getPropertyValue("scroll-padding-top")).toBe(`${STOVE_PX}px`);
+    height.mockRestore();
+    w.unmount();
+  });
+
   it("is not there for one project, folded, or turned off", async () => {
     const shown = async (rows: CockpitRow[]) => {
       const w = mountRoster(rows);
