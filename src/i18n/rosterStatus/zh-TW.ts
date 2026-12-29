@@ -20,5 +20,6 @@ export const rosterStatusZhTW = {
     label: "專案",
     needsYou: "等待你的輸入",
     waiting: "{count} 個等待你的輸入",
+    sessions: "{count} 個工作階段",
   },
 };

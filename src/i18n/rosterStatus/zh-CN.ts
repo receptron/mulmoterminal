@@ -20,5 +20,6 @@ export const rosterStatusZhCN = {
     label: "项目",
     needsYou: "等待你的输入",
     waiting: "{count} 个等待你的输入",
+    sessions: "{count} 个会话",
   },
 };

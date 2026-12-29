@@ -1872,6 +1872,8 @@ project. It stays in place while the rows scroll.
 - **Click its heading** to fold it to one line, and again to open it. The heading keeps the number of projects waiting
   for you, and the browser remembers which way you left it.
 - The flame is that of the project's **hottest** session. When none is working, a dot shows the project's status.
+- The **number** after the name is how many sessions the project has open, over all its clones and worktrees. One
+  session has no number.
 - An **amber outline** means a session of the project is waiting for you.
 - **Click a burner** to enlarge the session waiting for you, else the one with the strongest flame. Click again for
   the next one when several are equal.

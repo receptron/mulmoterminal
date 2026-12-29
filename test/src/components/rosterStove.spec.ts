@@ -51,11 +51,13 @@ describe("the stove above the roster", () => {
     const w = mountRoster(TWO);
     await nextTick();
     const [app, docs] = burners(w);
-    expect(burners(w).map((burner) => burner.text())).toEqual(["App", "docs"]);
+    expect(burners(w).map((burner) => burner.text())).toEqual(["App2", "docs"]);
     expect(app?.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
-    expect(app?.attributes("aria-label")).toMatch(/^Acme\/App, Burning/);
+    expect(app?.attributes("aria-label")).toMatch(/^Acme\/App, Burning.*, 2 sessions$/);
     expect(app?.attributes("data-needs-you")).toBe("false");
     expect(docs?.find('[data-testid="cockpit-rail-dot"]').exists()).toBe(true);
+    expect(app?.get('[data-testid="stove-sessions"]').text()).toBe("2");
+    expect(docs?.find('[data-testid="stove-sessions"]').exists()).toBe(false);
     expect(docs?.attributes("data-tip")).toBe("Acme/docs\nwaiting for you");
     expect(docs?.classes()).toContain("border-[#f59e0b]");
     expect(app?.classes()).not.toContain("border-[#f59e0b]");

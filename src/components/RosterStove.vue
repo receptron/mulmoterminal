@@ -16,11 +16,18 @@ const PLAIN = "border-border hover:bg-hover";
 
 const waiting = computed(() => props.projects.filter((project) => project.needsYou).length);
 
-const words = (project: StoveProject): string[] => {
+const stateWords = (project: StoveProject): string[] => {
   const heat = project.burner ? [t(BURNER_LEVEL_KEY[project.burner.level])] : [];
   if (project.needsYou) return [t("status.stove.needsYou"), ...heat];
   return heat.length > 0 ? heat : [t(rosterStatusKey(project.status, false))];
 };
+// One session is what a burner without a number means.
+const showsSessions = (project: StoveProject): boolean => project.sessions > 1;
+const words = (project: StoveProject): string[] => [
+  project.name,
+  ...stateWords(project),
+  ...(showsSessions(project) ? [t("status.stove.sessions", { count: project.sessions })] : []),
+];
 </script>
 
 <template>
@@ -57,12 +64,13 @@ const words = (project: StoveProject): string[] => {
         :data-needs-you="project.needsYou"
         class="flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border bg-panel px-1.5 text-[11px] text-fg"
         :class="project.needsYou ? RING : PLAIN"
-        :data-tip="[project.name, ...words(project)].join('\n')"
-        :aria-label="[project.name, ...words(project)].join(', ')"
+        :data-tip="words(project).join('\n')"
+        :aria-label="words(project).join(', ')"
         @click="emit('enlarge', $event, project.uid)"
       >
         <RosterRailMark :status="project.status" :burner="project.burner" :still="project.still" />
         <span class="truncate">{{ project.label }}</span>
+        <span v-if="showsSessions(project)" data-testid="stove-sessions" class="shrink-0 text-muted">{{ project.sessions }}</span>
       </button>
     </div>
   </div>
