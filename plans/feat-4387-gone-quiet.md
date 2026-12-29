@@ -9,7 +9,8 @@
   left out by name (`isAgent`).
 - **Only a session that reads as running is called quiet**, by the server as well as by `hasGoneQuiet` in the browser. The
   status reaches the browser by another connection than the `quiet` frame, so silence said of an idle session could
-  still be there when its next turn starts. The count goes on while it is idle or its terminal is lost.
+  still be there when its next turn starts. The count goes on while it is idle or its terminal is lost;
+  nothing reads codex's rollout then, so the file's own time says when it last grew.
 - **A hook counts as it arrives**, before anything it sets off, and also for a session with no terminal here.
 - **Counted from when the server first saw the session**, since a restart of the server forgets when it last reported,
   and afresh when the session's program is started anew.

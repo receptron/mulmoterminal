@@ -40,9 +40,10 @@ export function createQuietWatch(deps: QuietWatchDeps) {
   };
 
   // Told at once: left to the next tick, the mark would outlive the silence.
-  const note = (id: string): void => {
+  // One heard of late never moves the count back, and starts it at now for a session not seen before.
+  const note = (id: string, agoMs = 0): void => {
     const nowMs = now();
-    lastReportAt.set(id, nowMs);
+    lastReportAt.set(id, Math.max(lastReportAt.get(id) ?? nowMs, nowMs - agoMs));
     tell(id, deps.liveSessions().get(id), nowMs);
   };
 

@@ -44,6 +44,24 @@ describe("quiet watch", () => {
     expect(h.published.at(-1)).toEqual(["a", false]);
   });
 
+  it("counts from when a report heard of late was made, unless a later one is known", () => {
+    const h = harness();
+    h.watch.note("a");
+    h.clock.nowMs = LIMIT_MS;
+    h.watch.note("a", 1000);
+    expect(h.tickAt(LIMIT_MS * 2 - 1001)).toBe(false);
+    expect(h.tickAt(LIMIT_MS * 2 - 1000)).toBe(true);
+    h.watch.note("a");
+    h.watch.note("a", LIMIT_MS);
+    expect(h.published.at(-1)).toEqual(["a", false]);
+  });
+
+  it("starts at now for a session it did not know, however old its report", () => {
+    const h = harness();
+    h.watch.note("a", LIMIT_MS * 3);
+    expect(h.tickAt(LIMIT_MS - 1)).toBe(false);
+  });
+
   it("counts a session it has never heard from since it first saw it", () => {
     const h = harness();
     expect(h.tickAt(LIMIT_MS * 5)).toBe(false);

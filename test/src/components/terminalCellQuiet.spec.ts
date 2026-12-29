@@ -14,13 +14,13 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
 
 const SESSION = "55555555-5555-5555-5555-555555555555";
 
-async function mountCell(working: boolean, zoomed: boolean) {
+async function mountCell(working: boolean, zoomed: boolean, expanded = false) {
   globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ working, waiting: false, lastPrompt: null }) })) as unknown as typeof fetch;
   const w = mount(TerminalCell, {
     props: {
       uid: 1,
       cellId: "1",
-      expanded: false,
+      expanded,
       zoomed,
       initialSessionId: SESSION,
       initialCwd: null,
@@ -40,11 +40,12 @@ afterEach(() => connView.clear());
 
 describe("TerminalCell gone quiet", () => {
   it.each([
-    ["header", false],
-    ["thumbnail", true],
-  ])("marks a silent running session in its %s, and follows the server", async (_name, zoomed) => {
+    ["header", false, false],
+    ["header while enlarged", true, true],
+    ["thumbnail", true, false],
+  ])("marks a silent running session in its %s, and follows the server", async (_name, zoomed, expanded) => {
     connView.set("cell-1", { ...initialConnView(null), status: "connected", isSilent: true });
-    const w = await mountCell(true, zoomed);
+    const w = await mountCell(true, zoomed, expanded);
     expect(w.findAll('[data-testid="quiet-mark"]')).toHaveLength(1);
     const view = connView.get("cell-1");
     if (view) view.isSilent = false;

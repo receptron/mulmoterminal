@@ -20,7 +20,7 @@ export interface ConnViewState {
   heatFinales: number;
   /** How many of the session's agents sent a prompt or tool hook lately (#4387). */
   activeAgents: number;
-  /** The session has reported nothing for a while, whatever it is doing (#4387). */
+  /** The session is running and the server has had no report of it for a while (#4387). */
   isSilent: boolean;
   /** The session itself ended (not just the client). Kept on the slot so a remounted cell still knows. */
   sessionEnded: boolean;

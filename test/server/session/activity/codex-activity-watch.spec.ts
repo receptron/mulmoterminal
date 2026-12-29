@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { watchCodexActivity, type CodexActivityDeps } from "../../../../server/session/activity/codex-activity-watch.js";
 import type { CodexTurnBoundary } from "../../../../server/agents/codex/codex-activity.js";
 
@@ -49,6 +49,26 @@ describe("watchCodexActivity", () => {
     h.appendAt(4, complete("old"));
     await h.run();
     expect(told).toEqual(["started", "grew", "grew", "completed"]);
+  });
+
+  it("does not take an emptied rollout for one that grew", async () => {
+    const h = harness(started("old"), true);
+    const onAppended = vi.fn();
+    const sizes = [100, 100, 0];
+    await watchCodexActivity({ ...h.deps, fileSize: async () => sizes.shift() ?? 0, readSlice: async (from, to) => "x".repeat(to - from), onAppended });
+    expect(onAppended).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["on a reattach, once it is known where it starts", true, ["size", "skipping"]],
+    ["not on a cold resume", false, ["size"]],
+  ])("says it passes over what is there %s", async (_name, restoreOpenTurn, expected) => {
+    const h = harness(started("old"), true, restoreOpenTurn);
+    const told: string[] = [];
+    const { fileSize } = h.deps;
+    await watchCodexActivity({ ...h.deps, fileSize: () => (told.push("size"), fileSize()), onSkipping: () => told.push("skipping") });
+    expect(told.slice(0, expected.length)).toEqual(expected);
+    expect(told.filter((what) => what === "skipping")).toHaveLength(expected.length - 1);
   });
 
   it("reports the boundaries appended while it runs", async () => {

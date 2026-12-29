@@ -42,7 +42,7 @@ export interface SpawnDeps extends ActivityEffectDeps {
    *  running turn moves nothing (common/promptChannel.ts). */
   publishPromptSubmitted: (sessionId: string) => void;
   /** The session reported something outside the hook route: codex wrote to its rollout (quiet-watch.ts). */
-  noteReport?: (sessionId: string) => void;
+  noteReport?: (sessionId: string, agoMs?: number) => void;
   /** The credential a new claude process should run on when token rotation is on (#2919); absent
    *  or null means the session runs as it always did. */
   assignToken?: () => TokenAssignment | null;
