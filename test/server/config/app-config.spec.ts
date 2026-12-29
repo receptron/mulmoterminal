@@ -919,10 +919,29 @@ describe("mergeConfigUpdate", () => {
     ...over,
   });
 
-  it("keeps the roster-row settings through a save of something else, and changes one at a time", () => {
-    const set = { cockpitLines: { summary: 6, prompt: 1, response: 9 }, cockpitCompact: true, cockpitIdleOneLine: true };
-    expect(mergeConfigUpdate(baseConfig(set), { chips: ["git"] })).toMatchObject(set);
-    expect(mergeConfigUpdate(baseConfig(set), { cockpitIdleOneLine: false })).toMatchObject({ ...set, cockpitIdleOneLine: false });
+  it("keeps the roster-row line counts through a save of something else", () => {
+    const cockpitLines = { summary: 6, prompt: 1, response: 9 };
+    expect(mergeConfigUpdate(baseConfig({ cockpitLines }), { chips: ["git"] }).cockpitLines).toEqual(cockpitLines);
+  });
+
+  // Every saved pair against every body, a missing key included: saved, answered and read back, the two
+  // roster-row switches stay apart and only the one sent changes.
+  const SWITCH = [true, false];
+  const SENT = [true, false, undefined];
+  const saves = SWITCH.flatMap((compact) =>
+    SWITCH.flatMap((oneLine) => SENT.flatMap((sentCompact) => SENT.map((sentOneLine) => ({ compact, oneLine, sentCompact, sentOneLine })))),
+  );
+  it.each(saves)("carries the roster-row switches through a save: %o", ({ compact, oneLine, sentCompact, sentOneLine }) => {
+    const saved = baseConfig({ cockpitCompact: compact, cockpitIdleOneLine: oneLine });
+    const expected = { cockpitCompact: sentCompact ?? compact, cockpitIdleOneLine: sentOneLine ?? oneLine };
+    const merged = mergeConfigUpdate(saved, { cockpitCompact: sentCompact, cockpitIdleOneLine: sentOneLine });
+    expect(merged).toMatchObject(expected);
+    expect(toPublicAppConfig(merged)).toMatchObject(expected);
+    const dir = tmp();
+    const file = path.join(dir, "config.json");
+    expect(saveAppConfig(file, merged, {})).toBe(true);
+    expect(loadAppConfig(file)).toMatchObject(expected);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("applies a field present in the body", () => {
