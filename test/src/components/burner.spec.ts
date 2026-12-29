@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
-import { burnerOf, type Burner, type SessionEffort } from "../../../src/components/burner";
+import { burnerOf, burnerOfProgram, type Burner, type SessionEffort } from "../../../src/components/burner";
+import { initialConnView, type ConnViewState } from "../../../src/composables/connViewFrames";
 import BurnerMark from "../../../src/components/BurnerMark.vue";
 
 const effort = (over: Partial<SessionEffort> = {}): SessionEffort => ({
   status: "working",
-  isAgent: true,
+
   inBackground: false,
   activeAgents: 1,
   heatLevel: 0,
@@ -32,14 +33,22 @@ describe("burnerOf", () => {
   });
 });
 
-describe("burnerOf a program the user started", () => {
+describe("burnerOfProgram", () => {
+  const view = (over: Partial<ConnViewState> = {}): ConnViewState => ({ ...initialConnView(null), status: "connected", ...over });
+
   it.each([
-    [0, undefined],
-    [2, undefined],
-    [3, "burn"],
-    [4, "burn"],
-  ] as const)("shows a flame at heat %i only when it is hot", (heatLevel, level) => {
-    expect(burnerOf(effort({ isAgent: false, activeAgents: 0, heatLevel }))?.level).toBe(level);
+    [0, null],
+    [2, null],
+    [3, { level: "burn", agents: 0 }],
+    [4, { level: "burn", agents: 0 }],
+  ] as const)("at heat %i", (heatLevel, expected) => {
+    expect(burnerOfProgram(view({ heatLevel }))).toEqual(expected);
+  });
+
+  it("is not lit by agents, by a program that ended, or by no connection at all", () => {
+    expect(burnerOfProgram(view({ activeAgents: 30 }))).toBeNull();
+    expect(burnerOfProgram(view({ heatLevel: 4, sessionEnded: true }))).toBeNull();
+    expect(burnerOfProgram(undefined)).toBeNull();
   });
 });
 

@@ -79,6 +79,26 @@ describe("TerminalCell parking", () => {
     expect(innerClasses(w)).not.toContain(SUNK_CELL);
   });
 
+  it.each([
+    ["tiled", {}],
+    ["enlarged", { expanded: true }],
+    ["thumbnail", { zoomed: true }],
+  ])("follows a connection that comes and changes after it was mounted: %s", async (_name, props) => {
+    seed({ working: true });
+    const w = mountCell(props);
+    await flushPromises();
+    expect(burner(w).attributes("data-level")).toBe("cook");
+    connView.set("cell-1", { ...initialConnView(null), status: "connected", activeAgents: 5 });
+    await flushPromises();
+    expect(burner(w).attributes("data-level")).toBe("burn");
+    expect(w.get('[data-testid="cockpit-agents"]').text()).toBe("5");
+    const view = connView.get("cell-1");
+    if (view) view.activeAgents = 2;
+    await flushPromises();
+    expect(burner(w).attributes("data-level")).toBe("cook");
+    expect(w.get('[data-testid="cockpit-agents"]').text()).toBe("2");
+  });
+
   // Motion at the edge of vision is what parking is meant to stop paying for, so a strong flame has
   // to hold still. The flame stays; only the movement goes.
   it("holds a strong flame still, in the header and in the thumbnail", async () => {

@@ -14,7 +14,7 @@ import { computed, toRef } from "vue";
 import DirBadge from "./DirBadge.vue";
 import DirIcon from "./DirIcon.vue";
 import BurnerMark from "./BurnerMark.vue";
-import { burnerOf, effortOfView } from "./burner";
+import { burnerOfProgram } from "./burner";
 import { connView } from "../composables/useTerminalConnections";
 import CellChromeButtons from "./CellChromeButtons.vue";
 import CellPathMenu from "./CellPathMenu.vue";
@@ -102,11 +102,8 @@ const { config: dirConfig, cellStyle, headerStyle } = useCellChrome(toRef(() => 
 
 const dirDisplay = computed(() => formatCwd(props.cwd, props.home));
 
-// A program the user started shows its burner only while it is hot (burner.ts), as its roster row does.
-const burner = computed(() => {
-  if (props.slotKey === null) return null;
-  return burnerOf({ status: props.finished ? "idle" : "working", isAgent: false, inBackground: false, ...effortOfView(connView.get(props.slotKey)) });
-});
+// As its roster row does (burner.ts). Null for a command cell, which hands over no slot.
+const burner = computed(() => (props.slotKey === null || props.finished ? null : burnerOfProgram(connView.get(props.slotKey))));
 
 const isWorkspace = computed(() => isSameDirPath(props.cwd, props.defaultCwd));
 

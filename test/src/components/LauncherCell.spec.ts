@@ -255,6 +255,9 @@ describe("LauncherCell burner", () => {
     connView.set("cell-7", { ...initialConnView(null), status: "connected", heatLevel: 3 });
     await flushPromises();
     expect(w.get('[data-testid="cockpit-burner"]').attributes("data-level")).toBe("burn");
+    w.getComponent({ name: "TerminalView" }).vm.$emit("exit", 0, sessionExitOf({ ended: true }));
+    await flushPromises();
+    expect(w.find('[data-testid="cockpit-burner"]').exists()).toBe(false);
     connView.clear();
   });
 });

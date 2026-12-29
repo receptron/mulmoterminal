@@ -11,8 +11,6 @@ export interface Burner {
 }
 
 export interface SessionEffort {
-  /** False for a program the user started (a shell, a launcher, a command): it reads as working for as long as it is open. */
-  isAgent: boolean;
   status: AttentionStatus;
   inBackground: boolean;
   activeAgents: number;
@@ -22,18 +20,20 @@ export interface SessionEffort {
 const BURN_AGENTS = 5;
 const BURN_HEAT: HeatLevel = 3;
 
-const levelOf = ({ isAgent, inBackground, activeAgents, heatLevel }: SessionEffort): BurnerLevel | null => {
+const levelOf = ({ inBackground, activeAgents, heatLevel }: SessionEffort): BurnerLevel => {
   // First: many background agents are many agents, though the main turn is over.
   if (activeAgents >= BURN_AGENTS || heatLevel >= BURN_HEAT) return "burn";
-  if (!isAgent) return null;
   return inBackground ? "simmer" : "cook";
 };
 
-/** Null where there is no flame to show, and the status dot stays: a session that is not working, and an open program that is not hot. */
-export const burnerOf = (effort: SessionEffort): Burner | null => {
-  const level = effort.status === "working" ? levelOf(effort) : null;
-  return level && { level, agents: effort.activeAgents };
-};
+/** Null for an agent's session that is not working: it keeps its status dot. */
+export const burnerOf = (effort: SessionEffort): Burner | null =>
+  effort.status === "working" ? { level: levelOf(effort), agents: effort.activeAgents } : null;
+
+/** The burner of a program the user started (a shell, a launcher): the strong flame while its CPU is hot, else null.
+ *  Its status is not asked. One that is merely open reads as working in its cell and as idle in the roster. */
+export const burnerOfProgram = (view: { heatLevel: HeatLevel; sessionEnded: boolean } | undefined): Burner | null =>
+  view && !view.sessionEnded && view.heatLevel >= BURN_HEAT ? { level: "burn", agents: 0 } : null;
 
 /** The part of the effort a cell's own connection reports. */
 export const effortOfView = (view: { activeAgents: number; heatLevel: HeatLevel } | undefined): Pick<SessionEffort, "activeAgents" | "heatLevel"> => ({

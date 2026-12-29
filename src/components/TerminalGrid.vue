@@ -19,7 +19,7 @@ import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./grid
 import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
-import { burnerLabel, burnerOf, effortOfView, type Burner } from "./burner";
+import { burnerLabel, burnerOf, burnerOfProgram, effortOfView, type Burner } from "./burner";
 import RosterRailMark from "./RosterRailMark.vue";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
@@ -1906,8 +1906,10 @@ const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.
 // On the row, not on the name inside it: the row is what the keyboard focuses. The path comes first
 // because a name can be a whole prompt, and the tip clips what runs past its height.
 const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
+// An agent started by hand inside a shell can still wait for the user, and that outranks the heat.
+const programRowBurner = (row: CockpitRow): Burner | null => (row.status === "blocked" || row.status === "done" ? null : burnerOfProgram(slotView(row.uid)));
 const rowBurner = (row: CockpitRow): Burner | null =>
-  burnerOf({ status: row.status, isAgent: row.agent !== "shell", inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
+  row.agent === "shell" ? programRowBurner(row) : burnerOf({ status: row.status, inBackground: row.inBackground, ...effortOfView(slotView(row.uid)) });
 // Folded, the item itself is what the keyboard reaches, so its words carry the burner's too.
 const railStatus = (row: CockpitRow): string => {
   const burner = rowBurner(row);
