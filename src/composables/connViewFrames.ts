@@ -3,6 +3,7 @@ import type { ConnStatus, ConnTarget } from "./useTerminalConnections";
 import { sessionExitOf } from "./serverMessage";
 import { paneModeOf } from "../../common/paneModeFrame";
 import { agentsFrameOf } from "../../common/activeAgents";
+import { quietFrameOf } from "../../common/quietFrame";
 import { heatFrameOf, type HeatLevel } from "../../common/playfulEffects";
 
 /** What a terminal view shows of its connection. */
@@ -19,6 +20,8 @@ export interface ConnViewState {
   heatFinales: number;
   /** How many of the session's agents sent a prompt or tool hook lately (#4387). */
   activeAgents: number;
+  /** The session has reported nothing for a while, whatever it is doing (#4387). */
+  isSilent: boolean;
   /** The session itself ended (not just the client). Kept on the slot so a remounted cell still knows. */
   sessionEnded: boolean;
   /** A command slot's command ended (or failed to start). Kept on the slot so a remounted cell offers "Run again". */
@@ -37,6 +40,7 @@ export const initialConnView = (serverCwd: string | null): ConnViewState => ({
   heatLevel: 0,
   heatFinales: 0,
   activeAgents: 0,
+  isSilent: false,
   sessionEnded: false,
   commandExited: false,
 });
@@ -71,7 +75,7 @@ export function applyScrolledUpInApp(view: ConnViewState | undefined, up: boolea
 }
 
 /** Apply a frame that only changes what the view shows: the copy-mode banner (#2207), its top
- *  (#3649), the heat and the active agents. Answers whether the pane just LEFT copy-mode: the wheel's scroll debt was
+ *  (#3649), the heat, the active agents and the silence. Answers whether the pane just LEFT copy-mode: the wheel's scroll debt was
  *  counted against tmux's history, which is back at its bottom, so the caller writes it off. */
 export function applyViewFrame(view: ConnViewState | undefined, msg: Record<string, unknown>): boolean {
   if (!view) return false;
@@ -82,5 +86,7 @@ export function applyViewFrame(view: ConnViewState | undefined, msg: Record<stri
   if (heat) Object.assign(view, { heatLevel: heat.level, heatFinales: view.heatFinales + (heat.finale ? 1 : 0) });
   const agents = agentsFrameOf(msg);
   if (agents) view.activeAgents = agents.count;
+  const silence = quietFrameOf(msg);
+  if (silence) view.isSilent = silence.quiet;
   return leftCopyMode;
 }

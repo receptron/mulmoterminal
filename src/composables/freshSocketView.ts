@@ -8,5 +8,6 @@ export const freshSocketView = (serverCwd: string | null): Partial<ConnViewState
   scrolledUpInApp: false,
   heatLevel: 0,
   activeAgents: 0,
+  isSilent: false,
   commandExited: false,
 });

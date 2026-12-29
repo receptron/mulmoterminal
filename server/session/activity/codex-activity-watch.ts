@@ -18,6 +18,8 @@ export interface CodexActivityDeps {
   fileSize: () => Promise<number | null>;
   /** The rollout's bytes in [from, to), or null when it does not hold all of them. */
   readSlice: (from: number, to: number) => Promise<string | null>;
+  /** Something was added to the rollout. Before the boundaries in it are reported. */
+  onAppended?: () => void;
   onBoundary: (boundary: CodexTurnBoundary, atMs: number | null) => void;
   /** Reattach only: the turn the skipped content ends on is over. Not a boundary to act on again, but what
    *  was open in that turn is over with it. */
@@ -117,6 +119,7 @@ export async function watchCodexActivity(deps: CodexActivityDeps): Promise<void>
       heldEnd = undefined;
       continue;
     }
+    deps.onAppended?.();
     const taken = takeCompleteLines(pending, slice);
     pending = taken.pending;
     offset = range.to;

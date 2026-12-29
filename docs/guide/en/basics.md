@@ -310,6 +310,10 @@ used a lot of CPU for a while. With more than one agent, their number is beside 
 same in words. Subagents are counted for Claude Code. An agent that stays silent for more than a minute, thinking
 or waiting for one long command, is left out until it uses a tool again.
 
+**Gone quiet.** An hourglass beside a running session, in its row and in its cell's header, means it has reported nothing for
+10 minutes or more: no tool used, no turn started or ended. It may be stuck, or it may be waiting for something long, such as a build. It
+goes away with the next report. Restarting MulmoTerminal starts the count again.
+
 **Folding the roster.** When the terminal needs the width, choose **Collapse the roster** at the top of any
 row's ⋮ menu. The roster becomes a narrow rail with one status dot per session, in the same order and with the
 same rings: amber for waiting on you, green for finished. Hover a dot for the session's name, click it to

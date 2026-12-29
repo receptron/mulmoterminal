@@ -25,6 +25,8 @@ export interface CodexActivityTrackDeps extends ActivityEffectDeps {
    *  START, which is the closest thing its rollout reports to "the user typed something"
    *  (common/promptChannel.ts). */
   publishPromptSubmitted: (sessionId: string) => void;
+  /** The rollout grew: codex is at work, whatever the record says (quiet-watch.ts). */
+  noteReport?: ((sessionId: string) => void) | undefined;
   /** Which port this host's UI answers on, so a notification can open it. */
   uiPort: string;
   /** False once THIS pty is gone. Must identify the pty, not just its session id: a
@@ -133,6 +135,7 @@ export function trackCodexActivity(
   watchCodexActivity({
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
+    onAppended: () => deps.noteReport?.(sessionId),
     onBoundary: (boundary, atMs) => applyBoundary(sessionId, boundary, deps, atMs),
     onSkippedEnd: (boundary, atMs) => void noteSkippedEnd(sessionId, { boundary, atMs }, deps),
     isAlive: deps.isAlive,

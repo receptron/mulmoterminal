@@ -19,6 +19,7 @@ import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import AgentMark from "./AgentMark.vue";
 import BurnerMark from "./BurnerMark.vue";
+import QuietMark from "./QuietMark.vue";
 import type { Burner } from "./burner";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 
@@ -42,13 +43,15 @@ const props = withDefaults(
     inBackground?: boolean;
     // How hard a working session is working (#4387). Null keeps the status dot.
     burner?: Burner | null;
+    // Says it is running, but has reported nothing for a while (#4387).
+    quiet?: boolean;
     phase?: PrPhase;
     dirLength?: number;
     // The session's name, shown in place of the directory by a row that is this bar alone (#4387). The
     // directory is then the row's to tell, in its tip.
     name?: string | null;
   }>(),
-  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, phase: "none", dirLength: 44, name: null },
+  { iconUrl: null, collection: null, workPhase: null, inBackground: false, burner: null, quiet: false, phase: "none", dirLength: 44, name: null },
 );
 
 const { t } = useI18n();
@@ -109,6 +112,7 @@ const barStyle = computed(() => headerStyleFor(props.headerColor, props.headerTe
     <DirIcon :src="iconUrl" />
     <BurnerMark v-if="burner" :burner="burner" />
     <span v-else data-testid="cockpit-dot" class="h-2 w-2 flex-none rounded-full" :class="STATUS_DOT_CLASS[status]" aria-hidden="true" />
+    <QuietMark v-if="quiet" />
     <!-- Same place as the cell header's, so a row and its cell read as the same session. -->
     <CollectionMark :collection="collection" />
     <!-- Beside a name the dot is enough for the eye; the word stays for a screen reader. -->

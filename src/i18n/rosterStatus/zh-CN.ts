@@ -6,6 +6,8 @@ export const rosterStatusZhCN = {
     idle: "空闲",
     background: "后台运行中",
   },
+  /** A session that reads as running and has gone quiet (#4387). */
+  quiet: "已有 {minutes} 分钟以上没有任何报告。可能卡住了，也可能在等待构建之类的长时间任务。",
   /** How hard a working roster row is working (#4387). */
   burner: {
     simmer: "小火：只剩后台任务在运行",

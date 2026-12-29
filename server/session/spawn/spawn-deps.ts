@@ -41,6 +41,8 @@ export interface SpawnDeps extends ActivityEffectDeps {
    *  because that one is suppressed when the flag does not move, and the prompt that interrupts a
    *  running turn moves nothing (common/promptChannel.ts). */
   publishPromptSubmitted: (sessionId: string) => void;
+  /** The session reported something outside the hook route: codex wrote to its rollout (quiet-watch.ts). */
+  noteReport?: (sessionId: string) => void;
   /** The credential a new claude process should run on when token rotation is on (#2919); absent
    *  or null means the session runs as it always did. */
   assignToken?: () => TokenAssignment | null;

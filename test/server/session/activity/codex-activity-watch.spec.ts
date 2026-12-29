@@ -40,6 +40,17 @@ function harness(initial: string, startAtEnd: boolean, restoreOpenTurn = false) 
 }
 
 describe("watchCodexActivity", () => {
+  it("says the rollout grew for any record, before the boundary in it, and not for what it skipped", async () => {
+    const h = harness(started("old"), true, true);
+    const told: string[] = [];
+    h.deps.onAppended = () => told.push("grew");
+    h.deps.onBoundary = (boundary) => told.push(boundary);
+    h.appendAt(2, `${JSON.stringify({ type: "event_msg", payload: { type: "token_count" } })}\n`);
+    h.appendAt(4, complete("old"));
+    await h.run();
+    expect(told).toEqual(["started", "grew", "grew", "completed"]);
+  });
+
   it("reports the boundaries appended while it runs", async () => {
     const h = harness("", false);
     h.appendAt(1, started());

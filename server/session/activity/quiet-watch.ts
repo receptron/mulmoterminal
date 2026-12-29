@@ -1,0 +1,67 @@
+// Which sessions have reported nothing for a while (#4387), told to each session's browser when it changes.
+// A report is a hook, or a record codex adds to its rollout. Terminal output is not one: an agent's
+// spinner writes for as long as it waits.
+import { QUIET_AFTER_MINUTES } from "../../../common/quietFrame.js";
+
+const MS_PER_MINUTE = 60_000;
+const QUIET_AFTER_MS = QUIET_AFTER_MINUTES * MS_PER_MINUTE;
+const DEFAULT_INTERVAL_MS = 5000;
+
+export interface QuietWatchDeps {
+  /** Every live session, with its browser's socket or null when none is attached. */
+  liveSessions: () => ReadonlyMap<string, object | null>;
+  publish: (id: string, quiet: boolean) => void;
+  now?: () => number;
+  intervalMs?: number;
+}
+
+export function createQuietWatch(deps: QuietWatchDeps) {
+  const now = deps.now ?? Date.now;
+  const lastReportAt = new Map<string, number>();
+  const published = new Map<string, { socket: object; quiet: boolean }>();
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const tell = (id: string, socket: object | null | undefined, nowMs: number): void => {
+    if (!socket) {
+      published.delete(id);
+      return;
+    }
+    const quiet = nowMs - (lastReportAt.get(id) ?? nowMs) >= QUIET_AFTER_MS;
+    const last = published.get(id);
+    if (last?.socket === socket && last.quiet === quiet) return;
+    published.set(id, { socket, quiet });
+    deps.publish(id, quiet);
+  };
+
+  // Told at once: left to the next tick, a turn started after a long idle would show the mark.
+  const note = (id: string): void => {
+    const nowMs = now();
+    lastReportAt.set(id, nowMs);
+    tell(id, deps.liveSessions().get(id), nowMs);
+  };
+
+  function tick(): void {
+    const nowMs = now();
+    const live = deps.liveSessions();
+    [lastReportAt, published].forEach((record) => [...record.keys()].filter((id) => !live.has(id)).forEach((id) => record.delete(id)));
+    live.forEach((socket, id) => {
+      // First seen, after a restart included: when it last reported is not known, so it counts from here.
+      if (!lastReportAt.has(id)) lastReportAt.set(id, nowMs);
+      tell(id, socket, nowMs);
+    });
+  }
+
+  function start(): void {
+    if (timer === null) timer = setInterval(tick, deps.intervalMs ?? DEFAULT_INTERVAL_MS);
+  }
+
+  function stop(): void {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+  }
+
+  // Exists so "an ended session frees its record" is tested rather than asserted.
+  const trackedSessionCount = (): number => lastReportAt.size;
+
+  return { note, tick, start, stop, trackedSessionCount };
+}

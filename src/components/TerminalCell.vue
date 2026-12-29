@@ -60,6 +60,8 @@ import TimelineOverlay from "./TimelineOverlay.vue";
 import CopyCodeBlock from "./CopyCodeBlock.vue";
 import { pickFileInto, revealDir } from "../composables/useHeaderAction";
 import CockpitHeader from "./CockpitHeader.vue";
+import QuietMark from "./QuietMark.vue";
+import { hasGoneQuiet } from "./quietSession";
 import CockpitRowMenu from "./CockpitRowMenu.vue";
 import CellChromeButtons from "./CellChromeButtons.vue";
 import { isCellSunk, SUNK_CELL, SUNK_DOT_STATUS } from "./cellParked";
@@ -1659,6 +1661,7 @@ const onTerminalInput = (): void => {
 };
 // Background work holds the dot still: the pulse is the main turn working, which it is not (#3977).
 const dotStatusClass = computed(() => (sunk.value || inBackground.value ? SUNK_DOT_STATUS : DOT_STATUS)[status.value]);
+const quiet = computed(() => hasGoneQuiet({ status: status.value, isAgent: true, isSilent: connView.get(slotKey.value)?.isSilent ?? false }));
 // This session raised a notification nothing announced — the audio was still locked, or the row
 // arrived as the page's first sighting and was swallowed as baseline (#1152). A ring on the dot
 // rather than a new element: it has to be legible in a filmstrip thumbnail, and the header track
@@ -1966,6 +1969,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           class="cell-header flex-none border-b"
           :class="[statusClass, expanded ? '' : `is-zoomable ${CELL_HEADER_ZOOMABLE}`]"
           :status="status"
+          :quiet="quiet"
           :agent="agent"
           :cwd="cwd"
           :home="home"
@@ -2019,6 +2023,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
                  which project it is, and that is the first question. -->
             <DirIcon :src="dirConfig.iconUrl" />
             <span class="cell-dot" :class="[CELL_DOT, statusClass, dotStatusClass, dotMissedClass]" :data-tip="statusLabel" />
+            <QuietMark v-if="quiet" :class="CELL_HEADER_INK_DIM" />
             <!-- After the dot, not instead of the picture before it: the icon says which PROJECT,
                  this says which COLLECTION, and a chat started from one runs in the workspace — so
                  replacing it would leave the row unable to say where the agent is standing. Kept

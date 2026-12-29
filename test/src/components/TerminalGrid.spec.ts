@@ -320,6 +320,7 @@ describe("TerminalGrid (page renderer)", () => {
         heatLevel: 0,
         heatFinales: 0,
         activeAgents: 0,
+        isSilent: false,
         sessionEnded: false,
         commandExited: false,
       });
@@ -396,6 +397,18 @@ describe("TerminalGrid (page renderer)", () => {
       expect(rows[0].get('[data-testid="cockpit-agents"]').text()).toBe("30");
       expect(rows[1].find('[data-testid="cockpit-burner"]').exists()).toBe(false);
       expect(rows[1].find('[data-testid="cockpit-dot"]').exists()).toBe(true);
+      w.unmount();
+    });
+
+    it("marks a running agent's row that has gone quiet, not an open program's or a waiting one", async () => {
+      [0, 1, 2].forEach((uid) => connView.set(`cell-test-cell-${uid}`, { ...initialConnView(null), status: "connected", isSilent: true }));
+      const w = mountCockpit([cell(0, "s0"), cell(1, "s1"), cell(2, "s2")], 0, [
+        rosterRow(0, { status: "working" }),
+        rosterRow(1, { status: "working", agent: "shell" }),
+        rosterRow(2, { status: "blocked" }),
+      ]);
+      await nextTick();
+      expect(w.findAll('[data-testid="cockpit-row"]').map((row) => row.find('[data-testid="quiet-mark"]').exists())).toEqual([true, false, false]);
       w.unmount();
     });
 

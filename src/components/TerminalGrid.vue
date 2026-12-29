@@ -21,6 +21,7 @@ import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDra
 import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import { burnerOf, type Burner } from "./burner";
+import { hasGoneQuiet } from "./quietSession";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
 import type { RunCommand } from "./runCommand";
@@ -1906,6 +1907,8 @@ const isOneLine = (row: CockpitRow): boolean => cockpitIdleOneLine.value && row.
 // On the row, not on the name inside it: the row is what the keyboard focuses. The path comes first
 // because a name can be a whole prompt, and the tip clips what runs past its height.
 const oneLineTip = (row: CockpitRow): string | undefined => (isOneLine(row) && row.name ? [row.cwd, row.name].filter(Boolean).join("\n") : undefined);
+const rowQuiet = (row: CockpitRow): boolean =>
+  hasGoneQuiet({ status: row.status, isAgent: row.agent !== "shell", isSilent: slotView(row.uid)?.isSilent ?? false });
 const rowBurner = (row: CockpitRow): Burner | null => {
   const view = slotView(row.uid);
   return burnerOf({ status: row.status, inBackground: row.inBackground, activeAgents: view?.activeAgents ?? 0, heatLevel: view?.heatLevel ?? 0 });
@@ -2152,6 +2155,7 @@ function onRosterDragLeave(event: DragEvent) {
             :status="row.status"
             :in-background="row.inBackground"
             :burner="rowBurner(row)"
+            :quiet="rowQuiet(row)"
             :agent="row.agent"
             :cwd="row.cwd"
             :home="home"
