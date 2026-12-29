@@ -188,7 +188,7 @@ async function handleToolHook(deps: HookDeps, sessionId: string, event: string, 
   const record = toolHookRecord(event, p);
   if (record?.phase === "start") {
     await deps.recordToolCallStart(sessionId, record.call);
-    offerQuestion(deps, sessionId, record.call);
+    if (!hasJustEnded(sessionId)) offerQuestion(deps, sessionId, record.call);
   }
   if (record?.phase === "end") {
     await deps.recordToolCallEnd(sessionId, record.call);
@@ -257,7 +257,14 @@ async function clearHeaderPrompt(deps: HookDeps, sessionId: string, claudeId: st
   // only the boundary leaves that pane empty until the next hook (#1749). This hook is where the id
   // is announced, so it is passed rather than read back from the live mapping.
   await markTranscriptCleared(sessionId, cwd, claudeId ?? undefined);
+  await showConversationMovedTo(deps, sessionId, cwd);
+}
+
+// The mark is for the next start of the session, and is kept whoever is left. The rest is for its cell.
+async function showConversationMovedTo(deps: HookDeps, sessionId: string, cwd: string | undefined): Promise<void> {
+  if (hasJustEnded(sessionId)) return;
   await showCurrentConversation(sessionId, cwd);
+  if (hasJustEnded(sessionId)) return;
   deps.forgetTitle(sessionId);
   deps.publishActivity(sessionId);
 }
@@ -273,6 +280,7 @@ async function applyHeaderHooks(deps: HookDeps, sessionId: string, event: string
   if (!effect) return;
   if (effect.kind === "prompt") {
     await trackPromptForHeader(sessionId, effect.text, cwd);
+    if (hasJustEnded(sessionId)) return;
     deps.noteTitleTurn(sessionId, effect.text);
     // Here rather than off the activity publish below: that one is suppressed when the working
     // flag does not MOVE, so a prompt sent into a turn that is already running announces nothing —
@@ -325,9 +333,7 @@ async function showCurrentConversation(sessionId: string, cwd: string | undefine
 // left, so they are re-read from ours, the same way a move away sets them.
 async function returnToOwnConversation(deps: HookDeps, sessionId: string, cwd: string | undefined): Promise<void> {
   await forgetClearedTranscript(sessionId);
-  await showCurrentConversation(sessionId, cwd);
-  deps.forgetTitle(sessionId);
-  deps.publishActivity(sessionId);
+  await showConversationMovedTo(deps, sessionId, cwd);
 }
 
 // The scalar fields the handler reads straight off a hook body, checked once here so the flow
@@ -400,8 +406,18 @@ interface HookSender {
 }
 
 // The agent is gone, and so is what was known of its turn: a mark or a push made now would stay with nobody to clear it.
-// What a finished tool call did is true all the same: its record, and the file it wrote.
-async function handleLateHook(deps: HookDeps, sessionId: string, body: Record<string, unknown>, { event }: HookFields): Promise<void> {
+// What is true whoever is left still counts. First, which conversation the session is in, for its next start.
+async function handleLateHook(deps: HookDeps, sessionId: string, body: Record<string, unknown>, fields: HookFields): Promise<void> {
+  if (fields.event === "SessionStart") await applyHeaderHooks(deps, sessionId, fields.event, body, resolveHookCwd(body.cwd, undefined));
+  await settleAfterEnd(deps, sessionId, body, fields);
+}
+
+// Then that a turn on record as running is over, and what a finished tool call did.
+async function settleAfterEnd(deps: HookDeps, sessionId: string, body: Record<string, unknown>, { event }: HookFields): Promise<void> {
+  if (endsTurn(event)) {
+    deps.setWorking(sessionId, false);
+    deps.setBackground(sessionId, 0);
+  }
   const payload = toolPayload(body);
   if (toolHookRecord(event, payload)?.phase === "end") {
     await handleToolHook(deps, sessionId, event, payload, resolveHookCwd(body.cwd, undefined));
@@ -451,7 +467,7 @@ async function handleSessionHook(
   const active = entry?.active === true;
   const cwd = resolveHookCwd(body.cwd, entry?.cwd);
   await applyHeaderHooks(deps, sessionId, event, body, cwd);
-  if (endedDuringHeaderHooks(sessionId)) return handleLateHook(deps, sessionId, body, fields);
+  if (endedDuringHeaderHooks(sessionId)) return settleAfterEnd(deps, sessionId, body, fields);
   // AFTER the header hooks, so a `/clear` empties the chain first and the id this very hook
   // carries — claude's new one — is the first of the new conversation rather than the last of
   // the ended one. Off every hook that speaks for the conversation, not just a prompt: the chain

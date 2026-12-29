@@ -14,7 +14,8 @@ import { statSync } from "node:fs";
 import { ptys } from "../registry.js";
 import type { SpawnClaudePty } from "../spawn/agents/spawn-claude.js";
 import type { SpawnAntigravityPty, SpawnCodexPty } from "../spawn/spawners.js";
-import { tmuxAttachedClientCount, tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession } from "../../infra/process/tmux.js";
+import { tmuxAttachedClientCount, tmuxHasSession, tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
+import { endOrphan } from "../end-orphan.js";
 import { CLAUDE_CWD, MULMOTERMINAL_HOME, SESSION_ID_RE } from "../../config/env.js";
 import type { ScheduledChatSpawn } from "../../backends/scheduler/scheduled-run.js";
 import { registeredGuiMcpGroups } from "../../infra/process/gui-mcp-registration.js";
@@ -92,7 +93,7 @@ export function startScheduledSessions(deps: ScheduledSessionsDeps): ScheduledSe
     isInUse: sessionInUse,
     reapSession: deps.reap,
     hasTmux: tmuxHasSession,
-    killTmux: tmuxKillSession,
+    killTmux: endOrphan,
     afterSweep: () => fileRunsWhoseSessionsEnded(),
   });
   void scheduledSessions.sweep();

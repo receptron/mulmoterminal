@@ -14,6 +14,7 @@ const { notifyTaskFinished, latestUserPrompt } = vi.hoisted(() => ({
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxKill: vi.fn(() => "ended"),
+  tmuxKillSession: vi.fn(() => true),
   tmuxClearStartupMark: vi.fn(async () => {}),
 }));
 // Its escalation would signal the process the spec runs in.
@@ -32,11 +33,15 @@ const { endTmuxSession } = await import("../../../server/infra/process/tmux-rout
 const { tmuxKill } = await import("../../../server/infra/process/tmux.js");
 const { createSessionLifecycle } = await import("../../../server/session/lifecycle");
 const { registerPty } = await import("../../../server/session/pty/pty-register");
+const { endOrphan } = await import("../../../server/session/end-orphan");
+const { clearedClaudeIdOf, forgetClearedTranscript } = await import("../../../server/session/transcript/cleared-transcripts");
 const { forgetJustEnded } = await import("../../../server/session/just-ended");
 const { openDialogsOf } = await import("../../../server/session/activity/dialog-record");
 const { activity, lastPrompts, ptys } = await import("../../../server/session/registry");
 
 const ID = "44444444-4396-4555-8666-777777777777";
+// The conversation a `/clear` moves to.
+const NEXT = "55555555-4396-4555-8666-777777777777";
 const nothing = vi.fn();
 const publish = vi.fn();
 const lifecycle = createSessionLifecycle({
@@ -51,20 +56,23 @@ const lifecycle = createSessionLifecycle({
 const recordToolCallStart = vi.fn(async () => {});
 const recordToolCallEnd = vi.fn(async () => {});
 const publishFileWrite = vi.fn();
+const noteTitleTurn = vi.fn();
+const publishPromptSubmitted = vi.fn();
+const publishQuestion = vi.fn();
 const app = express();
 app.use(express.json());
 mountHookRoute(app, {
   ...lifecycle,
   forgetTitle: nothing,
-  noteTitleTurn: nothing,
+  noteTitleTurn,
   noteWorkPhase: nothing,
   maybeGenerateTitle: vi.fn(async () => {}),
   recordToolCallStart,
   recordToolCallEnd,
   publishDirConfig: nothing,
   publishFileWrite,
-  publishPromptSubmitted: nothing,
-  publishQuestion: nothing,
+  publishPromptSubmitted,
+  publishQuestion,
   uiPort: "34567",
 });
 const call = routeCall(app);
@@ -93,14 +101,26 @@ const turnSeen = async () => {
   await post(STOP);
   lifecycle.setWaiting(ID, false);
 };
-const forgetCalls = () =>
-  [publish, notifyTaskFinished, latestUserPrompt, recordToolCallStart, recordToolCallEnd, publishFileWrite].forEach((spy) => spy.mockClear());
+const SPIES = [
+  publish,
+  notifyTaskFinished,
+  latestUserPrompt,
+  recordToolCallStart,
+  recordToolCallEnd,
+  publishFileWrite,
+  noteTitleTurn,
+  publishPromptSubmitted,
+  publishQuestion,
+];
+const forgetCalls = () => SPIES.forEach((spy) => spy.mockClear());
 const expectNothing = () => {
   expect(activity.has(ID)).toBe(false);
   expect(openDialogsOf(ID)).toEqual([]);
   expect(lastPrompts.has(ID)).toBe(false);
   expect(publish).not.toHaveBeenCalled();
   expect(notifyTaskFinished).not.toHaveBeenCalled();
+  expect(noteTitleTurn).not.toHaveBeenCalled();
+  expect(publishPromptSubmitted).not.toHaveBeenCalled();
 };
 
 beforeEach(async () => {
@@ -108,7 +128,8 @@ beforeEach(async () => {
   await turnSeen();
   forgetCalls();
 });
-afterEach(() => {
+afterEach(async () => {
+  await forgetClearedTranscript(ID);
   vi.mocked(tmuxKill).mockReturnValue("ended");
   lifecycle.cancelReap(ID);
   ptys.delete(ID);
@@ -127,6 +148,69 @@ describe("a hook that comes after its session was closed", () => {
       await post(hook);
       expectNothing();
     });
+  });
+
+  it("leaves nothing either when tmux held the session no more", async () => {
+    vi.mocked(tmuxKill).mockReturnValue("absent");
+    expect(lifecycle.reap(ID)).toBe(false);
+    forgetCalls();
+    await post(IDLE);
+    expectNothing();
+  });
+
+  it.each(["Stop", "StopFailure"])("ends the turn that was running at the close, and says no more: %s", async (event) => {
+    await post({ hook_event_name: "UserPromptSubmit", prompt: "go" });
+    lifecycle.reap(ID);
+    expect(activity.get(ID)?.working).toBe(true);
+    await post({ ...STOP, hook_event_name: event });
+    expect(activity.get(ID)).toMatchObject({ working: false });
+    expect(activity.get(ID)?.waiting ?? false).toBe(false);
+    expect(notifyTaskFinished).not.toHaveBeenCalled();
+  });
+
+  it("still says which conversation the next start resumes", async () => {
+    lifecycle.reap(ID);
+    forgetCalls();
+    await post({ hook_event_name: "SessionStart", source: "clear", session_id: NEXT });
+    expect(clearedClaudeIdOf(ID)).toBe(NEXT);
+    expectNothing();
+  });
+
+  it("shows nothing of a move it was closed in", async () => {
+    let answer: (prompt: string | null) => void = () => {};
+    latestUserPrompt.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const heard = post({ hook_event_name: "SessionStart", source: "resume", session_id: NEXT, cwd: "/w" });
+    await vi.waitFor(() => expect(latestUserPrompt).toHaveBeenCalled());
+    lifecycle.reap(ID);
+    forgetCalls();
+    answer("theirs");
+    await heard;
+    expect(clearedClaudeIdOf(ID)).toBe(NEXT);
+    expectNothing();
+  });
+
+  it("offers no question it was closed on", async () => {
+    let recorded: () => void = () => {};
+    recordToolCallStart.mockReturnValueOnce(new Promise((resolve) => (recorded = resolve)));
+    const question = {
+      question: "Which?",
+      header: "Pick",
+      options: [
+        { label: "a", description: "" },
+        { label: "b", description: "" },
+      ],
+      multiSelect: false,
+    };
+    const asked = { hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1", tool_input: { questions: [question] } };
+    const heard = post(asked);
+    await vi.waitFor(() => expect(recordToolCallStart).toHaveBeenCalled());
+    lifecycle.reap(ID);
+    recorded();
+    await heard;
+    expect(publishQuestion).not.toHaveBeenCalled();
+    open(true);
+    await post(asked);
+    expect(publishQuestion).toHaveBeenCalledTimes(1);
   });
 
   it("still closes the tool call, and tells of the file it wrote", async () => {
@@ -159,7 +243,7 @@ describe("a hook that comes after its session was closed", () => {
     const deps = {
       reapSession: lifecycle.reap,
       hasTmux: isHeld,
-      killTmux: () => true,
+      killTmux: endOrphan,
       requestCellClose: () => nothing,
       markPlaced: nothing,
       rememberClosed: nothing,

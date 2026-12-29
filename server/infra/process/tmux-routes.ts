@@ -4,7 +4,6 @@ import { isRecord } from "../../../common/isRecord.js";
 import type { SurvivingSession } from "../../../common/survivingSessions.js";
 import { announceOnceTmuxLacks } from "../../session/cell-close-announce.js";
 import { noteEndedForGood } from "../../session/ended-for-good.js";
-import { noteJustEnded } from "../../session/just-ended.js";
 import type { ReapSweepResult } from "../../session/reaping/reap-idle-sessions.js";
 
 // Deps injected from index.ts so the origin guard, session-id validation, and the
@@ -60,7 +59,6 @@ export function endTmuxSession(deps: EndSessionDeps, id: string, how: SessionEnd
   const withdraw = closeCell ? deps.requestCellClose(id) : undefined;
   const wasReaped = deps.reapSession(id); // live entry → kills pty + tmux + cleanup
   const wasKilled = (deps.hasTmux(id) && deps.killTmux(id)) || wasReaped; // orphan (e.g. post-restart) → kill directly
-  if (wasKilled) noteJustEnded(id); // an orphan has no reap to say so
   const ended = !deps.hasTmux(id);
   // One that is still there goes on waiting for its cell, or keeps it: the user can end it nowhere else.
   if (ended) deps.markPlaced(id);

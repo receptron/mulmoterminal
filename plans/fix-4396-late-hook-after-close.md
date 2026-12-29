@@ -12,12 +12,16 @@ The same happens inside the route: the header hooks read the transcript, and the
 
 `server/session/just-ended.ts` keeps, in memory and for a short while, the ids whose agent was ended.
 
-- Noted by `reap` when the agent was ended or tmux no longer holds it, and by `endTmuxSession` for a session with no
-  terminal here. Not noted when tmux could not say it ended: that agent may work on, and its hooks count.
-- Taken back by `registerPty`, which every opening goes through.
-- Asked by the hook route before anything else, and once more after the header hooks.
+- Noted by `reap` when the agent was ended or tmux no longer holds it, and by `endOrphan` for a session with no terminal
+  here. Not noted when tmux could not say it ended: that agent may work on, and its hooks count.
+- Taken back by `registerPty`, which every opening on this server goes through.
+- Asked by the hook route before anything else, and again after each wait that comes before a live effect.
 
-A late `PostToolUse` still closes its tool call and tells of the file it wrote: both are true whoever is left.
+A late hook makes no mark and sends no push. What is true whoever is left still counts:
+
+- `SessionStart`: which conversation the session is in. Its next start resumes by that.
+- `Stop` / `StopFailure`: a turn on record as running is over.
+- `PostToolUse`: its tool call is closed, and the file it wrote is told of.
 
 ### Why not `isSessionClosed`
 
@@ -30,4 +34,8 @@ The same id may go on outside this server, in the user's own terminal, and post 
 
 ## Not covered
 
-A session restarted under the same id takes the note back, so a hook of the process before it still counts.
+- A session restarted under the same id takes the note back, so a hook of the process before it still counts.
+- A Cursor or Copilot session closed here and resumed in the user's own terminal at once: its hooks carry the same id and
+  are missed until the note expires.
+- A push for a turn that ended before the close is still sent.
+- A session closed in the middle of a turn keeps `working` on its record when no `Stop` follows, as before.
