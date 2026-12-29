@@ -3,6 +3,7 @@
 // A hook sent before its session was closed and heard after it (#4396): through the real route, lifecycle and
 // registration. tmux, the kill and the push are stood in for.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import path from "node:path";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry";
@@ -242,7 +243,7 @@ describe("a hook that comes after its session was closed", () => {
     lifecycle.reap(ID);
     await post(EDITED);
     expect(recordToolCallEnd).toHaveBeenCalledTimes(1);
-    expect(publishFileWrite).toHaveBeenCalledWith("/w/a.ts");
+    expect(publishFileWrite).toHaveBeenCalledWith(path.resolve("/w/a.ts"));
     await post({ ...EDITED, hook_event_name: "PreToolUse" });
     expect(recordToolCallStart).not.toHaveBeenCalled();
   });
