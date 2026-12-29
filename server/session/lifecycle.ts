@@ -60,6 +60,7 @@ import { tmuxKill } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
 import { forgetAgentStartup } from "./agent-startup.js";
 import { noteBox } from "./left-in-box.js";
+import { noteJustEnded } from "./just-ended.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { isKeptForWork } from "./kept-for-work.js";
@@ -68,6 +69,7 @@ import { noteEnding } from "./pty/ending-ptys.js";
 import { killPty } from "./pty/pty-kill.js";
 import { holdsWidth } from "./pty/held-width.js";
 import type { OpenDialog } from "./activity/open-dialogs.js";
+import type { PtyEntry } from "./types.js";
 
 // The channel every session row is published on.
 export const SESSIONS_CHANNEL = "sessions";
@@ -175,6 +177,14 @@ function armReapForDetached(deps: SessionLifecycleDeps, id: string) {
   scheduleReap(deps, id, decision.delayMs);
 }
 
+function noteTmuxKill(id: string, entry: PtyEntry, kill: ReturnType<typeof tmuxKill>): void {
+  if (kill === "ended") noteBox(id, false);
+  // It may work on where it was, and its hooks count. tmux is not asked here, for it may not answer: the next look at the
+  // sessions tells.
+  if (kill === "unknown") noteClientLost(id, entry);
+  else noteJustEnded(id);
+}
+
 /** Whether what ran under it was told to end, and took it: false when it had no terminal here, or tmux did not end it. */
 function reap(deps: SessionLifecycleDeps, id: string): boolean {
   cancelReap(id);
@@ -248,15 +258,14 @@ function reap(deps: SessionLifecycleDeps, id: string): boolean {
     // One that may have survived still has its input box, and the text in it.
     const kill = tmuxKill(id);
     wasEnded = kill === "ended";
-    if (wasEnded) noteBox(id, false);
-    // It may work on where it was. tmux is not asked here, for it may not answer: the next look at the sessions tells.
-    else if (kill === "unknown") noteClientLost(id, entry);
+    noteTmuxKill(id, entry, kill);
   } else {
     // The pty runs the program itself, and `ptys` no longer holds it — a program that ignored
     // SIGHUP would run on untracked, so it gets SIGKILL after a grace (#2401).
     noteEnding(id, entry);
     killPty(entry.term, { label: `session ${id}` });
     noteBox(id, false);
+    noteJustEnded(id);
   }
   // A provider session's settings file holds its token — drop it with the session (#579).
   cleanupSessionSettings(id);

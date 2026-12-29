@@ -32,6 +32,7 @@ import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../ses
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
 import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
+import { hasJustEnded } from "../session/just-ended.js";
 import { noteTurnHeard } from "../session/activity/restored-working.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
@@ -398,6 +399,24 @@ interface HookSender {
   isOther: boolean;
 }
 
+// The agent is gone, and so is what was known of its turn: a mark or a push made now would stay with nobody to clear it.
+// What a finished tool call did is true all the same: its record, and the file it wrote.
+async function handleLateHook(deps: HookDeps, sessionId: string, body: Record<string, unknown>, { event }: HookFields): Promise<void> {
+  const payload = toolPayload(body);
+  if (toolHookRecord(event, payload)?.phase === "end") {
+    await handleToolHook(deps, sessionId, event, payload, resolveHookCwd(body.cwd, undefined));
+  }
+  console.log(`[hook] ${event} for ${sessionId} came after its end`);
+}
+
+/** The header hooks read the transcript, and the session may be closed meanwhile. What they kept for it then goes again. */
+function endedDuringHeaderHooks(sessionId: string): boolean {
+  if (!hasJustEnded(sessionId)) return false;
+  lastPrompts.delete(sessionId);
+  lastResponses.delete(sessionId);
+  return true;
+}
+
 // Everything a hook from a session with a well-formed id sets off, in the order the comments below
 // depend on.
 async function handleSessionHook(
@@ -429,9 +448,10 @@ async function handleSessionHook(
   if (entry) noteHookEvent(sessionId, fields);
   else noteUnattachedHook(sessionId);
   supersedeLeftovers(sessionId, fields, body);
-  const active = !!(entry && entry.active);
+  const active = entry?.active === true;
   const cwd = resolveHookCwd(body.cwd, entry?.cwd);
   await applyHeaderHooks(deps, sessionId, event, body, cwd);
+  if (endedDuringHeaderHooks(sessionId)) return handleLateHook(deps, sessionId, body, fields);
   // AFTER the header hooks, so a `/clear` empties the chain first and the id this very hook
   // carries — claude's new one — is the first of the new conversation rather than the last of
   // the ended one. Off every hook that speaks for the conversation, not just a prompt: the chain
@@ -502,7 +522,8 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
     console.warn(`[hook] ignoring ${event} — session id is not a canonical uuid`);
   }
   const sender = { agent, isOther: isOfOtherAntigravity(readHeader(req.headers[ANTIGRAVITY_PROCESS_HEADER])) };
-  if (sessionId) await handleSessionHook(deps, sessionId, sender, raw, body, fields);
+  if (sessionId && hasJustEnded(sessionId)) await handleLateHook(deps, sessionId, body, fields);
+  else if (sessionId) await handleSessionHook(deps, sessionId, sender, raw, body, fields);
   res.json({ ok: true });
 }
 
