@@ -6,5 +6,5 @@ export const ENDED_WHILE_DOWN_EVENT = "EndedWhileDown";
 export const LEFTOVERS_DROPPED_EVENT = "LeftoversDropped";
 
 /** Whether a session's event says that its turn ended. */
-export const isTurnEndEvent = (event: string | null | undefined): boolean => 
+export const isTurnEndEvent = (event: string | null | undefined): boolean =>
   event === "Stop" || event === ENDED_WHILE_DOWN_EVENT || event === LEFTOVERS_DROPPED_EVENT;
