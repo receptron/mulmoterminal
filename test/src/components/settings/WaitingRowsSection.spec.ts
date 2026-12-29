@@ -63,6 +63,34 @@ describe("WaitingRowsSection — compact rows", () => {
   });
 });
 
+// One switch on and the other off, so a box that shows, saves or restores the other one's value is caught.
+describe("WaitingRowsSection — switching a saved choice off", () => {
+  it.each([
+    { key: "cockpitCompact", testid: "cockpit-compact", state: cockpitCompact, set: setCockpitCompact },
+    { key: "cockpitIdleOneLine", testid: "cockpit-idle-one-line", state: cockpitIdleOneLine, set: setCockpitIdleOneLine },
+  ])("$key shows as on, stays on when the save is refused, and saves false", async ({ key, testid, state, set }) => {
+    set(true);
+    const wrapper = mountSection();
+    const box = () => wrapper.get<HTMLInputElement>(`[data-testid="${testid}"]`);
+    expect(box().element.checked).toBe(true);
+    server.ok = false;
+    await box().setValue(false);
+    await flushPromises();
+    expect(box().element.checked).toBe(true);
+    expect(state.value).toBe(true);
+    server.ok = true;
+    await box().setValue(false);
+    await flushPromises();
+    expect(box().element.checked).toBe(false);
+    expect(state.value).toBe(false);
+    expect(server.calls).toEqual([
+      [key, false],
+      [key, false],
+    ]);
+    wrapper.unmount();
+  });
+});
+
 describe("WaitingRowsSection — idle rows on one line", () => {
   const idleInput = (wrapper: ReturnType<typeof mount>) => wrapper.get<HTMLInputElement>('[data-testid="cockpit-idle-one-line"]');
 

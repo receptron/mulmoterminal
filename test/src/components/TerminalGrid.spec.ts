@@ -1056,6 +1056,8 @@ describe("grid cockpit (list view)", () => {
       setCockpitCompact(compact);
       const rows = await rowsFor(["idle", "idle", "working", "blocked", "done"]);
       expect(rows.map(isOneLine)).toEqual([true, true, false, false, false]);
+      const contents = (row: (typeof rows)[number]) => ["cockpit-title", "cockpit-line"].map((id) => row.findAll(`[data-testid="${id}"]`).length);
+      expect(rows.slice(2).map(contents)).toEqual(Array(3).fill(compact ? [1, 0] : [0, 3]));
       expect(rows.map((row) => row.find('[data-testid="cockpit-name"]').exists())).toEqual([true, true, false, false, false]);
       expect(rows[1].get('[data-testid="cockpit-name"]').text()).toBe("mine");
       expect(rows[2].get('[data-testid="cockpit-dir"]').text()).toContain("shop");

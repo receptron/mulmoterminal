@@ -924,6 +924,12 @@ describe("mergeConfigUpdate", () => {
     expect(mergeConfigUpdate(baseConfig({ cockpitLines }), { chips: ["git"] }).cockpitLines).toEqual(cockpitLines);
   });
 
+  it("reads a roster-row switch that is not a boolean as off", () => {
+    const saved = baseConfig({ cockpitCompact: true, cockpitIdleOneLine: true });
+    const merged = mergeConfigUpdate(saved, { cockpitCompact: "false", cockpitIdleOneLine: "false" });
+    expect(merged).toMatchObject({ cockpitCompact: false, cockpitIdleOneLine: false });
+  });
+
   // Every saved pair against every body, a missing key included: saved, answered and read back, the two
   // roster-row switches stay apart and only the one sent changes.
   const SAVED = [true, false].flatMap((compact) => [true, false].map((oneLine) => ({ compact, oneLine })));
