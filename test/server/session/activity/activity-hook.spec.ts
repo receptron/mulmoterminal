@@ -10,6 +10,7 @@ import {
   IDLE_PROMPT_EVENT,
   nextHookEvent,
   pushKindFor,
+  startsOrEndsTurn,
   resolveHookCwd,
   resolveHookSessionId,
 } from "../../../../server/session/activity/activity-hook.js";
@@ -348,6 +349,26 @@ describe("nextHookEvent", () => {
     expect(nextHookEvent("Notification", "Notification", "agent_completed")).toBe("Notification");
     expect(nextHookEvent("PostToolUse", "Notification", "agent_completed")).toBe("PostToolUse");
     expect(nextHookEvent(undefined, "Notification", "agent_completed")).toBeUndefined();
+  });
+});
+
+describe("the idle nudge over what a turn left running (#4386)", () => {
+  it("moves nothing and pushes nothing by itself", () => {
+    expect(activityHookEffects("Notification", false, "idle_prompt", { hasLeftovers: true })).toEqual([]);
+    expect(pushKindFor("Notification", "idle_prompt", { hasLeftovers: true })).toBeNull();
+  });
+
+  it.each(["permission_prompt", "elicitation_dialog", "agent_needs_input", undefined])("does not hold back a question: %s", (type) => {
+    expect(activityHookEffects("Notification", false, type, { hasLeftovers: true })).toEqual([{ kind: "dialog" }]);
+    expect(pushKindFor("Notification", type, { hasLeftovers: true })).toBe("waiting");
+  });
+});
+
+describe("startsOrEndsTurn", () => {
+  it("is the main agent's own turn, not a subagent's call or a notification", () => {
+    expect(["UserPromptSubmit", "PreToolUse", "Stop", "StopFailure"].map((event) => startsOrEndsTurn(event, {}))).toEqual([true, true, true, true]);
+    expect(startsOrEndsTurn("PreToolUse", { subagent: true })).toBe(false);
+    expect(startsOrEndsTurn("Notification", {})).toBe(false);
   });
 });
 

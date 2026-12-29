@@ -39,6 +39,7 @@ vi.mock("../../../../../server/agents/antigravity/antigravity-session.js", () =>
 }));
 
 vi.mock("../../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
+vi.mock("../../../../../server/session/activity/turn-leftovers.js", () => ({ endLeftoversOfOldProcess: () => undefined }));
 vi.mock("../../../../../server/session/registry.js", () => ({
   ptys: new Map(),
   claimedAntigravityConversations: new Set<string>(),

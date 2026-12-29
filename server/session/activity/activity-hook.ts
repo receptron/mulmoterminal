@@ -24,6 +24,8 @@ export type ActivityEffect = { kind: "working" | "waiting"; value: boolean } | {
 export interface TurnFacts {
   backgroundTasks?: number | undefined;
   subagent?: boolean;
+  /** The session's last turn is on record as having left tasks running, waited for or not. turn-leftovers.ts decides what the idle nudge means then. */
+  hasLeftovers?: boolean;
 }
 
 // A prompt starts a turn and a tool call is the middle of one — both mean the session is
@@ -34,6 +36,10 @@ export interface TurnFacts {
 // no-ops when the flag is already true, so this re-asserts only after a loss, never spams.
 const WORKING_EVENTS = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure"]);
 export const isWorkingEvent = (event: string): boolean => WORKING_EVENTS.has(event);
+
+/** Whether a hook begins the main agent's turn, is in the middle of one, or ends it. */
+export const startsOrEndsTurn = (event: string, turn: TurnFacts): boolean =>
+  event === "Stop" || event === "StopFailure" || (WORKING_EVENTS.has(event) && !turn.subagent);
 
 // Notification types that report something that ALREADY HAPPENED rather than something the user
 // must answer. `agent_completed` is the one this was written for: a subagent finishing fires it,
@@ -88,6 +94,10 @@ const notificationEffect = (notificationType?: string): ActivityEffect =>
 
 const hasBackgroundWork = (turn: TurnFacts): boolean => (turn.backgroundTasks ?? 0) > 0;
 
+/** Claude Code's idle nudge comes a minute after a Stop even while its background tasks run (#4386). */
+export const isNudgeOverLeftovers = (event: string, notificationType: string | undefined, turn: TurnFacts): boolean =>
+  event === "Notification" && notificationType === "idle_prompt" && turn.hasLeftovers === true;
+
 // Before the working flag clears, so the reap that edge arms already sees the work it must not kill.
 const backgroundEffect = (turn: TurnFacts): ActivityEffect[] =>
   turn.backgroundTasks === undefined ? [] : [{ kind: "background", count: turn.backgroundTasks }];
@@ -107,6 +117,7 @@ export function activityHookEffects(event: string, active: boolean, notification
   // A subagent's tool call is not the main turn working: a background agent's arrive after its Stop.
   if (isWorkingEvent(event)) return turn.subagent ? [] : [{ kind: "working", value: true }];
   if (event === "Stop") return [...backgroundEffect(turn), ...stopEffects(active, turn)];
+  if (isNudgeOverLeftovers(event, notificationType, turn)) return [];
   // A paused turn (Notification) waits on the user, unless it's the actively-viewed pane.
   if (event === "Notification") return active || !isActionableNotification(notificationType) ? [] : [notificationEffect(notificationType)];
   // A turn that ended on an API error sends this INSTEAD of Stop, so without it the working dot
@@ -129,6 +140,7 @@ export function activityHookEffects(event: string, active: boolean, notification
 // A Stop that left background work running is not "finished" for the phone either (#3977).
 export function pushKindFor(event: string, notificationType?: string, turn: TurnFacts = {}): PushKind | null {
   if (event === "Stop") return hasBackgroundWork(turn) ? null : "finished";
+  if (isNudgeOverLeftovers(event, notificationType, turn)) return null;
   if (event === "Notification") return isActionableNotification(notificationType) ? "waiting" : null;
   return null;
 }

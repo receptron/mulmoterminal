@@ -18,11 +18,15 @@ import { writtenFilePath } from "../files/tool-writes.js";
 import {
   activityHookEffects,
   claudeOwnSessionId,
+  isNudgeOverLeftovers,
   nextHookEvent,
   pushKindFor,
   resolveHookCwd,
   resolveHookSessionId,
+  startsOrEndsTurn,
+  type TurnFacts,
 } from "../session/activity/activity-hook.js";
+import { hasTasksRunning } from "../session/activity/activity-transition.js";
 import type { AgentHook } from "../session/activity/active-agents.js";
 import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../session/activity/completion-hooks.js";
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
@@ -31,11 +35,12 @@ import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { noteTurnHeard } from "../session/activity/restored-working.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
-import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, permissionAsks, promptCounts, ptys } from "../session/registry.js";
+import { activity, claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, permissionAsks, promptCounts, ptys } from "../session/registry.js";
 import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { noteDialogHook, openDialogsOf } from "../session/activity/dialog-record.js";
 import type { OpenDialog } from "../session/activity/open-dialogs.js";
-import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../session/activity/background-tasks.js";
+import { SUBAGENT_STOP_EVENT, countOf, endsTurn, firedBySubagent, runningTasksOf, subagentIdOf } from "../session/activity/background-tasks.js";
+import { dropPendingResult, forgetLeftovers, settleAtIdleNudge, stopWaitingForEarlierTasks, watchLeftovers } from "../session/activity/turn-leftovers.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -46,7 +51,7 @@ import {
   transcriptIdOf,
   unfollowFork,
 } from "../session/transcript/cleared-transcripts.js";
-import { conversationMove } from "../session/transcript/conversation-move.js";
+import { changesConversation, conversationMove, type ConversationMoveInput } from "../session/transcript/conversation-move.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { latestUserPrompt, readLatestResponse } from "../session/session-reads.js";
 import { notifyTaskFinished } from "../session/activity/task-push.js";
@@ -94,9 +99,27 @@ interface HookTurn {
   turnPrompt: string | undefined;
 }
 
+// What the turn left running, from the hook that ends it to the one that starts the next.
+function followLeftovers(deps: HookDeps, sessionId: string, fields: HookFields, facts: TurnFacts): void {
+  const { event, tasks, lastAssistantMessage: reply } = fields;
+  const push = () => void notifyTaskFinished(sessionId, "finished", { message: "", reply }, deps.uiPort);
+  const onFailure = (err: unknown) => console.error(`[leftovers] ${sessionId}: ${messageOf(err)}`);
+  if (isNudgeOverLeftovers(event, fields.notificationType, facts)) void settleAtIdleNudge(deps, sessionId, push).catch(onFailure);
+  if (tasks && facts.backgroundTasks) void watchLeftovers(deps, sessionId, { tasks, push }).catch(onFailure);
+}
+
+// Before anything is awaited: a look that ends meanwhile must not speak for a turn or a conversation that is over.
+function supersedeLeftovers(sessionId: string, { event, turn }: HookFields, body: Record<string, unknown>): void {
+  const isTurnBoundary = startsOrEndsTurn(event, turn);
+  if (isTurnBoundary) forgetLeftovers(sessionId);
+  if (isTurnBoundary || (event === "SessionStart" && changesConversation(moveInputOf(sessionId, body)))) dropPendingResult(sessionId);
+}
+
 function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, active: boolean, fields: HookFields) {
   const { event } = fields;
-  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, fields.turn), event);
+  const facts: TurnFacts = { ...fields.turn, hasLeftovers: hasTasksRunning(activity.get(sessionId)) };
+  if (event === "Stop" && fields.tasks === undefined) stopWaitingForEarlierTasks(deps, sessionId);
+  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, facts), event);
   // Push regardless of `active` — the phone is elsewhere, unlike the attention beep.
   // A finished turn (Stop) and a blocked one (Notification) both reach here; the kind
   // decides the wording. Stop is one event per finished turn, so this fires once even
@@ -105,8 +128,9 @@ function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, a
   // The payload is handed over whole: what a push can say about this moment is what the hook
   // reported about it, and reading either half back off disk is what put the user's own prompt
   // on their phone (#1696).
-  const kind = pushKindFor(event, fields.notificationType, fields.turn);
+  const kind = pushKindFor(event, fields.notificationType, facts);
   if (kind) void notifyTaskFinished(sessionId, kind, { message: fields.message, reply: fields.lastAssistantMessage }, deps.uiPort);
+  followLeftovers(deps, sessionId, fields, facts);
   // A finished turn is the ONLY success signal a PTY-hosted agent gives us (#1070). It is not
   // a process exit — `claude` sits at its prompt afterwards — so a worker that never reaches
   // Stop (blocked on a permission dialog nobody can answer, or dead before its first turn) is
@@ -203,11 +227,13 @@ async function trackPromptForHeader(sessionId: string, prompt: string, cwd: stri
   lastPrompts.set(sessionId, preferredHeaderPrompt(lastPrompts.get(sessionId) ?? null, prompt));
 }
 
+const claudeIdOf = (body: Record<string, unknown>): string | null => claudeOwnSessionId(body.session_id, (id) => SESSION_ID_RE.test(id));
+
 /** Remember the id claude reports for ITSELF, when the body names a usable one. It is what lets
  *  the prompts pane keep reading a session whose id claude has re-minted — see registry.ts. */
 function rememberClaudeSessionId(sessionId: string, event: string, body: Record<string, unknown>): void {
   if (!speaksForConversation(event, body.source)) return;
-  const claudeId = claudeOwnSessionId(body.session_id, (id) => SESSION_ID_RE.test(id));
+  const claudeId = claudeIdOf(body);
   if (claudeId) claudeSessionIds.set(sessionId, claudeId);
 }
 
@@ -257,18 +283,20 @@ async function applyHeaderHooks(deps: HookDeps, sessionId: string, event: string
   void deps.maybeGenerateTitle(sessionId, cwd);
 }
 
+const moveInputOf = (sessionId: string, body: Record<string, unknown>): ConversationMoveInput => ({
+  source: body.source,
+  sessionId,
+  claudeId: claudeIdOf(body),
+  recordedSuccessor: clearedClaudeIdOf(sessionId),
+  marked: clearedTranscripts.has(sessionId),
+  recordedForkedFrom: forkedFromOf(sessionId),
+});
+
 // A `/clear` or an in-session `/resume` moved claude to another transcript, or a `/resume` brought
 // it back to ours (conversation-move.ts). Either way the header shows the conversation it is now in.
 async function applyConversationMove(deps: HookDeps, sessionId: string, body: Record<string, unknown>, cwd: string | undefined): Promise<void> {
-  const claudeId = claudeOwnSessionId(body.session_id, (id) => SESSION_ID_RE.test(id));
-  const move = conversationMove({
-    source: body.source,
-    sessionId,
-    claudeId,
-    recordedSuccessor: clearedClaudeIdOf(sessionId),
-    marked: clearedTranscripts.has(sessionId),
-    recordedForkedFrom: forkedFromOf(sessionId),
-  });
+  const claudeId = claudeIdOf(body);
+  const move = conversationMove(moveInputOf(sessionId, body));
   if (move === "mark" || move === "unmark") deps.onConversationChanged?.(sessionId);
   if (move === "mark") return clearHeaderPrompt(deps, sessionId, claudeId, cwd);
   // The same conversation under another id: the header and title still describe it (#3538). The
@@ -305,8 +333,13 @@ async function returnToOwnConversation(deps: HookDeps, sessionId: string, cwd: s
 // below reads as flow. Every one is a string on a well-formed payload and anything at all on a
 // malformed one, which is why none of them is taken on trust.
 function hookFields(body: Record<string, unknown>) {
+  const subagent = firedBySubagent(body.agent_id);
+  const named = typeof body.hook_event_name === "string" ? body.hook_event_name : "";
+  // A subagent's end ends no turn of the session's.
+  const event = subagent && endsTurn(named) ? SUBAGENT_STOP_EVENT : named;
+  const tasks = endsTurn(event) ? runningTasksOf(body.background_tasks) : undefined;
   return {
-    event: typeof body.hook_event_name === "string" ? body.hook_event_name : "",
+    event,
     toolName: typeof body.tool_name === "string" ? body.tool_name : undefined,
     message: typeof body.message === "string" ? body.message : "",
     // What a Stop says the turn ended with. Claude Code hands the reply to the very event that
@@ -318,7 +351,8 @@ function hookFields(body: Record<string, unknown>) {
     notificationType: typeof body.notification_type === "string" ? body.notification_type : undefined,
     // What a StopFailure says the turn failed on (`rate_limit`, `overloaded`, …).
     errorType: typeof body.error_type === "string" ? body.error_type : undefined,
-    turn: { backgroundTasks: runningBackgroundTasks(body.background_tasks), subagent: firedBySubagent(body.agent_id) },
+    tasks,
+    turn: { backgroundTasks: countOf(tasks), subagent },
     agentId: subagentIdOf(body.agent_id),
   };
 }
@@ -394,6 +428,7 @@ async function handleSessionHook(
   // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
   if (entry) noteHookEvent(sessionId, fields);
   else noteUnattachedHook(sessionId);
+  supersedeLeftovers(sessionId, fields, body);
   const active = !!(entry && entry.active);
   const cwd = resolveHookCwd(body.cwd, entry?.cwd);
   await applyHeaderHooks(deps, sessionId, event, body, cwd);

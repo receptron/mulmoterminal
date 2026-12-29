@@ -36,6 +36,7 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
 vi.mock("../../../../server/agents/claude/claude-help-probe.js", () => ({ refuseUnsupportedPermissionMode: vi.fn() }));
 vi.mock("../../../../server/session/spawn/agents/claude-fullscreen-env.js", () => ({ claudeRendererEnv: () => ({}) }));
 vi.mock("../../../../server/session/activity/dialog-record.js", () => ({ endDialogsOfOldProcess: () => undefined }));
+vi.mock("../../../../server/session/activity/turn-leftovers.js", () => ({ endLeftoversOfOldProcess: () => undefined }));
 type Settle = typeof import("../../../../server/session/activity/finished-while-down.js").settleFinishedClaudeTurn;
 const settled = vi.fn<Settle>(async () => {});
 const claudeSaysItIsIn = vi.fn<(id: string, conversation: string) => Promise<boolean>>(async () => true);
