@@ -41,7 +41,7 @@ const words = (project: StoveProject): string[] => {
     >
       <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{ folded ? "chevron_right" : "expand_more" }}</span>
       <span>{{ t("status.stove.label") }}</span>
-      <span class="text-muted">{{ projects.length }}</span>
+      <span data-testid="stove-total" class="text-muted">{{ projects.length }}</span>
       <!-- Folding must not hide that somebody is waiting. -->
       <span v-if="waiting > 0" data-testid="stove-waiting" class="ml-auto flex min-w-0 items-center gap-1.5">
         <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-[#f59e0b]" aria-hidden="true" />

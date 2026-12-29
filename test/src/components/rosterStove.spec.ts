@@ -95,7 +95,9 @@ describe("the stove above the roster", () => {
   it("stays in view over the rows, and scrolls in itself rather than cover them", async () => {
     const w = mountRoster(TWO);
     await nextTick();
-    expect(w.get('[data-testid="roster-stove"]').classes()).toEqual(expect.arrayContaining(["sticky", "-top-1.5", "shrink-0"]));
+    expect(w.get('[data-testid="roster-stove"]').classes()).toEqual(expect.arrayContaining(["sticky", "-top-1.5", "-mt-1.5", "-ml-1.5", "shrink-0"]));
+    // What the negative offsets cancel: a different padding here opens the gap again.
+    expect(w.get('[data-testid="cockpit"]').classes()).toEqual(expect.arrayContaining(["py-1.5", "pl-1.5", "pr-0"]));
     expect(w.get('[data-testid="stove-burners"]').classes()).toEqual(expect.arrayContaining(["max-h-28", "overflow-y-auto"]));
     w.unmount();
   });
@@ -123,6 +125,24 @@ describe("the stove above the roster", () => {
     expect(burners(opened)).toHaveLength(2);
     expect(opened.find('[data-testid="stove-waiting"]').exists()).toBe(false);
     opened.unmount();
+  });
+
+  // Three projects, two of them waiting, in four sessions: no two of the numbers it could show are equal.
+  it("counts the projects, and those waiting, open and folded alike", async () => {
+    const blocked = (uid: number, project: typeof APP) => rosterRow(uid, { project, status: "blocked" });
+    const w = mountRoster([
+      blocked(0, APP),
+      blocked(1, DOCS),
+      blocked(2, DOCS),
+      blocked(3, DOCS),
+      rosterRow(4, { project: { key: "acme/site", name: "Acme/site" } }),
+    ]);
+    await nextTick();
+    const counts = () => [w.get('[data-testid="stove-total"]').text(), w.get('[data-testid="stove-waiting"]').text()];
+    expect(counts()).toEqual(["3", "2 waiting for you"]);
+    await w.get('[data-testid="stove-fold"]').trigger("click");
+    expect(counts()).toEqual(["3", "2 waiting for you"]);
+    w.unmount();
   });
 
   // `nearest` counts a row under the stove as in view, so the list is told how much of its top is covered.
